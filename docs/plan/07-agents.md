@@ -1530,7 +1530,10 @@ board has its own, for a Claude task:
   or in double quotes (`/output-style "Code Review"`, which a picked name that isn't bare is written as; a name with a
   quote isn't offered). Nothing in it is another token, and a name isn't `in:`, `into:` or `from:` and what follows,
   which stay tokens of their own. Its `/` list offers `/output-style`, which once picked lists Claude Code's built-in
-  styles, the project's or profile's marked; any other name is taken as typed. It is taken out of the text, shows in the "Reads
+  styles, the project's or profile's marked; any other name is taken as typed. The list matches names only (not
+  descriptions), so Enter after a name that no listed one starts with is a new line, not another style; and a pick
+  replaces only the name being typed (not a word after `/output-style ` with nothing typed, nor what follows a quote
+  not closed yet). It is taken out of the text, shows in the "Reads
   as" row (else the project's or profile's, dashed), and is sent as `NewTask.output_style` (trimmed, blank is none)
   for each task that runs Claude; a set's other tasks get it too. Only while one of the tasks it makes runs Claude.
 

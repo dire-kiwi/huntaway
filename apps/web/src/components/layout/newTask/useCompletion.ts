@@ -85,7 +85,10 @@ export function useCompletion(opened: Opened, origin: Origin, ed: EditorText, wh
     ? [
         ...suggestions[completing.prefix].filter((s) => s.value.toLowerCase() === query),
         ...suggestions[completing.prefix].filter((s) => s.value.toLowerCase() !== query && s.value.toLowerCase().startsWith(query)),
-        ...(query ? suggestions[completing.prefix].filter((s) => !s.value.toLowerCase().startsWith(query) && s.label.toLowerCase().includes(query)) : []),
+        // Not for a style, whose name is taken as typed: one that isn't a listed one's start isn't put in its place.
+        ...(query && completing.prefix !== STYLE_PREFIX
+          ? suggestions[completing.prefix].filter((s) => !s.value.toLowerCase().startsWith(query) && s.label.toLowerCase().includes(query))
+          : []),
       ].slice(0, 8)
     : []
   const listOpen = !!completing && matches.length > 0

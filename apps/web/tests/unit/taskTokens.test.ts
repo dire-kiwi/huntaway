@@ -11,6 +11,13 @@ const style = (text: string) => {
   return [lastValue(tokens, STYLE_PREFIX), stripTokens(text, tokens)]
 }
 
+/** What picking Concise makes of `typed` with the caret at `caret`, once the completion is checked to end at `end`. */
+const keeps = (typed: string, caret: number, end: number) => {
+  const c = completionAt(typed, caret)
+  expect(c?.end).toBe(end)
+  return c && insertCompletion(typed, c, STYLE_PREFIX, "Concise").text
+}
+
 describe("/output-style in a new task's description", () => {
   it("is one token, the name its value in Claude Code's spelling", () => {
     const text = "Fix the login /output-style explanatory /plan"
@@ -75,6 +82,12 @@ describe("/output-style in a new task's description", () => {
     expect(completionAt(quoted, 21)).toEqual({ prefix: STYLE_PREFIX, query: "Code R", start: 0, end: 22 })
     expect(insertCompletion(quoted, { start: 0, end: 22 }, STYLE_PREFIX, "Code Review").text).toBe('/output-style "Code Review" ')
     expect(insertCompletion("/output-style my", { start: 0, end: 16 }, STYLE_PREFIX, "my-plugin:Pirate").text).toBe("/output-style my-plugin:Pirate ")
+    // Only the name being typed is replaced: not a word after it with nothing typed yet, nor, in a quote not closed
+    // yet, what follows.
+    expect(keeps("fix /output-style the bug", 18, 18)).toBe("fix /output-style Concise the bug")
+    expect(keeps('/output-style "fix the login page', 15, 15)).toBe("/output-style Concise fix the login page")
+    expect(keeps('/output-style "Co fix the login page', 17, 17)).toBe("/output-style Concise fix the login page")
+    expect(keeps("/output-style Co fix", 15, 16)).toBe("/output-style Concise fix")
     // `in:` after it is where the task goes, not a style.
     expect(completionAt("/output-style in:", 17)?.prefix).toBe("in:")
   })

@@ -217,7 +217,18 @@ export function completionAt(text: string, caret: number): Completion | null {
   const prefix = prefixOf(m[1])
   const word = m[2] ?? ""
   const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
-  const rest = (m[1] === "from:" ? /^\S*/ : quoted ? /^[^"\n]*"?/ : prefix === STYLE_PREFIX ? /^[\w.:-]*/ : /^[\w.-]*/).exec(text.slice(caret))?.[0] ?? ""
+  // The rest of the word being typed, which a pick replaces too. For a style, only of a name being typed (not a word
+  // after `/output-style ` with nothing typed yet), and in quotes only up to the quote that closes it: with none, it
+  // ends at the caret, so the text after it stays.
+  const after = text.slice(caret)
+  const rest =
+    prefix !== STYLE_PREFIX
+      ? ((m[1] === "from:" ? /^\S*/ : /^[\w.-]*/).exec(after)?.[0] ?? "")
+      : quoted
+        ? (/^[^"\n]*"/.exec(after)?.[0] ?? "")
+        : word === ""
+          ? ""
+          : (/^[\w.:-]*/.exec(after)?.[0] ?? "")
   return { prefix, query: quoted ? word.slice(1) : word, start: m.index, end: caret + rest.length }
 }
 
