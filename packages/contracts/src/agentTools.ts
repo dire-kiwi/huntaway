@@ -27,6 +27,11 @@ export const Skill = Schema.Struct({
   enabled: Schema.Boolean,
   /** The skill source it comes from, if it does: it isn't edited or deleted by itself then. */
   source_id: Schema.NullOr(SkillSourceId),
+  /**
+   * HE-129: one the board ships (`learning-guide`, `learning-quiz`), read-only: switched per profile and project like any
+   * global skill, and given to every learning thread. Absent from older servers, and from every other skill.
+   */
+  builtin: Schema.optionalKey(Schema.Boolean),
   created_at: Schema.String,
   updated_at: Schema.String,
 })

@@ -63,6 +63,7 @@ import {
 // 6.4: skills and MCP servers.
 import { AgentTools } from "./agents/AgentTools.ts"
 import { AgentToolsRepo } from "./agents/AgentToolsRepo.ts"
+import { BuiltinSkills } from "./agents/BuiltinSkills.ts"
 import { ApprovalRules } from "./agents/ApprovalRules.ts"
 import { ApprovalRulesRepo } from "./agents/ApprovalRulesRepo.ts"
 // 6.5: automations, the scheduler, webhooks and routines.
@@ -456,6 +457,8 @@ const agentsLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(models: ModelCalls
     // 6.4: skills and MCP servers (Prompts reads a project's gh switch), over Codex's skills.
     Layer.provideMerge(AgentTools.layer),
     Layer.provideMerge(AgentToolsRepo.layer),
+    // HE-129: the skills the board ships.
+    Layer.provideMerge(BuiltinSkills.layer),
     Layer.provideMerge(
       Layer.mergeAll(ApprovalRulesRepo.layer, TokenRepo.layer, ContextStatsRepo.layer, SideCalls.layer, StackTitleRepo.layer, models.titles, models.window),
     ),

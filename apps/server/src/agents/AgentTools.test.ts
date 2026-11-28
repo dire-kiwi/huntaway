@@ -13,6 +13,7 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 import { AgentTools } from "./AgentTools.ts"
 import { AgentToolsRepo } from "./AgentToolsRepo.ts"
+import { builtinId, checkoutDir } from "./BuiltinSkills.ts"
 import { toolPrefix } from "./claude/access.ts"
 
 // The service's cases of huntaway's agent/agent_tools/tests.test.ts (global_ones_follow_the_profile_unless_the_project_overrides,
@@ -298,5 +299,78 @@ describe("AgentTools", () => {
       yield* (yield* TaskDeletion).delete(task.id, { deleteBranch: false }, Actor.user)
       assert.isFalse(yield* fs.exists(run.skills_dir ?? ""))
     }).pipe(Effect.scoped, Effect.provide(TestBoard())),
+  )
+
+  it.effect("gives every learning thread the built-in skills whatever the switches say, and other tasks them only when switched on (HE-129)", () =>
+    Effect.gen(function* () {
+      const tools = yield* AgentTools
+      const tasks = yield* Tasks
+      const fs = yield* FileSystem.FileSystem
+      const { profile, project } = yield* board()
+      const guide = builtinId("learning-guide")
+      const quiz = builtinId("learning-quiz")
+      // Listed as built in, read-only, beside the host's own.
+      const listed = (yield* tools.global).skills
+      assert.deepStrictEqual(
+        listed.map((s) => [s.id, s.name, s.builtin]),
+        [
+          [guide, "learning-guide", true],
+          [quiz, "learning-quiz", true],
+        ],
+      )
+      assert.deepStrictEqual(
+        (yield* tools.project(project)).global_skills.map((s) => s.id),
+        [guide, quiz],
+      )
+      assert.strictEqual((yield* Effect.flip(tools.updateSkill(null, quiz, { content: md("learning-quiz") })))._tag, "ToolInvalid")
+      assert.strictEqual((yield* Effect.flip(tools.removeSkill(null, quiz)))._tag, "ToolInvalid")
+
+      const task = yield* tasks.create({ project_id: project, title: "A" }, Actor.user)
+      const learning = yield* insertTask({ profile_id: profile, project_id: project, task_type: "learning", learning_subject_id: "s1", title: "learn" })
+      // Every switch off: the thread has both, in a folder of its own, each whole; the project's other runs have neither.
+      const run = yield* tools.forRun(learning)
+      assert.isTrue(run.skills_dir?.endsWith(`/agent-threads/${learning.id}`), String(run.skills_dir))
+      assert.deepStrictEqual(yield* written(run.skills_dir), ["learning-guide", "learning-quiz"])
+      assert.isTrue(yield* fs.exists(`${run.skills_dir ?? ""}/.claude/skills/learning-guide/checklist.md`))
+      assert.strictEqual((yield* tools.forRun(task)).skills_dir, null)
+      assert.deepStrictEqual(
+        (yield* tools.taskSkills(learning.id)).skills.map((s) => s.name),
+        ["learning-guide", "learning-quiz"],
+      )
+      assert.deepStrictEqual((yield* tools.taskSkills(task.id)).skills, [])
+      // What the thread's run reports of them isn't the project's to list.
+      yield* tools.recordSeen(learning.id, { skills: ["learning-guide", "learning-quiz", "elsewhere"] })
+      assert.deepStrictEqual(
+        (yield* (yield* AgentToolsRepo).overrides(project)).seen[""]?.skills.map((s) => s.name),
+        ["elsewhere"],
+      )
+
+      // Switched on for the profile, an ordinary task has it; switched off for the project, not; the thread has both still.
+      yield* tools.setSwitch({ scope: "profile", scope_id: profile, item_id: quiz, enabled: true })
+      assert.deepStrictEqual(yield* written((yield* tools.forRun(task)).skills_dir), ["learning-quiz"])
+      yield* tools.setSwitch({ scope: "project", scope_id: project, item_id: quiz, enabled: false })
+      assert.strictEqual((yield* tools.forRun(task)).skills_dir, null)
+      assert.deepStrictEqual(yield* written((yield* tools.forRun(learning)).skills_dir), ["learning-guide", "learning-quiz"])
+
+      // A user's own skill of the name takes its place, on the list and in the thread; a project's own takes a global one's.
+      yield* tools.addSkill(null, { content: md("learning-quiz", "mine") })
+      assert.deepStrictEqual(
+        (yield* tools.global).skills.map((s) => [s.name, s.builtin === true]),
+        [
+          ["learning-quiz", false],
+          ["learning-guide", true],
+        ],
+      )
+      yield* tools.addSkill(project, { content: md("learning-guide", "the project's") })
+      const again = yield* tools.forRun(learning)
+      const content = (name: string) => fs.readFileString(`${again.skills_dir ?? ""}/.claude/skills/${name}/SKILL.md`)
+      assert.include(yield* content("learning-quiz"), "description: mine")
+      assert.include(yield* content("learning-guide"), "description: the project's")
+      assert.isFalse(yield* fs.exists(`${again.skills_dir ?? ""}/.claude/skills/learning-guide/checklist.md`))
+
+      // Its folder goes with it.
+      yield* (yield* TaskDeletion).delete(learning.id, { deleteBranch: false }, Actor.user)
+      assert.isFalse(yield* fs.exists(run.skills_dir ?? ""))
+    }).pipe(Effect.scoped, Effect.provide(TestBoard({ skillsDir: checkoutDir }))),
   )
 })

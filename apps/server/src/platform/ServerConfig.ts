@@ -217,6 +217,11 @@ export interface ServerConfigShape {
   /** Absolute; not yet resolved through symbolic links (`DataDir` does that). */
   readonly dataDir: string
   readonly uiDir: string | null
+  /**
+   * HE-129: the board's built-in skills (`agents/BuiltinSkills`), a folder of skill folders: a release's `skills/`
+   * beside its launcher; null for this checkout's `skills/`.
+   */
+  readonly skillsDir: string | null
   readonly name: string | null
   /** A token given on the command line or in the environment, which then replaces the data folder's `auth_token`. */
   readonly token: Redacted.Redacted | null
@@ -459,6 +464,7 @@ const updateConfig = (args: ServeArgs, home: string, exe: string | null, expand:
             version: build.version,
             commit: pickCommit(build.commit ?? null, deployed, true),
             ...(exe !== null && Option.isNone(args.uiDir) ? { uiDir: `${exe.slice(0, exe.lastIndexOf("/"))}/ui` } : {}),
+            ...(exe !== null ? { skillsDir: `${exe.slice(0, exe.lastIndexOf("/"))}/skills` } : {}),
           }),
     } satisfies Partial<ServerConfigShape>
   })
@@ -513,6 +519,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
           port: args.port,
           dataDir: expand(Option.getOrElse(args.dataDir, () => `${dataHome}/huntaway-effect`)),
           uiDir: Option.getOrNull(Option.map(args.uiDir, expand)),
+          skillsDir: null,
           name: Option.getOrNull(args.name),
           token: Option.getOrNull(args.token),
           demo: args.demo,
@@ -586,6 +593,8 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
         host: "127.0.0.1",
         port: 0,
         uiDir: null,
+        // No built-in skills unless a test gives them (`BuiltinSkills.checkoutDir`).
+        skillsDir: `${config.dataDir}/no-builtin-skills`,
         name: "test",
         token: Redacted.make("test-token"),
         demo: false,

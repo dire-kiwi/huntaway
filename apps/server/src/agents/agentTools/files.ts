@@ -158,8 +158,9 @@ export const copySkill = (fs: Fs, from: string, to: string): Effect.Effect<void>
   })
 
 /**
- * Makes `dir` hold exactly these skills. A skill from a source is its whole folder in the clone (under `sources`); one
- * that isn't, or whose clone has gone (the next update brings it back), is its saved `SKILL.md`.
+ * Makes `dir` hold exactly these skills. A built-in skill is its whole folder; a skill from a source is its whole folder
+ * in the clone (under `sources`); one that isn't, or whose clone has gone (the next update brings it back), is its saved
+ * `SKILL.md`.
  */
 export const syncSkills = (fs: Fs, dir: string, skills: ReadonlyArray<SkillRow>, sources: string) =>
   Effect.gen(function* () {
@@ -167,6 +168,10 @@ export const syncSkills = (fs: Fs, dir: string, skills: ReadonlyArray<SkillRow>,
       if (!skills.some((s) => s.name === name)) yield* fs.remove(`${dir}/${name}`, { recursive: true }).pipe(Effect.ignore)
     }
     for (const s of skills) {
+      if (s.dir !== undefined && (yield* isFile(fs, `${s.dir}/SKILL.md`))) {
+        yield* copySkill(fs, s.dir, `${dir}/${s.name}`)
+        continue
+      }
       if (s.source_id !== null && s.source_path !== null) {
         const from = s.source_path === "" ? `${sources}/${s.source_id}` : `${sources}/${s.source_id}/${s.source_path}`
         if (yield* isFile(fs, `${from}/SKILL.md`)) {
@@ -175,6 +180,9 @@ export const syncSkills = (fs: Fs, dir: string, skills: ReadonlyArray<SkillRow>,
         }
       }
       const file = `${dir}/${s.name}/SKILL.md`
+      // Only its SKILL.md: what a folder copied before it had (a built-in or a source's skill of the name) goes.
+      for (const name of yield* list(fs, `${dir}/${s.name}`))
+        if (name !== "SKILL.md") yield* fs.remove(`${dir}/${s.name}/${name}`, { recursive: true }).pipe(Effect.ignore)
       const current = yield* fs.readFileString(file).pipe(Effect.option)
       if (Option.isSome(current) && current.value === s.content) continue
       yield* fs.makeDirectory(`${dir}/${s.name}`, { recursive: true }).pipe(Effect.ignore)

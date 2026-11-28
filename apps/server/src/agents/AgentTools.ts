@@ -51,6 +51,7 @@ import {
   validOtherSkill,
 } from "./agentTools/validation.ts"
 import { AgentToolsRepo, noOverrides } from "./AgentToolsRepo.ts"
+import { BuiltinSkills, isBuiltinId, LEARNING_SKILLS } from "./BuiltinSkills.ts"
 import type { Overrides, ToolTable } from "./AgentToolsRepo.ts"
 import { noRunTools, toolPrefix } from "./claude/access.ts"
 import type { RunTools } from "./claude/access.ts"
@@ -135,10 +136,26 @@ const nonBlank = (s: string | null | undefined): string | null => {
   return t === undefined || t === "" ? null : t
 }
 
-/** Whose skills and servers a run gets: a project's (with a review thread's own), or a profile's, for its runs in no project. */
-type Scope = { readonly _tag: "Project"; readonly project: ProjectId; readonly thread: TaskId | null } | { readonly _tag: "Profile"; readonly profile: string }
+/**
+ * Whose skills and servers a run gets: a project's (with a review thread's own, or a learning thread's built-in ones,
+ * `learning`), or a profile's, for its runs in no project.
+ */
+type Scope =
+  | { readonly _tag: "Project"; readonly project: ProjectId; readonly thread: TaskId | null; readonly learning: boolean }
+  | { readonly _tag: "Profile"; readonly profile: string }
 
-const projectScope = (project: ProjectId): Scope => ({ _tag: "Project", project, thread: null })
+/** A built-in skill isn't the user's to change: their own of its name takes its place. */
+const notBuiltin = (owner: ProjectId | null, id: string) =>
+  owner === null && isBuiltinId(id)
+    ? Effect.fail(
+        new ToolInvalid({
+          field: "id",
+          reason: "this skill is built into the board, so it can't be changed or deleted: add a skill of the same name to use your own instead",
+        }),
+      )
+    : Effect.void
+
+const projectScope = (project: ProjectId): Scope => ({ _tag: "Project", project, thread: null, learning: false })
 
 const tidy = (v: ReadonlyArray<string>) => [...new Set(v.map((n) => n.trim()).filter((n) => n !== ""))].toSorted()
 
@@ -151,6 +168,7 @@ const wire = (row: SkillRow): Skill => ({
   content: row.content,
   enabled: row.enabled,
   source_id: row.source_id,
+  ...(row.builtin === true ? { builtin: true } : {}),
   created_at: row.created_at,
   updated_at: row.updated_at,
 })
@@ -159,8 +177,11 @@ const wire = (row: SkillRow): Skill => ({
 const ready = (t: Task) => (t.worktree_state === "ready" ? t.worktree_path : null)
 
 const scopeOf = (task: ToolTask): Scope | null => {
-  if (task.project_id !== null) return { _tag: "Project", project: task.project_id, thread: task.kind === "review" ? task.id : null }
   const kind = threadKindOf(task)._tag
+  if (task.project_id !== null) {
+    const learning = kind === "Learning"
+    return { _tag: "Project", project: task.project_id, thread: task.kind === "review" || learning ? task.id : null, learning }
+  }
   return kind === "Assistant" || kind === "Routine" ? { _tag: "Profile", profile: task.profile_id } : null
 }
 
@@ -169,6 +190,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
     AgentTools,
     Effect.gen(function* () {
       const repo = yield* AgentToolsRepo
+      const builtins = yield* BuiltinSkills
       const db = yield* Db
       const dataDir = yield* DataDir
       const config = yield* ServerConfig
@@ -190,13 +212,27 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
 
       // ---- reading ----
 
+      /** The host's global skills: its own and its sources', then the built-in ones whose names those don't have. */
+      const globalSkills = Effect.map(repo.skills(null), (own): ReadonlyArray<SkillRow> => [
+        ...own,
+        ...builtins.skills.filter((b) => !own.some((s) => s.name === b.name)),
+      ])
+
+      /** The skills a thread has on top of its project's: a review thread's own, a learning thread's built-in ones. */
+      const extraOf = (task: Task) =>
+        threadKindOf(task)._tag === "Learning"
+          ? Effect.succeed(LEARNING_SKILLS)
+          : task.kind === "review"
+            ? Effect.map(repo.threadTools(task.id), (t) => t.skills)
+            : Effect.succeed<ReadonlyArray<string>>([])
+
       const inventory = Effect.fnUntraced(function* (scope: Scope) {
         const profile = scope._tag === "Profile" ? scope.profile : yield* repo.projectProfile(scope.project)
         const inv: Inventory = {
           project: scope._tag === "Project",
           ownSkills: scope._tag === "Project" ? yield* repo.skills(scope.project) : [],
           ownServers: scope._tag === "Project" ? yield* repo.servers(scope.project) : [],
-          globalSkills: yield* repo.skills(null),
+          globalSkills: yield* globalSkills,
           globalServers: yield* repo.servers(null),
           profileSwitches: profile === null ? {} : yield* repo.switches("profile", profile),
           projectSwitches: scope._tag === "Project" ? yield* repo.switches("project", scope.project) : {},
@@ -220,7 +256,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
           disabled_skills: o.disabled_skills,
           disabled_mcp_servers: o.disabled_mcp_servers,
           seen: o.seen,
-          global_skills: yield* repo.skills(null),
+          global_skills: (yield* globalSkills).map(wire),
           global_mcp_servers: yield* repo.servers(null),
           skill_sources: yield* repo.sources,
           profile_switches: profile === null ? {} : yield* repo.switches("profile", profile),
@@ -231,7 +267,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
 
       const global = Effect.gen(function* () {
         const view: GlobalAgentTools = {
-          skills: yield* repo.skills(null),
+          skills: (yield* globalSkills).map(wire),
           mcp_servers: yield* repo.servers(null),
           skill_sources: yield* repo.sources,
           profile_switches: yield* repo.profileSwitches,
@@ -268,7 +304,8 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
             let items: ReadonlyArray<string>
             if (input.item_id !== undefined && input.item_id !== null) {
               const id = input.item_id
-              if ((yield* repo.skill(null, id)) === null && (yield* repo.server(null, id)) === null)
+              const builtin = isBuiltinId(id) && (yield* globalSkills).some((s) => s.id === id)
+              if (!builtin && (yield* repo.skill(null, id)) === null && (yield* repo.server(null, id)) === null)
                 return yield* new ToolNotFound({ what: "global skill or MCP server", id })
               items = [id]
             } else if (input.source_id !== undefined && input.source_id !== null) {
@@ -334,6 +371,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
       })
 
       const updateSkill = Effect.fn("AgentTools.updateSkill")(function* (owner: ProjectId | null, id: string, input: SkillInput) {
+        yield* notBuiltin(owner, id)
         const at = yield* nowTimestamp
         yield* db.tx(
           Effect.gen(function* () {
@@ -358,6 +396,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
       })
 
       const removeSkill = Effect.fn("AgentTools.removeSkill")(function* (owner: ProjectId | null, id: string) {
+        yield* notBuiltin(owner, id)
         yield* db.tx(
           Effect.gen(function* () {
             const skill = yield* loadSkill(owner, id)
@@ -568,7 +607,10 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
 
       // ---- runs ----
 
-      /** Where a review or summary thread with skills of its own has them, so the project's other runs don't lose or gain them. */
+      /**
+       * Where a review or summary thread with skills of its own, or a learning thread, has them, so the project's other
+       * runs don't lose or gain them.
+       */
       const threadSkillsRoot = (project: ProjectId, thread: TaskId) => `${dataDir.projectDir(project)}/agent-threads/${thread}`
 
       const runTools = Effect.fnUntraced(function* (scope: Scope, sync: boolean) {
@@ -577,7 +619,8 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
         let root: string
         if (scope._tag === "Project") {
           const thread = scope.thread === null ? null : yield* repo.threadTools(scope.thread)
-          if (thread !== null && thread.skills.length > 0) skills = effective(yield* inventory(scope), thread.skills).skills
+          const extra = scope.learning ? LEARNING_SKILLS : (thread?.skills ?? [])
+          if (extra.length > 0) skills = effective(yield* inventory(scope), extra).skills
           o = yield* repo.overrides(scope.project)
           // A workflow's agent step can turn some of them off for its thread.
           const off = thread?.disabled_mcp_servers ?? []
@@ -585,10 +628,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
             servers = servers.filter((s) => !off.includes(s.name))
             o = { ...o, disabled_mcp_servers: [...o.disabled_mcp_servers, ...off] }
           }
-          root =
-            scope.thread !== null && thread !== null && thread.skills.length > 0
-              ? threadSkillsRoot(scope.project, scope.thread)
-              : `${dataDir.projectDir(scope.project)}/agent`
+          root = scope.thread !== null && extra.length > 0 ? threadSkillsRoot(scope.project, scope.thread) : `${dataDir.projectDir(scope.project)}/agent`
         } else root = `${dataDir.profileDir(scope.profile)}/agent`
         if (sync) yield* syncSkills(fs, `${root}/.claude/skills`, skills, sourcesRoot)
         const tools: RunTools = {
@@ -611,8 +651,8 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
         if (task === null || task.project_id === null) return
         const project = task.project_id
         if ((yield* repo.projectProfile(project)) === null) return
-        // The skills a review thread has on top of its project's aren't the project's to list or turn off.
-        const extra = task.kind === "review" ? (yield* repo.threadTools(task.id)).skills : []
+        // The skills a review or learning thread has on top of its project's aren't the project's to list or turn off.
+        const extra = yield* extraOf(task)
         const reported = Array.isArray(init.skills) ? init.skills.filter((s) => !(typeof s === "string" && extra.includes(s))) : init.skills
         const now = yield* DateTime.now
         const at = DateTime.formatIso(now)
@@ -670,8 +710,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
         const scope = scopeOf(task)
         if (project !== null && scope !== null) {
           const inv = yield* inventory(projectScope(project.id))
-          const extra = task.kind === "review" ? (yield* repo.threadTools(task.id)).skills : []
-          board = effective(inv, extra).skills
+          board = effective(inv, yield* extraOf(task)).skills
           off = boardSkillsOff(inv, board)
           o = yield* repo.overrides(project.id)
         } else if (scope !== null) {
