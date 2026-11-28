@@ -9,13 +9,14 @@ import { useSubagentView, subagentTitle } from "./subagentView"
 import { answerPrompt } from "./promptAnswers"
 import { AskCard, BoardQuestionCard, PlanCard, questionsOf, SkippedLine } from "./requestCards"
 import { ConnectionCard } from "./ConnectionCard"
+import { QuizCard } from "./QuizCard"
 import { DraftCard } from "./draftCards"
 import { SignInsCard } from "./SignInsCard"
 import { signInsAsk } from "./signIns"
 import { draftOf } from "./drafts"
 import { useThread } from "./context"
 import { Markdown } from "./Markdown"
-import type { CompactMeta, ConnectionData, PromptData, QuestionData, ResultData } from "./threadModel"
+import type { CompactMeta, ConnectionData, PromptData, QuestionData, QuizData, ResultData } from "./threadModel"
 import { CodeBlock, toolMeta, ToolInput } from "./tools"
 import { workedMs, type FoldedTurn } from "./turnFold"
 
@@ -81,6 +82,13 @@ export function QuestionRow({ id, data, hostId }: { id: number; data: QuestionDa
   const taskId = useThread((t) => t.taskId)
   const movedOn = useThread((t) => t.lastSent > id)
   return <BoardQuestionCard id={id} data={data} hostId={hostId} taskId={taskId} movedOn={movedOn} />
+}
+
+/** A quiz question's card in a learning thread (HE-130): answered once, and not after the conversation moved past it. */
+export function QuizRow({ id, data, hostId }: { id: number; data: QuizData; hostId: string }) {
+  const taskId = useThread((t) => t.taskId)
+  const movedOn = useThread((t) => t.lastSent > id)
+  return <QuizCard id={id} data={data} hostId={hostId} taskId={taskId} movedOn={movedOn} />
 }
 
 /** A connection card (HE-28): settled once, like a question, so one the conversation has moved past isn't answered. */
@@ -251,15 +259,16 @@ export function ResultLine({ data }: { data: ResultData }) {
  * cost, an amber dot if a step waited for approval and a red one if a step failed or was refused. Clicking it shows the
  * steps (and the result line) as they are drawn without it, and folds them again.
  */
-export function FoldedTurnRow({ turn, open, onToggle }: { turn: FoldedTurn; open: boolean; onToggle: () => void }) {
+export function FoldedTurnRow({ turn, running, open, onToggle }: { turn: FoldedTurn; running: boolean; open: boolean; onToggle: () => void }) {
   const { result } = turn
-  const worked = workedMs(result)
+  const worked = result === null ? null : workedMs(result)
   const steps = turn.calls.length
-  const error = !result.interrupted && (result.is_error || (result.subtype && result.subtype !== "success"))
+  const error = result !== null && !result.interrupted && (result.is_error || (result.subtype && result.subtype !== "success"))
+  // HE-130: a learning thread's turn still going folds too (or one whose run ended without a result).
   const bits = [
-    worked !== null ? `Worked for ${duration(worked)}` : "Worked",
+    result === null && running ? "Working" : worked !== null ? `Worked for ${duration(worked)}` : "Worked",
     `${steps} step${steps === 1 ? "" : "s"}`,
-    result.total_cost_usd != null && `$${result.total_cost_usd.toFixed(3)}`,
+    result?.total_cost_usd != null && `$${result.total_cost_usd.toFixed(3)}`,
   ].filter(Boolean)
   return (
     <button
@@ -274,7 +283,7 @@ export function FoldedTurnRow({ turn, open, onToggle }: { turn: FoldedTurn; open
       {turn.failed && <span data-dot="failed" className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" title="A step failed or was refused" />}
       <span className="min-w-0 truncate">
         {bits.join(" · ")}
-        {result.interrupted ? " · Interrupted" : error ? <span className="text-red-400"> · Ended: {result.subtype || "error"}</span> : null}
+        {result?.interrupted ? " · Interrupted" : error ? <span className="text-red-400"> · Ended: {result?.subtype || "error"}</span> : null}
       </span>
       <ChevronRight size={12} className={clsx("shrink-0 text-faint transition-transform", open && "rotate-90")} />
     </button>

@@ -42,7 +42,7 @@ export function useActiveProfile({
   // The sidebar lists the projects of one profile (and the pinned ones): the profile whose board
   // is open, else the one picked last. Opening a project it doesn't list moves to its profile.
   const openProjectsAt = (r: Route, task: Task | undefined) =>
-    r.name === "board" || r.name === "projectSettings"
+    r.name === "board" || r.name === "projectSettings" || r.name === "learn"
       ? projects.filter((p) => p.id === r.projectId)
       : task?.project_id
         ? projects.filter((p) => p.host_id === task.host_id && p.id === task.project_id)
@@ -51,7 +51,7 @@ export function useActiveProfile({
           : []
   /** The profile page `r` needs instead of `current` (`activeProfile`'s `needs`). */
   const needsAt = (r: Route, task: Task | undefined) => (current: string) => {
-    if (r.name === "profile" || r.name === "assistant") return r.profile
+    if (r.name === "profile" || r.name === "assistant" || r.name === "profileLearn") return r.profile
     const open = openProjectsAt(r, task)
     const listed = open.some((p) => profileOf(p) === current || isPinned(p))
     if (r.name === "group") {
@@ -79,9 +79,9 @@ export function useActiveProfile({
   useEffect(() => onNavigate(() => setUrl(here())), [])
   const loaded = useBoard((s) => s.loaded)
   const known =
-    route.name === "profile" || route.name === "assistant"
+    route.name === "profile" || route.name === "assistant" || route.name === "profileLearn"
       ? route.profile === active
-      : route.name === "board" || route.name === "projectSettings"
+      : route.name === "board" || route.name === "projectSettings" || route.name === "learn"
         ? openProjects.length > 0
         : route.name === "group"
           ? loaded

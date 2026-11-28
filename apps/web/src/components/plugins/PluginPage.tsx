@@ -28,11 +28,13 @@ function backLabel(b: Board, to: string): string | null {
       return b.tasks[r.taskId]?.key ?? null
     case "board":
     case "projectSettings":
+    case "learn":
       return b.projects.find((p) => p.id === r.projectId)?.name ?? null
     case "group":
       return r.group
     case "profile":
     case "assistant":
+    case "profileLearn":
       return r.profile
     case "settings":
       return "Settings"

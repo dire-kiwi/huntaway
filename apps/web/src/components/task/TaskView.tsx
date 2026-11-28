@@ -4,6 +4,7 @@ import {
   dependencyQueued,
   documentsOnly,
   isAssistant,
+  isLearningThread,
   isPenThreads,
   isStackThread,
   isRoutine,
@@ -23,7 +24,7 @@ import { clsx } from "clsx"
 import type { Effect } from "effect"
 import type { AtomRegistry } from "effect/reactivity"
 import { ChevronLeft, ChevronRight, Clock, Folder, Play, Square, Workflow as WorkflowIcon, X } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { boardTaskUrl, groupTaskUrl, href, profileTaskUrl, type Panel } from "../../router"
 import { closeTask, closeTaskModal, navigate, setPanelExpanded } from "../../state/route"
 import { board, useBoard } from "../../state/board"
@@ -190,7 +191,11 @@ function useMarkSeen(task: HostTask | undefined) {
   }, [unread, visible, host, id])
 }
 
-export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mode }) {
+/**
+ * `aside`: what the column beside the thread shows in place of the key items, and a tab of its own where there's no room
+ * for the column (a learning subject's objectives, on the subject's page: HE-130).
+ */
+export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mode?: Mode; aside?: ReactNode }) {
   const boardTask = useBoard((s) => s.tasks[taskId])
   const sought = useSoughtTask(taskId, !!boardTask)
   const task = boardTask ?? sought.task
@@ -274,20 +279,24 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
   // The profile's pens thread, and each pen's own: conversations in no repository, like the assistant. HE-105: a stack's
   // own thread is a conversation too, with no changes of its own.
   const pensThread = isPenThreads(task) || isStackThread(task)
+  // HE-130: a learning subject's thread is a conversation too, in its own folder, reached from its project's Learn page.
+  const learning = isLearningThread(task)
   // One in no project is on its profile's board (a scratch task can be in a project).
   const profileScratch = scratch && !task.project_id
   const labels = task.document_at ? taskLabels(task) : []
   const docsOnly = documentsOnly(task)
   const tabs: Tab[] = [
     ...labels,
-    ...(group !== undefined || scratch || assistant || routine || pensThread || docsOnly ? ["thread"] : ["thread", "changes", "code"]),
+    ...(group !== undefined || scratch || assistant || routine || pensThread || learning || docsOnly ? ["thread"] : ["thread", "changes", "code"]),
   ]
+  // The aside's own tab, where there's no room for its column.
+  if (aside !== undefined && !wide) tabs.push("objectives")
   // 6.7: the assistant's morning brief, its memory files and routines.
   if (assistant) tabs.push("brief", "memory", "routines")
   // A project that uses workflows has no reviews of the board's (HA-277): a workflow's steps add their own tabs (a
   // Review one, say). Unless one of the board's is still running, from before it switched.
   const boardReviews = !project?.use_workflows || task.review?.state === "running"
-  const reviews = task.kind === "task" && group === undefined && !docsOnly && !scratch && !assistant && !routine && !pensThread && boardReviews
+  const reviews = task.kind === "task" && group === undefined && !docsOnly && !scratch && !assistant && !routine && !pensThread && !learning && boardReviews
   if (reviews) tabs.push("review")
   // HE-55: once there's a summary, or a review that passed to summarise, it shows folded at the bottom of the thread.
   const summaries = reviews && (task.summaries.length > 0 || task.review?.state === "passed")
@@ -324,6 +333,7 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
     else if (profileScratch && profileName) navigate(mode === "page" ? href({ name: "profile", profile: profileName }) : profileTaskUrl(profileName, task.id))
     else if (assistant && profileName) navigate({ name: "profile", profile: profileName })
     else if (routine && profileName) navigate({ name: "assistant", profile: profileName })
+    else if (learning && project) navigate({ name: "learn", projectId: project.id })
     else if (project) navigate(mode === "page" ? href({ name: "board", projectId: project.id }) : boardTaskUrl(project.id, task.id))
   }
 
@@ -385,7 +395,8 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
       agents &&
       !assistant &&
       !routine &&
-      !pensThread && (
+      !pensThread &&
+      !learning && (
         <Button
           size="sm"
           variant="primary"
@@ -461,7 +472,7 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
 
   const back = () =>
     project
-      ? navigate({ name: "board", projectId: project.id })
+      ? navigate(learning ? { name: "learn", projectId: project.id } : { name: "board", projectId: project.id })
       : group !== undefined
         ? navigate({ name: "group", hostId: task.host_id, group })
         : (profileScratch || assistant) && profileName
@@ -492,6 +503,8 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
               <span title="The profile's assistant: in no project, and off the board">{profileName}</span>
             ) : routine ? (
               <span title="A routine's run of the profile's assistant: back to the assistant">{profileName}'s assistant</span>
+            ) : learning ? (
+              <span title="A learning subject's thread: back to the project's Learn page">{project?.name} · Learn</span>
             ) : (
               project?.name
             )}
@@ -550,18 +563,22 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
                 </Suspense>
               </div>
             ))}
-          <TabContent
-            task={task}
-            project={project}
-            mode={mode}
-            tab={tab}
-            shown={shown}
-            docShown={docShown}
-            wide={wide}
-            summaries={summaries}
-            onShowThread={() => setTab("thread")}
-            onShowCode={() => setTab("code")}
-          />
+          {shown === "objectives" && aside !== undefined ? (
+            <div className="h-full overflow-y-auto">{aside}</div>
+          ) : (
+            <TabContent
+              task={task}
+              project={project}
+              mode={mode}
+              tab={tab}
+              shown={shown}
+              docShown={docShown}
+              wide={wide}
+              summaries={summaries}
+              onShowThread={() => setTab("thread")}
+              onShowCode={() => setTab("code")}
+            />
+          )}
         </main>
         {desktop && (
           <div className={clsx("min-w-0", wide ? "w-1/2 shrink-0" : "flex-1")}>
@@ -587,7 +604,12 @@ export function TaskView({ taskId, mode = "page" }: { taskId: string; mode?: Mod
           (shown === "details" ? (
             <DetailsSide key={task.id} task={task} mode={mode} className={SIDE} />
           ) : (
-            keyItems && <KeyItems key={task.id} task={task} className={SIDE} onReveal={() => setTab("thread")} />
+            keyItems &&
+            (aside !== undefined ? (
+              <div className={SIDE}>{aside}</div>
+            ) : (
+              <KeyItems key={task.id} task={task} className={SIDE} onReveal={() => setTab("thread")} />
+            ))
           ))}
       </div>
     </div>

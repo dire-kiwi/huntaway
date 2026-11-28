@@ -102,6 +102,10 @@ export const triggers: { readonly [M in keyof Methods]?: BoardTrigger<M> } = {
   "assistant.memory": (board, p) => assistantRunning(board, p.profile_id),
   "assistant.memoryFile": (board, p) => assistantRunning(board, p.profile_id),
   "assistant.memoryHistory": (board, p) => assistantRunning(board, p.profile_id),
+  // HE-130: a project's or a profile's subjects, and a subject's detail, on each `learning` event about them (a subject
+  // made, changed or removed, a question asked, answered or marked).
+  "learning.subjects": (board, p) => board.learning.get(p.project_id ?? p.profile_id ?? "") ?? 0,
+  "learning.subject": (board, p) => board.learning.get(p.id) ?? 0,
 }
 
 /** The key a host's group is invalidated by. */

@@ -1,7 +1,7 @@
 import { clsx } from "clsx"
 import { Hourglass, Loader2 } from "lucide-react"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { backgroundIdle, type HostTask as Task } from "@huntaway/client"
+import { backgroundIdle, isLearningThread, type HostTask as Task } from "@huntaway/client"
 import type { Turn } from "@huntaway/contracts"
 import { useSubagentView, type Subagent } from "./thread/subagentView"
 import type { Item, ThreadModel } from "./thread/threadModel"
@@ -265,7 +265,7 @@ function ThreadView({
             {paging.loaded && items.length === 0 && !task.running && !paging.more && empty}
             <TurnsCtx.Provider value={turnsCtx}>
               <SubagentRows>
-                <ItemList items={items} running={task.running} hostId={task.host_id} cwd={cwd} />
+                <ItemList items={items} running={task.running} hostId={task.host_id} cwd={cwd} learning={isLearningThread(task)} />
               </SubagentRows>
             </TurnsCtx.Provider>
             <StreamingText task={task} onGrow={follow} />

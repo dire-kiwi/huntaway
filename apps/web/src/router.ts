@@ -7,6 +7,10 @@ export type Route =
   /** The profile's assistant, full width. */
   | { name: "assistant"; profile: string }
   | { name: "board"; projectId: string }
+  /** HE-130: a project's Learn page, its subjects (the `learning` experiment's), or one subject's page. */
+  | { name: "learn"; projectId: string; subject?: string }
+  /** HE-130: a profile's Learn page, every one of its projects' subjects. */
+  | { name: "profileLearn"; profile: string }
   | { name: "group"; hostId: string; group: string }
   /** `tab` is the section of the settings open, the first one when it's missing. */
   | { name: "projectSettings"; projectId: string; tab?: string }
@@ -41,6 +45,7 @@ export function parse(path: string): Route {
   const [first, second, third, fourth] = parts
   switch (first) {
     case "profile":
+      if (second && third === "learn") return { name: "profileLearn", profile: decode(second) }
       if (second) return { name: "profile", profile: decode(second) }
       break
     case "assistant":
@@ -65,6 +70,7 @@ export function parse(path: string): Route {
     case "p":
       if (!second) break
       if (third === "settings") return { name: "projectSettings", projectId: second, ...(fourth && { tab: decode(fourth) }) }
+      if (third === "learn") return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }) }
       return { name: "board", projectId: second }
     case undefined:
       break
@@ -81,6 +87,10 @@ export function href(r: Route): string {
       return "/"
     case "profile":
       return `/profile/${encodeURIComponent(r.profile)}`
+    case "profileLearn":
+      return `/profile/${encodeURIComponent(r.profile)}/learn`
+    case "learn":
+      return `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}`
     case "assistant":
       return `/assistant/${encodeURIComponent(r.profile)}`
     case "settings":
