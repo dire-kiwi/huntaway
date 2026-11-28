@@ -321,6 +321,8 @@ export const convertTask = (
     created_by: t.created_by,
     // HE-117: the old board had no sets.
     lead_id: null,
+    // HE-127: nor learning.
+    learning_subject_id: null,
     set_branch: null,
     task_type: taskType,
     labels,

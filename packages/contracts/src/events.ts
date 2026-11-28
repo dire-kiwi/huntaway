@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { AgentConfig } from "./agentConfig.ts"
 import { Approval, ApprovalAction, ApprovalRulesView } from "./approval.ts"
 import { HostSettings } from "./host.ts"
-import { AutomationId, HostId, ProfileId, ProjectId, RequestId, TaskId, WorkflowId } from "./ids.ts"
+import { AutomationId, HostId, ProfileId, ProjectId, RequestId, SubjectId, TaskId, WorkflowId } from "./ids.ts"
 import { Pen } from "./pen.ts"
 import { Profile } from "./profile.ts"
 import { Project } from "./project.ts"
@@ -139,6 +139,19 @@ export const PluginEventChanged = Schema.Struct({
   ...seq,
 })
 
+/**
+ * HE-127: a learning subject was made, changed (its objectives, its questions, so its levels, too) or removed: a
+ * client reads it again (`learning.subject`, `learning.subjects`).
+ */
+export const LearningChanged = Schema.Struct({
+  type: Schema.Literal("learning"),
+  profile_id: ProfileId,
+  project_id: ProjectId,
+  subject_id: SubjectId,
+  removed: Schema.Boolean,
+  ...seq,
+})
+
 export const BoardEvent = Schema.Union([
   Hello,
   Resync,
@@ -173,6 +186,8 @@ export const BoardEvent = Schema.Union([
   WorkflowRunsChanged,
   // HE-34
   PluginEventChanged,
+  // HE-127
+  LearningChanged,
 ])
 export type BoardEvent = typeof BoardEvent.Type
 

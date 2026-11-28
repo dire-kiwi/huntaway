@@ -3,7 +3,15 @@ import { Folder, FolderGit2, Settings2 } from "lucide-react"
 import { useAtom } from "@effect/atom-react"
 import { Effect } from "effect"
 import { useCallback, useMemo, useState } from "react"
-import { isArchived, isAssistants, isPenThreads, needsWorktreeSetup, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
+import {
+  isArchived,
+  isAssistants,
+  isLearningThread,
+  isPenThreads,
+  needsWorktreeSetup,
+  type HostProject as Project,
+  type HostTask as Task,
+} from "@huntaway/client"
 import { ACTIVE_VIEW, canPen, inTab, isPenView, moveToPen, PenRefused, viewTabs, type PenLanes } from "./penModel"
 import { useShallow } from "../boardHelpers"
 import { PenTabs, tabCounts, usePenTabs } from "./Pens"
@@ -184,7 +192,14 @@ export function ProfileBoard({ profile }: { profile: string }) {
   const boardTasks = useBoard(
     useShallow((s) =>
       Object.values(s.tasks).filter(
-        (t) => t.kind === "task" && !isAssistants(t) && !isPenThreads(t) && !t.parent_id && ids.has(`${t.host_id}:${t.profile_id}`) && !isArchived(t, now),
+        (t) =>
+          t.kind === "task" &&
+          !isAssistants(t) &&
+          !isPenThreads(t) &&
+          !isLearningThread(t) &&
+          !t.parent_id &&
+          ids.has(`${t.host_id}:${t.profile_id}`) &&
+          !isArchived(t, now),
       ),
     ),
   )

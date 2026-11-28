@@ -1,0 +1,314 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Option, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { isOnBoard, ObjectiveId, ProjectId, QuestionId, SubjectId, TaskId, threadKindOf, Timestamp } from "@huntaway/contracts"
+import type { BoardEvent, LearningSubject, Mark, QuestionKind } from "@huntaway/contracts"
+import { gitRepo, TestBoard } from "@huntaway/testing"
+import { Actor } from "../platform/Changes.ts"
+import { Db } from "../platform/Db.ts"
+import { Events } from "../platform/Events.ts"
+import { Profiles } from "../profiles/Profiles.ts"
+import { Projects } from "../projects/Projects.ts"
+import { RunRepo } from "../runs/RunRepo.ts"
+import { Runs } from "../runs/Runs.ts"
+import { HostSettings } from "../settings/HostSettings.ts"
+import { TaskRepo } from "../tasks/TaskRepo.ts"
+import { Tasks } from "../tasks/Tasks.ts"
+import { Threads } from "../threads/Threads.ts"
+import { Learning } from "./Learning.ts"
+import { LearningRepo } from "./LearningRepo.ts"
+import { startMessage } from "./text.ts"
+
+// Learning subjects (HE-127) on the whole board's services: behind the experiment, a subject made with its thread and
+// started, its levels the rule's, its answer keys kept from clients until marked, and two subjects of one project that
+// don't touch each other. This test board has no ia-shim: a run is registered (its message written) and its launch gives
+// up, which is what "started" means here.
+
+const tag = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) => Effect.map(Effect.flip(effect), (e) => e._tag)
+
+const switchOn = Effect.flatMap(HostSettings, (s) => s.update({ experiments: ["learning"] })).pipe(Effect.orDie)
+
+/** A profile with a project on a git repository. */
+const board = Effect.gen(function* () {
+  const me = yield* (yield* Profiles).create({ name: "me" })
+  const project = yield* (yield* Projects).create({ profile_id: me.id, name: "Roadbook", key: "RB", repo_path: yield* gitRepo })
+  return { me, project }
+}).pipe(Effect.orDie)
+
+/** Whether the thread's agent was started: a run was registered for it. */
+const started = (id: LearningSubject["task_id"]) =>
+  Effect.gen(function* () {
+    if (id === null) return false
+    const latest = yield* (yield* RunRepo).latest(id)
+    if (Option.isSome(latest)) yield* (yield* Runs).launched(id)
+    return Option.isSome(latest)
+  })
+
+const userMessages = (id: NonNullable<LearningSubject["task_id"]>) =>
+  Effect.map(
+    Effect.flatMap(Threads, (threads) => threads.stored(id)),
+    (s) => s.entries.flatMap((e) => (e.item.type === "user_message" ? [e.item.text] : [])),
+  ).pipe(Effect.orDie)
+
+/** A subject's thread, which it has. */
+const threadOf = (s: LearningSubject) => s.task_id ?? assert.fail("the subject has no thread")
+
+const AT = Timestamp.make("2026-11-29T00:00:00.000Z")
+
+/** A core objective of `subject` tested by Read and Predict. */
+const addObjective = (subject: SubjectId, text: string) =>
+  Effect.gen(function* () {
+    const repo = yield* LearningRepo
+    const id = ObjectiveId.make(yield* (yield* SecureRandom.SecureRandom).uuidV4())
+    return yield* (yield* Db).tx(
+      repo.insertObjective({ id, subject_id: subject, text, core: true, refs: [], kinds: ["read", "predict"], check: null, retired: false }, AT),
+    )
+  })
+
+/** A question of `subject` on `objectives`, asked and (with a mark) marked. */
+const ask = (subject: SubjectId, objectives: ReadonlyArray<ObjectiveId>, kind: QuestionKind, mark: Mark | null, final = false) =>
+  Effect.gen(function* () {
+    const repo = yield* LearningRepo
+    const id = QuestionId.make(yield* (yield* SecureRandom.SecureRandom).uuidV4())
+    const q = yield* (yield* Db).tx(
+      repo.insertQuestion(
+        {
+          id,
+          subject_id: subject,
+          objectives,
+          kind,
+          final,
+          prompt: `A ${kind} question`,
+          options: kind === "pick" ? ["A", "B"] : null,
+          starter: null,
+          language: null,
+          expected: `The answer to a ${kind} question`,
+          check: kind === "predict" ? "roadbook run chart.road" : null,
+          commit: "abc1234",
+          request_id: null,
+        },
+        AT,
+      ),
+    )
+    if (mark !== null) yield* repo.updateQuestion(q.id, { answer: "mine", answered_at: AT, mark, feedback: "ok", marked_at: AT })
+    return q
+  })
+
+/** What a call was refused with: the switch (`learning`), else its error's tag. */
+const off = (e: { readonly _tag: string; readonly what?: string }) => (e._tag === "Unavailable" ? e.what : e._tag)
+const refused = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) => Effect.map(Effect.flip(effect), off)
+
+const run = <A, E, R>(effect: Effect.Effect<A, E, R>, noAgents = false) => effect.pipe(Effect.scoped, Effect.provide(TestBoard({ noAgents })))
+
+describe("Learning", () => {
+  it.effect("refuses everything while the experiment is off", () =>
+    run(
+      Effect.gen(function* () {
+        const learning = yield* Learning
+        const { me, project } = yield* board
+        const id = SubjectId.make("s")
+        assert.deepStrictEqual(
+          [
+            yield* refused(learning.subjects({ project: project.id })),
+            yield* refused(learning.subjects({ profile: me.id })),
+            yield* refused(learning.subject(id)),
+            yield* refused(learning.create({ project_id: project.id, name: "The language" })),
+            yield* refused(learning.update(id, { name: "x" })),
+            yield* refused(learning.remove(id, Actor.user)),
+            yield* refused(learning.ofThread(TaskId.make("t"))),
+          ],
+          ["learning", "learning", "learning", "learning", "learning", "learning", "learning"],
+        )
+        // Nothing was made.
+        assert.deepStrictEqual(yield* (yield* LearningRepo).subjects({ project: project.id }), [])
+      }),
+    ),
+  )
+
+  it.effect("makes a subject with its thread in the project, off the board, and starts it", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const { me, project } = yield* board
+        const made = yield* learning.create({ project_id: project.id, name: "  The language ", scope: "Read and write charts", guide: " " })
+        assert.deepStrictEqual(
+          [made.name, made.scope, made.guide, made.status, made.levels, made.last_asked_at, made.profile_id, made.project_id],
+          ["The language", "Read and write charts", null, "learning", { new: 0, shaky: 0, solid: 0 }, null, me.id, project.id],
+        )
+        const thread = yield* (yield* Tasks).get(threadOf(made))
+        assert.deepStrictEqual(
+          [thread.key, thread.title, thread.description, thread.task_type, thread.learning_subject_id, thread.use_worktree, thread.worktree_path],
+          ["RB-1", "The language", "Read and write charts", "learning", made.id, false, null],
+        )
+        const kind = threadKindOf(thread)
+        assert.deepStrictEqual(kind, { _tag: "Learning", project_id: project.id, subject: made.id })
+        assert.isFalse(isOnBoard(kind))
+        // Started, on the subject.
+        assert.isTrue(yield* started(made.task_id))
+        assert.deepStrictEqual(yield* userMessages(thread.id), [startMessage({ name: "The language", scope: "Read and write charts", guide: null })])
+        // It lasts: never to review, merge or Done.
+        assert.strictEqual(yield* tag((yield* Tasks).update(thread.id, { status: "in_review" }, Actor.user)), "Invalid")
+        // Listed for its project and its profile, and found from its thread.
+        assert.deepStrictEqual(
+          (yield* learning.subjects({ project: project.id })).map((s) => s.id),
+          [made.id],
+        )
+        assert.deepStrictEqual(
+          (yield* learning.subjects({ profile: me.id })).map((s) => s.id),
+          [made.id],
+        )
+        assert.strictEqual((yield* learning.ofThread(thread.id))?.id, made.id)
+        // A second of the same name (in any case) is refused; a blank name, and a project that isn't there, too.
+        assert.strictEqual(yield* tag(learning.create({ project_id: project.id, name: "the LANGUAGE" })), "Conflict")
+        assert.strictEqual(yield* tag(learning.create({ project_id: project.id, name: "  " })), "Invalid")
+        assert.strictEqual(yield* tag(learning.create({ project_id: ProjectId.make("gone"), name: "X" })), "ProjectNotFound")
+        assert.strictEqual(yield* tag(learning.subject(SubjectId.make("gone"))), "SubjectNotFound")
+      }),
+    ),
+  )
+
+  it.effect("makes the subject on a host without agents, its thread waiting in To do", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const { project } = yield* board
+        const made = yield* (yield* Learning).create({ project_id: project.id, name: "How a chart runs", guide: "learning-roadbook-runs" })
+        assert.strictEqual(made.guide, "learning-roadbook-runs")
+        const thread = yield* (yield* Tasks).get(threadOf(made))
+        assert.deepStrictEqual([thread.status, yield* started(made.task_id)], ["todo", false])
+      }),
+      true,
+    ),
+  )
+
+  it.effect("works the levels out from the questions, and keeps the answer key from a client until a question is marked", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const { project } = yield* board
+        const s = yield* learning.create({ project_id: project.id, name: "The language" })
+        const o1 = yield* addObjective(s.id, "Say which state a chart ends in")
+        const o2 = yield* addObjective(s.id, "Write a machine that passes roadbook check")
+        assert.deepStrictEqual([o1.number, o2.number], [1, 2])
+        yield* ask(s.id, [o1.id], "read", "correct")
+        yield* ask(s.id, [o2.id], "read", "wrong")
+        yield* ask(s.id, [o1.id], "predict", "correct")
+        const open = yield* ask(s.id, [o2.id], "predict", null)
+        const d = yield* learning.subject(s.id)
+        assert.deepStrictEqual(
+          d.objectives.map((o) => [o.number, o.level]),
+          [
+            [1, "solid"],
+            [2, "shaky"],
+          ],
+        )
+        assert.deepStrictEqual([d.subject.levels, d.subject.last_asked_at, d.known, d.final], [{ new: 0, shaky: 1, solid: 1 }, AT, false, null])
+        // The marked questions show their answer key and check; the open one shows neither.
+        assert.deepStrictEqual(
+          d.questions.map((q) => [q.number, q.expected !== null, q.check !== null]),
+          [
+            [1, true, false],
+            [2, true, false],
+            [3, true, true],
+            [4, false, false],
+          ],
+        )
+        // Nor does one closed unanswered, which may be asked again.
+        yield* (yield* LearningRepo).updateQuestion(open.id, { mark: "unanswered", marked_at: AT })
+        assert.isNull((yield* learning.subject(s.id)).questions[3]?.expected)
+        // Known is the rule's to say: refused until every core objective is solid and the final task passed.
+        assert.strictEqual(yield* tag(learning.update(s.id, { status: "known" })), "Invalid")
+        yield* ask(s.id, [o2.id], "read", "correct")
+        yield* ask(s.id, [o1.id], "pick", "partly")
+        yield* ask(s.id, [o2.id], "predict", "correct")
+        assert.strictEqual(yield* tag(learning.update(s.id, { status: "known" })), "Invalid")
+        const final = yield* ask(s.id, [o1.id, o2.id], "write", "correct", true)
+        const after = yield* learning.subject(s.id)
+        assert.deepStrictEqual([after.known, after.final, after.subject.levels], [true, final.id, { new: 0, shaky: 0, solid: 2 }])
+        const known = yield* learning.update(s.id, { status: "known" })
+        assert.deepStrictEqual([known.status, known.known_at !== null], ["known", true])
+        // Paused and back, as a sitting ends and another starts.
+        assert.strictEqual((yield* learning.update(s.id, { status: "paused" })).status, "paused")
+      }),
+    ),
+  )
+
+  it.effect("renames its thread with it, and tells the boards of each change", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const { project } = yield* board
+        const watch = yield* (yield* Events).watch(undefined)
+        const s = yield* learning.create({ project_id: project.id, name: "The language" })
+        const renamed = yield* learning.update(s.id, { name: "Roadbook: the language", scope: "Charts", commit: " abc1234 " })
+        assert.deepStrictEqual([renamed.name, renamed.scope, renamed.commit], ["Roadbook: the language", "Charts", "abc1234"])
+        assert.strictEqual((yield* (yield* Tasks).get(threadOf(s))).title, "Roadbook: the language")
+        yield* learning.remove(s.id, Actor.user)
+        const seen = yield* watch.live.pipe(
+          Stream.filter((e: BoardEvent) => e.type === "learning"),
+          Stream.take(3),
+          Stream.runCollect,
+        )
+        assert.deepStrictEqual(
+          seen.map((e) => (e.type === "learning" ? [e.subject_id, e.project_id, e.removed] : e.type)),
+          [
+            [s.id, project.id, false],
+            [s.id, project.id, false],
+            [s.id, project.id, true],
+          ],
+        )
+      }),
+    ),
+  )
+
+  it.effect("keeps two subjects of a project apart: removing one leaves the other whole", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const { project } = yield* board
+        const a = yield* learning.create({ project_id: project.id, name: "The language" })
+        const b = yield* learning.create({ project_id: project.id, name: "How a chart runs" })
+        assert.notStrictEqual(a.task_id, b.task_id)
+        const oa = yield* addObjective(a.id, "Read a chart")
+        const ob = yield* addObjective(b.id, "Follow a run")
+        // Objectives are numbered in their own subject.
+        assert.deepStrictEqual([oa.number, ob.number], [1, 1])
+        yield* ask(a.id, [oa.id], "read", "correct")
+        yield* ask(b.id, [ob.id], "read", "correct")
+        yield* ask(b.id, [ob.id], "pick", "wrong")
+        const before = yield* learning.subject(b.id)
+        assert.deepStrictEqual(
+          before.questions.map((q) => q.number),
+          [1, 2],
+        )
+        // An answer on one subject's objective is nothing to the other's.
+        assert.deepStrictEqual(
+          [(yield* learning.subject(a.id)).subject.levels, before.subject.levels],
+          [
+            { new: 0, shaky: 1, solid: 0 },
+            { new: 0, shaky: 1, solid: 0 },
+          ],
+        )
+        yield* learning.remove(a.id, Actor.user)
+        // The one removed is gone, with its thread, objectives and questions.
+        assert.strictEqual(yield* tag(learning.subject(a.id)), "SubjectNotFound")
+        assert.isNull(yield* (yield* TaskRepo).get(threadOf(a)))
+        assert.deepStrictEqual(yield* (yield* LearningRepo).objectives([a.id]), [])
+        assert.deepStrictEqual(yield* (yield* LearningRepo).questions([a.id]), [])
+        // The other is as it was, its thread too.
+        assert.deepStrictEqual(yield* learning.subject(b.id), before)
+        assert.isNotNull(yield* (yield* TaskRepo).get(threadOf(b)))
+        assert.deepStrictEqual(
+          (yield* learning.subjects({ project: project.id })).map((s) => s.id),
+          [b.id],
+        )
+        // And the first's name is free again.
+        assert.strictEqual((yield* learning.create({ project_id: project.id, name: "The language" })).name, "The language")
+      }),
+    ),
+  )
+})

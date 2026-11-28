@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentConfigId, PenId, ProfileId, ProjectId, RunId, TaskId } from "./ids.ts"
+import { AgentConfigId, PenId, ProfileId, ProjectId, RunId, SubjectId, TaskId } from "./ids.ts"
 import { Timestamp } from "./time.ts"
 
 // The task: the central type of the board (docs/plan/03-domain.md, The task), with the values kept on it as JSON. Field
@@ -22,9 +22,10 @@ export type TaskKind = typeof TaskKind.Type
 
 /**
  * What a thread is, if not a code task or a review. Of a task: `scratch`, `assistant`, `routine`, `pens`, `pen`, `stack`
- * (HE-105: a stack's own thread, under its bottom task). Of a review thread: `summary` or `workflow`. See `threadKindOf`.
+ * (HE-105: a stack's own thread, under its bottom task), `learning` (HE-127: a learning subject's thread, in its project).
+ * Of a review thread: `summary` or `workflow`. See `threadKindOf`.
  */
-export const TaskType = Schema.Literals(["scratch", "assistant", "routine", "pens", "pen", "stack", "summary", "workflow"])
+export const TaskType = Schema.Literals(["scratch", "assistant", "routine", "pens", "pen", "stack", "learning", "summary", "workflow"])
 export type TaskType = typeof TaskType.Type
 
 /** A document a task's agent writes besides its other work: an HTML plan or artifact, or a Mermaid diagram. */
@@ -373,6 +374,11 @@ export const Task = Schema.Struct({
    * for every task not in a set. Absent from older servers.
    */
   lead_id: Schema.optional(Schema.NullOr(TaskId)),
+  /**
+   * HE-127: the learning subject a learning thread (`task_type` `learning`) is for; null for every other task. Absent from
+   * older servers.
+   */
+  learning_subject_id: Schema.optional(Schema.NullOr(SubjectId)),
   /** Order within (project, status, kind). */
   position: Schema.Finite,
   /** Where its agent works when not where its kind and project say: absolute, or relative to the data folder. */

@@ -33,6 +33,8 @@ const order: ReadonlyArray<ReadonlyArray<string>> = [
   ["automations"],
   ["docs"],
   ["assistant"],
+  // HE-127: learning subjects, their threads and the rule for knowing one; the board's learning tools (mcp) use them.
+  ["learning"],
   ["mcp"],
   // HE-34: the plugins, which define their servers with the MCP area and send through the runs area.
   ["plugins"],

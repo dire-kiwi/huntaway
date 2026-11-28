@@ -207,8 +207,8 @@ export interface SendFacts {
   readonly heldBy?: string | null | undefined
 }
 
-/** The lasting threads whose first prompt is the user's message (the assistant, the pens threads, a stack's thread). */
-const CONVERSATIONS: ReadonlySet<string> = new Set(["assistant", "pens", "pen", "stack"])
+/** The lasting threads whose first prompt is the user's message (the assistant, the pens threads, a stack's thread, a learning subject's). */
+const CONVERSATIONS: ReadonlySet<string> = new Set(["assistant", "pens", "pen", "stack", "learning"])
 
 /** The old `send_message`'s cases, in its order. */
 export const decideSend = (f: SendFacts): SendDecision => {

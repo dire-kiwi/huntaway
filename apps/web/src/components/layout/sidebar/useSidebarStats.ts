@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { isAssistants, isPenThreads, readyToCheck, type HostTask as Task } from "@huntaway/client"
+import { isAssistants, isLearningThread, isPenThreads, readyToCheck, type HostTask as Task } from "@huntaway/client"
 import type { Status } from "@huntaway/contracts"
 import { groupKey } from "../../../projectGroups"
 import type { Stats } from "./NavItem"
@@ -12,8 +12,9 @@ export function useSidebarStats(tasks: Record<string, Task>, profileOf: ProfileO
     // Each profile's tasks by column, by profile name.
     const byProfile: Record<string, Partial<Record<Status, number>>> = {}
     for (const t of Object.values(tasks)) {
-      // The assistant and its routines' threads are off the board (see AssistantEntry), as is the pens thread.
-      if (t.kind !== "task" || isAssistants(t) || isPenThreads(t)) continue
+      // The assistant and its routines' threads are off the board (see AssistantEntry), as are the pens thread and a
+      // learning subject's (HE-127).
+      if (t.kind !== "task" || isAssistants(t) || isPenThreads(t) || isLearningThread(t)) continue
       const name = profileOf(t)
       if (name) {
         const counts = (byProfile[name] ??= {})

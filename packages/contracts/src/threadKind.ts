@@ -1,4 +1,4 @@
-import type { PenId, ProjectId, TaskId } from "./ids.ts"
+import type { PenId, ProjectId, SubjectId, TaskId } from "./ids.ts"
 import type { DocumentLabel, Status, Task } from "./task.ts"
 
 // What kind of thread a task row is (docs/plan/03-domain.md, What kind of thread a task row is). The old code asked
@@ -25,6 +25,11 @@ export type ThreadKind =
   | { readonly _tag: "Pen"; readonly pen: PenId | null }
   /** HE-105: a stack's own thread, in its project, under the stack's bottom task (`of`), which looks after the stack. */
   | { readonly _tag: "Stack"; readonly of: TaskId }
+  /**
+   * HE-127: a learning subject's own thread, in its project, where the user is taught and quizzed on the subject. It
+   * works in its own folder and reads the project's repository without changing it.
+   */
+  | { readonly _tag: "Learning"; readonly project_id: ProjectId; readonly subject: SubjectId }
   /** Threads under a task (kind `review`): a reviewer, a summarizer, a workflow's agent step. */
   | { readonly _tag: "Review"; readonly of: TaskId }
   | { readonly _tag: "Summary"; readonly of: TaskId }
@@ -33,7 +38,7 @@ export type ThreadKind =
 /** The fields `threadKindOf` reads, so the server can ask of a row before it is a whole `Task`. */
 export type ThreadKindFields = Pick<
   Task,
-  "id" | "kind" | "task_type" | "project_id" | "parent_id" | "group_name" | "pen_id" | "labels" | "work_dir" | "use_worktree"
+  "id" | "kind" | "task_type" | "project_id" | "parent_id" | "group_name" | "pen_id" | "labels" | "work_dir" | "use_worktree" | "learning_subject_id"
 >
 
 /**
@@ -61,6 +66,12 @@ export const threadKindOf = (task: ThreadKindFields): ThreadKind => {
       return { _tag: "Pen", pen: task.pen_id }
     case "stack":
       return { _tag: "Stack", of: parent }
+    case "learning": {
+      // Always made in a project, for a subject; a row without them (none is made so) works as a scratch task would.
+      const subject = task.learning_subject_id ?? null
+      if (task.project_id !== null && subject !== null) return { _tag: "Learning", project_id: task.project_id, subject }
+      return { _tag: "Scratch", project_id: task.project_id }
+    }
     case "scratch":
       return { _tag: "Scratch", project_id: task.project_id }
     case "summary":
@@ -84,7 +95,10 @@ interface KindFacts {
 }
 
 const anyStatus: ReadonlySet<Status> = new Set(["backlog", "todo", "in_progress", "needs_attention", "in_review", "ready_for_merge", "done"])
-/** Lasting threads (the assistant, the pens thread, a pen's thread, a stack's thread) are never reviewed, merged, done or parked. */
+/**
+ * Lasting threads (the assistant, the pens thread, a pen's thread, a stack's thread, a learning subject's thread) are never
+ * reviewed, merged, done or parked.
+ */
 const lastingStatuses: ReadonlySet<Status> = new Set(["todo", "in_progress", "needs_attention"])
 const noStatus: ReadonlySet<Status> = new Set()
 
@@ -98,6 +112,7 @@ const facts: { readonly [Tag in ThreadKind["_tag"]]: KindFacts } = {
   PensRoot: { onBoard: false, statuses: lastingStatuses, letter: "S" },
   Pen: { onBoard: false, statuses: lastingStatuses, letter: "S" },
   Stack: { onBoard: false, statuses: lastingStatuses, letter: "T" },
+  Learning: { onBoard: false, statuses: lastingStatuses, letter: "T" },
   Review: { onBoard: false, statuses: noStatus, letter: "T" },
   Summary: { onBoard: false, statuses: noStatus, letter: "T" },
   WorkflowStep: { onBoard: false, statuses: noStatus, letter: "T" },

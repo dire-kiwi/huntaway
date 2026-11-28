@@ -394,6 +394,8 @@ export const checkDependencies = (
     if (dep.kind !== "task" || dep.project_id !== projectId) return badDeps(`"${dep.title}" isn't a task in the same project`)
     // HE-105: a stack's thread lasts, so nothing waiting on it would ever start.
     if (dep.task_type === "stack") return badDeps(`"${dep.title}" is a stack's thread, which is never done`)
+    // HE-127: nor does a learning subject's thread.
+    if (dep.task_type === "learning") return badDeps(`"${dep.title}" is a learning thread, which is never done`)
     if (dep.id === taskId) return badDeps("a task can't depend on itself")
     if (taskId !== null && reaches(tasks, dep, taskId, (x) => x.depends_on)) return badDeps(`"${dep.title}" already depends on this task`)
     out.push(dep.id)

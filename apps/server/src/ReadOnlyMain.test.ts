@@ -223,6 +223,9 @@ const readPayloads = (f: ImportedFolder): Readonly<Record<string, unknown>> => {
     "workflows.list": { project_id: f.project },
     "workflows.get": { id: "none" },
     "workflows.runsOfTask": { task_id: f.task },
+    // HE-127: off on a rehearsal (the experiment's switch), so refused as unavailable, not as a change.
+    "learning.subjects": { project_id: f.project },
+    "learning.subject": { id: "none" },
     "analytics.report": day,
     "analytics.contextStats": day,
     "analytics.tokenStats": day,

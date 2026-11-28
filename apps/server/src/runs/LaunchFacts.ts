@@ -223,7 +223,8 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           yield* mkdir(own)
           return own
         }
-        if (task.kind === "task" && (task.task_type === "pen" || task.task_type === "scratch")) {
+        // HE-127: as is a learning subject's thread, for its notes, answer files and copies of the code.
+        if (task.kind === "task" && (task.task_type === "pen" || task.task_type === "scratch" || task.task_type === "learning")) {
           const own = dataDir.documents(task.id)
           yield* mkdir(own)
           return own

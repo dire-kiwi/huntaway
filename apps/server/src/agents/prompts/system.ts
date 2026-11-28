@@ -12,6 +12,7 @@ import { documentsOnly } from "../../prompts/documentsOnly.ts"
 import { codexGithubNote, githubNote } from "../../prompts/github.ts"
 import { group } from "../../prompts/group.ts"
 import { labels } from "../../prompts/labels.ts"
+import { learningThread } from "../../prompts/learning.ts"
 import { pen } from "../../prompts/pen.ts"
 import { pens } from "../../prompts/pens.ts"
 import { profilesNote } from "../../prompts/profilesNote.ts"
@@ -79,6 +80,7 @@ const ownPrompt: { readonly [Tag in ThreadKind["_tag"]]: (kind: ThreadKind, c: P
   PensRoot: (_, c) => pens({ number: c.task.number, id: c.task.id, codex: c.codex, acp: c.acp }),
   Pen: (_, c) => pen({ number: c.task.number, id: c.task.id, codex: c.codex, acp: c.acp }),
   Stack: (kind, c) => stackThread({ key: keyOf(kind, c, c.task.number), title: c.task.title, id: c.task.id, project: c.project }),
+  Learning: (kind, c) => learningThread({ key: keyOf(kind, c, c.task.number), id: c.task.id, subject: c.task.title, project: c.project }),
   Review: underTask("review"),
   Summary: underTask("summary"),
   WorkflowStep: underTask("workflow"),
