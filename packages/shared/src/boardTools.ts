@@ -42,7 +42,29 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
   "delete_workflow",
   "run_workflow",
   "submit_review",
+  // HE-128: learning subjects' (all but learning_set for their threads only).
+  "learning_get",
+  "learning_set",
+  "quiz_ask",
+  "quiz_hint",
+  "quiz_mark",
+  "learning_finish",
   // HE-78: registered with the browser area (apps/server/src/browser/HtmlRender.ts), whose Chrome takes the previews.
   "html_preview",
   "html_render",
 ]
+
+/**
+ * Which of the board's tools a run is offered (HE-128): a review thread's the reviewers' only; a learning thread's the
+ * learning ones (`learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`) besides all the rest; any other thread's
+ * all but those two groups.
+ */
+export type ToolAudience = "review" | "learning" | "thread"
+
+/** A task's runs' audience. */
+export const audienceOf = (task: { readonly kind: string; readonly task_type: string | null }): ToolAudience =>
+  task.kind === "review" ? "review" : task.task_type === "learning" ? "learning" : "thread"
+
+/** A run's audience as its launch recorded it (`mcp-run.json`'s `review` and `learning`). */
+export const recordedAudience = (settings: { readonly review: boolean; readonly learning?: boolean | undefined }): ToolAudience =>
+  settings.review ? "review" : settings.learning === true ? "learning" : "thread"

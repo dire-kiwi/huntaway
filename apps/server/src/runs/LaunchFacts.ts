@@ -1,6 +1,7 @@
 import { Config, Context, Effect, FileSystem, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { AgentConfigId, PermissionMode, Project, Rewind, Task, TaskId } from "@huntaway/contracts"
+import { audienceOf } from "@huntaway/shared"
 import type { LaunchSpec } from "../agents/AgentDriver.ts"
 import { ApprovalRules } from "../agents/ApprovalRules.ts"
 import { AgentTools } from "../agents/AgentTools.ts"
@@ -397,7 +398,6 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           memory: workspace?.memory,
         })
         const configDir = yield* configDirOf(task, cfg)
-        const review = task.kind === "review"
         const spec = yield* claudeLaunch({
           run: run.id,
           runDir: dir.path(run.id),
@@ -431,7 +431,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           mcp: {
             url: `http://127.0.0.1:${yield* listening.port}/api/mcp/${encodeURIComponent(run.id)}/`,
             secret: yield* identity.runSecret(run.id),
-            manifest: yield* requests.manifest(review),
+            manifest: yield* requests.manifest(audienceOf(task)),
           },
         })
         // Where its conversation is kept, if it starts one, and the effort it was given (review statistics).
@@ -579,7 +579,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           mcp: {
             url: `http://127.0.0.1:${yield* listening.port}/api/mcp/${encodeURIComponent(run.id)}/`,
             secret: yield* identity.runSecret(run.id),
-            manifest: yield* requests.manifest(review),
+            manifest: yield* requests.manifest(audienceOf(task)),
           },
         })
         yield* runs.update(run.id, { config_dir: configDir ?? "", effort: effort?.trim() ?? "", board_tools: launched.boardTools })
@@ -600,7 +600,6 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         const task = yield* prepareWork(run, before, project)
         const profile = Option.getOrNull(yield* profiles.get(task.profile_id))
         const host = yield* settings.get
-        const review = task.kind === "review"
         // 6.7: as Claude's launch.
         const workspace = yield* assistantLaunch.workspace(task, { compact: false, message: text })
         const cwd = workspace?.cwd ?? (yield* cwdOf(task, project?.repo_path ?? null))
@@ -656,7 +655,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           mcp: {
             url: `http://127.0.0.1:${yield* listening.port}/api/mcp/${encodeURIComponent(run.id)}/`,
             secret: yield* identity.runSecret(run.id),
-            manifest: yield* requests.manifest(review),
+            manifest: yield* requests.manifest(audienceOf(task)),
           },
         })
         yield* runs.update(run.id, { config_dir: configDir ?? "", effort: effort ?? "" })

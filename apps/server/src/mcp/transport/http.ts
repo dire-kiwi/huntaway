@@ -4,7 +4,7 @@ import { Base64Url } from "effect/encoding"
 import { HttpIncomingMessage, HttpRouter, HttpServerResponse } from "effect/http"
 import type { HttpServerRequest } from "effect/http"
 import { CallId, RunId } from "@huntaway/contracts"
-import { accountName, parseAccount } from "@huntaway/shared"
+import { accountName, parseAccount, recordedAudience } from "@huntaway/shared"
 import { Identity } from "../../platform/Identity.ts"
 import { RunDir } from "../../runs/RunDir.ts"
 import { callParams, callResult, INVALID_REQUEST, PARSE_ERROR, readMessage, rpcError, rpcResult, toolError } from "../jsonrpc.ts"
@@ -178,7 +178,7 @@ export const McpHttpRoute = HttpRouter.use(
       if (message._tag !== "Request" || message.method === "") return HttpServerResponse.empty({ status: 202 })
       if (message.method !== "tools/call") {
         const account = settings.github_account === null ? null : parseAccount(settings.github_account)
-        return json(200, yield* servers.answer(server.value, settings.review, message, account === null ? null : accountName(account), run))
+        return json(200, yield* servers.answer(server.value, recordedAudience(settings), message, account === null ? null : accountName(account), run))
       }
 
       const call = CallId.make(yield* random.uuidV4().pipe(Effect.orDie))

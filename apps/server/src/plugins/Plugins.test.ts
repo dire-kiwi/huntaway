@@ -102,9 +102,9 @@ describe("a plugin's server", () => {
       Effect.gen(function* () {
         const c = yield* caller("ivan", "Board")
         const servers = yield* McpServers
-        const init = yield* servers.answer("notes", false, { id: 1, method: "initialize", params: {} }, null, c.agent.run.id)
+        const init = yield* servers.answer("notes", "thread", { id: 1, method: "initialize", params: {} }, null, c.agent.run.id)
         assert.include(yield* jsonText(init), "under the profile ivan")
-        const listed = yield* servers.answer("notes", false, { id: 2, method: "tools/list", params: {} }, null, c.agent.run.id)
+        const listed = yield* servers.answer("notes", "thread", { id: 2, method: "tools/list", params: {} }, null, c.agent.run.id)
         assert.include(yield* jsonText(listed), '"readOnlyHint":true')
       }),
     ),
@@ -133,7 +133,7 @@ describe("a plugin's server", () => {
         assert.match(yield* refused(assistant, "echo", { text: "hi" }, "picky"), /isn't offered to this run/)
         const servers = yield* McpServers
         assert.notInclude(
-          yield* jsonText(yield* servers.answer("picky", false, { id: 1, method: "tools/list", params: {} }, null, assistant.agent.run.id)),
+          yield* jsonText(yield* servers.answer("picky", "thread", { id: 1, method: "tools/list", params: {} }, null, assistant.agent.run.id)),
           "echo",
         )
       }),

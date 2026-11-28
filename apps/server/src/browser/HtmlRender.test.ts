@@ -65,7 +65,7 @@ describe("html_render", () => {
       const dir = yield* fs.makeTempDirectoryScoped()
       yield* fs.writeFile(`${dir}/shot.png`, PNG)
       const agent = yield* fakeAgent()
-      const listed = (yield* (yield* McpServers).tools("huntaway", false)).map((t) => t.name)
+      const listed = (yield* (yield* McpServers).tools("huntaway", "thread")).map((t) => t.name)
       assert.includeMembers(listed, ["html_preview", "html_render"])
 
       const said = yield* call(agent, "html_render", { title: "Shots", html: `<h2>Shots</h2><img src="${dir}/shot.png">`, height: 120 })

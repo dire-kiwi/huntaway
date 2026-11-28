@@ -8,7 +8,7 @@ version 3); this page is the area as built, and each task of the stack adds what
 | --- | ------ | ------------------------------------------------------------------------------------------------------- |
 | 1   | HE-126 | The `learning-guide` and `learning-quiz` skills (`skills/`), and [the guide page](../guide/learning.md)  |
 | 2   | HE-127 | This page's foundation: the contracts, the tables, `learning/` on the server, the rule, `learning.create` |
-| 3   |        | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
+| 3   | HE-128 | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
 | 4   |        | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
 | 5   |        | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
 
@@ -25,7 +25,8 @@ subjects of the project, in any case.
 A subject's status is `learning`, `paused` or `known`. `known` is the rule's to give: `learning.update` (and task 3's
 `learning_finish`) refuses it with `Invalid` until `decide` says the subject is known, and sets `known_at`. A subject
 that was known and then had a core objective go back to shaky keeps its status; its levels and `known` in
-`learning.subject` say how it stands now (task 3 decides whether `quiz_mark` moves it back to `learning`).
+`learning.subject` say how it stands now: `quiz_mark` never changes a subject's status (HE-128), so `known` says the
+rule was met, and the levels say how it stands. `quiz_ask` on a `paused` subject makes it `learning` again.
 
 ## The thread
 
@@ -64,11 +65,12 @@ subject with its objectives and questions. A thread deleted some other way (`tas
 
 ## Data
 
-One migration, `2026-11-29-learning.ts`. Every table is STRICT.
+One migration, `2026-11-29-learning.ts`, and HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`).
+Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
 | `tasks`               | `learning_subject_id`: the subject a learning thread is for                                                                                                                       |
@@ -90,7 +92,8 @@ Decided here, where the plan's table differed:
 `LearningRepo` (`learning/LearningRepo.ts`) has: `subjects` (of a project or a profile), `subject`, `byName`,
 `ofThread`, `insertSubject`, `updateSubject`, `deleteSubject`, `objectives` and `questions` (of a list of subjects, a
 question with its answer key), `insertObjective` and `insertQuestion` (each numbered after its subject's others: call
-them in a transaction), `updateQuestion` (the answer, mark, feedback). Task 3 adds what its tools need beside these.
+them in a transaction), `updateQuestion` (the answer, mark, feedback). HE-128 added `updateObjective`, `question` (one, with its answer key),
+and `insertObjective` with the number it's given (`learning_set`'s `O5`, when it's free).
 
 ## The rule
 
@@ -130,7 +133,8 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
 - `QuestionKind`: `pick`, `find`, `read`, `explain`, `predict`, `fix`, `write` (easiest first, the skill's order);
   `APPLIED_KINDS`, `isApplied`. `Level`: `new`, `shaky`, `solid`. `SubjectStatus`: `learning`, `paused`, `known`.
   `Mark`: `correct`, `partly`, `wrong`, `unanswered` (closed without an answer: the user stopped).
-- `LearningSubject`: the row's fields (`task_id` null once its thread is gone), with `levels` (`LevelCounts`:
+- `LearningSubject`: the row's fields (`task_id` null once its thread is gone; `summary`, the agent's at
+  `learning_finish`), with `levels` (`LevelCounts`:
   objectives not retired at each level) and `last_asked_at`, worked out.
 - `LearningObjective`: `number`, `text`, `core`, `refs`, `kinds`, `check` ("Checked with"), `retired`, and the
   rule's `level`, `counting` (the question ids that count towards it) and `needs` (`ObjectiveNeeds`, null once solid).
@@ -152,7 +156,83 @@ A quiz question in its thread is a board question (a `question` request, as `req
 answer and moved-on rules are the existing ones) whose `metadata.quiz` (`QUIZ_METADATA`) is a `QuizCard`:
 `subject_id`, `question_id`, `number`, `kind`, `objectives` (as `O<n>`), `final`, `options`, `starter`, `language`. The
 question's text is the request's one question. `quizCardOf(request)` reads it (null for any other request). It never
-holds the answer key. Task 3 opens it from `quiz_ask`; task 5 draws it (`task/thread/QuizCard.tsx`).
+holds the answer key. `quiz_ask` opens it ("The board tools", below); task 5 draws it (`task/thread/QuizCard.tsx`).
+
+## The board tools
+
+HE-128. On the board's own MCP server (`mcp/tools/learning.ts`); what each does is `learning/Quiz.ts`'s (`Quiz`, beside
+`Learning` in `Main.ts`). All are thread tools (`THREAD_TOOLS`: an agent on another host is refused), allowed in plan
+mode, not for reviewers, and refused with `Unavailable`'s reason while the experiment is off. Ids are as the skill
+says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
+
+| Tool              | Offered to       | Takes                                                                                                                             | Does |
+| ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
+| `learning_set`    | Every thread     | `subject?` (a name), `guide?`, `commit?`, `objectives?`: each `{ id?, text?, core?, refs?, kinds?, check?, retired? }`            | An objective with an id that was there before the call is changed (only what's given); one with a free id is added with it, then those without one after every id taken, so one never takes an id another of the call names (`text` needed; core by default). Never deleted: retired. Answers with `added`, `updated` and the objectives with their levels |
+| `quiz_ask`        | Learning threads | `objectives?` (`O<n>`, the one it was chosen for first), `kind`, `prompt`, `options?` (Pick: 2 to 7), `starter?`, `language?`, `expected`, `check?`, `final?`, `commit?` | Records the question and opens its card. The run's `attention` is `Q<n> · <kind>: <first line>`, so it ends in Needs attention, as after `request_user_input`. A final task's objectives are all the core ones by default |
+| `quiz_hint`       | Learning threads | `hint`                                                                                                                            | For the open question the user asked a hint for (not answered yet): closes its card if it's still open, opens it again with the hint (`QuizCard.hint`, and below the prompt in the question's text), records `hinted` and the new `request_id`, and sets the run's `attention` as `quiz_ask` does |
+| `quiz_mark`       | Learning threads | `question?` (the open one by default), `mark`, `feedback?`, `hinted?`, `answer?`, `contested?`, `expected?`                       | Records the mark and the feedback (hinted if the card's hint was asked, or `hinted`); `answer` for one given in a message. Closes the card if it's still open. Answers with `moved` (each objective's level before and after), the levels and `wants` |
+| `learning_finish` | Learning threads | `summary?`, `paused?`                                                                                                             | Known: refused with `wants` until `decide` says known; then status `known`, `known_at` and `summary`. Paused: open questions marked `unanswered` and their cards closed, status `paused`, its summary kept |
+
+- **Offered only to learning threads** (`LearningOnly`): a run's tool list comes from its audience (`ToolAudience` in
+  `packages/shared`: `review`, `learning`, or `thread` for any other), which the launch records in `mcp-run.json`
+  (`review`, and `learning: true` for a learning thread's run) and makes the in-process manifest for. Before HE-128
+  this was a `review` flag. A tool not offered can still be called by name, so the handlers refuse any task but a
+  learning thread (`NOT_A_LEARNING_THREAD`), and act on that thread's subject only.
+- **`learning_set` from another task** names the subject (in any case) among its own project's; a task in another
+  project, or in none, doesn't reach it. A subject that isn't there is refused, with the project's subjects named:
+  subjects are made on the Learn page, and a guide whose subject doesn't exist yet leaves its objectives on its
+  `objectives` page, which the subject's thread registers at its first sitting (the skill says so).
+- **What `quiz_ask` refuses**: while a question is open (mark it first, `unanswered` if the user moved on); objectives
+  unknown or retired, or none (but for a final task); a blank prompt or `expected`; a Pick question with fewer than two
+  options, more than 7, blank or repeated ones, or one called `Hint` or `I don't know`; options on any other kind.
+- **What `quiz_mark` refuses**: no open question; one that isn't open (marked already) unless `contested`, which marks
+  it again (and `expected`, only then, corrects the answer key); a question the subject hasn't.
+- Not rerunnable but `learning_get`: a call cut short by a restart is answered that it was interrupted.
+
+### Answering the card
+
+The card's question has the prompt as its text and, as options, a Pick question's own followed by `QUIZ_HINT` ("Hint")
+and `QUIZ_DONT_KNOW` ("I don't know") (`packages/contracts`): one choice, or an answer of one's own (text, or code). It
+is answered with `threads.answerQuestion`, as any board question is (`Questions.answer`: the open, answered and
+moved-on rules are the existing ones). The learning area registers its answerer (`Questions.onQuizAnswer`, as the merge
+area registers the merge approval's): it says what the agent is sent (`learning/text.ts` `answeredText`), and records
+once that is sent, after the thread's other questions are settled.
+
+| On the card  | The agent is sent                                             | Recorded                                                                                     |
+| ------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| An option    | `Q3, my answer: B`                                            | `answer`, `answered_at`                                                                      |
+| Text or code | `Q3, my answer: …` (several lines: on the lines after)        | `answer`, `answered_at`                                                                      |
+| I don't know | `Q3: I don't know.`                                           | `answer` "I don't know" (the agent marks it wrong)                                           |
+| Hint         | `Q3: a hint, please.`                                         | `hinted`. The agent gives the hint with `quiz_hint`, which opens the card again              |
+
+A reply typed in the thread instead settles the card as replied, as for any question: the agent gives what it said in
+`quiz_mark`'s `answer`.
+
+The card opened again is the agent's to open, in the turn that reads the hint's message, not the board's as it sends
+it: a message to a run that is live is steered (or queued), and its `user_message` item is written only when the agent
+takes it in, so a card the board opened at once would come before it, and the moved-on rule would refuse its answer.
+The turn that gives the hint then ends waiting on the card, as one that asks does (`quiz_hint` sets its attention).
+
+### The answer key in the thread
+
+A client is sent a thread's items (`threads.watch`, `threads.page`), and those keep the agent's tool calls. So the
+thread keeps the learning tools' calls without their answer keys, whichever agent made them (`Threads`' `keyless`,
+on every write: Claude's, Codex's and ACP's calls all name the tool and the `huntaway` server the same way):
+`quiz_ask`'s `expected` and `check` and `quiz_mark`'s `expected` are left out of their input, and `learning_get`'s
+result has its questions' `expected` and `check` null (`holdsAnswerKey`, `keylessInput`, `keylessResult` in
+`packages/contracts`; a result that can't be read, cut short, is replaced by a line saying so). The agent's own
+conversation has them; the record in `learning_questions` is the one copy the board keeps.
+
+### The fake agent
+
+`packages/testing/bin/fake-quiz.ts`, which fake-claude runs for a prompt containing `fake-quiz` (a subject whose scope
+says it: the start message quotes it) or an answer from a card. It registers O1 (Pick, Predict) and O2 (Read, Write) if
+the subject has none, marks the open question (wrong for "I don't know" or `fake-wrong`, else correct), gives a hint
+with `quiz_hint` when asked, pauses on `fake-quiz-stop`, finishes when the rule says known, asks the final task once both are solid, and
+otherwise asks about the first objective not solid that the last question wasn't on, of the kind its `needs` want: a
+subject is known after five answers. To try it: a test server with the fake claude, the experiment on, and a subject
+whose scope is `fake-quiz`.
 
 ## RPCs and the event
 
@@ -170,7 +250,7 @@ on the read-only server (where the experiment is off, so its reads are `Unavaila
 `subjects` and `subject` need `read`; the rest `operate`. Subjects are listed oldest first.
 
 The board event `learning` (`LearningChanged`: `profile_id`, `project_id`, `subject_id`, `removed`) is emitted after
-each change commits: made, changed, removed, and (task 3) a question asked or marked, which changes levels. It carries
+each change commits: made, changed, removed, and (HE-128) a question asked, answered or marked, which changes levels. It carries
 what to read again, not the subject. `packages/client`'s host board keeps, by subject, project and profile, the number of
 the latest one about it (`learning`), for task 5's queries to read again on.
 
@@ -199,5 +279,18 @@ board tools use it.
   null over the wire until marked.
 - `packages/contracts/test/threadKind.test.ts`: the kind's rows.
 
-Task 3 adds the tools against the fake agent and the whole-server test from `learning.create` to `known`; task 5 the
-browser checks.
+- `mcp/tools/learning.test.ts` (HE-128, through `ToolCalls` on `TestMcp`): refused while off and outside a learning
+  thread; `learning_set` from the thread and from another task of the project by name, ids kept, retiring, what it
+  refuses, another project's task not reaching it; `quiz_ask`'s record and card (no answer key on it or in what a
+  client gets), the run's attention, the hint steered into a live run and taken in before `quiz_hint` opens the card
+  again, which is then answered; `learning_set`'s numbering with ids and without mixed; the thread's tool calls
+  without their answer keys (for any agent, as a client reads them); the answers as the agent is sent them and
+  as recorded; what `quiz_ask` refuses; `quiz_mark` only on an open question unless contested; `learning_finish`
+  refused until the rule is met, paused closing the open question, then known with its summary.
+- `mcp/tools/tasks.test.ts`: the tool lists of each audience.
+- `tests/e2e/learning.test.ts`: a whole server with the fake claude, two subjects in one project: one from
+  `learning.create` to known, each question answered on its card with `threads.answerQuestion`, with no answer key in
+  its thread while a question is open; the other given a hint (its card opened again by its agent) and then answered
+  "I don't know", and left as it was.
+
+Task 5 adds the browser checks.

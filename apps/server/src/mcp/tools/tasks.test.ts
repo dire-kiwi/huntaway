@@ -515,10 +515,10 @@ describe("task tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("the board's server lists its tools in the old order, and a reviewer only the reviewers'", () =>
+  it.effect("the board's server lists its tools in the old order, a reviewer only the reviewers', a learning thread the learning ones too", () =>
     Effect.gen(function* () {
       const servers = yield* McpServers
-      const board = (yield* servers.tools("huntaway", false)).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
+      const board = (yield* servers.tools("huntaway", "thread")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
       assert.deepStrictEqual(board, [
         "request_user_input",
         "finish_work",
@@ -559,13 +559,22 @@ describe("task tools", () => {
         "update_workflow",
         "delete_workflow",
         "run_workflow",
+        // HE-128: for any task of a subject's project.
+        "learning_set",
       ])
+      // HE-128: a learning thread's run has its subject's tools too.
+      const learning = (yield* servers.tools("huntaway", "learning")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
+      assert.deepStrictEqual(learning.slice(-6), ["learning_get", "learning_set", "quiz_ask", "quiz_hint", "quiz_mark", "learning_finish"])
+      assert.deepStrictEqual(
+        learning.filter((n) => !["learning_get", "quiz_ask", "quiz_hint", "quiz_mark", "learning_finish"].includes(n)),
+        board,
+      )
       // Every tool's input is a JSON Schema object: Claude Code drops the whole server's list when one isn't.
-      for (const tool of yield* servers.tools("huntaway", false)) {
+      for (const tool of yield* servers.tools("huntaway", "thread")) {
         assert.strictEqual(at(tool.inputSchema, "type"), "object", tool.name)
         assert.isUndefined(at(tool.inputSchema, "not"), tool.name)
       }
-      const reviewers = (yield* servers.tools("huntaway", true))
+      const reviewers = (yield* servers.tools("huntaway", "review"))
         .map((t) => t.name)
         .filter((n) => !n.startsWith("test_") && n !== "wait" && n !== "submit_test_review")
       assert.deepStrictEqual(reviewers, [
@@ -579,7 +588,7 @@ describe("task tools", () => {
         "submit_review",
       ])
       // As the agent is shown it: names, descriptions and argument names as before.
-      const create = (yield* servers.tools("huntaway", false)).find((t) => t.name === "create_task")
+      const create = (yield* servers.tools("huntaway", "thread")).find((t) => t.name === "create_task")
       // HE-117 adds also_in.
       assert.deepStrictEqual(Object.keys(Object(at(create?.inputSchema, "properties"))).toSorted(byText), [
         "also_in",

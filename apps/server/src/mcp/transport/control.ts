@@ -1,5 +1,7 @@
 import { Effect, FiberSet, Layer, Option, Schema } from "effect"
 import type { RunId } from "@huntaway/contracts"
+import { audienceOf, recordedAudience } from "@huntaway/shared"
+import type { ToolAudience } from "@huntaway/shared"
 import { INIT_PREFIX as INIT_PREFIX_, initializeLine, MCP_PROTOCOL } from "../../agents/claude/launch.ts"
 import type { BoardManifest } from "../../agents/claude/launch.ts"
 import { toJson } from "../../platform/columns.ts"
@@ -46,12 +48,12 @@ export const McpControlLive = Layer.effect(
         if (!sent) yield* Effect.logWarning(`run=${run.id} the agent no longer takes input, so its ${requestId} wasn't answered`)
       }).pipe(Effect.catch((e) => Effect.logWarning(`run=${run.id} answering its ${requestId}: ${e.reason}`)))
 
-    /** Whether the run is a review thread's, which gets the reviewers' tools (as its launch recorded it, else by its task). */
-    const reviews = Effect.fnUntraced(function* (run: Run) {
+    /** The tools the run is offered: a review thread's the reviewers', a learning thread's the learning ones too (as its launch recorded it, else by its task). */
+    const audience = Effect.fnUntraced(function* (run: Run) {
       const settings = yield* dirs.mcpRun(run.id)
-      if (settings !== null) return settings.review
+      if (settings !== null) return recordedAudience(settings)
       const task = yield* tasks.get(run.task_id)
-      return task?.kind === "review"
+      return task === null ? "thread" : audienceOf(task)
     })
 
     /** Claude Code gave up on the board call it sent with JSON-RPC id `id`: found by the id its answer would go back with. */
@@ -89,11 +91,11 @@ export const McpControlLive = Layer.effect(
         return yield* FiberSet.run(fibers, call).pipe(Effect.asVoid)
       }
       // The handshake, and pings: they call nothing.
-      return yield* answer(run, request.request_id, yield* servers.answer(BOARD_SERVER, yield* reviews(run), message))
+      return yield* answer(run, request.request_id, yield* servers.answer(BOARD_SERVER, yield* audience(run), message))
     })
 
-    const manifest = Effect.fnUntraced(function* (review: boolean) {
-      const tools = yield* servers.tools(BOARD_SERVER, review)
+    const manifest = Effect.fnUntraced(function* (offered: ToolAudience) {
+      const tools = yield* servers.tools(BOARD_SERVER, offered)
       const made: BoardManifest = { initializeResult: servers.initializeResult(BOARD_SERVER, MCP_PROTOCOL), toolsListResult: { tools } }
       return made
     })
@@ -106,8 +108,8 @@ export const McpControlLive = Layer.effect(
         ),
       cancel: (run, requestId) => toolCalls.cancel(run.id, controlCallId(run.id, requestId)),
       manifest,
-      initializeLine: Effect.fn("McpControl.initializeLine")(function* (run: RunId, review: boolean) {
-        return yield* initializeLine(run, yield* manifest(review))
+      initializeLine: Effect.fn("McpControl.initializeLine")(function* (run: RunId, offered: ToolAudience) {
+        return yield* initializeLine(run, yield* manifest(offered))
       }),
       isInitializeResponse: (requestId) => requestId.startsWith(INIT_PREFIX_),
     })

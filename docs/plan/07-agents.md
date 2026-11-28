@@ -571,7 +571,8 @@ export class ToolCalls extends Context.Service<ToolCalls, {
 ### As built in 3.1 (HE-4)
 
 - **The frame is `mcp/tool.ts`.** A tool is a `Tool.make` value annotated with `Rerunnable`, `ForReviewers`,
-  `ReviewersOnly` (offered to reviewers only: `submit_review`), `ForPlanning` and `ApprovalKind` (the approval a tool
+  `ReviewersOnly` (offered to reviewers only: `submit_review`), `LearningOnly` (HE-128: offered to learning threads only,
+  [16-learning.md](16-learning.md#the-board-tools); a run's tools follow its `ToolAudience`), `ForPlanning` and `ApprovalKind` (the approval a tool
   asks for before it changes anything, which makes a call cut short while it was pending safe to run again). An area
   pairs each tool with its handler, `toolHandler(Tool, (params, caller: McpCaller) => Effect<Success, ToolError>)`, and
   registers the list with `McpServers.register(server, list | Effect<list>)`, a layer that joins the first line of

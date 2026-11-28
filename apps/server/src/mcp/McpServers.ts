@@ -1,10 +1,11 @@
 import { Context, Effect, Layer, Ref, Schema } from "effect"
 import type { RunId } from "@huntaway/contracts"
+import type { ToolAudience } from "@huntaway/shared"
 import { Tool } from "effect/ai"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { askedProtocol, METHOD_NOT_FOUND, rpcError, rpcResult } from "./jsonrpc.ts"
 import type { RpcResponse } from "./jsonrpc.ts"
-import { annotation, BOARD_SERVER, ForReviewers, isBuiltInServer, listed, ownThread, ReviewersOnly, ToolError, toolArguments } from "./tool.ts"
+import { annotation, BOARD_SERVER, ForReviewers, isBuiltInServer, LearningOnly, listed, ownThread, ReviewersOnly, ToolError, toolArguments } from "./tool.ts"
 import type { BuiltInServer, ListedTool, LocalCaller, McpCaller, ServerName, ToolArguments, ToolHandler } from "./tool.ts"
 
 // The board's MCP servers (docs/plan/07-agents.md, Board tools): which tools each has, with their handlers, and the
@@ -134,11 +135,16 @@ const listedOn = (server: ServerName, tool: Tool.Any): ListedTool =>
   server === BOARD_SERVER ? listed(tool) : { ...listed(tool), annotations: { readOnlyHint: Context.get(tool.annotations, Tool.Readonly) } }
 
 /**
- * The tools a server offers a run: on the board's own, a review thread's run the reviewers' tools and any other run all
- * but those. The other servers offer every run all of theirs (a reviewer's gh writes are the CLI's to refuse, as before).
+ * The tools a server offers a run: on the board's own, a review thread's run the reviewers' tools, a learning thread's
+ * all but the reviewers' only, and any other run all but those and the learning threads' only (`ToolAudience`). The
+ * other servers offer every run all of theirs (a reviewer's gh writes are the CLI's to refuse, as before).
  */
-const offered = (server: ServerName, registered: RegisteredTool, review: boolean) =>
-  server !== BOARD_SERVER ? true : review ? annotation(registered.tool, ForReviewers) : !annotation(registered.tool, ReviewersOnly)
+const offered = (server: ServerName, registered: RegisteredTool, audience: ToolAudience) => {
+  if (server !== BOARD_SERVER) return true
+  if (audience === "review") return annotation(registered.tool, ForReviewers)
+  if (annotation(registered.tool, ReviewersOnly)) return false
+  return audience === "learning" || !annotation(registered.tool, LearningOnly)
+}
 
 /**
  * HE-34: a server that isn't one of the board's own (a plugin's, docs/plan/15-plugins.md): what it says of itself, and
@@ -178,16 +184,16 @@ export interface McpServersShape {
   /** A server's tool by name. */
   readonly find: (server: ServerName, name: string) => Effect.Effect<RegisteredTool | undefined>
   /**
-   * The tools a server offers a run (`tools/list`): a review thread's the reviewers' tools; a defined server's those it
-   * offers `run` (all, without one).
+   * The tools a server offers a run (`tools/list`): a review thread's the reviewers' tools, a learning thread's the
+   * learning ones too (`offered`); a defined server's those it offers `run` (all, without one).
    */
-  readonly tools: (server: ServerName, review: boolean, run?: RunId) => Effect.Effect<ReadonlyArray<ListedTool>>
+  readonly tools: (server: ServerName, audience: ToolAudience, run?: RunId) => Effect.Effect<ReadonlyArray<ListedTool>>
   /** A server's answer to `initialize` for a client that asks for `protocol` (gh's naming the run's GitHub account). */
   readonly initializeResult: (server: ServerName, protocol: string, account?: string | null) => Readonly<Record<string, unknown>>
   /** The answer to a request that calls nothing: `initialize`, `ping`, `tools/list`; anything else but `tools/call` is -32601. */
   readonly answer: (
     server: ServerName,
-    review: boolean,
+    audience: ToolAudience,
     request: { readonly id: string | number; readonly method: string; readonly params: unknown },
     account?: string | null,
     /** The run asking: a defined server's instructions and tools are its. */
@@ -213,8 +219,8 @@ export class McpServers extends Context.Service<McpServers, McpServersShape>()("
 
       const toolsOf = (server: ServerName) => Effect.map(Ref.get(registry), (all) => all[server] ?? [])
       const find = (server: ServerName, name: string) => Effect.map(toolsOf(server), (all) => all.find((r) => r.tool.name === name))
-      const tools = Effect.fnUntraced(function* (server: ServerName, review: boolean, run?: RunId) {
-        const all = (yield* toolsOf(server)).filter((r) => offered(server, r, review))
+      const tools = Effect.fnUntraced(function* (server: ServerName, audience: ToolAudience, run?: RunId) {
+        const all = (yield* toolsOf(server)).filter((r) => offered(server, r, audience))
         const definition = (yield* Ref.get(definitions)).get(server)
         const mine =
           definition === undefined || run === undefined ? all : yield* Effect.filter(all, (r) => definition.offers(run, r.tool.name), { concurrency: 1 })
@@ -261,14 +267,14 @@ export class McpServers extends Context.Service<McpServers, McpServersShape>()("
         find,
         tools,
         initializeResult,
-        answer: Effect.fn("McpServers.answer")(function* (server, review, request, account, run) {
+        answer: Effect.fn("McpServers.answer")(function* (server, audience, request, account, run) {
           switch (request.method) {
             case "initialize":
               return rpcResult(request.id, yield* initialize(server, askedProtocol(request.params), account ?? null, run))
             case "ping":
               return rpcResult(request.id, {})
             case "tools/list":
-              return rpcResult(request.id, { tools: yield* tools(server, review, run) })
+              return rpcResult(request.id, { tools: yield* tools(server, audience, run) })
             // Plugins' servers answer these with none (HE-34), as the hosted docs server does.
             case "resources/list":
               return !isBuiltInServer(server)

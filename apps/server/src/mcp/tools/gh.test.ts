@@ -64,7 +64,7 @@ describe("the gh server", () => {
     withBoard({}, () =>
       Effect.gen(function* () {
         const servers = yield* McpServers
-        const tools = yield* servers.tools("gh", false)
+        const tools = yield* servers.tools("gh", "thread")
         const listed = yield* Schema.decodeUnknownEffect(Listed)(tools).pipe(Effect.orDie)
         assert.deepStrictEqual(listed.map((t) => t.name).toSorted(), [...GH_READ_ONLY, ...GH_WRITES].toSorted())
         for (const t of listed) {
@@ -78,7 +78,7 @@ describe("the gh server", () => {
         assert.deepStrictEqual(required["api"], ["endpoint"])
         assert.deepStrictEqual(required["pr_view"], [])
         // Reviewers are shown the same list: their writes are the CLI's to refuse (--disallowedTools), as before.
-        assert.strictEqual((yield* servers.tools("gh", true)).length, 17)
+        assert.strictEqual((yield* servers.tools("gh", "review")).length, 17)
         // Its name, and the instructions Claude Code adds to the system prompt, naming the run's account.
         const init = servers.initializeResult("gh", "2025-06-18", "me")
         assert.deepStrictEqual(init["serverInfo"], { name: "huntaway-gh", version: "0.1.0" })
