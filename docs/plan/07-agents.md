@@ -1526,8 +1526,11 @@ board has its own, for a Claude task:
   have no output styles: their launches never read either.
 - **A new task's (HE-124).** The new task dialog takes `/output-style <name>` in the description as one of its tokens
   (`layout/taskTokens.ts` `STYLE_PREFIX`: the command, spaces or tabs and a name on its line; `/output-style` alone is
-  an unknown `/` word). Its `/` list offers `/output-style`, which once picked lists Claude Code's built-in styles, the
-  project's or profile's marked; any other name is taken as typed. It is taken out of the text, shows in the "Reads
+  an unknown `/` word). A name is bare (letters, digits, `.`, `-`, `_`, and a plugin's `:`, as in `my-plugin:Pirate`)
+  or in double quotes (`/output-style "Code Review"`, which a picked name that isn't bare is written as; a name with a
+  quote isn't offered). Nothing in it is another token, and a name isn't `in:`, `into:` or `from:` and what follows,
+  which stay tokens of their own. Its `/` list offers `/output-style`, which once picked lists Claude Code's built-in
+  styles, the project's or profile's marked; any other name is taken as typed. It is taken out of the text, shows in the "Reads
   as" row (else the project's or profile's, dashed), and is sent as `NewTask.output_style` (trimmed, blank is none)
   for each task that runs Claude; a set's other tasks get it too. Only while one of the tasks it makes runs Claude.
 

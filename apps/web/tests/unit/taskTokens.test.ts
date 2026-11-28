@@ -5,6 +5,12 @@ import { completionAt, findTokens, insertCompletion, lastValue, resolveTokens, S
 
 const vocab = { "/": ["plan", "scratch"], [STYLE_PREFIX]: ["default", "Explanatory", "Concise"] }
 
+/** The style a text names, any name taken as typed (as the dialog does), and the text without it. */
+const style = (text: string) => {
+  const tokens = resolveTokens(findTokens(text), { [STYLE_PREFIX]: findTokens(text).map((t) => t.word) })
+  return [lastValue(tokens, STYLE_PREFIX), stripTokens(text, tokens)]
+}
+
 describe("/output-style in a new task's description", () => {
   it("is one token, the name its value in Claude Code's spelling", () => {
     const text = "Fix the login /output-style explanatory /plan"
@@ -23,6 +29,38 @@ describe("/output-style in a new task's description", () => {
     expect(findTokens("`/output-style Concise`")).toEqual([])
   })
 
+  it("takes a plugin's style, and a name with spaces in quotes", () => {
+    expect(style("Fix the bug /output-style my-plugin:Pirate please")).toEqual(["my-plugin:Pirate", "Fix the bug please"])
+    expect(style('/output-style "Code Review" fix the login page')).toEqual(["Code Review", "fix the login page"])
+    // A trailing colon isn't part of a name, nor is what an unclosed quote is followed by.
+    expect(style("/output-style terse: fix it")).toEqual([undefined, "/output-style terse: fix it"])
+    expect(style('/output-style "Code Review fix it')).toEqual([undefined, '/output-style "Code Review fix it'])
+  })
+
+  it("is no style when another token follows it, which stays one", () => {
+    const vocab2 = { "in:": ["TES"], "from:": ["main"], [STYLE_PREFIX]: ["in", "from", "Concise"] }
+    const read = (text: string) => {
+      const tokens = resolveTokens(findTokens(text), vocab2)
+      return [tokens.map((t) => [t.prefix, t.word]), stripTokens(text, tokens)]
+    }
+    expect(read("/output-style in:TES do it")).toEqual([
+      [
+        ["/", "output-style"],
+        ["in:", "TES"],
+      ],
+      "/output-style do it",
+    ])
+    expect(read("see /output-style from:main")).toEqual([
+      [
+        ["/", "output-style"],
+        ["from:", "main"],
+      ],
+      "see /output-style",
+    ])
+    // Nor is anything in a quoted name a token.
+    expect(read('/output-style "see in:TES" x')[0]).toEqual([[STYLE_PREFIX, "see in:TES"]])
+  })
+
   it("lists the styles once the command is typed, and puts the one picked in", () => {
     const text = "Do it /output-style Con"
     const at = completionAt(text, text.length)
@@ -31,5 +69,13 @@ describe("/output-style in a new task's description", () => {
     // `/output-style` itself is a `/` word, which once picked opens the styles' list.
     expect(completionAt("/output", 7)).toEqual({ prefix: "/", query: "output", start: 0, end: 7 })
     expect(completionAt("/output-style ", 14)).toEqual({ prefix: STYLE_PREFIX, query: "", start: 0, end: 14 })
+    // A plugin's, and one in quotes, which a name with a space is put in.
+    expect(completionAt("/output-style my-plugin:Pi", 26)).toEqual({ prefix: STYLE_PREFIX, query: "my-plugin:Pi", start: 0, end: 26 })
+    const quoted = '/output-style "Code R"'
+    expect(completionAt(quoted, 21)).toEqual({ prefix: STYLE_PREFIX, query: "Code R", start: 0, end: 22 })
+    expect(insertCompletion(quoted, { start: 0, end: 22 }, STYLE_PREFIX, "Code Review").text).toBe('/output-style "Code Review" ')
+    expect(insertCompletion("/output-style my", { start: 0, end: 16 }, STYLE_PREFIX, "my-plugin:Pirate").text).toBe("/output-style my-plugin:Pirate ")
+    // `in:` after it is where the task goes, not a style.
+    expect(completionAt("/output-style in:", 17)?.prefix).toBe("in:")
   })
 })

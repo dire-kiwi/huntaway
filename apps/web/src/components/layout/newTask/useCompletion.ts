@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { BUILT_IN_OUTPUT_STYLES } from "@huntaway/shared"
-import { insertCompletion, STYLE_PREFIX, STYLE_WORD, type TokenPrefix } from "../taskTokens"
+import { holdsStyle, insertCompletion, STYLE_PREFIX, STYLE_WORD, type TokenPrefix } from "../taskTokens"
 import { LABEL_INFO } from "../../task/documentInfo"
 import type { AgentChoice } from "./useAgentChoice"
 import type { EditorText } from "./useEditorText"
@@ -70,10 +70,13 @@ export function useCompletion(opened: Opened, origin: Origin, ed: EditorText, wh
       ? [
           ...(inheritedStyle && !BUILT_IN_OUTPUT_STYLES.some((s) => s.name === inheritedStyle.style) ? [{ name: inheritedStyle.style, description: "" }] : []),
           ...BUILT_IN_OUTPUT_STYLES,
-        ].map((s) => {
-          const mark = s.name === inheritedStyle?.style ? `The ${inheritedStyle.from}'s` : ""
-          return { value: s.name, label: [mark, s.description].filter(Boolean).join(" · "), hint: s.description || undefined }
-        })
+        ]
+          // Not one the token can't hold.
+          .filter((s) => holdsStyle(s.name))
+          .map((s) => {
+            const mark = s.name === inheritedStyle?.style ? `The ${inheritedStyle.from}'s` : ""
+            return { value: s.name, label: [mark, s.description].filter(Boolean).join(" · "), hint: s.description || undefined }
+          })
       : [],
   }
   // The one that's what's typed comes first, then those starting with it, then those whose name has it.
@@ -91,6 +94,8 @@ export function useCompletion(opened: Opened, origin: Origin, ed: EditorText, wh
   const pick = (s: Suggestion) => {
     if (!completing) return
     const r = insertCompletion(description, completing, completing.prefix, s.value)
+    // The list it opens (the styles, after `/output-style`) starts at its first row.
+    setHl(0)
     edit(r.text, r.caret)
   }
 

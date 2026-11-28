@@ -16,6 +16,13 @@ export const STYLE_PREFIX = "/output-style "
 /** The `/` word that starts `/output-style`. */
 export const STYLE_WORD = "output-style"
 
+/** A style's name as the token has it bare: letters, digits, `.`, `-`, `_` and a plugin's `:` (`my-plugin:Pirate`). */
+const BARE_STYLE = /^[\w.:-]*\w$/
+/** Whether the token can hold a style's name: bare, or in double quotes (`"Code Review"`), which can't hold a quote. */
+export const holdsStyle = (name: string) => name !== "" && !/["\n]/.test(name)
+/** A style's name as it's written after `/output-style`: in double quotes unless it's a bare one. */
+export const styleText = (name: string) => (BARE_STYLE.test(name) ? name : `"${name}"`)
+
 export const TOKEN_PREFIXES = ["/", "in:", "!", "^", "#", "from:", "into:", STYLE_PREFIX] as const
 export type TokenPrefix = (typeof TOKEN_PREFIXES)[number]
 
@@ -43,8 +50,12 @@ const TOKEN = /(?<=^|\s)([/!^#])([\w.-]*\w)(?![\w/@#^[-])/g
 const FROM = /(?<=^|\s)(from:)([^\s`'"<>()]*[^\s`'"<>().,;:!?])/g
 // `in:` takes a place's word (a project's key, `group` or `none`), and `into:` a task's key, as `#` does.
 const INTO = /(?<=^|\s)(into:|in:)([\w.-]*\w)(?![\w/@#^[-])/g
-// `/output-style`, spaces or tabs, and a style's name: one token, whose `/output-style` isn't a `/` token of its own.
-const STYLE = /(?<=^|\s)(\/output-style[ \t]+)([\w.-]*\w)(?![\w/@#^[-])/g
+// `/output-style`, spaces or tabs, and a style's name, bare or in double quotes: one token, with no other token in it
+// (its `/output-style` isn't a `/` word of its own). A name isn't `in:`, `into:` or `from:` and what follows, which
+// are tokens of their own.
+const STYLE = /(?<=^|\s)(\/output-style[ \t]+)(?!(?:in|into|from):)("[^"\n]+"|[\w.:-]*\w)(?![\w/@#^[:"-])/g
+/** A style's name as written, without its quotes. */
+const unquote = (s: string) => (s.startsWith('"') ? s.slice(1, s.endsWith('"') ? -1 : undefined) : s)
 
 let parsed: { text: string; ranges: [number, number][] } | null = null
 
@@ -72,10 +83,15 @@ export function findTokens(text: string): Token[] {
   const code = codeRanges(text)
   const styles = [...text.matchAll(STYLE)]
   const styled = styles.map((m): [number, number] => [m.index, m.index + m[0].length])
-  return [...[...text.matchAll(TOKEN)].filter((m) => !inRanges(m.index, styled)), ...text.matchAll(FROM), ...text.matchAll(INTO), ...styles]
+  const others = [...text.matchAll(TOKEN), ...text.matchAll(FROM), ...text.matchAll(INTO)].filter((m) => !inRanges(m.index, styled))
+  return [...others, ...styles]
     .filter((m) => !inRanges(m.index, code))
     .toSorted((a, b) => a.index - b.index)
-    .map((m) => ({ prefix: prefixOf(m[1]), word: m[2] ?? "", start: m.index, end: m.index + m[0].length }))
+    .map((m) => {
+      const prefix = prefixOf(m[1])
+      const word = m[2] ?? ""
+      return { prefix, word: prefix === STYLE_PREFIX ? unquote(word) : word, start: m.index, end: m.index + m[0].length }
+    })
 }
 
 /** A project `in:` can name, by its key, and its host's and profile's names to tell it from another with the same key. */
@@ -194,15 +210,23 @@ export interface Completion {
 export function completionAt(text: string, caret: number): Completion | null {
   const before = text.slice(0, caret)
   const m =
-    /(?<=^|\s)(from:)(\S*)$/.exec(before) ?? /(?<=^|\s)(\/output-style[ \t]+)([\w.-]*)$/.exec(before) ?? /(?<=^|\s)([/!^#]|into:|in:)([\w.-]*)$/.exec(before)
+    /(?<=^|\s)(from:)(\S*)$/.exec(before) ??
+    /(?<=^|\s)(\/output-style[ \t]+)(?!(?:in|into|from):)("[^"\n]*|[\w.:-]*)$/.exec(before) ??
+    /(?<=^|\s)([/!^#]|into:|in:)([\w.-]*)$/.exec(before)
   if (!m || inRanges(m.index, codeRanges(text))) return null
-  const rest = (m[1] === "from:" ? /^\S*/ : /^[\w.-]*/).exec(text.slice(caret))?.[0] ?? ""
-  return { prefix: prefixOf(m[1]), query: m[2] ?? "", start: m.index, end: caret + rest.length }
+  const prefix = prefixOf(m[1])
+  const word = m[2] ?? ""
+  const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
+  const rest = (m[1] === "from:" ? /^\S*/ : quoted ? /^[^"\n]*"?/ : prefix === STYLE_PREFIX ? /^[\w.:-]*/ : /^[\w.-]*/).exec(text.slice(caret))?.[0] ?? ""
+  return { prefix, query: quoted ? word.slice(1) : word, start: m.index, end: caret + rest.length }
 }
 
-/** Puts `prefix` and `value` in place of the word being completed, with a space after, and where the caret goes. */
+/**
+ * Puts `prefix` and `value` in place of the word being completed, with a space after, and where the caret goes. A
+ * style's name that isn't bare goes in quotes.
+ */
 export function insertCompletion(text: string, at: { start: number; end: number }, prefix: TokenPrefix, value: string): { text: string; caret: number } {
-  const token = prefix + value
+  const token = prefix + (prefix === STYLE_PREFIX ? styleText(value) : value)
   const after = text.slice(at.end)
   return { text: text.slice(0, at.start) + token + (after.startsWith(" ") ? "" : " ") + after, caret: at.start + token.length + 1 }
 }
