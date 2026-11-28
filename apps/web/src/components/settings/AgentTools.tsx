@@ -76,7 +76,7 @@ export function ProjectAgentTools({ project }: { project: Project }) {
       <SharedList
         what={what}
         items={items}
-        sourceName={(i) => ("source_id" in i && i.source_id ? sourceNames.get(i.source_id) : undefined)}
+        sourceName={(i) => ("source_id" in i && i.source_id ? sourceNames.get(i.source_id) : "builtin" in i && i.builtin ? "built in" : undefined)}
         replaced={new Set(own.filter((o) => o.enabled).map((o) => o.name))}
         profileOn={(id) => !!tools.profile_switches[id]}
         override={(id) => tools.project_switches[id] ?? null}

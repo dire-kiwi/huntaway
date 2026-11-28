@@ -9,7 +9,7 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 1   | HE-126 | The `learning-guide` and `learning-quiz` skills (`skills/`), and [the guide page](../guide/learning.md)  |
 | 2   | HE-127 | This page's foundation: the contracts, the tables, `learning/` on the server, the rule, `learning.create` |
 | 3   | HE-128 | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
-| 4   |        | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
+| 4   | HE-129 | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
 | 5   |        | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
 
 Everything is behind the `learning` experiment (Settings → Experiments) until the trial on Roadbook is done: every
@@ -48,7 +48,8 @@ as a scratch task. Its row in each table over the kind:
 | Has a merge (`ownFolderKinds`)       | No                                                                                            |
 | A dependency, a start, a target      | Refused (`checks.ts`: it's never done, and has no branch)                                     |
 | Workflows                            | Not run on it (`workflows/engine/start.ts`)                                                   |
-| Its system prompt                    | `prompts/learning.ts` (`learningThread`): minimal until task 4 writes the real one            |
+| Its system prompt                    | `prompts/learning.ts` (`learningThread`, HE-129): "The prompt", below                        |
+| Its skills (`AgentTools`)            | `learning-guide` and `learning-quiz`, built in, whatever the switches say: "Built-in skills", below |
 
 It reads the project's repository without changing it, as a scratch task in a project does: the prompt says so, and
 the `learning-quiz` skill makes copies in the thread's folder for anything that writes. No worktree, so a subject
@@ -62,6 +63,63 @@ same. `/new` in the thread starts a fresh conversation on the same subject: the 
 `learning.remove` deletes the thread first (`TaskDeletion`: its agent stopped, its folder and rows gone), then the
 subject with its objectives and questions. A thread deleted some other way (`tasks.delete`) leaves its subject with
 `task_id` null.
+
+### The prompt
+
+HE-129. `learningThread` (`prompts/learning.ts`, the `Learning` row of `ownPrompt` in `agents/prompts/system.ts`) tells
+the agent, in this order:
+
+- who it is: it teaches the user one subject and questions them until they know it, in the subject's thread (its key
+  and id); the subject (the thread's title) and its project (name, key, id, repository, which it reads); its working
+  directory, the thread's own folder;
+- that the board keeps the record outside the conversation, so it calls `learning_get` first in every sitting, even
+  when the conversation seems to have it all (a `/new` or a compaction loses nothing);
+- to work by `learning-guide` and `learning-quiz`, which the board gives the thread, in their board mode. An ACP agent
+  is given no skills (HE-69), so it's told it hasn't them and works from the guide and the tools' descriptions;
+- the learning tools, each in a line, as `mcp/tools/learning.ts` names them, with what ends a turn (`quiz_ask`,
+  `quiz_hint`); how a card's answers arrive (`learning/text.ts` `answeredText`), and a typed reply given as
+  `quiz_mark`'s `answer`; never the answer in a message before the mark; quiz questions only with `quiz_ask`;
+- what it isn't: it doesn't change the project (no edits, commits, pushes, pull requests or worktrees; what writes
+  runs in a copy in its folder), and hands code work to a task with `create_task`;
+- the board's tools (`boardTools`), and that it asks with `request_user_input` and never moves its thread.
+
+Goldens: "learning thread" and "learning thread on an ACP agent" in `agents/prompts/fixtures/systemPrompts.ts`, and a
+test that each learning tool is named in it as its `Tool` is.
+
+### Built-in skills
+
+HE-129. The board ships the repository's [`skills/`](../../skills/) (`learning-guide`, `learning-quiz`) as **built-in
+skills** (`agents/BuiltinSkills.ts`):
+
+- **Where they're read from**: `ServerConfig.skillsDir`, a release's `skills/` beside its launcher
+  (`scripts/package-server.sh` copies the folder, and fails a package without both `SKILL.md`s), else this checkout's
+  `skills/`. Read once at the start with `discover` (the board's own checks for a skill source's skills); one that
+  fails them is left out with a warning. Tests' boards have none unless they give `skillsDir` (`checkoutDir`).
+- **What they are**: global skills that aren't in the database. Each has the id `builtin:<name>` (the same on every
+  host, so a profile's switch for it syncs by name like any other), `builtin: true` on the wire (`Skill.builtin`), its
+  folder (`SkillRow.dir`), which a run's skills folder copies whole (the guide's `checklist.md` and `template/` with
+  it), and no source.
+- **Listed** in Settings → Skills and MCP under _Built into the board_, and in a project's _Global skills_ tagged
+  "built in". **Read-only**: `updateSkill` and `removeSkill` refuse one (`ToolInvalid`); settings sync doesn't carry
+  them as skills, only the profiles' switches for them.
+- **Switched** per profile and per project as any global skill (`setSwitch` takes their ids), and **off** unless
+  switched on: an ordinary task has one only where it's on.
+- **Given to every learning thread** whatever the switches say: `LEARNING_SKILLS` are the thread's extra skills
+  (`effective(inv, extra)`, as a review thread's `thread_tools.skills`), in a skills folder of its own
+  (`agent-threads/<task id>`, deleted with the thread by `TaskDeletion`), so the project's other runs don't gain them.
+  Its run's report of them isn't the project's to list (`recordSeen`).
+- **A user's own skill of the same name wins**: a global one (the user's, or a source's) takes the built-in one's
+  place in the global list (`AgentTools`' `globalSkills`), and a project's own takes a global one's, as before. A
+  saved skill that replaces one copied whole leaves none of the copied files behind (`syncSkills`).
+
+So adding this repository as a skill source (Settings → Skills and MCP → Add from git, subfolder `skills`), as phase 1
+did, isn't needed on a board with this build; a source that has them still takes their place.
+
+The skills were checked against the tools as HE-128 built them: `learning_get`'s fields, `learning_set`'s objective
+fields (`core` a boolean, kinds in lowercase, `check` null for reading) and that only a learning thread has
+`learning_get` while every task has `learning_set` for an existing subject, `quiz_hint`, `quiz_ask`'s `check` and
+`final`, the card's own Hint and I don't know, the answers' messages, a typed reply closing the card, and
+`learning_finish` paused closing an open question.
 
 ## Data
 
@@ -278,6 +336,12 @@ board tools use it.
 - `rpc/learning.test.ts`: the RPCs in process: refused while off, the errors as the contract's, `expected` and `check`
   null over the wire until marked.
 - `packages/contracts/test/threadKind.test.ts`: the kind's rows.
+- `agents/prompts/system.test.ts` (HE-129): the prompt's goldens, and each learning tool named as built.
+- `agents/BuiltinSkills.test.ts` (HE-129): the checkout's skills pass the board's own validation (`discover`,
+  `checkSkill`), read whole from the checkout or a release's folder, none from a folder that isn't there.
+- `agents/AgentTools.test.ts` (HE-129): a learning thread's run gets both skills with every switch off, in a folder of
+  its own, whole, gone with the thread; an ordinary task only when switched on (and not when its project switches it
+  off); listed as built in and refused changes; a user's own and a project's own of the name take their place.
 
 - `mcp/tools/learning.test.ts` (HE-128, through `ToolCalls` on `TestMcp`): refused while off and outside a learning
   thread; `learning_set` from the thread and from another task of the project by name, ids kept, retiring, what it

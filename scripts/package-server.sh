@@ -9,6 +9,8 @@
 #   <out dir>/build.json        {"version": …, "commit": …}: what the server reports itself as
 #   <out dir>/ia-shim           target/release/ia-shim (cargo build --release --locked -p ia-shim, which this runs)
 #   <out dir>/ui/               apps/web/dist (pnpm build, which this runs)
+#   <out dir>/skills/           skills/: the board's built-in skills (HE-129, agents/BuiltinSkills.ts), each a folder
+#                               with its SKILL.md
 #   <out dir>/node/bin/node     <node binary> (default: the node on PATH; the binary a version manager's shim runs),
 #                               with Node's LICENSE
 #   <out dir>/server/           package.json; src/ and migrations/ compiled to .js (no tests); node_modules/ with the
@@ -58,6 +60,7 @@ trap 'rm -rf "$scratch"' EXIT
 cp "$server/bin/huntaway" "$out/huntaway"
 cp "$root/target/release/ia-shim" "$out/ia-shim"
 cp -R "$root/apps/web/dist" "$out/ui"
+cp -R "$root/skills" "$out/skills"
 printf '{ "version": "%s", "commit": "%s" }\n' "$version" "$commit" > "$out/build.json"
 
 # The server and the four workspace packages it runs, compiled to .js by TypeScript's own compiler (TypeScript 7's
@@ -140,12 +143,13 @@ tarball="$parent/$name.tar.gz"
 ln -s "$out" "$scratch/$name"
 tar -C "$scratch" -chzf "$tarball" "$name"
 # What installing a release checks (docs/plan/inventory/05-hosts-update.md, section 9): one top folder, no absolute or
-# .. entries, only files and folders, and huntaway, ia-shim and ui/index.html in it.
+# .. entries, only files and folders, and huntaway, ia-shim and ui/index.html in it. And, for the board's own sake, its
+# built-in skills (HE-129): a release without them has learning threads without their skills.
 entries=$(tar -tzf "$tarball")
 awk -v top="$name" '$0 !~ "^" top "(/|$)" || $0 ~ /(^|\/)\.\.(\/|$)/ { print "an entry outside " top "/: " $0; bad = 1 }
   END { exit bad }' <<< "$entries" >&2 || exit 1
 tar -tvzf "$tarball" | awk '$1 !~ /^[-d]/ { print "not a file or folder: " $0; bad = 1 } END { exit bad }' >&2 || exit 1
-for f in huntaway ia-shim ui/index.html; do
+for f in huntaway ia-shim ui/index.html skills/learning-guide/SKILL.md skills/learning-quiz/SKILL.md; do
   grep -qxF "$name/$f" <<< "$entries" || { echo "$tarball has no $name/$f" >&2; exit 1; }
 done
 if command -v sha256sum > /dev/null; then sum=$(sha256sum "$tarball"); else sum=$(shasum -a 256 "$tarball"); fi

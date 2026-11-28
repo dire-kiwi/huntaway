@@ -29,9 +29,12 @@ Beside this file:
 
 Find out these three things and keep them in mind:
 
-1. **The board's learning tools.** If you have `learning_get` and `learning_set`, the board keeps the subject and its
-   objectives. If you don't have them, the guide's `objectives` page is the only list of objectives. Do the steps
-   below the same way in both cases. Only step 6 is different.
+1. **The board's learning tools.** If you have `learning_get`, you are in a subject's own learning thread, and the
+   board keeps the subject and its objectives: `learning_get` gives the subject's name, scope and guide, and
+   `learning_set` registers the objectives. In another task of the project you may have `learning_set` only: it
+   registers objectives for a subject that already exists on the project's Learn page, named as it is there. If you
+   have neither, or the subject isn't on the Learn page, the guide's `objectives` page is the only list of objectives.
+   Do the steps below the same way in each case. Only steps 6 and 7 are different.
 2. **The repository.** In a task of a project, the repository is your working directory or a directory you can
    read. In a scratch task, you can read the repository but you must not change it: you work in the task's own folder.
    Never edit, build into or commit to the repository to write a guide. Commands that only read (`git log`, `grep`,
@@ -115,17 +118,23 @@ rejects the whole version: publish all the pages again once it is fixed.
 
 ### 6. Hand over the objectives
 
-- **With the board's learning tools**: call `learning_set` with the subject, the guide's slug, the commit and the
-  objectives (id, text, core or extra, where in the code, which kinds of question can test it). Use the same
-  objective ids as the `objectives` page.
+- **With the board's learning tools**: call `learning_set` with the guide's slug (`guide`), the commit (`commit`) and
+  the `objectives`, each with the same id as on the `objectives` page:
+  `{ "id": "O1", "text": "…", "core": true, "refs": ["<path>", "<symbol>"], "kinds": ["predict", "read"], "check": "<command>" }`.
+  `core` is `false` for an extra objective, the kinds are in lowercase, and `check` is `null` when only reading
+  checks it. In the subject's own thread, that is all. In another task, also give the subject's name as `subject`:
+  if the board answers that there is no such subject, the `objectives` page is the hand-over, and the subject's
+  thread registers it at its first sitting.
 - **Without them**: the `objectives` page is the hand-over. Don't create a `record` page. The `learning-quiz` skill
   creates it at the first sitting.
 
 ### 7. Tell the user
 
-Give the guide's URL, one line on each page, and how to be quizzed: "start the quiz with `/learning-quiz <subject>`,
-in this task or in a new scratch task of the project". Ask them to comment on the guide in Docs (select text and
-comment) if something is unclear or wrong.
+Give the guide's URL, one line on each page, and how to be quizzed. In the subject's own learning thread, the quiz
+is next, in this thread: say so, and start it with the `learning-quiz` skill when the user says they're ready (or at
+once, if they asked for that). Elsewhere: "start the quiz with `/learning-quiz <subject>`, in this task or in a new
+scratch task of the project", or, on a board with the Learn page, from the subject there. Ask them to comment on the
+guide in Docs (select text and comment) if something is unclear or wrong.
 
 ## The rules
 

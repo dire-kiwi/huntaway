@@ -52,30 +52,33 @@ export class BuiltinSkills extends Context.Service<BuiltinSkills, BuiltinSkillsS
       // With no subfolder given, `discover` doesn't fail.
       const { found, notes } = yield* discover(fs, dir).pipe(Effect.orElseSucceed(() => ({ found: [], notes: [] })))
       for (const note of notes) yield* Effect.logWarning(`a built-in skill left out: ${note}`)
-      const skills = yield* Effect.forEach(found, (f) =>
-        Effect.gen(function* () {
-          const folder = f.path === "" ? dir : `${dir}/${f.path}`
-          const info = yield* fs.stat(`${folder}/SKILL.md`).pipe(Effect.option)
-          const at = Option.match(
-            Option.flatMap(info, (i) => i.mtime),
-            { onNone: () => "", onSome: (d) => d.toISOString() },
-          )
-          const row: SkillRow = {
-            id: builtinId(f.name),
-            project_id: null,
-            name: f.name,
-            description: frontmatter(f.content)?.description ?? "",
-            content: f.content,
-            enabled: true,
-            source_id: null,
-            source_path: null,
-            builtin: true,
-            dir: folder,
-            created_at: at,
-            updated_at: at,
-          }
-          return row
-        }),
+      const skills = yield* Effect.forEach(
+        found,
+        (f) =>
+          Effect.gen(function* () {
+            const folder = f.path === "" ? dir : `${dir}/${f.path}`
+            const info = yield* fs.stat(`${folder}/SKILL.md`).pipe(Effect.option)
+            const at = Option.match(
+              Option.flatMap(info, (i) => i.mtime),
+              { onNone: () => "", onSome: (d) => d.toISOString() },
+            )
+            const row: SkillRow = {
+              id: builtinId(f.name),
+              project_id: null,
+              name: f.name,
+              description: frontmatter(f.content)?.description ?? "",
+              content: f.content,
+              enabled: true,
+              source_id: null,
+              source_path: null,
+              builtin: true,
+              dir: folder,
+              created_at: at,
+              updated_at: at,
+            }
+            return row
+          }),
+        { concurrency: 1 },
       )
       return { dir, skills }
     }),
