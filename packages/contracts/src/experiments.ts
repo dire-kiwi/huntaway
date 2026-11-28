@@ -37,6 +37,12 @@ export const EXPERIMENTS = [
     description:
       "New Claude Code conversations start in Code Mode (Claude Code's own experiment, CLAUDE_CODE_EXPERIMENTAL_CODE_MODE): the agent works by writing scripts that call its tools, rather than one tool call at a time. A conversation keeps the mode it started in, so switching this on or off applies to new conversations (a new task, or /new in a thread). Claude Code decides whether a conversation gets it (for now only on the Anthropic API, not through a gateway or cloud provider, and only for newer models); when it doesn't, the thread says why and the agent goes on with the ordinary tools.",
   },
+  {
+    id: "learning",
+    name: "Learning",
+    description:
+      "Learn a subject of a project from an agent: it writes a guide, then quizzes you one question at a time, checking each answer against the code, until you know the subject. Each subject has its own thread and record of what you were asked and how well you know each objective, so you can stop and carry on later.",
+  },
 ] as const
 
 /** An experiment's id. */

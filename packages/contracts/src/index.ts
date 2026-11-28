@@ -26,6 +26,9 @@ export * from "./experiments.ts"
 export * from "./host.ts"
 export * from "./ids.ts"
 export * from "./link.ts"
+// HE-127: learning subjects.
+export * from "./learning.ts"
+export * from "./rpc/learning.ts"
 export * from "./pen.ts"
 // HE-34: plugins.
 export * from "./plugin.ts"

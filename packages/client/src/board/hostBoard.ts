@@ -85,6 +85,11 @@ export interface HostBoard {
    * (what its pages are rendered again on).
    */
   readonly plugins: ReadonlyMap<string, PluginEventState>
+  /**
+   * HE-127: by subject, by project and by profile, the number of the latest `learning` event about it, which a subject,
+   * a project's subjects and a profile's are read again on.
+   */
+  readonly learning: ReadonlyMap<string, number>
 }
 
 /** A plugin's latest event on a host's board, and the number of its latest that reloads its pages. */
@@ -127,6 +132,7 @@ export const emptyHostBoard = (host_id: HostId): HostBoard => ({
   workflows: new Map(),
   workflowRuns: new Map(),
   plugins: new Map(),
+  learning: new Map(),
 })
 
 // ---- identity -----------------------------------------------------------------------------------------------------
@@ -329,6 +335,12 @@ function applyEvent(board: HostBoard, message: Exclude<BoardEvent, { readonly ty
       const was = board.plugins.get(message.plugin)
       const state: PluginEventState = { last: message, reload: message.reload ? message.seq : (was?.reload ?? 0) }
       return { ...next, plugins: new Map(board.plugins).set(message.plugin, state) }
+    }
+    // HE-127
+    case "learning": {
+      const learning = new Map(board.learning)
+      for (const key of [message.subject_id, message.project_id, message.profile_id]) learning.set(key, message.seq)
+      return { ...next, learning }
     }
     // 6.8: for push; the board has nothing of them.
     case "assistant_reply":

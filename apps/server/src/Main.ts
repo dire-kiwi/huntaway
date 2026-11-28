@@ -276,6 +276,9 @@ import { DesktopHandlers } from "./rpc/desktop.ts"
 import { SpacesHandlers } from "./rpc/spaces.ts"
 import { BrowserHandlers } from "./rpc/browser.ts"
 import { SpeechHandlers } from "./rpc/speech.ts"
+import { LearningHandlers } from "./rpc/learning.ts"
+import { Learning } from "./learning/Learning.ts"
+import { LearningRepo } from "./learning/LearningRepo.ts"
 import { TeleportHandlers } from "./rpc/teleport.ts"
 import { GitHandlers } from "./rpc/git.ts"
 import { HostHandlers } from "./rpc/host.ts"
@@ -336,7 +339,7 @@ import { WorkflowApprovals } from "./workflows/WorkflowApprovals.ts"
 import { WorkflowStore } from "./workflows/WorkflowStore.ts"
 // HE-34: plugins.
 import notes from "@huntaway/plugin/example/notes"
-import { PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
+import { LearningRpcs, PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
 import { PluginRoutes } from "./http/plugins.ts"
 import { installed } from "./plugins/installed.ts"
 import { InstalledPlugins } from "./plugins/InstalledPlugins.ts"
@@ -704,6 +707,8 @@ export const areasLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(
     Layer.provideMerge(HostLinksLive),
     // The waits, and the approval of a wait's command (a `Bash` prompt, `Permissions`').
     Layer.provideMerge(Layer.mergeAll(Wait.layer, CommandApproval.layerPermissions)),
+    // HE-127: learning subjects and their threads, over the runs and tasks areas.
+    Layer.provideMerge(Learning.layer.pipe(Layer.provideMerge(LearningRepo.layer))),
     // 6.6: workflows: changing them, and the engine (registered with the agents area's `WorkflowFacts`) over its store.
     Layer.provideMerge(WorkflowsLive),
     // 6.7: the assistant, over documents (its brief) and automations (its routines).
@@ -800,6 +805,8 @@ export const Served = PublicRpcs.merge(
   PluginRpcs,
   // HE-89
   SpeechRpcs,
+  // HE-127
+  LearningRpcs,
 )
 
 /** Their handlers. One line per area. */
@@ -856,6 +863,8 @@ export const HandlersLive = Layer.mergeAll(
   PluginHandlers,
   // HE-89
   SpeechHandlers,
+  // HE-127
+  LearningHandlers,
 ).pipe(Layer.provideMerge(AuthLive))
 
 /** The RPC groups over a websocket and over HTTP POST, on `/api/rpc`. */

@@ -33,9 +33,12 @@ export const planRest = (text: string): string | null => {
   return rest === "" || /^\s/u.test(rest) ? rest.trim() : null
 }
 
-/** The lasting threads (the assistant, its routines, the pens threads, a stack's) are conversations: their first prompt is the message. */
+/**
+ * The lasting threads (the assistant, its routines, the pens threads, a stack's, a learning subject's) are conversations:
+ * their first prompt is the message.
+ */
 const isConversation = (kind: ThreadKind) =>
-  kind._tag === "Assistant" || kind._tag === "Routine" || kind._tag === "PensRoot" || kind._tag === "Pen" || kind._tag === "Stack"
+  kind._tag === "Assistant" || kind._tag === "Routine" || kind._tag === "PensRoot" || kind._tag === "Pen" || kind._tag === "Stack" || kind._tag === "Learning"
 
 /**
  * A task's first prompt: the task, the instructions for starting (`startInstructions`), then any message it was started

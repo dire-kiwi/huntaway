@@ -4,6 +4,7 @@ import {
   hostStatuses,
   isArchived,
   isAssistants,
+  isLearningThread,
   isPenThreads,
   keyPrefix,
   STATUSES,
@@ -76,7 +77,8 @@ export function useBoardTasks({
       if (last?.from === s.tasks) return last.picked
       const list = Object.values(s.tasks)
       const picked = [
-        ...list.filter((t) => t.project_id && byId.has(`${t.host_id}:${t.project_id}`) && t.kind === "task" && !t.parent_id),
+        // Not a learning subject's thread (HE-127), which its project's Learn page opens.
+        ...list.filter((t) => t.project_id && byId.has(`${t.host_id}:${t.project_id}`) && t.kind === "task" && !t.parent_id && !isLearningThread(t)),
         ...(group && hostId ? groupTasks(list, hostId, group) : []),
         // Not the profile's assistant, which the sidebar opens, nor its routines' threads, nor its pens thread, which the
         // pens' tab bar does.

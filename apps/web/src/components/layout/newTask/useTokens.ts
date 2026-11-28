@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useState } from "react"
 import { useShallow } from "../../boardHelpers"
-import { agentOf, documentsOnly, isMerged, isScratch, LABELS, query, type QueryResult, type HostTask as Task } from "@huntaway/client"
+import { agentOf, documentsOnly, isLearningThread, isMerged, isScratch, LABELS, query, type QueryResult, type HostTask as Task } from "@huntaway/client"
 import { ProjectId, type DocumentLabel as DocumentType } from "@huntaway/contracts"
 import { effortOptions, inheritedModel, modelOptions, ownModelPick } from "../../../agents"
 import { harnessesOf, harnessWords, type Harness, type HarnessConfig, type HarnessWord } from "../harnesses"
@@ -40,8 +40,8 @@ export function useTokens(where: Where, agent: AgentChoice, ed: EditorText, save
     useShallow((s) =>
       depProject
         ? Object.values(s.tasks)
-            // Not a thread under a task (a stack's own, HE-105).
-            .filter((t) => t.kind === "task" && !t.parent_id && t.project_id === depProject.id && !isMerged(t))
+            // Not a thread under a task (a stack's own, HE-105), nor a learning subject's (HE-127).
+            .filter((t) => t.kind === "task" && !t.parent_id && !isLearningThread(t) && t.project_id === depProject.id && !isMerged(t))
             .toSorted((a, b) => b.number - a.number)
         : [],
     ),

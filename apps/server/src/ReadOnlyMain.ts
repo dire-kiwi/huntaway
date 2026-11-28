@@ -21,6 +21,7 @@ import {
   DesktopRpcs,
   SpacesRpcs,
   SpeechRpcs,
+  LearningRpcs,
   FanoutRpcs,
   GithubRepoRpcs,
   GitRpcs,
@@ -158,6 +159,9 @@ import { GitHandlers } from "./rpc/git.ts"
 import { GithubRepoHandlers } from "./rpc/githubRepos.ts"
 import { HostHandlers } from "./rpc/host.ts"
 import { PenHandlers } from "./rpc/pens.ts"
+import { LearningHandlers } from "./rpc/learning.ts"
+import { Learning } from "./learning/Learning.ts"
+import { LearningRepo } from "./learning/LearningRepo.ts"
 import { PermissionHandlers } from "./rpc/permissions.ts"
 import { ConfigHandlers, ProfileHandlers } from "./rpc/profiles.ts"
 import { ProjectHandlers } from "./rpc/projects.ts"
@@ -328,6 +332,8 @@ export const ReadOnlyAreas = Layer.mergeAll(Board.layer, LinkRepo.layer).pipe(
     ),
   ),
   Layer.provideMerge(TaskDocuments.layer.pipe(Layer.provideMerge(TaskDocumentRepo.layer))),
+  // HE-127: learning subjects, whose reads it serves.
+  Layer.provideMerge(Learning.layer.pipe(Layer.provideMerge(LearningRepo.layer))),
   Layer.provideMerge(ActingAreas),
   Layer.provideMerge(ReadOnlyPlatform),
 )
@@ -370,6 +376,8 @@ export const ReadOnlyServed = PublicRpcs.merge(
   WorkflowRpcs,
   // HE-89: dictation, which a read-only server doesn't do (its status says so).
   SpeechRpcs,
+  // HE-127
+  LearningRpcs,
 )
 
 /**
@@ -406,6 +414,7 @@ export const ReadOnlyRpcHandlers = Layer.mergeAll(
   AssistantHandlers,
   WorkflowHandlers,
   ReadOnlySpeechHandlers,
+  LearningHandlers,
   refuseChanges(ReadOnlyServed),
 )
 

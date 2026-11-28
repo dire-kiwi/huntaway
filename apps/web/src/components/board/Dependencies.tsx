@@ -1,7 +1,7 @@
 import { clsx } from "clsx"
 import { Clock, Link2, X } from "lucide-react"
 import { useShallow } from "../boardHelpers"
-import { dependencyQueued, isMerged, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
+import { dependencyQueued, isLearningThread, isMerged, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { openTask } from "../../state/route"
 
 import { CARD_BADGE, Select, StatusIcon, Wide } from "../ui"
@@ -64,11 +64,12 @@ export function Dependencies({ task, project, listOnly }: { task: Task; project?
   const candidates = useBoard(
     useShallow((s) =>
       Object.values(s.tasks)
-        // Not a thread under a task (a stack's own, HE-105), which is never done.
+        // Not a thread under a task (a stack's own, HE-105), nor a learning subject's (HE-127), which are never done.
         .filter(
           (t) =>
             t.kind === "task" &&
             !t.parent_id &&
+            !isLearningThread(t) &&
             t.project_id === task.project_id &&
             t.id !== task.id &&
             !isMerged(t) &&

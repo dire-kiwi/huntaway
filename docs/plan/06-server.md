@@ -31,6 +31,7 @@ workflows     WorkflowStore · WorkflowEngine
 automations   Automations · Scheduler · Webhooks · Routines
 docs          TaskDocuments (published documents: the docs plugin, 15-plugins.md)
 assistant     Assistant · Memory · Tracked · Brief
+learning      LearningRepo · Learning (HE-127, 16-learning.md)
 mcp           BoardTools · ToolCalls · Wait · GhTools · DocsTools · DesktopTools · McpEndpoint
 plugins       InstalledPlugins · Plugins (HE-34, 15-plugins.md)
 push          Push

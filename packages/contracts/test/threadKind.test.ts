@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { PenId, ProjectId, TaskId } from "../src/ids.ts"
+import { PenId, ProjectId, SubjectId, TaskId } from "../src/ids.ts"
 import type { Status } from "../src/task.ts"
 import { canMoveTo, isOnBoard, keyLetter, takesStatus, threadKindOf, type ThreadKind, type ThreadKindFields } from "../src/threadKind.ts"
 
@@ -7,6 +7,7 @@ const task = TaskId.make("t-1")
 const parent = TaskId.make("t-parent")
 const project = ProjectId.make("p-1")
 const pen = PenId.make("pen-1")
+const subject = SubjectId.make("subject-1")
 
 /** An ordinary code task in a project with a worktree; each case changes what makes it something else. */
 const row = (fields: Partial<ThreadKindFields>): ThreadKindFields => ({
@@ -141,6 +142,22 @@ const cases: ReadonlyArray<Case> = [
     key: "HE",
   },
   {
+    name: "a learning subject's thread, in its project (HE-127)",
+    fields: { task_type: "learning", learning_subject_id: subject, use_worktree: false },
+    kind: { _tag: "Learning", project_id: project, subject },
+    onBoard: false,
+    status: true,
+    key: "HE",
+  },
+  {
+    name: "a learning thread without its subject (none is made so) works as a scratch task",
+    fields: { task_type: "learning", use_worktree: false },
+    kind: { _tag: "Scratch", project_id: project },
+    onBoard: true,
+    status: true,
+    key: "HE",
+  },
+  {
     name: "a task in a pen is still a code task",
     fields: { pen_id: pen },
     kind: { _tag: "Code", project_id: project, worktree: true },
@@ -209,6 +226,10 @@ describe("threadKindOf", () => {
       for (const status of blocked) expect(canMoveTo(kind, status)).toBe(false)
       expect(canMoveTo(kind, "needs_attention")).toBe(true)
     }
+    // HE-127: a learning subject's thread, in a project, too.
+    const learning = threadKindOf(row({ task_type: "learning", learning_subject_id: subject, use_worktree: false }))
+    for (const status of blocked) expect(canMoveTo(learning, status)).toBe(false)
+    expect(canMoveTo(learning, "in_progress")).toBe(true)
     expect(canMoveTo(threadKindOf(row({})), "ready_for_merge")).toBe(true)
     expect(canMoveTo(threadKindOf(row({ kind: "review", parent_id: parent })), "todo")).toBe(false)
   })

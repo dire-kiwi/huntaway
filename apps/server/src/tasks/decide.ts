@@ -172,7 +172,7 @@ export interface Decision {
 }
 
 /** Threads that work in a folder of their own, and so have nothing to merge. */
-const ownFolderKinds: ReadonlySet<string> = new Set(["Scratch", "Assistant", "Routine", "PensRoot", "Pen", "Stack", "Document"])
+const ownFolderKinds: ReadonlySet<string> = new Set(["Scratch", "Assistant", "Routine", "PensRoot", "Pen", "Stack", "Learning", "Document"])
 
 /**
  * The fields that make task `t` merge into `target` (null: the base branch) instead of what it merges into now
@@ -253,7 +253,9 @@ export const decideUpdate = (before: Task, patch: TaskPatch, facts: UpdateFacts,
               ? "the pens thread"
               : kind._tag === "Stack"
                 ? "a stack's thread"
-                : "this thread"
+                : kind._tag === "Learning"
+                  ? "a learning thread"
+                  : "this thread"
       return yield* invalid("status", `${who} can't go to review, merge, Done or Backlog`)
     }
 

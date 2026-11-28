@@ -5,7 +5,7 @@ import type { Scope } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { ProfileId, RequestId, TaskId, Timestamp } from "@huntaway/contracts"
+import { ProfileId, RequestId, TaskId, threadKindOf, Timestamp } from "@huntaway/contracts"
 import type { PermissionAnswer, PermissionMode } from "@huntaway/contracts"
 import { blockedReason } from "@huntaway/shared"
 import type { Decision as RuleDecision } from "@huntaway/shared"
@@ -444,6 +444,30 @@ describe("Permissions: the thread's own documents folder (6.2)", () => {
         const code = yield* runningTask({ mode: "default" })
         yield* (yield* TaskRepo).write(code.task, { group_name: "Shop" }, AT)
         yield* asked(code.agent, "c11", "Write", { file_path: `${dataDir.documents(code.task)}/a` })
+      }),
+    ),
+  )
+})
+
+describe("Permissions: a learning subject's thread (HE-127)", () => {
+  it.effect("writes its own folder without asking, as a scratch task does, and asks before writing the project's repository", () =>
+    run(
+      Effect.gen(function* () {
+        const { task, agent } = yield* runningTask({ mode: "default", task_type: "learning" })
+        // In a project, for a subject: without them the row would be taken as a scratch task.
+        const sql = yield* SqlClient.SqlClient
+        const dataDir = yield* DataDir
+        const repo = `${dataDir.root}/repo`
+        yield* sql`INSERT INTO projects (id, profile_id, name, key, repo_path, scratch_path, worktrees_root, created_at)
+          VALUES ('pr', 'p', 'Roadbook', 'RB', ${repo}, ${`${repo}/s`}, ${`${repo}/w`}, ${AT})`.pipe(Effect.orDie)
+        yield* sql`UPDATE tasks SET project_id = 'pr', learning_subject_id = 's-1' WHERE id = ${task}`.pipe(Effect.orDie)
+        assert.strictEqual(threadKindOf(yield* taskRow(task))._tag, "Learning")
+        const d = dataDir.documents(task)
+        const allowed = (n: string, tool: string, file: string) => Effect.map(decided(agent, n, tool, { file_path: file }), (r) => r.behavior === "allow")
+        assert.isTrue(yield* allowed("c1", "Write", `${d}/quiz/q1.md`))
+        assert.isTrue(yield* allowed("c2", "Edit", `${d}/notes.md`))
+        // The project's repository isn't its own.
+        yield* asked(agent, "c3", "Write", { file_path: `${repo}/src/main.ts` })
       }),
     ),
   )

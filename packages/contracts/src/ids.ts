@@ -38,3 +38,10 @@ export const CallId = Schema.String.pipe(Schema.brand("CallId"))
 export type CallId = typeof CallId.Type
 export const AttachmentId = Schema.String.pipe(Schema.brand("AttachmentId"))
 export type AttachmentId = typeof AttachmentId.Type
+/** HE-127: a learning subject, one of its objectives, and one of its questions (docs/plan/16-learning.md). */
+export const SubjectId = Schema.String.pipe(Schema.brand("SubjectId"))
+export type SubjectId = typeof SubjectId.Type
+export const ObjectiveId = Schema.String.pipe(Schema.brand("ObjectiveId"))
+export type ObjectiveId = typeof ObjectiveId.Type
+export const QuestionId = Schema.String.pipe(Schema.brand("QuestionId"))
+export type QuestionId = typeof QuestionId.Type
