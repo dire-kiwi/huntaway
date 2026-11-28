@@ -9,6 +9,7 @@ export const GUIDE_PAGES = [
   { page: "github", title: "Pull requests and checks" },
   { page: "integrations", title: "Asana and automations" },
   { page: "workflows", title: "Workflows" },
+  { page: "learning", title: "Learning a project" },
   { page: "assistant", title: "The personal assistant" },
   { page: "server", title: "Running a server" },
   { page: "hosts", title: "Hosts" },

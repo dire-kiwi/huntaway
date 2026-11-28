@@ -58,6 +58,7 @@ packages/
   testing/                @huntaway/testing: fake agent CLIs, fake gh and GitHub, git and board fixtures, test layers
 rust/
   shim/                   ia-shim, unchanged
+skills/                   skills for agents, added on a board as a skill source (HE-126): learning-guide, learning-quiz
 scripts/                  test-server, ui-check, package-server, install scripts, release checks
 docs/
   guide/                  the user guide, carried over and corrected as features land
