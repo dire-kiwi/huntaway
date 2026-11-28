@@ -63,6 +63,9 @@
 // (surface "fake-modal"), and a prompt that is a click on a surface (the user's message a click sends, with its
 // `a2ui-action` fence) with that surface updated to say what was chosen.
 //
+// Learning (HE-128). A prompt containing "fake-quiz", or an answer from a quiz question's card, runs a quiz with the
+// board's learning tools (fake-quiz.ts says how): objectives set, questions asked and marked, the subject finished.
+//
 // Reviews (plan task 4.6). A reviewer's run (its prompt starts "Review the work on task", and it quotes the task's
 // description) calls `submit_review` through the in-process server before it replies: `pass`, unless the description
 // says "fake-review-fixes" (`needs_fixes` every round, with one serious issue, "fake issue: …") or
@@ -88,6 +91,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { fakeA2uiDone, fakeA2uiReply } from "./fake-a2ui.ts"
+import { fakeQuiz, isFakeQuiz } from "./fake-quiz.ts"
 
 type Json = Record<string, unknown>
 
@@ -594,11 +598,11 @@ const merge = async (text: string) => {
   if (merged.ok && task !== undefined) await callTool("update_task", { task_id: task, status: "done" })
 }
 
-/** Calls a tool of the in-process board server, waiting for its answer; what it returned goes in the reply. */
-const callTool = async (name: string, toolArgs: unknown) => {
+/** Calls a tool of the in-process board server, waiting for its answer; what it returned goes in the reply, and back. */
+const callTool = async (name: string, toolArgs: unknown): Promise<{ readonly text: string; readonly error: boolean }> => {
   if (!sdkServers.includes("huntaway")) {
     answers.push(`board ${name}: no in-process board server`)
-    return
+    return { text: "no in-process board server", error: true }
   }
   const tool = `toolu_${hex(12)}`
   const ask = randomUUID()
@@ -630,6 +634,7 @@ const callTool = async (name: string, toolArgs: unknown) => {
       : `wrong JSON-RPC id ${JSON.stringify(field(r, "id") ?? null)}`
   answers.push(`board ${name}: ${said.split(/\s+/).filter(Boolean).join(" ").slice(0, 300)}`)
   toolResult(tool, said, null, field(res, "isError") === true)
+  return { text: said, error: field(res, "isError") === true || field(r, "error") !== undefined }
 }
 
 const subagent = () => {
@@ -753,6 +758,7 @@ const clock = (seconds: number) => {
 const turn = async (text: string) => {
   await askPermissions(text)
   await callBoard(text)
+  if (isFakeQuiz(text)) answers.push(await fakeQuiz(text, callTool))
   await review(text)
   commit(text)
   await merge(text)

@@ -14,12 +14,20 @@ import { threadTool } from "./common.ts"
 const ObjectiveRef = Schema.String.annotate({ description: "An objective's id: O1, O2…" })
 
 const Objective = Schema.Struct({
-  id: Schema.optionalKey(ObjectiveRef.annotate({ description: "Its id (O3) to change it, or to add it with that id; leave out to add one with the next free id" })),
+  id: Schema.optionalKey(
+    ObjectiveRef.annotate({ description: "Its id (O3) to change it, or to add it with that id; leave out to add one with the next free id" }),
+  ),
   text: Schema.optionalKey(Schema.String.annotate({ description: "One thing the user can do, starting with a verb (needed for a new one)" })),
-  core: Schema.optionalKey(Schema.Boolean.annotate({ description: "Core (true, the default) or extra: the subject is known when every core objective is solid" })),
+  core: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "Core (true, the default) or extra: the subject is known when every core objective is solid" }),
+  ),
   refs: Schema.optionalKey(Schema.Array(Schema.String).annotate({ description: "Where it is in the code: files, symbols, path:line" })),
-  kinds: Schema.optionalKey(Schema.Array(QuestionKind).annotate({ description: "The kinds of question that can test it (two at least, an applied one where something can check it)" })),
-  check: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The command that checks an applied answer for it; null when only reading does" })),
+  kinds: Schema.optionalKey(
+    Schema.Array(QuestionKind).annotate({ description: "The kinds of question that can test it (two at least, an applied one where something can check it)" }),
+  ),
+  check: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "The command that checks an applied answer for it; null when only reading does" }),
+  ),
   retired: Schema.optionalKey(Schema.Boolean.annotate({ description: "Take it out of the subject (it stays, with its questions; never deleted)" })),
 })
 
@@ -58,7 +66,9 @@ export const QuizAsk = Tool.make("quiz_ask", {
     `again, counts as hinted). A Pick question has 2 to ${MAX_PICK_OPTIONS} options. Refused while a question is open: mark it first.`,
   parameters: Schema.Struct({
     objectives: Schema.optionalKey(
-      Schema.Array(ObjectiveRef).annotate({ description: "The objectives it tests, the one it was chosen for first (a final task: all the core ones by default)" }),
+      Schema.Array(ObjectiveRef).annotate({
+        description: "The objectives it tests, the one it was chosen for first (a final task: all the core ones by default)",
+      }),
     ),
     kind: QuestionKind.annotate({ description: "pick, find, read, explain, predict, fix or write" }),
     prompt: Schema.String.annotate({ description: "The question as the user reads it (Markdown; code in fenced blocks without the comments that explain it)" }),
@@ -109,7 +119,8 @@ export const LearningFinish = Tool.make("learning_finish", {
   .annotate(LearningOnly, true)
 
 /** What `quiz_ask` tells the agent. */
-export const QUIZ_ASKED = "The user is shown the question card. End your turn now, without the answer or a hint to it; their answer comes as their next message."
+export const QUIZ_ASKED =
+  "The user is shown the question card. End your turn now, without the answer or a hint to it; their answer comes as their next message."
 
 const told = <A, R>(self: Effect.Effect<A, Parameters<typeof quizMessage>[0], R>) => Effect.mapError(self, (e) => ToolError.other(quizMessage(e)))
 

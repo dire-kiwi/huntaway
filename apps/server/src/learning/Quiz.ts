@@ -182,6 +182,19 @@ const levelsView = (j: Judged) => ({
   wants: wants(j),
 })
 
+/** An objective's columns from what `learning_set` was given (a new one's text checked by the caller). */
+const columnsOf = (o: ObjectiveInput): ObjectiveColumns => {
+  const columns: { -readonly [K in keyof ObjectiveColumns]: ObjectiveColumns[K] } = {}
+  const text = blank(o.text)
+  if (text !== null) columns.text = text
+  if (o.core !== undefined) columns.core = o.core
+  if (o.refs !== undefined) columns.refs = o.refs.map((r) => r.trim()).filter((r) => r !== "")
+  if (o.kinds !== undefined) columns.kinds = [...new Set(o.kinds)]
+  if (o.check !== undefined) columns.check = blank(o.check)
+  if (o.retired !== undefined) columns.retired = o.retired
+  return columns
+}
+
 export interface QuizShape {
   /** `learning_get`: the thread's subject, its objectives with levels, the last questions, and what the rule still wants. */
   readonly brief: (thread: Task) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
@@ -214,7 +227,8 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
 
       const on = Effect.flatMap(settings.get, (s) => (s.experiments?.includes("learning") === true ? Effect.void : Effect.fail(LEARNING_OFF)))
 
-      const changed = (s: StoredSubject) => events.emit({ type: "learning", profile_id: s.profile_id, project_id: s.project_id, subject_id: s.id, removed: false })
+      const changed = (s: StoredSubject) =>
+        events.emit({ type: "learning", profile_id: s.profile_id, project_id: s.project_id, subject_id: s.id, removed: false })
 
       const judge = Effect.fnUntraced(function* (subject: StoredSubject) {
         const objectives = yield* repo.objectives([subject.id])
@@ -291,19 +305,6 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           wants: wants(j),
         }
       })
-
-      /** An objective's columns from what `learning_set` was given (a new one's text checked by the caller). */
-      const columnsOf = (o: ObjectiveInput): ObjectiveColumns => {
-        const columns: { -readonly [K in keyof ObjectiveColumns]: ObjectiveColumns[K] } = {}
-        const text = blank(o.text)
-        if (text !== null) columns.text = text
-        if (o.core !== undefined) columns.core = o.core
-        if (o.refs !== undefined) columns.refs = o.refs.map((r) => r.trim()).filter((r) => r !== "")
-        if (o.kinds !== undefined) columns.kinds = [...new Set(o.kinds)]
-        if (o.check !== undefined) columns.check = blank(o.check)
-        if (o.retired !== undefined) columns.retired = o.retired
-        return columns
-      }
 
       /** The subject `learning_set` names: the caller's own (a learning thread), or one of its project's by name. */
       const named = Effect.fnUntraced(function* (caller: Task, name: string | null) {
@@ -400,7 +401,8 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         for (const ref of refs) {
           const n = numberOf("O", ref)
           const o = n === null ? undefined : j.objectives.find((x) => x.number === n)
-          if (o === undefined) return yield* refuse(`The subject has no objective ${ref} (it has ${j.objectives.map(oid).join(", ") || "none: register them with learning_set"})`)
+          if (o === undefined)
+            return yield* refuse(`The subject has no objective ${ref} (it has ${j.objectives.map(oid).join(", ") || "none: register them with learning_set"})`)
           if (o.retired) return yield* refuse(`${oid(o)} is retired`)
           if (!found.includes(o)) found.push(o)
         }
@@ -570,7 +572,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
             } else yield* repo.updateQuestion(q.id, { answer, answered_at: yield* nowTimestamp })
             if (subject !== null) yield* changed(subject)
           })
-          return { text, then: record }
+          return { text, record }
         })
 
       yield* questions.onQuizAnswer(answered)

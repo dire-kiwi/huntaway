@@ -60,7 +60,7 @@ export type QuizAnswerer = (
   task: TaskId,
   request: QuestionRequest,
   answer: { readonly choices: ReadonlyArray<string>; readonly text: string | null },
-) => Effect.Effect<{ readonly text: string; readonly then: Effect.Effect<void> }>
+) => Effect.Effect<{ readonly text: string; readonly record: Effect.Effect<void> }>
 
 /** The merge approval card's options (huntaway's review/merge_gate.ts `APPROVE`, `DENY`). */
 export const APPROVE = "Approve"
@@ -271,7 +271,7 @@ export class Questions extends Context.Service<Questions, QuestionsShape>()("hun
         )
         // Any other question it was waiting on is settled by this reply.
         yield* settle(task, "replied")
-        if (quizzed !== null) yield* quizzed.then
+        if (quizzed !== null) yield* quizzed.record
         return sent
       })
 
