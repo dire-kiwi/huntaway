@@ -3,7 +3,7 @@
 // `!sonnet` its model, `^high` its effort, `#IA-212` a task it depends on and `from:IA-12` what its worktree starts from
 // (HA-55: another task, a branch, a pull request or a commit), `into:IA-12` the task it merges into (HA-295), and
 // `/output-style Explanatory` the output style of its Claude agent (HE-124), a slash command and its name as the
-// composer has it.
+// composer has it (a name the dialog doesn't know only in quotes, `/output-style "Terse"`, or a plugin's, see styleVocab).
 //
 // A token is its prefix at the start of a word, with the value right after it, so `# Heading` isn't one. Only values
 // the dialog knows count (`in:someone` and `#123` stay text), and nothing in a code span or fenced code block is a token.
@@ -20,6 +20,15 @@ export const STYLE_WORD = "output-style"
 const BARE_STYLE = /^[\w.:-]*\w$/
 /** Whether the token can hold a style's name: bare, or in double quotes (`"Code Review"`), which can't hold a quote. */
 export const holdsStyle = (name: string) => name !== "" && !/["\n]/.test(name)
+/**
+ * The style names `/output-style` takes: those the dialog knows (Claude Code's built-in ones, the project's or
+ * profile's), and those written as a deliberate choice: in quotes (a user's or project's own style, `"Terse"`), or a
+ * plugin's (`my-plugin:Pirate`). Any other word after it (`Make /output-style work in Codex`) isn't one, so stays text.
+ */
+export const styleVocab = (tokens: readonly Token[], known: readonly string[]): string[] => [
+  ...known,
+  ...tokens.filter((t) => t.prefix === STYLE_PREFIX && (t.quoted || t.word.includes(":"))).map((t) => t.word),
+]
 /** A style's name as it's written after `/output-style`: in double quotes unless it's a bare one. */
 export const styleText = (name: string) => (BARE_STYLE.test(name) ? name : `"${name}"`)
 
@@ -38,6 +47,8 @@ export interface Token {
   end: number
   /** The value it's known as (as the vocabulary has it), when it's one. */
   value?: string | undefined
+  /** A style's name written in double quotes (`/output-style "Terse"`). */
+  quoted?: boolean | undefined
 }
 
 /** The values each prefix knows, matched without regard to case. */
@@ -97,7 +108,10 @@ export function findTokens(text: string): Token[] {
     .map((m) => {
       const prefix = prefixOf(m[1])
       const word = m[2] ?? ""
-      return { prefix, word: prefix === STYLE_PREFIX ? unquote(word) : word, start: m.index, end: m.index + m[0].length }
+      const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
+      const token: Token = { prefix, word: quoted ? unquote(word) : word, start: m.index, end: m.index + m[0].length }
+      if (quoted) token.quoted = true
+      return token
     })
 }
 

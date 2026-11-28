@@ -1,13 +1,29 @@
 import { describe, expect, it } from "@effect/vitest"
-import { completionAt, findTokens, insertCompletion, lastValue, resolveTokens, STYLE_PREFIX, stripTokens } from "../../src/components/layout/taskTokens"
+import { BUILT_IN_OUTPUT_STYLES } from "@huntaway/shared"
+import {
+  completionAt,
+  findTokens,
+  insertCompletion,
+  lastValue,
+  resolveTokens,
+  STYLE_PREFIX,
+  stripTokens,
+  styleVocab,
+} from "../../src/components/layout/taskTokens"
 
 // HE-124: the new task dialog's `/output-style <name>`, one token, beside the other `/` words.
 
 const vocab = { "/": ["plan", "scratch"], [STYLE_PREFIX]: ["default", "Explanatory", "Concise"] }
 
-/** The style a text names, any name taken as typed (as the dialog does), and the text without it. */
+/** The style a text names, as the dialog takes it (`styleVocab`, with the built-in ones), and the text without it. */
 const style = (text: string) => {
-  const tokens = resolveTokens(findTokens(text), { [STYLE_PREFIX]: findTokens(text).map((t) => t.word) })
+  const found = findTokens(text)
+  const tokens = resolveTokens(found, {
+    [STYLE_PREFIX]: styleVocab(
+      found,
+      BUILT_IN_OUTPUT_STYLES.map((s) => s.name),
+    ),
+  })
   return [lastValue(tokens, STYLE_PREFIX), stripTokens(text, tokens)]
 }
 
@@ -34,6 +50,14 @@ describe("/output-style in a new task's description", () => {
   it("is no style without a name on its line, nor in code", () => {
     expect(findTokens("/output-style\nConcise").map((t) => [t.prefix, t.word])).toEqual([["/", "output-style"]])
     expect(findTokens("`/output-style Concise`")).toEqual([])
+  })
+
+  it("takes a name it doesn't know only in quotes: a word after it is text", () => {
+    expect(style("Explain how /output-style works")).toEqual([undefined, "Explain how /output-style works"])
+    expect(style("Make /output-style work in the composer")).toEqual([undefined, "Make /output-style work in the composer"])
+    expect(style("/output-style explantory fix it")).toEqual([undefined, "/output-style explantory fix it"])
+    expect(style('/output-style "Terse" fix it')).toEqual(["Terse", "fix it"])
+    expect(style("/output-style concise fix it")).toEqual(["Concise", "fix it"])
   })
 
   it("takes a plugin's style, and a name with spaces in quotes", () => {
