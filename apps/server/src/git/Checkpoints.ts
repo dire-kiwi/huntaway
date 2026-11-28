@@ -204,7 +204,8 @@ export class Checkpoints extends Context.Service<Checkpoints, CheckpointsShape>(
         const d = task.work_dir
         if (d !== null && !d.startsWith("~") && !d.startsWith("/")) return `${dataDir.root}/${d}`
         if (d !== null) return expand(d)
-        return task.task_type === "scratch" || task.task_type === "pen" ? dataDir.documents(task.id) : null
+        // HE-127: a learning subject's thread works in its own folder too.
+        return task.task_type === "scratch" || task.task_type === "pen" || task.task_type === "learning" ? dataDir.documents(task.id) : null
       }
 
       /**

@@ -212,7 +212,8 @@ const Json = Schema.fromJsonString(Schema.Unknown)
 /** A stored input: its JSON, or the text itself when it isn't JSON (a row an old board wrote). */
 const parsed = (text: string): unknown => Option.getOrElse(Schema.decodeOption(Json)(text), () => text)
 
-const OWN_FOLDER: ReadonlySet<string> = new Set(["Scratch", "Assistant", "PensRoot", "Pen", "Document"])
+/** The kinds whose agent writes its own folder (`<data dir>/documents/<task id>`) without asking. HE-127: a learning thread's. */
+const OWN_FOLDER: ReadonlySet<string> = new Set(["Scratch", "Assistant", "PensRoot", "Pen", "Learning", "Document"])
 const WRITES: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 
 /** A waiter per request id, with the task it is for. */

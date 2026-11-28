@@ -42,6 +42,8 @@ as a scratch task. Its row in each table over the kind:
 | A run's end (`lastingOf`)            | `learning`: back to To do, never In review                                                    |
 | Its first prompt (`isConversation`)  | The message: it's a conversation, like a pen's or a stack's thread                            |
 | Where it works (`cwdOf`)             | Its own folder, `<data dir>/documents/<task id>`, which lasts as long as it                   |
+| Writes without asking (`OWN_FOLDER`) | In its own folder (`Permissions.writesOwnFolder`), as a scratch task does: notes and answer files aren't shown to the user in an approval card. Anywhere else asks as the thread's mode says |
+| Checkpoints (`Checkpoints.workDir`)  | Of its own folder, as a scratch task's                                                        |
 | Has a merge (`ownFolderKinds`)       | No                                                                                            |
 | A dependency, a start, a target      | Refused (`checks.ts`: it's never done, and has no branch)                                     |
 | Workflows                            | Not run on it (`workflows/engine/start.ts`)                                                   |
