@@ -6,7 +6,7 @@
 // was, is listed with it on the profile's Learn page, and is removed from its page after asking.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -162,5 +162,58 @@ test("a subject from the Learn page, quizzed on every kind of card to known; ano
     const thread = (await server.rpc("learning.subjects", { project_id: board.project.id }))[0].task_id
     await ui.run([`goto /t/${thread}`])
     await page.waitForURL((u) => u.pathname === subjectUrl)
+  })
+})
+
+/** A quiz question's card as the board opens it (`learning/Quiz.ts`): a board question whose metadata is the card. */
+const quizRequest = (n, card, prompt, resolution) => ({
+  id: `legacy:${n}`,
+  type: "question",
+  questions: [
+    {
+      id: "q",
+      question: prompt,
+      options: [...(card.options ?? []), "Hint", "I don't know"].map((label) => ({ label })),
+      multi_select: false,
+      allow_other: true,
+    },
+  ],
+  metadata: {
+    call_id: `call-${n}`,
+    quiz: { subject_id: "s", question_id: `q${n}`, number: n, objectives: ["O1"], final: false, options: null, starter: null, language: null, ...card },
+  },
+  created_at: `2026-11-29T09:00:0${n}.000Z`,
+  ...(resolution ? { resolution } : {}),
+})
+
+test("a card's prompt has its code highlighted; cards closed without an answer say so", async () => {
+  const task = await server.rpc("tasks.create", { task: { project_id: board.project.id, title: "Cards", status: "in_review" } })
+  const prompt = 'Why doesn\'t this compile?\n\n```rust\nfn main() {\n    let x: u32 = "one";\n}\n```'
+  seedThread(
+    server,
+    task,
+    [],
+    [
+      quizRequest(1, { kind: "read" }, "What does `run` return?", { outcome: "cancel", message: "Not answered" }),
+      quizRequest(2, { kind: "pick", options: ["A", "B"] }, "Which?", { outcome: "cancel", message: "A hint was given: answer on the card below" }),
+      quizRequest(3, { kind: "fix", starter: "fn main() {}", language: "rust", hint: "Look at the type" }, `${prompt}\n\n**Hint:** Look at the type`),
+    ],
+  )
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "wait Why doesn't this compile?"])
+    const card = (n) => page.getByRole("group", { name: `Question ${n}` })
+    await card(1).getByText("not answered").waitFor()
+    await card(2).getByText("hint given below").waitFor()
+    // The prompt's code, highlighted in its language; the hint below it, not in the prompt; the starter in a monospace box.
+    const code = card(3).locator('pre[data-lang="rust"]')
+    await code.waitFor()
+    await eventually(async () => assert.ok((await code.locator("span[style*='color']").count()) > 1, "the code is coloured"))
+    assert.match(await code.innerText(), /let x: u32 = "one";/)
+    await card(3).getByTestId("quiz-hint").getByText("Look at the type").waitFor()
+    assert.equal(await card(3).getByText("**Hint:**").count(), 0)
+    assert.equal(await card(3).getByRole("textbox", { name: "Your code" }).inputValue(), "fn main() {}")
+    // Answer is off until the code is changed from the starter.
+    assert.equal(await card(3).getByRole("button", { name: "Answer", exact: true }).isDisabled(), true)
   })
 })

@@ -441,5 +441,5 @@ board tools use it.
   Learn page with the fake claude, its first card a text box, a Write card's monospace box with the starter and Tab, a
   hint opening the card again, I don't know marked wrong, Pick's chips, on to known; the working folded; an objective's
   questions; the Learn page and the profile's; a second subject left as it was, then removed after asking; a thread's
-  link opening its subject's page). Unit: `tests/unit/turnFold.test.ts` (a learning thread's fold),
+  link opening its subject's page; a card's prompt with its code highlighted, its hint apart, a Fix card's starter, and cards closed without an answer). Unit: `tests/unit/turnFold.test.ts` (a learning thread's fold),
   `itemModel.test.ts` (the quiz row's prompt, hint and states), `openingTab.test.ts`.
