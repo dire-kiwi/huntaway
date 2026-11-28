@@ -1524,6 +1524,20 @@ board has its own, for a Claude task:
   The profile's syncs between hosts with its other settings (`settingsSync/fields.ts`). On the wire both are optional
   (`Project.output_style`, `Profile.default_output_style`), as a host from before HE-111 sends neither. Codex and ACP
   have no output styles: their launches never read either.
+- **A new task's (HE-124).** The new task dialog takes `/output-style <name>` in the description as one of its tokens
+  (`layout/taskTokens.ts` `STYLE_PREFIX`: the command, spaces or tabs and a name on its line; `/output-style` alone is
+  an unknown `/` word). A name is bare (letters, digits, `.`, `-`, `_`, and a plugin's `:`, as in `my-plugin:Pirate`)
+  or in double quotes (`/output-style "Code Review"`, which a picked name that isn't bare is written as; a name with a
+  quote isn't offered). Nothing in it is another token, and a name isn't `in:`, `into:` or `from:` and what follows,
+  which stay tokens of their own. Its `/` list offers `/output-style`, which once picked lists Claude Code's built-in
+  styles, the project's or profile's marked. Only names it knows count, as for its other tokens (`styleVocab`): those,
+  and a name written as a deliberate choice, in quotes (`/output-style "Terse"`, a user's or project's own style) or a
+  plugin's (`my-plugin:Pirate`). Any other word after it (`Make /output-style work in Codex`, a typo like
+  `explantory`) stays in the text, marked as unknown, and sets no style. The list matches names only (not
+  descriptions), so Enter after a name that no listed one starts with is a new line, not another style; and a pick
+  replaces only the name being typed (not a word after `/output-style ` with nothing typed, nor what follows a quote
+  not closed yet). It is taken out of the text, shows in the "Reads as" row (else the project's or profile's, dashed), and is sent as `NewTask.output_style` (trimmed, blank is none)
+  for each task that runs Claude; a set's other tasks get it too. Only while one of the tasks it makes runs Claude.
 
 ### Code Mode (HE-107)<a id="code-mode"></a>
 

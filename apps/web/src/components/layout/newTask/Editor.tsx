@@ -7,7 +7,8 @@ import type { EditorLayout } from "./useEditorLayout"
 import type { EditorText } from "./useEditorText"
 import type { Tokens } from "./useTokens"
 import type { Where } from "./useWhere"
-import { TOKEN_HELP } from "./words"
+import { STYLE_PREFIX, styleText } from "../taskTokens"
+import { TOKEN_HELP, type Suggestion } from "./words"
 
 // The editor's text and the highlighting behind it are laid out alike, so the highlights line up with what's typed.
 const EDITOR_TEXT = "m-0 px-2.5 py-2 text-[13px] leading-[1.6] whitespace-pre-wrap break-words"
@@ -35,7 +36,12 @@ export function Editor({
   const mentions = useRefMentions(description, target).filter((m) => !found.some((t) => m.start < t.end && t.start < m.end))
   // Whether an option was picked out with the arrows since the last change to the text (see Enter below).
   const arrowed = useRef(false)
-  const { matches, listOpen, setHl, lit, pick, tokenHint } = completion
+  const { matches, listOpen, setHl, lit, tokenHint } = completion
+  // A pick may open another list (the styles, after `/output-style`), which isn't arrowed in yet.
+  const pick = (s: Suggestion) => {
+    arrowed.current = false
+    completion.pick(s)
+  }
   // The token being completed, while its list is open.
   const open = listOpen && completing ? completing : null
   const { mirror, marker, list, setScrolled } = layout
@@ -172,15 +178,26 @@ export function Editor({
           ref={list}
           role="listbox"
           aria-label={TOKEN_HELP.find((h) => h.prefix === open.prefix)?.what}
-          className="fixed z-10 w-72 overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50"
+          // Wider for the styles, whose `/output-style` takes most of a row.
+          className={clsx(
+            "fixed z-10 overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50",
+            open.prefix === STYLE_PREFIX ? "w-[26rem]" : "w-72",
+          )}
           // Keeps the editor focused, so picking doesn't close the list first.
           onMouseDown={(e) => e.preventDefault()}
         >
           <div className="px-2 pt-1 pb-1 text-[10.5px] font-semibold tracking-wider text-faint uppercase">
             {
-              { "/": "Type or label", "in:": "Where it goes", "!": "Model", "^": "Effort", "#": "Depends on", "from:": "Starts from", "into:": "Merges into" }[
-                open.prefix
-              ]
+              {
+                "/": "Type, label or command",
+                "in:": "Where it goes",
+                "!": "Model",
+                "^": "Effort",
+                "#": "Depends on",
+                "from:": "Starts from",
+                "into:": "Merges into",
+                [STYLE_PREFIX]: "Output style",
+              }[open.prefix]
             }
           </div>
           {matches.map((s, i) => (
@@ -196,7 +213,7 @@ export function Editor({
             >
               <code className="shrink-0 font-mono text-[12px] text-accent">
                 {open.prefix}
-                {s.value}
+                {open.prefix === STYLE_PREFIX ? styleText(s.value) : s.value}
               </code>
               <span className="truncate">{s.label}</span>
             </button>
@@ -212,7 +229,7 @@ export function Legend({ completion: { help, example, typePrefix } }: { completi
   return (
     <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-faint">
       {help.map((h) => (
-        <button key={h.prefix} type="button" className="hover:text-muted" title={`Type ${h.prefix} for ${h.asks}`} onClick={() => typePrefix(h.prefix)}>
+        <button key={h.prefix} type="button" className="hover:text-muted" title={`Type ${h.prefix.trim()} for ${h.asks}`} onClick={() => typePrefix(h.prefix)}>
           <code className="font-mono text-muted">
             {h.prefix}
             {example[h.prefix]}

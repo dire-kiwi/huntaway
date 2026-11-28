@@ -1,7 +1,9 @@
 // Tokens typed in a new task's description that set its options (IA-220): `/plan` its type, `in:IA` where it goes
 // (`@IA` until HA-303, which gave `@` to references to projects and tasks, see refCompletion.ts),
 // `!sonnet` its model, `^high` its effort, `#IA-212` a task it depends on and `from:IA-12` what its worktree starts from
-// (HA-55: another task, a branch, a pull request or a commit), and `into:IA-12` the task it merges into (HA-295).
+// (HA-55: another task, a branch, a pull request or a commit), `into:IA-12` the task it merges into (HA-295), and
+// `/output-style Explanatory` the output style of its Claude agent (HE-124), a slash command and its name as the
+// composer has it (a name the dialog doesn't know only in quotes, `/output-style "Terse"`, or a plugin's, see styleVocab).
 //
 // A token is its prefix at the start of a word, with the value right after it, so `# Heading` isn't one. Only values
 // the dialog knows count (`in:someone` and `#123` stay text), and nothing in a code span or fenced code block is a token.
@@ -9,11 +11,32 @@
 import type { Nodes } from "mdast"
 import { fromMarkdown } from "mdast-util-from-markdown"
 
-export const TOKEN_PREFIXES = ["/", "in:", "!", "^", "#", "from:", "into:"] as const
+/** `/output-style` and the space after it, as one prefix: its value is the style's name. */
+export const STYLE_PREFIX = "/output-style "
+/** The `/` word that starts `/output-style`. */
+export const STYLE_WORD = "output-style"
+
+/** A style's name as the token has it bare: letters, digits, `.`, `-`, `_` and a plugin's `:` (`my-plugin:Pirate`). */
+const BARE_STYLE = /^[\w.:-]*\w$/
+/** Whether the token can hold a style's name: bare, or in double quotes (`"Code Review"`), which can't hold a quote. */
+export const holdsStyle = (name: string) => name !== "" && !/["\n]/.test(name)
+/**
+ * The style names `/output-style` takes: those the dialog knows (Claude Code's built-in ones, the project's or
+ * profile's), and those written as a deliberate choice: in quotes (a user's or project's own style, `"Terse"`), or a
+ * plugin's (`my-plugin:Pirate`). Any other word after it (`Make /output-style work in Codex`) isn't one, so stays text.
+ */
+export const styleVocab = (tokens: readonly Token[], known: readonly string[]): string[] => [
+  ...known,
+  ...tokens.filter((t) => t.prefix === STYLE_PREFIX && (t.quoted || t.word.includes(":"))).map((t) => t.word),
+]
+/** A style's name as it's written after `/output-style`: in double quotes unless it's a bare one. */
+export const styleText = (name: string) => (BARE_STYLE.test(name) ? name : `"${name}"`)
+
+export const TOKEN_PREFIXES = ["/", "in:", "!", "^", "#", "from:", "into:", STYLE_PREFIX] as const
 export type TokenPrefix = (typeof TOKEN_PREFIXES)[number]
 
 /** The prefix a match found, as one of TOKEN_PREFIXES (the regexes below only match those). */
-const prefixOf = (s: string | undefined): TokenPrefix => TOKEN_PREFIXES.find((p) => p === s) ?? "/"
+const prefixOf = (s: string | undefined): TokenPrefix => (s?.startsWith("/output-style") ? STYLE_PREFIX : (TOKEN_PREFIXES.find((p) => p === s) ?? "/"))
 
 export interface Token {
   prefix: TokenPrefix
@@ -24,6 +47,8 @@ export interface Token {
   end: number
   /** The value it's known as (as the vocabulary has it), when it's one. */
   value?: string | undefined
+  /** A style's name written in double quotes (`/output-style "Terse"`). */
+  quoted?: boolean | undefined
 }
 
 /** The values each prefix knows, matched without regard to case. */
@@ -36,6 +61,19 @@ const TOKEN = /(?<=^|\s)([/!^#])([\w.-]*\w)(?![\w/@#^[-])/g
 const FROM = /(?<=^|\s)(from:)([^\s`'"<>()]*[^\s`'"<>().,;:!?])/g
 // `in:` takes a place's word (a project's key, `group` or `none`), and `into:` a task's key, as `#` does.
 const INTO = /(?<=^|\s)(into:|in:)([\w.-]*\w)(?![\w/@#^[-])/g
+// `/output-style`, spaces or tabs, and a style's name, bare or in double quotes: one token, with no other token in it
+// (its `/output-style` isn't a `/` word of its own). A name isn't `in:`, `into:` or `from:` and what follows, which
+// are tokens of their own.
+const STYLE = /(?<=^|\s)(\/output-style[ \t]+)(?!(?:in|into|from):)("[^"\n]+"|[\w.:-]*\w)(?![\w/@#^[:"-])/g
+/** Where the style token starting at `at` ends, if it's one there (as findTokens reads it), else -1. */
+const closedStyleEnd = (text: string, at: number): number => {
+  const sticky = new RegExp(STYLE.source, "y")
+  sticky.lastIndex = at
+  const m = sticky.exec(text)
+  return m ? m.index + m[0].length : -1
+}
+/** A style's name as written, without its quotes. */
+const unquote = (s: string) => (s.startsWith('"') ? s.slice(1, s.endsWith('"') ? -1 : undefined) : s)
 
 let parsed: { text: string; ranges: [number, number][] } | null = null
 
@@ -61,10 +99,20 @@ const inRanges = (at: number, ranges: [number, number][]) => ranges.some(([s, e]
 /** Everything in the text that could be a token, outside code, before it's looked up. */
 export function findTokens(text: string): Token[] {
   const code = codeRanges(text)
-  return [...text.matchAll(TOKEN), ...text.matchAll(FROM), ...text.matchAll(INTO)]
+  const styles = [...text.matchAll(STYLE)]
+  const styled = styles.map((m): [number, number] => [m.index, m.index + m[0].length])
+  const others = [...text.matchAll(TOKEN), ...text.matchAll(FROM), ...text.matchAll(INTO)].filter((m) => !inRanges(m.index, styled))
+  return [...others, ...styles]
     .filter((m) => !inRanges(m.index, code))
     .toSorted((a, b) => a.index - b.index)
-    .map((m) => ({ prefix: prefixOf(m[1]), word: m[2] ?? "", start: m.index, end: m.index + m[0].length }))
+    .map((m) => {
+      const prefix = prefixOf(m[1])
+      const word = m[2] ?? ""
+      const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
+      const token: Token = { prefix, word: quoted ? unquote(word) : word, start: m.index, end: m.index + m[0].length }
+      if (quoted) token.quoted = true
+      return token
+    })
 }
 
 /** A project `in:` can name, by its key, and its host's and profile's names to tell it from another with the same key. */
@@ -182,15 +230,36 @@ export interface Completion {
 /** The token the caret is in, to suggest values for, unless it's in code. */
 export function completionAt(text: string, caret: number): Completion | null {
   const before = text.slice(0, caret)
-  const m = /(?<=^|\s)(from:)(\S*)$/.exec(before) ?? /(?<=^|\s)([/!^#]|into:|in:)([\w.-]*)$/.exec(before)
+  const m =
+    /(?<=^|\s)(from:)(\S*)$/.exec(before) ??
+    /(?<=^|\s)(\/output-style[ \t]+)(?!(?:in|into|from):)("[^"\n]*|[\w.:-]*)$/.exec(before) ??
+    /(?<=^|\s)([/!^#]|into:|in:)([\w.-]*)$/.exec(before)
   if (!m || inRanges(m.index, codeRanges(text))) return null
-  const rest = (m[1] === "from:" ? /^\S*/ : /^[\w.-]*/).exec(text.slice(caret))?.[0] ?? ""
-  return { prefix: prefixOf(m[1]), query: m[2] ?? "", start: m.index, end: caret + rest.length }
+  const prefix = prefixOf(m[1])
+  const word = m[2] ?? ""
+  const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
+  // The rest of the word being typed, which a pick replaces too. For a style, only of a name being typed (not a word
+  // after `/output-style ` with nothing typed yet), and in quotes only when the token, read from its start, is a
+  // quoted name that ends at or after the caret: a quote further on that doesn't end a name (`Fix the "Save" button`)
+  // doesn't, and without one the pick ends at the caret, so the text after it stays.
+  const after = text.slice(caret)
+  const rest =
+    prefix !== STYLE_PREFIX
+      ? ((m[1] === "from:" ? /^\S*/ : /^[\w.-]*/).exec(after)?.[0] ?? "")
+      : quoted
+        ? after.slice(0, Math.max(0, closedStyleEnd(text, m.index) - caret))
+        : word === ""
+          ? ""
+          : (/^[\w.:-]*/.exec(after)?.[0] ?? "")
+  return { prefix, query: quoted ? word.slice(1) : word, start: m.index, end: caret + rest.length }
 }
 
-/** Puts `prefix` and `value` in place of the word being completed, with a space after, and where the caret goes. */
+/**
+ * Puts `prefix` and `value` in place of the word being completed, with a space after, and where the caret goes. A
+ * style's name that isn't bare goes in quotes.
+ */
 export function insertCompletion(text: string, at: { start: number; end: number }, prefix: TokenPrefix, value: string): { text: string; caret: number } {
-  const token = prefix + value
+  const token = prefix + (prefix === STYLE_PREFIX ? styleText(value) : value)
   const after = text.slice(at.end)
   return { text: text.slice(0, at.start) + token + (after.startsWith(" ") ? "" : " ") + after, caret: at.start + token.length + 1 }
 }
