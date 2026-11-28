@@ -54,6 +54,13 @@ const INTO = /(?<=^|\s)(into:|in:)([\w.-]*\w)(?![\w/@#^[-])/g
 // (its `/output-style` isn't a `/` word of its own). A name isn't `in:`, `into:` or `from:` and what follows, which
 // are tokens of their own.
 const STYLE = /(?<=^|\s)(\/output-style[ \t]+)(?!(?:in|into|from):)("[^"\n]+"|[\w.:-]*\w)(?![\w/@#^[:"-])/g
+/** Where the style token starting at `at` ends, if it's one there (as findTokens reads it), else -1. */
+const closedStyleEnd = (text: string, at: number): number => {
+  const sticky = new RegExp(STYLE.source, "y")
+  sticky.lastIndex = at
+  const m = sticky.exec(text)
+  return m ? m.index + m[0].length : -1
+}
 /** A style's name as written, without its quotes. */
 const unquote = (s: string) => (s.startsWith('"') ? s.slice(1, s.endsWith('"') ? -1 : undefined) : s)
 
@@ -218,14 +225,15 @@ export function completionAt(text: string, caret: number): Completion | null {
   const word = m[2] ?? ""
   const quoted = prefix === STYLE_PREFIX && word.startsWith('"')
   // The rest of the word being typed, which a pick replaces too. For a style, only of a name being typed (not a word
-  // after `/output-style ` with nothing typed yet), and in quotes only up to the quote that closes it: with none, it
-  // ends at the caret, so the text after it stays.
+  // after `/output-style ` with nothing typed yet), and in quotes only when the token, read from its start, is a
+  // quoted name that ends at or after the caret: a quote further on that doesn't end a name (`Fix the "Save" button`)
+  // doesn't, and without one the pick ends at the caret, so the text after it stays.
   const after = text.slice(caret)
   const rest =
     prefix !== STYLE_PREFIX
       ? ((m[1] === "from:" ? /^\S*/ : /^[\w.-]*/).exec(after)?.[0] ?? "")
       : quoted
-        ? (/^[^"\n]*"/.exec(after)?.[0] ?? "")
+        ? after.slice(0, Math.max(0, closedStyleEnd(text, m.index) - caret))
         : word === ""
           ? ""
           : (/^[\w.:-]*/.exec(after)?.[0] ?? "")

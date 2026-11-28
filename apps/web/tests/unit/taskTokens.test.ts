@@ -88,6 +88,11 @@ describe("/output-style in a new task's description", () => {
     expect(keeps('/output-style "fix the login page', 15, 15)).toBe("/output-style Concise fix the login page")
     expect(keeps('/output-style "Co fix the login page', 17, 17)).toBe("/output-style Concise fix the login page")
     expect(keeps("/output-style Co fix", 15, 16)).toBe("/output-style Concise fix")
+    // Nor up to a quote further on that doesn't end the name.
+    expect(keeps('/output-style "Fix the "Save" button', 15, 15)).toBe('/output-style Concise Fix the "Save" button')
+    expect(keeps('/output-style "Co fix the "login" page', 17, 17)).toBe('/output-style Concise fix the "login" page')
+    // One that does is replaced, quotes and all.
+    expect(keeps('/output-style "Co R" fix', 17, 20)).toBe("/output-style Concise fix")
     // `in:` after it is where the task goes, not a style.
     expect(completionAt("/output-style in:", 17)?.prefix).toBe("in:")
   })
