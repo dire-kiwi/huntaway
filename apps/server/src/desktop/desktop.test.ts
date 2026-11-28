@@ -72,7 +72,7 @@ describe("the desktop server", () => {
     withDesktop(() =>
       Effect.gen(function* () {
         const servers = yield* McpServers
-        const tools = yield* servers.tools("desktop", false)
+        const tools = yield* servers.tools("desktop", "thread")
         assert.deepStrictEqual(
           tools.map((t) => t.name),
           [...DESKTOP_READS.slice(0, 7), DESKTOP_READS[7], ...DESKTOP_WRITES],

@@ -72,7 +72,7 @@ describe("the spaces server", () => {
       withSpaces(({ docker }) =>
         Effect.gen(function* () {
           const servers = yield* McpServers
-          const tools = yield* servers.tools("spaces", false)
+          const tools = yield* servers.tools("spaces", "thread")
           assert.deepStrictEqual(
             tools.map((t) => t.name),
             [

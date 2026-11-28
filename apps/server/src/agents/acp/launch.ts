@@ -21,7 +21,7 @@ export interface AcpLaunchInput {
   readonly runDir: string
   /** ACP has no compaction: a `compact` run is refused. */
   readonly kind: "prompt" | "compact" | "review"
-  readonly task: Pick<Task, "id" | "kind" | "session_id">
+  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly task_type?: Task["task_type"] }
   readonly cwd: string
   /** This server's launcher (`huntaway`), which runs the adapter (`huntaway acp-run`); null if it has none. */
   readonly exe: string | null
@@ -127,7 +127,7 @@ export const acpLaunch = (input: AcpLaunchInput): Effect.Effect<AcpLaunch, Launc
       promptId: null,
       systemPrompt: null,
       mcpServers,
-      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: false, desktop: servers.desktop }, servers),
+      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: false, desktop: servers.desktop }, servers, task),
       acp,
     }
     return { spec, acp }

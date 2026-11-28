@@ -48,7 +48,7 @@ export interface CodexLaunchInput {
   /** The run's folder: `codex.json` is named by its path in it. */
   readonly runDir: string
   readonly kind: "prompt" | "compact" | "review"
-  readonly task: Pick<Task, "id" | "kind" | "session_id">
+  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly task_type?: Task["task_type"] }
   readonly cwd: string
   /** This server's launcher (`huntaway`), which runs the adapter (`huntaway codex-run`); null if it has none. */
   readonly exe: string | null
@@ -208,7 +208,7 @@ export const codexLaunch = (input: CodexLaunchInput): Effect.Effect<CodexLaunch,
       promptId: null,
       systemPrompt: null,
       mcpServers: boardServers(input, servers, inProcess),
-      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: inProcess, desktop: servers.desktop }, servers),
+      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: inProcess, desktop: servers.desktop }, servers, task),
       codex,
     }
     return { spec, codex, boardTools: given !== null }

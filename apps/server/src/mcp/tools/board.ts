@@ -7,6 +7,8 @@ import { automationTools } from "./automations.ts"
 // HE-77
 import { a2uiTools } from "./a2ui.ts"
 import { connectionTools } from "./connections.ts"
+// HE-128
+import { learningTools } from "./learning.ts"
 import { penTools } from "./pens.ts"
 import { projectTools } from "./projects.ts"
 import { questionTools } from "./questions.ts"
@@ -46,6 +48,8 @@ export const BoardTools = McpServers.register(
       // HE-77
       ...Object.values(yield* a2uiTools),
       ...Object.values(yield* reviewTools),
+      // HE-128
+      ...Object.values(yield* learningTools),
       // 6.5
       ...Object.values(yield* automationTools),
       // 6.6

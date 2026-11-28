@@ -45,6 +45,12 @@ export const ForReviewers = Context.Reference<boolean>("huntaway-server/mcp/tool
 export const ReviewersOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/ReviewersOnly", { defaultValue: () => false })
 
 /**
+ * HE-128: offered to learning threads only (`learning_get`, `quiz_ask`, `quiz_mark`, `learning_finish`). Their handlers
+ * refuse any other caller themselves: a run can call a tool it wasn't offered by its name.
+ */
+export const LearningOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/LearningOnly", { defaultValue: () => false })
+
+/**
  * A thread in plan mode may call it: it only reads the board until its plan is approved. Checked per call, because a
  * run's tool list is fixed at its launch while its mode changes.
  */
@@ -140,6 +146,12 @@ export const THREAD_TOOLS: ReadonlyArray<string> = [
   // HE-78: a page in the caller's own thread, and a preview in its host's Chrome of local files.
   "html_preview",
   "html_render",
+  // HE-128: a learning subject's, of the caller's own thread or project.
+  "learning_get",
+  "learning_set",
+  "quiz_ask",
+  "quiz_mark",
+  "learning_finish",
 ]
 
 /** What a thread tool tells an agent on another host. */

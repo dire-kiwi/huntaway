@@ -10,6 +10,7 @@ import { RunDir } from "../../runs/RunDir.ts"
 import { McpHooks } from "../McpHooks.ts"
 import { controlCallId, ToolCalls } from "../ToolCalls.ts"
 import { BOARD_TIMEOUT_MS, MANIFEST_PROTOCOL } from "./control.ts"
+import type { ToolAudience } from "@huntaway/shared"
 
 // The board's server in process for Claude runs (docs/plan/inventory/03-mcp.md 2.1): the old
 // agent/runner/requests.test.ts's MCP cases, on the fake agent's files: the handshake answered on the input, a board
@@ -361,22 +362,22 @@ describe("McpControl", () => {
           }),
         }),
       )
-      const line = yield* Schema.decodeEffect(Line)(yield* control.initializeLine(agent.run.id, false)).pipe(Effect.orDie)
+      const line = yield* Schema.decodeEffect(Line)(yield* control.initializeLine(agent.run.id, "thread")).pipe(Effect.orDie)
       assert.deepStrictEqual(
         [line.type, line.request_id, line.request.subtype, line.request.sdkMcpServers],
         ["control_request", `huntaway-init-${agent.run.id}`, "initialize", ["huntaway"]],
       )
       assert.deepStrictEqual(line.request.sdkMcpServerConfigs.huntaway, { timeout: BOARD_TIMEOUT_MS, disableAutoBackground: true })
       assert.strictEqual(line.request.sdkMcpServerManifests.huntaway.initializeResult.protocolVersion, MANIFEST_PROTOCOL)
-      const tools = (review: boolean) =>
-        Effect.flatMap(control.initializeLine(agent.run.id, review), (text) =>
+      const tools = (audience: ToolAudience) =>
+        Effect.flatMap(control.initializeLine(agent.run.id, audience), (text) =>
           Schema.decodeEffect(Line)(text).pipe(
             Effect.orDie,
             Effect.map((decoded) => decoded.request.sdkMcpServerManifests.huntaway.toolsListResult.tools.map((t) => t.name)),
           ),
         )
-      const own = yield* tools(false)
-      const reviewer = yield* tools(true)
+      const own = yield* tools("thread")
+      const reviewer = yield* tools("review")
       assert.isTrue(own.includes("test_touch") && !own.includes("submit_test_review"), own.join())
       assert.isTrue(reviewer.includes("submit_test_review") && !reviewer.includes("test_touch"), reviewer.join())
       // Claude Code's answer to it is told apart from the others.

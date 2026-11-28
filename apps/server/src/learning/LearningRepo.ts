@@ -29,6 +29,7 @@ const SubjectRow = Schema.Struct({
   commit: Text,
   status: SubjectStatus,
   known_at: Time,
+  summary: Text,
   created_at: Timestamp,
   updated_at: Timestamp,
 })
@@ -78,7 +79,7 @@ const questionRows = rowsOf(QuestionRow)
 
 // The columns whose names differ from the wire's: `commit` and `check` are SQL keywords.
 const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, t.id AS task_id, s.commit_sha AS "commit",
-  s.status, s.known_at, s.created_at, s.updated_at
+  s.status, s.known_at, s.summary, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id`
 const SELECT_OBJECTIVE = `SELECT id, subject_id, number, text, core, refs, kinds, check_command AS "check", retired, created_at, updated_at
 FROM learning_objectives`
@@ -105,10 +106,14 @@ export interface SubjectColumns {
   readonly commit?: string | null | undefined
   readonly status?: LearningSubject["status"] | undefined
   readonly known_at?: Timestamp | null | undefined
+  readonly summary?: string | null | undefined
 }
 
-/** A new objective's row: numbered after the subject's others (`O<n>`, never reused). */
-export type NewObjectiveRow = Omit<StoredObjective, "number" | "created_at" | "updated_at">
+/** A new objective's row: numbered after the subject's others (`O<n>`, never reused), or with the free number it's given. */
+export type NewObjectiveRow = Omit<StoredObjective, "number" | "created_at" | "updated_at"> & { readonly number?: number | undefined }
+
+/** What a change to an objective writes: what is left out stays. */
+export type ObjectiveColumns = Partial<Pick<StoredObjective, "text" | "core" | "refs" | "kinds" | "check" | "retired">>
 
 /** A new question's row, as asked: numbered after the subject's others. */
 export type NewQuestionRow = Omit<QuizQuestion, "number" | "asked_at" | "answer" | "answered_at" | "mark" | "hinted" | "feedback" | "marked_at"> & {
@@ -135,8 +140,15 @@ export interface LearningRepoShape {
   readonly objectives: (subjects: ReadonlyArray<SubjectId>) => Effect.Effect<ReadonlyArray<StoredObjective>>
   /** The questions of these subjects, in the order asked, each with its answer key. */
   readonly questions: (subjects: ReadonlyArray<SubjectId>) => Effect.Effect<ReadonlyArray<QuizQuestion>>
-  /** Adds an objective, numbered after the subject's others; in the caller's transaction, so two don't take one number. */
+  /**
+   * Adds an objective, numbered after the subject's others (or with `row.number`, which the caller has found free); in
+   * the caller's transaction, so two don't take one number.
+   */
   readonly insertObjective: (row: NewObjectiveRow, now: Timestamp) => Effect.Effect<StoredObjective>
+  /** Writes `columns`, and `updated_at`. */
+  readonly updateObjective: (id: ObjectiveId, columns: ObjectiveColumns, now: Timestamp) => Effect.Effect<void>
+  /** A question, with its answer key. */
+  readonly question: (id: QuestionId) => Effect.Effect<QuizQuestion | null>
   /** Adds a question as it is asked, numbered after the subject's others; in the caller's transaction too. */
   readonly insertQuestion: (row: NewQuestionRow, now: Timestamp) => Effect.Effect<QuizQuestion>
   readonly updateQuestion: (id: QuestionId, columns: QuestionColumns) => Effect.Effect<void>
@@ -202,10 +214,17 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
           const next = yield* sql<{
             readonly n: number
           }>`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM learning_objectives WHERE subject_id = ${row.subject_id}`
-          yield* sql`INSERT INTO learning_objectives ${sql.insert({ ...values, number: next[0]?.n ?? 1 })}`
+          yield* sql`INSERT INTO learning_objectives ${sql.insert({ ...values, number: row.number ?? next[0]?.n ?? 1 })}`
           const made = yield* first(objectiveRows(sql`${objective} WHERE id = ${row.id}`))
           if (made === null) return yield* Effect.die(new Error("the objective's row is gone"))
           return made
+        }).pipe(Effect.orDie)
+
+      const updateObjective: LearningRepoShape["updateObjective"] = (id, columns, now) =>
+        Effect.gen(function* () {
+          const { check, ...rest } = columns
+          const values = yield* encodeColumns({ ...rest, check_command: check, updated_at: now })
+          yield* sql`UPDATE learning_objectives SET ${sql.update(values)} WHERE id = ${id}`
         }).pipe(Effect.orDie)
 
       const insertQuestion: LearningRepoShape["insertQuestion"] = (row, now) =>
@@ -252,6 +271,8 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         objectives,
         questions,
         insertObjective,
+        updateObjective,
+        question: (id) => first(questionRows(sql`${question} WHERE id = ${id}`)),
         insertQuestion,
         updateQuestion,
       })

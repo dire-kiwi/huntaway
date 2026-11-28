@@ -1,6 +1,7 @@
 import { Context } from "effect"
 import type { Effect } from "effect"
 import type { RunId } from "@huntaway/contracts"
+import type { ToolAudience } from "@huntaway/shared"
 import type { BoardManifest } from "../agents/claude/launch.ts"
 import type { Run } from "./Run.ts"
 
@@ -32,11 +33,12 @@ export interface McpControlShape {
   /**
    * The first line of a Claude run's input (it goes in the `prompt` file, before the first message): the `initialize`
    * control request that registers the board's server in process with its handshake's results (`sdkMcpServerManifests`),
-   * request id `huntaway-init-<run id>`. A review thread's run (`review`) is given the reviewers' tools.
+   * request id `huntaway-init-<run id>`. A review thread's run is given the reviewers' tools, a learning thread's the
+   * learning ones too (`audience`).
    */
-  readonly initializeLine: (run: RunId, review: boolean) => Effect.Effect<string>
-  /** The board server's handshake results for the `initialize` line (`sdkMcpServerManifests`): a review thread's lists the reviewers' tools. */
-  readonly manifest: (review: boolean) => Effect.Effect<BoardManifest>
+  readonly initializeLine: (run: RunId, audience: ToolAudience) => Effect.Effect<string>
+  /** The board server's handshake results for the `initialize` line (`sdkMcpServerManifests`): the tools `audience` is offered. */
+  readonly manifest: (audience: ToolAudience) => Effect.Effect<BoardManifest>
   /** Whether a `control_response` with this request id is Claude Code's answer to the `initialize` above. */
   readonly isInitializeResponse: (requestId: string) => boolean
 }

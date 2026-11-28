@@ -99,7 +99,7 @@ export interface ClaudeLaunchInput {
   readonly runDir: string
   /** A `compact` run reads its prompt and nothing more; every other run takes input as it works. */
   readonly kind: "prompt" | "compact" | "review"
-  readonly task: Pick<Task, "id" | "kind" | "merging" | "session_id">
+  readonly task: Pick<Task, "id" | "kind" | "merging" | "session_id"> & { readonly task_type?: Task["task_type"] }
   /** Where it works. */
   readonly cwd: string
   /** The `claude` to run (`ServerConfig.claudeBin`). */
@@ -211,11 +211,15 @@ export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, se
   return out
 }
 
-/** `mcp-run.json`, with `spaces` and `browser` only for a run that has the server (so a run without is written as before). */
-export const mcpRun = (settings: McpRunSettings, servers: ServedServers): McpRunSettings => ({
+/**
+ * `mcp-run.json`, with `spaces` and `browser` only for a run that has the server, and `learning` only for a learning
+ * thread's (so any other run is written as before).
+ */
+export const mcpRun = (settings: McpRunSettings, servers: ServedServers, task?: { readonly task_type?: string | null | undefined }): McpRunSettings => ({
   ...settings,
   ...(servers.spaces === true ? { spaces: true } : {}),
   ...(servers.browser === true ? { browser: true } : {}),
+  ...(task?.task_type === "learning" && !settings.review ? { learning: true } : {}),
 })
 
 /** What to run for a Claude Code run, and what goes in its folder. */
@@ -321,7 +325,7 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
       promptId: takesInput ? input.promptId : null,
       systemPrompt: input.systemPrompt,
       mcpServers: boardServers(input, servers, inProcess),
-      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: inProcess, desktop: servers.desktop }, servers),
+      mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: inProcess, desktop: servers.desktop }, servers, task),
     }
     return spec
   })

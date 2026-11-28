@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Ref, Result, Schema } from "effect"
+import { quizCardOf } from "@huntaway/contracts"
 import type { QuestionOption, QuestionRequest, RequestResolution, Task, TaskId } from "@huntaway/contracts"
 import { Runs } from "../runs/Runs.ts"
 import type { SendRefused } from "../runs/Runs.ts"
@@ -50,6 +51,16 @@ export class ApprovalRefused extends Schema.TaggedError<ApprovalRefused, { reado
  * the merge area is above this one). `approve`: the user picked Approve.
  */
 export type MergeDecider = (task: TaskId, approve: boolean) => Effect.Effect<Task, TaskNotFound | ApprovalRefused>
+
+/**
+ * HE-128: what answers a quiz card (`quizCardOf`; the learning area's, registered when its layer is built, as it is
+ * above this one): the message the agent is sent for the user's answer, and what to record once it's sent.
+ */
+export type QuizAnswerer = (
+  task: TaskId,
+  request: QuestionRequest,
+  answer: { readonly choices: ReadonlyArray<string>; readonly text: string | null },
+) => Effect.Effect<{ readonly text: string; readonly then: Effect.Effect<void> }>
 
 /** The merge approval card's options (huntaway's review/merge_gate.ts `APPROVE`, `DENY`). */
 export const APPROVE = "Approve"
@@ -188,6 +199,12 @@ export interface QuestionsShape {
    * board's own question: its answer is the decision (`decider`), not a message to the agent.
    */
   readonly onMergeApproval: (decider: MergeDecider) => Effect.Effect<void>
+  /**
+   * HE-128: quiz cards are answered by the learning area from now on: the message it makes is sent, and what it
+   * records is recorded once the message is (after the thread's other questions are settled, so a card it opens again
+   * stays open).
+   */
+  readonly onQuizAnswer: (answerer: QuizAnswerer) => Effect.Effect<void>
 }
 
 export class Questions extends Context.Service<Questions, QuestionsShape>()("huntaway-server/permissions/Questions") {
@@ -200,6 +217,7 @@ export class Questions extends Context.Service<Questions, QuestionsShape>()("hun
       const tasks = yield* TaskRepo
       const runs = yield* Runs
       const decider = yield* Ref.make<MergeDecider | null>(null)
+      const quiz = yield* Ref.make<QuizAnswerer | null>(null)
 
       const ask = Effect.fn("Questions.ask")(function* (task: TaskId, callId: string, c: QuestionCard) {
         if (yield* readers.asked(task, callId)) return
@@ -240,18 +258,24 @@ export class Questions extends Context.Service<Questions, QuestionsShape>()("hun
           )
         // The board's own question, whether to merge (4.7): the answer is the board's to act on.
         const decide = asked.metadata?.["merge_approval"] === true ? yield* Ref.get(decider) : null
+        // A quiz question (HE-128): the learning area says what the agent is told, and records the answer.
+        const answerer = quizCardOf(asked) === null ? null : yield* Ref.get(quiz)
+        const quizzed = answerer === null ? null : yield* answerer(task, asked, { choices, text })
         const acted: Effect.Effect<Task, TaskNotFound | ApprovalRefused | SendRefused> =
-          decide !== null ? decide(task, choices.includes(APPROVE)) : runs.send(task, { text: replyText(q.question, choices, text), source: "user" })
+          decide !== null
+            ? decide(task, choices.includes(APPROVE))
+            : runs.send(task, { text: quizzed?.text ?? replyText(q.question, choices, text), source: "user" })
         const sent = yield* acted.pipe(
           // Answerable again: its request open again, as it was.
           Effect.tapError(() => threads.openRequest(task, asked).pipe(Effect.ignore)),
         )
         // Any other question it was waiting on is settled by this reply.
         yield* settle(task, "replied")
+        if (quizzed !== null) yield* quizzed.then
         return sent
       })
 
-      return Questions.of({ ask, settle, answer, onMergeApproval: (d) => Ref.set(decider, d) })
+      return Questions.of({ ask, settle, answer, onMergeApproval: (d) => Ref.set(decider, d), onQuizAnswer: (a) => Ref.set(quiz, a) })
     }),
   )
 }

@@ -61,6 +61,8 @@ export const LearningSubject = Schema.Struct({
   status: SubjectStatus,
   /** When it was last marked known. */
   known_at: Schema.NullOr(Timestamp),
+  /** What the agent said of the user's knowledge when it finished the subject (`learning_finish`), or of the last sitting it paused. */
+  summary: Schema.NullOr(Schema.String),
   created_at: Timestamp,
   updated_at: Timestamp,
   /** Worked out: its objectives' levels, and when its last question was asked. */
@@ -185,6 +187,14 @@ export const QuizCard = Schema.Struct({
   language: Schema.NullOr(Schema.String),
 })
 export interface QuizCard extends Schema.Schema.Type<typeof QuizCard> {}
+
+/**
+ * The card's question's last two options, after a Pick question's own (HE-128): asking for a hint (the card opens again
+ * for the answer, which then counts as hinted) and "I don't know" (an answer, marked wrong). A Pick option can't be
+ * either.
+ */
+export const QUIZ_HINT = "Hint"
+export const QUIZ_DONT_KNOW = "I don't know"
 
 const decodeCard = Schema.decodeUnknownOption(QuizCard)
 

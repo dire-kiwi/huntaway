@@ -1,5 +1,6 @@
 import { Context, Effect, FiberSet, Layer, Ref } from "effect"
 import type { RunId } from "@huntaway/contracts"
+import type { ToolAudience } from "@huntaway/shared"
 import type { ControlRequestLine } from "../agents/claude/lines.ts"
 import { controlResponse } from "../agents/claude/launch.ts"
 import type { BoardManifest, ServedServers } from "../agents/claude/launch.ts"
@@ -65,8 +66,8 @@ export interface CodexRequestHandler<K extends CodexRequestKind> {
 
 /** What the launch is told of the board's MCP servers. */
 export interface BoardServersProvider {
-  /** The board server's handshake, for the `initialize` line of a run's input (a review thread's lists the reviewers' tools). */
-  readonly manifest: (review: boolean) => Effect.Effect<BoardManifest>
+  /** The board server's handshake, for the `initialize` line of a run's input: the tools `audience` is offered. */
+  readonly manifest: (audience: ToolAudience) => Effect.Effect<BoardManifest>
   /** Which of the board's HTTP servers (gh, desktop, spaces, the plugins') this server serves. */
   readonly served: Effect.Effect<ServedServers>
 }
@@ -100,7 +101,7 @@ export interface AgentRequestsShape {
   readonly ended: (run: Run, idle: boolean) => Effect.Effect<void>
   /** Answer a request on the run's input (`control_response`). False when the agent takes no input any more. */
   readonly respond: (run: RunId, response: unknown) => Effect.Effect<boolean>
-  readonly manifest: (review: boolean) => Effect.Effect<BoardManifest>
+  readonly manifest: (audience: ToolAudience) => Effect.Effect<BoardManifest>
   readonly served: Effect.Effect<ServedServers>
   /** An area answers this kind of Codex request from now on (5.2). */
   readonly registerCodex: <K extends CodexRequestKind>(kind: K, handler: CodexRequestHandler<K>) => Effect.Effect<void>
@@ -204,7 +205,7 @@ export class AgentRequests extends Context.Service<AgentRequests, AgentRequestsS
           }
         }),
         respond,
-        manifest: (review) => Effect.flatMap(Ref.get(servers), (s) => s.manifest(review)),
+        manifest: (audience) => Effect.flatMap(Ref.get(servers), (s) => s.manifest(audience)),
         served: Effect.flatMap(Ref.get(servers), (s) => s.served),
       })
     }),

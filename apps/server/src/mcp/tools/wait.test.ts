@@ -58,7 +58,7 @@ const allowButTrue = (input: CommandInput): CommandAnswer => (input.command === 
 describe("wait", () => {
   it.effect("is listed where the old server listed it, with its arguments and the bounds of seconds", () =>
     Effect.gen(function* () {
-      const tools = yield* (yield* McpServers).tools("huntaway", false)
+      const tools = yield* (yield* McpServers).tools("huntaway", "thread")
       assert.deepStrictEqual(
         tools.slice(0, 8).map((t) => t.name),
         ["request_user_input", "finish_work", "request_connection", "track_work", "untrack_work", "list_tracked_work", "wait", "background_wait"],
@@ -75,7 +75,7 @@ describe("wait", () => {
       ])
       assert.deepStrictEqual(at(wait?.inputSchema, "required"), ["reason"])
       assert.deepStrictEqual([at(wait?.inputSchema, "properties", "seconds", "minimum"), at(wait?.inputSchema, "properties", "seconds", "maximum")], [1, 3600])
-      const reviewers = new Set((yield* (yield* McpServers).tools("huntaway", true)).map((t) => t.name))
+      const reviewers = new Set((yield* (yield* McpServers).tools("huntaway", "review")).map((t) => t.name))
       assert.isTrue(reviewers.has("wait") && reviewers.has("background_wait"))
     }).pipe(Effect.provide(WaitBoard())),
   )

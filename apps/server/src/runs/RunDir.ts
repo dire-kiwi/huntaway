@@ -75,6 +75,7 @@ const McpRunFile = Schema.Struct({
   desktop: Schema.optional(Schema.Unknown),
   spaces: Schema.optional(Schema.Unknown),
   browser: Schema.optional(Schema.Unknown),
+  learning: Schema.optional(Schema.Unknown),
 })
 
 /** The markers of a kill to carry on after a restart: of a launch given up on (`reap`), of a vanished shim's agent (`orphan`). */
@@ -390,6 +391,7 @@ export class RunDir extends Context.Service<RunDir, RunDirShape>()("huntaway-ser
             desktop: Schema.Boolean,
             spaces: Schema.optional(Schema.Boolean),
             browser: Schema.optional(Schema.Boolean),
+            learning: Schema.optional(Schema.Boolean),
           }),
           settings,
         )
@@ -457,6 +459,7 @@ export class RunDir extends Context.Service<RunDir, RunDirShape>()("huntaway-ser
                     desktop: v.desktop === true,
                     ...(v.spaces === true ? { spaces: true } : {}),
                     ...(v.browser === true ? { browser: true } : {}),
+                    ...(v.learning === true ? { learning: true } : {}),
                   },
             ),
           ),
