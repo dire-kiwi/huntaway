@@ -37,11 +37,13 @@ test("the panel starts on the host with profiles, and says so of one without", a
   await withBrowser(board, {}, async (ui) => {
     const { page } = ui
     await ui.run(["goto /settings/tools", "wait home-skill", "wait On by default in"])
-    // Its profile's switch, which turns the skill on for its projects.
-    await page.getByTitle("Off by default in Personal's projects. Click to turn on.").click()
-    await eventually(async () =>
-      assert.equal((await home.rpc("agentTools.get")).profile_switches[profile.id]?.[(await home.rpc("agentTools.get")).skills[0].id], true),
-    )
+    // Its profile's switch, which turns the skill on for its projects (the board's built-in skills have theirs too).
+    const row = page.locator("div.space-y-1\\.5", { hasText: "On the home server" })
+    await row.getByTitle("Off by default in Personal's projects. Click to turn on.").click()
+    await eventually(async () => {
+      const t = await home.rpc("agentTools.get")
+      assert.equal(t.profile_switches[profile.id]?.[t.skills.find((s) => s.name === "home-skill").id], true)
+    })
     // The board's own host has no profiles: picked, it says so.
     await pick(page.locator("#settings-tab-panel [role=combobox]"), { label: /\(this host\)$/ })
     await ui.run(["wait has no profiles", "gone home-skill"])

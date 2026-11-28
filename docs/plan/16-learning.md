@@ -94,7 +94,9 @@ skills** (`agents/BuiltinSkills.ts`):
 - **Where they're read from**: `ServerConfig.skillsDir`, a release's `skills/` beside its launcher
   (`scripts/package-server.sh` copies the folder, and fails a package without both `SKILL.md`s), else this checkout's
   `skills/`. Read once at the start with `discover` (the board's own checks for a skill source's skills); one that
-  fails them is left out with a warning. Tests' boards have none unless they give `skillsDir` (`checkoutDir`).
+  fails them is left out with a warning. In-process tests' boards (`ServerConfig.layerTest`) have none unless they give `skillsDir` (`checkoutDir`); a
+  server from `scripts/test-server.sh` runs from the checkout and has them, so the browser checks of Settings → Skills
+  and MCP leave out the skills that are `builtin`.
 - **What they are**: global skills that aren't in the database. Each has the id `builtin:<name>` (the same on every
   host, so a profile's switch for it syncs by name like any other), `builtin: true` on the wire (`Skill.builtin`), its
   folder (`SkillRow.dir`), which a run's skills folder copies whole (the guide's `checklist.md` and `template/` with
