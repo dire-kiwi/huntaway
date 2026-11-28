@@ -12,7 +12,7 @@ understand it. Learning is two skills that fix that, one subject at a time:
 
 A **subject** is sized to be learnt in a few sittings: "Roadbook: the language", "Roadbook: how a chart runs", not
 "Roadbook". A project can have as many subjects as you like, each learnt on its own. Both skills work for Claude Code
-and Codex agents. They are in this repository, in [`skills/`](../../skills/learning-guide/SKILL.md).
+and Codex agents. They are in this repository, in [`skills/`](../../skills/).
 
 ## Adding the skills
 
@@ -68,12 +68,12 @@ idea (why it exists, how it works, real code, a worked example, what trips peopl
 
 What you can say instead of an answer:
 
-| You say | It |
-| --- | --- |
-| **stop** | Saves the record and says where you are. Carry on another day with `/learning-quiz` and the subject |
-| **hint** | Gives one hint. The answer then counts as hinted, which doesn't make an objective solid |
-| **I don't know** | Counts as wrong, and explains the answer. The question comes back later in another form |
-| "I think that was right, because…" | Reads the code again, and changes the mark or shows you the line that decides it |
+| You say                            | It                                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **stop**                           | Saves the record and says where you are. Carry on another day with `/learning-quiz` and the subject |
+| **hint**                           | Gives one hint. The answer then counts as hinted, which doesn't make an objective solid             |
+| **I don't know**                   | Counts as wrong, and explains the answer. The question comes back later in another form             |
+| "I think that was right, because…" | Reads the code again, and changes the mark or shows you the line that decides it                    |
 
 ## When you know it
 

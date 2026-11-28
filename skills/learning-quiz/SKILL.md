@@ -41,8 +41,12 @@ Everything else in this skill is the same in both modes. Where a step is differe
   only read are fine. Run commands that write files (builds, tests with outputs, the user's code) in a copy in a
   temporary folder, for example `git worktree add <temporary folder>/quiz <commit>`, and remove the copy at the end of
   the sitting (`git worktree remove`).
-- **Your folder** is your working directory when it isn't the repository (in a scratch task it is the task's own
-  folder). In page mode, the answer files go there, in `quiz/`. They must not go in the repository.
+- **Your folder** is where your own files go, outside the repository. In a scratch task it is your working directory
+  (the task's own folder). In a task whose working directory is the repository (a worktree), use the temporary folder
+  the board gives you, or another folder outside the repository. In page mode, the answer files go there, in `quiz/`.
+  They must never go in the repository.
+- To run the project's code for a question (a Predict, your own solution), write small scripts in your folder that
+  import the project's code, and run them from there.
 
 ## A sitting
 
@@ -61,8 +65,10 @@ show them to the user, and wait for their corrections. Then, in page mode, publi
 new document with the slug `learning-<project>-<subject>`, the label `learning`, in the project's folder. In board
 mode, register them with `learning_set`.
 
-Write down the commit you read (`git rev-parse --short HEAD`). If the record names an older commit, look at
-`git diff --stat <old>..HEAD` for the files of the objectives, and tell the user which objectives' code changed.
+Write down the commit you read (`git rev-parse --short HEAD`; in a task's worktree whose branch hasn't changed the
+subject's files, the commit of the branch it came from, `git merge-base HEAD <main branch>`). If the record names an
+older commit, look at `git diff --stat <old>..HEAD` for the files of the objectives, and tell the user which
+objectives' code changed.
 
 Then tell the user, in three or four lines: the subject, how many objectives are solid, shaky and new, and what comes
 next (placement, or the objective you will ask about first). Remind them of the commands: **stop**, **hint**,
@@ -71,7 +77,7 @@ next (placement, or the objective you will ask about first). Remind them of the 
 ### 2. Placement (the first sitting only)
 
 Ask the number of placement questions that the rule gives (see the rule's table), one question at a time, each on a
-different core objective, at easy and middle kinds (Pick, Find, Read). They are ordinary questions: prepare, ask and
+different core objective, of quick kinds (Pick, Find, Read, or a short Predict). They are ordinary questions: prepare, ask and
 mark them as in the loop, and they count for the levels. Their purpose is to find what the user knows already, so
 don't explain at length when an answer is right. Then go to the loop.
 
@@ -121,15 +127,15 @@ loop.
 
 ## Kinds of question
 
-| Kind | The user | Tests | How you check the answer |
-| --- | --- | --- | --- |
-| Pick | chooses from three to five options | recognising | Against what you established before asking |
-| Find | names where something is, or where a change goes | knowing the layout | Against the files (`grep`, `git ls-files`) |
-| Read | says what some code does | reading | Against the code and its tests |
-| Explain | says why it is the way it is | the reasons | Against the design notes, the tasks, the commits |
-| Predict | says what happens for given inputs | a working model | You ran it with those inputs before asking |
-| Fix | says what is wrong with broken code, and corrects it | diagnosis | The project's check on their version |
-| Write | writes code that does what is asked | being able to do it | The project's check on their code, then reading it |
+| Kind    | The user                                             | Tests               | How you check the answer                           |
+| ------- | ---------------------------------------------------- | ------------------- | -------------------------------------------------- |
+| Pick    | chooses from three to five options                   | recognising         | Against what you established before asking         |
+| Find    | names where something is, or where a change goes     | knowing the layout  | Against the files (`grep`, `git ls-files`)         |
+| Read    | says what some code does                             | reading             | Against the code and its tests                     |
+| Explain | says why it is the way it is                         | the reasons         | Against the design notes, the tasks, the commits   |
+| Predict | says what happens for given inputs                   | a working model     | You ran it with those inputs before asking         |
+| Fix     | says what is wrong with broken code, and corrects it | diagnosis           | The project's check on their version               |
+| Write   | writes code that does what is asked                  | being able to do it | The project's check on their code, then reading it |
 
 **Predict**, **Fix** and **Write** are the **applied** kinds: they are checked by running something. Use them
 wherever the project has a way to check (tests, a type check, a CLI, a compiler). A question can test more than one
@@ -200,8 +206,10 @@ failing and your fix passing; for Write, your solution passing>
   before it, in one line: `Q7 · O3 · Predict`.
 - **Don't give it away.** Show code without the comments that explain it. Make every option of a Pick question
   plausible, put the options in a random order, and don't make the right one the longest.
-- **Pick questions**: if the board told you that you can reply with UI (A2UI), use its `Choice` with the options.
-  Otherwise list the options as `A.`, `B.`, `C.` and ask for the letter.
+- **Pick questions**: list the options as `A.`, `B.`, `C.` and ask for the letter. If the board told you that you can
+  reply with UI (A2UI), also give its `Choice` with the letters (or the options themselves, when each is a few words),
+  so the user can click. Options that are code go in the message above the `Choice`, each in its own fenced block or
+  described in a line.
 - **Code questions** (Fix, Write): give the code in a fenced block with its language. Say how to answer: in a fenced
   block in the reply, or in a file in your folder whose path you give (`answers/q7.ts`). For Write, say exactly what
   the code must do, and the command it must pass.
@@ -231,22 +239,22 @@ failing and your fix passing; for Write, your solution passing>
 
 The numbers of the rule are here, and only here. Change them here.
 
-| Name | Value | Means |
-| --- | --- | --- |
-| `correct` | 2 | Correct answers without a hint that an objective needs to be solid |
-| `kinds` | 2 | Those answers are of at least this many different kinds |
-| `applied` | yes | One of them is of an applied kind, if the objective lists an applied kind |
-| `apart` | 1 | At least this many other questions came between them (they are not one straight after the other) |
-| `rest` | 3 | An objective isn't chosen if it was asked in the last this many questions, unless only those are left |
-| `placement` | 4 to 5 | Questions in the placement, at the first sitting |
-| `final` | yes | The subject is known only when the final task is passed too |
+| Name        | Value  | Means                                                                                                 |
+| ----------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| `correct`   | 2      | Correct answers without a hint that an objective needs to be solid                                    |
+| `kinds`     | 2      | Those answers are of at least this many different kinds                                               |
+| `applied`   | yes    | One of them is of an applied kind, if the objective lists an applied kind                             |
+| `apart`     | 1      | At least this many other questions came between them (they are not one straight after the other)      |
+| `rest`      | 3      | An objective isn't chosen if it was asked in the last this many questions, unless only those are left |
+| `placement` | 4 to 5 | Questions in the placement, at the first sitting                                                      |
+| `final`     | yes    | The subject is known only when the final task is passed too                                           |
 
 Each objective is at one of three levels:
 
-| Level | Means |
-| --- | --- |
-| New | Not asked yet |
-| Shaky | Asked, and not yet solid |
+| Level | Means                                                                                                                                                                         |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New   | Not asked yet                                                                                                                                                                 |
+| Shaky | Asked, and not yet solid                                                                                                                                                      |
 | Solid | Since its last wrong answer, it has `correct` right answers without a hint, of `kinds` different kinds, `apart` questions apart, and one of them applied if `applied` says so |
 
 - A **wrong** answer (also "I don't know") on a solid objective makes it shaky again. Only the answers after it count
@@ -294,11 +302,11 @@ order: 99
 
 ## Objectives
 
-| Id | Objective | Core | Level | Counting answers |
-| --- | --- | --- | --- | --- |
-| O1 | <text> | core | solid | Q2 (Pick), Q9 (Predict) |
-| O2 | <text> | core | shaky | Q5 (Read) |
-| O3 | <text> | extra | new | |
+| Id  | Objective | Core  | Level | Counting answers        |
+| --- | --------- | ----- | ----- | ----------------------- |
+| O1  | <text>    | core  | solid | Q2 (Pick), Q9 (Predict) |
+| O2  | <text>    | core  | shaky | Q5 (Read)               |
+| O3  | <text>    | extra | new   |                         |
 
 ## Questions
 

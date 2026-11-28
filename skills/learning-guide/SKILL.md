@@ -36,11 +36,17 @@ Find out these three things and keep them in mind:
    read. In a scratch task, you can read the repository but you must not change it: you work in the task's own folder.
    Never edit, build into or commit to the repository to write a guide. Commands that only read (`git log`, `grep`,
    the project's own read-only commands) are fine. If a command writes files (a build, a test run with outputs), run
-   it on a copy in a temporary folder, or don't run it.
+   it on a copy in a temporary folder, or don't run it. To show the code working (worked examples, exercises), write
+   small scripts in a folder of your own outside the repository that import the project's code, and run them from
+   there. Code run in place from the repository (`node -e 'import("./src/x.ts")…'` from a package's folder) is fine
+   when it writes nothing.
 3. **Interactive replies.** If the board told you that you can reply with UI (A2UI), you can ask the step 1 question
    as a short form. If it didn't, ask it as plain text.
 
-Write down the commit you read: `git rev-parse --short HEAD` in the repository. The guide names this commit.
+Write down the commit you read: `git rev-parse --short HEAD` in the repository. If you are in a task's worktree
+whose branch hasn't changed the subject's files, use the commit of the branch it came from (`git merge-base HEAD
+<main branch>`), since the task's own commits may never reach the main branch. The commit's date is
+`git log -1 --format=%cd --date=short <commit>`. The guide names this commit.
 
 ## The steps
 
@@ -85,7 +91,11 @@ nine objectives, it is too big: propose two or more subjects instead, and say wh
 
 ### 4. Write
 
-Copy `template/` and fill it in. Follow the rules below. Write the pages in MDX (the folded answers use `<Details>`).
+Copy `template/` and fill it in. Follow the rules below. Write the pages in MDX (the folded answers use `<Details>`),
+except `objectives`, which is plain Markdown.
+
+In MDX, `<` and `{` in ordinary text start a component or an expression, and the page is rejected. Put every `<tag>`,
+`</tag>`, `{…}` and `a < b` that isn't in a code block inside backticks (`` `</a2ui>` ``). Code blocks are safe.
 
 ### 5. Publish
 
@@ -98,7 +108,8 @@ Do the checks in `checklist.md`, then call the docs server's `publish_document`:
 - **labels**: `learning`, and the project's name.
 - **message**: what this version is (the first version, or what changed).
 
-Fix every error and warning that `publish_document` returns, and publish again until it has none.
+Fix every error and warning that `publish_document` returns, and publish again until it has none. An error on one page
+rejects the whole version: publish all the pages again once it is fixed.
 
 ### 6. Hand over the objectives
 

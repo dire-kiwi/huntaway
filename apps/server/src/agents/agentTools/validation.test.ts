@@ -132,7 +132,9 @@ describe("agent tools' checks", () => {
 
   it("passes the skills this repository ships (skills/)", () => {
     const root = new URL("../../../../../skills/", import.meta.url)
-    const names = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+    const names = readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
     assert.includeMembers(names, ["learning-guide", "learning-quiz"])
     for (const name of names) assert.strictEqual(ok(checkSkill(readFileSync(new URL(`${name}/SKILL.md`, root), "utf8")))?.name, name)
   })

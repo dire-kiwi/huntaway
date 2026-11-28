@@ -42,4 +42,5 @@ Do each check. If one fails, fix the guide before you publish.
 - [ ] For a new version: you read the latest pages first and kept the user's edits, and you used `mode: "merge"` so
       the `record` page stays.
 - [ ] There are no `<…>` placeholders left, and none of the template's notes.
+- [ ] In the MDX pages, each `<`, `</` and `{` outside a code block is inside backticks.
 - [ ] `publish_document` returned no errors and no warnings.
