@@ -22,7 +22,7 @@ export type CardAnswer = "hint" | "dont_know" | { readonly answer: string }
 
 /** The message an answer on a question's card sends the agent, as the user's. */
 export const answeredText = (number: number, given: CardAnswer): string => {
-  if (given === "hint") return `Q${number}: a hint, please. (Its card is open again for my answer.)`
+  if (given === "hint") return `Q${number}: a hint, please.`
   if (given === "dont_know") return `Q${number}: I don't know.`
   const answer = given.answer
   return answer.includes("\n") ? `Q${number}, my answer:\n\n${answer}` : `Q${number}, my answer: ${answer}`
@@ -30,6 +30,9 @@ export const answeredText = (number: number, given: CardAnswer): string => {
 
 /** How a question's card is closed once it's marked (the user answered in a message instead). */
 export const MARKED_CARD = { outcome: "cancel", message: "Answered with a message instead" } as const
+
+/** How a question's card still open is closed when the agent gives a hint: the card opens again with it. */
+export const HINTED_CARD = { outcome: "cancel", message: "A hint was given: answer on the card below" } as const
 
 /** How a question's card is closed when the sitting ended (or it was marked unanswered) before it was answered. */
 export const unansweredCard = { outcome: "cancel", message: "Not answered" } as const

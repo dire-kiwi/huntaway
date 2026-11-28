@@ -564,9 +564,9 @@ describe("task tools", () => {
       ])
       // HE-128: a learning thread's run has its subject's tools too.
       const learning = (yield* servers.tools("huntaway", "learning")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
-      assert.deepStrictEqual(learning.slice(-5), ["learning_get", "learning_set", "quiz_ask", "quiz_mark", "learning_finish"])
+      assert.deepStrictEqual(learning.slice(-6), ["learning_get", "learning_set", "quiz_ask", "quiz_hint", "quiz_mark", "learning_finish"])
       assert.deepStrictEqual(
-        learning.filter((n) => !["learning_get", "quiz_ask", "quiz_mark", "learning_finish"].includes(n)),
+        learning.filter((n) => !["learning_get", "quiz_ask", "quiz_hint", "quiz_mark", "learning_finish"].includes(n)),
         board,
       )
       // Every tool's input is a JSON Schema object: Claude Code drops the whole server's list when one isn't.

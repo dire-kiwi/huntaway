@@ -7,7 +7,7 @@
 // that is an answer from a question's card ("Q3, my answer: …", "Q3: I don't know."):
 // - with no objectives yet, it registers two core ones: O1 (Pick, Predict) and O2 (Read, Write);
 // - an open question that was answered is marked: wrong for "I don't know" or an answer containing "fake-wrong", else
-//   correct; a hint asked for is given ("fake hint"), and the card waits;
+//   correct; a hint asked for is given with `quiz_hint` ("fake hint for Q<n>"), which opens the card again;
 // - "fake-quiz-stop" ends the sitting (`learning_finish` paused);
 // - known by the rule, it finishes the subject; every core objective solid, it asks the final task; otherwise it asks
 //   about the first objective not solid that the last question wasn't on, of an applied kind while it needs one, else of
@@ -80,7 +80,10 @@ export const fakeQuiz = async (text: string, call: CallTool): Promise<string> =>
     if (b === null) return "fake-quiz: the subject went away"
   }
   const open = typeof b["open"] === "string" ? b["open"] : null
-  if (open !== null && text.includes("a hint, please")) return `fake hint for ${open}`
+  if (open !== null && text.includes("a hint, please")) {
+    const hinted = await call("quiz_hint", { hint: `fake hint for ${open}` })
+    return hinted.error ? `fake-quiz: no hint: ${hinted.text}` : `fake-quiz: a hint for ${open}`
+  }
   if (open !== null && !text.includes("fake-quiz-stop") && !text.includes("Start the subject")) {
     const wrong = text.includes("I don't know") || text.includes("fake-wrong")
     await call("quiz_mark", { mark: wrong ? "wrong" : "correct", feedback: wrong ? "fake: not that (spec.md:1)" : "fake: right (spec.md:1)" })

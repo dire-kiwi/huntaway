@@ -15,7 +15,7 @@ import type { SubjectDecision } from "./decide.ts"
 import { LEARNING_OFF } from "./Learning.ts"
 import { LearningRepo } from "./LearningRepo.ts"
 import type { ObjectiveColumns, StoredObjective, StoredSubject } from "./LearningRepo.ts"
-import { answeredText, MARKED_CARD, unansweredCard } from "./text.ts"
+import { answeredText, HINTED_CARD, MARKED_CARD, unansweredCard } from "./text.ts"
 
 // What the board's learning tools do (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get` (`brief`),
 // `learning_set` (`set`), `quiz_ask` (`ask`), `quiz_mark` (`mark`) and `learning_finish` (`finish`), each but `set` on
@@ -76,6 +76,17 @@ export interface AskInput {
   readonly check?: string | undefined
   readonly final?: boolean | undefined
   readonly commit?: string | undefined
+}
+
+export interface HintInput {
+  readonly hint: string
+}
+
+/** What a run that leaves a question's card waiting needs attention for: `Q3 · predict: <its first line>`. */
+const attentionOf = (q: Pick<QuizQuestion, "number" | "kind" | "final" | "prompt">): string => {
+  const line = q.prompt.split("\n").find((l) => l.trim() !== "") ?? q.prompt
+  const first = line.length > 120 ? `${line.slice(0, 119)}…` : line
+  return `${qid(q)} · ${q.final ? "Final task" : q.kind}: ${first}`
 }
 
 export interface MarkInput {
@@ -205,6 +216,15 @@ export interface QuizShape {
    * question's `Q<n>`, and its card's text, for the run's attention.
    */
   readonly ask: (thread: Task, callId: string, input: AskInput) => Effect.Effect<{ readonly id: string; readonly attention: string }, QuizRefused | Unavailable>
+  /**
+   * `quiz_hint`: the open question's card opened again with the hint the user asked for (after their message, in the
+   * agent's turn on it); its answer counts as hinted. Its `Q<n>`, and the card's text, for the run's attention.
+   */
+  readonly hint: (
+    thread: Task,
+    callId: string,
+    input: HintInput,
+  ) => Effect.Effect<{ readonly id: string; readonly attention: string }, QuizRefused | Unavailable>
   /** `quiz_mark`: marks the open question (or the one named, contested); the levels now. */
   readonly mark: (thread: Task, input: MarkInput) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
   /** `learning_finish`: the subject known (refused while the rule says it isn't), or, `paused`, the sitting ended. */
@@ -246,7 +266,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
       })
 
       /** The card's question opened in the thread: its request id. */
-      const openCard = Effect.fnUntraced(function* (thread: TaskId, callId: string, q: QuizQuestion, objectives: ReadonlyArray<string>) {
+      const openCard = Effect.fnUntraced(function* (thread: TaskId, callId: string, q: QuizQuestion, objectives: ReadonlyArray<string>, hint?: string) {
         const card: QuizCard = {
           subject_id: q.subject_id,
           question_id: q.id,
@@ -257,11 +277,14 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           options: q.options,
           starter: q.starter,
           language: q.language,
+          ...(hint === undefined ? {} : { hint }),
         }
+        // Where a card isn't drawn as the quiz's (the phone, until phase 3), its text says the hint too.
+        const question = hint === undefined ? q.prompt : `${q.prompt}\n\n**Hint:** ${hint}`
         const options = [...(q.options ?? []), QUIZ_HINT, QUIZ_DONT_KNOW].map((label) => ({ label }))
         const request: Omit<QuestionRequest, "id" | "resolution"> = {
           type: "question",
-          questions: [{ id: QUESTION_ID, question: q.prompt, options, multi_select: false, allow_other: true }],
+          questions: [{ id: QUESTION_ID, question, options, multi_select: false, allow_other: true }],
           metadata: { call_id: callId, [QUIZ_METADATA]: card },
         }
         const n = yield* threads.openRequest(thread, request).pipe(Effect.orDie)
@@ -276,6 +299,30 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           if (stored === null || stored.request.resolution !== undefined) return
           yield* threads.resolveRequest(thread, q.request_id, resolution).pipe(Effect.ignore)
         })
+
+      const hintFor = Effect.fn("Quiz.hint")(function* (thread: Task, callId: string, input: HintInput) {
+        const subject = yield* subjectOf(thread, "quiz_hint")
+        const j = yield* judge(subject)
+        const open = j.questions.find(isOpen)
+        if (open === undefined) return yield* refuse("No question is open to give a hint for: ask one with quiz_ask")
+        if (open.answer !== null) return yield* refuse(`${qid(open)} is answered already: mark it with quiz_mark`)
+        const hint = blank(input.hint)
+        if (hint === null) return yield* refuse("quiz_hint needs the hint: one that doesn't give the answer away")
+        // The card the user asked on is settled already; one still open (a hint the agent offered) is replaced.
+        yield* closeCard(subject.task_id, open, HINTED_CARD)
+        const objectives = open.objectives.flatMap((id) => {
+          const o = j.objectives.find((x) => x.id === id)
+          return o === undefined ? [] : [oid(o)]
+        })
+        const requestId = yield* openCard(thread.id, callId, open, objectives, hint)
+        yield* db.tx(
+          Effect.gen(function* () {
+            yield* repo.updateQuestion(open.id, { hinted: true, request_id: requestId })
+            yield* changed(subject)
+          }),
+        )
+        return { id: qid(open), attention: attentionOf(open) }
+      })
 
       const brief = Effect.fn("Quiz.brief")(function* (thread: Task) {
         const j = yield* judge(yield* subjectOf(thread, "learning_get"))
@@ -334,22 +381,26 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         const given = input.objectives ?? []
         const made = yield* db.tx(
           Effect.gen(function* () {
-            const existing = yield* repo.objectives([subject.id])
-            const byNumber = new Map(existing.map((o) => [o.number, o]))
+            // Only the objectives there before the call are changed; the call's new ones with their ids are added
+            // first, then those without, numbered after every id taken (so one can't take an id another names).
+            const before = new Map((yield* repo.objectives([subject.id])).map((o) => [o.number, o]))
             const seen = new Set<number>()
-            const added: Array<string> = []
-            const updated: Array<string> = []
+            const withIds: Array<{ readonly o: ObjectiveInput; readonly n: number }> = []
+            const unnamed: Array<ObjectiveInput> = []
             for (const o of given) {
-              const n = o.id === undefined ? null : numberOf("O", o.id)
-              if (o.id !== undefined && n === null) return yield* refuse(`"${o.id}" isn't an objective's id: they're O1, O2…`)
-              if (n !== null && seen.has(n)) return yield* refuse(`O${n} is given twice`)
-              if (n !== null) seen.add(n)
-              const was = n === null ? undefined : byNumber.get(n)
-              if (was !== undefined) {
-                yield* repo.updateObjective(was.id, columnsOf(o), now)
-                updated.push(oid(was))
+              if (o.id === undefined) {
+                unnamed.push(o)
                 continue
               }
+              const n = numberOf("O", o.id)
+              if (n === null) return yield* refuse(`"${o.id}" isn't an objective's id: they're O1, O2…`)
+              if (seen.has(n)) return yield* refuse(`O${n} is given twice`)
+              seen.add(n)
+              withIds.push({ o, n })
+            }
+            const added: Array<StoredObjective> = []
+            const updated: Array<string> = []
+            const add = Effect.fnUntraced(function* (o: ObjectiveInput, n: number | null) {
               const text = blank(o.text)
               if (text === null) return yield* refuse(`${n === null ? "A new objective" : `O${n}, a new objective,`} needs its text`)
               const c = columnsOf(o)
@@ -367,14 +418,23 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
                 },
                 now,
               )
-              byNumber.set(row.number, row)
-              added.push(oid(row))
+              added.push(row)
+              return row
+            })
+            for (const { o, n } of withIds) {
+              const was = before.get(n)
+              if (was === undefined) yield* add(o, n)
+              else {
+                yield* repo.updateObjective(was.id, columnsOf(o), now)
+                updated.push(oid(was))
+              }
             }
+            for (const o of unnamed) yield* add(o, null)
             const guide = input.guide === undefined ? undefined : blank(input.guide)
             const commit = input.commit === undefined ? undefined : blank(input.commit)
             yield* repo.updateSubject(subject.id, { guide, commit }, now)
             yield* changed(subject)
-            return { added, updated }
+            return { added: added.toSorted((a, b) => a.number - b.number).map(oid), updated }
           }),
         )
         const j = yield* judge((yield* repo.subject(subject.id)) ?? subject)
@@ -464,9 +524,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         )
         const requestId = yield* openCard(thread.id, callId, asked, objectives.map(oid))
         yield* repo.updateQuestion(asked.id, { request_id: requestId })
-        const line = prompt.split("\n").find((l) => l.trim() !== "") ?? prompt
-        const first = line.length > 120 ? `${line.slice(0, 119)}…` : line
-        return { id: qid(asked), attention: `${qid(asked)} · ${final ? "Final task" : input.kind}: ${first}` }
+        return { id: qid(asked), attention: attentionOf(asked) }
       })
 
       /** The question `quiz_mark` marks: the one named, else the open one. */
@@ -564,12 +622,10 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           const record = Effect.gen(function* () {
             if (q === null) return
             const subject = yield* repo.subject(q.subject_id)
-            if (hint) {
-              // Its card opens again, after the message, for the answer: which then counts as hinted.
-              const call = request.metadata?.["call_id"]
-              const requestId = yield* openCard(thread, `${typeof call === "string" ? call : q.id}:hint`, q, card?.objectives ?? [])
-              yield* repo.updateQuestion(q.id, { hinted: true, request_id: requestId })
-            } else yield* repo.updateQuestion(q.id, { answer, answered_at: yield* nowTimestamp })
+            // A hint asked for: the answer counts as hinted. The agent gives the hint and opens the card again
+            // (`quiz_hint`), in the turn that reads this message, so the card comes after it in the thread.
+            if (hint) yield* repo.updateQuestion(q.id, { hinted: true })
+            else yield* repo.updateQuestion(q.id, { answer, answered_at: yield* nowTimestamp })
             if (subject !== null) yield* changed(subject)
           })
           return { text, record }
@@ -577,7 +633,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
 
       yield* questions.onQuizAnswer(answered)
 
-      return Quiz.of({ brief, set, ask, mark, finish })
+      return Quiz.of({ brief, set, ask, hint: hintFor, mark, finish })
     }),
   )
 }

@@ -185,12 +185,14 @@ export const QuizCard = Schema.Struct({
   options: Schema.NullOr(Schema.Array(Schema.String)),
   starter: Schema.NullOr(Schema.String),
   language: Schema.NullOr(Schema.String),
+  /** HE-128: the hint the agent gave for it (`quiz_hint`), on the card opened again with it. */
+  hint: Schema.optionalKey(Schema.String),
 })
 export interface QuizCard extends Schema.Schema.Type<typeof QuizCard> {}
 
 /**
- * The card's question's last two options, after a Pick question's own (HE-128): asking for a hint (the card opens again
- * for the answer, which then counts as hinted) and "I don't know" (an answer, marked wrong). A Pick option can't be
+ * The card's question's last two options, after a Pick question's own (HE-128): asking for a hint (the agent gives one
+ * and opens the card again with it, `quiz_hint`; the answer then counts as hinted) and "I don't know" (an answer, marked wrong). A Pick option can't be
  * either.
  */
 export const QUIZ_HINT = "Hint"
@@ -201,3 +203,42 @@ const decodeCard = Schema.decodeUnknownOption(QuizCard)
 /** The quiz card a request's metadata holds, if it is one. */
 export const quizCardOf = (request: { readonly metadata?: Readonly<Record<string, unknown>> | undefined }): QuizCard | null =>
   Option.getOrNull(decodeCard(request.metadata?.[QUIZ_METADATA]))
+
+// ---- the answer key in a thread ----------------------------------------------------------------------------------
+
+/**
+ * HE-128: the learning tools' arguments that are an answer key (`quiz_ask`'s `expected` and `check`, `quiz_mark`'s
+ * corrected `expected`). A thread keeps the agent's calls of them without these, for every agent (Claude, Codex, ACP),
+ * so what a client is sent of a thread never holds an open question's answer: the record (`learning_questions`) does.
+ */
+const KEYED_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = { quiz_ask: ["expected", "check"], quiz_mark: ["expected"] }
+
+/** The learning tool whose result lists questions with their answer keys. */
+const KEYED_RESULT = "learning_get"
+
+/** Whether a tool call (its name and server, as a thread keeps them) is one of the learning tools that hold an answer key. */
+export const holdsAnswerKey = (call: { readonly name: string; readonly server?: string | undefined }): boolean =>
+  (call.server === undefined || call.server === "huntaway") && (call.name in KEYED_ARGUMENTS || call.name === KEYED_RESULT)
+
+/** A learning tool's input without its answer key (any other's as it is). */
+export const keylessInput = (call: { readonly name: string }, input: unknown): unknown => {
+  const keyed = KEYED_ARGUMENTS[call.name]
+  if (keyed === undefined || typeof input !== "object" || input === null || Array.isArray(input)) return input
+  return Object.fromEntries(Object.entries(input).filter(([k]) => !keyed.includes(k)))
+}
+
+const JsonText = Schema.fromJsonString(Schema.Unknown)
+const KeyedBrief = Schema.Struct({ questions: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) })
+
+/** What a `learning_get` result is shown as when it can't be read (cut short, say). */
+export const KEYLESS_BRIEF = "[the subject's record, with its answer keys: not kept in the thread]"
+
+/** `learning_get`'s result text with its questions' `expected` and `check` null (any other's as it is). */
+export const keylessResult = (call: { readonly name: string }, content: string): string => {
+  if (call.name !== KEYED_RESULT) return content
+  const value = Option.getOrUndefined(Schema.decodeOption(JsonText)(content))
+  const isBrief = Schema.is(KeyedBrief)
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !isBrief(value)) return KEYLESS_BRIEF
+  const questions = value.questions.map((q) => ({ ...q, expected: null, check: null }))
+  return Option.getOrElse(Schema.encodeUnknownOption(JsonText)({ ...value, questions }), () => KEYLESS_BRIEF)
+}

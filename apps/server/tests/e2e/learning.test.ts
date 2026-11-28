@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber, FileSystem, Option, Schema, Stream } from "effect"
 import { RpcClient } from "effect/rpc"
-import { TaskChanged } from "@huntaway/contracts"
+import { QUIZ_DONT_KNOW, QUIZ_HINT, TaskChanged } from "@huntaway/contracts"
 import type { LearningSubjectDetail, SubjectId } from "@huntaway/contracts"
 import { ensureShim, FAKE_CLAUDE, gitRepo } from "@huntaway/testing"
 import { CliRpcs, httpRpcClientLayer } from "../../src/cli/rpc.ts"
@@ -57,13 +57,13 @@ describe.skipIf(shim === null)("learning on a whole server", () => {
             Effect.forkChild({ startImmediately: true }),
           )
         /** Answers its open question on its card, and waits for `holds`. */
-        const answer = (d: LearningSubjectDetail, text: string, holds: (d: LearningSubjectDetail) => boolean) =>
+        const answer = (d: LearningSubjectDetail, given: string | { readonly choices: ReadonlyArray<string> }, holds: (d: LearningSubjectDetail) => boolean) =>
           Effect.gen(function* () {
             const open = d.questions.at(-1)
             const thread = d.subject.task_id
             if (open?.request_id === null || open === undefined || thread === null) return assert.fail("no open question")
             const next = yield* until(d.subject.name, holds)
-            yield* http["threads.answerQuestion"]({ task_id: thread, request_id: open.request_id, text })
+            yield* http["threads.answerQuestion"]({ task_id: thread, request_id: open.request_id, ...(typeof given === "string" ? { text: given } : given) })
             return yield* Fiber.join(next)
           })
 
@@ -81,11 +81,22 @@ describe.skipIf(shim === null)("learning on a whole server", () => {
             [2, "new"],
           ],
         )
-        // A client doesn't get the answer key of an open question.
+        // A client doesn't get the answer key of an open question: not in the record, nor in the thread's tool calls.
         assert.strictEqual(lang.questions[0]?.expected, null)
+        const page = yield* socket["threads.watch"]({ task_id: lang.subject.task_id ?? assert.fail("no thread"), limit: 200 }).pipe(
+          Stream.take(1),
+          Stream.runCollect,
+        )
+        const shown = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(page)
+        assert.include(shown, "quiz_ask")
+        assert.notInclude(shown, "answer for O1")
 
-        // The second: "I don't know" is marked wrong, and its next question asked.
-        chart = yield* answer(chart, "I don't know", asked(2))
+        // The second: a hint, which its agent gives with the card opened again, after the user's message.
+        const card = chart.questions[0]?.request_id
+        chart = yield* answer(chart, { choices: [QUIZ_HINT] }, (d) => d.questions[0]?.request_id !== card && d.questions[0]?.mark === null)
+        assert.isTrue(chart.questions[0]?.hinted)
+        // Then "I don't know", on the card opened again: marked wrong, and its next question asked.
+        chart = yield* answer(chart, { choices: [QUIZ_DONT_KNOW] }, asked(2))
         assert.deepStrictEqual(
           [chart.questions[0]?.answer, chart.questions[0]?.mark, chart.subject.levels],
           ["I don't know", "wrong", { new: 1, shaky: 1, solid: 0 }],

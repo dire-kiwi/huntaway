@@ -7,7 +7,7 @@ import { ForPlanning, LearningOnly, Rerunnable, ToolError } from "../tool.ts"
 import { threadTool } from "./common.ts"
 
 // The board's learning tools (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get`, `quiz_ask`,
-// `quiz_mark` and `learning_finish`, offered only to learning threads (`LearningOnly`) and acting on that thread's
+// `quiz_hint`, `quiz_mark` and `learning_finish`, offered only to learning threads (`LearningOnly`) and acting on that thread's
 // subject; and `learning_set`, which any task of a subject's project may call, naming the subject, so a guide written in
 // an ordinary task registers its objectives. What each does is `learning/Quiz.ts`'s.
 
@@ -62,8 +62,8 @@ export const QuizAsk = Tool.make("quiz_ask", {
     "For a learning subject's thread: ask the user one question, shown as a question card in the thread, and record it. Establish the " +
     "answer from the repository first (read the code or run the command in this turn) and give it as expected: the user never sees it " +
     "until the question is marked. After calling it, end your turn without the answer or a hint to it; the user's answer comes as their " +
-    "next message (an option, their text or code, 'I don't know', or a request for a hint: give one hint, and their answer, on the card " +
-    `again, counts as hinted). A Pick question has 2 to ${MAX_PICK_OPTIONS} options. Refused while a question is open: mark it first.`,
+    "next message (an option, their text or code, 'I don't know', or a request for a hint: give one with quiz_hint, and their answer " +
+    `then counts as hinted). A Pick question has 2 to ${MAX_PICK_OPTIONS} options. Refused while a question is open: mark it first.`,
   parameters: Schema.Struct({
     objectives: Schema.optionalKey(
       Schema.Array(ObjectiveRef).annotate({
@@ -80,6 +80,17 @@ export const QuizAsk = Tool.make("quiz_ask", {
     final: Schema.optionalKey(Schema.Boolean.annotate({ description: "The subject's final task, once every core objective is solid" })),
     commit: Schema.optionalKey(Schema.String.annotate({ description: "The commit you made it from (default: the subject's)" })),
   }),
+  success: Schema.Struct({ ok: Schema.Boolean, question: Schema.String, note: Schema.String }),
+})
+  .annotate(ForPlanning, true)
+  .annotate(LearningOnly, true)
+
+export const QuizHint = Tool.make("quiz_hint", {
+  description:
+    "For a learning subject's thread: when the user asks for a hint on the open question ('Q3: a hint, please.'), give one that " +
+    "doesn't give the answer away. Its card opens again with the hint for their answer, which counts as hinted. After calling it, " +
+    "end your turn without the answer; their answer comes as their next message.",
+  parameters: Schema.Struct({ hint: Schema.String.annotate({ description: "The hint, as the user reads it on the card (Markdown)" }) }),
   success: Schema.Struct({ ok: Schema.Boolean, question: Schema.String, note: Schema.String }),
 })
   .annotate(ForPlanning, true)
@@ -118,6 +129,10 @@ export const LearningFinish = Tool.make("learning_finish", {
   .annotate(ForPlanning, true)
   .annotate(LearningOnly, true)
 
+/** What `quiz_hint` tells the agent. */
+export const QUIZ_HINTED =
+  "The user is shown the question's card again, with your hint. End your turn now, without the answer; their answer comes as their next message."
+
 /** What `quiz_ask` tells the agent. */
 export const QUIZ_ASKED =
   "The user is shown the question card. End your turn now, without the answer or a hint to it; their answer comes as their next message."
@@ -139,8 +154,16 @@ export const learningTools = Effect.gen(function* () {
       return { ok: true, question: asked.id, note: QUIZ_ASKED }
     }),
   )
+  const quizHint = threadTool(QuizHint, (params, caller) =>
+    Effect.gen(function* () {
+      const hinted = yield* told(quiz.hint(caller.task, caller.call_id, params))
+      // As after quiz_ask: the run ends in Needs attention, waiting on the card.
+      yield* runs.update(caller.run.id, { attention: hinted.attention })
+      return { ok: true, question: hinted.id, note: QUIZ_HINTED }
+    }),
+  )
   const quizMark = threadTool(QuizMark, (params, caller) => told(quiz.mark(caller.task, params)))
   const learningFinish = threadTool(LearningFinish, (params, caller) => told(quiz.finish(caller.task, params)))
 
-  return { learningGet, learningSet, quizAsk, quizMark, learningFinish }
+  return { learningGet, learningSet, quizAsk, quizHint, quizMark, learningFinish }
 })

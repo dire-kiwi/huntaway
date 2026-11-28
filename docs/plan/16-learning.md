@@ -168,8 +168,9 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
 | Tool              | Offered to       | Takes                                                                                                                             | Does |
 | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
-| `learning_set`    | Every thread     | `subject?` (a name), `guide?`, `commit?`, `objectives?`: each `{ id?, text?, core?, refs?, kinds?, check?, retired? }`            | An objective with an id that exists is changed (only what's given); one without, or with a free id, is added (`text` needed; core by default). Never deleted: retired. Answers with `added`, `updated` and the objectives with their levels |
+| `learning_set`    | Every thread     | `subject?` (a name), `guide?`, `commit?`, `objectives?`: each `{ id?, text?, core?, refs?, kinds?, check?, retired? }`            | An objective with an id that was there before the call is changed (only what's given); one with a free id is added with it, then those without one after every id taken, so one never takes an id another of the call names (`text` needed; core by default). Never deleted: retired. Answers with `added`, `updated` and the objectives with their levels |
 | `quiz_ask`        | Learning threads | `objectives?` (`O<n>`, the one it was chosen for first), `kind`, `prompt`, `options?` (Pick: 2 to 7), `starter?`, `language?`, `expected`, `check?`, `final?`, `commit?` | Records the question and opens its card. The run's `attention` is `Q<n> · <kind>: <first line>`, so it ends in Needs attention, as after `request_user_input`. A final task's objectives are all the core ones by default |
+| `quiz_hint`       | Learning threads | `hint`                                                                                                                            | For the open question the user asked a hint for (not answered yet): closes its card if it's still open, opens it again with the hint (`QuizCard.hint`, and below the prompt in the question's text), records `hinted` and the new `request_id`, and sets the run's `attention` as `quiz_ask` does |
 | `quiz_mark`       | Learning threads | `question?` (the open one by default), `mark`, `feedback?`, `hinted?`, `answer?`, `contested?`, `expected?`                       | Records the mark and the feedback (hinted if the card's hint was asked, or `hinted`); `answer` for one given in a message. Closes the card if it's still open. Answers with `moved` (each objective's level before and after), the levels and `wants` |
 | `learning_finish` | Learning threads | `summary?`, `paused?`                                                                                                             | Known: refused with `wants` until `decide` says known; then status `known`, `known_at` and `summary`. Paused: open questions marked `unanswered` and their cards closed, status `paused`, its summary kept |
 
@@ -203,17 +204,32 @@ once that is sent, after the thread's other questions are settled.
 | An option    | `Q3, my answer: B`                                            | `answer`, `answered_at`                                                                      |
 | Text or code | `Q3, my answer: …` (several lines: on the lines after)        | `answer`, `answered_at`                                                                      |
 | I don't know | `Q3: I don't know.`                                           | `answer` "I don't know" (the agent marks it wrong)                                           |
-| Hint         | `Q3: a hint, please. (Its card is open again for my answer.)` | `hinted`; the card opened again (a new request after the message, so not moved past), `request_id` |
+| Hint         | `Q3: a hint, please.`                                         | `hinted`. The agent gives the hint with `quiz_hint`, which opens the card again              |
 
 A reply typed in the thread instead settles the card as replied, as for any question: the agent gives what it said in
 `quiz_mark`'s `answer`.
+
+The card opened again is the agent's to open, in the turn that reads the hint's message, not the board's as it sends
+it: a message to a run that is live is steered (or queued), and its `user_message` item is written only when the agent
+takes it in, so a card the board opened at once would come before it, and the moved-on rule would refuse its answer.
+The turn that gives the hint then ends waiting on the card, as one that asks does (`quiz_hint` sets its attention).
+
+### The answer key in the thread
+
+A client is sent a thread's items (`threads.watch`, `threads.page`), and those keep the agent's tool calls. So the
+thread keeps the learning tools' calls without their answer keys, whichever agent made them (`Threads`' `keyless`,
+on every write: Claude's, Codex's and ACP's calls all name the tool and the `huntaway` server the same way):
+`quiz_ask`'s `expected` and `check` and `quiz_mark`'s `expected` are left out of their input, and `learning_get`'s
+result has its questions' `expected` and `check` null (`holdsAnswerKey`, `keylessInput`, `keylessResult` in
+`packages/contracts`; a result that can't be read, cut short, is replaced by a line saying so). The agent's own
+conversation has them; the record in `learning_questions` is the one copy the board keeps.
 
 ### The fake agent
 
 `packages/testing/bin/fake-quiz.ts`, which fake-claude runs for a prompt containing `fake-quiz` (a subject whose scope
 says it: the start message quotes it) or an answer from a card. It registers O1 (Pick, Predict) and O2 (Read, Write) if
 the subject has none, marks the open question (wrong for "I don't know" or `fake-wrong`, else correct), gives a hint
-when asked, pauses on `fake-quiz-stop`, finishes when the rule says known, asks the final task once both are solid, and
+with `quiz_hint` when asked, pauses on `fake-quiz-stop`, finishes when the rule says known, asks the final task once both are solid, and
 otherwise asks about the first objective not solid that the last question wasn't on, of the kind its `needs` want: a
 subject is known after five answers. To try it: a test server with the fake claude, the experiment on, and a subject
 whose scope is `fake-quiz`.
@@ -266,12 +282,15 @@ board tools use it.
 - `mcp/tools/learning.test.ts` (HE-128, through `ToolCalls` on `TestMcp`): refused while off and outside a learning
   thread; `learning_set` from the thread and from another task of the project by name, ids kept, retiring, what it
   refuses, another project's task not reaching it; `quiz_ask`'s record and card (no answer key on it or in what a
-  client gets), the run's attention, the hint (card opened again, hinted), the answers as the agent is sent them and
+  client gets), the run's attention, the hint steered into a live run and taken in before `quiz_hint` opens the card
+  again, which is then answered; `learning_set`'s numbering with ids and without mixed; the thread's tool calls
+  without their answer keys (for any agent, as a client reads them); the answers as the agent is sent them and
   as recorded; what `quiz_ask` refuses; `quiz_mark` only on an open question unless contested; `learning_finish`
   refused until the rule is met, paused closing the open question, then known with its summary.
 - `mcp/tools/tasks.test.ts`: the tool lists of each audience.
 - `tests/e2e/learning.test.ts`: a whole server with the fake claude, two subjects in one project: one from
-  `learning.create` to known, each question answered on its card with `threads.answerQuestion`; the other asked and
-  answered once ("I don't know"), and left as it was.
+  `learning.create` to known, each question answered on its card with `threads.answerQuestion`, with no answer key in
+  its thread while a question is open; the other given a hint (its card opened again by its agent) and then answered
+  "I don't know", and left as it was.
 
 Task 5 adds the browser checks.

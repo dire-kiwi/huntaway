@@ -1,22 +1,25 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
-import { QUIZ_DONT_KNOW, QUIZ_HINT, quizCardOf } from "@huntaway/contracts"
+import { Effect, Schema, Stream } from "effect"
+import { QUIZ_DONT_KNOW, QUIZ_HINT, quizCardOf, ThreadSnapshot } from "@huntaway/contracts"
 import type { LearningSubject, QuestionRequest, Task, TaskId } from "@huntaway/contracts"
 import { fakeAgent, gitRepo, TestMcp } from "@huntaway/testing"
 import { Learning } from "../../learning/Learning.ts"
 import { LearningRepo } from "../../learning/LearningRepo.ts"
 import { NOT_A_LEARNING_THREAD } from "../../learning/Quiz.ts"
 import { Questions } from "../../permissions/Questions.ts"
+import { RunInput } from "../../runs/RunInput.ts"
 import { Profiles } from "../../profiles/Profiles.ts"
 import { Projects } from "../../projects/Projects.ts"
 import { HostSettings } from "../../settings/HostSettings.ts"
 import { Threads } from "../../threads/Threads.ts"
-import { QUIZ_ASKED } from "./learning.ts"
+import { QUIZ_ASKED, QUIZ_HINTED } from "./learning.ts"
 import { agentOn, at, call, err, ok, task } from "./tests/board.ts"
 
 // The board's learning tools (HE-128) through `ToolCalls`, as an agent calls them: what each records, and what each
 // refuses (outside a learning thread, while the experiment is off, a finish before the rule is met, a mark for a
 // question that isn't open). The card is a board question, answered with `Questions.answer` as the web answers it.
+
+const isSnapshot = Schema.is(ThreadSnapshot)
 
 const switchOn = Effect.flatMap(HostSettings, (s) => s.update({ experiments: ["learning"] })).pipe(Effect.orDie)
 
@@ -136,6 +139,79 @@ describe("the learning tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
+  it.effect("learning_set numbers new objectives without ids after the ids it's given, and changes only those there before", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const { subject } = yield* board
+      const me = yield* fakeAgent({ task: threadOf(subject) })
+      // On an empty subject: the one without an id doesn't take O1, which the next one names.
+      const first = ok(yield* call(me, "learning_set", { objectives: [{ text: "X" }, { id: "O1", text: "Y" }] }))
+      assert.deepStrictEqual([first["added"], first["updated"]], [["O1", "O2"], []])
+      // With O1 and O2 there: "A" doesn't become O3 and then get rewritten by the O3 given after it.
+      const second = ok(yield* call(me, "learning_set", { objectives: [{ text: "A" }, { id: "O3", text: "B" }, { id: "O1", core: false }] }))
+      assert.deepStrictEqual([second["added"], second["updated"]], [["O3", "O4"], ["O1"]])
+      const stored = yield* (yield* LearningRepo).objectives([subject.id])
+      assert.deepStrictEqual(
+        stored.map((o) => [o.number, o.text, o.core]),
+        [
+          [1, "Y", false],
+          [2, "X", true],
+          [3, "B", true],
+          [4, "A", true],
+        ],
+      )
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
+  it.effect("a thread keeps the learning tools' calls without their answer keys, for every agent", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const { subject } = yield* board
+      const thread = threadOf(subject)
+      const threads = yield* Threads
+      const brief = { subject: { name: "The language" }, questions: [{ id: "Q1", prompt: "Which?", expected: "The key", check: "roadbook run" }], open: "Q1" }
+      yield* threads
+        .appendFromAgent(thread, [
+          {
+            type: "item.added",
+            item: {
+              id: "toolu_ask",
+              type: "tool_call",
+              name: "quiz_ask",
+              server: "huntaway",
+              kind: "mcp",
+              status: "running",
+              input: { kind: "pick", prompt: "Which?", expected: "The key", check: "roadbook run" },
+            },
+          },
+          {
+            type: "item.added",
+            item: { id: "toolu_get", type: "tool_call", name: "learning_get", server: "huntaway", kind: "mcp", status: "running", input: {} },
+          },
+          { type: "item.added", item: { id: "toolu_other", type: "tool_call", name: "Read", kind: "read", status: "running", input: { expected: "kept" } } },
+        ])
+        .pipe(Effect.orDie)
+      // The result comes later, as a patch of the call.
+      const text = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(brief).pipe(Effect.orDie)
+      yield* threads
+        .appendFromAgent(thread, [
+          { type: "item.updated", item_id: "toolu_get", patch: { status: "completed", result: { content: text } } },
+          { type: "item.updated", item_id: "toolu_ask", patch: { input: { prompt: "Which?", expected: "The key" }, status: "completed" } },
+        ])
+        .pipe(Effect.orDie)
+      // As a client reads it: the window `threads.watch` starts with.
+      const [first] = yield* threads.watch(thread, { limit: 50 }).pipe(Stream.take(1), Stream.runCollect, Effect.orDie)
+      const items = isSnapshot(first) ? first.items : assert.fail("no snapshot")
+      const shown = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(items).pipe(Effect.orDie)
+      assert.notInclude(shown, "The key")
+      assert.notInclude(shown, "roadbook run")
+      assert.include(shown, "kept", "another tool's input is as it was")
+      const get = items.find((i) => i.id === "toolu_get")
+      const content = get?.type === "tool_call" ? (get.result?.content ?? "") : ""
+      assert.include(content, '"prompt":"Which?"')
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
   it.effect("quiz_ask records the question and opens its card; the answer on the card reaches the agent and the record", () =>
     Effect.gen(function* () {
       yield* switchOn
@@ -168,21 +244,31 @@ describe("the learning tools", () => {
       // Another question waits for its mark.
       assert.include(err(yield* call(me, "quiz_ask", ask("read", ["O2"]))), "Q1 is still open")
 
-      // A hint: the agent is told, the card opens again, and the answer then counts as hinted.
-      yield* (yield* Questions).answer(thread, card.id, { choices: [QUIZ_HINT] }).pipe(Effect.orDie)
+      // A hint, asked while the agent's run is live: the message is steered into it, and its card is settled.
+      const hinting = yield* (yield* Questions).answer(thread, card.id, { choices: [QUIZ_HINT] }).pipe(Effect.orDie)
+      const steer = hinting.steering.at(-1) ?? assert.fail("the hint wasn't steered")
+      assert.strictEqual(steer.text, "Q1: a hint, please.")
+      assert.strictEqual((yield* (yield* LearningRepo).question(quiz.question_id))?.hinted, true)
+      assert.isDefined((yield* lastCard(thread)).resolution)
+      assert.include(err(yield* call(me, "quiz_hint", { hint: " " })), "needs the hint")
+      // The agent takes the message in (its user message is written now, after the card), then gives its hint: the
+      // card opens again after the message, with the hint, and the run waits on it again.
+      assert.isTrue(yield* (yield* RunInput).steered(yield* me.row, steer.id))
+      assert.isNull((yield* me.row).attention)
+      assert.deepStrictEqual(ok(yield* call(me, "quiz_hint", { hint: "Look at the timer" })), { ok: true, question: "Q1", note: QUIZ_HINTED })
+      assert.strictEqual((yield* me.row).attention, "Q1 · pick: Which state?")
       const again = yield* lastCard(thread)
       assert.notStrictEqual(again.id, card.id)
       assert.isUndefined(again.resolution)
-      assert.deepStrictEqual(quizCardOf(again)?.question_id, quiz.question_id)
-      assert.deepStrictEqual(
-        [(yield* (yield* LearningRepo).question(quiz.question_id))?.hinted, (yield* (yield* LearningRepo).question(quiz.question_id))?.request_id],
-        [true, again.id],
-      )
-      // The answer, on the card opened again.
+      assert.deepStrictEqual([quizCardOf(again)?.question_id, quizCardOf(again)?.hint], [quiz.question_id, "Look at the timer"])
+      assert.strictEqual(again.questions[0].question, "Which state?\n\nIt has two.\n\n**Hint:** Look at the timer")
+      assert.strictEqual((yield* (yield* LearningRepo).question(quiz.question_id))?.request_id, again.id)
+      // The answer, on the card opened again: the conversation hasn't moved past it.
       const said = sentTexts(yield* (yield* Questions).answer(thread, again.id, { choices: ["B"] }).pipe(Effect.orDie))
-      assert.deepStrictEqual(said.slice(-2), ["Q1: a hint, please. (Its card is open again for my answer.)", "Q1, my answer: B"])
+      assert.strictEqual(said.at(-1), "Q1, my answer: B")
       const answered = yield* (yield* LearningRepo).question(quiz.question_id)
-      assert.deepStrictEqual([answered?.answer, answered?.answered_at !== null, answered?.mark], ["B", true, null])
+      assert.deepStrictEqual([answered?.answer, answered?.answered_at !== null, answered?.mark, answered?.hinted], ["B", true, null, true])
+      assert.include(err(yield* call(me, "quiz_hint", { hint: "Another" })), "answered already")
 
       // Marked: correct with a hint moves nothing; the answer key is a client's now.
       const marked = ok(yield* call(me, "quiz_mark", { mark: "correct", feedback: "Right: `spec/execution.md:40`" }))

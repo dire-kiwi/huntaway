@@ -1,6 +1,6 @@
-import { Context, Effect, Layer, Option, PubSub, Ref, Schedule, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Option, Predicate, PubSub, Ref, Schedule, Schema, Stream } from "effect"
 import type { Scope } from "effect"
-import { toThreadPermissionMode } from "@huntaway/contracts"
+import { holdsAnswerKey, keylessInput, keylessResult, toThreadPermissionMode } from "@huntaway/contracts"
 import type {
   Agent,
   Item,
@@ -238,9 +238,48 @@ export class Threads extends Context.Service<Threads, ThreadsShape>()("huntaway-
         yield* db.sql.afterCommit(Effect.andThen(ends ? endPreview(task) : Effect.void, publish(task, saved)))
       })
 
+      /**
+       * HE-128: the learning tools' calls without their answer keys (`holdsAnswerKey`), whichever agent made them, so no
+       * client is sent an open question's answer in its thread. A call's later patches are known by its stored item.
+       */
+      const keyless = Effect.fnUntraced(function* (task: TaskId, written: ReadonlyArray<NewEvent>) {
+        const calls = new Map<string, { readonly name: string; readonly server?: string | undefined }>()
+        const out: Array<NewEvent> = []
+        for (const e of written) {
+          if (e.type === "item.added" && e.item.type === "tool_call") {
+            const item = e.item
+            calls.set(item.id, item)
+            if (!holdsAnswerKey(item)) out.push(e)
+            else {
+              const result = item.result === undefined ? {} : { result: { ...item.result, content: keylessResult(item, item.result.content) } }
+              out.push({ ...e, item: { ...item, input: keylessInput(item, item.input), ...result } })
+            }
+            continue
+          }
+          if (e.type === "item.updated" && ("input" in e.patch || "result" in e.patch)) {
+            let call = calls.get(e.item_id)
+            if (call === undefined) {
+              const stored = yield* store.item(task, e.item_id)
+              if (stored?.item.type === "tool_call") call = stored.item
+            }
+            if (call !== undefined && holdsAnswerKey(call)) {
+              const patch: Record<string, unknown> = { ...e.patch }
+              if ("input" in patch) patch["input"] = keylessInput(call, patch["input"])
+              const result = patch["result"]
+              if (Predicate.isObject(result) && typeof result["content"] === "string")
+                patch["result"] = { ...result, content: keylessResult(call, result["content"]) }
+              out.push({ ...e, patch })
+              continue
+            }
+          }
+          out.push(e)
+        }
+        return out
+      })
+
       /** Writes `made` to the thread in the caller's transaction, and what follows from it. */
       const commit = Effect.fnUntraced(function* (task: TaskId, made: AgentWrite, at: Timestamp, writeNo: WriteNo | undefined) {
-        const saved = yield* store.append(task, made.events, { at, writeNo, metas: made.metas })
+        const saved = yield* store.append(task, yield* keyless(task, made.events), { at, writeNo, metas: made.metas })
         yield* afterAppend(task, saved, at)
         return saved
       })

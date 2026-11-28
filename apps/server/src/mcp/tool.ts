@@ -45,7 +45,7 @@ export const ForReviewers = Context.Reference<boolean>("huntaway-server/mcp/tool
 export const ReviewersOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/ReviewersOnly", { defaultValue: () => false })
 
 /**
- * HE-128: offered to learning threads only (`learning_get`, `quiz_ask`, `quiz_mark`, `learning_finish`). Their handlers
+ * HE-128: offered to learning threads only (`learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`). Their handlers
  * refuse any other caller themselves: a run can call a tool it wasn't offered by its name.
  */
 export const LearningOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/LearningOnly", { defaultValue: () => false })
@@ -150,6 +150,7 @@ export const THREAD_TOOLS: ReadonlyArray<string> = [
   "learning_get",
   "learning_set",
   "quiz_ask",
+  "quiz_hint",
   "quiz_mark",
   "learning_finish",
 ]
