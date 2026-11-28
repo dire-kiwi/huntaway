@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect"
-import { Conflict } from "@huntaway/contracts"
+import { Conflict, threadKindOf } from "@huntaway/contracts"
 import type { TaskId } from "@huntaway/contracts"
 import { AgentTools } from "../agents/AgentTools.ts"
 import { Worktrees } from "../git/Worktrees.ts"
@@ -51,8 +51,9 @@ export class TaskDeletion extends Context.Service<TaskDeletion, TaskDeletionShap
         yield* worktrees.forDeletion(task, options.deleteBranch)
         const homeless = yield* stackThreads.rehome(task, stack)
         if (homeless !== null) yield* runs.abort(homeless)
-        // 6.4: its review and summary threads' own skills folders go with them.
-        const skillFolders = Effect.forEach(reviewThreads, (r) => (r.project_id === null ? Effect.void : agentTools.removeThreadSkills(r.project_id, r.id)), {
+        // 6.4: its review and summary threads' own skills folders go with them, and a learning thread's its own (HE-129).
+        const withSkills = threadKindOf(task)._tag === "Learning" ? [task, ...reviewThreads] : reviewThreads
+        const skillFolders = Effect.forEach(withSkills, (r) => (r.project_id === null ? Effect.void : agentTools.removeThreadSkills(r.project_id, r.id)), {
           concurrency: 1,
           discard: true,
         })

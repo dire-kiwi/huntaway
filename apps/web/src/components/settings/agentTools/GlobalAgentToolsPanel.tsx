@@ -8,7 +8,7 @@ import { useShallow } from "../../boardHelpers"
 import { HostSelect } from "../hosts/profileFields"
 import { useBoard } from "../../../state/board"
 import { useAction } from "../../../state/mutation"
-import { Button, resultError, resultValue, useConfirm } from "../../ui"
+import { Button, Help, resultError, resultValue, useConfirm } from "../../ui"
 import { SkillEditor } from "./SkillsSection"
 import { McpEditor } from "./McpSection"
 import { SourceCard, SourceAdder } from "./SkillSources"
@@ -61,7 +61,9 @@ function HostAgentTools({ hostId, offline, picker }: { hostId: string; offline: 
   const confirmed = (change: Change) => runConfirmed(change).then(rejectFailure)
   const confirm = useConfirm()
   const isOn = (profileId: string, id: string) => !!tools?.profile_switches[profileId]?.[id]
-  const ownSkills = tools?.skills.filter((s) => !s.source_id) ?? []
+  const ownSkills = tools?.skills.filter((s) => !s.source_id && !s.builtin) ?? []
+  // HE-129: the skills the board ships, read-only; a skill of the user's with the same name takes the place of one.
+  const builtinSkills = tools?.skills.filter((s) => s.builtin) ?? []
   const row = (item: Skill | McpServer) => {
     const server = "auto_allow" in item ? item : null
     const skill = "content" in item ? item : null
@@ -85,7 +87,7 @@ function HostAgentTools({ hostId, offline, picker }: { hostId: string; offline: 
               Allow all tools
             </label>
           )}
-          {!skill?.source_id && (
+          {!skill?.source_id && !skill?.builtin && (
             <>
               <Button size="sm" variant="ghost" onClick={() => setEditing(server ? { kind: "server", item: server } : { kind: "skill", item: skill })}>
                 Edit
@@ -221,6 +223,20 @@ function HostAgentTools({ hostId, offline, picker }: { hostId: string; offline: 
                 />
               )
             })}
+            {builtinSkills.length > 0 && (
+              <div className="rounded-xl border border-line">
+                <div className="flex items-center gap-1.5 px-3 pt-2.5 text-[12px] font-medium text-muted">
+                  Built into the board
+                  <Help label="About the built-in skills">
+                    <span className="block">These come with the board and can't be edited. Every learning thread has them, whatever is switched on here.</span>
+                    <span className="block">
+                      Other tasks have them only where they're switched on. A skill of yours with the same name takes the place of one.
+                    </span>
+                  </Help>
+                </div>
+                <div className="divide-y divide-line/70">{builtinSkills.map(row)}</div>
+              </div>
+            )}
             {tools.mcp_servers.length > 0 && (
               <div className="rounded-xl border border-line">
                 <div className="px-3 pt-2.5 text-[12px] font-medium text-muted">MCP servers</div>

@@ -7,6 +7,8 @@ import { frontmatter, isBoardServer } from "./validation.ts"
 /** A skill's row: the wire's, with its folder in its source's clone ("" for the root). */
 export interface SkillRow extends Skill {
   readonly source_path: string | null
+  /** A built-in skill's folder (HE-129, `BuiltinSkills`), which a run's skills folder copies whole. */
+  readonly dir?: string | undefined
 }
 
 /** Everything that decides what is on for a project's runs, or (`project` false) a profile's runs in no project. */

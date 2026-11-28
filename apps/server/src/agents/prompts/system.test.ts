@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
-import { PenId, ProfileId, ProjectId, TaskId, threadKindOf } from "@huntaway/contracts"
+import { PenId, ProfileId, ProjectId, SubjectId, TaskId, threadKindOf } from "@huntaway/contracts"
 import type { StartFrom, ThreadKindFields } from "@huntaway/contracts"
 import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { SetBrief, SetMember } from "../../prompts/setNote.ts"
 import { githubNote } from "../../prompts/github.ts"
+import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark } from "../../mcp/tools/learning.ts"
 import type { PromptContext, PromptProject, PromptTask } from "./context.ts"
 import { systemPromptGoldens } from "./fixtures/systemPrompts.ts"
 import { basePrompt, systemPrompt } from "./system.ts"
@@ -123,6 +124,16 @@ const setOf = (self: string, granted: boolean): SetBrief => ({
   ],
 })
 
+/** A learning subject's thread (HE-129). */
+const learning = thread({
+  task_type: "learning",
+  learning_subject_id: SubjectId.make("s1"),
+  number: 12,
+  title: "Roadbook: the language",
+  use_worktree: false,
+  work_dir: "documents/t1",
+})
+
 /** The cases the goldens were recorded for: (name, thread, context). */
 const cases: ReadonlyArray<readonly [string, Thread, Partial<PromptContext>]> = [
   ["code, plain", thread(), {}],
@@ -207,6 +218,8 @@ const cases: ReadonlyArray<readonly [string, Thread, Partial<PromptContext>]> = 
     { parent: { number: 3, title: "Fix it", worktree_path: null, branch: null, worktree_ready: false } },
   ],
   ["workflow step, no parent", thread({ kind: "review", task_type: "workflow", parent_id: TaskId.make("t3"), number: 0, title: "Step" }), {}],
+  ["learning thread", learning, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
+  ["learning thread on an ACP agent", learning, { codex: true, acp: true }],
 ]
 
 /**
@@ -431,6 +444,22 @@ describe("systemPrompt", () => {
     assert.isTrue(text.includes("`huntaway.a2ui_check`"), text)
     const parent = { number: 1, title: "Fix it", worktree_path: "/w/1", branch: "ia/web-1-fix-it", worktree_ready: true }
     assert.isFalse(told(thread({ kind: "review", parent_id: TaskId.make("p"), number: 0 }), { parent, a2ui: true }).includes("a2ui_rules"))
+  })
+
+  it("a learning thread is told its subject, to load the record first, its skills, the learning tools by name, and what it isn't (HE-129)", () => {
+    const own = base(learning)
+    assert.isTrue(own.includes('learning thread, WEB-12 (id t1). The subject is "Roadbook: the language" of project Web (key WEB, id pr'), own)
+    assert.isTrue(own.includes("start every sitting by calling `learning_get`, before anything else"), own)
+    assert.isTrue(own.includes("`learning-guide`") && own.includes("`learning-quiz`") && own.includes("board mode"), own)
+    for (const tool of [LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, LearningFinish]) assert.include(own, `- \`${tool.name}\`:`)
+    assert.include(own, "You don't change the project")
+    assert.include(own, "create it with `create_task`")
+    assert.notInclude(own, "In review")
+    assertParagraphs(own)
+    // An ACP agent has no skills, and is told so rather than to follow them.
+    const acp = base(learning, { codex: true, acp: true })
+    assert.include(acp, "Your agent isn't given skills on this board")
+    assert.notInclude(acp, "Work by the two skills")
   })
 
   it("a stack's own thread is told it manages the stack, and its stack last (HE-105)", () => {

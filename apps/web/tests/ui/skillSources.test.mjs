@@ -27,7 +27,11 @@ beforeAll(async () => {
 })
 afterAll(() => server?.stop())
 
-const tools = () => server.rpc("agentTools.get")
+/** The host's global skills and servers, less the board's built-in skills (HE-129), which every host has. */
+const tools = async () => {
+  const t = await server.rpc("agentTools.get")
+  return { ...t, skills: t.skills.filter((s) => !s.builtin) }
+}
 
 test("adds a git repository's skills, switches them on and updates and removes the source", async () => {
   const { profile, project } = board
@@ -59,7 +63,7 @@ test("adds a git repository's skills, switches them on and updates and removes t
     // The project's settings list them, following the profile.
     const view = await server.rpc("agentTools.project", { project_id: project.id })
     assert.deepEqual(
-      view.global_skills.map((s) => [s.name, view.profile_switches[s.id]]),
+      view.global_skills.filter((s) => !s.builtin).map((s) => [s.name, view.profile_switches[s.id]]),
       [
         ["alpha", true],
         ["beta", true],

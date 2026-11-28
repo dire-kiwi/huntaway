@@ -58,7 +58,7 @@ packages/
   testing/                @huntaway/testing: fake agent CLIs, fake gh and GitHub, git and board fixtures, test layers
 rust/
   shim/                   ia-shim, unchanged
-skills/                   skills for agents, added on a board as a skill source (HE-126): learning-guide, learning-quiz
+skills/                   the board's built-in skills (HE-126, HE-129: agents/BuiltinSkills.ts): learning-guide, learning-quiz
 scripts/                  test-server, ui-check, package-server, install scripts, release checks
 docs/
   guide/                  the user guide, carried over and corrected as features land
@@ -189,7 +189,7 @@ For Linux x64 and macOS arm64 it:
 
 1. `scripts/package-server.sh release-server`: the server for the desktop app's resources and for hosts, a folder
    that runs on its own. `huntaway` (the launcher), `build.json` (`{ "version", "commit" }`, what the server reports),
-   `ia-shim` (`cargo build --release`), `ui/` (`pnpm build`), `node/bin/node` (the Node the job runs on, copied as
+   `ia-shim` (`cargo build --release`), `ui/` (`pnpm build`), `skills/` (the built-in skills, HE-129), `node/bin/node` (the Node the job runs on, copied as
    the old script did, never a version manager's shim), and `server/`: `src/` and `migrations/` compiled to `.js`
    without tests, `package.json`, and the production `node_modules` from `pnpm deploy --prod` (hoisted, copied so
    that nothing is a symbolic or hard link). `@huntaway/shared` and `@huntaway/contracts` ship TypeScript, which Node
@@ -199,7 +199,8 @@ For Linux x64 and macOS arm64 it:
    it type-checks the server as it compiles it, so a type error fails the package. Beside the folder go
    `huntaway-server-<v>-<os>-<arch>.tar.gz`, one top folder of that name, and its `.sha256`; the script checks the
    tarball as installing a release does (one top folder, no absolute or `..` entries, only files and folders,
-   `huntaway`, `ia-shim` and `ui/index.html` in it) and that `huntaway --version` says `huntaway <v>`.
+   `huntaway`, `ia-shim` and `ui/index.html` in it, and the built-in skills' `SKILL.md`s) and that
+   `huntaway --version` says `huntaway <v>`.
 2. `scripts/release-check.sh release-server <v>`: the package starts on 127.0.0.1 on a free port with a fresh data
    folder and no agents, `/api/health` reports the version and `build.json`'s commit, `/` serves the UI, and the
    approval hook answers through the packaged launcher; then it is stopped by its PID.

@@ -47,6 +47,7 @@ import {
 } from "@huntaway/contracts"
 import { AgentTools } from "./agents/AgentTools.ts"
 import { AgentToolsRepo } from "./agents/AgentToolsRepo.ts"
+import { BuiltinSkills } from "./agents/BuiltinSkills.ts"
 import { ApprovalRules } from "./agents/ApprovalRules.ts"
 import { ApprovalRulesRepo } from "./agents/ApprovalRulesRepo.ts"
 import { AcpQueries } from "./agents/AcpQueries.ts"
@@ -275,6 +276,8 @@ const AgentsArea = Layer.mergeAll(ApprovalRules.layer, Prompts.layer, Tokens.lay
   Layer.provideMerge(StackTitles.layer),
   Layer.provideMerge(AgentTools.layer),
   Layer.provideMerge(AgentToolsRepo.layer),
+  // HE-129: the skills the board ships.
+  Layer.provideMerge(BuiltinSkills.layer),
   Layer.provideMerge(
     Layer.mergeAll(
       ApprovalRulesRepo.layer,

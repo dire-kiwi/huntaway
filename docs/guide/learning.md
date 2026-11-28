@@ -14,14 +14,24 @@ A **subject** is sized to be learnt in a few sittings: "Roadbook: the language",
 "Roadbook". A project can have as many subjects as you like, each learnt on its own. Both skills work for Claude Code
 and Codex agents. They are in this repository, in [`skills/`](../../skills/).
 
-## Adding the skills
+## The skills on the board
 
-1. **Settings → Skills and MCP → Add from git.** The repository: `dire-kiwi/huntaway` (or a local path to a checkout
-   of it on the host), branch `main`, **Subfolder** `skills`. The host clones it, and `learning-guide` and
-   `learning-quiz` appear as global skills, off.
-2. **Switch them on** for the profile whose projects you want to learn: the source's chip switches both. A project can
-   override that in its own settings (_Profile default_, _On_ or _Off_).
-3. **Update** on the source takes a newer version of the skills, when they change.
+The board ships both skills: they are **built in** (HE-129), packaged with the server, so there is nothing to add.
+Settings → Skills and MCP lists them under _Built into the board_. They can't be edited there.
+
+- **A subject's learning thread** has both, whatever is switched on.
+- **Other tasks** have them only where they're switched on, as any global skill: the profile's chip under each one in
+  Settings → Skills and MCP turns it on for the profile's projects, and a project can override that in its own
+  settings (_Profile default_, _On_ or _Off_). They are off until you switch them on. To write a guide or be quizzed in
+  a scratch task (below), switch them on for its profile.
+- **A skill of yours with the same name** takes the place of a built-in one: add a global skill (or a skill source)
+  named `learning-quiz` to try a changed version, or a project's own skill of that name for one project.
+
+A board from before HE-129 doesn't have them built in. There, add them from git: Settings → Skills and MCP → Add from
+git, the repository `dire-kiwi/huntaway` (or a local path to a checkout of it on the host), branch `main`, **Subfolder**
+`skills`, then switch them on for the profile with the source's chip. On a board with built-in skills, that source
+isn't needed any more: remove it, or keep it to try the repository's newer versions first (its skills take the
+built-in ones' place).
 
 Both skills use the `docs` server (they publish and read Docs documents), so the profile needs it on too.
 
@@ -97,6 +107,13 @@ can read it at any time.
 
 The answers the agent wrote down before asking are files in the task's folder (`quiz/`), never in the repository.
 
-The board is getting tools of its own for learning: a Learn page per project, a thread for each subject, a question
-card, and the record kept by the board. The skills use those tools when the agent has them, and the pages described
-here when it doesn't.
+## Learning threads
+
+Behind the `learning` experiment (Settings → Experiments), the board has learning of its own: each **subject** of a
+project has a **learning thread**, off the board's columns, where its agent teaches you and questions you, and the
+board keeps the record (the objectives, every question and answer, and the levels) in its own tables rather than in a
+`record` page. The thread's agent is told to load that record first, has both skills whatever is switched on, and
+uses the board's learning tools: each question comes as a question card in the thread (with **Hint** and **I don't
+know** on it), and the board, not the agent, says when the rule is met. The project's Learn page, where subjects are
+made and listed, comes with the web's part of the feature; until then the skills work in a scratch task as described
+above.

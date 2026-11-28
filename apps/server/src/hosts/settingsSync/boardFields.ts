@@ -3,6 +3,7 @@ import { SecureRandom } from "effect/crypto"
 import { AgentConfigId, ProfileId, Reviewer } from "@huntaway/contracts"
 import type { Profile } from "@huntaway/contracts"
 import { AgentToolsRepo } from "../../agents/AgentToolsRepo.ts"
+import { BuiltinSkills } from "../../agents/BuiltinSkills.ts"
 import { nowTimestamp } from "../../platform/columns.ts"
 import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
@@ -79,6 +80,7 @@ export const makeBoardFields = Effect.gen(function* () {
   const profiles = yield* ProfileRepo
   const configs = yield* AgentConfigRepo
   const tools = yield* AgentToolsRepo
+  const builtins = yield* BuiltinSkills
   const random = yield* SecureRandom.SecureRandom
   const newId = Effect.map(Effect.orDie(random.uuidV4()), (id) => ProfileId.make(id))
 
@@ -223,7 +225,9 @@ export const makeBoardFields = Effect.gen(function* () {
   /** The profile's switches for global skills and servers (its defaults), by `skill:<name>` and `mcp:<name>`. */
   const switches = (p: Profile): BoardField => {
     const items = Effect.gen(function* () {
-      const skills = (yield* tools.skills(null)).map((s) => [String(s.id), `skill:${s.name}`] as const)
+      const own = yield* tools.skills(null)
+      // HE-129: the built-in ones too, but where one of the host's own takes the name.
+      const skills = [...own, ...builtins.skills.filter((b) => !own.some((s) => s.name === b.name))].map((s) => [String(s.id), `skill:${s.name}`] as const)
       const servers = (yield* tools.servers(null)).map((s) => [String(s.id), `mcp:${s.name}`] as const)
       return new Map([...skills, ...servers])
     })
