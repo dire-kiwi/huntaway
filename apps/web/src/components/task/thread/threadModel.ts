@@ -2,7 +2,7 @@
 // it, but the parts it leaves as they were (items, tool calls and results, subagents, a subagent's rows) stay the same
 // objects, so the rows that show them don't redraw.
 
-import type { TaskSuggestions } from "@huntaway/contracts"
+import type { QuizCard, TaskSuggestions } from "@huntaway/contracts"
 import type { Subagent } from "./subagentView"
 
 export interface ToolResult {
@@ -79,6 +79,23 @@ export interface ConnectionData {
   readonly account?: string | undefined
 }
 
+/**
+ * A quiz question's card in a learning thread (HE-128, HE-130): a board question whose metadata is a `QuizCard`. Its
+ * text is the question's prompt (with the hint under it, once given); its options a Pick question's own, then Hint and
+ * I don't know.
+ */
+export interface QuizData {
+  readonly card: QuizCard
+  /** The prompt, as Markdown, without the hint the server adds under it for where the card isn't drawn. */
+  readonly prompt: string
+  /**
+   * pending; answered (on the card: its `answer`); replied (answered with a message, or marked meanwhile); hinted (the
+   * hint was given, and the card opened again under it); unanswered (the sitting ended first); replaced or expired.
+   */
+  readonly status: string
+  readonly answer?: { readonly choices: ReadonlyArray<string>; readonly text: string | null } | undefined
+}
+
 /** A turn's end, as Claude's result message has it. */
 export interface ResultData {
   readonly subtype: string
@@ -110,6 +127,8 @@ export type Item =
   | { type: "event"; key: string; level: string; text: string; detail?: string | null | undefined }
   | { type: "permission"; key: string; data: PromptData }
   | { type: "question"; key: string; id: number; data: QuestionData }
+  /** A quiz question's card in a learning thread (HE-130). */
+  | { type: "quiz"; key: string; id: number; data: QuizData }
   /** A connection card in the assistant's thread (HE-28). */
   | { type: "connection"; key: string; id: number; data: ConnectionData }
   | { type: "text"; key: string; text: string }

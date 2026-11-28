@@ -7,7 +7,7 @@ import type { Turn } from "@huntaway/contracts"
 import { openTaskModal } from "../../../state/route"
 import { AttachmentList } from "../Attachments"
 import { lineage, ThreadCtx, usePendingFocus } from "./context"
-import { CompactLine, ConnectionRow, EventLine, FoldedTurnRow, PromptCard, QuestionRow, ResultLine, Thinking } from "./items"
+import { CompactLine, ConnectionRow, EventLine, FoldedTurnRow, PromptCard, QuestionRow, QuizRow, ResultLine, Thinking } from "./items"
 import { HtmlPageRow } from "./htmlPage"
 import { Markdown } from "./Markdown"
 import { clicksOf } from "@huntaway/a2ui"
@@ -24,14 +24,17 @@ export const ItemList = memo(function ItemList({
   running,
   hostId,
   cwd,
+  learning = false,
 }: {
   items: Item[]
   running: boolean
   hostId: string
   cwd?: string | null | undefined
+  /** A learning thread's (HE-130): its working is folded whatever the experiment says, the running turn's too. */
+  learning?: boolean | undefined
 }) {
   const fold = useAtomValue(experimentsAtom, (on) => on.includes("fold_turns"))
-  const turns = useMemo(() => (fold ? finishedTurns(items) : []), [fold, items])
+  const turns = useMemo(() => (learning ? finishedTurns(items, true) : fold ? finishedTurns(items) : []), [fold, learning, items])
   // The folded turns opened, by where their row is.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const open = (at: string) => setOpened((s) => new Set(s).add(at))
@@ -63,7 +66,7 @@ export const ItemList = memo(function ItemList({
         if (!turn) return row
         return (
           <Fragment key={`turn:${it.key}`}>
-            <FoldedTurnRow turn={turn} open={opened.has(turn.at)} onToggle={() => toggle(turn.at)} />
+            <FoldedTurnRow turn={turn} running={running} open={opened.has(turn.at)} onToggle={() => toggle(turn.at)} />
             {row}
           </Fragment>
         )
@@ -136,6 +139,8 @@ const Row = memo(function Row({ it, running, hostId, cwd }: { it: Item; running:
       return <PromptCard id={Number(it.key)} data={it.data} hostId={hostId} />
     case "question":
       return <QuestionRow id={it.id} data={it.data} hostId={hostId} />
+    case "quiz":
+      return <QuizRow id={it.id} data={it.data} hostId={hostId} />
     case "connection":
       return <ConnectionRow id={it.id} data={it.data} hostId={hostId} />
     case "result":

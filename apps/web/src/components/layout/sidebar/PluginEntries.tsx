@@ -1,9 +1,27 @@
-import { Blocks } from "lucide-react"
+import { useAtomValue } from "@effect/atom-react"
+import { experimentsAtom } from "@huntaway/client"
+import { Blocks, GraduationCap } from "lucide-react"
 import type { Route } from "../../../router"
 import { useBoard } from "../../../state/board"
 import { navigate } from "../../../state/route"
 import { usePlugins } from "../../plugins/usePlugins"
 import { NavItem } from "./NavItem"
+
+/** HE-130: the profile's Learn page, every one of its projects' subjects, while the `learning` experiment is on. */
+export function LearnEntry({ route, profile }: { route: Route; profile: string | undefined }) {
+  const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
+  if (!on || profile === undefined) return null
+  return (
+    <NavItem
+      active={route.name === "profileLearn" && route.profile === profile}
+      onClick={() => navigate({ name: "profileLearn", profile })}
+      title={`${profile}'s subjects, in every project`}
+      icon={<GraduationCap size={15} />}
+    >
+      Learn
+    </NavItem>
+  )
+}
 
 /** HE-34: the plugins' pages (docs/plan/15-plugins.md), the page's own host's: the docs plugin's documents among them. */
 export function PluginEntries({ route }: { route: Route }) {

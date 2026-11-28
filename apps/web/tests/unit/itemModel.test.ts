@@ -190,4 +190,55 @@ describe("buildItemModel", () => {
     // Its rows are the window's: the subagents' calls aren't drawn until their page loads.
     expect(m.items.every((r) => r.type === "text")).toBe(true)
   })
+
+  it("a quiz question's card is its own row, with its prompt, hint and how it settled (HE-130)", () => {
+    const card = {
+      subject_id: "s1",
+      question_id: "q1",
+      number: 3,
+      kind: "pick",
+      objectives: ["O1"],
+      final: false,
+      options: ["A", "B"],
+      starter: null,
+      language: null,
+    }
+    const quiz = (id: string, resolution?: ThreadRequest["resolution"], hint?: string): ThreadRequest => ({
+      id,
+      type: "question",
+      questions: [
+        {
+          id: "q",
+          question: hint === undefined ? "Which **one**?" : `Which **one**?\n\n**Hint:** ${hint}`,
+          options: [{ label: "A" }, { label: "B" }, { label: "Hint" }, { label: "I don't know" }],
+          multi_select: false,
+          allow_other: true,
+        },
+      ],
+      created_at: at(1),
+      metadata: { call_id: "c", quiz: hint === undefined ? card : { ...card, hint } },
+      ...(resolution === undefined ? {} : { resolution }),
+    })
+    const m = buildItemModel(
+      {
+        items: [],
+        requests: [
+          quiz("legacy:1", { outcome: "answer", answers: { q: ["Hint"] } }),
+          quiz("legacy:2", { outcome: "cancel", message: "A hint was given: answer on the card below" }),
+          quiz("legacy:3", { outcome: "answer", answers: { q: ["B"] } }, "It's not A"),
+          quiz("legacy:4", { outcome: "cancel", message: "Not answered" }),
+          quiz("legacy:5"),
+        ],
+      },
+      false,
+    )
+    const rows = m.items.map((r) => (r.type === "quiz" ? [r.id, r.data.status, r.data.prompt, r.data.card.hint ?? null, r.data.answer ?? null] : r.type))
+    expect(rows).toEqual([
+      [1, "answered", "Which **one**?", null, { choices: ["Hint"], text: null }],
+      [2, "hinted", "Which **one**?", null, null],
+      [3, "answered", "Which **one**?", "It's not A", { choices: ["B"], text: null }],
+      [4, "unanswered", "Which **one**?", null, null],
+      [5, "pending", "Which **one**?", null, null],
+    ])
+  })
 })

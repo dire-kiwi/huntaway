@@ -8,6 +8,7 @@ const call = (id: string, isError = false): Call => ({ id, name: "Bash", input: 
 const tools = (key: string, ...calls: Call[]): Item => ({ type: "tools", key, calls })
 const user = (key: string, steered?: boolean): Item => ({ type: "user", key, text: "Go", ...(steered ? { steered } : {}) })
 const text = (key: string): Item => ({ type: "text", key, text: "Looking" })
+const thinking = (key: string): Item => ({ type: "thinking", key, text: "The answer is B" })
 const result = (key: string, duration_ms = 130_000): Item => ({ type: "result", key, data: { subtype: "success", is_error: false, duration_ms } })
 const prompt = (key: string, data: Partial<PromptData> = {}): Item => ({
   type: "permission",
@@ -77,5 +78,18 @@ describe("finishedTurns", () => {
 
   it("says how long a turn worked only between 1 s and 12 h", () => {
     expect([worked(130_000), worked(999), worked(12 * 3600_000), worked(undefined)]).toEqual([130_000, null, null, null])
+  })
+
+  it("folds a learning thread's reasoning, and its turn still going (HE-130)", () => {
+    const items = [user("1"), thinking("k1"), tools("t1", call("a")), text("2"), result("r1"), user("3"), thinking("k2"), tools("t2", call("b"))]
+    // Without it: only the finished turn, and its reasoning left open.
+    expect(finishedTurns(items).map((t) => [t.at, [...t.folded]])).toEqual([["t1", ["t1", "r1"]]])
+    const [done, going, ...rest] = finishedTurns(items, true)
+    expect(rest).toEqual([])
+    expect([done?.at, [...(done?.folded ?? [])], done?.result?.duration_ms]).toEqual(["k1", ["k1", "t1", "r1"], 130_000])
+    expect([going?.at, [...(going?.folded ?? [])], going?.result, going?.calls]).toEqual(["k2", ["k2", "t2"], null, ["b"]])
+    // A turn of reasoning alone folds too; one of text alone has nothing to fold.
+    expect(finishedTurns([user("1"), thinking("k"), text("2"), result("r")], true).map((t) => t.at)).toEqual(["k"])
+    expect(finishedTurns([user("1"), text("2"), result("r")], true)).toEqual([])
   })
 })

@@ -1,10 +1,11 @@
 // The "Fold finished turns" experiment (Settings → Experiments, docs/plan/09-frontend.md): which rows of a thread fold
-// into a finished turn's one row. Pure, so it's tested without a page.
+// into a finished turn's one row. HE-130: a learning thread folds always, its reasoning and its running turn too, so the
+// page doesn't show the answer the agent is working out before the question is asked. Pure, so it's tested without a page.
 
 import { QUESTION_TOOLS } from "@huntaway/client"
 import type { Item, ResultData } from "./threadModel"
 
-/** A finished turn whose steps fold. */
+/** A turn whose steps fold: a finished one, or (in a learning thread) the one still going. */
 export interface FoldedTurn {
   /** The key of its first tool group, where its row goes. */
   readonly at: string
@@ -12,7 +13,8 @@ export interface FoldedTurn {
   readonly folded: ReadonlySet<string>
   /** Its tool calls' ids, for revealing a subagent among them. */
   readonly calls: ReadonlyArray<string>
-  readonly result: ResultData
+  /** Its end; null for a learning thread's turn still going. */
+  readonly result: ResultData | null
   /** A step waited for approval: a permission prompt for a tool came up in the turn. */
   readonly waited: boolean
   /** A step failed, or was refused. */
@@ -27,8 +29,11 @@ const isToolPrompt = (it: Extract<Item, { type: "permission" }>) =>
  * The thread's finished turns that have tool calls. A turn runs from a message to the agent (the user's or the board's)
  * to its result; a message sent while it worked (`steered`) is part of it. A turn without a result yet (still running)
  * or without tool calls doesn't fold.
+ *
+ * `learning` (a learning thread, HE-130): its reasoning folds too, and so does the turn still going, from its first
+ * step on, so what the agent reads and runs to work out an answer stays closed until the user opens it.
  */
-export function finishedTurns(items: ReadonlyArray<Item>): Array<FoldedTurn> {
+export function finishedTurns(items: ReadonlyArray<Item>, learning = false): Array<FoldedTurn> {
   const out: Array<FoldedTurn> = []
   let folded = new Set<string>()
   let calls: Array<string> = []
@@ -52,6 +57,9 @@ export function finishedTurns(items: ReadonlyArray<Item>): Array<FoldedTurn> {
         calls.push(c.id)
         if (c.result?.isError) failed = true
       }
+    } else if (it.type === "thinking" && learning) {
+      at ??= it.key
+      folded.add(it.key)
     } else if (it.type === "permission" && isToolPrompt(it)) {
       waited = true
       if (it.data.status === "denied") failed = true
@@ -65,6 +73,7 @@ export function finishedTurns(items: ReadonlyArray<Item>): Array<FoldedTurn> {
       reset()
     } else if (it.type === "compact" && it.result) reset()
   }
+  if (learning && at !== null) out.push({ at, folded, calls, result: null, waited, failed })
   return out
 }
 

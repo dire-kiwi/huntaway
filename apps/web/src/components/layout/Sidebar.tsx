@@ -10,7 +10,7 @@ import { NewProjectModal } from "../settings/NewProjectModal"
 import { ReloadButton, UpdateButton } from "../settings/Server"
 import { UsagePanel } from "../settings/Usage"
 // 6.3
-import { PluginEntries } from "./sidebar/PluginEntries"
+import { LearnEntry, PluginEntries } from "./sidebar/PluginEntries"
 // 6.7
 import { AssistantEntry } from "./sidebar/AssistantEntry"
 import { ContextMenu, IconButton } from "../ui"
@@ -62,7 +62,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   })
   // Add project (6.11).
   const [adding, setAdding] = useState(false)
-  const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, profileOf, isPinned, isFavorite, projectMenu }
+  const learnProject = route.name === "learn" ? route.projectId : null
+  const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, learnProject, profileOf, isPinned, isFavorite, projectMenu }
 
   return (
     <aside className={clsx("flex h-full shrink-0 flex-col border-r border-line bg-panel", drawer ? "w-full" : "w-60")}>
@@ -91,8 +92,9 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
         {/* HE-34: the plugins' pages (the profile's documents are the docs plugin's, HE-42). */}
-        <div className="pb-3 empty:hidden">
+        <div className="space-y-0.5 pb-3 empty:hidden">
           <PluginEntries route={route} />
+          <LearnEntry route={route} profile={active} />
         </div>
         <MarkedTasks route={route} />
         {favoriteList.length > 0 && (

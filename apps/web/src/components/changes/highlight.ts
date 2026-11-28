@@ -307,3 +307,31 @@ export function useTextHighlight(path: string, text: string | null, lineCount: n
   }, [lang, text, runs])
   return runs
 }
+
+/** HE-130: the languages a fenced code block can name (`rust`, `typescript`), and their extensions (`rs`, `ts`). */
+const GRAMMARS = new Set([...Object.values(BY_EXT), ...Object.values(BY_NAME)])
+
+/** HE-130: the language a Markdown code block's info (`rust`, `ts`, `sh`) is highlighted as, or null for none. */
+export function fenceLang(info: string | null | undefined): string | null {
+  const name = (info ?? "").trim().toLowerCase()
+  if (name === "") return null
+  return GRAMMARS.has(name) ? name : (BY_EXT[name] ?? BY_NAME[name] ?? null)
+}
+
+/** HE-130: a code block's highlighted lines in `lang` (a grammar's name, `fenceLang`'s), once they're ready; null until then. */
+export function useCodeHighlight(lang: string | null, text: string): Run[][] | null {
+  const on = lang !== null && text.split("\n").length <= MAX_FILE_LINES ? lang : null
+  const [ready, setReady] = useState(0)
+  const runs = useMemo(() => (on !== null && ready >= 0 ? (cached(on, text) ?? null) : null), [on, text, ready])
+  useEffect(() => {
+    if (on === null || runs) return undefined
+    let stale = false
+    void highlightTexts(on, [text]).then((ok) => {
+      if (ok && !stale) setReady((n) => n + 1)
+    })
+    return () => {
+      stale = true
+    }
+  }, [on, text, runs])
+  return runs
+}

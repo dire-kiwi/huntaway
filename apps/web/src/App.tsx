@@ -1,5 +1,5 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react"
-import { isAssistant, isGroupTask, isRoutine } from "@huntaway/client"
+import { isAssistant, isGroupTask, isLearningThread, isRoutine } from "@huntaway/client"
 import { Effect } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { clsx } from "clsx"
@@ -17,7 +17,7 @@ import { TokenScreen } from "./components/settings/TokenScreen"
 import { startToolKeepalive } from "./components/task/terminalTools"
 import { markdownViewAtom } from "./components/task/thread/Markdown"
 import { useDrawer, useNarrow } from "./narrow"
-import { boardTaskUrl, groupTaskUrl, hasPanel, profileTaskUrl } from "./router"
+import { boardTaskUrl, groupTaskUrl, hasPanel, href, profileTaskUrl } from "./router"
 import { useBoard } from "./state/board"
 import { navigate, usePanel, useRoute, useTaskModal } from "./state/route"
 
@@ -33,6 +33,10 @@ const HostPage = lazy(() => import("./components/settings/HostPage").then((m) =>
 const Onboarding = lazy(() => import("./components/settings/Onboarding").then((m) => ({ default: m.Onboarding })))
 const AssistantPage = lazy(() => import("./components/task/AssistantPage").then((m) => ({ default: m.AssistantPage })))
 const PluginPage = lazy(() => import("./components/plugins/PluginPage").then((m) => ({ default: m.PluginPage })))
+// HE-130: the Learn pages and a subject's page.
+const ProjectLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProjectLearnPage })))
+const ProfileLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProfileLearnPage })))
+const SubjectPage = lazy(() => import("./components/learning/SubjectPage").then((m) => ({ default: m.SubjectPage })))
 // What opening a task needs (its views, the Markdown renderer) is fetched as the app starts, beside the board's
 // snapshot, so a task opens at once and its text is drawn as Markdown straight away: only the pages wait to be opened.
 // Atoms rather than `React.lazy`, so once loaded they are drawn in the same render, without a fallback in between.
@@ -80,6 +84,9 @@ export function App() {
     }
     if (isRoutine(routeTask)) return
     if (routeGroup !== undefined) return navigate(groupTaskUrl(routeTask.host_id, routeGroup, routeTask.id), { replace: true })
+    // HE-130: a learning subject's thread is on its subject's page.
+    if (isLearningThread(routeTask) && routeTask.project_id && routeTask.learning_subject_id)
+      return navigate(href({ name: "learn", projectId: routeTask.project_id, subject: routeTask.learning_subject_id }), { replace: true })
     if (routeTask.kind === "task" && !routeTask.project_id && routeProfile !== undefined)
       return navigate(profileTaskUrl(routeProfile, routeTask.id), { replace: true })
     if (routeTask.project_id) navigate(boardTaskUrl(routeTask.project_id, routeTask.id), { replace: true })
@@ -149,6 +156,13 @@ export function App() {
                 {route.name === "guide" && <Guide page={route.page} />}
                 {route.name === "host" && <HostPage key={route.hostId} hostId={route.hostId} />}
                 {route.name === "plugin" && <PluginPage key={route.plugin} route={route} />}
+                {route.name === "learn" &&
+                  (route.subject === undefined ? (
+                    <ProjectLearnPage key={route.projectId} projectId={route.projectId} />
+                  ) : (
+                    <SubjectPage key={route.subject} projectId={route.projectId} subjectId={route.subject} />
+                  ))}
+                {route.name === "profileLearn" && <ProfileLearnPage key={route.profile} profile={route.profile} />}
               </Suspense>
             </ChunkBoundary>
           </div>

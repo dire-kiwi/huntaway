@@ -10,7 +10,7 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 2   | HE-127 | This page's foundation: the contracts, the tables, `learning/` on the server, the rule, `learning.create` |
 | 3   | HE-128 | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
 | 4   | HE-129 | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
-| 5   |        | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
+| 5   | HE-130 | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
 
 Everything is behind the `learning` experiment (Settings → Experiments) until the trial on Roadbook is done: every
 `learning.*` RPC (and every method of `Learning`) is `Unavailable` (`what: "learning"`) while it is off.
@@ -216,7 +216,8 @@ A quiz question in its thread is a board question (a `question` request, as `req
 answer and moved-on rules are the existing ones) whose `metadata.quiz` (`QUIZ_METADATA`) is a `QuizCard`:
 `subject_id`, `question_id`, `number`, `kind`, `objectives` (as `O<n>`), `final`, `options`, `starter`, `language`. The
 question's text is the request's one question. `quizCardOf(request)` reads it (null for any other request). It never
-holds the answer key. `quiz_ask` opens it ("The board tools", below); task 5 draws it (`task/thread/QuizCard.tsx`).
+holds the answer key. `quiz_ask` opens it ("The board tools", below); the web draws it (`task/thread/QuizCard.tsx`,
+"The web", below).
 
 ## The board tools
 
@@ -294,6 +295,87 @@ otherwise asks about the first objective not solid that the last question wasn't
 subject is known after five answers. To try it: a test server with the fake claude, the experiment on, and a subject
 whose scope is `fake-quiz`.
 
+## The web
+
+HE-130. All of it shows only while the experiment is on (`experimentsAtom` has `learning`); the host refuses the RPCs
+anyway while it's off.
+
+### Pages and routes
+
+| Route                              | Page                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/p/<project>/learn`               | The project's Learn page (`learning/LearnPage.tsx` `ProjectLearnPage`): its subjects, New subject         |
+| `/profile/<name>/learn`            | The profile's (`ProfileLearnPage`): every subject of its projects, on each host it's on, each with its project |
+| `/p/<project>/learn/<subject>`     | The subject's page (`learning/SubjectPage.tsx`)                                                           |
+
+`router.ts` has them as `learn` (`projectId`, `subject?`) and `profileLearn` (`profile`). A learning thread's own link
+(`/t/<id>`) moves on to its subject's page (`App.tsx`, as other threads move on to their boards). The sidebar links
+them: a project's row has a Learn button beside it (`ProjectRow`, shown on hover, while its Learn page is open, and
+always in the narrow layout), and the profile's pages have **Learn** (`PluginEntries.tsx` `LearnEntry`).
+
+- **A subject's row** (`SubjectRow`): its name, status, whether its thread is running or asks ("A question is
+  waiting", its thread in Needs attention), its scope, a bar of its levels (`LevelBar`) and "3 solid · 1 shaky · 2
+  new" (`learning.ts` `levelsText`), "Last sat" (`last_asked_at`), its guide (the docs plugin's page,
+  `/docs/<profile id>/d/<slug>`), and Continue (Open once known).
+- **New subject** (`NewSubject.tsx`): the name, what it should cover and what for (the scope), and the guide: _Write
+  one first_ (none) or _Use an existing guide_, a link to a Docs document or its slug (`guideSlug` takes the slug out
+  of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
+  subject's page. `Conflict` is said as "<project> has a subject called that already".
+- **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
+  (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
+  items have them (the header leaves its Agents pill to the column), and where the view isn't wide enough for a column, a
+  tab of its own, **Objectives**. The column has the subject (status, levels, last sat, guide, its scope folded, and
+  its summary once it has one), its objectives (each with its level; opened, its refs, what it still needs
+  (`needsText`) and its questions, those counting towards it marked), the final task's questions, the retired
+  objectives folded, and **Remove subject**, which asks first (`learning.remove`, then the Learn page). A subject
+  whose thread was deleted shows the column alone.
+- **The thread in the task view** (`isLearningThread`): its tabs are Thread, Terminal and Details (no Changes, Code or
+  Review); it opens on Thread in any status (`openingTab`); no Start button (its start message is sent when it's made);
+  its breadcrumb and Back go to the project's Learn page. It's _lasting_ (`taskFacts`): no status list, merge, pull
+  request or worktree in Details, which says what a learning thread is.
+
+The queries are `learning.subjects` and `learning.subject`, read again on the host board's `learning` counters
+(`invalidate.ts` `triggers`: by project or profile, and by subject), so a level that moves as a question is marked
+shows at once on the page and the card.
+
+### The question card
+
+`task/thread/QuizCard.tsx`. `itemModel.ts` makes a `quiz` row of a board question whose metadata is a `QuizCard`
+(`quizCardOf`): its prompt (the request's question, without the `**Hint:**` the server adds under it for where the
+card isn't drawn), and its state from the request's resolution, as the learning area closes cards: `answered` (the
+choices and text given), `hinted` ("A hint was given…"), `unanswered` ("Not answered"), `replaced`, `expired`, or
+`replied` (a reply in the thread, or marked from one).
+
+- **Its head**: `Q3 · Predict · O1, O2` (or **Final task**), and how it stands: the mark (`MarkPill`: correct, with a
+  hint, partly right, wrong), waiting for the mark, hint asked for, hint given below, answered in the thread, or not
+  answered (one the conversation moved past, `lastSent`, as for any board question).
+- **The prompt** as Markdown with its code blocks highlighted (`Markdown code`: `MarkdownView`'s `pre` drawn by
+  `HighlightedCode.tsx`, Shiki in the Changes tab's worker, `highlight.ts` `fenceLang` and `useCodeHighlight`), then
+  the hint, when the card was opened again with one.
+- **Open**, by kind: Pick's options as chips (radios: pick one, then Answer); a monospace box with the starter code in
+  it for Write and Fix, or any question with starter code (`isCodeQuestion`), where Tab indents and Shift+Tab takes an
+  indent off (`indented`); else a text box. **Answer** (Ctrl+Enter), **Hint** and **I don't know** are
+  `threads.answerQuestion` with the option, the text, `QUIZ_HINT` or `QUIZ_DONT_KNOW`. Answer is off until there's
+  an answer (for code, something other than the starter as it was). What's typed or picked is a draft kept by the question
+  (`state/drafts.ts` `quizDraftAtom`, `ia.quiz.draft.<question id>`), so the card opened again with a hint, and a card
+  drawn again (the thread shown again after the Objectives tab, the page loaded again), start from it; an answer or I
+  don't know ends it.
+- **Settled**: the answer given (code highlighted in the question's language), and once the record has a mark
+  (`learning.subject`, read only for a card that isn't open), the feedback and, folded, the answer the agent expected.
+  A card closed by asking for a hint shows neither: the card opened again under it has the question's mark.
+
+### Folded working
+
+`turnFold.ts` `finishedTurns(items, learning)`: in a learning thread (`ItemList`'s `learning`, from `Thread`) every
+turn folds whatever _Fold finished turns_ says, its reasoning too, and so does the turn still going, from its first
+step on ("Working · 3 steps", `result` null). Text, cards and questions stay out. A folded row opens as any does.
+
+### The phone
+
+No card yet (phase 3). The phone app draws a quiz question as a board question: its text, Hint and I don't know as
+choices, and a box for a typed answer, which answer it as the web's card does. Its thread shows the agent's steps
+folded already.
+
 ## RPCs and the event
 
 `LearningRpcs` (`packages/contracts/src/rpc/learning.ts`), in `HostRpcs`, served by `rpc/learning.ts` on the board and
@@ -312,7 +394,7 @@ on the read-only server (where the experiment is off, so its reads are `Unavaila
 The board event `learning` (`LearningChanged`: `profile_id`, `project_id`, `subject_id`, `removed`) is emitted after
 each change commits: made, changed, removed, and (HE-128) a question asked, answered or marked, which changes levels. It carries
 what to read again, not the subject. `packages/client`'s host board keeps, by subject, project and profile, the number of
-the latest one about it (`learning`), for task 5's queries to read again on.
+the latest one about it (`learning`), which the web's queries read again on (`invalidate.ts`, HE-130).
 
 ## The server
 
@@ -359,4 +441,9 @@ board tools use it.
   its thread while a question is open; the other given a hint (its card opened again by its agent) and then answered
   "I don't know", and left as it was.
 
-Task 5 adds the browser checks.
+- HE-130, the web: `apps/web/tests/ui/learning.test.mjs` (nothing while the experiment is off; a subject made from the
+  Learn page with the fake claude, its first card a text box, a Write card's monospace box with the starter and Tab, a
+  hint opening the card again, I don't know marked wrong, Pick's chips, on to known; the working folded; an objective's
+  questions; the Learn page and the profile's; a second subject left as it was, then removed after asking; a thread's
+  link opening its subject's page; a card's prompt with its code highlighted, its hint apart, a Fix card's starter, and cards closed without an answer). Unit: `tests/unit/turnFold.test.ts` (a learning thread's fold),
+  `itemModel.test.ts` (the quiz row's prompt, hint and states), `openingTab.test.ts`.

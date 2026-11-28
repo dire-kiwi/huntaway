@@ -10,7 +10,7 @@
 // A new snapshot rebuilds the model, but what it leaves as it was stays the same objects: apply_event keeps the
 // identity of the items an event doesn't change, and what's made of each is kept by item (`made`).
 
-import { SUGGESTIONS_CODE, TaskSuggestions } from "@huntaway/contracts"
+import { quizCardOf, SUGGESTIONS_CODE, TaskSuggestions, type QuizCard } from "@huntaway/contracts"
 import type { Item as ThreadItem, Snapshot, ThreadRequest, ToolCall } from "@huntaway/contracts"
 import { Option, Schema } from "effect"
 import type { Subagent, SubagentStatus } from "./subagentView"
@@ -25,6 +25,7 @@ import {
   type PromptData,
   type QuestionData,
   type QuestionOption,
+  type QuizData,
   type ReportData,
   type ResultData,
   type ThreadModel,
@@ -74,6 +75,7 @@ const onceCompact = cache<CompactMeta>()
 const oncePrompt = cache<PromptData>()
 const onceQuestion = cache<QuestionData>()
 const onceConnection = cache<ConnectionData>()
+const onceQuiz = cache<QuizData>()
 const onceReport = cache<ReportData>()
 const onceSuggestions = cache<TaskSuggestions | null>()
 
@@ -273,6 +275,38 @@ const connectionData = (r: Extract<ThreadRequest, { type: "question" }>) =>
     }
   })
 
+/**
+ * A quiz question's card (HE-130): its prompt without the hint the server writes under it (`learning/Quiz.ts`), and how
+ * it settled, as the learning area closes its cards (`learning/text.ts`: a hint given, the sitting ended, or marked from
+ * a message).
+ */
+const quizData = (r: Extract<ThreadRequest, { type: "question" }>, card: QuizCard) =>
+  onceQuiz(r, (): QuizData => {
+    const text = r.questions[0].question
+    const hint = card.hint === undefined ? "" : `\n\n**Hint:** ${card.hint}`
+    const prompt = hint !== "" && text.endsWith(hint) ? text.slice(0, -hint.length) : text
+    const res = r.resolution
+    if (!res) return { card, prompt, status: "pending" }
+    if (res.outcome === "answer") {
+      const given = Object.values(res.answers ?? {})[0] ?? []
+      const labels = new Set((r.questions[0].options ?? []).map((o) => o.label))
+      const choices = given.filter((a) => labels.has(a))
+      const typed = given.filter((a) => !labels.has(a))
+      return { card, prompt, status: "answered", answer: { choices, text: typed.length ? typed.join("\n") : null } }
+    }
+    const why = res.message ?? ""
+    const status = why.startsWith("A hint was given")
+      ? "hinted"
+      : why === "Not answered"
+        ? "unanswered"
+        : why.startsWith("Replaced")
+          ? "replaced"
+          : why.startsWith("Expired")
+            ? "expired"
+            : "replied"
+    return { card, prompt, status }
+  })
+
 /** Whether a request is one of the board's own questions (request_user_input, a merge approval), not a permission prompt. */
 const boardQuestion = (r: ThreadRequest): r is Extract<ThreadRequest, { type: "question" }> =>
   r.type === "question" && messageIdOf(r.id) !== undefined && !meta(r).tool_name
@@ -351,7 +385,9 @@ class Rows {
   request(r: ThreadRequest) {
     const n = requestMessage(r)
     const key = n !== undefined ? String(n) : r.id
-    if (boardQuestion(r) && r.metadata?.connection !== undefined) this.push({ type: "connection", key, id: n ?? 0, data: connectionData(r) })
+    const quiz = boardQuestion(r) ? quizCardOf(r) : null
+    if (boardQuestion(r) && quiz !== null) this.push({ type: "quiz", key, id: n ?? 0, data: quizData(r, quiz) })
+    else if (boardQuestion(r) && r.metadata?.connection !== undefined) this.push({ type: "connection", key, id: n ?? 0, data: connectionData(r) })
     else if (boardQuestion(r)) this.push({ type: "question", key, id: n ?? 0, data: questionData(r) })
     else this.push({ type: "permission", key, data: promptData(r) })
   }

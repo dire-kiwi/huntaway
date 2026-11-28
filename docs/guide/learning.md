@@ -35,7 +35,8 @@ built-in ones' place).
 
 Both skills use the `docs` server (they publish and read Docs documents), so the profile needs it on too.
 
-Two experiments make the quiz better (Settings → Experiments):
+Two experiments make the quiz better in a scratch task (Settings → Experiments; a learning thread, below, needs
+neither):
 
 - **Fold finished turns**: keeps the agent's steps closed once a turn has finished. Its steps include writing down
   the answer before it asks you, so without this you can see the answer by opening them.
@@ -107,13 +108,70 @@ can read it at any time.
 
 The answers the agent wrote down before asking are files in the task's folder (`quiz/`), never in the repository.
 
-## Learning threads
+## On the Learn page
 
-Behind the `learning` experiment (Settings → Experiments), the board has learning of its own: each **subject** of a
+Behind the `learning` experiment (Settings → Experiments), the board runs learning itself: each **subject** of a
 project has a **learning thread**, off the board's columns, where its agent teaches you and questions you, and the
 board keeps the record (the objectives, every question and answer, and the levels) in its own tables rather than in a
-`record` page. The thread's agent is told to load that record first, has both skills whatever is switched on, and
-uses the board's learning tools: each question comes as a question card in the thread (with **Hint** and **I don't
-know** on it), and the board, not the agent, says when the rule is met. The project's Learn page, where subjects are
-made and listed, comes with the web's part of the feature; until then the skills work in a scratch task as described
-above.
+`record` page. The thread's agent loads that record first in every sitting, has both skills whatever is switched on,
+and the board, not the agent, says when the rule is met.
+
+### The Learn page
+
+With the experiment on, each project's row in the sidebar has a **Learn** button (the mortarboard, shown as you point
+at the row, and always on a phone), and the sidebar has **Learn** under the profile's pages, which lists the subjects of
+all its projects. A project's Learn page lists its subjects, each with:
+
+- its status: **Learning**, **Paused** (you stopped, and the record kept your place) or **Known**;
+- how many of its objectives are **solid**, **shaky** and **new**, as a bar and in words;
+- when you last sat it, and its **Guide** (the Docs document) once it has one;
+- **Continue** (or **Open**, once it's known), which opens the subject's page. "A question is waiting" means its
+  agent has asked and it's your turn.
+
+**New subject** (on a project's Learn page, or the profile's, where you pick the project) asks for:
+
+- a **name**: one part of the project, small enough for a few sittings ("Roadbook: the language");
+- **what it should cover, and what for**, in your own words: what's in, what's out, what you want to be able to do;
+- the **guide**: _Write one first_ (the agent proposes an outline and objectives, you correct them, and it writes and
+  publishes the guide), or _Use an existing guide_, with a link to the Docs document (or its slug).
+
+**Start learning** makes the subject and its thread, starts the thread, and opens the subject's page. A project can
+have as many subjects as you like, each learnt on its own: starting, pausing or removing one leaves the others as they
+are.
+
+### A subject's page
+
+The subject's thread, with its **objectives** beside it (on a phone, the thread's **Objectives** tab). Each objective
+shows its level; click it for where it is in the code, what the rule still wants of it ("1 more right answer without a
+hint, of a kind other than Pick"), and every question asked on it, with your answer, the mark and the feedback. The
+final task is listed on its own. **Remove subject** (at the bottom, after asking) deletes the subject, its thread and
+its record; its guide stays in Docs.
+
+The agent's working (what it reads and runs to prepare a question and to mark your answer) is **folded** in a
+learning thread, always, the turn still running included, so the answer isn't on the page before you give yours. Click
+a "Worked · 4 steps" row to open it.
+
+### The question card
+
+Each question comes as a card in the thread: its number, kind and the objectives it tests (or **Final task**), and the
+question, with its code highlighted. How you answer depends on the kind:
+
+- **Pick**: its options as chips; pick one, then **Answer**.
+- **Write** and **Fix** (and any question with starter code): a monospace box with the starter code in it. Tab
+  indents, Shift+Tab takes an indent off.
+- The others: a text box.
+
+**Answer** (or Ctrl+Enter) sends it; a card is answered once. **Hint** asks the agent for a hint: it opens the card
+again with the hint on it, and a right answer then counts as hinted. **I don't know** is marked wrong: you get the
+explanation, and the question comes back later in another form. You can also reply in the thread instead: the agent
+marks what you wrote, and the card shows "answered in the thread". A card the conversation moved past shows as not
+answered.
+
+Once marked, the card shows the mark (correct, partly right, wrong), the feedback, and under **The answer it
+expected** the answer the agent wrote down before asking, which the page is never sent before the mark.
+
+Stopping is saying so in the thread ("stop"): the agent pauses the subject, and Continue on the Learn page carries on
+where you were. `/new` in the thread starts a fresh conversation on the same subject, and loses nothing.
+
+On the phone app a question shows as its text in the thread, with Hint and I don't know as choices and a box for your
+answer: the card itself comes to the phone later.
