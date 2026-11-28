@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { readdirSync, readFileSync } from "node:fs"
 import { Result } from "effect"
 import {
   checkDisabledSkills,
@@ -127,5 +128,12 @@ describe("agent tools' checks", () => {
     assert.isNull(ok(checkSubdir("")))
     assert.isNull(ok(checkSubdir(null)))
     for (const bad of ["../x", "skills/../..", ".git", "a\\b", "a\u0000b"]) fails(checkSubdir(bad), bad)
+  })
+
+  it("passes the skills this repository ships (skills/)", () => {
+    const root = new URL("../../../../../skills/", import.meta.url)
+    const names = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+    assert.includeMembers(names, ["learning-guide", "learning-quiz"])
+    for (const name of names) assert.strictEqual(ok(checkSkill(readFileSync(new URL(`${name}/SKILL.md`, root), "utf8")))?.name, name)
   })
 })
