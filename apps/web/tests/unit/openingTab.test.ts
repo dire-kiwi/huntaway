@@ -68,4 +68,9 @@ describe("openingTab", () => {
       expect(openingTab(task({ task_type: "assistant", status })), status).toBe("thread")
     expect(openingTab(task({ task_type: "scratch", status: "todo" }))).toBe("details")
   })
+
+  // HE-130: a learning subject's thread is back in To do after each turn, and its page is the thread.
+  it("a learning subject's thread opens on its thread, in To do too", () => {
+    for (const status of ["todo", "needs_attention", "in_progress"] as const) expect(openingTab(task({ task_type: "learning", status })), status).toBe("thread")
+  })
 })

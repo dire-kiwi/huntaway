@@ -10,6 +10,7 @@ import { clsx } from "clsx"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { GraduationCap, Lightbulb, Send } from "lucide-react"
 import { memo, useState, type KeyboardEvent } from "react"
+import { flushSync } from "react-dom"
 import { useMutation } from "../../../state/mutation"
 import { Button, Help, isSubmitShortcut, resultValue, SUBMIT_KEYS, Textarea } from "../../ui"
 import { HighlightedCode } from "./HighlightedCode"
@@ -119,9 +120,9 @@ export const QuizCard = memo(function QuizCard({
     const next = indented(box.value, box.selectionStart, box.selectionEnd, e.shiftKey)
     if (!next) return
     e.preventDefault()
-    setText(next.text)
-    // After React has put the new text in.
-    requestAnimationFrame(() => box.setSelectionRange(next.start, next.end))
+    // The new text in at once, so the caret is put after the indent before the next key comes.
+    flushSync(() => setText(next.text))
+    box.setSelectionRange(next.start, next.end)
   }
   const objectives = card.objectives.join(", ")
   return (

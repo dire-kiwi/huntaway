@@ -450,6 +450,12 @@ Superseded by HE-96 (above): kept as the record of what came over.
   the thread asks. The thread opens as a conversation (`openingTab`), with only its Thread tab and a "Stack thread"
   section in Details (`taskFacts` `stackThread`, a lasting thread). See [07-agents.md](07-agents.md#stack-threads).
 
+### As built in HE-130: learning
+
+The Learn pages (`components/learning/`), a subject's page (the thread's `TaskView` with an `aside`: a column beside
+the thread, or a tab where there's no room), the quiz card (`task/thread/QuizCard.tsx`, with code blocks highlighted
+by `HighlightedCode.tsx`) and a learning thread's folded working. See [16-learning.md](16-learning.md#the-web).
+
 ### As built in 4.8 (HE-5): web
 
 - **Wired** (the cuts M1/M2 left for merges and stacks), each through `@huntaway/client`'s mutations

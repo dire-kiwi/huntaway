@@ -1,0 +1,166 @@
+// HE-130: learning on the web (docs/plan/16-learning.md, The web). Nothing shows while the `learning` experiment is off.
+// With it on: a subject made from the project's Learn page (linked from its sidebar row) opens its page, its thread with
+// its objectives beside it; the fake agent's quiz (`fake-quiz`) asks each kind of card (a text box, a monospace box
+// with the starter code in it, Pick's chips), a Hint opens the card again with the hint, I don't know is marked wrong,
+// and answering on the cards gets it to known. A second subject of the project, made at the same time, is left as it
+// was, is listed with it on the profile's Learn page, and is removed from its page after asking.
+import assert from "node:assert/strict"
+import { afterAll, beforeAll, test } from "vite-plus/test"
+import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+
+let server, board
+beforeAll(async () => {
+  server = startServer("--fake-claude")
+  board = await seedAgentBoard(server)
+})
+afterAll(() => server?.stop())
+
+/** What the agent takes, at most, to answer a card. */
+const TURN = 20_000
+
+test("nothing of it shows while the experiment is off", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}`, "wait Demo"])
+    assert.equal(await page.getByRole("button", { name: "Learn Demo" }).count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Learn", exact: true }).count(), 0)
+    await ui.run([`goto /p/${board.project.id}/learn`, "wait Learning is an experiment"])
+    assert.equal(await page.getByRole("button", { name: "New subject" }).count(), 0)
+  })
+})
+
+test("a subject from the Learn page, quizzed on every kind of card to known; another left alone, then removed", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  // The second subject, made first: its first question waits, unanswered, all along.
+  const other = await server.rpc("learning.create", { subject: { project_id: board.project.id, name: "Demo: the runtime", scope: "fake-quiz: the runtime" } })
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    const cards = page.getByRole("group", { name: /^Question \d+$/ })
+    const open = page.getByRole("group", { name: /^Question \d+$/ }).filter({ has: page.getByRole("button", { name: "Answer", exact: true }) })
+    const aside = page.getByTestId("subject-aside")
+
+    // The project's row links its Learn page; New subject makes one and opens its page.
+    await ui.run([
+      `goto /p/${board.project.id}`,
+      "wait Demo",
+      "hover role=button[name='DEM Demo']",
+      "click role=button[name='Learn Demo']",
+      "wait Demo: the runtime",
+    ])
+    await ui.run(["click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    await page.getByRole("textbox", { name: "Name" }).fill("Demo: the language")
+    await page.getByRole("textbox", { name: "What it should cover, and what for" }).fill("fake-quiz: read and write charts")
+    await page.getByRole("button", { name: "Start learning" }).click()
+    await page.waitForURL(/\/learn\/[^/]+$/)
+    const subjectUrl = new URL(page.url()).pathname
+
+    // Q1, Predict: a text box. The agent's working is folded, its running turn's too.
+    await open.waitFor({ timeout: TURN })
+    assert.match(await open.innerText(), /Q1\s*· Predict/)
+    assert.equal(await open.getByRole("textbox", { name: "Your answer" }).count(), 1)
+    assert.ok((await page.locator("[data-folded-turn]").count()) > 0, "the working is folded")
+    assert.equal(await page.locator("[data-tool-row]").count(), 0, "no tool call shows unfolded")
+    // Opened, the steps show.
+    await page.locator("[data-folded-turn]").first().click()
+    await page.locator("[data-tool-row]").first().waitFor()
+    await page.locator("[data-folded-turn]").first().click()
+    await open.getByRole("textbox", { name: "Your answer" }).fill("It ends in Done")
+    await open.getByRole("button", { name: "Answer", exact: true }).click()
+    const q1 = cards.first()
+    await q1.getByText("correct", { exact: true }).waitFor({ timeout: TURN })
+    await q1.getByTestId("quiz-marked").waitFor()
+    await aside.getByText("1 shaky · 1 new").waitFor()
+
+    // Q2, Write: a monospace box with the starter code in it, where Tab indents. A hint opens it again with the hint.
+    await page.getByText("fake-quiz: a write question on O2.").first().waitFor({ timeout: TURN })
+    const code = open.getByRole("textbox", { name: "Your code" })
+    await code.waitFor()
+    assert.equal(await code.inputValue(), "machine Fake {}")
+    assert.match(await code.evaluate((el) => getComputedStyle(el).fontFamily), /mono/i)
+    await code.click()
+    await page.keyboard.press("End")
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Tab")
+    await page.keyboard.type("state Open")
+    assert.equal(await code.inputValue(), "machine Fake {}\n  state Open")
+    await open.getByRole("button", { name: "Hint" }).click()
+    await page.getByTestId("quiz-hint").waitFor({ timeout: TURN })
+    await cards.getByText("hint asked for").waitFor()
+    assert.match(await open.innerText(), /fake hint for Q2/)
+    // I don't know: an answer, marked wrong.
+    await open.getByRole("button", { name: "I don't know" }).click()
+    await cards.getByText("wrong", { exact: true }).waitFor({ timeout: TURN })
+
+    // On to known, answering each card as its kind wants; Pick's options are chips.
+    const kinds = new Set()
+    for (let i = 0; i < 12 && !(await aside.getByText("Known", { exact: true }).isVisible()); i++) {
+      await Promise.race([open.waitFor({ timeout: TURN }), aside.getByText("Known", { exact: true }).waitFor({ timeout: TURN })])
+      if (!(await open.count())) break
+      const head = await open.innerText()
+      const kind = /· (Pick|Predict|Read|Write|Final task)/.exec(head)?.[1]
+      kinds.add(kind)
+      const chips = open.getByRole("radio")
+      if (await chips.count()) {
+        assert.deepEqual(await chips.allInnerTexts(), ["Idle", "Checkout", "Done"])
+        await chips.nth(2).click()
+        assert.equal(await chips.nth(2).getAttribute("aria-checked"), "true")
+      } else {
+        const box = open.getByRole("textbox")
+        await box.fill(`${await box.inputValue()}\nstate Closed`)
+      }
+      const number = /Q(\d+)/.exec(head)?.[1]
+      await open.getByRole("button", { name: "Answer", exact: true }).click()
+      await page
+        .getByRole("group", { name: `Question ${number}` })
+        .getByText(/^(correct|waiting for the mark)$/)
+        .first()
+        .waitFor({ timeout: TURN })
+    }
+    assert.ok(kinds.has("Pick"), `a Pick question was asked (${[...kinds].join(", ")})`)
+    await aside.getByText("Known", { exact: true }).waitFor({ timeout: TURN })
+    await aside.getByText("2 solid").waitFor()
+    // An objective opened lists its questions, with the answers, the marks and the feedback.
+    await aside.getByRole("button", { name: /^O1 / }).click()
+    await aside.getByLabel("Q1").getByText("It ends in Done").waitFor()
+    await aside.getByLabel("Q1").getByText("fake: right", { exact: false }).waitFor()
+
+    // The Learn page: this one known, the other as it was.
+    await ui.run([`goto /p/${board.project.id}/learn`, "wait Demo: the language"])
+    const row = (name) => page.getByRole("listitem", { name })
+    await row("Demo: the language").getByText("Known").waitFor()
+    await row("Demo: the language").getByTestId("levels").getByText("2 solid").waitFor()
+    await row("Demo: the runtime").getByText("Learning").waitFor()
+    await row("Demo: the runtime").getByTestId("levels").getByText("2 new").waitFor()
+    const untouched = await server.rpc("learning.subject", { id: other.id })
+    assert.deepEqual(untouched.subject.levels, { new: 2, shaky: 0, solid: 0 })
+    assert.deepEqual(
+      untouched.questions.map((q) => [q.number, q.answer, q.mark]),
+      [[1, null, null]],
+    )
+
+    // The profile's Learn page lists both, with their project.
+    await ui.run(["click role=button[name='Learn'] >> nth=0", "wait Demo: the language", "wait Demo: the runtime"])
+    assert.equal(new URL(page.url()).pathname, "/profile/Default/learn")
+
+    // Removing the other asks first, and leaves this one whole.
+    await ui.run([
+      `goto /p/${board.project.id}/learn/${other.id}`,
+      "wait Remove subject",
+      "click Remove subject",
+      "wait role=dialog[name='Remove Demo: the runtime?']",
+    ])
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click()
+    await page.waitForURL(new RegExp(`/p/${board.project.id}/learn$`))
+    await ui.run(["wait Demo: the language", "gone Demo: the runtime"])
+    await eventually(async () =>
+      assert.deepEqual(
+        (await server.rpc("learning.subjects", { project_id: board.project.id })).map((s) => s.name),
+        ["Demo: the language"],
+      ),
+    )
+    // A learning thread's own link opens its subject's page.
+    const thread = (await server.rpc("learning.subjects", { project_id: board.project.id }))[0].task_id
+    await ui.run([`goto /t/${thread}`])
+    await page.waitForURL((u) => u.pathname === subjectUrl)
+  })
+})
