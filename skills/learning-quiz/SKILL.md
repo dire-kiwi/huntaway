@@ -37,10 +37,21 @@ Everything else in this skill is the same in both modes. Where a step is differe
 
 ## Where you work
 
-- You can read the repository, and you must not change it. Don't edit, build into, or commit to it. Commands that
-  only read are fine. Run commands that write files (builds, tests with outputs, the user's code) in a copy in a
-  temporary folder, for example `git worktree add <temporary folder>/quiz <commit>`, and remove the copy at the end of
-  the sitting (`git worktree remove`).
+- You can read the repository, and you must not change it. Don't edit, build into, or commit to it, and don't add a
+  worktree to it (`git worktree add` writes into its `.git`, and fails where the repository is read-only). Commands
+  that only read are fine. Run commands that write files (builds, tests with outputs, the user's code) in a copy in
+  your folder, made without writing to the repository:
+
+  ```sh
+  mkdir -p <your folder>/quiz-copy
+  git -C <repository> archive <commit> | tar -x -C <your folder>/quiz-copy
+  ```
+
+  (`git archive <commit> <path>` copies only that part of the repository.) Or, when the check needs git history:
+  `git clone --quiet --shared --no-checkout <repository> <your folder>/quiz-copy`, then
+  `git -C <your folder>/quiz-copy checkout --detach <commit>`. The copy has no installed dependencies: install them in
+  the copy if the check needs them. Delete the copy at the end of the sitting.
+
 - **Your folder** is where your own files go, outside the repository. In a scratch task it is your working directory
   (the task's own folder). In a task whose working directory is the repository (a worktree), use the temporary folder
   the board gives you, or another folder outside the repository. In page mode, the answer files go there, in `quiz/`.
@@ -60,7 +71,7 @@ and register them with `learning_set`.
 with the label `learning` and find the subject's document. Read its `objectives` page and, if there is one, its
 `record` page (`read_page`). The record has the levels, the questions so far, and whether placement is done.
 
-**No guide**: work out five to nine objectives from the code (in the form that the `objectives` table below gives),
+**No guide**: work out five to nine objectives from the code, in the form that "The objectives page" below gives,
 show them to the user, and wait for their corrections. Then, in page mode, publish them as the `objectives` page of a
 new document with the slug `learning-<project>-<subject>`, the label `learning`, in the project's folder. In board
 mode, register them with `learning_set`.
@@ -266,6 +277,41 @@ Each objective is at one of three levels:
 - **The subject is known** when every core objective is solid and the final task is passed.
 
 In board mode the board works out the levels from the questions; use its levels and say them.
+
+## The objectives page
+
+The objectives are the `objectives` page of the guide document (the `learning-guide` skill writes it in this form), or
+of the document you made in "No guide". In board mode the same fields go to `learning_set`.
+
+```markdown
+---
+title: Objectives
+order: 98
+---
+
+# Objectives
+
+| Id  | Objective                                       | Core  | Where in the code    | Kinds         | Checked with |
+| --- | ----------------------------------------------- | ----- | -------------------- | ------------- | ------------ |
+| O1  | <a thing the user can do, starting with a verb> | core  | `<path>`, `<symbol>` | Predict, Read | `<command>`  |
+| O2  | <…>                                             | extra | `<path>`             | Find, Explain | reading      |
+
+## The final task
+
+<one larger task that crosses the core objectives, and the command that checks it>
+```
+
+- **Id**: `O1`, `O2`, … An id never changes and is never used again. A retired objective stays, with "retired" in
+  the Core column.
+- **Objective**: one thing the user can do, starting with a verb (say, predict, find, fix, write, explain, choose),
+  specific enough that two people would agree whether an answer shows it. Five to nine for a subject.
+- **Core**: `core` or `extra`. The subject is known when every core objective is solid.
+- **Kinds**: at least two kinds that can test it. Include an applied kind (Predict, Fix, Write) whenever the project
+  has a way to check the answer by running something, and name that way in **Checked with**. "reading" there means
+  no command checks it.
+
+If a guide's `objectives` page lacks the Kinds or Checked with columns, add them before the first question, and tell
+the user.
 
 ## The record
 

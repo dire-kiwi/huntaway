@@ -36,7 +36,9 @@ Find out these three things and keep them in mind:
    read. In a scratch task, you can read the repository but you must not change it: you work in the task's own folder.
    Never edit, build into or commit to the repository to write a guide. Commands that only read (`git log`, `grep`,
    the project's own read-only commands) are fine. If a command writes files (a build, a test run with outputs), run
-   it on a copy in a temporary folder, or don't run it. To show the code working (worked examples, exercises), write
+   it on a copy in a folder of your own, made without writing to the repository
+   (`git -C <repository> archive <commit> | tar -x -C <folder>`; not `git worktree add`, which writes into the
+   repository's `.git`), or don't run it. To show the code working (worked examples, exercises), write
    small scripts in a folder of your own outside the repository that import the project's code, and run them from
    there. Code run in place from the repository (`node -e 'import("./src/x.ts")…'` from a package's folder) is fine
    when it writes nothing.
