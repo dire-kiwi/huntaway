@@ -3,14 +3,16 @@
 // open, answered and moved-on rules are a board question's. Its prompt is Markdown with its code highlighted; by its
 // kind, its options as chips, a text box, or a monospace box with the starter code in it; Answer, Hint and I don't know.
 // Once the agent has marked it, the record (`learning.subject`) gives the mark, the feedback and the answer it expected.
-import { useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import { query, type QueryResult } from "@huntaway/client"
 import { QUIZ_DONT_KNOW, QUIZ_HINT, TaskId, type Mark, type QuestionKind, type QuizQuestion } from "@huntaway/contracts"
 import { clsx } from "clsx"
+import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { GraduationCap, Lightbulb, Send } from "lucide-react"
-import { memo, useState, type KeyboardEvent } from "react"
+import { memo, type KeyboardEvent } from "react"
 import { flushSync } from "react-dom"
+import { quizDraftAtom } from "../../../state/drafts"
 import { useMutation } from "../../../state/mutation"
 import { Button, Help, isSubmitShortcut, resultValue, SUBMIT_KEYS, Textarea } from "../../ui"
 import { HighlightedCode } from "./HighlightedCode"
@@ -90,8 +92,12 @@ export const QuizCard = memo(function QuizCard({
   const pending = status === "pending" && !movedOn
   const code = isCodeQuestion(card)
   const options = card.options ?? []
-  const [picked, setPicked] = useState<string | null>(null)
-  const [text, setText] = useState(card.starter ?? "")
+  // What's typed or picked, kept by the question until it's answered (state/drafts.ts `quizDraftAtom`).
+  const [draft, setDraft] = useAtom(quizDraftAtom(card.question_id))
+  const picked = options.length > 0 && draft !== null && options.includes(draft) ? draft : null
+  const setPicked = (o: string | null) => setDraft(o)
+  const text = options.length > 0 ? "" : (draft ?? card.starter ?? "")
+  const setText = (t: string) => setDraft(t === (card.starter ?? "") ? null : t)
   const [{ busy, error }, answerQuestion] = useMutation("threads.answerQuestion")
   const answered = data.answer
   const askedHint = answered?.choices.includes(QUIZ_HINT) === true
@@ -100,8 +106,11 @@ export const QuizCard = memo(function QuizCard({
   const record = useAtomValue(pending || settled ? NOT_READ : query("learning.subject", hostId, { id: card.subject_id }))
   const question: QuizQuestion | undefined = resultValue(record)?.questions.find((q) => q.id === card.question_id)
   const marked = question?.mark != null && question.mark !== "unanswered" ? question : undefined
+  // An answer (or I don't know) ends the draft; asking for a hint keeps it for the card opened again with the hint.
   const send = (choices: ReadonlyArray<string>, typed: string | null) =>
-    void answerQuestion(hostId, { task_id: TaskId.make(taskId), request_id: `legacy:${id}`, choices, text: typed })
+    void answerQuestion(hostId, { task_id: TaskId.make(taskId), request_id: `legacy:${id}`, choices, text: typed }).then((exit) => {
+      if (Exit.isSuccess(exit) && !choices.includes(QUIZ_HINT)) setDraft(null)
+    })
   const typedAnswer = code ? text : text.trim()
   const canAnswer = !busy && (options.length > 0 ? picked !== null : typedAnswer.trim() !== "" && typedAnswer !== (card.starter ?? ""))
   const answer = () => {

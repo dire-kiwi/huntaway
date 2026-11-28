@@ -322,7 +322,8 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
   of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
   subject's page. `Conflict` is said as "<project> has a subject called that already".
 - **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
-  (`SubjectAside`) in place of the key items beside the thread, and where the view isn't wide enough for a column, a
+  (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
+  items have them (the header leaves its Agents pill to the column), and where the view isn't wide enough for a column, a
   tab of its own, **Objectives**. The column has the subject (status, levels, last sat, guide, its scope folded, and
   its summary once it has one), its objectives (each with its level; opened, its refs, what it still needs
   (`needsText`) and its questions, those counting towards it marked), the final task's questions, the retired
@@ -355,7 +356,10 @@ choices and text given), `hinted` ("A hint was given…"), `unanswered` ("Not an
   it for Write and Fix, or any question with starter code (`isCodeQuestion`), where Tab indents and Shift+Tab takes an
   indent off (`indented`); else a text box. **Answer** (Ctrl+Enter), **Hint** and **I don't know** are
   `threads.answerQuestion` with the option, the text, `QUIZ_HINT` or `QUIZ_DONT_KNOW`. Answer is off until there's
-  an answer (for code, something other than the starter as it was).
+  an answer (for code, something other than the starter as it was). What's typed or picked is a draft kept by the question
+  (`state/drafts.ts` `quizDraftAtom`, `ia.quiz.draft.<question id>`), so the card opened again with a hint, and a card
+  drawn again (the thread shown again after the Objectives tab, the page loaded again), start from it; an answer or I
+  don't know ends it.
 - **Settled**: the answer given (code highlighted in the question's language), and once the record has a mark
   (`learning.subject`, read only for a card that isn't open), the feedback and, folded, the answer the agent expected.
   A card closed by asking for a hint shows neither: the card opened again under it has the question's mark.

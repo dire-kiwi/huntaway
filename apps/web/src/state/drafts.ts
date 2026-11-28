@@ -165,6 +165,13 @@ export const lineReviewAtom = Atom.family((key: string) =>
   ).pipe(Atom.keepAlive),
 )
 
+/**
+ * HE-130: a quiz card's answer not sent yet (`ia.quiz.draft.<question id>`): the text or code typed, or a Pick
+ * question's option. By the question, not the card, so the card the agent opens again with a hint, and a card drawn
+ * again (the thread shown again after the Objectives tab), start from it. Null once it's answered, or nothing's typed.
+ */
+export const quizDraftAtom = Atom.family((question: string) => stored(`ia.quiz.draft.${question}`, Schema.NullOr(Schema.String), null))
+
 /** A plan question's value, as its frame reads and restores it: what's chosen or typed, and an "Other" choice's text. */
 export const PlanValue = Schema.Struct({ v: Schema.Array(Schema.String), o: Schema.optional(Schema.String) })
 export type PlanValue = typeof PlanValue.Type

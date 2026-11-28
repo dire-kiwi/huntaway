@@ -83,13 +83,23 @@ test("a subject from the Learn page, quizzed on every kind of card to known; ano
     await page.keyboard.press("Tab")
     await page.keyboard.type("state Open")
     assert.equal(await code.inputValue(), "machine Fake {}\n  state Open")
+    // What's typed is kept by the question: the card drawn again (here, the page loaded again) starts from it…
+    const drafts = () =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ia.quiz.draft.") && JSON.parse(localStorage.getItem(k) ?? "null") !== null))
+    await eventually(async () => assert.equal((await drafts()).length, 1))
+    await page.reload()
+    await open.getByRole("textbox", { name: "Your code" }).waitFor()
+    assert.equal(await open.getByRole("textbox", { name: "Your code" }).inputValue(), "machine Fake {}\n  state Open")
+    // …and so does the card the agent opens again with a hint.
     await open.getByRole("button", { name: "Hint" }).click()
     await page.getByTestId("quiz-hint").waitFor({ timeout: TURN })
     await cards.getByText("hint asked for").waitFor()
     assert.match(await open.innerText(), /fake hint for Q2/)
-    // I don't know: an answer, marked wrong.
+    assert.equal(await open.getByRole("textbox", { name: "Your code" }).inputValue(), "machine Fake {}\n  state Open")
+    // I don't know: an answer, marked wrong. Answered, the draft is gone.
     await open.getByRole("button", { name: "I don't know" }).click()
     await cards.getByText("wrong", { exact: true }).waitFor({ timeout: TURN })
+    await eventually(async () => assert.deepEqual(await drafts(), []))
 
     // On to known, answering each card as its kind wants; Pick's options are chips.
     const kinds = new Set()
@@ -215,5 +225,19 @@ test("a card's prompt has its code highlighted; cards closed without an answer s
     assert.equal(await card(3).getByRole("textbox", { name: "Your code" }).inputValue(), "fn main() {}")
     // Answer is off until the code is changed from the starter.
     assert.equal(await card(3).getByRole("button", { name: "Answer", exact: true }).isDisabled(), true)
+  })
+})
+
+test("a subject's page shows its agent's subagents above the subject, as the key items do", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  const subject = await server.rpc("learning.create", {
+    subject: { project_id: board.project.id, name: "Demo: subagents", scope: "fake-subagent: read widely" },
+  })
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}/learn/${subject.id}`, "wait Remove subject"])
+    const column = page.locator("[data-key-items]")
+    await column.getByText("Look around").waitFor({ timeout: TURN })
+    await column.getByTestId("subject-aside").waitFor()
   })
 })

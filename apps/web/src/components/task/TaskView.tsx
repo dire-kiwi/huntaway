@@ -43,6 +43,8 @@ import { ReminderButton, StarButton, useCanMark } from "./Reminders"
 import { Button, IconButton } from "../ui"
 import { DetailsSide } from "./view/details/Details"
 import { KeyItems } from "./view/details/KeyItems"
+import { SubagentsSection } from "./view/details/SubagentsSection"
+import { TodosSection } from "./view/details/TodosSection"
 import { PanelButtons, useControlsFit, useWide, type Mode, type Tab } from "./view/layout"
 import { TabContent } from "./view/TabContent"
 import { TitleEditor } from "./view/Title"
@@ -606,7 +608,12 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
           ) : (
             keyItems &&
             (aside !== undefined ? (
-              <div className={SIDE}>{aside}</div>
+              // The agent's todo list and subagents first, as the key items have them (the header leaves its Agents pill to the column).
+              <aside className={SIDE} data-key-items>
+                <TodosSection task={task} />
+                <SubagentsSection task={task} onReveal={() => setTab("thread")} />
+                {aside}
+              </aside>
             ) : (
               <KeyItems key={task.id} task={task} className={SIDE} onReveal={() => setTab("thread")} />
             ))
