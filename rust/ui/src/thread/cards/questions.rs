@@ -51,6 +51,19 @@ fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {
 }
 
 /// A mark as the card says it, and its tone (`MARK_SAID`, `MarkPill`): `None` tone is "partly", amber.
+/// Where a quiz card is (see `ThreadView::quiz_state`).
+struct QuizState {
+    /// `pending`, `answered`, `hinted`, `replied`, `unanswered`, `replaced` or `expired`.
+    status: String,
+    /// What was answered: the choices picked and what was typed.
+    answer: Option<(Vec<String>, Option<String>)>,
+    moved_on: bool,
+    pending: bool,
+    asked_hint: bool,
+    /// The subject's record of it, once marked.
+    marked: Option<Value>,
+}
+
 fn mark_said(mark: &str, hinted: bool) -> (String, Option<Tone>) {
     match mark {
         "correct" if hinted => ("correct, with a hint".into(), Some(Tone::Good)),
@@ -822,6 +835,118 @@ impl ThreadView {
 
     /// `QuizCard`: a quiz question in a learning thread, its options as chips, or a text or code box; Answer, Hint and
     /// I don't know. The mark the agent gives it later (`learning.subject`) isn't shown yet.
+    /// Where a quiz card is: answered or not and how, and the agent's mark once it has given one.
+    fn quiz_state(
+        &mut self,
+        id_: i64,
+        request: &Value,
+        subject_id: &str,
+        question_id: &str,
+        cx: &mut Context<Self>,
+    ) -> QuizState {
+        let res = field(request, "resolution").filter(|v| !v.is_null());
+        let labels: Vec<String> = list_of(field(request, "questions"))
+            .first()
+            .map(|q| {
+                list_of(field(q, "options"))
+                    .iter()
+                    .map(|o| shown(field(o, "label")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (status, answer) = match res {
+            None => ("pending".to_owned(), None),
+            Some(r) if str_of(r, "outcome") == Some("answer") => {
+                let given: Vec<String> = field(r, "answers")
+                    .and_then(Value::as_object)
+                    .and_then(|a| a.values().next())
+                    .map(|v| {
+                        list_of(Some(v))
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let (choices, typed): (Vec<String>, Vec<String>) =
+                    given.into_iter().partition(|a| labels.contains(a));
+                (
+                    "answered".to_owned(),
+                    Some((choices, (!typed.is_empty()).then(|| typed.join("\n")))),
+                )
+            }
+            Some(r) => {
+                let why = str_of(r, "message").unwrap_or("");
+                let s = if why.starts_with("A hint was given") {
+                    "hinted"
+                } else if why == "Not answered" {
+                    "unanswered"
+                } else if why.starts_with("Replaced") {
+                    "replaced"
+                } else if why.starts_with("Expired") {
+                    "expired"
+                } else {
+                    "replied"
+                };
+                (s.to_owned(), None)
+            }
+        };
+        let moved_on = self.moved_on(id_);
+        let pending = status == "pending" && !moved_on;
+        let asked_hint = answer
+            .as_ref()
+            .is_some_and(|(c, _)| c.iter().any(|c| c == QUIZ_HINT));
+        // Once the agent has marked it, the record gives the mark, the feedback and the answer it expected; the
+        // hinted card's mark is the card opened again under it.
+        let settled = status == "hinted" || asked_hint;
+        let marked = (!pending && !settled && !subject_id.is_empty())
+            .then(|| self.quiz_record(subject_id, question_id, cx))
+            .flatten()
+            .filter(|q| str_of(q, "mark").is_some_and(|m| m != "unanswered"));
+        QuizState {
+            status,
+            answer,
+            moved_on,
+            pending,
+            asked_hint,
+            marked,
+        }
+    }
+
+    /// A quiz card as the mirror has it while the thread's list doesn't draw it (scrolled out): the group it is
+    /// (`Question N`) and what its pill says, as the drawn card's.
+    pub(in crate::thread) fn quiz_summary(
+        &mut self,
+        id_: i64,
+        request: &Value,
+        cx: &mut Context<Self>,
+    ) -> (String, Option<String>) {
+        let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
+        let number = shown(field(&card, "number"));
+        let question_id = str_of(&card, "question_id").unwrap_or("").to_owned();
+        let subject_id = str_of(&card, "subject_id").unwrap_or("").to_owned();
+        let s = self.quiz_state(id_, request, &subject_id, &question_id, cx);
+        let said = match &s.marked {
+            Some(q) => Some(
+                mark_said(
+                    str_of(q, "mark").unwrap_or(""),
+                    field(q, "hinted").and_then(Value::as_bool) == Some(true),
+                )
+                .0,
+            ),
+            None => match s.status.as_str() {
+                "answered" if s.asked_hint => Some("hint asked for".to_owned()),
+                "answered" => Some("waiting for the mark".to_owned()),
+                "hinted" => Some("hint given below".to_owned()),
+                "replied" => Some("answered in the thread".to_owned()),
+                "unanswered" | "replaced" | "expired" => Some("not answered".to_owned()),
+                "pending" if s.moved_on => Some("not answered".to_owned()),
+                _ => None,
+            },
+        };
+        (format!("Question {number}"), said)
+    }
+
     pub(super) fn render_quiz(
         &mut self,
         key: &str,
@@ -874,66 +999,15 @@ impl ThreadView {
         } else {
             text
         };
-        let res = field(request, "resolution").filter(|v| !v.is_null());
-        let labels: Vec<String> = list_of(field(request, "questions"))
-            .first()
-            .map(|q| {
-                list_of(field(q, "options"))
-                    .iter()
-                    .map(|o| shown(field(o, "label")))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let (status, answer) = match res {
-            None => ("pending".to_owned(), None),
-            Some(r) if str_of(r, "outcome") == Some("answer") => {
-                let given: Vec<String> = field(r, "answers")
-                    .and_then(Value::as_object)
-                    .and_then(|a| a.values().next())
-                    .map(|v| {
-                        list_of(Some(v))
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let (choices, typed): (Vec<String>, Vec<String>) =
-                    given.into_iter().partition(|a| labels.contains(a));
-                (
-                    "answered".to_owned(),
-                    Some((choices, (!typed.is_empty()).then(|| typed.join("\n")))),
-                )
-            }
-            Some(r) => {
-                let why = str_of(r, "message").unwrap_or("");
-                let s = if why.starts_with("A hint was given") {
-                    "hinted"
-                } else if why == "Not answered" {
-                    "unanswered"
-                } else if why.starts_with("Replaced") {
-                    "replaced"
-                } else if why.starts_with("Expired") {
-                    "expired"
-                } else {
-                    "replied"
-                };
-                (s.to_owned(), None)
-            }
-        };
-        let moved_on = self.moved_on(id_);
-        let pending = status == "pending" && !moved_on;
+        let QuizState {
+            status,
+            answer,
+            moved_on,
+            pending,
+            asked_hint,
+            marked,
+        } = self.quiz_state(id_, request, &subject_id, &question_id, cx);
         let busy = self.busy(key).is_some();
-        let asked_hint = answer
-            .as_ref()
-            .is_some_and(|(c, _)| c.iter().any(|c| c == QUIZ_HINT));
-        // Once the agent has marked it, the record gives the mark, the feedback and the answer it expected; the
-        // hinted card's mark is the card opened again under it.
-        let settled = status == "hinted" || asked_hint;
-        let marked = (!pending && !settled && !subject_id.is_empty())
-            .then(|| self.quiz_record(&subject_id, &question_id, cx))
-            .flatten()
-            .filter(|q| str_of(q, "mark").is_some_and(|m| m != "unanswered"));
         let mark_pill = marked.as_ref().map(|q| {
             let hinted = field(q, "hinted").and_then(Value::as_bool) == Some(true);
             let (said, tone) = mark_said(str_of(q, "mark").unwrap_or(""), hinted);

@@ -392,7 +392,11 @@ impl ThreadView {
     /// scrolled column with its text, as the React page has every loaded row in its DOM: a check finds them, and
     /// scrolls to one before a click. Those below the screen are where the list measured them; those above, spread
     /// over the height above it by the heights they had when drawn.
-    fn undrawn_rows(&self, state: &ListState) -> huntaway_a11y::Hook {
+    fn undrawn_rows(
+        &self,
+        state: &ListState,
+        quizzes: HashMap<String, (String, Option<String>)>,
+    ) -> huntaway_a11y::Hook {
         let state = state.clone();
         let entries = self.entries.clone();
         let cwd = self.cwd.clone();
@@ -448,15 +452,27 @@ impl ThreadView {
                 let (e, Some(b)) = (&entries[ix], at[ix]) else {
                     continue;
                 };
+                // A quiz card is its group (`Question N`) with its pill's words.
+                let quiz = quizzes.get(e.key());
                 let (key, parts) = match e {
                     Entry::Older => ("older".to_owned(), vec![older.to_owned()]),
                     Entry::Notice(_) => ("notice".to_owned(), vec![why.clone()]),
-                    _ => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                    _ => match quiz {
+                        Some((_, said)) => {
+                            (format!("row:{}", e.key()), said.iter().cloned().collect())
+                        }
+                        None => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                    },
                 };
                 if parts.iter().all(String::is_empty) || drawn.contains(key.as_str()) {
                     continue;
                 }
                 let mut node = Node::new(Role::Generic).key(key);
+                if let Some((label, _)) = quiz {
+                    node = Node::new(Role::Group)
+                        .name(label.clone())
+                        .key(node.key.clone().unwrap_or_default());
+                }
                 if e.in_column() {
                     node = node.in_group(column_node());
                 }
@@ -1205,6 +1221,22 @@ impl Render for ThreadView {
         let viewport = f32::from(state.viewport_bounds().size.height);
         let thumb = huntaway_widgets::scroll::thumb(viewport, viewport + max, -offset)
             .filter(|_| self.scrollbar);
+        // The quiz cards as the mirror has those the list doesn't draw: the group each is, and its pill's words.
+        let quiz_rows: Vec<(String, i64, serde_json::Value)> = self
+            .entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Row(_, row) => match &**row {
+                    Row::Quiz { key, id, request } => Some((key.clone(), *id, request.clone())),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let quizzes: HashMap<String, (String, Option<String>)> = quiz_rows
+            .into_iter()
+            .map(|(key, id, request)| (key, self.quiz_summary(id, &request, cx)))
+            .collect();
         let scope = self.cards.frames.clone();
         let full = self.render_full_page(window, cx);
         root.track_focus(&self.keys)
@@ -1259,7 +1291,7 @@ impl Render for ThreadView {
                                         !self.shown,
                                     ),
                                 )
-                                .when(self.shown, |d| d.child(self.undrawn_rows(&state)))
+                                .when(self.shown, |d| d.child(self.undrawn_rows(&state, quizzes)))
                                 .a11y(
                                     huntaway_a11y::list_scroller(&state, {
                                         let this = cx.entity().downgrade();

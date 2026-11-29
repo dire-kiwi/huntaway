@@ -117,8 +117,7 @@ export function make_mirror(pull, request, draw) {
   // What the last press was on (null after a key), and the field GPUI's focus was on in the last frame.
   let pressed = null
   let gpuiField = null
-  // (The user's own press: the copy the mirror sends on to the canvas isn't what was pressed.)
-  doc.addEventListener("pointerdown", (e) => e.isTrusted && (pressed = e.target), true)
+  doc.addEventListener("pointerdown", (e) => (pressed = e.target), true)
   doc.addEventListener("keydown", () => (pressed = null), true)
   // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between
   // a script's focus() and its typing (Playwright's fill: focus, select, insert): what it typed went to GPUI's field at
@@ -296,7 +295,7 @@ export function make_mirror(pull, request, draw) {
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
         r.el.value = n.v ?? ""
-        if (focused && !n.sl) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        if (focused && !n.sl && r.el.selectionStart !== null) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
         r.gsel = null
       }
     }
@@ -304,7 +303,9 @@ export function make_mirror(pull, request, draw) {
     if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
       r.gsel = n.sl
       r.sel = n.sl
-      if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
+      // (A number field has no selection to set: `selectionStart` is null.)
+      if (r.el.selectionStart !== null && (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]))
+        r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
     if (!r.field) setText(r, n.s ?? null)
     if (r.scroll) syncScrollTop(r)
@@ -535,7 +536,9 @@ export function make_mirror(pull, request, draw) {
       }
     }
     const a = doc.activeElement
-    if (owner && owner.focused && a !== owner.el) {
+    // A frame took the keyboard (a page in it focused itself, or was clicked): it keeps it, as on the React page.
+    if (a instanceof HTMLIFrameElement) owner = null
+    else if (owner && owner.focused && a !== owner.el) {
       refocusing = true
       owner.el.focus({ preventScroll: true })
       refocusing = false

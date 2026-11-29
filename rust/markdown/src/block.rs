@@ -667,8 +667,9 @@ fn a11y_para(
     let open = huntaway_a11y::begin(node, whole, window);
     for (link, text) in segments {
         let Some(link) = link else {
-            let span = A::new(Role::Text).text(text.to_owned()).inline();
-            huntaway_a11y::leaf(span, whole, window);
+            // Bare text in the paragraph, as the DOM has it round a link (so a text match finds the paragraph).
+            let run = huntaway_a11y::text_node(text.to_owned()).attr("data-a11y-inline", "");
+            huntaway_a11y::leaf(run, whole, window);
             continue;
         };
         let mut a = A::new(Role::Link).text(text.to_owned());
