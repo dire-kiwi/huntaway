@@ -2,7 +2,10 @@
 // way an input method does, through Chromium's own IME events (CDP's Input.imeSetComposition and Input.insertText,
 // which gpui_web's hidden <textarea> receives as compositionstart/update/end and input), and screenshots each step:
 //
-//   node rust/editor/parity/ime.mjs [--out <dir>]     (default $TMPDIR/inputs-ime)
+//   node rust/editor/parity/ime.mjs [--mirror] [--out <dir>]     (default $TMPDIR/inputs-ime, or inputs-ime-mirror)
+//
+// `--mirror` puts the accessibility mirror over the page (`&a11y=1`), as the board has it: a click on the field gives
+// the keyboard to the field's mirror (an <input> over it), and the composition goes from there to GPUI's field.
 //
 // 1-typed.png "Hi " typed; 2-composing.png "ab" being composed (underlined); 3-committed.png "ä" committed in its
 // place; 4-undone.png after Ctrl+Z (the composition undone with what it committed); 5-pasted.png after Ctrl+V of
@@ -18,7 +21,9 @@ import { launchOptions } from "../../../scripts/ui-check.mjs"
 
 const root = fileURLToPath(new URL("../../..", import.meta.url))
 const args = process.argv.slice(2)
-const out = args[0] === "--out" ? args[1] : path.join(process.env.TMPDIR || os.tmpdir(), "inputs-ime")
+const withMirror = args.includes("--mirror")
+const outAt = args.indexOf("--out")
+const out = outAt >= 0 ? args[outAt + 1] : path.join(process.env.TMPDIR || os.tmpdir(), withMirror ? "inputs-ime-mirror" : "inputs-ime")
 fs.mkdirSync(out, { recursive: true })
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".svg": "image/svg+xml" }
@@ -30,7 +35,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res)
 })
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
-const url = `http://127.0.0.1:${server.address().port}/rust/web/dist/index.html?page=inputs&state=empty`
+const url = `http://127.0.0.1:${server.address().port}/rust/web/dist/index.html?page=inputs&state=empty${withMirror ? "&a11y=1" : ""}`
 
 const require = createRequire(path.join(root, "apps/web/"))
 const { chromium } = require("playwright-core")
@@ -46,14 +51,22 @@ try {
   await page.goto(url)
   await page.waitForFunction(() => document.body.dataset.drawn === "1")
   const cdp = await context.newCDPSession(page)
-  const mirror = () => page.evaluate(() => document.querySelector("textarea")?.value ?? "(no textarea)")
+  // gpui_web's IME textarea, or with the accessibility mirror the field that has the keyboard (the title's mirror).
+  const mirror = () =>
+    page.evaluate(() => {
+      const a = document.activeElement
+      if (a?.closest?.("#huntaway-a11y")) return `the field's mirror <${a.tagName.toLowerCase()}> holds ${JSON.stringify(a.value)}`
+      return `the IME textarea holds ${JSON.stringify(document.querySelector("body > textarea")?.value ?? "(no textarea)")}`
+    })
   const shot = async (name) => {
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(out, name), clip: { x: 30, y: 86, width: 440, height: 52 } })
-    console.log(`${name}: the IME mirror holds ${JSON.stringify(await mirror())}`)
+    console.log(`${name}: ${await mirror()}`)
   }
   // The title field.
   await page.mouse.click(250, 112)
+  // With the mirror, the field's mirror takes the keyboard from gpui_web's textarea in the next frame.
+  if (withMirror) await page.waitForFunction(() => document.activeElement?.closest?.("#huntaway-a11y"))
   await page.keyboard.type("Hi ")
   await shot("1-typed.png")
   await cdp.send("Input.imeSetComposition", { text: "a", selectionStart: 1, selectionEnd: 1 })

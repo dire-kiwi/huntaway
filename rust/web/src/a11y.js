@@ -197,10 +197,26 @@ export function make_mirror(pull, request, draw) {
         owner = r
         ask(r, "focus")
       })
-      el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
+      // An input method's composition (Japanese, Chinese…) in the mirror is GPUI's marked text: its events go on to
+      // gpui_web's IME textarea, whose handlers mark it in the field and commit it at its end, as they do when the
+      // textarea has the keyboard. Meanwhile the mirror's text is the browser's (written, it would end the
+      // composition) and its `input`s aren't the field's new text.
+      for (const type of ["compositionstart", "compositionupdate", "compositionend"])
+        el.addEventListener(type, (e) => {
+          r.composing = type !== "compositionend"
+          ime()?.dispatchEvent(new CompositionEvent(type, { data: e.data, bubbles: true, cancelable: true }))
+          if (type === "compositionend") {
+            r.sel = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
+            settle()
+          }
+        })
+      el.addEventListener("input", (e) => {
+        if (r.composing || e.isComposing) return
+        ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length)
+      })
       // The caret moved in the mirror (an arrow, Home, a click in it): GPUI's moves with it.
       const moved = () => {
-        if (doc.activeElement !== el || el.value !== r.value) return
+        if (r.composing || doc.activeElement !== el || el.value !== r.value) return
         const [s0, s1] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
         if (r.sel && r.sel[0] === s0 && r.sel[1] === s1) return
         r.sel = [s0, s1]
@@ -272,7 +288,10 @@ export function make_mirror(pull, request, draw) {
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
-    if (r.field && n.v !== r.value) {
+    if (r.field && r.composing) {
+      // An input method's text is the browser's in the mirror until the composition ends (see `make`).
+      r.value = n.v
+    } else if (r.field && n.v !== r.value) {
       r.value = n.v
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
@@ -282,7 +301,7 @@ export function make_mirror(pull, request, draw) {
       }
     }
     // GPUI's selection, where it changed (a key GPUI handled, a pick): the mirror's follows.
-    if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
+    if (r.field && !r.composing && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
       r.gsel = n.sl
       r.sel = n.sl
       if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
@@ -794,6 +813,9 @@ export function make_mirror(pull, request, draw) {
   const keys = (e) => {
     const r = recOf(e.target)
     if (r?.field && e.type === "keydown" && editsText(e)) return
+    // A key an input method takes (its composition's, Enter committing it) is the input method's, as it is in a field
+    // of the React page: GPUI doesn't see it.
+    if (r?.field && (r.composing || e.isComposing || e.keyCode === 229)) return
     // Enter and Space on a mirror button click it (above).
     if (!r?.field && e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return
     const target = ime()
