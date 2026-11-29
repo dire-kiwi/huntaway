@@ -177,8 +177,23 @@ impl TaskBoard {
 
     pub fn set_view(&mut self, v: View, cx: &mut Context<Self>) {
         BOARD_VIEW.set(&self.app.read(cx).store, Some(v.id()));
+        self.sync_graph(v, cx);
         self.app.update(cx, |a, cx| a.set_picked([], cx));
         cx.notify();
+    }
+
+    /// The graph view is G2.3's (extras.rs): it's told when the board's view is it (G2.3/G2.4 hook).
+    fn sync_graph(&self, v: View, cx: &mut App) {
+        if let Some(e) = self.app.read(cx).extras.clone() {
+            let want = if v == View::Graph {
+                crate::extras::View::Graph
+            } else {
+                crate::extras::View::Board
+            };
+            if e.read(cx).view != want {
+                e.update(cx, |e, cx| e.set_view(want, cx));
+            }
+        }
     }
 
     pub fn sort(&self, cx: &App) -> SortKey {
@@ -389,14 +404,39 @@ impl TaskBoard {
         let app = self.app.read(cx);
         let narrow = app.narrow;
         let snooze = self.view(cx) == View::Board && !narrow;
-        BoardTasks::new(
+        let mut tasks = BoardTasks::new(
             &app.board,
             &self.kind,
             &self.query,
             self.sort(cx),
             app.now(),
             snooze,
-        )
+        );
+        // G2.3/G2.4 hook: a profile's board shows the pen tab picked, and a gathered stack's levels as its one card.
+        if let (Some(e), BoardKind::Profile { .. }) = (&app.extras, &self.kind) {
+            let e = e.read(cx);
+            for list in tasks.shown.values_mut() {
+                list.retain(|t| e.shows_in_columns(&t.id));
+            }
+            tasks.shown_archived.retain(|t| e.shows(&t.id));
+            tasks.reminders.retain(|t| e.shows(&t.id));
+        }
+        tasks
+    }
+
+    /// G2.3/G2.4's state, on a profile's board.
+    pub fn extras(&self, cx: &App) -> Option<Entity<crate::extras::Extras>> {
+        match self.kind {
+            BoardKind::Profile { .. } => self.app.read(cx).extras.clone(),
+            _ => None,
+        }
+    }
+
+    /// Opens New task's dialog for a task in column `s` (G2.3/G2.4 hook).
+    pub fn new_task_in(&self, s: Status, window: &mut Window, cx: &mut App) {
+        if let Some(e) = self.app.read(cx).extras.clone() {
+            crate::extras::open_new_task(&e, model::ws(s), window, cx);
+        }
     }
 
     fn task(&self, id: &str, cx: &App) -> Option<HTask> {
@@ -1111,14 +1151,18 @@ impl TaskBoard {
                                 }),
                         )
                     })
-                    .when(can_add, |d| d.child(new_task_button(narrow, window))),
+                    .when(can_add, |d| {
+                        d.child(new_task_button(narrow, window).on_click(
+                            cx.listener(|b, _, window, cx| b.new_task_in(Status::Todo, window, cx)),
+                        ))
+                    }),
             )
     }
 }
 
 /// A board's New task button (`NewTaskButton`): just its + in the narrow layout. HOOK(G2.4): it opens New task's
 /// dialog.
-fn new_task_button(narrow: bool, window: &Window) -> impl IntoElement {
+fn new_task_button(narrow: bool, window: &Window) -> gpui::Stateful<gpui::Div> {
     div()
         .id("new-task")
         .flex()
@@ -1201,7 +1245,18 @@ impl Render for TaskBoard {
         let app = self.app.read(cx);
         let narrow = app.narrow;
         let tasks = self.tasks(cx);
-        let view = self.view(cx);
+        // G2.3/G2.4 hook: the graph view is extras.rs's, which a page switch can pick too.
+        let extras = self.extras(cx);
+        let stored = self.view(cx);
+        let view = match &extras {
+            Some(e) if e.read(cx).view == crate::extras::View::Graph => View::Graph,
+            Some(_) if stored == View::Graph => {
+                self.sync_graph(View::Graph, cx);
+                View::Graph
+            }
+            _ => stored,
+        };
+        let app = self.app.read(cx);
         let route_panel = app.router.panel().map(|p| p.task_id);
         let env = CardEnv {
             board: app.board.clone(),
@@ -1231,21 +1286,38 @@ impl Render for TaskBoard {
                 .text_color(theme::muted())
                 .child("Triage is not yet on this server: it comes with threads.")
                 .into_any_element(),
-            // HOOK(G2.3): the graph view (board/GraphView.tsx).
-            View::Graph => div()
-                .p(px(32.))
-                .text_color(theme::muted())
-                .child("The graph view comes with G2.3.")
-                .into_any_element(),
+            // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
+            View::Graph => extras
+                .as_ref()
+                .and_then(|e| crate::extras::graph(e, px(width), cx))
+                .unwrap_or_else(|| {
+                    div()
+                        .p(px(32.))
+                        .text_color(theme::muted())
+                        .child("The graph view of this board comes with G2.3.")
+                        .into_any_element()
+                }),
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
             View::Board if narrow => {
-                column::narrow_columns(self, &tasks, &env, cx).into_any_element()
+                column::narrow_columns(self, &tasks, &env, window, cx).into_any_element()
             }
-            View::Board => column::kanban(self, &tasks, &env, width, cx).into_any_element(),
+            View::Board => column::kanban(self, &tasks, &env, width, window, cx).into_any_element(),
         };
         let picked = env.picked.len();
         let menu = self.menu.clone();
         let confirm = self.confirm.clone();
+        // G2.3/G2.4 hook: the pens' tab bar, and the dialogs over the board (New task, a pen's name).
+        let pen_bar = match (&extras, &self.kind) {
+            (Some(e), _) => Some(crate::pens::tab_bar(e, window, cx)),
+            (None, BoardKind::Profile { .. }) => {
+                Some(pen_tabs(tasks.total - tasks.archived.len(), narrow).into_any_element())
+            }
+            _ => None,
+        };
+        let extra_overlays = extras
+            .as_ref()
+            .map(|e| crate::extras::overlays(e, cx))
+            .unwrap_or_default();
         div()
             .id("task-board")
             .track_focus(&self.focus)
@@ -1264,9 +1336,7 @@ impl Render for TaskBoard {
                 cx.listener(|b, _: &gpui::MouseUpEvent, _, cx| b.lasso_up(cx)),
             )
             .child(header)
-            .when(matches!(self.kind, BoardKind::Profile { .. }), |d| {
-                d.child(pen_tabs(tasks.total - tasks.archived.len(), narrow))
-            })
+            .children(pen_bar)
             .children(filter_bar)
             .when_some(self.drop_err.clone(), |d, err| {
                 d.child(
@@ -1302,6 +1372,7 @@ impl Render for TaskBoard {
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
             .children(confirm)
+            .children(extra_overlays)
     }
 }
 

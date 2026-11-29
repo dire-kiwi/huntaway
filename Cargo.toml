@@ -3,33 +3,44 @@
 # `default-members` one crate a line.
 [workspace]
 members = [
-    "rust/shim",
-    "rust/store",
-    "rust/protocol",
-    "rust/server",
-    "rust/ui",
-    "rust/web",
-    "rust/editor",
-    "rust/platform",
-    "rust/client",
-    "rust/shared",
-    "rust/widgets",
-    "rust/a2ui",
-    "rust/prompts",
+  "rust/shim",
+  "rust/store",
+  "rust/protocol",
+  "rust/server",
+  "rust/ui",
+  "rust/web",
+  "rust/editor",
+  "rust/platform",
+  "rust/client",
+  "rust/shared",
+  "rust/widgets",
+  "rust/a2ui",
+  "rust/prompts",
+  "rust/machine",
+  "rust/speech-worker",
+  "rust/markdown",
+  "rust/runs",
+  "rust/git",
+  "rust/board",
 ]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
 default-members = [
-    "rust/shim",
-    "rust/store",
-    "rust/protocol",
-    "rust/server",
-    "rust/platform",
-    "rust/client",
-    "rust/shared",
-    "rust/a2ui",
-    "rust/prompts",
+  "rust/shim",
+  "rust/store",
+  "rust/protocol",
+  "rust/server",
+  "rust/platform",
+  "rust/client",
+  "rust/shared",
+  "rust/a2ui",
+  "rust/prompts",
+  "rust/machine",
+  "rust/speech-worker",
+  "rust/runs",
+  "rust/git",
+  "rust/board",
 ]
 resolver = "3"
 
@@ -58,3 +69,9 @@ uuid = { version = "1", features = ["v4"] }
 
 # GPUI comes from Zed's repository, whose own [patch.crates-io] doesn't reach a crate that depends on it: these are the
 # forks it builds against (Zed's Cargo.toml at the rev in rust/ui/Cargo.toml).
+
+[profile.dev.package.fearless_simd]
+codegen-backend = "llvm"
+
+[profile.dev.package.memchr-n]
+codegen-backend = "llvm"

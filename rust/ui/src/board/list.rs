@@ -198,6 +198,9 @@ pub fn list_view(
                             d.child(
                                 div()
                                     .id(SharedString::from(format!("list-new-{}", s.as_str())))
+                                    .on_click(cx.listener(move |b, _, window, cx| {
+                                        b.new_task_in(s, window, cx)
+                                    }))
                                     .ml_auto()
                                     .flex()
                                     .items_center()

@@ -35,6 +35,8 @@ pub struct Fixture {
 /// The host id a fixture's board is on.
 pub const FIXTURE_HOST: &str = "fixture";
 
+pub use crate::model::parse_time;
+
 impl Fixture {
     pub fn parse(json: &str) -> anyhow::Result<Self> {
         let v: Value = serde_json::from_str(json)?;

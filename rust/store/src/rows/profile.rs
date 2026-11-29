@@ -201,10 +201,95 @@ pub fn insert(conn: &Connection, profile: &ProfileRow) -> Result<()> {
 
 /// Writes every column of the profile.
 pub fn update(conn: &Connection, profile: &ProfileRow) -> Result<()> {
+    save(conn, profile, true)
+}
+
+/// Writes every column of the profile, as `ProfileRepo.update` writes those a patch gives; with `name_given` (the
+/// patch named it), its name is no other profile's former name any more.
+pub fn save(conn: &Connection, profile: &ProfileRow, name_given: bool) -> Result<()> {
     profile.write(conn, &update_sql("profiles", COLUMNS))?;
+    if name_given {
+        conn.execute(
+            "DELETE FROM profile_former_names WHERE name = ?1",
+            [&profile.name],
+        )?;
+    }
+    Ok(())
+}
+
+/// Notes that the profile was called `from` (HE-46): settings sync tells a rename from a removal by it.
+pub fn renamed(conn: &Connection, id: &str, from: &str) -> Result<()> {
     conn.execute(
-        "DELETE FROM profile_former_names WHERE name = ?1",
-        [&profile.name],
+        "INSERT INTO profile_former_names (name, profile_id) VALUES (?1, ?2)
+         ON CONFLICT (name) DO UPDATE SET profile_id = excluded.profile_id",
+        [from, id],
     )?;
     Ok(())
+}
+
+/// How many of the profile's tasks have an agent running.
+pub fn running(conn: &Connection, id: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COUNT(*) FROM tasks WHERE profile_id = ?1 AND running = 1",
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
+/// What deleting a profile took with it: its projects, and its tasks in no project (scratch, group, assistant, pens
+/// and pen threads), review threads aside.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Deleted {
+    pub projects: Vec<String>,
+    pub tasks: Vec<String>,
+}
+
+fn ids(conn: &Connection, sql: &str, id: &str) -> Result<Vec<String>> {
+    let mut statement = conn.prepare_cached(sql)?;
+    let rows = statement
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// Deletes the profile and what hangs off it, by hand and in the old `delete_profile`'s order: review threads, its
+/// other tasks, its projects, the row (`ProfileRepo.delete`).
+pub fn delete(conn: &Connection, id: &str) -> Result<Deleted> {
+    let projects = ids(conn, "SELECT id FROM projects WHERE profile_id = ?1", id)?;
+    let tasks = ids(
+        conn,
+        "SELECT id FROM tasks WHERE profile_id = ?1 AND project_id IS NULL AND kind = 'task'",
+        id,
+    )?;
+    conn.execute(
+        "DELETE FROM tasks WHERE profile_id = ?1 AND kind = 'review'",
+        [id],
+    )?;
+    conn.execute("DELETE FROM tasks WHERE profile_id = ?1", [id])?;
+    conn.execute("DELETE FROM projects WHERE profile_id = ?1", [id])?;
+    conn.execute("DELETE FROM profiles WHERE id = ?1", [id])?;
+    Ok(Deleted { projects, tasks })
+}
+
+/// Every folder a project or task on this host points at: what keeps a data-folder folder from being removed.
+pub fn used_paths(conn: &Connection) -> Result<Vec<String>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT repo_path AS p FROM projects UNION SELECT scratch_path FROM projects UNION SELECT worktrees_root FROM projects
+         UNION SELECT worktree_path FROM tasks WHERE worktree_path IS NOT NULL UNION SELECT work_dir FROM tasks WHERE work_dir IS NOT NULL",
+    )?;
+    let rows = statement
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// How many tasks in the profile's projects have a worktree or a recorded start: what deleting it has to remove from
+/// their repositories first (`Worktrees.deleteProfile`).
+pub fn worktrees(conn: &Connection, id: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COUNT(*) FROM tasks t JOIN projects p ON t.project_id = p.id
+         WHERE p.profile_id = ?1 AND (t.worktree_path IS NOT NULL OR t.start_from IS NOT NULL)",
+        [id],
+        |r| r.get(0),
+    )?)
 }

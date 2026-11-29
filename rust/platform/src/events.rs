@@ -106,6 +106,26 @@ impl Events {
     /// Publishes an event of `kind` with `fields` at once. Inside a transaction, use [`crate::db::Tx::emit`].
     pub fn emit(&self, kind: &str, fields: impl IntoIterator<Item = (String, Value)>) {
         let mut state = self.state();
+        Events::publish(&mut state, kind, fields);
+    }
+
+    /// Publishes events at once, in order, as one batch (a transaction's, after its commit): no subscriber that
+    /// [`Events::sync`]s after taking the first sees only some of them, as no fiber of the TS server's runs between
+    /// the events one commit publishes.
+    pub fn emit_all(&self, events: impl IntoIterator<Item = (String, Fields)>) {
+        let mut state = self.state();
+        for (kind, fields) in events {
+            Events::publish(&mut state, &kind, fields);
+        }
+    }
+
+    /// Waits until a batch being published ([`Events::emit_all`]) is all published: a subscriber that took an event
+    /// calls it before taking what else is there, to take the rest of the event's batch with it.
+    pub fn sync(&self) {
+        drop(self.state());
+    }
+
+    fn publish(state: &mut State, kind: &str, fields: impl IntoIterator<Item = (String, Value)>) {
         let event = BoardEvent::new(kind, fields, state.seq + 1);
         state.seq += 1;
         // A full queue is a subscriber that fell behind: it is dropped, which ends its stream. A closed one is gone.

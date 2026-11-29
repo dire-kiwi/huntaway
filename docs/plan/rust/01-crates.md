@@ -33,10 +33,11 @@ rust/
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
   hooks/         huntaway-hooks          bins approval-hook, gh-hook, gh-run: huntaway-shared and std only
   speech-worker/ huntaway-speech-worker  bin: transcribe.cpp in a process of its own, as speech-worker.ts is
-  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bins fake-claude, fake-gh (R9.5)
+  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bin fake-gh (R9.5; fake-claude is huntaway-runs' since R3.1)
   client/        huntaway-client         packages/client and apps/web/src/state: sessions, the board, threads, queries and mutations
-  widgets/       huntaway-widgets        the UI's primitives: controls, text input, menus, lists, Markdown, highlighted code
-  editor/        huntaway-editor         the code editor that replaces Monaco (02-ui.md)
+  widgets/       huntaway-widgets        the UI's primitives: theme, fonts, icons, controls, menus, dialogs, lists
+  markdown/      huntaway-markdown       Markdown as the thread draws it, highlighted code (irosashi), selection
+  editor/        huntaway-editor         text input (TextInput, TextArea); the code editor that replaces Monaco grows here (02-ui.md)
   term/          huntaway-term           the terminal view that replaces xterm.js (02-ui.md)
   ui/            huntaway-ui             the views: one module per folder of apps/web/src/components
   web/           huntaway-web            the wasm entry on gpui_web: the browser's side (routes, storage, sockets, frames, the accessibility mirror)
@@ -124,23 +125,173 @@ still works).
 clients; each group is a file of its own, named for `apps/server/src/rpc/<group>.ts`, with one `register` function:
 
 ```rust
+use huntaway_protocol::rpc::profiles as p;
+
 pub fn register(r: &mut Registry) {
-    r.void("profiles.list", Some(Scope::Read), |call| async move { answer(call.server.board.profiles_list()) });
-    r.unary("tasks.get", Some(Scope::Read), |call, p: TasksGet| async move { answer(call.server.board.tasks_get(&p.id)) });
+    r.method::<p::ProfilesList, _, _>(|call, ()| async move { answer(call.server.board.profiles_list()) });
+    r.method::<p::ProfilesUpdate, _, _>(|call, payload| async move {
+        answer(Profiles::of(&call.server).update(&payload.id, &payload.patch))
+    });
 }
 ```
 
-Adding a group is its file, its `mod` line and its `register` line in `rpc::registry()`. A handler gets a `Call` (the
-server, the headers, the session let in) and gives a `Reply`: an exit (`answer` for a `Result<_, Fail>`, `success`,
-`fail`, `die`) or a stream (`Reply::Stream`, fed by a task the handler spawns, ended by dropping its sender). The
-registry is keyed by tag only, so R1.3's catalog can give each method's scope and payload type.
+Adding a group is its file, its `mod` line and its `register` line in `rpc::registry()`. `Registry::method::<M>` takes a
+method of the generated contract: its tag, scope and payload type are `M`'s (`r.void` and `r.unary`, which name them by
+hand, are what the first groups used). A handler gets a `Call` (the server, the headers, the session let in) and gives
+a `Reply`: an exit (`answer` for a `Result<_, Fail>`, `success`, `fail`, `die`) or a stream (`Reply::Stream`, fed by a
+task the handler spawns, ended by dropping its sender). A method of the catalog no group registers is answered
+`Unavailable` (`rpc/catalog.rs`, [03-testing.md](03-testing.md#wire)).
+
+#### As built in R1.4, R1.5 and R2.1
+
+- **The areas' services live in `huntaway-server` for now**, one module per TS area (`settings/`, `profiles/`,
+  `lifecycle/`), each a plain struct over the server's `Db` (`Profiles::of(&server)`), its writes in `db.tx` with the
+  TS server's SQL (the rows' functions in `huntaway-store::rows`) and events (`tx.emit`, in the schema's field order).
+  They move to `huntaway-board` with the board's crate, when the areas below them (git, agents) exist to be its
+  dependencies. `profiles::checks` has the checks projects use too (`check_github_account`, `reviewers_value`,
+  `default_clone_dir`, `path_starts_with`); `settings::folders` has `expand_tilde` and `parent_of`;
+  `huntaway_platform::socks` the SOCKS proxy's check.
+- **Board events**: a transaction's events are published as one batch (`Events::emit_all`), and `board.watch` takes
+  everything its subscriber's queue holds, after `Events::sync`, so a commit's events arrive in one chunk as on the TS
+  server; over a websocket the chunks ready when the last was acknowledged go as one.
+- **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
+  listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
+- **What answers `Unavailable` on purpose**, though its method is served: `profiles.update` with an Asana token
+  (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
+  start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
+  http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
+  `tasks.unmerged`, `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
+  `refresh` fetches nothing.
+- **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
+  (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
 
 The board's reads (`board.rs`) decode the wire types from the store's rows serialized as JSON (a row's columns are the
-wire type's fields), adding what the wire adds; they move to `huntaway-board` with R1.4. The boards the server makes
-itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
+wire type's fields), adding what the wire adds; they move to `huntaway-board` with the areas (above). The boards the
+server makes itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
 rows and publish its events, checked against folders the TS server made (`rust/server/tests/seed.rs`); they move to
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
 `settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
+
+#### As built in R7.10: speech
+
+- **`huntaway-speech-worker`** (`rust/speech-worker`) is a library and a binary. The library is what the server shares
+  with the worker and has no native code: `protocol` (the JSON lines of `workerProtocol.ts`, byte for byte, so either
+  worker serves either server) and `audio` (`audio.ts`, and Effect's `Base64.decode` rules). The binary is
+  `speech-worker.ts`: one request a line, answered in order, the model kept loaded, exit 0 when stdin closes.
+- **transcribe.cpp is not built by Cargo.** The worker `dlopen`s (`libloading`) the same prebuilt `libtranscribe` the TS
+  worker loads through koffi, from the same npm package (`@transcribe-cpp/<platform>`, put in the checkout by `pnpm
+  install`): `TRANSCRIBE_LIBRARY`, else a `node_modules` above the worker's binary or the working folder (npm's layout
+  or pnpm's store). As `transcribe-cpp`'s loader does, it refuses a package whose `contract.json` names another header
+  hash or version, and a library whose version or struct layouts (`transcribe_abi_struct_size`) differ from the
+  binding's. Only the calls the worker makes are bound (load, capabilities, `long_form`, one session and run a piece).
+  This replaces the plan's `cmake` and `bindgen` build: no C++ toolchain in `cargo test`, the same engine on the same
+  GGUF files, and the error texts the TS worker gives (`loading model …: file not found (status 3)`). A release must
+  ship the package's folder and point `TRANSCRIBE_LIBRARY` at it (R9); the opt-in CUDA package isn't looked for.
+- **`huntaway-machine::speech`** is `SpeechEngine` (the worker's process: one request at a time; a request whose future
+  is dropped drops the process with it; stopped after ten idle minutes; five minutes a request), behind an `Engine`
+  trait, and `Speech` over an `Http` trait (`ReqwestHttp`: reqwest with rustls). The wire types (`SpeechStatus` and the
+  rest) are in `speech::types` for now; they move to `huntaway-protocol` when the composer's dictation (G3.4) needs them.
+  `huntaway-speech-worker` dev-depends on `huntaway-machine`, so the engine's tests run the real binary
+  (`CARGO_BIN_EXE_…`).
+- **`rpc/speech.rs`** makes the area's service on the first call, one per data folder, until the composition root
+  gives `Server` its services. The worker is `$HUNTAWAY_SPEECH_WORKER`, else `huntaway-speech-worker` beside
+  `huntaway-rs` (`cargo build` builds both; `cargo build -p huntaway-server`, as `test-server.sh --rust` runs it, builds
+  only the server, so a transcription there needs `cargo build -p huntaway-speech-worker` first).
+- **Tests**: `audio.test.ts`'s and `Speech.test.ts`'s cases (`rust/machine/tests/speech.rs`, a fake HTTP client and
+  engine), `SpeechEngine.test.ts`'s (`rust/speech-worker/tests/engine.rs`, the real worker; without the npm package,
+  as in CI's `cargo test`, it checks only that the worker says the library is missing). Gated by variables, as no model
+  is cached on a test machine: `HUNTAWAY_SPEECH_TEST_MODEL` (a GGUF file; with `HUNTAWAY_SPEECH_TEST_PCM` and
+  `HUNTAWAY_SPEECH_TEST_TEXT`, a recording and what it must say) transcribes with a real model;
+  `HUNTAWAY_SPEECH_TEST_NETWORK=1` reaches Hugging Face with the real client (a small file of a model's repository, no
+  model). Wire: the `speech.*` cases of `tests/parity/wire-cases.json` (status, the refusals, every `transcribe`
+  refusal with no model).
+
+#### As built in R3.1: the run folder and the shim (`huntaway-runs`)
+
+`rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
+
+- **`dir::RunDir`** (`RunDir.ts`): the `runs/` folder, this boot's id (read once), `list`, `remove`, `write_header`,
+  `rebooted`, `prepare`. A folder's files are `huntaway_store::datadir::run::RunFolder`'s, byte for byte the
+  TypeScript's (`read_output`, `append_input`, `exit`, `pids`, markers, the `background*` files…).
+- **`repo::RunRepo`** (`RunRepo.ts`) over `Db`: each method a transaction or a read. The statements are
+  `huntaway_store::rows::run` (`RunRow`, which is `Run`: every column but `usage_*`; `RunColumns` for the progress
+  columns, `Some(None)` writing NULL), so a line handler calls them on its own `Tx` with the offset (`save_offset`).
+- **`shim::Shim`** (`Shim.ts`): `binary` (`--shim-bin`, else the newer of the checkout's `target/{release,debug}`, else
+  beside `HUNTAWAY_EXE`), `spawn` (the TypeScript's checks and texts; the agent's environment is the server's less
+  `ServerConfig::agent_env()`'s, plus the spec's pairs; the shim's first process is waited for, never signalled; up to 5 s
+  for `pid` or `exit`), `kill`, `kill_agent_only`, `vanished`, `stop_orphan`/`watch_orphan`, `reap`/`watch_reap`,
+  `resume_marked`. The SIGKILLs and watches that outlive a call are tasks in the service's `JoinSet`, aborted when it
+  goes; `settled()` waits for them (tests). Time is `tokio::time`, so the paused clock drives the graces.
+- **`output::RunOutput`**: a trait (`handle(run, line, end)`, optional `handle_chunk`, `released`), the drivers' line
+  handlers' (R3.2); `LogOutput` is `layerLog`.
+- **`follower::RunFollower`** (`RunFollower.ts`): one tokio task per run, keyed by id; following again replaces (the
+  old task's future dropped). The loop is the TypeScript's (200 ms polls, the shim checked every 10th idle pass, the
+  vanished shim's `exit` written, `FOLDER_REMOVED`, `SHIM_VANISHED`). `released` runs from a drop guard, so a stop calls
+  it too. **Decided**: the task leaves the map before it offers `RunExited`, so `is_following` is false once the exit
+  can be taken (the TypeScript's `FiberMap` removes the fiber just after).
+- **`recovery::Recovery`**: `Runs.reattach`'s run half: `resume_marked` for every folder, then each run that hadn't
+  exited `adopt`ed (a newer format or never started: reaped, `RunExited` with the TypeScript's texts; else set `running`
+  and followed from its offset). `adopt` doesn't follow, so R3.4 can put `AgentRequests.resume` before following.
+  Left for R3.4/R3.5: the task's `steerable`, `RunInput.rearm`, `BackgroundWork.keepKilled` for a given-up run, and the
+  tasks `idle_running` finds (Needs attention, "Interrupted by server restart").
+- **`fake-claude`** (`src/bin/fake-claude.rs`): packages/testing's `fake-claude.ts` in Rust, every knob and marker but
+  `fake-quiz` (learning's, which comes with it). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
+  21 scenarios (`tests/fixtures/fake-claude`, recorded by `rust/runs/scripts/record-fake-claude.mjs`). A
+  `fake-dev-server` shell is `fake-claude __fake_dev_server` (a listener), not Node.
+
+Checked: the cases of `RunDir.test.ts`, `RunRepo.test.ts`, `RunFollower.test.ts` and `Shim.test.ts`; a run on the
+workspace's `ia-shim` and `fake-claude` followed across a restart of the services; a TypeScript test server's finished run
+folder and row (`tests/fixtures/ts-finished-run`) read, written back byte for byte, and followed. By hand with
+`examples/run-swap.rs` on a stopped `--seed --fake-claude` test server: Rust re-attached a run the TypeScript server
+left going, interrupted it through the shim the TypeScript started, and saw its exit, and the TypeScript server, started
+again, resumed at the offset Rust saved and ended it; and the other way, a run Rust started (its folder, its row, the
+Rust fake-claude) was adopted by the TypeScript server, which took its session id, stopped it, and ended it "Stopped by
+user". The tests find `ia-shim` at `target/debug/ia-shim`, else build it into `target/runs-tests-shim` (the outer
+cargo may hold `target/`'s lock).
+#### As built in R5.1: `huntaway-git`, git and worktrees
+
+`rust/git` has `Git`, `paths`, `GitHubAccess`, `branchNames`, `worktree/`, `TaskBase`, `Worktrees` and
+`StatusScripts`, function for function (`worktree::upstream::start_point` is `startPoint`, and so on), the same git
+commands, arguments, environment (`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` for polled reads, hooks on),
+timeouts (60 s a command and a fetch, 30 min a setup or teardown script, 5 min a status script, 5 s `ssh -G`) and
+texts. How it is built and what it reaches:
+
+- **`Git::new(config.agent_env())`** runs git with tokio (not `Proc`: it needs stdout as bytes, a 64 MiB cap with
+  `truncated`, and stdin); `ssh -G` goes through `Proc`. Scripts (`worktree::scripts::run_script`) lead a process group
+  of their own, killed with `SIGKILL` when over their time, when they fail, or when their caller stops waiting; left
+  alone when they succeed.
+- **Reads** are the store's rows (`board::Reads` over `Db`); `huntaway-store` gained `task::review_threads`,
+  `held_by`, `worktrees_in_flux` and `running` for it. Rows are `TaskRow`/`ProjectRow`, not the wire `Task`.
+- **Writes and other areas** are a `board::Board` the composition root implements: `change` (`Tasks.change` with
+  `Actor.board`, its checks and its event) and `notice` (`Threads.notice`), and, doing nothing by default until their
+  areas are ported, `record_fingerprint` and `hold_project` (6.11's `Projects`/`Relocation`), `stop_leftovers`
+  (`Leftovers.stopTask`), `forget_checkpoints` (R5.2), `delete_project`/`delete_profile`. `Worktrees::before_teardown`
+  takes `Terminals`' hook (R7.1). `GitHubAccess` is a trait (`NoGitHub` is `layerNone`); its 4.8 stack methods come
+  with R5.5.
+- **Values on the wire** (`wire::DiffResult`, `MergeWork`, `Branch`, `MergedWorktreeResult`) are serde structs in the
+  contract's field order, here until R1.3 puts them in `huntaway-protocol`. No RPC is wired yet: `git.taskDiff`,
+  `git.mergeWork` and `projects.branches` are `TaskBase::diff`, `merge_work` and `branches`;
+  `git.setupWorktree`/`teardownWorktree` are `Worktrees::setup`/`teardown` with `idle`, `projects.removeMergedWorktrees`
+  is `remove_merged`. `StatusScripts::changed` is the reactor's to call, in commit order.
+- **Checked**: the cases of `Git.test.ts`, `Worktrees.test.ts`, `TaskBase.test.ts`, `StatusScripts.test.ts`,
+  `branchNames.test.ts` (its `branchNamesOf` case) and `worktree/files.test.ts`, on real repositories
+  (`rust/git/tests`); and `tests/golden.rs`, which runs the TypeScript `TaskBase` under node
+  (`tests/golden/taskbase.ts`) over the same board and repositories and compares the answers (`diff`, `mergeWork` and
+  `branches` as text), skipped where `pnpm install` hasn't been run. Left to their areas: `Worktrees.test.ts`' launch
+  cases (runs), the tasks area's checks on `start_from`, and the case that needs `Restack` (R5.5). An I/O error's text
+  in a worktree file's report is Rust's, not Node's.
+#### As built in R2.2 to R2.4: the board's writes
+
+`huntaway-board` (`rust/board`) holds what the board's areas write. What its services share is one struct,
+`huntaway_board::Areas` (the database, `KeyedLock`, the reactor's `Changes`, the data folder, home, `Proc`,
+`--no-agents`), built in `rpc::Server::new` and reached as `call.server.areas`; each area adds its methods in an
+`impl Areas` block of its own module (`tasks::service`, `projects`, `pens`, `attachments`, `tasks::dependencies`), so
+an area is a module, not a field. A method returns `Result<_, huntaway_board::Fail>` (the contract's `RpcError`, or a
+defect), which an RPC file maps to the server's `board::Fail` (`rpc::pens::board_fail`). A change runs as the
+TypeScript's does: `self.locks.lock(LockKey::Task(id)).await`, then `self.db.tx(|tx| …)` reading, deciding (the pure
+rules), writing and `tx.emit`ting, then `self.changes.offer(…)` after the commit. `huntaway_board::wire` has the rows'
+wire conversions the writes give back, the same as `board.rs`'s reads (which R1.4 moves here: they should then share
+them). `huntaway_board::git` is the little of the system git the projects area and sets run, until `huntaway-git`.
 
 ## The toolchain and Cranelift
 
@@ -219,7 +370,7 @@ from the TypeScript server unless said.
 | `desktop/` | 1,653 | `huntaway-machine::desktop` | `cua-driver` |
 | `spaces/` | 3,860 | `huntaway-machine::spaces` | `docker` (the CLI); Teleport: `rusty-leveldb`, `snap`, `aes` and `cbc` and `pbkdf2` for Chromium's cookies, `oo7` for the keyring |
 | `browser/` | 2,404 | `huntaway-machine::browser` | Chrome over `--remote-debugging-pipe` (fds 3 and 4 through `command-fds`), CDP by hand as `cdp.ts`, `zip` for Chrome for Testing |
-| `speech/`, `speech-worker.ts` | 623 | `huntaway-machine::speech`, and the worker `huntaway-speech-worker` | transcribe.cpp built by `cmake` in the worker crate and bound with `bindgen`; the same GGUF models and catalog. The worker stays a process of its own, so a crash in native code does not end the server |
+| `speech/`, `speech-worker.ts` | 623 | `huntaway-machine::speech`, and the worker `huntaway-speech-worker` | transcribe.cpp's prebuilt library from its npm package, loaded with `libloading` (as built in R7.10, above: not built by Cargo); the same GGUF models and catalog; `reqwest` with rustls for the download. The worker stays a process of its own, so a crash in native code does not end the server |
 | `update/` | 2,249 | `huntaway-update::update` | `reqwest` (GitHub releases), `tar`, `flate2`, `semver`; `systemctl` |
 | `analytics/` | 791 | `huntaway-update::analytics` | — |
 | `hooks/` | 300 | `huntaway-hooks` | std and `huntaway-shared` only, no tokio: a hook starts in a few milliseconds rather than 25 to 60 |
@@ -242,7 +393,7 @@ The migrations folder (21 files, 1,260 lines, about 63 `CREATE TABLE`s) goes to 
 | `packages/shared` | 2,119 | `huntaway-shared` | Approval-rule matching, the shell reader, gh's argument rules, `browserUrl`, `frameCsp`, `htmlRender`, keys. Used by the hooks, the server and the UI |
 | `packages/a2ui` | 3,437 | `huntaway-a2ui` | The macros and builder (ported from A2UI's Python SDK to TypeScript, now to Rust), the catalogs, `a2ui_check`'s rules. The React renderer (`@a2ui/react`) is replaced by views in `huntaway-ui` |
 | `packages/client` | 3,027 | `huntaway-client` | With `apps/web/src/state` (975) |
-| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-claude` and `fake-gh` |
+| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-gh`. `fake-claude` has a Rust twin in `huntaway-runs` (R3.1), held to the TypeScript one's output |
 | `packages/plugin` | 606 | — | A plugin is TypeScript on Effect; see the plugin host |
 | `rust/shim` | 135 | `ia-shim` | Unchanged |
 

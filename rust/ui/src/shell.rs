@@ -33,6 +33,13 @@ pub struct Shell {
     drawer: Entity<Sidebar>,
     /// The board on show, by its key (`boardKey`), kept while the route stays on it.
     board: Option<(String, Entity<TaskBoard>)>,
+    /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
+    /// fixture's board shows a placeholder.
+    task_panel: Option<Entity<crate::task::TaskPanel>>,
+    /// Shows the route's task over any page (`?page=task`), not only over a board.
+    pub any_page_panel: bool,
+    /// Called once the task panel has drawn its task.
+    panel_drawn: Option<Box<dyn FnOnce()>>,
     focus: FocusHandle,
     /// Called once it has drawn a board (the web build marks the page for scripts/ui-compare.mjs).
     on_drawn: Option<Box<dyn FnOnce()>>,
@@ -70,10 +77,45 @@ impl Shell {
             sidebar,
             drawer,
             board: None,
+            task_panel: None,
+            any_page_panel: false,
+            panel_drawn: None,
             focus,
             on_drawn: None,
             _subscriptions: subs,
         }
+    }
+
+    /// Calls `f` once the task panel has drawn the route's task.
+    pub fn on_panel_drawn(&mut self, f: impl FnOnce() + 'static) {
+        self.panel_drawn = Some(Box::new(f));
+    }
+
+    /// G3.1's `TaskPanel` over the page, made once the page has a client.
+    fn task_panel(
+        &mut self,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::task::TaskPanel>> {
+        let app = self.app.read(cx);
+        let client = app.client.clone()?;
+        if self.task_panel.is_none() {
+            let (router, store) = (app.router.clone(), app.store.clone());
+            let any_page = self.any_page_panel;
+            let drawn = self.panel_drawn.take();
+            self.task_panel = Some(cx.new(|cx| {
+                let mut p = crate::task::TaskPanel::new(client, router, Some(store), cx);
+                p.any_page = any_page;
+                if let Some(f) = drawn {
+                    p.on_drawn(f);
+                }
+                p
+            }));
+        }
+        let p = self.task_panel.clone()?;
+        let left = if narrow { 0. } else { crate::sidebar::WIDTH };
+        p.update(cx, |p, cx| p.set_content_left(left, cx));
+        Some(p)
     }
 
     /// The board on show, if the route shows one.
@@ -379,7 +421,7 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
 }
 
 /// The task open over a board (G3.1's `TaskPanel`/`TaskModal`): until then, its key and title, and closing it.
-fn task_panel(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl IntoElement {
+fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl IntoElement {
     let a = app.read(cx);
     let task = a.board.tasks.get(task_id).cloned();
     let title = task
@@ -522,6 +564,9 @@ impl Render for Shell {
         }
         let page_el = self.page(&route, window, cx);
         let app_entity = self.app.clone();
+        // G3.1 hook: the task view over the page; a fixture's board, with no client, has a placeholder.
+        let task_panel = self.task_panel(narrow, cx);
+        let panel = panel.filter(|_| task_panel.is_none());
         root.flex()
             .flex_col()
             .child(
@@ -539,7 +584,9 @@ impl Render for Shell {
                             .min_w_0()
                             .h_full()
                             .child(div().flex().flex_col().size_full().min_w_0().child(page_el))
-                            .when_some(panel, |d, id| d.child(task_panel(&self.app, &id, cx))),
+                            .when_some(panel, |d, id| {
+                                d.child(task_placeholder(&self.app, &id, cx))
+                            }),
                     )
                     // The drawer over the page, after it so it's drawn on top.
                     .when(narrow && drawer_open, |d| {
@@ -570,6 +617,7 @@ impl Render for Shell {
                         )
                     }),
             )
+            .children(task_panel)
             .into_any_element()
     }
 }

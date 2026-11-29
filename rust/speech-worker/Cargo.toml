@@ -1,0 +1,28 @@
+[package]
+name = "huntaway-speech-worker"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's speech engine (apps/server/src/speech-worker.ts): transcribe.cpp in a process of its own, and what the server and it say to each other"
+
+# The library is what the server needs of the worker (its protocol and the audio's plain functions), with no native
+# code; the binary is the worker itself, transcribe.cpp loaded with `libloading`.
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "huntaway-speech-worker"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = "0.22"
+sha2 = "0.10"
+libloading = "0.8"
+
+[dev-dependencies]
+huntaway-machine = { path = "../machine" }
+tokio = { workspace = true }
+tempfile = "3"
+futures-util = "0.3"

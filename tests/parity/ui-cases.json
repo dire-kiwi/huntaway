@@ -26,6 +26,243 @@
       "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside; G2.2's board 1.16%, 0.10%"
     },
     {
+      "name": "stack.board",
+      "path": "/",
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3,
+      "outside": 0.8,
+      "why": "G2.3: the seeded demo board's All tab: a gathered stack's card in In review, pen labels over cards, the fanout badges. Measured 2.77%, 0.66% outside (HE-141): the rest is the header's controls and the cards' own (G2.2), not the stack's card"
+    },
+    {
+      "name": "stack.open",
+      "path": "/",
+      "steps": [
+        "click role=tab[name=/Stack/]",
+        "wait New API fields on the card"
+      ],
+      "query": {
+        "pen": "Stack"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 1.4,
+      "why": "G2.3: the Stack pen's tab, its stack gathered into one card. Measured 2.14%, 1.17% outside: the React board draws the empty To do and Needs attention columns as strips (taskBoard/model.ts asStrip), which is G2.2's"
+    },
+    {
+      "name": "pens.tab",
+      "path": "/",
+      "steps": [
+        "click role=tab[name=/Release/]",
+        "wait Release thread"
+      ],
+      "query": {
+        "pen": "Release"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.7,
+      "why": "G2.3: the Release pen's tab, with the Active and Inactive views, the inactive pens, the pen's and the pens thread. Measured 1.42%, 0.54% outside"
+    },
+    {
+      "name": "graph",
+      "path": "/",
+      "steps": [
+        "click Graph",
+        "wait Not linked to other tasks"
+      ],
+      "query": {
+        "view": "graph"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.7,
+      "why": "G2.3: the graph view: a stack's levels landing after each other, a task waiting for two, two tasks from one prompt boxed, the rest in a grid. Measured 2.02%, 0.54% outside (the header's bins, which the React board leaves out in the graph view, are G2.2's)"
+    },
+    {
+      "name": "new-task",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "wait Reads as"
+      ],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.7,
+      "outside": 0.8,
+      "why": "G2.4: the new task dialog, empty. Measured 2.40%, 0.62% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.attachment",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type Make the login page remember the last user",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[aria-label=Description]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "Make the login page remember the last user",
+        "attach": "notes.txt"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 0.5,
+      "why": "G2.4: a description and a file attached (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 2.09%, 0.38% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.completion",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type Fix it /",
+        "wait Type, label or command"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "Fix it /"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "G2.4: the `/` token's list open. Measured 2.26%, 0.42% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.at",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type See @DEMO-1",
+        "wait Projects and tasks"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "See @DEMO-1"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3.1,
+      "outside": 0.7,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside: its rows are 27px where Chromium's are 26.75 (huntaway-editor's list). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.phone",
+      "path": "/",
+      "size": "390x844",
+      "steps": [
+        "click New task",
+        "wait Reads as",
+        "hover Reads as"
+      ],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 6.5,
+      "outside": 4.2,
+      "why": "G2.4: the dialog on a phone. Measured 6.08%, 3.83% outside: the placeholder's first line is within a pixel of the text area's width, and GPUI wraps it a word sooner than Chromium, which moves every line under it; and the board behind is the desktop one (the phone board is G2.1's and G2.2's)"
+    },
+    {
+      "name": "task.details",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "1600x900",
+      "threshold": 2.3,
+      "outside": 0.8,
+      "why": "G3.1: a task in To do opens on its Details tab, in the dialog over the profile's board (?task= takes the key: both pages read it with tasks.get, the GPUI one finds it on the board). B is rust/web's ?page=task: the GPUI board with the task panel over it. Measured 1.98%, 0.58% outside: glyph edges, the backdrop's 2px blur over the board (GPUI has no backdrop blur) and the side column's sections drifting a pixel (GPUI lays out whole pixels)"
+    },
+    {
+      "name": "task.thread",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "1600x900",
+      "threshold": 1.5,
+      "outside": 0.35,
+      "why": "G3.1: a task in progress opens on the Thread tab, its key items beside it (its status and the agent's todo list). The thread is G3.2's placeholder (the empty thread's notice over the composer's look) until its ThreadView. Measured 1.16%, 0.22% outside"
+    },
+    {
+      "name": "task.side",
+      "path": "/profile/Default?task=DEMO-2&side",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "side": ""
+      },
+      "size": "1600x900",
+      "threshold": 2.7,
+      "outside": 0.9,
+      "why": "G3.1, the panes resized: collapsed into the side panel beside the board, too narrow for the column beside the tab (one list, the controls in a row of their own). Most of the difference is the board left of it (G2.2's). Measured 2.37%, 0.65% outside"
+    },
+    {
+      "name": "task.narrow",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "820x1100",
+      "threshold": 3.7,
+      "outside": 1.7,
+      "why": "G3.1: the dialog in a window under 880 wide, the details as one list. Measured 3.41%, 1.43% outside: the blurred board around the dialog, and the list's sections drifting a pixel each by its foot (whole-pixel layout)"
+    },
+    {
+      "name": "task.phone",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "390x844",
+      "threshold": 3.5,
+      "outside": 1.2,
+      "why": "G3.1: the phone layout, the task over the whole screen, the tabs leading the second row. Measured 3.24%, 0.89% outside"
+    },
+    {
+      "name": "task.pr",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": {
+        "page": "task",
+        "task": "DEMO-1"
+      },
+      "size": "1600x1500",
+      "threshold": 2,
+      "outside": 0.75,
+      "setup": [
+        [
+          "tasks.update",
+          {
+            "id": "<DEMO-1's id>",
+            "patch": {
+              "pr_url": "https://github.com/dire-kiwi/demo-site/pull/42",
+              "preview_url": "http://localhost:5173",
+              "depends_on": [
+                "<DEMO-7's id>"
+              ],
+              "external_links": [
+                {
+                  "provider": "asana",
+                  "id": "1201",
+                  "url": "https://app.asana.com/0/1/1201",
+                  "title": "Card drag polish"
+                }
+              ],
+              "labels": [
+                "plan"
+              ]
+            }
+          }
+        ]
+      ],
+      "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
+    },
+    {
       "name": "board.1280",
       "path": "/",
       "size": "1280x800",
@@ -45,16 +282,34 @@
       "name": "board.phone.menu",
       "path": "/",
       "size": "390x844",
-      "steps": [{ "click": [24, 24] }, { "move": [370, 820] }, { "wait": 400 }],
       "threshold": 1.75,
       "outside": 0.36,
-      "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2)"
+      "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2)",
+      "actions": [
+        {
+          "click": [
+            24,
+            24
+          ]
+        },
+        {
+          "move": [
+            370,
+            820
+          ]
+        },
+        {
+          "wait": 400
+        }
+      ]
     },
     {
       "name": "board.filtered",
       "path": "/",
       "size": "1600x900",
-      "session": { "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}" },
+      "session": {
+        "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}"
+      },
       "threshold": 1.75,
       "outside": 0.78,
       "why": "Filtered to To do and In review (the board's filters as the tab keeps them): two columns, the filter bar and its chips. Measured 1.16%, 0.52% outside (G2.2)"
@@ -63,25 +318,50 @@
       "name": "board.filter.menu",
       "path": "/",
       "size": "1600x900",
-      "steps": [{ "click": [1231, 23] }, { "wait": 300 }],
       "threshold": 2,
       "outside": 0.48,
-      "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)"
+      "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "click": [
+            1231,
+            23
+          ]
+        },
+        {
+          "wait": 300
+        }
+      ]
     },
     {
       "name": "board.searched",
       "path": "/",
       "size": "1600x900",
-      "steps": [{ "click": [1100, 23] }, { "type": "demo" }, { "wait": 300 }],
       "threshold": 3,
       "outside": 0.55,
-      "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)"
+      "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)",
+      "actions": [
+        {
+          "click": [
+            1100,
+            23
+          ]
+        },
+        {
+          "type": "demo"
+        },
+        {
+          "wait": 300
+        }
+      ]
     },
     {
       "name": "board.list",
       "path": "/",
       "size": "1600x900",
-      "storage": { "ia.boardView": "list" },
+      "storage": {
+        "ia.boardView": "list"
+      },
       "threshold": 1.8,
       "outside": 0.65,
       "why": "The list view. Measured 1.21%, 0.43% outside (G2.2)"
@@ -90,34 +370,66 @@
       "name": "board.hovered",
       "path": "/",
       "size": "1600x900",
-      "steps": [{ "move": [430, 200] }, { "wait": 300 }],
       "threshold": 2,
       "outside": 0.4,
-      "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)"
+      "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)",
+      "actions": [
+        {
+          "move": [
+            430,
+            200
+          ]
+        },
+        {
+          "wait": 300
+        }
+      ]
     },
     {
       "name": "board.merge-queue",
       "path": "/",
       "size": "1600x900",
-      "steps": [{ "move": [925, 23] }, { "wait": 300 }],
       "threshold": 2,
       "outside": 0.48,
-      "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)"
+      "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [
+            925,
+            23
+          ]
+        },
+        {
+          "wait": 300
+        }
+      ]
     },
     {
       "name": "board.reminders",
       "path": "/",
       "size": "1600x900",
-      "steps": [{ "move": [826, 23] }, { "wait": 300 }],
       "threshold": 2,
       "outside": 0.48,
-      "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)"
+      "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [
+            826,
+            23
+          ]
+        },
+        {
+          "wait": 300
+        }
+      ]
     },
     {
       "name": "board.backlog",
       "path": "/",
       "size": "1600x900",
-      "storage": { "ia.board.backlog": "open" },
+      "storage": {
+        "ia.board.backlog": "open"
+      },
       "threshold": 2,
       "outside": 0.4,
       "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"

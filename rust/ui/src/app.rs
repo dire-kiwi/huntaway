@@ -34,6 +34,9 @@ pub struct AppState {
     pub narrow: bool,
     /// `admin.status` of the page's own host, read every 30 s (the sidebar's Update button).
     pub server_status: Option<Value>,
+    /// G2.3/G2.4's state: the pens' tab, the stacks gathered, the graph view, New task's dialog (extras.rs). Set by the
+    /// page once it has made it (rust/web's `extras::start`).
+    pub extras: Option<gpui::Entity<crate::extras::Extras>>,
 }
 
 impl AppState {
@@ -51,6 +54,7 @@ impl AppState {
             drawer_open: false,
             narrow: false,
             server_status: None,
+            extras: None,
         }
     }
 

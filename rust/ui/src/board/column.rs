@@ -6,8 +6,8 @@
 //! replace [`kanban`] in a pen view.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::*, px,
+    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, Window,
+    div, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
@@ -15,7 +15,7 @@ use huntaway_widgets::theme::{self, alpha};
 
 use super::card::{self, CardEnv, DraggedTask};
 use super::{TaskBoard, status_color};
-use crate::model::{self, BoardTasks, SortKey, StripAction, ws};
+use crate::model::{self, BoardTasks, HTask, SortKey, StripAction, ws};
 use crate::parts::{icon, text, vertical_text};
 
 /// What a column with nothing to show says (`emptyText`).
@@ -49,25 +49,59 @@ pub fn cards(
     tasks: &BoardTasks,
     env: &CardEnv,
     s: Status,
+    window: &Window,
     cx: &Context<TaskBoard>,
 ) -> Vec<AnyElement> {
     let list = tasks.shown(s);
     let here = b.drop_target.as_ref().filter(|t| t.status == s);
-    let mut out: Vec<AnyElement> = list
-        .iter()
-        .map(|t| {
-            let line = here
-                .is_some_and(|h| h.before.as_deref() == Some(t.id.as_str()))
-                .then(|| drop_line(s));
-            div()
-                .flex()
-                .flex_col()
-                .children(line)
-                .children(card::pen_label(t, env))
-                .child(card::task_card(t, env, false))
-                .into_any_element()
+    let card_of = |t: &HTask, badges: Vec<AnyElement>| {
+        let line = here
+            .is_some_and(|h| h.before.as_deref() == Some(t.id.as_str()))
+            .then(|| drop_line(s));
+        div()
+            .flex()
+            .flex_col()
+            .children(line)
+            .child(card::task_card(t, env, false, badges))
+    };
+    let mut out: Vec<AnyElement> = match b.extras(cx) {
+        // G2.3/G2.4 hook: gathered stacks' cards in their levels' places, the spread levels' tabs, the pens' labels and
+        // the sets' badges.
+        Some(e) => crate::extras::column_entries(
+            &e,
+            ws(s),
+            list.iter().collect(),
+            |t: &HTask| (t.id.as_str(), t.position, t.created_at.as_str()),
+            cx,
+        )
+        .into_iter()
+        .map(|entry| match entry {
+            crate::extras::Entry::Stack(stack) => crate::stacks::stack_card(&e, &stack, window, cx),
+            crate::extras::Entry::Card(t) => {
+                let tab = crate::stacks::stack_tab(&e, &t.id, cx);
+                let label = if e.read(cx).pen_tab.is_empty() {
+                    crate::pens::card_label(&e, &t.id, cx)
+                } else {
+                    None
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .relative()
+                    .when(tab.is_some(), |d| d.pt(px(10.)))
+                    .children(label)
+                    .child(card_of(t, crate::sets::card_badges(&e, &t.id, cx)))
+                    .children(tab)
+                    .into_any_element()
+            }
         })
-        .collect();
+        .collect(),
+        None => list
+            .iter()
+            .map(|t| card_of(t, vec![]).into_any_element())
+            .collect(),
+    };
     if b.sort(cx) == SortKey::Manual && here.is_some_and(|h| h.before.is_none()) {
         out.push(drop_line(s));
     }
@@ -166,6 +200,7 @@ pub fn kanban(
     tasks: &BoardTasks,
     env: &CardEnv,
     width: f32,
+    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let backlog_open = b.backlog_open(cx);
@@ -237,10 +272,17 @@ pub fn kanban(
                                     .gap(px(2.))
                                     .when(can_add_tasks && model::can_add(s), |d| {
                                         // HOOK(G2.4): New task's dialog in this column.
-                                        d.child(small_button(
-                                            format!("new-in-{}", s.as_str()).into(),
-                                            "plus",
-                                        ))
+                                        d.child(
+                                            small_button(
+                                                format!("new-in-{}", s.as_str()).into(),
+                                                "plus",
+                                            )
+                                            .on_click(
+                                                cx.listener(move |b, _, window, cx| {
+                                                    b.new_task_in(s, window, cx)
+                                                }),
+                                            ),
+                                        )
                                     })
                                     .when(s == Status::Backlog, |d| {
                                         d.child(
@@ -264,7 +306,7 @@ pub fn kanban(
                             .px(px(8.))
                             .pt(px(1.))
                             .pb(px(12.))
-                            .children(cards(b, tasks, &env, s, cx)),
+                            .children(cards(b, tasks, &env, s, window, cx)),
                     )
                     .into_any_element()
             }
@@ -325,11 +367,13 @@ fn strip_inside(
                     14.,
                     theme::faint(),
                 ))
-                .on_click(cx.listener(move |b, _, _, cx| {
+                .on_click(cx.listener(move |b, _, window, cx| {
                     if action == StripAction::OpenBacklog {
                         b.toggle_backlog(cx);
                     }
-                    // HOOK(G2.4): StripAction::NewTask opens New task's dialog in this column.
+                    if action == StripAction::NewTask {
+                        b.new_task_in(s, window, cx);
+                    }
                 }))
         })
         .child(status_icon(ws(s), 14))
@@ -346,6 +390,7 @@ pub fn narrow_columns(
     b: &TaskBoard,
     tasks: &BoardTasks,
     env: &CardEnv,
+    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let shown = b.narrow_column(tasks, cx);
@@ -431,12 +476,18 @@ pub fn narrow_columns(
                     }),
                 )
                 .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)))
-                .children(cards(b, tasks, &env, shown, cx))
+                .children(cards(b, tasks, &env, shown, window, cx))
                 .when(can_add_tasks && model::can_add(shown), |d| {
                     // HOOK(G2.4): New task's dialog in this column.
                     d.child(
                         div()
                             .id("new-in-column")
+                            .cursor_pointer()
+                            .on_click(
+                                cx.listener(move |b, _, window, cx| {
+                                    b.new_task_in(shown, window, cx)
+                                }),
+                            )
                             .flex()
                             .flex_none()
                             .h(px(40.))

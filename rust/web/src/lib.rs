@@ -15,6 +15,10 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
+//! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
+//!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
+//! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
+//!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
 //! With `server`, the board shows once the host takes the token; while it refuses it (none kept, or a wrong one, and the
 //! host hands none out), the token screen asks for one, keeps it and the board follows.
@@ -24,6 +28,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod extras; // G2.3/G2.4 hook
 mod page;
 mod router;
 mod storage;
@@ -69,10 +74,14 @@ pub fn start() {
         .expect("the demo fixture parses");
 
     match param("page").as_deref() {
+        Some("markdown") => {
+            markdown_page(backend, param("doc").unwrap_or_default());
+            return;
+        }
         Some("gallery") => {
             let open = huntaway_widgets::gallery::Open::parse(&param("open").unwrap_or_default());
             gpui_platform::application_with_web_backend(backend)
-                .with_assets(huntaway_ui::Assets)
+                .with_assets(Assets)
                 .run(move |cx| {
                     huntaway_widgets::set_reduced_motion(true);
                     huntaway_ui::open_window(cx, |window, cx| {
@@ -82,9 +91,25 @@ pub fn start() {
                 });
             return;
         }
+        // G3.1 hook (HE-141): `?page=task&task=<id>[&side]`, the route's task over the page, to compare with the React
+        // task view until the board's shell opens tasks from its cards.
+        Some("task") => {
+            let Some(url) = server else { return };
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(Assets)
+                .run(move |cx| {
+                    if now_ms.is_some() {
+                        huntaway_widgets::set_reduced_motion(true);
+                    }
+                    let client = huntaway_ui::live::connect(cx, url, token);
+                    auth::start(&client, &store);
+                    huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
+                });
+            return;
+        }
         Some("token") => {
             gpui_platform::application_with_web_backend(backend)
-                .with_assets(huntaway_ui::Assets)
+                .with_assets(Assets)
                 .run(move |cx| {
                     huntaway_ui::open_window(cx, |window, cx| {
                         let mut screen = huntaway_ui::TokenScreen::new(window, cx);
@@ -99,7 +124,7 @@ pub fn start() {
     if param("page").as_deref() == Some("inputs") {
         let state = huntaway_editor::gallery::PageState::parse(&param("state").unwrap_or_default());
         gpui_platform::application_with_web_backend(backend)
-            .with_assets(huntaway_ui::Assets)
+            .with_assets(Assets)
             .run(move |cx| {
                 if let Err(e) = huntaway_ui::load_fonts(cx) {
                     web_sys::console::error_1(&format!("failed to load the fonts: {e:#}").into());
@@ -125,7 +150,7 @@ pub fn start() {
 
     let session = Store::new(Rc::new(storage::SessionStorage));
     gpui_platform::application_with_web_backend(backend)
-        .with_assets(huntaway_ui::Assets)
+        .with_assets(Assets)
         .run(move |cx| {
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
@@ -141,9 +166,33 @@ pub fn start() {
                     shell
                 }))
             });
-            let app = root.read(cx).board.read(cx).app.clone();
-            let Some(url) = server else { return };
+            let view = root.read(cx).board.clone();
+            let app = view.read(cx).app.clone();
+            let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
+            let Some(url) = server else {
+                let demo: Option<serde_json::Value> =
+                    serde_json::from_str(huntaway_ui::DEMO_FIXTURE).ok(); // G2.3/G2.4 hook
+                extras::start(
+                    &view,
+                    None,
+                    demo.map(|d| d["snapshot"].clone()),
+                    now_ms,
+                    switches,
+                    mark_drawn,
+                    cx,
+                ); // G2.3/G2.4 hook
+                return;
+            };
             let client = huntaway_ui::live::connect(cx, url, token);
+            extras::start(
+                &view,
+                Some(client.clone()),
+                None,
+                now_ms,
+                switches,
+                mark_drawn,
+                cx,
+            ); // G2.3/G2.4 hook
             auth::start(&client, &store);
             {
                 let (c, s) = (client.clone(), store.clone());
@@ -195,6 +244,51 @@ pub fn start() {
                 },
                 cx,
             );
+        });
+}
+
+/// The app's assets and huntaway-markdown's (its italic fonts, its icons under `markdown/`).
+struct Assets;
+
+impl gpui::AssetSource for Assets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        match huntaway_markdown::asset(path) {
+            Some(bytes) => Ok(Some(bytes)),
+            None => huntaway_ui::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<gpui::SharedString>> {
+        huntaway_ui::Assets.list(path)
+    }
+}
+
+/// `?page=markdown`: a fixture of rust/markdown on the page the React component draws it on.
+fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
+    use gpui::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+    gpui_platform::application_with_web_backend(backend)
+        .with_assets(Assets)
+        .run(move |cx| {
+            if let Err(e) =
+                huntaway_ui::load_fonts(cx).and_then(|()| huntaway_markdown::load_fonts(cx))
+            {
+                log::error!("failed to load the fonts: {e:#}");
+            }
+            huntaway_markdown::init(cx);
+            let bounds = Bounds::centered(None, size(px(1600.), px(900.)), cx);
+            let window = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|cx| huntaway_markdown::demo::DemoPage::new(&doc, cx)),
+            );
+            if let Ok(window) = window {
+                let _ = window.update(cx, |page, _, cx| {
+                    page.markdown.update(cx, |md, _| md.on_drawn(mark_drawn));
+                });
+            }
+            cx.activate(true);
         });
 }
 

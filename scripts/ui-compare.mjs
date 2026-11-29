@@ -30,7 +30,7 @@
 // file is {"screens": [screen...]}; a screen is {name, path (A's page, default /), query (more of B's query string, as
 // an object: now, backend…), size (default 1600x900), scale (default 1), threshold (the most mismatch, in percent),
 // outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at),
-// storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), steps
+// storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), actions
 // (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
 // {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
@@ -45,7 +45,7 @@ import os from "node:os"
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { defaultChromium, launchOptions, readEnv } from "./ui-check.mjs"
+import { defaultChromium, launchOptions, open, readEnv } from "./ui-check.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 
@@ -170,11 +170,11 @@ async function serveStatic(dir) {
 }
 
 /**
- * Runs a screen's steps on a page: the same on both, by position, as the GPUI page has no DOM to find things in. A step
+ * Runs a screen's actions on a page: the same on both, by position, as the GPUI page has no DOM to find things in. One
  * is {move: [x, y]}, {click: [x, y]}, {rclick: [x, y]}, {drag: [x1, y1, x2, y2]} (a press, a move in steps and a
  * release), {type: "text"}, {press: "Key"} or {wait: ms}; each is given a moment to be drawn.
  */
-async function runSteps(page, steps = []) {
+async function runActions(page, steps = []) {
   for (const s of steps) {
     if (s.move) await page.mouse.move(...s.move)
     else if (s.click) await page.mouse.click(...s.click)
@@ -323,7 +323,8 @@ async function compareScreen(o, env, served, screen) {
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
   // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.
-  const bUrl = o.b ?? `${served.url}${screen.path.replace(/^\/+/, "")}${query.size ? `?${query}` : ""}`
+  const bPath = screen.path.replace(/^\/+/, "")
+  const bUrl = o.b ?? `${served.url}${bPath}${query.size ? `${bPath.includes("?") ? "&" : "?"}${query}` : ""}`
 
   // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
   // canvas screenshots blank). $UI_COMPARE_ARGS (space-separated) replaces these flags.
@@ -368,15 +369,18 @@ async function compareScreen(o, env, served, screen) {
         [screen.storage, screen.session],
       )
 
-    const a = await context.newPage()
+    // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
+    const ui = screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, browser, log: () => {} }) : null
+    const a = ui ? ui.page : await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
     if (screen.scale !== 1) await fitWindow(a, width, height)
-    await a.goto(aUrl)
+    if (ui) await ui.run([`goto ${screen.path}`, ...screen.steps])
+    else await a.goto(aUrl)
     await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
       await a.waitForLoadState("networkidle").catch(() => {})
       await a.evaluate(() => document.fonts.ready)
-      await runSteps(a, screen.steps)
+      await runActions(a, screen.actions)
     }).catch((e) => failed.push(`A: ${e.message}`))
     // Where A draws text and icons: their pixels differ with any two rasterizers, so the mismatch is also given without
     // them (what's left is layout, boxes and colours).
@@ -409,7 +413,7 @@ async function compareScreen(o, env, served, screen) {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
       await b.waitForFunction(() => document.body.dataset.drawn === "1", null, { timeout: Math.max(1, deadline - Date.now()) })
       await b.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-      await runSteps(b, screen.steps)
+      await runActions(b, screen.actions)
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 

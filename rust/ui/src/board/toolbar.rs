@@ -74,7 +74,12 @@ pub fn controls(
     if wide {
         out.extend(query_controls(b, false, window, cx));
     }
-    // HOOK(G2.3): the stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
+    // G2.3/G2.4 hook: the stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
+    if b.view(cx) == View::Board
+        && let Some(e) = b.extras(cx)
+    {
+        out.extend(crate::stacks::stacks_switch(&e, window, cx));
+    }
     out.push(view_toggle(b, wide, roomy, env.narrow, window, cx).into_any_element());
     out
 }
@@ -480,7 +485,7 @@ pub fn overlays(
         let list: Vec<AnyElement> = tasks
             .reminders
             .iter()
-            .map(|t| card::task_card(t, env, true).into_any_element())
+            .map(|t| card::task_card(t, env, true, vec![]).into_any_element())
             .collect();
         let empty = list.is_empty().then(|| {
             div()
@@ -511,7 +516,7 @@ pub fn overlays(
     if b.merge_bin != BinShown::Closed
         && let Some(at) = b.merge_button.get()
     {
-        let list = super::column::cards(b, tasks, env, Status::ReadyForMerge, cx);
+        let list = super::column::cards(b, tasks, env, Status::ReadyForMerge, window, cx);
         out.push(
             bin_popover(
                 at,

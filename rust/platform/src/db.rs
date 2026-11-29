@@ -200,12 +200,17 @@ impl Db {
             }
         };
         // Published while the writer is still held, so events go out in the order their transactions committed.
+        // A commit's events are one batch: a subscriber takes them together, as the TS server's does.
         let mut hooks = Vec::new();
+        let mut events = Vec::new();
         for a in after {
             match a {
-                After::Event(kind, fields) => self.events.emit(&kind, fields),
+                After::Event(kind, fields) => events.push((kind, fields)),
                 After::Run(f) => hooks.push(f),
             }
+        }
+        if !events.is_empty() {
+            self.events.emit_all(events);
         }
         drop(writer);
         for f in hooks {

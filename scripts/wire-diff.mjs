@@ -17,7 +17,7 @@
 //   --transport <t>      http, ws or both (default both); a case may name its own (`transports`)
 //   --seed               start the TypeScript server with --seed as well as --demo
 //   --fail-missing       a method the Rust host doesn't answer yet fails the run too (CI's cases are all answered)
-//   --record <file>      also write the TypeScript side's messages, NDJSON, one {case, transport, sent, got} a line
+//   --record <file>      also write the TypeScript side's messages, NDJSON, one {case, transport, sent, got, events} a line
 //   --keep               leave the servers this started running
 //   --quiet              print only what differs or is missing, and the totals
 //
@@ -26,12 +26,23 @@
 //   method      the RPC's tag; payload its payload (default null)
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
 //   as          save the answer's value under this name for later cases' payloads: a string "$name.path[0].id" or
-//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer)
+//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer). A stream's
+//               is the values of the chunks it took, in one list ("$watch[0].seq" is its first value's `seq`)
 //   stream      a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
 //               taken over HTTP, where both hosts answer only when the stream ends)
 //   transports  ["http"], ["ws"] or both
-//   ignore      more keys whose values are not compared, as the file's `ignore`
+//   ignore      more keys whose values are not compared, as the file's `ignore`; "<uuid>" among them has every
+//               UUID in a string read as "<uuid>" (the ids, and the folders named for them, a write makes on each host)
 //   known       a difference that's expected, and why: reported as known; fails once the two agree (drop it then)
+//   made        what the call made on each host, which differs between them: {"<label>": "path"} (a path into its
+//               answer's value, "" for the value itself, as `as` reads them): from then on each host's value there is
+//               "<label>" wherever it appears, in this case's answers and later ones'
+//   events      how many board events the call is to publish (each transport's call): they are taken from a
+//               `board.watch` with `events_only` the run keeps open on each host, and compared with the answer. An event
+//               no case asked for is reported against the case after it (or at the end)
+//
+// A string in a payload that starts with "<data-dir>" has it replaced by the host's own data folder, so a write can name
+// a path there (a new project's folder) that each host's answer then normalises back.
 //
 // What may differ between two hosts on copies of one folder is normalised before comparing: each host's data folder in
 // any string is "<data-dir>", and the values of the `ignore` keys are "…" (boot ids, start times, fibers). The rest is
@@ -194,6 +205,69 @@ async function openSocket(host) {
   }
 }
 
+/**
+ * The host's board events, from a `board.watch` with `events_only` on a websocket of its own, each chunk acknowledged:
+ * `take(n)` answers the next n events (a shorter list if they don't come in time), `pending()` what came that wasn't
+ * taken.
+ */
+async function openWatch(host) {
+  const socket = await openSocket(host)
+  const id = "watch"
+  socket.send({ _tag: "Request", id, tag: "board.watch", payload: { events_only: true }, headers: [["authorization", authorization(host)]] })
+  const events = []
+  const waiting = []
+  let hello = false
+  const state = { closed: false }
+  const wake = () => {
+    for (const w of waiting.splice(0)) w()
+  }
+  const ready = new Promise((resolve, reject) => {
+    void (async () => {
+      for (;;) {
+        let m
+        try {
+          m = parse(await socket.next())
+        } catch {
+          state.closed = true
+          wake()
+          return
+        }
+        if (m.requestId !== id) continue
+        if (m._tag === "Exit") {
+          if (!hello) reject(new Error(`board.watch on ${host.url} ended: ${JSON.stringify(m.exit)}`))
+          state.closed = true
+          wake()
+          return
+        }
+        if (m._tag !== "Chunk") continue
+        for (const v of m.values) {
+          if (!hello && v.type === "hello") {
+            hello = true
+            resolve()
+          } else events.push(v)
+        }
+        socket.send({ _tag: "Ack", requestId: id })
+        wake()
+      }
+    })()
+  })
+  await ready
+  return {
+    take: async (n) => {
+      const deadline = Date.now() + 5000
+      while (events.length < n && !state.closed && Date.now() < deadline) {
+        await new Promise((resolve) => {
+          waiting.push(resolve)
+          setTimeout(resolve, Math.max(0, deadline - Date.now()))
+        })
+      }
+      return events.splice(0, n)
+    },
+    pending: () => events.splice(0),
+    close: () => socket.close(),
+  }
+}
+
 /** One request over the websocket: its messages up to its Exit (a stream's first `stream` chunks, then interrupted). */
 async function overSocket(socket, host, id, c) {
   const auth = authorization(host, c.token)
@@ -233,10 +307,11 @@ function lookup(ref, saved) {
   return v
 }
 
-function fill(value, saved) {
+function fill(value, saved, dataDir) {
   if (typeof value === "string" && value.startsWith("$")) return lookup(value, saved)
-  if (Array.isArray(value)) return value.map((v) => fill(v, saved))
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved)]))
+  if (typeof value === "string" && value.startsWith("<data-dir>") && dataDir) return dataDir + value.slice("<data-dir>".length)
+  if (Array.isArray(value)) return value.map((v) => fill(v, saved, dataDir))
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved, dataDir)]))
   return value
 }
 
@@ -244,18 +319,35 @@ function fill(value, saved) {
 // rows that name the folder it was copied from (a project's repo_path, scratch_path, worktrees_root).
 const TEST_DATA_DIR = /\/[^\s"]*\/huntaway-test-[A-Za-z0-9]{6}(?![A-Za-z0-9])/g
 
-function normalize(value, ignore, dataDir) {
-  if (typeof value === "string") return (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
-  if (Array.isArray(value)) return value.map((v) => normalize(v, ignore, dataDir))
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+function normalize(value, ignore, dataDir, made = new Map()) {
+  if (typeof value === "string") {
+    let s = (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
+    for (const [v, label] of made) s = s.replaceAll(v, label)
+    return ignore.has("<uuid>") ? s.replace(UUID, "<uuid>") : s
+  }
+  if (Array.isArray(value)) return value.map((v) => normalize(v, ignore, dataDir, made))
   if (value && typeof value === "object")
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ignore.has(k) ? "…" : normalize(v, ignore, dataDir)]))
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ignore.has(k) ? "…" : normalize(v, ignore, dataDir, made)]))
   return value
+}
+
+/** What `path` names in `value` ("" for the value): dots, [n] and [key=value], as `lookup` reads them. */
+function valueAt(value, where) {
+  return where === "" ? value : lookup(`$v${where.startsWith("[") || where.startsWith(".") ? where : `.${where}`}`, { v: value })
 }
 
 /** The value an answer's Exit succeeded with, if it did (for `as`). */
 function successValue(messages) {
   const exit = messages.find((m) => m?._tag === "Exit")?.exit
   return exit?._tag === "Success" ? exit.value : undefined
+}
+
+/** The values of a stream's chunks, in order, if it sent any (for `as`). */
+function chunkValues(messages) {
+  const chunks = messages.filter((m) => m?._tag === "Chunk")
+  return chunks.length ? chunks.flatMap((m) => m.values ?? []) : undefined
 }
 
 /** Whether the Rust host answered that it doesn't serve the method. */
@@ -301,37 +393,58 @@ function differences(a, b, at = "", out = [], max = 8) {
 async function runAll(host, cases, transports) {
   const saved = {}
   const answers = []
+  // What each case made on this host, by its value here: its label in every answer (`made`).
+  const made = new Map()
+  answers.made = made
   const socket = transports.includes("ws") ? await openSocket(host) : null
+  const watch = cases.some((c) => c.events) ? await openWatch(host) : null
   let n = 0
   try {
     for (const c of cases) {
       let payload
       try {
-        payload = fill(c.payload ?? null, saved)
+        payload = fill(c.payload ?? null, saved, host.dataDir)
       } catch (e) {
-        answers.push({ name: c.name, transport: "-", dataDir: host.dataDir, error: e.message })
+        answers.push({ name: c.name, transport: "-", dataDir: host.dataDir, made, error: e.message })
         continue
       }
       const call = { ...c, payload }
+      // Events no case asked for, published since the last case that took its own.
+      const stray = watch?.pending() ?? []
       for (const t of (c.transports ?? (c.stream ? ["ws"] : ["http", "ws"])).filter((x) => transports.includes(x))) {
         const id = String(++n)
         try {
           const r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
-          answers.push({ name: c.name, transport: t, dataDir: host.dataDir, ...r })
-          if (c.as && !(c.as in saved)) {
-            const value = successValue(r.messages)
-            if (value !== undefined) saved[c.as] = value
+          if (stray.length) r.messages.unshift({ events_before: stray.splice(0) })
+          if (c.events) r.messages.push({ events: await watch.take(c.events) })
+          answers.push({ name: c.name, transport: t, dataDir: host.dataDir, made, ...r })
+          const value = c.stream ? chunkValues(r.messages) : successValue(r.messages)
+          if (c.as && !(c.as in saved) && value !== undefined) saved[c.as] = value
+          for (const [label, where] of Object.entries(c.made ?? {})) {
+            let v
+            try {
+              v = valueAt(value, where)
+            } catch {
+              continue
+            }
+            if (typeof v === "string" && v !== "" && ![...made.keys()].includes(v)) made.set(v, `<${label}>`)
           }
         } catch (e) {
-          answers.push({ name: c.name, transport: t, dataDir: host.dataDir, error: e.message })
+          answers.push({ name: c.name, transport: t, dataDir: host.dataDir, made, error: e.message })
         }
       }
     }
+    const left = watch?.pending() ?? []
+    if (left.length) answers.push({ name: LEFT_OVER, transport: "-", dataDir: host.dataDir, made, sent: [], got: [], messages: [{ events: left }] })
   } finally {
     socket?.close()
+    watch?.close()
   }
   return answers
 }
+
+/** The name the events no case took are reported under. */
+const LEFT_OVER = "(events after the last case)"
 
 function loadCases(o) {
   const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
@@ -361,7 +474,7 @@ function compare(cases, a, b, ignoreAll, o, label) {
   const totals = { same: 0, differs: 0, missing: 0, known: 0, fixed: 0 }
   const bs = byKey(b)
   for (const x of a) {
-    const c = cases.find((k) => k.name === x.name)
+    const c = cases.find((k) => k.name === x.name) ?? (x.name === LEFT_OVER ? { name: LEFT_OVER, method: "-" } : null)
     if (!c) continue
     const y = bs.get(`${x.name} ${x.transport}`)
     const ignore = new Set([...ignoreAll, ...(c.ignore ?? [])])
@@ -376,8 +489,8 @@ function compare(cases, a, b, ignoreAll, o, label) {
       console.log(`missing  ${what}: ${label} doesn't answer ${c.method} yet`)
       continue
     }
-    const na = x.messages.map((m) => normalize(m, ignore, x.dataDir))
-    const nb = y.messages.map((m) => normalize(m, ignore, y.dataDir))
+    const na = x.messages.map((m) => normalize(m, ignore, x.dataDir, x.made))
+    const nb = y.messages.map((m) => normalize(m, ignore, y.dataDir, y.made))
     const same = JSON.stringify(na) === JSON.stringify(nb)
     if (c.known) {
       if (same) {
@@ -404,7 +517,18 @@ function compare(cases, a, b, ignoreAll, o, label) {
       for (const l of lines) console.log(`  ${l.replaceAll("the Rust host", label)}`)
     }
   }
+  const extra = b.find((y) => y.name === LEFT_OVER && !a.some((x) => x.name === LEFT_OVER))
+  if (extra) {
+    totals.differs++
+    console.log(`DIFFERS  ${LEFT_OVER}: none from the TypeScript host; ${label}: ${JSON.stringify(extra.messages[0].events).slice(0, 300)}`)
+  }
   return totals
+}
+
+/** A TypeScript answer as `--record` writes it. */
+function recorded({ name, transport, sent, got, messages }) {
+  const events = messages?.find((m) => m?.events)?.events
+  return JSON.stringify({ case: name, transport, sent, got, ...(events ? { events } : {}) })
 }
 
 async function main() {
@@ -421,7 +545,7 @@ async function main() {
         transport,
         sent,
         error,
-        messages: messages?.map((m) => normalize(m, new Set(), host.dataDir)),
+        messages: messages?.map((m) => normalize(m, new Set(), host.dataDir, answers.made)),
       }))
       fs.writeFileSync(o.save, `${JSON.stringify(keep, null, 1)}\n`)
       const failed = answers.filter((x) => x.error)
@@ -457,7 +581,7 @@ async function main() {
     }
     const a = await runAll(ts, cases, transports)
     const b = await runAll(rust, cases, transports)
-    if (o.record) fs.writeFileSync(o.record, a.map(({ name, transport, sent, got }) => JSON.stringify({ case: name, transport, sent, got })).join("\n") + "\n")
+    if (o.record) fs.writeFileSync(o.record, a.map(recorded).join("\n") + "\n")
     return report(compare(cases, a, b, ignore, o, "the Rust host"), o)
   } finally {
     if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)

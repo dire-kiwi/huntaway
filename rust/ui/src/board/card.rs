@@ -628,7 +628,12 @@ fn interactive(
 }
 
 /// A task's card (`TaskCard`).
-pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoElement {
+pub fn task_card(
+    t: &HTask,
+    env: &CardEnv,
+    from_reminders: bool,
+    badges: Vec<AnyElement>,
+) -> impl IntoElement {
     let key = key_of(&env.board, t);
     let open = env.open.as_deref() == Some(t.id.as_str());
     let picked = env.picked.contains(&t.id);
@@ -719,6 +724,7 @@ pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoEle
                         .gap(px(8.))
                         .overflow_hidden()
                         .children(task_badges(t, env, true))
+                        .children(badges)
                         .children(task_marks(t, env, true)),
                 )
                 .child(card_state(t, env))

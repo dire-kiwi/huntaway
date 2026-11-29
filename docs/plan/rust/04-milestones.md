@@ -66,6 +66,26 @@ types and the catalog are generated from the contracts ([01-crates.md](01-crates
 case of `packages/contracts/test` is ported. The server answering a method the catalog has but it doesn't serve with
 `Unavailable` (`rpc::find`), and `huntaway-rs methods`, are R1.5's and R9.3's: the catalog is there for them.
 
+R1.4, R1.5 and R2.1 were done together in HE-141, in part ([01-crates.md](01-crates.md#as-built-in-r14-r15-and-r21)):
+
+- **R1.4**: every read of the board, tasks, profiles and host groups that stays within the board (`tasks.list` by
+  project, profile or no project and its kinds, `tasks.get` by id, key, former key, `G-`/`S-`/`A-n` and
+  `<profile>:<key>`, `tasks.context`, `profiles.list`, `configs.list`, `host.settings`, `host.usage`, `host.listDirs`,
+  `host.defaultPrompts`), with wire cases. Left for the areas they reach: `tasks.unmerged` and `board.previewStatus`
+  (GitHub), `tasks.skills` and `configs.models` (agents), `projects.systemPrompt` (prompts); `tests/parity/
+  wire-cases-later.json` has them. Pens' and projects' reads, and `attachments.get`, went with R2.2 to R2.4.
+- **R1.5**: `board.watch` with every event the ported writes emit, a commit's events in one chunk, the tail, replay
+  from `since`, resync and `events_only`, its cases in Rust (`rpc::tests`) and on the wire; the catalog's `Unavailable`
+  and `huntaway-rs methods`; the `Reactor` and `Recovery` skeletons. Not done: `ThreadStore`, `ThreadReaders`,
+  `threads.watch`, `threads.page`.
+- **R2.1**: `host.updateSettings` (every key, its checks, `settings_changed`), `profiles.create/update/delete` and
+  `configs.create/update/delete` with the TS server's SQL and events, the cases of `HostSettings.test.ts`,
+  `Folders.test.ts`, `Profiles.test.ts` (but Asana's and `ensure`'s) and `AgentConfigs.test.ts`, and wire cases that
+  write on both hosts and compare answers and events (163 same, none differ). The React app on `huntaway-rs` edits a
+  profile in Settings → Profiles and switches an experiment, and the board follows. Not done: `Usage` (fetching),
+  Asana, the Settings checks of `apps/web/tests/ui` in a React+Rust pairing (they need `projects.create` and an
+  agent-running host: the Rust host says `agents: false`, so Settings won't add a profile on it).
+
 ## R2: a board without agents
 
 | Task | Title | Does | Size | Needs | Read | Done when |
@@ -77,6 +97,48 @@ case of `packages/contracts/test` is ported. The server answering a method the c
 
 **Shows:** the board in the React app on the Rust host: projects, tasks, drag and drop, live across two tabs; a
 folder edited by one server and read back by the other.
+
+R2.2 as built: `huntaway-board::projects` (`impl Areas`: `projects_create`, `projects_update`, `projects_preview`,
+`projects_delete`, `projects_refresh_git(s)`, `projects_branches`) with `projects::{checks, keys, repo}`, and
+`huntaway_board::git`, the little of the system git it runs, to move to `huntaway-git` (R5). `projects.get` reads the
+git facts again as the TypeScript does. Not served yet (`Unavailable`, "<method> on the Rust host"): a new folder in
+`projects.update` (relocation, R5), `projects.delete` of a project whose tasks have worktrees (R5),
+`projects.removeMergedWorktrees` (R5), `projects.systemPrompt` (prompts, R3) and `projects.setupThread` (runs, R3).
+The profile checks the projects area uses (`blank`, reviewers, the GitHub account, config ids, `removeUnusedDir`,
+`usedPaths`) are in `projects::checks` and `projects::repo` until `huntaway-board::profiles` (R2.1) takes them.
+Checked by Projects.test.ts's cases (`rust/board/src/projects/tests.rs`) and the `projects writes:` cases of
+`tests/parity/wire-cases.json` (70 calls the same on both hosts, the writes' `board.watch` events included).
+
+R2.3 as built: the task rules, pure, in `huntaway-board::tasks` (`checks`, `lanes`, `decide`, `sets`, `reminders`,
+`pen_checks`, with every case of decide.test.ts, sets.test.ts, penChecks.test.ts, the reminder cases and the parts of
+merge/decide.test.ts that test lanes alone), over `TaskColumns` (`columns.rs`: what a change writes, `None` for a
+column it leaves) and the facts they are given (`facts.rs`). `tasks::repo` is `TaskRepo`'s statements (a change's
+columns stored as `columnsToSql` stores them); `tasks::service` is `Tasks.ts` as `impl Areas` (`tasks_create` with
+sets across repositories, `tasks_update`, `tasks_change`, `tasks_delete`): the task's lock, one transaction with its
+`task`, `task_deleted` and `pens` events, the change offered after the commit. `tasks::dependencies` is
+`Dependencies`; `huntaway-server::lifecycle` has the reactor (the dependencies so far) and recovery skeletons. The
+server serves `tasks.create`, `tasks.update` and `tasks.delete`; the other writes of the group need agents, runs,
+GitHub or stacks and answer `Unavailable` ("<method> on the Rust host"). What differs from the TypeScript host, for
+now: no merge area reads git and GitHub for a change (`MergeFacts` gives `GitFacts::default()`, so a move to Ready for
+merge has no work to merge unless tasks merge into it), a described task keeps its placeholder title (titles, R3),
+`tasks.create` with `start` makes the task and answers `Unavailable("agents")` as a `--no-agents` TypeScript host does,
+`tasks.delete` of a task with a worktree is refused (worktrees, R5), a move pushes no notification (R7.11), and the
+reactor writes no thread notes (R3). Not ported here, as their callers are R3's and R5's: `Leftovers` (stopping what a
+task's agent left running), `TaskTmp`, `StackThreads`, `MergeFacts`' reader. Checked by Tasks.test.ts's write cases
+(`tasks/service_tests.rs`), the `tasks writes:` cases of `wire-cases.json` (75 calls the same, with the writes'
+`board.watch` events), `folder-swap.sh` (the Rust host writes, the TypeScript host reads the same), and the React app on
+each host: a task made with New task, dragged to In progress and renamed in its panel gives the same rows on both, and
+screenshots that differ only where the Rust host lacks threads (R1.5) and plugins (0.000% outside the sidebar on the
+board, 0.198% on the task's panel: its empty thread's note and the microphone). The board's `tests/ui` files can't run
+on the Rust host until `profiles.create` (R2.1), which their harness makes its board with.
+
+R2.4 as built: `huntaway-board::pens` (`pens.*`: list, create, update with its thread renamed, delete with its thread,
+the pens thread and a pen's thread) on `huntaway_store::rows::pen`'s statements, and `huntaway-board::attachments`
+(`attachments.upload` and `get`, the files and limits of `datadir::attachments`, the pruner every six hours from
+startup), checked by every case of Pens.test.ts and Attachments.test.ts (those that put a task in a pen through
+`tasks.update` are `service_tests.rs`'s) and the `pens writes:` cases of `wire-cases.json` (59 the same). The
+TypeScript has no attachment HTTP routes, only the RPCs. The demo board (`--demo`) and `--open-token` were there
+before (R0.3, `tests/seed.rs`).
 
 ## R3: threads and Claude runs
 
@@ -139,7 +201,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
 | R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
 | R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
-| R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620, and the C++ build | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked |
+| R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620 (the prebuilt library, no C++ build: [01-crates.md](01-crates.md#as-built-in-r710-speech)) | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked (with a fake server; a real model only behind `HUNTAWAY_SPEECH_TEST_MODEL`) |
 | R7.11 | Push, analytics, telemetry | `push/` (RFC 8291, 8292), `analytics/`, `Telemetry` (the outbox, the OTLP receiver, ClickHouse), `cli/telemetry` | 3,700 | R4.2 | ../06 As built in 6.8, 6.9 | A push decrypted by the fake push service; its cases |
 | R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
@@ -200,6 +262,12 @@ platform. Not yet: the `tests/ui` files (they need G0.3's accessibility mirror),
 | G2.2 | Columns and cards | `Board`, `TaskBoard`, `taskBoard/`, `TaskCard`, `BoardControls`, `boardQuery`, `taskOrder`, `Lasso`, the confirm dialogs, `Dependencies`, `boardHelpers`; drag and drop | 4,200 | G2.1 | the demo board; filtered; a card dragged; the lasso; the phone board (2 %) | The board's `tests/ui` files |
 | G2.3 | Stacks, pens, sets, graph | `StackCard`, `stacks`, `StackedOn`, `MergesInto`, `MergeWork`, `Pens`, `penModel`, `Sets`, `Fanout`, `GraphView` | 3,200 | G2.2 | a stack open, the pens tab, the graph view (2 %) | Their `tests/ui` files |
 | G2.4 | New task | `newTask/`, `NewTaskModal`, attachments by picker, paste and drop | 2,200 | G1.2, G2.1 | empty; filled with an attachment; the phone sheet (1.5 %) | Its `tests/ui` files |
+
+In HE-141, G2.3 and G2.4 are built in part, apart from the board's own files ([02-ui.md](02-ui.md#as-built-stacks-pens-the-graph-and-the-new-task-dialog-g23-g24)):
+the pens' tabs, gathered stacks and their cards, the graph view, the set and fanout badges, and the new task dialog
+with its tokens, completions, attachments and `tasks.create`. Their screens are in `tests/parity/ui-cases.json` with
+the mismatch measured, over the thresholds above while the board behind them (G2.1, G2.2) and the dialog's blurred
+backdrop differ; what's left of each row is listed there.
 
 ## G3: a task
 

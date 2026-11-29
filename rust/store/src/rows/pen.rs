@@ -111,3 +111,88 @@ pub fn insert(conn: &Connection, pen: &PenRow) -> Result<()> {
 pub fn update(conn: &Connection, pen: &PenRow) -> Result<()> {
     pen.write(conn, &update_sql("pens", COLUMNS))
 }
+
+/// A profile's pen by its name, trimmed, in any case (`PenRepo.byName`: `COLLATE NOCASE`, ASCII case only).
+pub fn by_name(conn: &Connection, profile_id: &str, name: &str) -> Result<Option<PenRow>> {
+    Ok(conn
+        .prepare_cached(&format!(
+            "{SELECT} WHERE p.profile_id = ?1 AND p.name = ?2 COLLATE NOCASE"
+        ))?
+        .query_row(params![profile_id, name.trim()], PenRow::from_row)
+        .optional()?)
+}
+
+/// Adds a pen at the end of the profile's tabs (`PenRepo.insert`).
+pub fn insert_last(
+    conn: &Connection,
+    id: &str,
+    profile_id: &str,
+    name: &str,
+    active: bool,
+    color: &str,
+    now: &str,
+) -> Result<()> {
+    conn.prepare_cached(
+        "INSERT INTO pens (id, profile_id, name, position, active, color, created_at, updated_at)
+          VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(position), 0) + 1 FROM pens WHERE profile_id = ?2), ?4, ?5, ?6, ?6)",
+    )?
+    .execute(params![id, profile_id, name, active, color, now])?;
+    Ok(())
+}
+
+/// What a change to a pen writes (`PenColumns`); None leaves it. `thread_id: Some(None)` clears it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PenColumns {
+    pub name: Option<String>,
+    pub active: Option<bool>,
+    /// A colour's name (`blue`).
+    pub color: Option<String>,
+    pub thread_id: Option<Option<String>>,
+}
+
+/// Writes `columns`, and `updated_at` (`PenRepo.update`).
+pub fn update_columns(conn: &Connection, id: &str, columns: &PenColumns, now: &str) -> Result<()> {
+    use rusqlite::types::Value;
+    let mut sets = vec!["updated_at = ?2".to_owned()];
+    let mut values: Vec<Value> = vec![id.to_owned().into(), now.to_owned().into()];
+    let mut set = |name: &str, v: Value| {
+        values.push(v);
+        sets.push(format!("{name} = ?{}", values.len()));
+    };
+    if let Some(n) = &columns.name {
+        set("name", n.clone().into());
+    }
+    if let Some(a) = columns.active {
+        set("active", i64::from(a).into());
+    }
+    if let Some(c) = &columns.color {
+        set("color", c.clone().into());
+    }
+    if let Some(t) = &columns.thread_id {
+        set("thread_id", t.clone().into());
+    }
+    conn.execute(
+        &format!("UPDATE pens SET {} WHERE id = ?1", sets.join(", ")),
+        rusqlite::params_from_iter(values),
+    )?;
+    Ok(())
+}
+
+/// Puts the pens in this order: positions 1 to n (`PenRepo.order`).
+pub fn order(conn: &Connection, ids: &[String]) -> Result<()> {
+    let mut statement = conn.prepare_cached("UPDATE pens SET position = ?1 WHERE id = ?2")?;
+    for (i, id) in ids.iter().enumerate() {
+        statement.execute(params![(i + 1) as i64, id])?;
+    }
+    Ok(())
+}
+
+/// Deletes a pen; its tasks are in no pen after (`PenRepo.delete`). The ids of those tasks, as `RETURNING` gives them.
+pub fn delete(conn: &Connection, id: &str) -> Result<Vec<String>> {
+    let left = conn
+        .prepare_cached("UPDATE tasks SET pen_id = NULL WHERE pen_id = ?1 RETURNING id")?
+        .query_map([id], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    conn.execute("DELETE FROM pens WHERE id = ?1", [id])?;
+    Ok(left)
+}

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::events::{BoardEvent, BoardMessage, BoardWatch, Hello};
 use huntaway_protocol::session::Scope;
 use serde_json::Value;
@@ -16,6 +17,15 @@ pub fn register(r: &mut Registry) {
         Some(Scope::Read),
         |call, watch: BoardWatch| async move { board_watch(&call.server, watch) },
     );
+    // A preview's status is GitHub's and the page's (`PullRequests.previewStatus`), which this server doesn't reach
+    // yet: a URL that isn't http(s) is refused as the TS server refuses it, and the rest are `Unavailable`.
+    r.method::<huntaway_protocol::rpc::board::PreviewStatus2, _, _>(|_, p| async move {
+        if p.url.starts_with("http://") || p.url.starts_with("https://") {
+            fail(super::catalog::unavailable_error("board.previewStatus"))
+        } else {
+            fail(RpcError::invalid("url", "url must be http(s)"))
+        }
+    });
 }
 
 /// `hello`, then the events after `since` when this boot can replay them, else a snapshot (none with `events_only`);
@@ -53,6 +63,7 @@ fn board_watch(server: &Arc<Server>, watch: BoardWatch) -> Reply {
     };
     let (tx, rx) = mpsc::channel(1);
     let events = server.events.clone();
+    let encode = |e: &BoardEvent| serde_json::to_value(e).expect("an event always encodes");
     tokio::spawn(async move {
         if tx.send(first).await.is_err() {
             return;
@@ -60,10 +71,19 @@ fn board_watch(server: &Arc<Server>, watch: BoardWatch) -> Reply {
         loop {
             tokio::select! {
                 event = sub.live.recv() => {
-                    let event = event.unwrap_or_else(|| BoardEvent::resync(events.seq()));
-                    let resync = event.kind() == "resync";
-                    let value = serde_json::to_value(&event).expect("an event always encodes");
-                    if tx.send(vec![value]).await.is_err() || resync {
+                    // Cut off for falling behind: `resync`, and the stream ends.
+                    let Some(event) = event else {
+                        let _ = tx.send(vec![encode(&BoardEvent::resync(events.seq()))]).await;
+                        return;
+                    };
+                    // Everything there is, as the TS server's stream takes all its queue holds: the rest of the
+                    // event's commit at least.
+                    events.sync();
+                    let mut values = vec![encode(&event)];
+                    while let Ok(more) = sub.live.try_recv() {
+                        values.push(encode(&more));
+                    }
+                    if tx.send(values).await.is_err() {
                         return;
                     }
                 }

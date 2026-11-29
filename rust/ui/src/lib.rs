@@ -21,12 +21,21 @@ use huntaway_client::storage::Store;
 pub mod app;
 pub mod board;
 pub mod data;
+pub mod extras;
+pub mod graph;
 pub mod live;
 pub mod model;
+pub mod new_task;
 pub mod parts;
+pub mod pens;
+pub mod sets;
 pub mod shell;
 pub mod sidebar;
+pub mod stacks;
+// G3.1: a task, open (its view, frame and slots for the thread and composer).
+pub mod task;
 pub mod token;
+pub mod tokens;
 mod vertical;
 
 #[cfg(test)]

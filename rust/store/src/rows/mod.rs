@@ -1,6 +1,6 @@
 //! Typed rows of the core tables, with their reads and writes: what each column holds, as the TypeScript server's
 //! repositories (`ProfileRepo`, `AgentConfigRepo`, `ProjectRepo`, `TaskRepo`, `PenRepo`, `SettingsRepo`, `HostSettings`,
-//! `TaskDocumentRepo`, `PermissionRepo`) read and write it.
+//! `TaskDocumentRepo`, `PermissionRepo`, `RunRepo`) read and write it.
 //!
 //! A row type has every column of its table, also those the TypeScript's wire type leaves out (`profiles.asana_token`,
 //! `tasks.context_detail`…), so that reading a row and writing it back changes nothing. JSON columns are typed values
@@ -16,6 +16,7 @@ pub mod pen;
 pub mod permission;
 pub mod profile;
 pub mod project;
+pub mod run;
 pub mod settings;
 pub mod task;
 
