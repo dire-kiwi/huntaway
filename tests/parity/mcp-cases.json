@@ -10,6 +10,10 @@
     "ended": { "task": "thread", "mcp_run": {}, "ended": true },
     "bare": { "task": "thread" }
   },
+  "site": {
+    "/": "<!doctype html><title>Form</title><style>body{margin:0;font:16px sans-serif;background:#f4f1ea}h1{margin:20px;color:#234}#name{position:absolute;left:20px;top:100px;width:200px}button{position:absolute;left:10px;top:200px;width:200px;height:60px;background:#2a6;color:#fff;border:0}.tall{height:2000px}</style><h1>Sign up</h1><label>Name <input id=\"name\"></label><button onclick=\"document.title = 'Hello ' + document.getElementById('name').value\">Greet</button><a href=\"/second\" style=\"position:absolute;left:20px;top:300px\">Next page</a><div class=\"tall\"></div>",
+    "/second": "<!doctype html><title>Second</title><p>second page</p>"
+  },
   "cases": [
     {
       "name": "initialize",
@@ -239,6 +243,57 @@
     },
     { "name": "a desktop tool's wrong argument", "runs": ["machine"], "servers": ["desktop"], "call": { "name": "read", "arguments": { "pid": "x" } } },
     {
+      "name": "the browser's navigate to a file",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "url": "file:///etc/passwd" } }
+    },
+    { "name": "the browser's navigate to nothing", "runs": ["machine"], "servers": ["browser"], "call": { "name": "navigate", "arguments": {} } },
+    {
+      "name": "the browser's navigate somewhere it doesn't go",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "go": "sideways" } }
+    },
+    { "name": "the browser's click at nothing", "runs": ["machine"], "servers": ["browser"], "call": { "name": "click", "arguments": { "x": 5 } } },
+    {
+      "name": "the browser's click of the wrong type",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "click", "arguments": { "ref": "e1", "double": "yes" } }
+    },
+    { "name": "the browser's close with none open", "runs": ["machine"], "servers": ["browser"], "call": { "name": "close", "arguments": {} } },
+    {
+      "name": "html_render of a page sized to the viewport",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_render", "arguments": { "title": "Tall", "html": "<style>main{height:100vh}</style><main>x</main>" } }
+    },
+    {
+      "name": "html_render of a page whose images aren't there",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_render", "arguments": { "title": "Gone", "html": "<img src=\"/nonexistent/shot.png\">" } }
+    },
+    {
+      "name": "html_render without a title",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_render", "arguments": { "html": "<p>x</p>" } }
+    },
+    {
+      "name": "html_preview of a page sized to the viewport",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_preview", "arguments": { "html": "<div style='height:50svh'></div>", "width": 400 } }
+    },
+    {
+      "name": "html_preview of a width that isn't an integer",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_preview", "arguments": { "html": "<p>x</p>", "width": 1.5 } }
+    },
+    {
       "name": "a reviewer's change",
       "runs": ["review"],
       "servers": ["huntaway"],
@@ -316,6 +371,56 @@
       "lastEventId": "huntaway.c0.OQ.InAi"
     },
     { "name": "a reconnect for a garbled event id", "runs": ["thread"], "servers": ["huntaway"], "method": "GET", "lastEventId": "nonsense" },
-    { "name": "a reconnect on another server", "runs": ["thread"], "servers": ["gh"], "method": "GET", "lastEventId": "huntaway.c0.OQ" }
+    { "name": "a reconnect on another server", "runs": ["thread"], "servers": ["gh"], "method": "GET", "lastEventId": "huntaway.c0.OQ" },
+    {
+      "name": "the browser's navigate to a page",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "url": "<site>/" } }
+    },
+    { "name": "the browser's snapshot", "runs": ["machine"], "servers": ["browser"], "call": { "name": "snapshot", "arguments": {} } },
+    {
+      "name": "the browser's evaluate",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "evaluate", "arguments": { "expression": "document.getElementById('name').focus(), ({ w: innerWidth, h: innerHeight })" } }
+    },
+    {
+      "name": "the browser's type where the focus is",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "type", "arguments": { "text": "Ada" } }
+    },
+    { "name": "the browser's click at a point", "runs": ["machine"], "servers": ["browser"], "call": { "name": "click", "arguments": { "x": 110, "y": 230 } } },
+    { "name": "the browser's screenshot", "runs": ["machine"], "servers": ["browser"], "call": { "name": "screenshot", "arguments": {} } },
+    {
+      "name": "the browser's evaluate that throws",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "evaluate", "arguments": { "expression": "nope.nope" } }
+    },
+    {
+      "name": "the browser's press of a key that isn't one",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "press", "arguments": { "key": "Hyper+q" } }
+    },
+    {
+      "name": "the browser's click of a ref that's gone",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "click", "arguments": { "ref": "e999999" } }
+    },
+    { "name": "the browser's scroll", "runs": ["machine"], "servers": ["browser"], "call": { "name": "scroll", "arguments": { "dy": 300 } } },
+    { "name": "the browser's click of a link", "runs": ["machine"], "servers": ["browser"], "call": { "name": "click", "arguments": { "x": 40, "y": 10 } } },
+    {
+      "name": "the browser's navigate to the next page",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "url": "<site>/second" } }
+    },
+    { "name": "the browser's navigate back", "runs": ["machine"], "servers": ["browser"], "call": { "name": "navigate", "arguments": { "go": "back" } } },
+    { "name": "the browser's screenshot after", "runs": ["machine"], "servers": ["browser"], "call": { "name": "screenshot", "arguments": {} } },
+    { "name": "the browser's close", "runs": ["machine"], "servers": ["browser"], "call": { "name": "close", "arguments": {} } }
   ]
 }

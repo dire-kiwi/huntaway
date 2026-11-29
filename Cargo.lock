@@ -2895,12 +2895,16 @@ dependencies = [
 name = "huntaway-machine"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "futures-util",
  "getrandom 0.3.4",
  "huntaway-git",
+ "huntaway-mcp",
  "huntaway-platform",
  "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-shared",
  "huntaway-speech-worker",
  "huntaway-store",
  "libc",
@@ -2912,6 +2916,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

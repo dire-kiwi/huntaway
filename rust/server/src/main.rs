@@ -251,6 +251,16 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         host_id: server.identity.host_id.clone(),
         host_name: server.identity.host_name.clone(),
     });
+    // R7.7: each task's browser, and the `browser` server's tools, over the MCP area; and the board's `html_render`
+    // and `html_preview`, whose previews use its Chrome. Idle pages close every minute; a new SOCKS proxy closes Chrome.
+    huntaway_machine::browser::tools::register(&mcp.servers, server.browsers.clone());
+    huntaway_machine::browser::html::register(
+        &mcp.servers,
+        server.browsers.clone(),
+        server.config.data_dir.clone(),
+    );
+    let _browser_reaper = server.browsers.spawn_reaper();
+    let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
     let mcp_routes = mcp.router(&server.identity.token);
     // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
     // its `RunLink` with the permission prompts and the questions.
@@ -324,6 +334,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
     });
     println!("HUNTAWAY_READY {ready}");
+    let browsers = server.browsers.clone();
     let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -334,9 +345,13 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             _ = supervisor_gone(supervisor) => tracing::warn!("the supervisor has gone; shutting down"),
         }
     };
-    tokio::select! {
+    let ended = tokio::select! {
         served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
         // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
         _ = shutdown => Ok(()),
-    }
+    };
+    // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
+    // scope does; killed after 5 s at most.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), browsers.shutdown()).await;
+    ended
 }
