@@ -384,6 +384,97 @@
       "threshold": 2,
       "outside": 0.4,
       "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"
+    },
+    {
+      "name": "analytics.report",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.2,
+      "why": "G5.4: the Report tab over the last 30 days of tests/parity/analytics-seed.sh's rows (on a fresh --demo server): tiles, active time per day, the task table. Measured 2.27%, 0.81% outside (HE-141): glyph edges, and table rows a pixel apart where Chromium's fractional rows round the other way"
+    },
+    {
+      "name": "analytics.report.tip",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "actions": [
+        {
+          "move": [1166, 440]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.25,
+      "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
+    },
+    {
+      "name": "analytics.report.day",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"yesterday\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "G5.4: Yesterday: the day's timeline (you, agents' lanes, prompt ticks, hour lines) in place of the chart. Measured 1.99%, 0.33% outside"
+    },
+    {
+      "name": "analytics.calendar.month",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"month\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.85,
+      "why": "G5.4: the Calendar's month grid (days' totals, fill bars, top projects, prompts) and today's detail. Measured 1.35%, 0.56% outside"
+    },
+    {
+      "name": "analytics.calendar.week",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"week\"}"
+      },
+      "actions": [
+        {
+          "click": [387, 69]
+        },
+        {
+          "move": [1000, 880]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.35,
+      "why": "G5.4: the Calendar's week grid, a week back (Previous), opened at the first hour worked: prompting blocks and agents' lanes. Measured 1.53%, 0.23% outside"
+    },
+    {
+      "name": "analytics.context",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"context\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.6,
+      "why": "G5.4: the Context tab: tiles, the histogram of turns' contexts, the limits table (Chromium's auto table layout), compactions. Measured 2.29%, 1.07% outside: rows a pixel apart, as the report's"
     }
   ]
 }
