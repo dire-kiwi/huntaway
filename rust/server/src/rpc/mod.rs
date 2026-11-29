@@ -41,12 +41,15 @@ pub mod admin;
 pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
+pub mod asana;
 pub mod attachments;
 pub mod automations;
 pub mod board;
 pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
+pub mod config_archives;
+pub mod fanout;
 pub mod git;
 pub mod github_repos;
 pub mod host;
@@ -120,6 +123,9 @@ pub fn registry() -> Registry {
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    asana::register(&mut r);
+    config_archives::register(&mut r);
+    fanout::register(&mut r);
     r
 }
 
@@ -158,6 +164,10 @@ pub struct Server {
     pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
     /// R7.2: a task's documents (`tasks.document`).
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
+    /// R7.14: Asana (`profiles.update`'s token, `profiles.asanaTasks`), at `config.asana_url`.
+    pub asana: Arc<huntaway_board::asana::Asana>,
+    /// R7.14: config archives (`configs.exportArchive`, `configs.importArchive`).
+    pub archives: Arc<huntaway_board::archives::ConfigArchives>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -414,7 +424,21 @@ impl Server {
             threads.clone(),
             config.data_dir.clone(),
         ));
+        let asana = Arc::new(huntaway_board::asana::Asana::new(config.asana_url.clone()));
+        let home = config.home.to_string_lossy().into_owned();
+        let archives = Arc::new(huntaway_board::archives::ConfigArchives::new(
+            db.clone(),
+            &home,
+            huntaway_board::claude_login::ClaudeLogins::new(
+                &config.platform,
+                &config.user,
+                &home,
+                &config.security_bin,
+            ),
+        ));
         Server {
+            asana,
+            archives,
             learning,
             agent_tools,
             documents,

@@ -14,7 +14,11 @@ pub fn register(r: &mut Registry) {
         answer(Profiles::of(&call.server).create(&payload.profile))
     });
     r.method::<p::ProfilesUpdate, _, _>(|call, payload| async move {
-        answer(Profiles::of(&call.server).update(&payload.id, &payload.patch))
+        answer(
+            Profiles::of(&call.server)
+                .update_checked(&call.server.asana, &payload.id, &payload.patch)
+                .await,
+        )
     });
     // Its projects' worktrees go first (`Worktrees.deleteProfile`).
     r.method::<p::ProfilesDelete, _, _>(|call, payload| async move {

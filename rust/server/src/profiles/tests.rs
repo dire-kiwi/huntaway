@@ -497,24 +497,135 @@ fn takes_no_assistant_host_but_this_one_as_no_host_is_linked_yet() {
 }
 
 #[test]
-fn an_asana_token_is_unavailable_here_and_a_blank_one_disconnects() {
+fn a_blank_asana_token_disconnects() {
     let b = Board::new();
     let p = b.create(json!({ "name": "work" })).unwrap();
     b.sql(&format!(
         "UPDATE profiles SET asana_token = 'tok', asana_user = 'Me' WHERE id = '{}'",
         p.id
     ));
+    // Only `update_checked` reaches Asana.
     assert_eq!(
         tag(b.update(&p.id, json!({ "asana_token": "x" }))),
         "Unavailable"
     );
     let after = b.update(&p.id, json!({ "asana_token": " " })).unwrap();
     assert_eq!(after.asana_user, None);
-    let token: Option<String> = b
-        .db
-        .read(|c| Ok::<_, Fail>(c.query_row("SELECT asana_token FROM profiles", [], |r| r.get(0))?))
+    assert_eq!(b.asana_token(&p.id), None);
+}
+
+impl Board {
+    fn asana_token(&self, id: &str) -> Option<String> {
+        self.db
+            .read(|c| {
+                Ok::<_, Fail>(c.query_row(
+                    "SELECT asana_token FROM profiles WHERE id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap()
+    }
+}
+
+// Asana.test.ts' profiles_connect_to_asana_and_search_it, on the fake Asana.
+#[tokio::test]
+async fn a_profile_connects_to_asana_and_searches_it() {
+    use huntaway_board::asana::fake::{ASANA_TOKEN, FakeAsana};
+    let b = Board::new();
+    let base = "http://fake.asana";
+    let asana = Asana::with(base, Arc::new(FakeAsana { base: base.into() }));
+    let update = |id: &str, patch: Value| {
+        let patch = serde_json::from_value::<ProfilePatch>(patch).unwrap();
+        let profiles = b.profiles();
+        let asana = &asana;
+        let id = id.to_owned();
+        async move { profiles.update_checked(asana, &id, &patch).await }
+    };
+    let p = b.create(json!({ "name": "work" })).unwrap();
+    let search = |q: &'static str| {
+        let profiles = b.profiles();
+        let asana = &asana;
+        let id = p.id.clone();
+        async move { profiles.asana_tasks(asana, &id, q).await }
+    };
+    let why = |r: Result<Vec<AsanaTask>, Fail>| match r {
+        Err(Fail::Error(RpcError::Unavailable { reason, .. })) => reason,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        why(search("fix").await),
+        "the work profile isn't connected to Asana"
+    );
+
+    // A token Asana turns down isn't kept.
+    match update(&p.id, json!({ "asana_token": "nope" })).await {
+        Err(Fail::Error(RpcError::Invalid { field, reason })) => {
+            assert_eq!(field, "asana_token");
+            assert!(reason.contains("didn't accept the token"), "{reason}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(b.asana_token(&p.id), None);
+
+    // One it takes is, with who it's for; the board sees only that.
+    let v = update(&p.id, json!({ "asana_token": format!(" {ASANA_TOKEN} ") }))
+        .await
         .unwrap();
-    assert_eq!(token, None);
+    assert_eq!(v.asana_user.as_deref(), Some("Ivy (ivy@example.com)"));
+    assert!(!serde_json::to_string(&v).unwrap().contains("asana_token"));
+    assert_eq!(b.asana_token(&p.id).as_deref(), Some(ASANA_TOKEN));
+    let list = b.db.read(|c| crate::board::profiles(c)).unwrap();
+    assert!(!serde_json::to_string(&list).unwrap().contains(ASANA_TOKEN));
+    assert_eq!(
+        update(&p.id, json!({ "name": "job" }))
+            .await
+            .unwrap()
+            .asana_user
+            .as_deref(),
+        Some("Ivy (ivy@example.com)"),
+        "kept when other fields change"
+    );
+
+    let found = search("fix").await.unwrap();
+    let names: Vec<&str> = found.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Fix signup", "Fix login"]);
+    assert_eq!(found[0].url, "https://app.asana.com/0/1/1002");
+    // A URL for a task the token can't see finds nothing.
+    assert_eq!(
+        search("https://app.asana.com/0/1/7777").await.unwrap(),
+        vec![]
+    );
+
+    // Turned off, it keeps its token but finds nothing, until it's turned on again.
+    let off = update(&p.id, json!({ "asana_enabled": false }))
+        .await
+        .unwrap();
+    assert!(!off.asana_enabled);
+    assert_eq!(off.asana_user.as_deref(), Some("Ivy (ivy@example.com)"));
+    assert_eq!(
+        why(search("fix").await),
+        "Asana is turned off for the job profile (Settings → Profiles)"
+    );
+    assert!(
+        !update(&p.id, json!({ "name": "work" }))
+            .await
+            .unwrap()
+            .asana_enabled,
+        "kept when other fields change"
+    );
+    assert!(
+        update(&p.id, json!({ "asana_enabled": true }))
+            .await
+            .unwrap()
+            .asana_enabled
+    );
+    assert_eq!(search("fix").await.unwrap().len(), 2);
+
+    let cleared = update(&p.id, json!({ "asana_token": null })).await.unwrap();
+    assert_eq!(cleared.asana_user, None);
+    assert_eq!(b.asana_token(&p.id), None);
+    assert_eq!(tag(search("fix").await), "Unavailable");
 }
 
 fn insert_task(b: &Board, id: &str, profile: &str, project: Option<&str>, kind: &str) {
