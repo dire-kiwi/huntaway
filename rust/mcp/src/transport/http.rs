@@ -224,34 +224,37 @@ async fn reply(
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
-        if tx
-            .send(format!("id: {event}\nretry: {RETRY_MS}\ndata: \n\n"))
-            .is_err()
-        {
+        let tick = || match &progress {
+            None => ": keepalive\n\n".to_owned(),
+            Some(token) => {
+                // Its value only has to grow, across a restart too.
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                message_event(
+                    &event,
+                    &json!({
+                        "jsonrpc": "2.0",
+                        "method": "notifications/progress",
+                        "params": { "progressToken": token, "progress": now },
+                    }),
+                )
+            }
+        };
+        // The priming event, and a tick at once (`Stream.tick`'s first), then one every `KEEPALIVE`.
+        let prime = format!("id: {event}\nretry: {RETRY_MS}\ndata: \n\n");
+        if tx.send(prime).is_err() || tx.send(tick()).is_err() {
             return;
         }
-        let mut ticks = tokio::time::interval(KEEPALIVE);
+        let start = tokio::time::Instant::now() + KEEPALIVE;
+        let mut ticks = tokio::time::interval_at(start, KEEPALIVE);
         tokio::pin!(answer);
         loop {
             tokio::select! {
                 biased;
                 _ = ticks.tick() => {
-                    let tick = match &progress {
-                        None => ": keepalive\n\n".to_owned(),
-                        Some(token) => {
-                            // Its value only has to grow, across a restart too.
-                            let now = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_secs())
-                                .unwrap_or(0);
-                            message_event(&event, &json!({
-                                "jsonrpc": "2.0",
-                                "method": "notifications/progress",
-                                "params": { "progressToken": token, "progress": now },
-                            }))
-                        }
-                    };
-                    if tx.send(tick).is_err() {
+                    if tx.send(tick()).is_err() {
                         return;
                     }
                 }
@@ -278,27 +281,21 @@ fn tokio_stream_from(
 }
 
 /// The board's call, as a `tools/call` answer.
-fn board(
-    calls: Arc<ToolCalls>,
-    call: String,
-    run: String,
-    server: String,
-    rpc_id: RpcId,
-    tool: String,
-    args: Value,
-) -> impl std::future::Future<Output = Value> + Send + 'static {
-    async move {
-        let result = calls
-            .call(CallInput {
-                call_id: call,
-                run,
-                server: server.clone(),
-                tool,
-                args,
-                answer: None,
-            })
-            .await;
-        rpc_result(&rpc_id, call_result(&result, &server))
+async fn board(calls: Arc<ToolCalls>, input: CallInput, rpc_id: RpcId) -> Value {
+    let server = input.server.clone();
+    let result = calls.call(input).await;
+    rpc_result(&rpc_id, call_result(&result, &server))
+}
+
+/// A call over HTTP: answered on its request, not on the run's input.
+fn http_call(call: String, run: &str, server: &str, tool: String, args: Value) -> CallInput {
+    CallInput {
+        call_id: call,
+        run: run.to_owned(),
+        server: server.to_owned(),
+        tool,
+        args,
+        answer: None,
     }
 }
 
@@ -341,15 +338,8 @@ async fn resume(state: &Http, run: &str, server: &str, last: &str) -> Response {
         }
         Some(row) => {
             let args = serde_json::from_str(&row.args).unwrap_or(Value::Null);
-            let answer = board(
-                state.calls.clone(),
-                event.call.clone(),
-                run.to_owned(),
-                server.to_owned(),
-                event.rpc_id.clone(),
-                row.tool,
-                args,
-            );
+            let input = http_call(event.call.clone(), run, server, row.tool, args);
+            let answer = board(state.calls.clone(), input, event.rpc_id.clone());
             reply(true, last.to_owned(), event.progress.clone(), answer).await
         }
     }
@@ -471,7 +461,8 @@ async fn serve(
     let stream = header_str(&headers, "accept")
         .unwrap_or("")
         .contains("text/event-stream");
-    let answer = board(state.calls.clone(), call, run, server, id, p.name, p.args);
+    let input = http_call(call, &run, &server, p.name, p.args);
+    let answer = board(state.calls.clone(), input, id);
     reply(stream, event, p.progress_token, answer).await
 }
 

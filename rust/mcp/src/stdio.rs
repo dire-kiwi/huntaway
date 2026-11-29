@@ -96,7 +96,7 @@ struct Bridge {
     url: String,
     headers: Vec<(String, String)>,
     session: Mutex<Option<String>>,
-    out: Mutex<std::io::Stdout>,
+    out: Mutex<Box<dyn Write + Send>>,
 }
 
 fn same_id(a: &Value, b: &Value) -> bool {
@@ -318,8 +318,25 @@ impl Bridge {
     }
 }
 
-/// Runs the bridge until its stdin ends: 0, or 1 with what was wrong.
+/// Runs the bridge on the process's stdin and stdout until its stdin ends: 0, or 1 with what was wrong.
 pub async fn run(url: &str, headers: Vec<(String, String)>) -> i32 {
+    run_on(
+        url,
+        headers,
+        tokio::io::stdin(),
+        Box::new(std::io::stdout()),
+    )
+    .await
+}
+
+/// The bridge, reading messages from `input` and writing to `out`, until `input` ends. What it is still forwarding
+/// stops with it (as the process exits).
+pub async fn run_on(
+    url: &str,
+    headers: Vec<(String, String)>,
+    input: impl tokio::io::AsyncRead + Unpin,
+    out: Box<dyn Write + Send>,
+) -> i32 {
     if url.is_empty() {
         warn("usage: huntaway mcp-stdio <url>");
         return 1;
@@ -329,9 +346,10 @@ pub async fn run(url: &str, headers: Vec<(String, String)>) -> i32 {
         url: url.to_owned(),
         headers,
         session: Mutex::new(None),
-        out: Mutex::new(std::io::stdout()),
+        out: Mutex::new(out),
     });
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut forwarding = tokio::task::JoinSet::new();
+    let mut lines = BufReader::new(input).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         if line.trim().is_empty() {
             continue;
@@ -344,7 +362,7 @@ pub async fn run(url: &str, headers: Vec<(String, String)>) -> i32 {
         // A batch's messages are sent each on its own, as the board's server takes no batches.
         for m in messages {
             let b = bridge.clone();
-            tokio::spawn(async move { b.forward(m).await });
+            forwarding.spawn(async move { b.forward(m).await });
         }
     }
     0

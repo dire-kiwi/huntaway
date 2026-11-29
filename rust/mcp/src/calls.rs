@@ -133,6 +133,7 @@ pub fn codex_response_line(id: &Value, answer: Map<String, Value>) -> String {
 }
 
 /// What the dispatcher is built over.
+#[derive(Clone)]
 pub struct Parts {
     pub db: Arc<Db>,
     pub dirs: Arc<RunDir>,
@@ -195,22 +196,33 @@ impl ToolCalls {
         tasks.spawn(f);
     }
 
+    /// Stops every call running here, as the server stopping does: each stays `executing` for the next start.
+    pub fn shutdown(&self) {
+        self.tasks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .abort_all();
+    }
+
+    /// The call running, or started now: what its result comes on.
+    fn delivered(&self, input: CallInput) -> watch::Receiver<Option<ToolResult>> {
+        let mut running = self.inner.running.lock().unwrap_or_else(|e| e.into_inner());
+        match running.get(&input.call_id) {
+            // A duplicate delivery while the first runs waits for its result.
+            Some(rx) if rx.has_changed().is_ok() => rx.clone(),
+            _ => {
+                let (tx, rx) = watch::channel(None);
+                running.insert(input.call_id.clone(), rx.clone());
+                let inner = self.inner.clone();
+                self.spawn(async move { inner.execute(input, tx).await });
+                rx
+            }
+        }
+    }
+
     /// Runs a call at most once per call id, whoever delivers it and however often; its result.
     pub async fn call(&self, input: CallInput) -> ToolResult {
-        let mut rx = {
-            let mut running = self.inner.running.lock().unwrap_or_else(|e| e.into_inner());
-            match running.get(&input.call_id) {
-                // A duplicate delivery while the first runs waits for its result.
-                Some(rx) if rx.has_changed().is_ok() => rx.clone(),
-                _ => {
-                    let (tx, rx) = watch::channel(None);
-                    running.insert(input.call_id.clone(), rx.clone());
-                    let inner = self.inner.clone();
-                    self.spawn(async move { inner.execute(input, tx).await });
-                    rx
-                }
-            }
-        };
+        let mut rx = self.delivered(input);
         match rx.wait_for(Option::is_some).await {
             Ok(r) => r.clone().unwrap_or_else(|| ToolResult::err("interrupted")),
             Err(_) => ToolResult::err("This call was interrupted: the board's server is stopping."),
@@ -240,13 +252,13 @@ impl ToolCalls {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(call)
-            .is_some_and(|rx| rx.has_changed().is_ok() && rx.borrow().is_none())
+            .is_some_and(|rx| rx.has_changed().is_ok())
     }
 
     /// For recovery: the calls that came on the output of runs that have not exited and were executing when the server
     /// stopped are taken up again in the background (run again if safe, else answered that they were interrupted), and
     /// answered on their runs' input. Calls made over HTTP are taken up when their client reconnects.
-    pub fn resume(self: &Arc<Self>) {
+    pub fn resume(&self) {
         for open in self.inner.repo.open_on_output(None) {
             let Some(saved) = SavedControlCall::parse(&open.args) else {
                 tracing::warn!(
@@ -267,10 +279,7 @@ impl ToolCalls {
                     codex: saved.codex.is_some(),
                 }),
             };
-            let me = self.clone();
-            self.spawn(async move {
-                me.call(input).await;
-            });
+            self.delivered(input);
         }
     }
 
@@ -367,10 +376,8 @@ impl Inner {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        let here = |h: &str| {
-            h == self.parts.host_id
-                || h.to_ascii_lowercase() == self.parts.host_name.to_ascii_lowercase()
-        };
+        let here =
+            |h: &str| h == self.parts.host_id || h.eq_ignore_ascii_case(&self.parts.host_name);
         if !h.is_empty() && !here(&h) {
             return Err(ToolError::other(format!("no linked host named {h}")));
         }
