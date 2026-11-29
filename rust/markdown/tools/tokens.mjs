@@ -18,7 +18,13 @@ const { createJavaScriptRegexEngine } = await load("shiki/engine/javascript")
 const list = JSON.parse(fs.readFileSync(path.join(here, "grammars/list.json"), "utf8"))
 const names = JSON.parse(fs.readFileSync(path.join(here, "grammars/names.json"), "utf8"))
 const vscode = JSON.parse(fs.readFileSync(path.join(here, "grammars/theme.json"), "utf8"))
-const theme = { name: vscode.name, type: vscode.type, fg: vscode.colors["editor.foreground"], bg: vscode.colors["editor.background"], settings: vscode.tokenColors }
+const theme = {
+  name: vscode.name,
+  type: vscode.type,
+  fg: vscode.colors["editor.foreground"],
+  bg: vscode.colors["editor.background"],
+  settings: vscode.tokenColors,
+}
 
 // The fences of the fixtures, in the language highlight.ts's fenceLang gives them.
 const grammars = new Set([...Object.values(names.byExt), ...Object.values(names.byName)])
@@ -28,7 +34,10 @@ const fenceLang = (info) => {
   return grammars.has(name) ? name : (names.byExt[name] ?? names.byName[name] ?? null)
 }
 const cases = []
-for (const file of fs.readdirSync(path.join(here, "fixtures")).filter((f) => f.endsWith(".md")).sort()) {
+for (const file of fs
+  .readdirSync(path.join(here, "fixtures"))
+  .filter((f) => f.endsWith(".md"))
+  .sort()) {
   const md = fs.readFileSync(path.join(here, "fixtures", file), "utf8")
   for (const m of md.matchAll(/^```(\S*)[^\n]*\n([\s\S]*?)\n```$/gm)) {
     const lang = fenceLang(m[1])

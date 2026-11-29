@@ -2682,6 +2682,7 @@ dependencies = [
  "image",
  "irosashi",
  "log",
+ "miniz_oxide 0.8.9",
  "serde_json",
  "ttf-parser",
  "url",

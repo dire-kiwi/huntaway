@@ -1,14 +1,18 @@
 // Writes rust/markdown/grammars/: the TextMate grammars the web's highlighter loads (apps/web/src/components/changes/
-// highlight.worker.ts, GRAMMARS), taken from the same shiki package, one JSON file per grammar with the grammars they
-// embed, and list.json: each language the worker knows and the grammars it needs, in the order to register them.
+// highlight.worker.ts, GRAMMARS), taken from the same shiki package, one file per grammar with the grammars they embed
+// (`<name>.json.deflate`: its JSON, raw-deflated, a tenth of the size in the repository and the wasm); list.json, each
+// language the worker knows and the grammars it needs; names.json, the languages by file extension and name; and
+// theme.json, the worker's theme. The small files are then formatted as `pnpm check` wants them.
 //
 //   node rust/markdown/tools/grammars.mjs
 //
 // Run it again when apps/web's shiki changes. The worker's languages are read from its source, so the two can't drift.
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { deflateRawSync } from "node:zlib"
 
 const root = fileURLToPath(new URL("../../..", import.meta.url))
 const out = path.join(root, "rust/markdown/grammars")
@@ -30,7 +34,7 @@ for (const [lang, file] of langs) {
   for (const g of regs) {
     if (written.has(g.name)) continue
     written.add(g.name)
-    fs.writeFileSync(path.join(out, `${g.name}.json`), JSON.stringify(g))
+    fs.writeFileSync(path.join(out, `${g.name}.json.deflate`), deflateRawSync(JSON.stringify(g), { level: 9 }))
   }
 }
 fs.writeFileSync(path.join(out, "list.json"), `${JSON.stringify(list, null, 1)}\n`)
@@ -58,5 +62,9 @@ const vscode = {
   tokenColors: theme.settings,
 }
 fs.writeFileSync(path.join(out, "theme.json"), `${JSON.stringify(vscode, null, 1)}\n`)
+execFileSync("pnpm", ["exec", "vp", "fmt", "rust/markdown/grammars/list.json", "rust/markdown/grammars/names.json", "rust/markdown/grammars/theme.json"], {
+  cwd: root,
+  stdio: "inherit",
+})
 const version = JSON.parse(fs.readFileSync(path.join(shikiLangs, "package.json"), "utf8")).version
 console.log(`wrote ${written.size} grammars for ${langs.length} languages (shiki ${version}) to ${path.relative(root, out)}`)

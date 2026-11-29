@@ -7,7 +7,7 @@ fn main() {
     let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).to_path_buf();
     let out = Path::new(&env::var("OUT_DIR").unwrap()).to_path_buf();
     table(&root.join("grammars"), &out.join("grammars.rs"), |name| {
-        name.ends_with(".json") && !matches!(name, "list.json" | "names.json" | "theme.json")
+        name.ends_with(".json.deflate")
     });
     table(&root.join("assets"), &out.join("assets.rs"), |name| {
         name.ends_with(".ttf") || name.ends_with(".svg")

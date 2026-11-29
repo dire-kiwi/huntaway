@@ -20,6 +20,8 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29
 # code where shiki does. No C, so it builds for wasm32.
 irosashi = { version = "0.3.2", default-features = false }
 log = "0.4"
+# The grammars are kept deflated (grammars/*.json.deflate).
+miniz_oxide = "0.8"
 serde_json = "1"
 url = "2"
 

@@ -8,7 +8,7 @@ use std::sync::{Mutex, OnceLock};
 
 use irosashi::{CodeToTokensOptions, Highlighter};
 
-/// The grammars, by name (`typescript`, `rust`…), and the ones each embeds.
+/// The grammars, by name (`typescript.json.deflate`…), and the ones each embeds: JSON, raw-deflated.
 static GRAMMARS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/grammars.rs"));
 const THEME: &[u8] = include_bytes!("../grammars/theme.json");
 const NAMES: &str = include_str!("../grammars/names.json");
@@ -111,9 +111,13 @@ fn highlighter() -> Option<&'static Highlighter> {
     H.get_or_init(|| {
         let mut b = irosashi::HighlighterBuilder::without_bundled_assets()
             .max_line_length(Some(MAX_LINE_LENGTH));
-        for (file, json) in GRAMMARS {
-            let name = file.trim_end_matches(".json");
-            b = match b.grammar(name, *json) {
+        for (file, packed) in GRAMMARS {
+            let name = file.trim_end_matches(".json.deflate");
+            let Ok(json) = miniz_oxide::inflate::decompress_to_vec(packed) else {
+                log::error!("the grammar {name} didn't inflate");
+                return None;
+            };
+            b = match b.grammar(name, json) {
                 Ok(b) => b,
                 Err(e) => {
                     log::error!("the grammar {name} didn't load: {e}");

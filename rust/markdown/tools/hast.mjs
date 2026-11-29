@@ -58,7 +58,10 @@ function simplify(node) {
 }
 
 const out = {}
-for (const file of fs.readdirSync(path.join(here, "fixtures")).filter((f) => f.endsWith(".md")).sort()) {
+for (const file of fs
+  .readdirSync(path.join(here, "fixtures"))
+  .filter((f) => f.endsWith(".md"))
+  .sort()) {
   const text = fs.readFileSync(path.join(here, "fixtures", file), "utf8")
   const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype, { allowDangerousHtml: true })
   const hast = await processor.run(processor.parse(text))
