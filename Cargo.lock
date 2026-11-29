@@ -2803,6 +2803,7 @@ dependencies = [
  "gpui_wgpu",
  "huntaway-client",
  "huntaway-protocol",
+ "huntaway-widgets",
  "image",
  "log",
  "serde",
@@ -2820,9 +2821,22 @@ dependencies = [
  "huntaway-client",
  "huntaway-editor",
  "huntaway-ui",
+ "huntaway-widgets",
  "js-sys",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "huntaway-widgets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "log",
+ "serde",
+ "smallvec",
+ "web-time",
 ]
 
 [[package]]

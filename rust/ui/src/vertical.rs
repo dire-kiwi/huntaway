@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use ttf_parser::{Face, OutlineBuilder};
 
 fn face() -> Option<Face<'static>> {
-    let bytes = crate::asset("fonts/LiberationSans-Regular.ttf")?;
+    let bytes = huntaway_widgets::asset("fonts/LiberationSans-Regular.ttf")?;
     Face::parse(bytes, 0).ok()
 }
 

@@ -12,6 +12,12 @@
 //! - `backend=webgpu|webgl`: GPUI's renderer; by default WebGPU where the browser has it, else WebGL2.
 //! - `page=inputs&state=<state>`: instead of the board, huntaway-editor's page of the React app's inputs (its
 //!   `gallery`), to compare with rust/editor/parity/inputs.html.
+//! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
+//!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
+//! - `page=token`: the token screen.
+//!
+//! With `server`, the board shows once the host takes the token; while it refuses it (none kept, or a wrong one, and the
+//! host hands none out), the token screen asks for one, keeps it and the board follows.
 //!
 //! `<body data-drawn="1">` once the board has drawn its data, and `data-updates="<n>"` counting the board's changes
 //! since, for the scripts that screenshot it (scripts/ui-compare.mjs) and wait for a live change.
@@ -24,6 +30,7 @@ mod storage;
 
 use std::rc::Rc;
 
+use gpui::AppContext as _;
 use huntaway_client::storage::Store;
 use huntaway_client::{auth, page as board_page};
 use wasm_bindgen::prelude::*;
@@ -61,6 +68,34 @@ pub fn start() {
     let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
         .expect("the demo fixture parses");
 
+    match param("page").as_deref() {
+        Some("gallery") => {
+            let open = huntaway_widgets::gallery::Open::parse(&param("open").unwrap_or_default());
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(huntaway_ui::Assets)
+                .run(move |cx| {
+                    huntaway_widgets::set_reduced_motion(true);
+                    huntaway_ui::open_window(cx, |window, cx| {
+                        window.on_next_frame(|_, _| mark_drawn());
+                        huntaway_widgets::gallery::Gallery::new(open, window, cx)
+                    });
+                });
+            return;
+        }
+        Some("token") => {
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(huntaway_ui::Assets)
+                .run(move |cx| {
+                    huntaway_ui::open_window(cx, |window, cx| {
+                        let mut screen = huntaway_ui::TokenScreen::new(window, cx);
+                        screen.on_drawn(mark_drawn);
+                        screen
+                    });
+                });
+            return;
+        }
+        _ => {}
+    }
     if param("page").as_deref() == Some("inputs") {
         let state = huntaway_editor::gallery::PageState::parse(&param("state").unwrap_or_default());
         gpui_platform::application_with_web_backend(backend)
@@ -91,7 +126,10 @@ pub fn start() {
     gpui_platform::application_with_web_backend(backend)
         .with_assets(huntaway_ui::Assets)
         .run(move |cx| {
-            let view = huntaway_ui::open_board_window(cx, None, now_ms);
+            let root = huntaway_ui::open_window(cx, |_, cx| {
+                Root::new(cx.new(|_| huntaway_ui::BoardView::new(None, now_ms)))
+            });
+            let view = root.read(cx).board.clone();
             view.update(cx, |view, cx| {
                 view.on_drawn(mark_drawn);
                 if server.is_none() {
@@ -101,6 +139,12 @@ pub fn start() {
             let Some(url) = server else { return };
             let client = huntaway_ui::live::connect(cx, url, token);
             auth::start(&client, &store);
+            {
+                let (c, s) = (client.clone(), store.clone());
+                root.update(cx, |root, _| {
+                    root.on_sign_in = Some(Box::new(move |token| auth::sign_in(&c, &s, token)));
+                });
+            }
             {
                 let (c, s) = (client.clone(), store.clone());
                 storage::on_change_elsewhere(move |key| {
@@ -118,10 +162,18 @@ pub fn start() {
             // Followed for the page's life: what polls asks it (none on the board screen yet).
             std::mem::forget(page::visible());
             let mut updates = 0u64;
+            let root_handle = root.downgrade();
+            let async_cx = cx.to_async();
             huntaway_ui::live::follow(
                 client,
                 view,
                 move |board| {
+                    // The token screen while the host refuses the token, else the board.
+                    let refused = board.authed == Some(false);
+                    let root_handle = root_handle.clone();
+                    async_cx.update(|cx| {
+                        let _ = root_handle.update(cx, |root, cx| root.set_refused(refused, cx));
+                    });
                     let active = board_page::active_for(board, &store, &route.route());
                     let count = if board_page::shows_count(&store) {
                         board_page::attention_count(board)
@@ -155,5 +207,74 @@ fn mark_drawn() {
 fn mark_updates(n: u64) {
     if let Some(body) = body() {
         let _ = body.set_attribute("data-updates", &n.to_string());
+    }
+}
+
+/// What the token screen does with a token it's given.
+type SignInFn = Box<dyn Fn(&str)>;
+
+/// The page's root: the board, or the token screen over it while the host refuses the token.
+struct Root {
+    board: gpui::Entity<huntaway_ui::BoardView>,
+    token: Option<gpui::Entity<huntaway_ui::TokenScreen>>,
+    on_sign_in: Option<SignInFn>,
+}
+
+impl Root {
+    fn new(board: gpui::Entity<huntaway_ui::BoardView>) -> Self {
+        Self {
+            board,
+            token: None,
+            on_sign_in: None,
+        }
+    }
+
+    fn set_refused(&mut self, refused: bool, cx: &mut gpui::Context<Self>) {
+        if refused == self.token.is_some() {
+            return;
+        }
+        if !refused {
+            self.token = None;
+            cx.notify();
+            return;
+        }
+        let Some(window) = cx.windows().first().copied() else {
+            return;
+        };
+        let this = cx.entity().downgrade();
+        let _ = window.update(cx, |_, window, cx| {
+            let screen = cx.new(|cx| {
+                let mut screen = huntaway_ui::TokenScreen::new(window, cx);
+                screen.on_drawn(mark_drawn);
+                screen
+            });
+            let signed = this.clone();
+            cx.subscribe(&screen, move |_, huntaway_ui::token::SignIn(token), cx| {
+                let _ = signed.update(cx, |root, _| {
+                    if let Some(sign_in) = &root.on_sign_in {
+                        sign_in(token);
+                    }
+                });
+            })
+            .detach();
+            let _ = this.update(cx, |root, cx| {
+                root.token = Some(screen);
+                cx.notify();
+            });
+        });
+    }
+}
+
+impl gpui::Render for Root {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        use gpui::prelude::*;
+        match &self.token {
+            Some(screen) => gpui::div().size_full().child(screen.clone()),
+            None => gpui::div().size_full().child(self.board.clone()),
+        }
     }
 }

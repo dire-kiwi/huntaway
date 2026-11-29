@@ -1,0 +1,371 @@
+//! Modal.tsx: a dialog over the page, behind a dimmed backdrop; `ModalFooter`, `ErrorBox`, and `ConfirmModal`, which
+//! asks before doing something.
+//!
+//! The focus goes into the dialog as it opens (unless something in it took it), and Tab and Shift+Tab go round its
+//! fields and buttons, not the page behind it. Escape closes it (unless something in it, a select's list or a help kept
+//! open, took the Escape first), and so does a press on the backdrop that was pressed there too and would lose nothing
+//! typed (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Context, ElementId, FocusHandle, IntoElement, KeyDownEvent, ParentElement,
+    Render, RenderOnce, SharedString, Task, Window, deferred, div, point, prelude::*, px,
+};
+use smallvec::SmallVec;
+
+use crate::controls::{Button, IconButton};
+use crate::text::TextStyles;
+use crate::theme::{self, black, tw};
+use crate::{Icon, focus};
+
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Whether a key press is the submit shortcut: Ctrl+Enter, or Cmd+Enter on a Mac (`isSubmitShortcut`).
+pub fn is_submit(e: &KeyDownEvent) -> bool {
+    let m = &e.keystroke.modifiers;
+    e.keystroke.key == "enter" && (m.control || m.platform)
+}
+
+struct ModalState {
+    focus: FocusHandle,
+    before: Option<FocusHandle>,
+    /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
+    pressed: bool,
+}
+
+/// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
+#[derive(IntoElement)]
+pub struct Modal {
+    id: ElementId,
+    title: AnyElement,
+    on_close: Handler,
+    on_submit: Option<Handler>,
+    max_width: f32,
+    keep_on_backdrop: bool,
+    children: SmallVec<[AnyElement; 2]>,
+}
+
+impl Modal {
+    pub fn new(
+        id: impl Into<ElementId>,
+        title: impl IntoElement,
+        on_close: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into_any_element(),
+            on_close: Rc::new(on_close),
+            on_submit: None,
+            max_width: 512.,
+            keep_on_backdrop: false,
+            children: SmallVec::new(),
+        }
+    }
+    pub fn on_submit(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(f));
+        self
+    }
+    /// `max-w-md` is 448, `max-w-lg` 512, `max-w-2xl` 672…
+    pub fn max_width(mut self, px: f32) -> Self {
+        self.max_width = px;
+        self
+    }
+    /// Something typed in it would be lost: a press on the backdrop doesn't close it (Escape and × still do).
+    pub fn keep_on_backdrop(mut self, keep: bool) -> Self {
+        self.keep_on_backdrop = keep;
+        self
+    }
+}
+
+impl ParentElement for Modal {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements)
+    }
+}
+
+impl RenderOnce for Modal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
+            let focus = cx.focus_handle();
+            // What had the focus before the dialog, to give it back as the dialog closes.
+            let before = window.focused(cx);
+            // Into the dialog, unless a field in it takes it as it's drawn.
+            let f = focus.clone();
+            window.defer(cx, move |window, cx| {
+                if !f.contains_focused(window, cx) {
+                    window.focus(&f, cx);
+                }
+            });
+            ModalState {
+                focus,
+                before,
+                pressed: false,
+            }
+        });
+        let focus_handle = state.read(cx).focus.clone();
+        let narrow = crate::narrow(window);
+        let viewport = window.viewport_size();
+        // Closing gives the focus back to what had it before the dialog (if it's still there), as it was in the dialog.
+        let close: Handler = {
+            let state = state.clone();
+            let on_close = self.on_close.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| {
+                let s = state.read(cx);
+                if s.focus.contains_focused(window, cx)
+                    && let Some(before) = s.before.clone().filter(|b| b.is_rendered(window))
+                {
+                    window.focus(&before, cx);
+                }
+                on_close(window, cx);
+            })
+        };
+        let on_close = close.clone();
+        let on_submit = self.on_submit.clone();
+        let close_button = close.clone();
+        let backdrop_close = close;
+        let keep = self.keep_on_backdrop;
+
+        let dialog = div()
+            .id("dialog")
+            .role(gpui::Role::Dialog)
+            .track_focus(&focus_handle)
+            .flex()
+            .flex_col()
+            .max_h_full()
+            .w_full()
+            .max_w(px(self.max_width))
+            .overflow_hidden()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme::line())
+            .bg(theme::panel())
+            .shadow(theme::shadow_2xl(0.5))
+            .on_key_down(move |e: &KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    on_close(window, cx);
+                } else if let Some(submit) = &on_submit
+                    && is_submit(e)
+                {
+                    cx.stop_propagation();
+                    submit(window, cx);
+                }
+            })
+            // A press in the dialog isn't one on the backdrop.
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_between()
+                    .border_b_1()
+                    .border_color(theme::line())
+                    .px(px(16.))
+                    .py(px(12.))
+                    .child(div().text_px(14.).semibold().child(self.title))
+                    .child(
+                        div().when(narrow, |d| d.mr(px(-4.))).child(
+                            IconButton::new("close", Icon::X, 15.)
+                                .title("Close")
+                                .on_click(move |_, window, cx| close_button(window, cx)),
+                        ),
+                    ),
+            )
+            // No taller than the window: what doesn't fit scrolls, under the title.
+            .child(
+                div().id("dialog-body").min_h_0().overflow_y_scroll().child(
+                    div()
+                        .p(px(if narrow { 12. } else { 16. }))
+                        .children(self.children),
+                ),
+            );
+        let dialog = focus::trap(dialog, &focus_handle);
+
+        let pressed = state.clone();
+        let released = state.clone();
+        deferred(
+            gpui::anchored().position(point(px(0.), px(0.))).child(
+                div()
+                    .id(self.id)
+                    .occlude()
+                    .w(viewport.width)
+                    .h(viewport.height)
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .bg(black(0.6))
+                    .p(px(if narrow { 8. } else { 16. }))
+                    .pt(if narrow {
+                        px(8.)
+                    } else {
+                        viewport.height * 0.1
+                    })
+                    .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                        pressed.update(cx, |s, _| s.pressed = true)
+                    })
+                    .on_click(move |_, window, cx| {
+                        let was = released.update(cx, |s, _| std::mem::take(&mut s.pressed));
+                        if was && !keep {
+                            backdrop_close(window, cx);
+                        }
+                    })
+                    .child(dialog),
+            ),
+        )
+        .priority(10)
+    }
+}
+
+/// A dialog's buttons, with the error above them (`ModalFooter`).
+pub fn modal_footer() -> gpui::Div {
+    div().flex().flex_col().gap(px(12.))
+}
+
+/// A red box with an error in it (`ErrorBox`).
+pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .rounded(px(4.))
+        .bg(theme::alpha(tw::red_500(), 0.1))
+        .p(px(8.))
+        .text_px(11.5)
+        .text_color(tw::red_300())
+        .child(text.into())
+}
+
+/// What a confirmation's action runs: it closes once that has done, or shows why it failed.
+pub type OnConfirm = Rc<dyn Fn(&mut Window, &mut App) -> Task<Result<(), String>>>;
+
+/// Asks before doing something (`ConfirmModal`): Cancel, or `action`, which runs `on_confirm` with its button disabled
+/// meanwhile. `danger` makes it red, for something that deletes or can't be undone.
+pub struct ConfirmModal {
+    pub title: SharedString,
+    pub body: Vec<SharedString>,
+    pub action: SharedString,
+    pub danger: bool,
+    pub max_width: f32,
+    on_confirm: OnConfirm,
+    on_close: Handler,
+    busy: bool,
+    error: Option<String>,
+    task: Option<Task<()>>,
+}
+
+impl ConfirmModal {
+    pub fn new(
+        title: impl Into<SharedString>,
+        body: Vec<SharedString>,
+        action: impl Into<SharedString>,
+        on_confirm: impl Fn(&mut Window, &mut App) -> Task<Result<(), String>> + 'static,
+        on_close: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            body,
+            action: action.into(),
+            danger: false,
+            max_width: 448.,
+            on_confirm: Rc::new(on_confirm),
+            on_close: Rc::new(on_close),
+            busy: false,
+            error: None,
+            task: None,
+        }
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Shows `error` as a failed confirmation does (for the gallery).
+    pub fn with_error(mut self, error: impl Into<String>) -> Self {
+        self.error = Some(error.into());
+        self
+    }
+
+    fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.error = None;
+        let run = (self.on_confirm)(window, cx);
+        self.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = run.await;
+            this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match result {
+                    Ok(()) => (this.on_close)(window, cx),
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+}
+
+impl Render for ConfirmModal {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_close = self.on_close.clone();
+        let cancel = self.on_close.clone();
+        let this = cx.entity();
+        let submit = this.clone();
+        let busy = self.busy;
+        Modal::new("confirm", self.title.clone(), move |window, cx| {
+            on_close(window, cx)
+        })
+        .max_width(self.max_width)
+        .on_submit(move |window, cx| submit.update(cx, |m, cx| m.confirm(window, cx)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .text_px(13.)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .text_color(theme::muted())
+                        .children(self.body.iter().map(|p| div().child(p.clone()))),
+                )
+                .child(
+                    modal_footer()
+                        .children(self.error.clone().map(error_box))
+                        .child(
+                            div()
+                                .flex()
+                                .justify_end()
+                                .gap(px(8.))
+                                .child(
+                                    Button::new("cancel")
+                                        .ghost()
+                                        .label("Cancel")
+                                        .on_click(move |_, window, cx| cancel(window, cx)),
+                                )
+                                .child(
+                                    Button::new("confirm")
+                                        .variant(if self.danger {
+                                            crate::controls::Variant::Danger
+                                        } else {
+                                            crate::controls::Variant::Primary
+                                        })
+                                        .disabled(busy)
+                                        .when(busy, |b| {
+                                            b.child(crate::loading::spinner(13., theme::fg()))
+                                        })
+                                        .label(self.action.clone())
+                                        .on_click(move |_, window, cx| {
+                                            this.update(cx, |m, cx| m.confirm(window, cx))
+                                        }),
+                                ),
+                        ),
+                ),
+        )
+    }
+}
