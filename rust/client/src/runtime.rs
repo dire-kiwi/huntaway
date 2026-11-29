@@ -54,11 +54,20 @@ pub enum SocketEvent {
     Closed(String),
 }
 
-/// An open websocket: text frames to send (dropping the sender closes it), and what comes. The events end with
-/// `Closed`, or just end.
+/// An open websocket: text frames to send (dropping the sender closes it), binary frames to send (the terminal's
+/// input), and what comes. The events end with `Closed`, or just end.
 pub struct Socket {
     pub send: mpsc::UnboundedSender<String>,
+    pub binary: mpsc::UnboundedSender<Vec<u8>>,
     pub events: mpsc::UnboundedReceiver<SocketEvent>,
+}
+
+/// The close code and reason in a [`SocketEvent::Closed`]'s text (`closed (1000) reason`), when the other end sent
+/// one.
+pub fn close_code(why: &str) -> Option<(u16, &str)> {
+    let rest = why.strip_prefix("closed (")?;
+    let (code, reason) = rest.split_once(')')?;
+    Some((code.parse().ok()?, reason.trim_start()))
 }
 
 /// Opens websockets.
@@ -114,6 +123,14 @@ pub fn socket_url(ws_url: &str, path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_close_code() {
+        assert_eq!(close_code("closed (1000) "), Some((1000, "")));
+        assert_eq!(close_code("closed (1011) no tmux"), Some((1011, "no tmux")));
+        assert_eq!(close_code("closed"), None);
+        assert_eq!(close_code("the socket closed"), None);
+    }
 
     #[test]
     fn makes_the_rpc_urls() {
