@@ -147,10 +147,13 @@ export function make_mirror(pull, request, draw) {
     r.h = n.h
     r.hid = !!n.hid
     // What it's drawn inside (its scroller), where it doesn't show: a scroll to it wheels there.
-    r.mask = n.hid && n.m ? { x: n.m[0], y: n.m[1], w: n.m[2], h: n.m[3] } : null
+    r.mask = n.hid && n.m && n.m[2] >= 24 && n.m[3] >= 24 && n.w > 0 && n.h > 0 ? { x: n.m[0], y: n.m[1], w: n.m[2], h: n.m[3] } : null
+    // A node scrolled out of its scroller takes a press (which scrolls it in, below) under everything that shows, so
+    // it can't stand over what does; one that doesn't show for another reason takes none.
+    const hidden = n.hid ? (r.mask ? ";z-index:-1" : ";pointer-events:none") : ""
     // A node's own `style` (a highlighted run's colour, which a check reads) after where it is.
     const own = n.a?.find(([k]) => k === "style")?.[1]
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${n.hid ? ";pointer-events:none" : ""}${own ? `;${own}` : ""}`
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${hidden}${own ? `;${own}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -359,6 +362,7 @@ export function make_mirror(pull, request, draw) {
           const now = r.el.getBoundingClientRect()
           if (now.width && (now.left !== was.left || now.top !== was.top)) shift = { dx: now.left - was.left, dy: now.top - was.top }
         }
+        if (r?.hid && r.mask && reveal(r, e)) return
         if (shift) {
           canvas()?.dispatchEvent(moved(e))
           return
@@ -407,6 +411,34 @@ export function make_mirror(pull, request, draw) {
   // A node that doesn't show (scrolled out of its list) keeps its box, past the window or its list's edge, so a script
   // scrolling it into view (Playwright's click, scrollIntoView) scrolls the mirror, which doesn't scroll at all: GPUI is
   // sent that scroll as the wheel over the nearest of its ancestors that shows, and draws it where it now is.
+  // How far `r`'s scroller scrolls to show all of it, with some of its neighbours.
+  const into = (r) => {
+    const m = r.mask
+    const pad = (n) => Math.min(24, n / 4)
+    const dy = r.y + r.h > m.y + m.h ? r.y + r.h - (m.y + m.h) + pad(m.h) : r.y < m.y ? r.y - m.y - pad(m.h) : 0
+    const dx = r.x + r.w > m.x + m.w ? r.x + r.w - (m.x + m.w) + pad(m.w) : r.x < m.x ? r.x - m.x - pad(m.w) : 0
+    return [dx, dy]
+  }
+  const wheelAt = (box, dx, dy) => {
+    const x = Math.min(Math.max(box.x + box.w / 2, 1), innerWidth - 1)
+    const y = Math.min(Math.max(box.y + box.h / 2, 1), innerHeight - 1)
+    // GPUI scrolls what the pointer is over, as it last moved.
+    const at = { clientX: x, clientY: y, bubbles: true, cancelable: true }
+    canvas()?.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true }))
+    canvas()?.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy, deltaMode: 0 }))
+  }
+  // A press on a node scrolled out of its scroller: the wheel over the scroller shows it (GPUI draws at once, as
+  // `settle` has it), and the press lands where it is then, the rest of the gesture moved as far.
+  function reveal(r, e) {
+    const [dx, dy] = into(r)
+    if (!dx && !dy) return false
+    wheelAt(r.mask, dx, dy)
+    settle()
+    const box = r.el.getBoundingClientRect()
+    shift = { dx: box.left + box.width / 2 - e.clientX, dy: box.top + box.height / 2 - e.clientY }
+    canvas()?.dispatchEvent(moved(e))
+    return true
+  }
   function scrolled(dx, dy) {
     root.scrollLeft = 0
     root.scrollTop = 0
@@ -431,6 +463,11 @@ export function make_mirror(pull, request, draw) {
     const at = { clientX: x, clientY: y, bubbles: true, cancelable: true }
     canvas()?.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true }))
     canvas()?.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy, deltaMode: 0 }))
+    // As far as shows all of it, where its scroller is known.
+    if (target?.mask) {
+      const [mx, my] = into(target)
+      if (Math.abs(my) > Math.abs(dy) || Math.abs(mx) > Math.abs(dx)) wheelAt(target.mask, mx - dx, my - dy)
+    }
   }
   root.addEventListener("scroll", () => {
     const [dx, dy] = [root.scrollLeft, root.scrollTop]
