@@ -247,7 +247,10 @@
         "desktop": "",
         "now": "1764400000000"
       },
-      "setup": [["desktop.setEnabled", { "enabled": true }], ["desktop.check", null]],
+      "setup": [
+        ["desktop.setEnabled", { "enabled": true }],
+        ["desktop.check", null]
+      ],
       "threshold": 1.4,
       "outside": 0.35,
       "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). Measured 1.12%, 0.23% outside"

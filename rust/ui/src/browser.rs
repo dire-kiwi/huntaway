@@ -160,9 +160,13 @@ impl BrowserStream {
             window,
             |b, input, e: &InputEvent, window, cx| match e {
                 InputEvent::Changed => {
-                    b.editing = true;
-                    b.bad = false;
-                    let empty = input.read(cx).text().is_empty();
+                    let text = input.read(cx).text();
+                    // Typed: the page's address no longer replaces it (its own, put in by the page, doesn't count).
+                    if text != b.page.url {
+                        b.editing = true;
+                        b.bad = false;
+                    }
+                    let empty = text.is_empty();
                     input.update(cx, |i, cx| {
                         i.set_style(address_style(false, empty), cx);
                     });

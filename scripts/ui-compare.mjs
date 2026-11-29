@@ -297,7 +297,7 @@ const percent = (n, of) => `${((100 * n) / of).toFixed(2)}%`
 async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], scale = 1, holes = []) {
   const page = await browser.newPage()
   const result = await page.evaluate(
-    async ({ a, b, tol, boxes, k, holes }) => {
+    async ({ a, b, tol, boxes, k, masks }) => {
       const [ia, ib] = await Promise.all(
         [a, b].map(
           (src) =>
@@ -331,7 +331,7 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
       }
       // A screen's `mask`: the pixels that aren't compared at all (a stream's frames), drawn blue.
       const hole = new Uint8Array(w * h)
-      for (const [x, y, rw, rh] of holes) {
+      for (const [x, y, rw, rh] of masks) {
         const x0 = Math.max(0, Math.floor(x * k))
         const y0 = Math.max(0, Math.floor(y * k))
         const x1 = Math.min(w, Math.ceil((x + rw) * k))
@@ -369,7 +369,7 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
       return { differ, differOutside, outside, total, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
     },
-    { a: dataUrl(aFile), b: dataUrl(bFile), tol: tolerance, boxes: glyphs, k: scale, holes },
+    { a: dataUrl(aFile), b: dataUrl(bFile), tol: tolerance, boxes: glyphs, k: scale, masks: holes },
   )
   await page.close()
   fs.writeFileSync(diffFile, Buffer.from(result.png, "base64"))
