@@ -2805,6 +2805,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-assistant"
+version = "0.1.0"
+dependencies = [
+ "huntaway-board",
+ "huntaway-flow",
+ "huntaway-git",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-store",
+ "huntaway-threads",
+ "indexmap",
+ "jiff",
+ "libc",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-board"
 version = "0.1.0"
 dependencies = [

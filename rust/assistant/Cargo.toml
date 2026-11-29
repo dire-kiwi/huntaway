@@ -1,0 +1,34 @@
+[package]
+name = "huntaway-assistant"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's task documents, assistant, language servers and learning (apps/server/src/{docs,assistant,lsp,learning}); so far the assistant"
+
+[dependencies]
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-protocol = { path = "../protocol" }
+huntaway-threads = { path = "../threads" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+huntaway-runs = { path = "../runs" }
+huntaway-flow = { path = "../flow" }
+huntaway-prompts = { path = "../prompts" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+indexmap = "2"
+jiff = "1"
+libc = "0.2"
+regex = "1"
+unicode-normalization = "0.1"
+# Google's token endpoint, for a connection's check (`TokenClient`; tests give their own).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

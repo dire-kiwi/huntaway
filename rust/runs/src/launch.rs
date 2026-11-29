@@ -63,6 +63,41 @@ pub struct NoRules;
 
 impl LaunchRules for NoRules {}
 
+/// 6.7: where a run of the assistant (or a routine thread) works, and what it's told of its memory
+/// (`AssistantLaunch.WorkspaceRun`).
+pub struct WorkspaceRun {
+    pub cwd: String,
+    /// Last in its instructions.
+    pub memory: String,
+    /// Before its message: what changed since its conversation was last told ("" for nothing).
+    pub update: String,
+    /// Once its agent has started: its conversation was told its memory.
+    pub told: Option<Box<dyn FnOnce() + Send>>,
+}
+
+/// 6.7: the routines' reports a prompt run of the assistant starts with, and what marks them read once its agent has
+/// started (`AssistantLaunch.ReportsRun`).
+pub struct ReportsRun {
+    pub preface: String,
+    pub started: Box<dyn FnOnce() + Send>,
+}
+
+/// 6.7: what the assistant area offers a launch (`AssistantLaunch`). The assistant area sits below the runs in the
+/// dependency order of 06-server.md but its crate is above this one, so it registers here when the composition root
+/// builds it (`LaunchFacts::register_assistant`). Until it does, a launch is as any thread's.
+pub trait AssistantLauncher: Send + Sync + 'static {
+    /// For the assistant or one of its routine threads: its workspace and memory (for a run: whether it's a
+    /// compaction, and its message). None for other threads; `Err` (why) when its workspace isn't its own.
+    fn workspace<'a>(
+        &'a self,
+        task: &'a Task,
+        compact: bool,
+        message: Option<&'a str>,
+    ) -> crate::output::BoxFuture<'a, Result<Option<WorkspaceRun>, String>>;
+    /// For the assistant's prompt run (not a compaction): the routines' reports it hasn't read, if any.
+    fn reports(&self, task: &Task) -> Option<ReportsRun>;
+}
+
 /// What a launch is prepared with.
 pub struct Prepared {
     pub spec: LaunchSpec,
@@ -70,6 +105,9 @@ pub struct Prepared {
     pub writes_documents: bool,
     /// The conversation rollback a rewind asked for that the run makes (`Checkpoints::rewound` once its agent starts).
     pub rewind: Option<Rewind>,
+    /// 6.7: what's done once its agent has started (its conversation was told its memory, and has read its routines'
+    /// reports).
+    pub started: Vec<Box<dyn FnOnce() + Send>>,
 }
 
 /// What a launch takes from the server's configuration and identity.
@@ -150,9 +188,29 @@ pub struct LaunchFacts {
     checkpoints: Option<Arc<Checkpoints>>,
     rules: Arc<dyn LaunchRules>,
     config: LaunchConfig,
+    assistant: std::sync::RwLock<Option<Arc<dyn AssistantLauncher>>>,
 }
 
 impl LaunchFacts {
+    /// 6.7: the assistant area's, from now on.
+    pub fn register_assistant(&self, launcher: Arc<dyn AssistantLauncher>) {
+        *self.assistant.write().unwrap_or_else(|e| e.into_inner()) = Some(launcher);
+    }
+
+    fn assistant(&self) -> Option<Arc<dyn AssistantLauncher>> {
+        self.assistant
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// 6.7: the assistant's (or a routine thread's) workspace, for its terminal: None for any other thread, or one
+    /// whose workspace isn't its own.
+    pub async fn workspace_of(&self, task: &Task) -> Option<String> {
+        let l = self.assistant()?;
+        l.workspace(task, false, None).await.ok().flatten().map(|w| w.cwd)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: Arc<Db>,
@@ -177,6 +235,7 @@ impl LaunchFacts {
             checkpoints,
             rules,
             config,
+            assistant: std::sync::RwLock::new(None),
         }
     }
 
@@ -528,7 +587,16 @@ impl LaunchFacts {
         }
         let compact = run.kind == RunKind::Compact;
         task = self.prepare_work(run, task, project.is_some()).await?;
-        let cwd = self.cwd_of(&task, project.as_ref().map(|p| p.repo_path.as_str()));
+        // 6.7: the assistant and its routine threads work in its workspace, with its memory.
+        let launcher = self.assistant();
+        let workspace = match &launcher {
+            Some(l) => l.workspace(&task, compact, Some(text)).await.map_err(LaunchFailed)?,
+            None => None,
+        };
+        let cwd = match &workspace {
+            Some(w) => w.cwd.clone(),
+            None => self.cwd_of(&task, project.as_ref().map(|p| p.repo_path.as_str())),
+        };
         let row = self.row(&task.id)?;
         let rewind = huntaway_git::checkpoints::conversation::pending_rewind(&row).cloned();
         // A labelled task's agent writes its documents in the task's own folder, wherever it works.
@@ -563,12 +631,27 @@ impl LaunchFacts {
             .or_else(|| non_blank(host.default_model.as_deref()));
         let effort = non_blank(task.effort.map(|e| e.as_str()))
             .or_else(|| non_blank(host.default_effort.map(|e| e.as_str())));
+        // 6.7: the assistant reads its routines' reports since its last turn with the next message.
+        let reports = match (&launcher, compact) {
+            (Some(l), false) => l.reports(&task),
+            _ => None,
+        };
         let prompt = if compact {
             text.to_owned()
         } else {
-            self.prompts
-                .start(&task.id, text, self.background.take_lost(&task.id))
-                .map_err(failed)?
+            // HE-25: what changed in its memory since its conversation was told, first (after a command).
+            let preface = format!(
+                "{}{}",
+                workspace.as_ref().map_or("", |w| w.update.as_str()),
+                reports.as_ref().map_or("", |r| r.preface.as_str())
+            );
+            huntaway_prompts::build::start::with_preface(
+                &preface,
+                &self
+                    .prompts
+                    .start(&task.id, text, self.background.take_lost(&task.id))
+                    .map_err(failed)?,
+            )
         };
         let tmp = self.task_tmp(&task);
         let served = self.requests.served().await;
@@ -588,7 +671,7 @@ impl LaunchFacts {
                         .plugins
                         .iter()
                         .any(|p| p.name == huntaway_agents::claude::access::DOCS_SERVER),
-                    memory: None,
+                    memory: workspace.as_ref().map(|w| w.memory.clone()),
                     granted: vec![],
                 },
             )
@@ -677,10 +760,18 @@ impl LaunchFacts {
                 )
             })
             .map_err(failed)?;
+        let mut started: Vec<Box<dyn FnOnce() + Send>> = vec![];
+        if let Some(told) = workspace.and_then(|w| w.told) {
+            started.push(told);
+        }
+        if let Some(r) = reports {
+            started.push(r.started);
+        }
         Ok(Prepared {
             spec,
             writes_documents: docs.is_some(),
             rewind,
+            started,
         })
     }
 }

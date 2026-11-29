@@ -439,6 +439,10 @@ impl Runs {
         if let Some(c) = self.p.facts.checkpoints() {
             c.rewound(&run.task_id, prepared.rewind.as_ref());
         }
+        // 6.7: the assistant's routines' reports it started with are read, and its conversation was told its memory.
+        for f in prepared.started {
+            f();
+        }
         // Preparing is over: from here a stop goes to the agent, and messages sent meanwhile go to it now.
         self.p.input.write_steers(&run.task_id);
         if let Ok(Some(started)) = self.p.repo.get(&run.id) {
