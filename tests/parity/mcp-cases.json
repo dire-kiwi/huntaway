@@ -51,17 +51,8 @@
   "cases": [
     {
       "name": "initialize",
-      "runs": [
-        "thread",
-        "machine"
-      ],
-      "servers": [
-        "huntaway",
-        "gh",
-        "desktop",
-        "spaces",
-        "browser"
-      ],
+      "runs": ["thread", "machine"],
+      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -74,13 +65,8 @@
     },
     {
       "name": "initialize without a protocol",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway",
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh"],
       "body": {
         "jsonrpc": "2.0",
         "id": "i",
@@ -89,20 +75,8 @@
     },
     {
       "name": "tools/list",
-      "runs": [
-        "thread",
-        "review",
-        "learning",
-        "plan",
-        "machine"
-      ],
-      "servers": [
-        "huntaway",
-        "gh",
-        "desktop",
-        "spaces",
-        "browser"
-      ],
+      "runs": ["thread", "review", "learning", "plan", "machine"],
+      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
       "body": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -111,13 +85,8 @@
     },
     {
       "name": "ping",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway",
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh"],
       "body": {
         "jsonrpc": "2.0",
         "id": 3,
@@ -126,13 +95,8 @@
     },
     {
       "name": "an unknown method",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway",
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh"],
       "body": {
         "jsonrpc": "2.0",
         "id": 4,
@@ -141,12 +105,8 @@
     },
     {
       "name": "a notification",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "body": {
         "jsonrpc": "2.0",
         "method": "notifications/initialized"
@@ -154,12 +114,8 @@
     },
     {
       "name": "a response",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "body": {
         "jsonrpc": "2.0",
         "id": 9,
@@ -168,12 +124,8 @@
     },
     {
       "name": "a batch",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "body": [
         {
           "jsonrpc": "2.0",
@@ -184,52 +136,32 @@
     },
     {
       "name": "not JSON",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "raw": "{"
     },
     {
       "name": "not a message",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "body": "ping"
     },
     {
       "name": "a GET without Last-Event-ID",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "method": "GET"
     },
     {
       "name": "a DELETE",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "method": "DELETE"
     },
     {
       "name": "a PUT",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "method": "PUT",
       "body": {
         "jsonrpc": "2.0",
@@ -239,17 +171,9 @@
     },
     {
       "name": "no secret, the board token, another run's",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
-      "auths": [
-        "none",
-        "board",
-        "other"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "auths": ["none", "board", "other"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -258,14 +182,8 @@
     },
     {
       "name": "a server the board hasn't",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "nope",
-        "Gh",
-        "a-b"
-      ],
+      "runs": ["thread"],
+      "servers": ["nope", "Gh", "a-b"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -274,12 +192,8 @@
     },
     {
       "name": "the docs plugin's server",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "docs"
-      ],
+      "runs": ["thread"],
+      "servers": ["docs"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -289,13 +203,8 @@
     },
     {
       "name": "a run whose launch recorded no servers",
-      "runs": [
-        "bare"
-      ],
-      "servers": [
-        "huntaway",
-        "gh"
-      ],
+      "runs": ["bare"],
+      "servers": ["huntaway", "gh"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -304,14 +213,8 @@
     },
     {
       "name": "a run that calls the board on its output",
-      "runs": [
-        "in_process"
-      ],
-      "servers": [
-        "huntaway",
-        "gh",
-        "desktop"
-      ],
+      "runs": ["in_process"],
+      "servers": ["huntaway", "gh", "desktop"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -320,14 +223,8 @@
     },
     {
       "name": "a run launched without the machine's servers",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "desktop",
-        "spaces",
-        "browser"
-      ],
+      "runs": ["thread"],
+      "servers": ["desktop", "spaces", "browser"],
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -336,14 +233,8 @@
     },
     {
       "name": "an unknown tool",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway",
-        "gh",
-        "desktop"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh", "desktop"],
       "call": {
         "name": "no_such_tool",
         "arguments": {}
@@ -351,24 +242,16 @@
     },
     {
       "name": "no tool named",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "arguments": {}
       }
     },
     {
       "name": "a guessed argument",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task",
         "arguments": {
@@ -378,12 +261,8 @@
     },
     {
       "name": "a missing argument",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task",
         "arguments": {}
@@ -391,12 +270,8 @@
     },
     {
       "name": "a blank argument",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_task",
         "arguments": {
@@ -406,27 +281,17 @@
     },
     {
       "name": "arguments that aren't an object",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task",
-        "arguments": [
-          "x"
-        ]
+        "arguments": ["x"]
       }
     },
     {
       "name": "an argument of the wrong type",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task",
         "arguments": {
@@ -436,12 +301,8 @@
     },
     {
       "name": "a nested argument of the wrong type",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "wait",
         "arguments": {
@@ -456,12 +317,8 @@
     },
     {
       "name": "a literal the tool doesn't take",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_tasks",
         "arguments": {
@@ -471,12 +328,8 @@
     },
     {
       "name": "a number out of range",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task_field",
         "arguments": {
@@ -488,12 +341,8 @@
     },
     {
       "name": "too many items",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "request_user_input",
         "arguments": {
@@ -535,12 +384,8 @@
     },
     {
       "name": "a gh tool's wrong argument",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["gh"],
       "call": {
         "name": "pr_view",
         "arguments": {
@@ -550,12 +395,8 @@
     },
     {
       "name": "a gh tool's guessed argument",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["gh"],
       "call": {
         "name": "pr_view",
         "arguments": {
@@ -565,12 +406,8 @@
     },
     {
       "name": "a desktop tool's wrong argument",
-      "runs": [
-        "machine"
-      ],
-      "servers": [
-        "desktop"
-      ],
+      "runs": ["machine"],
+      "servers": ["desktop"],
       "call": {
         "name": "read",
         "arguments": {
@@ -580,12 +417,8 @@
     },
     {
       "name": "a reviewer's change",
-      "runs": [
-        "review"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["review"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_task",
         "arguments": {
@@ -595,12 +428,8 @@
     },
     {
       "name": "a planner's change",
-      "runs": [
-        "plan"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["plan"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_task",
         "arguments": {
@@ -610,12 +439,8 @@
     },
     {
       "name": "a learning tool's wrong argument",
-      "runs": [
-        "learning"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["learning"],
+      "servers": ["huntaway"],
       "call": {
         "name": "quiz_mark",
         "arguments": {
@@ -626,13 +451,8 @@
     },
     {
       "name": "an ended run's call",
-      "runs": [
-        "ended"
-      ],
-      "servers": [
-        "huntaway",
-        "gh"
-      ],
+      "runs": ["ended"],
+      "servers": ["huntaway", "gh"],
       "call": {
         "name": "list_projects",
         "arguments": {}
@@ -640,12 +460,8 @@
     },
     {
       "name": "a host the board doesn't link",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "get_task",
         "arguments": {
@@ -656,12 +472,8 @@
     },
     {
       "name": "a2ui_rules",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "a2ui_rules",
         "arguments": {}
@@ -669,12 +481,8 @@
     },
     {
       "name": "a2ui_check",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "a2ui_check",
         "arguments": {
@@ -684,12 +492,8 @@
     },
     {
       "name": "a2ui_check of nonsense",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "a2ui_check",
         "arguments": {
@@ -699,12 +503,8 @@
     },
     {
       "name": "an assistant's board call",
-      "runs": [
-        "assistant"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
       "call": {
         "name": "a2ui_rules",
         "arguments": {}
@@ -712,12 +512,8 @@
     },
     {
       "name": "a board tool the Rust host doesn't run yet",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_projects",
         "arguments": {}
@@ -726,12 +522,8 @@
     },
     {
       "name": "an error on an event stream",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "accept": "application/json, text/event-stream",
       "call": {
         "name": "no_such_tool",
@@ -740,12 +532,8 @@
     },
     {
       "name": "an error on an event stream, with progress",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "accept": "application/json, text/event-stream",
       "call": {
         "name": "get_task",
@@ -757,45 +545,29 @@
     },
     {
       "name": "a reconnect for a call the board never got",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "method": "GET",
       "lastEventId": "huntaway.c0.OQ.InAi"
     },
     {
       "name": "a reconnect for a garbled event id",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "method": "GET",
       "lastEventId": "nonsense"
     },
     {
       "name": "a reconnect on another server",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "gh"
-      ],
+      "runs": ["thread"],
+      "servers": ["gh"],
       "method": "GET",
       "lastEventId": "huntaway.c0.OQ"
     },
     {
       "name": "automations: a project's list",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_automations",
         "arguments": {}
@@ -803,12 +575,8 @@
     },
     {
       "name": "automations: a profile's routines",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_automations",
         "arguments": {
@@ -818,12 +586,8 @@
     },
     {
       "name": "automations: the assistant's own routines",
-      "runs": [
-        "assistant"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_automations",
         "arguments": {}
@@ -831,12 +595,8 @@
     },
     {
       "name": "automations: another profile's routines",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_automations",
         "arguments": {
@@ -847,12 +607,8 @@
     },
     {
       "name": "automations: a project named that isn't there",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "list_automations",
         "arguments": {
@@ -862,12 +618,8 @@
     },
     {
       "name": "automations: an interval too short",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -885,12 +637,8 @@
     },
     {
       "name": "automations: a trigger's missing field",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -907,12 +655,8 @@
     },
     {
       "name": "automations: an action's missing field",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -929,12 +673,8 @@
     },
     {
       "name": "automations: a message to a task not in the project",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -952,12 +692,8 @@
     },
     {
       "name": "automations: a secret for a schedule",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -976,12 +712,8 @@
     },
     {
       "name": "automations: an at that has passed",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -1000,12 +732,8 @@
     },
     {
       "name": "automations: a blank name",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -1022,12 +750,8 @@
     },
     {
       "name": "automations: a name of the wrong type",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "create_automation",
         "arguments": {
@@ -1044,12 +768,8 @@
     },
     {
       "name": "automations: a change to none",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "update_automation",
         "arguments": {
@@ -1060,12 +780,8 @@
     },
     {
       "name": "automations: a deletion of none",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "delete_automation",
         "arguments": {
@@ -1076,12 +792,8 @@
     },
     {
       "name": "automations: a run of none",
-      "runs": [
-        "thread"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["thread"],
+      "servers": ["huntaway"],
       "call": {
         "name": "run_automation",
         "arguments": {
@@ -1091,12 +803,8 @@
     },
     {
       "name": "automations: a run of a routine that isn't",
-      "runs": [
-        "assistant"
-      ],
-      "servers": [
-        "huntaway"
-      ],
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
       "call": {
         "name": "run_automation",
         "arguments": {

@@ -617,6 +617,48 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
 
+#### As built in R7.3: automations (`huntaway-flow::automations`)
+
+- **`huntaway-flow`** (`rust/flow`) is made with `automations` (review, merge and workflows join it, below it in the
+  TypeScript order). Rows are `huntaway-store`'s `rows::automation` (AutomationRepo.ts's statements); the trigger,
+  action and active hours stay JSON text, read leniently by `model::stored_trigger`/`stored_action` (stored.ts), and
+  written with sorted keys (`delivery::sorted_json`, JavaScript's integer keys first) as the TypeScript writes them.
+- **Cron without `croner`.** schedule.ts uses Effect's `Cron`, not croner, so `automations::cron` is Effect's rules
+  ported (its segment parser and its error texts word for word, `and` for a day field that starts with `*`, Sunday as
+  0 or 7, names) with schedule.ts's `cronNext` on top: the first matching wall time after a moment, up to four years
+  ahead; a wall time in a daylight-saving gap runs where `Cron.next` moves it (on by the gap's length) if that matches
+  too, else at the gap's end; one that happens twice, at the first. Zones are `jiff` (`schedule::host_zone()` is the
+  system's, as `zoneMakeLocal`); the arithmetic is on naive milliseconds as schedule.ts's is. Checked: schedule.test.ts's
+  cases, and 1056 zone × trigger × start cases (six zones incl. Lord Howe's half-hour shift, 22 triggers, eight starts
+  around the 2026 changes, twelve runs each) recorded from the TypeScript host by `rust/flow/scripts/cron-fixture.mjs`
+  (`src/automations/fixtures/next-runs.json`): all the same.
+- **The service** is `automations::Automations` (built over `Parts`: the database, `Areas` for creating and deleting
+  tasks, a `Clock`, the zone, the agents' environment, the permission prompts and the threads), made once on first use
+  by `Server::automations()`. Its modules follow the TypeScript's files: `service.rs` (Automations.ts, act.ts,
+  receive.ts), `routines.rs`, `scheduler.rs`, `webhooks.rs`, `precheck.rs` (bash in a process group of its own, killed
+  after 120 s), `host.rs` (RoutineHost.ts's row-based default), `approvals.rs` (AutomationApprovals.ts). Messages go
+  through a `Messenger` trait (`RunsMessenger` over `Runs::send`, set by `main.rs` once the runs area is built; tests use
+  a fake that records them), and why a send was refused is `SendFail::why`, act.ts's `why` (a `SendRefused`'s reason
+  literal, as the TypeScript's run detail says it). Tests move a `TestClock`.
+- **Wiring**: `rpc/automations.rs` (`automations.*`); `POST /api/hooks/{id}/{token}` in `http.rs` (its own 1 MiB limit
+  and 413); `Automations::spawn_loops()` from `main.rs` after recovery (`Scheduler.loop`: interrupted runs marked, a pass
+  every 5 s, pruning hourly); the reactor's `RunExited` step after `RunEnds` (`Routines.runEnded`: the automation runs
+  the run took the messages of record its cost split between them, and a routine thread reports to the assistant). The
+  board tools `list/create/update/delete/run_automation` are `huntaway_mcp::automations::register`, called by `main.rs`
+  after `Mcp::new` (`McpServers::add` in their stubs' places); they resolve projects and a message's task as resolve.ts
+  does (no `G-`/`S-`/`A-` keys, no linked hosts).
+- **Checked**: 23 of Automations.test.ts's and Routines.test.ts's cases (`rust/flow/tests/automations.rs`: schedules
+  across a restart, a database error part way, missed times, active hours, webhooks with untrusted values, tokens,
+  signatures, rates, replays, coalescing, ping, too many waiting, run now and test deliveries, pruning, templates,
+  routines' at, owner, fresh threads and reports, prechecks, budget); 25 wire-diff cases (33 calls, the same bytes as the
+  TS host, `--fail-missing` 0 over the whole file); 17 mcp-diff cases for the tools (the refusals and lists; approvals
+  wait for the user and aren't diffed); on a running Rust host with fake-claude, a signed delivery that makes and starts
+  a task (its run charged to the automation run), the 401, 413 and 404, and an `at` fired by the scheduler.
+- **Not here**: the assistant's launch reading unread routine reports (`Routines.unreadReports`/`markRead`) and the
+  assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
+  TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
+  (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -681,7 +723,7 @@ from the TypeScript server unless said.
 | `review/` | 2,226 | `huntaway-flow::review` | — |
 | `merge/` | 1,365 | `huntaway-flow::merge` | — |
 | `workflows/` | 3,473 | `huntaway-flow::workflows` | — |
-| `automations/` | 3,394 | `huntaway-flow::automations` | `croner` for schedules, checked against the cases of `schedule.ts` (which uses Effect's `Cron`), `jiff` for time zones |
+| `automations/` | 3,394 | `huntaway-flow::automations` | Effect's `Cron` rules ported (not `croner`), checked against `schedule.ts`' cases and the TypeScript host's next runs; `jiff` for time zones ([as built](#as-built-in-r73-automations-huntaway-flowautomations)) |
 | `docs/` | 299 | `huntaway-assistant::documents` | — |
 | `assistant/` | 3,341 | `huntaway-assistant::assistant` | `reqwest` (Google) |
 | `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |
