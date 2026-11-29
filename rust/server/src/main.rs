@@ -252,10 +252,24 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         host_name: server.identity.host_name.clone(),
     });
     let mcp_routes = mcp.router(&server.identity.token);
+    // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
+    // its `RunLink` with the permission prompts and the questions.
+    let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
+    server.set_runs(runs.clone());
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
     let _thread_pruner = server.threads.spawn_pruner();
+    // The port is taken before recovery, so the runs it starts again (a queued message sent) know their MCP URL;
+    // connections wait in the backlog until the server serves.
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| StartupError(e.to_string()))?
+        .port();
+    runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {
@@ -264,26 +278,24 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             "expiring orphaned prompts failed: {e:?}"
         );
     }
-    lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(
-        server.areas.clone(),
-        server.terminals.clone(),
-        server.permissions.clone(),
-    );
-    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
-    let _reaper = server.terminals.spawn_reaper();
+    lifecycle::recovery::run(&server.areas, Some(&runs)).await;
+    let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
+        areas: server.areas.clone(),
+        threads: Some(server.threads.clone()),
+        runs: Some(runs.clone()),
+        git: Some(server.git().clone()),
+        terminals: Some(server.terminals.clone()),
+        permissions: Some(server.permissions.clone()),
+    });
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();
+    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
+    let _reaper = server.terminals.spawn_reaper();
+    // Tasks waiting for a usage limit carry on once it resets.
+    let _limit_resets = runs.runs.spawn_limit_resets();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.
-    let listener = tokio::net::TcpListener::bind(&address)
-        .await
-        .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| StartupError(e.to_string()))?
-        .port();
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

@@ -13,6 +13,8 @@ use huntaway_store::rows::task;
 use serde_json::Value;
 
 use super::pens::board_fail;
+use huntaway_runs::service::RunsError;
+
 use super::{Call, Registry, Reply, answer, fail, success};
 use crate::board::Fail;
 
@@ -33,23 +35,46 @@ fn unavailable(method: &str, reason: &str) -> Reply {
     })
 }
 
-/// What `Runs.created` does after `Tasks.create`: a task with only a description keeps its placeholder title (titles
-/// are written by a model, R3); one to start would start its agent, which this host doesn't run (`SendRefused`
-/// `no_agents`, as `Unavailable("agents")`).
-fn created(task: huntaway_protocol::contracts::Task, input: &NewTask) -> Reply {
-    let starting = matches!(
-        &input.start,
-        Some(NewTaskStart::Bool(true)) | Some(NewTaskStart::String(_))
-    );
-    let generate = input.title.as_deref().unwrap_or("").trim().is_empty()
-        && !input.description.as_deref().unwrap_or("").trim().is_empty();
-    if starting && !generate {
-        return fail(RpcError::Unavailable {
-            what: "agents".into(),
-            reason: "This host doesn't run agents (it was started with --no-agents)".into(),
-        });
+/// What `Runs.created` does after `Tasks.create`: a task to start (`start`) starts. With no runs area (a server
+/// built without one, or `--no-agents`), one to start is refused as the TypeScript refuses it with no agents.
+async fn created(call: &Call, task: huntaway_protocol::contracts::Task, input: &NewTask) -> Reply {
+    match call.server.runs() {
+        Some(runs) => runs_answer(runs.runs.created(task, input).await),
+        None => {
+            let starting = matches!(
+                &input.start,
+                Some(NewTaskStart::Bool(true)) | Some(NewTaskStart::String(_))
+            );
+            if starting {
+                return fail(RpcError::Unavailable {
+                    what: "agents".into(),
+                    reason: "This host doesn't run agents (it was started with --no-agents)".into(),
+                });
+            }
+            success(task)
+        }
     }
-    success(task)
+}
+
+/// A runs command's result as the RPC answers it (`sendRefused` for its refusals).
+fn runs_answer<A: serde::Serialize>(r: Result<A, RunsError>) -> Reply {
+    match r {
+        Ok(a) => success(a),
+        Err(e) => match e.to_rpc() {
+            Ok(error) => fail(error),
+            Err(defect) => super::die(defect),
+        },
+    }
+}
+
+/// The runs area, or `Unavailable` for a server built without one.
+macro_rules! runs_of {
+    ($call:expr, $tag:expr) => {
+        match $call.server.runs() {
+            Some(r) => r.clone(),
+            None => return unavailable($tag, "this server was built without its runs area"),
+        }
+    };
 }
 
 pub fn register(r: &mut Registry) {
@@ -71,7 +96,7 @@ pub fn register(r: &mut Registry) {
         tasks::Create::SCOPE,
         |call, p: tasks::CreatePayload| async move {
             match call.server.areas.tasks_create(&p.task, &actor(&call)).await {
-                Ok(task) => created(task, &p.task),
+                Ok(task) => created(&call, task, &p.task).await,
                 Err(e) => answer::<()>(Err(board_fail(e))),
             }
         },
@@ -89,8 +114,8 @@ pub fn register(r: &mut Registry) {
             )
         },
     );
-    // `TaskDeletion`: its run is stopped and its queue dropped first, then its worktree goes. This host runs neither,
-    // and removes no worktree yet: a task with one is refused rather than left with its folder.
+    // `TaskDeletion`: its run is stopped and its queue dropped first (and its reviewers'), then its worktree goes. This
+    // host removes no worktree yet: a task with one is refused rather than left with its folder.
     r.unary(
         tasks::Delete::TAG,
         tasks::Delete::SCOPE,
@@ -105,6 +130,20 @@ pub fn register(r: &mut Registry) {
                     "removing a task's worktree comes with git worktrees (R5)",
                 );
             }
+            if let (Ok(t), Some(runs)) = (&found, call.server.runs())
+                && !(t.kind == huntaway_protocol::contracts::TaskKind::Task
+                    && t.task_type == Some(huntaway_protocol::contracts::TaskType::Assistant))
+            {
+                let _ = runs.runs.abort(&p.id).await;
+                let reviews = call
+                    .server
+                    .db
+                    .read(|c| huntaway_board::tasks::repo::review_threads(c, &p.id))
+                    .unwrap_or_default();
+                for r in reviews {
+                    let _ = runs.runs.abort(&r.id).await;
+                }
+            }
             let done = areas
                 .tasks_delete(&p.id, p.delete_branch == Some(true), &actor(&call))
                 .await;
@@ -114,11 +153,36 @@ pub fn register(r: &mut Registry) {
             }
         },
     );
+    // The user's reply answers the questions the agent asked, and skips its permission prompts (`UserMessages`).
+    r.method::<tasks::Send, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::Send::TAG);
+        let queue = p.queue == Some(true);
+        answer(
+            runs.user_messages
+                .send(&p.id, &p.text, queue)
+                .await
+                .map_err(board_fail),
+        )
+    });
+    // Its agent (`Reviews.stopTask`: its review and summaries come with R5.4, its workflow runs with R7.x).
+    r.method::<tasks::Stop, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::Stop::TAG);
+        if let Err(e) = call.server.areas.tasks_get_by_id(&p.id) {
+            return answer::<()>(Err(board_fail(e)));
+        }
+        runs_answer(
+            runs.runs
+                .stop(&p.id)
+                .await
+                .map(|stopped| tasks::StopSuccess { stopped }),
+        )
+    });
+    r.method::<tasks::DropQueued, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::DropQueued::TAG);
+        runs_answer(runs.runs.drop_queued(&p.id).await)
+    });
     let agents = "this host runs no agents yet (R3)";
     let later = [
-        (tasks::Send::TAG, tasks::Send::SCOPE, agents),
-        (tasks::Stop::TAG, tasks::Stop::SCOPE, agents),
-        (tasks::DropQueued::TAG, tasks::DropQueued::SCOPE, agents),
         (tasks::StopServer::TAG, tasks::StopServer::SCOPE, agents),
         (
             tasks::ForwardServer::TAG,

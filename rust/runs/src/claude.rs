@@ -3,15 +3,16 @@
 //! with the thread's translator state into thread events (`translate`), and written with what it tells the run (its
 //! session, cost, turns, `agent_at`) **in one transaction with the run's offset at the end of the line**, so a line
 //! read again after a crash adds nothing twice. What follows outside the database comes after the commit: the reply
-//! being written (never stored), the `awaited` file, and [`ClaudeHooks::after_line`].
+//! being written (never stored), the `awaited` file, and [`ClaudeHooks::after_line`] (the agent's requests, the end of
+//! a turn closing the input, the turn hooks).
 //!
 //! The translator's state is kept per thread while a run of it is followed, with the thread's `seq` it has seen; what
 //! others wrote to the thread meanwhile (the board's messages, prompts) is taken in from the thread's log before each
 //! line (`observe`), and a run followed afresh (a new run, a restart) rebuilds it from the stored items.
 //!
-//! Not here yet (R3.4 and later, through [`ClaudeHooks`]): closing the input at a turn's end (`RunInput.turnEnded`),
-//! steers taken in (`Echoed`), the agent's control requests (`AgentRequests`), background work, the context meter,
-//! rate limits and usage, checkpoints, documents' turn hooks, the board's tools seen at `init`, and several lines to a
+//! Steers taken in are written in the line's transaction ([`ClaudeHooks::steered`]); a turn's end takes its checkpoint
+//! after the commit ([`ClaudeHooks::turn_recorded`]). Not here yet: background work (R3.7), the context meter, rate
+//! limits and usage (R3.6), the board's tools and output styles seen at `init` (R7.2), and several lines to a
 //! transaction (`handleChunk`): each line is a transaction of its own, as the TypeScript's fallback is.
 
 use std::collections::HashMap;
@@ -26,6 +27,7 @@ use huntaway_agents::claude::translate::{
 use huntaway_agents::json::flat;
 use huntaway_platform::db::{Db, Tx};
 use huntaway_protocol::thread::{AnyThreadEvent, NoticeLevel, ThreadEvent};
+use huntaway_store::rows::checkpoint::TurnStatus;
 use huntaway_store::rows::json::{FallbackReason as StoredReason, ModelFallback, TaskKind};
 use huntaway_store::rows::run as run_rows;
 use huntaway_store::rows::task::{self as task_rows, TaskRow};
@@ -39,18 +41,29 @@ use crate::dir::RunDir;
 use crate::output::{BoxFuture, HandleError, RunOutput};
 use crate::{Run, RunColumns, RunKind, StopState};
 
-/// What the rest of the board does with a line once it is committed: R3.4's run input (closing it at a turn's end,
-/// steers taken in), the agent's requests, background work. None of it by default.
+/// What the rest of the board does with a line (R3.4's run input, the agent's requests, the checkpoints and turn
+/// hooks: [`crate::run_hooks::RunHooks`]). None of it by default.
 pub trait ClaudeHooks: Send + Sync + 'static {
+    /// In the line's transaction: the agent took in (echoed) message `id`; if it is a steer, its user message is
+    /// written and the run is in a turn again (`RunInput.steered`). Whether it was one.
+    fn steered(&self, _tx: &mut Tx<'_>, _run: &Run, _id: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// After the commit that recorded a turn's end: `run` as the turn left it (its `write_no`, `agent_at`), for the
+    /// turn's checkpoint (`Checkpoints.afterTurn`).
+    fn turn_recorded(&self, _run: Run, _status: TurnStatus) {}
+
     /// `line` of `run` was recorded; `turn_ended` when it ended a turn (also when recording it failed: its line is not
     /// read again, and an input left open would keep the agent waiting for good).
-    fn after_line(
-        &self,
-        _run: &Run,
-        _line: &ClaudeLine,
-        _effects: &[LineEffect],
+    fn after_line<'a>(
+        &'a self,
+        _run: &'a Run,
+        _line: &'a ClaudeLine,
+        _effects: &'a [LineEffect],
         _turn_ended: bool,
-    ) {
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
     }
 }
 
@@ -353,6 +366,18 @@ impl ClaudeOutput {
             t.cost_usd = total;
             t.session_id = session;
         })?;
+        // 4.3: a checkpoint of what the turn left, taken in the background once this commits, with the message the
+        // turn started with.
+        let ended = run_rows::get(tx, &run.id)?.unwrap_or_else(|| run.clone());
+        let status = if stop == StopState::Requested {
+            TurnStatus::Stopped
+        } else if error.is_some() {
+            TurnStatus::Failed
+        } else {
+            TurnStatus::Done
+        };
+        let hooks = self.hooks.clone();
+        tx.after_commit(move || hooks.turn_recorded(ended, status));
         // The turn a stop interrupted: from here, a message it takes in starts a new one.
         run_rows::update(
             tx,
@@ -473,10 +498,16 @@ impl ClaudeOutput {
                         fallback = Some(None);
                     }
                 }
-                // R3.4 and later: steers taken in, rate limits, compactions; the reply being written follows the
-                // commit.
-                LineEffect::Echoed { .. }
-                | LineEffect::PreviewReset
+                LineEffect::Echoed { uuid, .. } => {
+                    // A background task's notification taken in is R3.7's (`BackgroundWork.tookIn`).
+                    if let Some(uuid) = uuid
+                        && self.hooks.steered(tx, run, uuid).map_err(Failed)?
+                    {
+                        between = false;
+                    }
+                }
+                // Rate limits and compactions are R3.6's; the reply being written follows the commit.
+                LineEffect::PreviewReset
                 | LineEffect::PreviewText { .. }
                 | LineEffect::RateLimit { .. }
                 | LineEffect::Compacted { .. } => {}
@@ -575,6 +606,9 @@ impl ClaudeOutput {
         }
         let (turn_ended, agent_at, fallback) =
             self.apply(tx, run, line, &made.effects, cost, &now)?;
+        if let ClaudeLine::ControlResponse(r) = line {
+            self.init_answered(tx, run, r)?;
+        }
         let columns = agent_at.map(|a| RunColumns {
             agent_at: Some(Some(a)),
             ..RunColumns::default()
@@ -592,6 +626,44 @@ impl ClaudeOutput {
             turn_ended,
             fallback,
         }))
+    }
+
+    /// Claude Code's answer to the `initialize` that gives it the board's tools: refused, the agent goes on without
+    /// them. (Taken, it lists the output styles the task's menu offers: `AgentTools.recordOutputStyles`, R7.2.)
+    fn init_answered(
+        &self,
+        tx: &mut Tx<'_>,
+        run: &Run,
+        line: &huntaway_agents::claude::lines::ControlResponseLine,
+    ) -> Result<(), Failed> {
+        let Some(id) = &line.response.request_id else {
+            return Ok(());
+        };
+        if !id.starts_with(huntaway_agents::claude::launch::INIT_PREFIX)
+            || line.response.subtype == "success"
+        {
+            return Ok(());
+        }
+        let why = match &line.response.error {
+            Some(Value::String(e)) if !e.is_empty() => e.clone(),
+            _ => "no reason given".into(),
+        };
+        tracing::warn!(
+            module = "runs",
+            "task={} run={} Claude Code refused the board's tools: {why}",
+            run.task_id,
+            run.id
+        );
+        let text = format!(
+            "Claude Code didn't take the board's tools ({why}), so this run goes on without them."
+        );
+        match self
+            .threads
+            .notice_in(tx, &run.task_id, NoticeLevel::Warning, &text, None)
+        {
+            Ok(_) | Err(ThreadError::TaskNotFound(_)) => Ok(()),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// What follows the line's commit.
@@ -631,7 +703,7 @@ impl ClaudeOutput {
     }
 
     /// One line, in a transaction of its own (`one`): a problem with it is logged, and its offset saved either way.
-    fn one(&self, run: &Run, raw: &str, end: u64) -> Result<(), HandleError> {
+    async fn one(&self, run: &Run, raw: &str, end: u64) -> Result<(), HandleError> {
         let end = i64::try_from(end).unwrap_or(i64::MAX);
         let line = match decode_line(raw) {
             Ok(l) => l,
@@ -658,14 +730,15 @@ impl ClaudeOutput {
             Ok(Some(after)) => {
                 self.follow(run, &after);
                 self.hooks
-                    .after_line(run, &line, &after.effects, after.turn_ended);
+                    .after_line(run, &line, &after.effects, after.turn_ended)
+                    .await;
             }
             Ok(None) => {}
             Err(e) => {
                 // Recording it failed: a turn's end still ends the turn (the line isn't read again), and the state
                 // from before the line stays.
                 if matches!(line, ClaudeLine::Result(_)) {
-                    self.hooks.after_line(run, &line, &[], true);
+                    self.hooks.after_line(run, &line, &[], true).await;
                 }
                 tracing::error!(
                     module = "runs",
@@ -721,7 +794,7 @@ impl RunOutput for ClaudeOutput {
         line: &'a str,
         end: u64,
     ) -> BoxFuture<'a, Result<(), HandleError>> {
-        Box::pin(async move { self.one(run, line, end) })
+        Box::pin(async move { self.one(run, line, end).await })
     }
 
     /// The follower let `run` go: its thread's state goes, unless a later run of the task has it now.

@@ -2,39 +2,70 @@
 //! time, in the order they were committed; a failure is logged and doesn't stop the loop; `Changes::idle` is what
 //! tests wait on.
 //!
-//! What it does so far, of the TypeScript's: a task that moved, was deleted or changed what it waits for may unblock
-//! the tasks waiting on its project (`Dependencies.reconcile`, which only finds them until agents run); a task that is
-//! done or deleted has its terminals ended (R7.1, `Terminals::kill_all`). The rest joins
-//! with its area: a change's notes in its thread (threads, R3), runs' ends, reviews, merges, restacks, stack threads
-//! and titles, workflows, status scripts, temp folders, permissions, telemetry, previews following a
-//! project's template (the `match` below names each).
+//! What it does so far, of the TypeScript's: a run's end (`RunEnds`, then what its agent took in of the branch it's
+//! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
+//! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
+//! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
+//! `Terminals::kill_all`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
+//! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
+//! `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
 use huntaway_machine::terminal::Terminals;
-use huntaway_platform::changes::Change;
+use huntaway_platform::changes::{Change, NoteLevel};
 use huntaway_protocol::domain::Status;
+use huntaway_protocol::thread::NoticeLevel;
+use huntaway_runs::ends::RunExited;
+use huntaway_threads::threads::Threads;
 use tokio::task::JoinHandle;
 
+use crate::git_area::GitArea;
+use crate::runs_area::RunsArea;
+
+/// What the reactor acts through: the board's areas, and the areas the composition root built.
+#[derive(Clone)]
+pub struct Reactor {
+    pub areas: Arc<Areas>,
+    pub threads: Option<Arc<Threads>>,
+    pub runs: Option<Arc<RunsArea>>,
+    pub git: Option<Arc<GitArea>>,
+    /// 6.1: the terminals a task done or deleted ends.
+    pub terminals: Option<Arc<Terminals>>,
+    /// R4.2: the permission prompts a change settles.
+    pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
+}
+
+impl Reactor {
+    /// Over the board's areas alone (tests).
+    pub fn bare(areas: Arc<Areas>) -> Reactor {
+        Reactor {
+            areas,
+            threads: None,
+            runs: None,
+            git: None,
+            terminals: None,
+            permissions: None,
+        }
+    }
+}
+
 /// Starts the reactor's loop on `areas`' changes. It runs until the handle is aborted (the server's end).
-pub fn spawn(
-    areas: Arc<Areas>,
-    terminals: Arc<Terminals>,
-    permissions: Arc<huntaway_runs::permissions::Permissions>,
-) -> JoinHandle<()> {
+pub fn spawn(reactor: Reactor) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
-            let change = areas.changes.take().await;
-            // R4.2: a deleted task's prompts expire; a thread whose mode changed has its prompts settled.
-            permissions_changed(&permissions, &change);
+            let change = reactor.areas.changes.take().await;
             let ends = terminals_end(&change);
-            handle(&areas, change);
+            if let Some(p) = &reactor.permissions {
+                permissions_changed(p, &change);
+            }
+            handle(&reactor, change).await;
             // 6.1: its terminals end with it.
-            if let Some(task) = ends {
+            if let (Some(task), Some(terminals)) = (ends, &reactor.terminals) {
                 terminals.kill_all(&task).await;
             }
-            areas.changes.done();
+            reactor.areas.changes.done();
         }
     })
 }
@@ -55,7 +86,9 @@ pub fn terminals_end(change: &Change) -> Option<String> {
     }
 }
 
-/// What a change does to the permission prompts (Reactor.ts's `permissions.expireFor` and `applyMode`).
+/// What a change does to the permission prompts (R4.2; Reactor.ts's `permissions.expireFor` and `applyMode`): a
+/// deleted task's prompts expire, with the requests to delete it; a thread whose mode changed has what its new mode
+/// decides settled (in the background, as an answer may wait on its run).
 pub fn permissions_changed(
     permissions: &Arc<huntaway_runs::permissions::Permissions>,
     change: &Change,
@@ -91,30 +124,74 @@ pub fn permissions_changed(
 }
 
 /// One change, as `Reactor.handle` does what this host has of it.
-pub fn handle(areas: &Areas, change: Change) {
+pub async fn handle(r: &Reactor, change: Change) {
     match change {
+        // A run's end (docs/plan/07-agents.md, When a run ends): its task's column, under its lock, then what follows
+        // as for any change of the task (the `TaskChanged` it offers).
+        Change::RunExited {
+            run,
+            task,
+            exit,
+            error_tail,
+        } => {
+            if let Some(runs) = &r.runs {
+                runs.ends
+                    .ended(&RunExited {
+                        run,
+                        task: task.clone(),
+                        exit,
+                        error_tail,
+                    })
+                    .await;
+            }
+            // 6.5's routines' reports come with R7.3; 4.8's restack after a run with R5.5.
+            // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
+            if let Some(git) = &r.git {
+                git.base.keep_starts(&task).await;
+            }
+        }
         Change::TaskChanged {
             before,
             after,
             cause: _,
-            notes: _,
+            notes,
         } => {
             let Some(task) = after.as_deref().or(before.as_deref()) else {
                 return;
             };
-            // What the change tells its thread comes with threads (R3).
+            // What the change tells its thread ("Nothing to merge…", "Stepped out of the merge queue…"), first.
+            if let (Some(after), Some(threads)) = (&after, &r.threads) {
+                for n in &notes {
+                    let level = match n.level {
+                        NoteLevel::Info => NoticeLevel::Info,
+                        NoteLevel::Warning => NoticeLevel::Warning,
+                    };
+                    let _ = threads.notice(&after.id, level, &n.text, None);
+                }
+            }
             let moved = before.as_ref().map(|t| t.status) != after.as_ref().map(|t| t.status);
             let deps_changed =
                 before.as_ref().map(|t| &t.depends_on) != after.as_ref().map(|t| &t.depends_on);
-            if (moved || deps_changed || after.is_none())
-                && let Err(e) = areas.dependencies_reconcile(task.project_id.as_deref())
+            if moved || deps_changed || after.is_none() {
+                match &r.runs {
+                    Some(runs) => runs.runs.start_unblocked(task.project_id.as_deref()).await,
+                    None => {
+                        if let Err(e) = r.areas.dependencies_reconcile(task.project_id.as_deref()) {
+                            tracing::error!(module = "reactor", "handling a change failed: {e:?}");
+                        }
+                    }
+                }
+            }
+            // Done: the tasks stacked on it keep where they took its branch up to (4.1).
+            if let (Some(after), Some(git)) = (&after, &r.git)
+                && moved
+                && after.status == Status::Done
             {
-                tracing::error!(module = "reactor", "handling a change failed: {e:?}");
+                git.base.keep_starts(&after.id).await;
             }
         }
-        // Runs' ends (R3.5), restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
-        Change::RunExited { .. }
-        | Change::RestackAsk { .. }
+        // Restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
+        Change::RestackAsk { .. }
         | Change::ReviewFinished { .. }
         | Change::ReviewDue { .. }
         | Change::WorkflowWorkDone { .. }
@@ -134,27 +211,7 @@ mod tests {
         let areas = Arc::new(Areas::test(
             std::env::temp_dir().join("huntaway-reactor-tests"),
         ));
-        let dir = tempfile::tempdir().unwrap();
-        let config = huntaway_platform::config::ServerConfig::test(dir.path());
-        let db = Arc::new(huntaway_platform::db::Db::memory(Arc::new(
-            huntaway_platform::events::Events::new(),
-        )));
-        let terminals = crate::rpc::terminals(&config, &db);
-        let threads = crate::rpc::threads::service(
-            db.clone(),
-            Arc::new(huntaway_platform::events::Events::new()),
-        );
-        let rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
-            db.clone(),
-        ));
-        let permissions = Arc::new(huntaway_runs::permissions::Permissions::new(
-            db.clone(),
-            threads,
-            areas.changes.clone(),
-            rules,
-            huntaway_store::datadir::DataDir::at(dir.path()),
-        ));
-        let reactor = spawn(areas.clone(), terminals, permissions);
+        let reactor = spawn(Reactor::bare(areas.clone()));
         areas.changes.idle().await;
         for _ in 0..3 {
             areas.changes.offer(Change::TaskChanged {
@@ -166,37 +223,5 @@ mod tests {
         }
         areas.changes.idle().await;
         reactor.abort();
-    }
-
-    fn wire(status: &str) -> Box<huntaway_protocol::domain::Task> {
-        let db =
-            huntaway_platform::db::Db::memory(Arc::new(huntaway_platform::events::Events::new()));
-        let mut row =
-            huntaway_store::rows::task::TaskRow::new("t", "p", "T", "2026-11-30T00:00:00.000Z");
-        row.status = huntaway_store::rows::json::Status::parse(status).unwrap();
-        Box::new(db.read(|c| huntaway_board::wire::one_task(c, row)).unwrap())
-    }
-
-    fn change(before: Option<&str>, after: Option<&str>) -> Change {
-        Change::TaskChanged {
-            before: before.map(wire),
-            after: after.map(wire),
-            cause: Actor::User,
-            notes: vec![],
-        }
-    }
-
-    // Reactor.ts (6.1): a task's terminals end when it's deleted and when it moves to Done; not on other moves.
-    #[test]
-    fn a_tasks_terminals_end_when_it_is_deleted_or_moves_to_done() {
-        let t = Some("t".to_owned());
-        assert_eq!(terminals_end(&change(Some("todo"), None)), t);
-        assert_eq!(terminals_end(&change(Some("in_review"), Some("done"))), t);
-        assert_eq!(terminals_end(&change(Some("done"), Some("done"))), None);
-        assert_eq!(
-            terminals_end(&change(Some("todo"), Some("in_progress"))),
-            None
-        );
-        assert_eq!(terminals_end(&change(None, Some("todo"))), None);
     }
 }

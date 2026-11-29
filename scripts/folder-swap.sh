@@ -16,7 +16,7 @@
 # 4. It stops, and a TypeScript server starts on a copy of the folder the Rust one wrote: its answers must be the Rust
 #    host's, to both files.
 #
-# Not yet: a run across the switch (the Rust host runs no agents yet).
+# A run across the switch is tests/parity/runs-swap.sh (it needs the fake claude; this runs no agents).
 #
 # Exits 1 when an answer differs (wire-diff.mjs prints where). --keep leaves the three folders (their servers stopped;
 # `test-server.sh restart <dir>` starts one again) and the saved answers for a look. Servers are stopped by PID; the

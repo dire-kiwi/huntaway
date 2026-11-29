@@ -143,11 +143,12 @@ The folder is the format that matters most, because no importer stands between t
 3. The reverse: stops it, starts the TypeScript server on a copy of the folder the Rust server ran on, and compares
    again. Until the Rust host writes, this checks only what its start leaves in the folder; when it writes (R2), the
    Rust server makes rows here as the TypeScript one does in step 1, and the TypeScript server reads them.
-4. Not yet, **a run across the switch**: a run started by one server under `ia-shim` (the fake agent waiting on a
-   marker), the server stopped, the other started; it re-attaches from the saved offset and applies the run's end.
-   This is the TypeScript's restart test with two servers, and comes with the Rust host's runs (R4). Until then it is
-   done by hand with `rust/runs/examples/run-swap.rs`, which re-attaches a stopped TypeScript server's runs, or starts
-   one for it to adopt ([01-crates.md](01-crates.md#as-built-in-r31-the-run-folder-and-the-shim-huntaway-runs)).
+4. **A run across the switch** is `tests/parity/runs-swap.sh` (R3.5), a script of its own as it needs agents (the
+   fake claude) where `folder-swap.sh` runs none: on a fresh `--seed --fake-claude` folder, the first host starts a task
+   whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
+   launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
+   steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
+   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1).
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -359,6 +360,8 @@ measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and 
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
+| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers |
 | `scripts/tw2gpui.mjs` | New: a `className` to GPUI style calls ([02-ui.md](02-ui.md#styling-fonts-and-icons)) |
 
 CLAUDE.md's rules are unchanged: never a fixed port, never the live board, a fresh data folder under `$TMPDIR`, agents

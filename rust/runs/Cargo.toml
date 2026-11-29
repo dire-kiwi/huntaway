@@ -16,8 +16,9 @@ huntaway-protocol = { path = "../protocol" }
 huntaway-threads = { path = "../threads" }
 huntaway-agents = { path = "../agents" }
 huntaway-board = { path = "../board" }
-huntaway-shared = { path = "../shared" }
+huntaway-git = { path = "../git" }
 huntaway-prompts = { path = "../prompts" }
+huntaway-shared = { path = "../shared" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
