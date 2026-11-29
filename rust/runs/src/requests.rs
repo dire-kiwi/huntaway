@@ -5,13 +5,11 @@
 //! line handler hands each request to whoever registered for its kind. Likewise what the launch needs of the board's
 //! MCP servers ([`BoardServers`]).
 //!
-//! **Permissions (R4.2's hook).** `can_use_tool` requests go to a [`Permissions`]: the composition root sets one with
-//! [`AgentRequests::set_permissions`]. The default, [`NoPermissions`], answers as the TypeScript `AgentRequests` does
-//! when no area has registered for permission prompts (a server without the permissions area, which is what the board
-//! is with no UI to ask): at once, with `{subtype: "error", request_id, error: "the board doesn't handle
-//! \"can_use_tool\" requests"}`, so the agent is never left waiting; its cancellations, resumes and ends do nothing,
-//! and [`Permissions::replied`] (`UserMessages`: the user's message answers the agent's questions and skips its
-//! prompts) does nothing.
+//! **Permission prompts.** `can_use_tool` requests go to the handler set with [`AgentRequests::set_permissions`]: the
+//! server's is `crate::permissions::Permissions` (R4.2: `spawn_control`, `on_cancel`, `resume`, `ended`). With none
+//! set, [`NoPermissions`] answers as the TypeScript `AgentRequests` does when no area has registered for them: at once,
+//! with `{subtype: "error", request_id, error: "the board doesn't handle \"can_use_tool\" requests"}`, so the agent
+//! is never left waiting.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -49,17 +47,6 @@ pub trait AgentRequestHandler: Send + Sync + 'static {
     }
 }
 
-/// The permission prompts (`can_use_tool`) and the agent's questions: R4.2's `Permissions` and `Questions` register
-/// here. See the module's documentation for the default.
-pub trait Permissions: AgentRequestHandler {
-    /// The user's message to the task's agent said something (`UserMessages.send`): it answers the questions the agent
-    /// asked (`Questions.settle(task, "replied")`) and, unless it waits for the turn's end (`queued`), skips its
-    /// permission prompts (`Permissions.skipFor`).
-    fn replied(&self, _task: String, _queued: bool) -> BoxFuture {
-        done()
-    }
-}
-
 /// A permission prompt with no permissions area: answered at once with the TypeScript's error.
 pub struct NoPermissions {
     dir: Arc<RunDir>,
@@ -81,8 +68,6 @@ impl AgentRequestHandler for NoPermissions {
         done()
     }
 }
-
-impl Permissions for NoPermissions {}
 
 /// What the launch is told of the board's MCP servers (`BoardServersProvider`).
 pub trait BoardServers: Send + Sync + 'static {
@@ -147,7 +132,7 @@ fn respond_in(dir: &RunDir, run: &str, response: &Value) -> bool {
 
 pub struct AgentRequests {
     dir: Arc<RunDir>,
-    permissions: RwLock<Arc<dyn Permissions>>,
+    permissions: RwLock<Arc<dyn AgentRequestHandler>>,
     mcp: RwLock<Option<Arc<dyn AgentRequestHandler>>>,
     servers: RwLock<Arc<dyn BoardServers>>,
     working: Mutex<JoinSet<()>>,
@@ -165,11 +150,11 @@ impl AgentRequests {
     }
 
     /// The permissions area answers `can_use_tool` from now on (R4.2).
-    pub fn set_permissions(&self, p: Arc<dyn Permissions>) {
+    pub fn set_permissions(&self, p: Arc<dyn AgentRequestHandler>) {
         *self.permissions.write().unwrap_or_else(|e| e.into_inner()) = p;
     }
 
-    pub fn permissions(&self) -> Arc<dyn Permissions> {
+    pub fn permissions(&self) -> Arc<dyn AgentRequestHandler> {
         self.permissions
             .read()
             .unwrap_or_else(|e| e.into_inner())
@@ -192,8 +177,7 @@ impl AgentRequests {
         if let Some(m) = self.mcp.read().unwrap_or_else(|e| e.into_inner()).clone() {
             out.push(m);
         }
-        let p = self.permissions();
-        out.push(Arc::new(PermissionsAsHandler(p)));
+        out.push(self.permissions());
         out
     }
 
@@ -206,9 +190,7 @@ impl AgentRequests {
     /// answered with an error at once, so the agent is never left waiting.
     pub fn handle(&self, run: &Run, request: &ControlRequestLine) {
         let handler: Option<Arc<dyn AgentRequestHandler>> = match &request.request {
-            ControlRequest::CanUseTool(_) => {
-                Some(Arc::new(PermissionsAsHandler(self.permissions())))
-            }
+            ControlRequest::CanUseTool(_) => Some(self.permissions()),
             ControlRequest::McpMessage(_) => {
                 self.mcp.read().unwrap_or_else(|e| e.into_inner()).clone()
             }
@@ -276,23 +258,5 @@ impl AgentRequests {
                 tokio::task::yield_now().await;
             }
         }
-    }
-}
-
-/// A `Permissions` as the handler it is.
-struct PermissionsAsHandler(Arc<dyn Permissions>);
-
-impl AgentRequestHandler for PermissionsAsHandler {
-    fn handle(&self, run: Run, request: ControlRequestLine) -> BoxFuture {
-        self.0.handle(run, request)
-    }
-    fn cancel(&self, run: Run, request_id: String) -> BoxFuture {
-        self.0.cancel(run, request_id)
-    }
-    fn resume(&self, run: Run) -> BoxFuture {
-        self.0.resume(run)
-    }
-    fn ended(&self, run: Run, idle: bool) -> BoxFuture {
-        self.0.ended(run, idle)
     }
 }

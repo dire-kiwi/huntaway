@@ -482,11 +482,11 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
 - **`requests::AgentRequests`** (`AgentRequests.ts`): the agent's control requests by kind. `mcp_message`s go to the
   handler the server registers (`register_mcp`: huntaway-mcp's `McpControl`, which the runs crate can't depend on), the
   board's servers are described by a `BoardServers` the server provides (the manifest for the `initialize` line, which
-  HTTP servers it serves). **`can_use_tool` goes to a `Permissions`** (R4.2's hook: `set_permissions`); the default,
-  `NoPermissions`, answers at once as the TypeScript `AgentRequests` does with no permissions area registered,
-  `{subtype: "error", request_id, error: "the board doesn't handle \"can_use_tool\" requests"}`, and
-  `Permissions::replied` (what `tasks.send` calls for a message that reaches the agent: `UserMessages`' questions
-  settled and prompts skipped) does nothing. Any other request is answered with that error too.
+  HTTP servers it serves). **`can_use_tool` goes to the handler `set_permissions` gives**: the server's hands it to
+  `huntaway_runs::permissions::Permissions` (R4.2: `spawn_control`, `on_cancel`, `resume` before a re-attached run is
+  followed, `ended` with whether the task is idle). With none set, `NoPermissions` answers at once as the TypeScript
+  `AgentRequests` does with no permissions area registered, `{subtype: "error", request_id, error: "the board doesn't
+  handle \"can_use_tool\" requests"}`; any other request is answered with that error too.
 - **`hooks`**: `TurnHooks` (6.2's documents register there), and `Background`, what the runs area reads of a run's
   background work (R3.7): `NoBackground` has none, so a turn's end closes the input (or waits for its steers) and the
   background stops, `backgroundChanged`, `tookIn` and the dev servers' detach aren't here.
@@ -501,8 +501,9 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   `config_dir` and effort recorded. A Codex or ACP config is refused (R6.1, R6.2). Not ported: the assistant's
   workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
   (HE-118), a learning subject's builder, telemetry's environment, the project's agent tools (R7.2), restacks and
-  relocations settling first, the approval rules (`LaunchRules`, none, which is every thread's but the assistant's,
-  until R4.5). The prompts leave the stack facts, a set's brief and workflows out (as the TypeScript does with those
+  relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
+  `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). The hooks' launcher is
+  `HUNTAWAY_EXE`, else the server's own binary (`huntaway-rs approval-hook`). The prompts leave the stack facts, a set's brief and workflows out (as the TypeScript does with those
   areas off).
 - **`service::Runs`** (`Runs.ts`): `send` (with `/output-style`, `/new`, `/plan`), `send_queued`, `stop`, `abort`,
   `drop_queued`, `created`, `new_session`, `compact`, `reattach` (Recovery's adopt, then `AgentRequests::resume`
@@ -527,7 +528,10 @@ reactor takes `RunExited` (`RunEnds`, then `TaskBase::keep_starts`), writes a ch
 unblocked tasks; `tasks.send`, `tasks.stop` and `tasks.dropQueued` are served, `tasks.create` with `start` starts the
 agent, `tasks.delete` aborts the task's runs first, `host.info` says `agents: true` unless `--no-agents`. The git area's
 board writes its notices to the thread (`Threads.notice`). `test-server.sh --rust` builds ia-shim as the TypeScript
-server's start does.
+server's start does. The runs area registers its `RunLink` (a decision written on a run's input; a late answer's
+message sent with `Runs::send`, a refusal as the RPC's error) with the permission prompts and the questions, and
+`tasks.send` goes through `UserMessages` (sent, then the agent's questions settled and, unless queued, its prompts
+skipped); the reactor expires a deleted task's prompts and applies a changed mode (`permissions_changed`).
 
 Checked: the cases of `queue.test.ts`, `finish.test.ts` and `sets.test.ts` (`rust/runs/tests/{queue,finish,sets}.rs`,
 26), and 35 of `Runs.test.ts` and `RunEnds.test.ts` on the board's services with a scripted agent
@@ -538,6 +542,55 @@ server gives the same tasks and threads (but the context the TypeScript's meter 
 and ended, all four ways; `wire-cases.json` has `tasks.send`, `tasks.stop` and `tasks.dropQueued`'s refusals and no-ops
 (no agents). By hand, the React app against the Rust host: a task started, its thread filling, a message from the
 composer, a steer while it works, Stop.
+#### As built in R4.2 and R4.5: permissions, questions, approval rules and the hooks
+
+**`huntaway_runs::permissions`** (`rust/runs/src/permissions/`; `apps/server/src/permissions`, `agents/ApprovalRules.ts`,
+the server half of `agents/rules.ts`):
+
+- **`Permissions`** (`service.rs`): `ask(asker, use)` (a tool call: the rules, the thread's always-allowed tools and own
+  folder, its mode, or the user), `ask_rule` (what an approval rule asks of a board call), `approve` and `asked` (the
+  board's own approvals, for R4.4), `answer(id, answer, by)` (the first wins; allow-always; a plan's mode; a late
+  question or plan answered by message, the message sent through the `RunLink`), `skip_for` (a user's message),
+  `pending`, `approvals`, `apply_mode`, `expire_for(ExpireScope)`, `sweep(at)` and `spawn_sweeper` (every 15 s),
+  `expire_orphans` (Recovery, before runs are re-attached), and for a run's control requests `on_control(run, line)`
+  (or `spawn_control`, which runs it in the background: it waits for the user), `on_cancel(run, request_id)`,
+  `resume(run)` (a re-attached run's unanswered `can_use_tool` prompts) and `ended(run, idle)`; `on_codex` for R6.1.
+  Waiting is a `Notify` per request id, enabled before the row is read; `asking(call)` and `settled(call)` are for
+  tests. The clock is the service's (`with_clock`).
+- **`RunLink`** (mod.rs) is what it needs of the runs area, which is built over it: `respond(run, {subtype: "success",
+  request_id, response})` (written on the input as `{type: "control_response", response}`; false when it no longer
+  takes input), `send(task, text, queue)` (`Runs.send` as the user, a `SendRefused` already as the RPC's error),
+  `respond_codex` and `is_acp` (defaults for R6.1). R3.4 registers its own with `Permissions::register` and
+  `Questions::register`; until then `NoRuns` writes nothing (a prompt stays unanswered on the input, and `resume` takes
+  it up after a restart) and a late answer's message is `Unavailable`. R3.4's `AgentRequests` hands `can_use_tool`
+  lines to `spawn_control`, `control_cancel_request` to `on_cancel`, a re-attached run to `resume` and a run's end to
+  `ended`; its `tasks.send` goes through `user_messages::UserMessages::send` (or calls `questions.settle(task,
+  Replied)` and `permissions.skip_for(task)` itself, for a message that `reaches_agent`); and a Claude launch's `exe`
+  for the hooks is `HUNTAWAY_EXE` or the server's own binary (`huntaway-rs <hook>` runs them).
+- **`questions::Questions`**: `ask(task, call_id, card)` (the board's `request_user_input`, R4.3), `settle(task, how)`,
+  `answer(task, request_id, answer)` (`threads.answerQuestion`), `on_merge_approval(MergeDecider)` for R5.5.
+  **`user_messages::UserMessages`**, **`rules::ApprovalRules`** (`get`, `set`, `rules_in`, `for_task`, `decide`,
+  `decide_board_tool`, `record`/`record_in`, `blocked`, `settle`, `log`; `check_rules`, `summarize`,
+  `blocked_tool_uses`, `board_rule`, `view`) and **`prompts`** (reasons, answers, `mode_after_plan`,
+  `with_model_effort`, the texts the agent is told).
+- The rows are `huntaway_store::rows::permission` (`PromptRow`, `ExpireScope`, the statements) and
+  `rows::approval_log` (the log, and `profiles.approval_rules`). `Threads::append_in(tx, …)` writes a prompt's request
+  in its row's transaction.
+- Served: `permissions.*`, `approvalRules.*`, `threads.answerQuestion`. huntaway-mcp's `hooks::PermissionHooks` and
+  `hooks::ApprovalRulesOf` are the server's `McpHooks` and `Rules` (`NoHooks` and `NoRules` stay for tests). The
+  reactor (`lifecycle::reactor::spawn_with`) expires a deleted task's prompts and the requests to delete it, and
+  applies a changed mode.
+- Not ported: telemetry's `permission` event (R7.11); HE-128's quiz cards, which `Questions::answer` answers as any
+  card until the learning area (R7.6) registers its answerer; the Codex answer's shape (`promptAnswer`, R6.1, behind
+  `RunLink::respond_codex`).
+
+**`huntaway-hooks`** (`rust/hooks`; `apps/server/src/hooks`): `approval-hook`, `gh-hook` and `gh-run`, with
+`huntaway-shared`, `serde_json` and std only, as this crate's binaries and as `huntaway-rs <hook>` (the server's `main`
+hands them to `huntaway_hooks::run` before it parses its own arguments). The same arguments, environment, stdin, stdout,
+stderr and exit codes as the TypeScript launcher's, so a run either host launched works with either host's hooks. A
+panic fails closed (exit 2; 1 for gh-run): it can't unwind in a Cranelift build, and an abort would let the call
+through. gh-run's own failures (gh missing) say the OS error's text where Node says its own. A hook's median start:
+1.5 ms as its own binary, 3.8 ms through the 150 MB debug `huntaway-rs`, 35 ms through the TypeScript launcher.
 
 ## The toolchain and Cranelift
 

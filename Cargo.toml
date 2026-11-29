@@ -25,6 +25,7 @@ members = [
   "rust/mcp",
   "rust/threads",
   "rust/agents",
+  "rust/hooks",
 ]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
@@ -47,6 +48,7 @@ default-members = [
   "rust/mcp",
   "rust/threads",
   "rust/agents",
+  "rust/hooks",
 ]
 resolver = "3"
 

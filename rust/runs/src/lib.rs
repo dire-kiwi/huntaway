@@ -26,6 +26,7 @@ pub mod hooks;
 pub mod input;
 pub mod launch;
 pub mod output;
+pub mod permissions;
 pub mod queue;
 pub mod recovery;
 pub mod repo;

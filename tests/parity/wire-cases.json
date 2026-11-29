@@ -2828,6 +2828,251 @@
       "payload": {
         "task_id": "nope"
       }
+    },
+    {
+      "name": "permissions.pending",
+      "method": "permissions.pending",
+      "payload": {}
+    },
+    {
+      "name": "permissions.pending, a task's",
+      "method": "permissions.pending",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "permissions.pending, a profile's",
+      "method": "permissions.pending",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "permissions.pending, no payload",
+      "method": "permissions.pending"
+    },
+    {
+      "name": "permissions.approvals",
+      "method": "permissions.approvals"
+    },
+    {
+      "name": "permissions.answer, no such prompt",
+      "method": "permissions.answer",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "allow"
+        }
+      }
+    },
+    {
+      "name": "permissions.answer, a decision it doesn't take",
+      "known": "a payload whose nested value doesn't decode is worded by serde on the Rust host, not as Effect's schema words it (rpc::word knows only the top level's)",
+      "method": "permissions.answer",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "maybe"
+        }
+      }
+    },
+    {
+      "name": "permissions.answer, no token",
+      "method": "permissions.answer",
+      "token": "none",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "deny",
+          "message": "no"
+        }
+      }
+    },
+    {
+      "name": "approvalRules.get",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.get, no such profile",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "approvalRules.log",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.log, a limit",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "limit": 0
+      }
+    },
+    {
+      "name": "approvalRules.log, no such profile",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "approvalRules.set, a pattern twice",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "Bash",
+              "decision": "allow"
+            },
+            {
+              "tool": " bash ",
+              "decision": "never"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, a pattern with a space",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "a b",
+              "decision": "ask"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, over a week",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "expiry_minutes": 10081
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, a decision it doesn't take",
+      "known": "a payload whose nested value doesn't decode is worded by serde on the Rust host, not as Effect's schema words it (rpc::word knows only the top level's)",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "Bash",
+              "decision": "maybe"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, no such profile",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "nope",
+        "update": {
+          "reset": true
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, the rules",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": " mcp__google__send* ",
+              "decision": "ask"
+            },
+            {
+              "tool": "",
+              "decision": "never"
+            },
+            {
+              "tool": "Bash",
+              "decision": "never"
+            },
+            {
+              "tool": "mcp__huntaway__create_task",
+              "decision": "allow"
+            }
+          ]
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "approvalRules.set, the expiry alone",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "expiry_minutes": 0
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "approvalRules.get, saved",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.set, a reset",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "reset": true
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "threads.answerQuestion, no such task",
+      "method": "threads.answerQuestion",
+      "payload": {
+        "task_id": "nope",
+        "request_id": "legacy:1",
+        "choices": ["A"]
+      }
+    },
+    {
+      "name": "threads.answerQuestion, no such question",
+      "method": "threads.answerQuestion",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "request_id": "legacy:999999",
+        "choices": ["A"],
+        "text": null
+      }
     }
   ]
 }

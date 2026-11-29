@@ -1,7 +1,8 @@
 //! `threads.*` (apps/server/src/rpc/threads.ts): `threads.watch`, a task's thread as a stream (a snapshot, or the events
 //! after `since`, then what happens), and `threads.page`, the items before a window's start; over
-//! `huntaway_threads::threads::Threads`. The rest of the group (`answerQuestion`, the connection cards, suggestions)
-//! comes with the areas behind them.
+//! `huntaway_threads::threads::Threads`; and `threads.answerQuestion`, a board question's card answered, over
+//! `huntaway_runs::permissions::questions::Questions`. The rest of the group (the connection cards, suggestions) comes
+//! with the areas behind them.
 
 use std::sync::Arc;
 
@@ -24,6 +25,19 @@ pub fn register(r: &mut Registry) {
         Some(Scope::Read),
         |call, p: WatchPayload| async move { watch(&call.server, p) },
     );
+    // A board question's card answered (R4.2, `Questions.answer`): sent to the agent as the user's message.
+    r.method::<huntaway_protocol::rpc::threads::AnswerQuestion, _, _>(|call, p| async move {
+        let given = huntaway_runs::permissions::questions::Answer {
+            choices: p.choices.unwrap_or_default(),
+            text: p.text.flatten(),
+        };
+        let answered = call
+            .server
+            .questions
+            .answer(&p.task_id, &p.request_id, &given)
+            .await;
+        super::answer(answered.map_err(|e| super::pens::board_fail(e.rpc())))
+    });
     r.unary(
         "threads.page",
         Some(Scope::Read),

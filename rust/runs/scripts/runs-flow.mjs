@@ -14,6 +14,7 @@
 //         steered "a steer" while it works; queued "q1" for the turn's end, which `tasks.dropQueued` takes back; queued
 //         "after the turn"; stopped, so its run ends "Stopped by user" and the queued message starts the next run.
 //   TES-3 created without `start`, then sent "" (what moving it to In progress does): its run starts on its start.
+//   TES-4, TES-5 "fake-ask-permission": the agent's permission prompt allowed, and denied with a message.
 // It prints (or writes to --out) each task (`tasks.get`) and its thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
 import { execFileSync } from "node:child_process"
@@ -120,6 +121,23 @@ const three = create("Moved", "Do it", false).id
 rpc("tasks.send", { id: three, text: "" })
 await until("TES-3", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
 
+// TES-4 and TES-5: the agent asks for permission (a Bash call, `can_use_tool` on its output); the user allows it, and
+// in the other denies it with a message.
+const prompted = async (key, id) => {
+  for (let i = 0; i < 300; i++) {
+    const [p] = rpc("permissions.pending", { task_id: id })
+    if (p !== undefined) return p
+    await sleep(200)
+  }
+  throw new Error(`${key}: never asked`)
+}
+const four = create("Ask me", "fake-ask-permission", true).id
+rpc("permissions.answer", { id: (await prompted("TES-4", four)).id, answer: { decision: "allow" } })
+await until("TES-4", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
+const five = create("Ask me again", "fake-ask-permission", true).id
+rpc("permissions.answer", { id: (await prompted("TES-5", five)).id, answer: { decision: "deny", message: "not now" } })
+await until("TES-5", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
 const normal = (v) =>
@@ -132,6 +150,7 @@ const normal = (v) =>
           .replace(UUID, "<uuid>")
           .replace(TIME, "<time>")
           .replace(/stream:[^"]*/u, "stream:<id>")
+          .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
       return x
@@ -140,7 +159,7 @@ const normal = (v) =>
 const report = {
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
-  tasks: ["TES-1", "TES-2", "TES-3"].map((key) => {
+  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5"].map((key) => {
     const t = rpc("tasks.get", { id: key })
     return { task: normal(t), thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })) }
   }),

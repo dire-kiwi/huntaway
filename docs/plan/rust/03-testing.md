@@ -122,6 +122,14 @@ Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own 
 `rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
 the recorded listings, without Node.
 
+## Hooks
+
+`scripts/hooks-diff.mjs` runs each case of `tests/parity/hook-cases.json` (approval-hook, gh-hook, gh-run against
+packages/testing's fake gh) through the TypeScript launcher and through `target/debug/huntaway-rs <hook>` (or, with
+`--rust-bins`, the hooks' own binaries) and compares exit codes, stdout and stderr byte for byte; `--write-golden` saves
+the TypeScript's answers to `tests/parity/hooks-golden.json`, which `rust/hooks/tests/golden.rs` holds the binaries to
+without Node (gh-run's cases need Node for the fake gh, and are left out without it).
+
 ## Folder
 
 The folder is the format that matters most, because no importer stands between the two servers. `folder-swap.sh`:
@@ -352,7 +360,7 @@ measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and 
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
-| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
 | `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers |
 | `scripts/tw2gpui.mjs` | New: a `className` to GPUI style calls ([02-ui.md](02-ui.md#styling-fonts-and-icons)) |
 

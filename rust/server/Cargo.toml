@@ -18,8 +18,10 @@ huntaway-board = { path = "../board" }
 huntaway-git = { path = "../git" }
 huntaway-runs = { path = "../runs" }
 huntaway-mcp = { path = "../mcp" }
+huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }
 huntaway-agents = { path = "../agents" }
+huntaway-shared = { path = "../shared" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

@@ -13,7 +13,6 @@ use huntaway_store::rows::task;
 use serde_json::Value;
 
 use super::pens::board_fail;
-use huntaway_runs::queue::Outgoing;
 use huntaway_runs::service::RunsError;
 
 use super::{Call, Registry, Reply, answer, fail, success};
@@ -154,28 +153,16 @@ pub fn register(r: &mut Registry) {
             }
         },
     );
-    // The user's reply answers the questions the agent asked, and skips its permission prompts (`UserMessages`:
-    // `Permissions::replied`, R4.2's).
+    // The user's reply answers the questions the agent asked, and skips its permission prompts (`UserMessages`).
     r.method::<tasks::Send, _, _>(|call, p| async move {
         let runs = runs_of!(call, tasks::Send::TAG);
         let queue = p.queue == Some(true);
-        let sent = runs
-            .runs
-            .send(
-                &p.id,
-                Outgoing {
-                    queue,
-                    ..Outgoing::user(p.text.clone())
-                },
-            )
-            .await;
-        if sent.is_ok() && huntaway_runs::queue::reaches_agent(&p.text) {
-            runs.requests
-                .permissions()
-                .replied(p.id.clone(), queue)
-                .await;
-        }
-        runs_answer(sent)
+        answer(
+            runs.user_messages
+                .send(&p.id, &p.text, queue)
+                .await
+                .map_err(board_fail),
+        )
     });
     // Its agent (`Reviews.stopTask`: its review and summaries come with R5.4, its workflow runs with R7.x).
     r.method::<tasks::Stop, _, _>(|call, p| async move {

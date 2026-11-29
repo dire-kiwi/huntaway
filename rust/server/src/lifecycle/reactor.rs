@@ -33,6 +33,8 @@ pub struct Reactor {
     pub git: Option<Arc<GitArea>>,
     /// 6.1: the terminals a task done or deleted ends.
     pub terminals: Option<Arc<Terminals>>,
+    /// R4.2: the permission prompts a change settles.
+    pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
 }
 
 impl Reactor {
@@ -44,6 +46,7 @@ impl Reactor {
             runs: None,
             git: None,
             terminals: None,
+            permissions: None,
         }
     }
 }
@@ -54,6 +57,9 @@ pub fn spawn(reactor: Reactor) -> JoinHandle<()> {
         loop {
             let change = reactor.areas.changes.take().await;
             let ends = terminals_end(&change);
+            if let Some(p) = &reactor.permissions {
+                permissions_changed(p, &change);
+            }
             handle(&reactor, change).await;
             // 6.1: its terminals end with it.
             if let (Some(task), Some(terminals)) = (ends, &reactor.terminals) {
@@ -77,6 +83,43 @@ pub fn terminals_end(change: &Change) -> Option<String> {
             Some(a.id.clone())
         }
         _ => None,
+    }
+}
+
+/// What a change does to the permission prompts (R4.2; Reactor.ts's `permissions.expireFor` and `applyMode`): a
+/// deleted task's prompts expire, with the requests to delete it; a thread whose mode changed has what its new mode
+/// decides settled (in the background, as an answer may wait on its run).
+pub fn permissions_changed(
+    permissions: &Arc<huntaway_runs::permissions::Permissions>,
+    change: &Change,
+) {
+    use huntaway_runs::permissions::ExpireScope;
+    let Change::TaskChanged { before, after, .. } = change else {
+        return;
+    };
+    match (before.as_deref(), after.as_deref()) {
+        (Some(gone), None) => {
+            for scope in [
+                ExpireScope::Task(gone.id.clone()),
+                ExpireScope::DeletionsOf(gone.id.clone()),
+            ] {
+                if let Err(e) = permissions.expire_for(&scope) {
+                    tracing::error!(
+                        module = "reactor",
+                        "expiring a deleted task's prompts failed: {e:?}"
+                    );
+                }
+            }
+        }
+        (Some(b), Some(a)) if b.permission_mode != a.permission_mode => {
+            let (permissions, id) = (permissions.clone(), a.id.clone());
+            tokio::spawn(async move {
+                if let Err(e) = permissions.apply_mode(&id).await {
+                    tracing::error!(module = "reactor", "applying a thread's mode failed: {e:?}");
+                }
+            });
+        }
+        _ => {}
     }
 }
 
