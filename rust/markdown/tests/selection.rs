@@ -15,9 +15,9 @@ use gpui::{
 use huntaway_markdown::{Copy, LinkTarget, Markdown, Options, SelectAll};
 
 static APP_FONTS: &[&[u8]] = &[
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Regular.ttf"),
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Bold.ttf"),
-    include_bytes!("../../ui/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Bold.ttf"),
+    include_bytes!("../../widgets/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
 ];
 
 const TEXT: &str = "First paragraph here.\n\nSecond one with [a link](https://example.com/x) in it.\n\n- one\n- two";

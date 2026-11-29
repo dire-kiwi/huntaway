@@ -11,9 +11,9 @@ use gpui::{App, AssetSource, SharedString};
 
 /// The app's fonts (rust/ui's), which the page needs beside the crate's own.
 static APP_FONTS: &[&[u8]] = &[
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Regular.ttf"),
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Bold.ttf"),
-    include_bytes!("../../ui/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Bold.ttf"),
+    include_bytes!("../../widgets/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
 ];
 
 struct Assets;

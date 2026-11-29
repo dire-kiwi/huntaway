@@ -1015,8 +1015,8 @@ mod tests {
     #[test]
     fn space_kerning_is_the_fonts() {
         let faces = [
-            include_bytes!("../../ui/assets/fonts/LiberationSans-Regular.ttf").as_slice(),
-            include_bytes!("../../ui/assets/fonts/LiberationSans-Bold.ttf"),
+            include_bytes!("../../widgets/assets/fonts/LiberationSans-Regular.ttf").as_slice(),
+            include_bytes!("../../widgets/assets/fonts/LiberationSans-Bold.ttf"),
             include_bytes!("../assets/fonts/LiberationSans-Italic.ttf"),
             include_bytes!("../assets/fonts/LiberationSans-BoldItalic.ttf"),
         ];

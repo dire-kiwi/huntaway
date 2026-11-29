@@ -11,9 +11,9 @@ use gpui::{AppContext as _, HeadlessAppContext, px, size};
 use huntaway_markdown::{Markdown, demo};
 
 static APP_FONTS: &[&[u8]] = &[
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Regular.ttf"),
-    include_bytes!("../../ui/assets/fonts/LiberationSans-Bold.ttf"),
-    include_bytes!("../../ui/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Regular.ttf"),
+    include_bytes!("../../widgets/assets/fonts/LiberationSans-Bold.ttf"),
+    include_bytes!("../../widgets/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"),
 ];
 
 #[test]
