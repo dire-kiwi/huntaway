@@ -164,6 +164,7 @@ export function make_mirror(pull, request, draw) {
         ["button", "input", "textarea"].includes(n.t) ? "disabled" : "aria-disabled",
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
+    r.order = (n.a ?? []).some(([k]) => k === "data-a11y-order")
     if (n.t === "a") wanted.set("href", "#")
     for (const [k, v] of n.a ?? []) wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
@@ -258,6 +259,7 @@ export function make_mirror(pull, request, draw) {
     frame = tree.frame
     const placed = []
     const seen = new Set()
+    const sorted = new Set() // parents whose children are put in the order they're shown
     const cursor = new Map() // parent element -> the child last put in it
     const top = { el: root, x: 0, y: 0, sy: 0, text: null }
     const overTop = { el: over, x: 0, y: 0, sy: 0, text: null }
@@ -279,7 +281,11 @@ export function make_mirror(pull, request, draw) {
       apply(r, n, parent)
       const prev = cursor.has(parent.el) ? cursor.get(parent.el) : parent.text
       const want = prev ? prev.nextSibling : parent.el.firstChild
-      if (r.el.parentNode !== parent.el || r.el !== want) {
+      if (parent.order) {
+        // Its children go in the order they're shown, top to bottom (sorted below), not the order they're recorded.
+        if (r.el.parentNode !== parent.el) parent.el.append(r.el)
+        sorted.add(parent)
+      } else if (r.el.parentNode !== parent.el || r.el !== want) {
         parent.el.insertBefore(r.el, want)
         // A scrolled box's scroll doesn't hold out of the page, nor as it's moved: put it back.
         if (r.spacer) {
@@ -291,6 +297,11 @@ export function make_mirror(pull, request, draw) {
       }
       cursor.set(parent.el, r.el)
       placed.push(r)
+    }
+    for (const p of sorted) {
+      const kids = [...p.el.children].map((el) => byEl.get(el)).filter(Boolean)
+      const order = kids.toSorted((a, b) => a.y - b.y)
+      if (order.some((r, i) => r !== kids[i])) for (const r of order) p.el.append(r.el)
     }
     for (const [path, r] of recs)
       if (!seen.has(path)) {

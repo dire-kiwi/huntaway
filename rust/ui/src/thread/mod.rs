@@ -303,7 +303,10 @@ impl ThreadView {
                 }));
         }
         self.follow_turns(cx);
-        if changed {
+        // Settings → Experiments' "Fold finished turns" (ItemList.tsx's `experimentsAtom`).
+        let fold = board.experiments().iter().any(|e| e == "fold_turns");
+        if changed || fold != self.fold_turns {
+            self.fold_turns = fold;
             self.rebuild(cx);
         }
     }
@@ -1010,6 +1013,8 @@ fn column_node() -> Node {
     Node::new(Role::Generic)
         .key("column")
         .attr("class", "mx-auto w-full max-w-3xl space-y-4 px-5 py-6")
+        // Its rows in the order they're shown (those drawn are recorded before the ones the list doesn't draw).
+        .attr("data-a11y-order", "y")
 }
 
 /// A row in the thread's column: centred, at most 768px wide with 20px each side, `top` above it (24px for the first,
