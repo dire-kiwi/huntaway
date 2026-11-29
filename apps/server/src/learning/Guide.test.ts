@@ -285,6 +285,32 @@ describe("a subject's guide", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
+  it.effect("of a subject of no project has its editors on its thread's own files: there is no repository (HE-135)", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const me = yield* (yield* Profiles).create({ name: "me" }).pipe(Effect.orDie)
+      const subject = yield* (yield* Learning).create({ profile_id: me.id, name: "Rocket engines", scope: "The turbopump" }).pipe(Effect.orDie)
+      const thread = subject.task_id ?? assert.fail("the subject has no thread")
+      const folder = (yield* DataDir).documents(thread)
+      const agent = yield* fakeAgent({ task: thread })
+      const guide = yield* Guide
+      yield* write(`${folder}/examples/pump.py`, "print(42)\n")
+      yield* write(`${folder}/guide/index.md`, "# Rocket engines\n\n```editor repo:src/run.ts\n```\n\n```editor work:examples/pump.py\n```\n")
+      // A file of a repository it hasn't is refused, with where an editor's file is instead.
+      const refused = err(yield* call(agent, "guide_publish", {}))
+      assert.include(refused, "index.md:3: the subject isn't a part of a project, so there is no repository for repo:src/run.ts")
+      yield* write(`${folder}/guide/index.md`, "# Rocket engines\n\n```editor work:examples/pump.py\n```\n")
+      assert.strictEqual(ok(yield* call(agent, "guide_publish", {}))["published"], 1)
+      const file = yield* guide.file(subject.id, { root: "work", path: "examples/pump.py" }).pipe(Effect.orDie)
+      assert.deepStrictEqual([file.content, file.language], ["print(42)\n", "python"])
+      assert.strictEqual((yield* Effect.flip(guide.file(subject.id, { root: "repo", path: "src/run.ts" })))._tag, "Invalid")
+      // A question on it goes to its thread as any subject's.
+      const asked = yield* guide.ask(subject.id, { page: "index", quote: "Rocket engines", text: "Which cycle?" }).pipe(Effect.orDie)
+      assert.strictEqual(asked.number, 1)
+      assert.include((yield* taskOf(thread)).steering.at(-1)?.text ?? "", "A question on the guide, C1, on the page `index`")
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
   it.effect("is refused while the experiment is off", () =>
     Effect.gen(function* () {
       yield* switchOn

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { blockOf, find, place, squash, type Block } from "../../src/components/learning/guide/anchors"
 import { rowsOf } from "../../src/components/learning/guide/EditorBlock"
-import { subjectGuideRoute } from "../../src/components/learning/learning"
+import { subjectRoute } from "../../src/components/learning/learning"
 import { href, parse } from "../../src/router"
 
 // HE-137: a subject's guide on the web (docs/plan/16-learning.md, "The guide on the web"): where a question asked about
@@ -84,8 +84,13 @@ describe("a guide's address", () => {
     assert.deepStrictEqual(parse("/p/pr1/learn/s1/guide/how-it-runs"), { name: "learn", projectId: "pr1", subject: "s1", guide: "how-it-runs" })
     assert.deepStrictEqual(parse("/p/pr1/learn/s1/guide/ideas/a%20chart"), { name: "learn", projectId: "pr1", subject: "s1", guide: "ideas/a chart" })
     assert.strictEqual(href({ name: "learn", projectId: "pr1", subject: "s1" }), "/p/pr1/learn/s1")
-    assert.strictEqual(href(subjectGuideRoute({ project_id: "pr1", id: "s1" })), "/p/pr1/learn/s1/guide")
-    assert.strictEqual(href(subjectGuideRoute({ project_id: "pr1", id: "s1" }, "ideas/a chart")), "/p/pr1/learn/s1/guide/ideas/a%20chart")
+    assert.strictEqual(href(subjectRoute({ projectId: "pr1" }, "s1", "")), "/p/pr1/learn/s1/guide")
+    assert.strictEqual(href(subjectRoute({ projectId: "pr1" }, "s1", "ideas/a chart")), "/p/pr1/learn/s1/guide/ideas/a%20chart")
+    assert.strictEqual(href(subjectRoute({ projectId: "pr1" }, "s1")), "/p/pr1/learn/s1")
+    // HE-135: a subject of no project is on its profile's Learn page, its guide with it.
+    assert.deepStrictEqual(parse("/profile/me/learn/s2/guide/sources"), { name: "profileLearn", profile: "me", subject: "s2", guide: "sources" })
+    assert.strictEqual(href(subjectRoute({ profile: "me" }, "s2", "")), "/profile/me/learn/s2/guide")
+    assert.strictEqual(href(subjectRoute({ profile: "me" }, "s2")), "/profile/me/learn/s2")
     // The project's Learn page has no guide.
     assert.strictEqual(href({ name: "learn", projectId: "pr1", guide: "x" }), "/p/pr1/learn")
   })

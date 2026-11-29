@@ -64,7 +64,7 @@ export type Lasting = "assistant" | "pens" | "routine" | "stack" | "learning" | 
 
 export const lastingOf = (task: Pick<Task, "kind" | "task_type" | "project_id">): Lasting => {
   if (task.kind === "task" && task.task_type === "stack") return "stack"
-  // HE-127: a learning subject's thread, in its project.
+  // HE-127: a learning subject's thread, in its project or (HE-135) in none.
   if (task.kind === "task" && task.task_type === "learning") return "learning"
   if (task.kind !== "task" || task.project_id !== null) return null
   if (task.task_type === "assistant") return "assistant"

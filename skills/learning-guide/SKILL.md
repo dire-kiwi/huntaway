@@ -3,10 +3,11 @@ name: learning-guide
 description: >
   Write a guide that teaches the user one subject of a project whose code they didn't write (agents did): what it
   does, how it works, the real code in editors the reader can explore and change, a walkthrough, exercises, and a list
-  of objectives that the learning-quiz skill then tests. Publishes it to the Huntaway board, on the subject's own page,
-  and answers the questions the reader asks on it. Use in a learning subject's thread when the subject has no guide,
-  when the user asks for a guide, a tutorial or study notes on it, asks a question on the guide, or types
-  /learning-guide.
+  of objectives that the learning-quiz skill then tests. Also for a subject that isn't a part of any project (rocket
+  engines, a language, a piece of maths), written from sources you find and read. Publishes it to the Huntaway board,
+  on the subject's own page, and answers the questions the reader asks on it. Use in a learning subject's thread when
+  the subject has no guide, when the user asks for a guide, a tutorial or study notes on it, asks a question on the
+  guide, or types /learning-guide.
 ---
 
 # Learning guide
@@ -20,6 +21,10 @@ The guide is **on the board**, on the subject's page (its **Guide** tab), not a 
 there, with the code in **editors** on the real files: they point at a name to see what it is, follow it to its
 definition, and change the code to try something. They can select any text and **ask about it**: the question comes to
 you, and your answer shows under that passage.
+
+A subject can also be **of no project**: something the user wants to learn that has no repository on the board, such
+as "Rocket engines: the turbopump". The steps are the same, and "A subject that isn't a part of a project" below says
+what changes in each. Read that section first when it applies.
 
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
 `huntaway` server (`learning_get`, `learning_set`, `guide_publish`, `guide_answer`, `list_tasks`, `get_task`,
@@ -49,8 +54,61 @@ Beside this file:
 4. **Interactive replies.** If the board told you that you can reply with UI (A2UI), you can ask the step 1 question
    as a short form. If it didn't, ask it as plain text.
 
+5. **A builder.** On the board, the user can choose one model to talk with them and another to build the subject's
+   guide and questions. A learning thread then has a subagent, `learning-builder`, on the building model. Your
+   instructions say so if you have one, or if you are one. The thread does the steps that talk with the user: it asks
+   (step 1), shows the proposal and takes the corrections (step 3), tells the user (step 7), and answers the
+   questions asked on the guide (`guide_answer`). The builder does the rest: the survey (step 2), the outline and
+   objectives of the proposal, steps 4 to 6, and a page changed and published again. Without a builder, you do every
+   step yourself.
+
 Write down the commit you read: `git rev-parse --short HEAD` in the repository. The commit's date is
 `git log -1 --format=%cd --date=short <commit>`. The guide names this commit.
+
+## A subject that isn't a part of a project
+
+The subject is of no project when your instructions say so (a learning thread made on a profile's Learn page says
+"It isn't a part of any project"), or when `learning_get` gives `subject.project` as `false`. Then there is no
+repository and no commit. **Sources take the repository's place.** Wherever this skill says "the code", "the
+repository" or "the commit", do this instead:
+
+- **Find sources, and read them in this session.** Use the tools you have to search and read the web, and any
+  document the user gives you. Prefer primary and teaching sources: textbooks and lecture notes, standards, papers,
+  the documentation of the organisation that makes or runs the thing. Use an encyclopedia for the overview and for
+  finding those. Don't use a page that gives no author or source for what it says. If you can't read the web and the
+  user gave no documents, say so and ask for sources: don't write a guide from memory.
+- **Keep a source list** as you read, in a file in your folder (`sources.md`): each source's title, author or
+  organisation, link, and the date you read it. Number them (`S1`, `S2`, …). The guide's `index` page lists them, in
+  the place of the commit, with the date.
+- **Nothing from memory** means here: every statement comes from a source that you read in this session, and has that
+  source's number beside it (`[S2]`, with the section or page where the source has them). Where two sources
+  disagree, say so, and say which one the guide follows and why. Quote a source's own words only in short passages,
+  exactly, in quotation marks.
+- **Step 1**: ask the same three questions. "What do you know already?" is about the subject and what it rests on
+  (the physics, the maths, the vocabulary). The default for "what for" is: follow a discussion of it and judge a
+  claim about it.
+- **Step 2, the survey**: read an overview first, then the primary sources for each idea. Give wide reading to
+  sub-agents if you can start them, and ask each for facts with the link, the section and a short exact quotation.
+  Check each fact that goes into the guide against the source yourself. There are no board tasks to read.
+- **Step 4, writing**: an idea page has the same parts. In the place of the real code: the real thing, from a source: a
+  quoted definition, a table of real figures, a diagram (draw it as Mermaid, or describe it and link to the source's
+  figure: a guide can't show an image from another site). A worked example works one real case through with numbers.
+  Where the subject has calculations, compute each number with a small script in your folder and show its real
+  output: don't do arithmetic in your head. The walkthrough follows one thing from start to end (one engine start,
+  one proof, one sentence parsed).
+- **Editors**: there is no `repo:`. An editor is on a file in your folder (`work:`): a script that computes the
+  worked example's numbers, which the reader can change and ask you to run; an exercise's starter. A page without
+  code needs no editor.
+- **Exercises** are things the reader works out: a calculation, a diagram to label, an argument to find the flaw in,
+  a short piece of writing. Each says how the reader checks it: the answer in an `answer` fence, or a script.
+- **Objectives**: "where" is the guide's page and the source (`engine-cycles`, `S2 §3.1`, or a link). See "Kinds for
+  a subject of no project" in the `learning-quiz` skill for what each kind means here. Include an applied kind
+  (Predict, Fix, Write) only where an answer can be checked by working it out or running it: a calculation you can
+  script, or code. Name that check (`check`: the script's command in your folder), or leave it `null`.
+- **Step 6**: give `learning_set` no `commit`.
+- **A question on the guide** is answered from the source its passage came from: read it again, and name it.
+- **The checklist**: do its checks with "source" for "code", "link and section" for "path, lines and commit", and
+  "the source list and its date" for "the commit".
 
 ## The steps
 

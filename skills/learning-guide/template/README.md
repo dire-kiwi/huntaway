@@ -17,6 +17,11 @@ best read, `walkthrough`, `exercises`.
 
 A subject usually has two to five idea pages. If it needs more than six, it is probably two subjects.
 
+For a subject that isn't a part of a project, the pages are the same. Where a page's notes ask for code, a path or
+a commit, give what the skill's section "A subject that isn't a part of a project" says in its place: a passage or
+figures from a source, the source's number and section, and on `index` the list of sources with the date you read
+them. An editor there is on a file in your folder (`work:`).
+
 The objectives are not a page: you register them with `learning_set`, and the board shows them beside the guide.
 
 ## The fences

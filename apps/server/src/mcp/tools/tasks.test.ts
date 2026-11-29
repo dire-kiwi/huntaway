@@ -565,7 +565,17 @@ describe("task tools", () => {
       // HE-128: a learning thread's run has its subject's tools too.
       const learning = (yield* servers.tools("huntaway", "learning")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
       // HE-137: its guide's two with them.
-      const subjectTools = ["learning_get", "learning_set", "quiz_ask", "quiz_hint", "quiz_mark", "learning_finish", "guide_publish", "guide_answer"]
+      const subjectTools = [
+        "learning_get",
+        "learning_set",
+        "quiz_ask",
+        "quiz_prepare",
+        "quiz_hint",
+        "quiz_mark",
+        "learning_finish",
+        "guide_publish",
+        "guide_answer",
+      ]
       assert.deepStrictEqual(learning.slice(-subjectTools.length), subjectTools)
       assert.deepStrictEqual(
         learning.filter((n) => n === "learning_set" || !subjectTools.includes(n)),

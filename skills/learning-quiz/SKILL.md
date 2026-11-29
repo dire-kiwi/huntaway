@@ -4,9 +4,11 @@ description: >
   Quiz the user on one subject of a project, one question at a time, until they know it: questions made from the
   repository as it is now (pick, read, predict, find, fix, write, explain), each answer established from the code
   before it is asked and checked against the code, by running it where possible. The Huntaway board keeps the record
-  of every question and how well each objective is known, so a subject can be stopped and continued later. Use in a
-  learning subject's thread when the user asks to be quizzed, tested or examined on the subject, to practise or check
-  what they learnt from its guide, to continue the subject, or types /learning-quiz.
+  of every question and how well each objective is known, so a subject can be stopped and continued later. Also for a
+  subject that isn't a part of any project (rocket engines, a language, a piece of maths): each answer is then
+  established from a source you read, or by working it out, before it is asked. Use in a learning subject's thread
+  when the user asks to be quizzed, tested or examined on the subject, to practise or check what they learnt from its
+  guide, to continue the subject, or types /learning-quiz.
 ---
 
 # Learning quiz
@@ -18,9 +20,13 @@ subject's page) gives the reader somewhere to read what they missed. A guide is 
 You decide whether each answer is right. The rule in "The rule for knowing a subject" makes your decisions visible:
 the user can always see why you are still asking.
 
+A subject can also be **of no project**: something the user wants to learn that has no repository on the board, such
+as "Rocket engines: the turbopump". The sitting, the rule and the record are the same. "A subject that isn't a part
+of a project" below says what changes: read it first when it applies.
+
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
-`huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`,
-`guide_answer`, `request_user_input`). Your agent can show these names with a prefix, such as
+`huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_prepare`, `quiz_hint`, `quiz_mark`,
+`learning_finish`, `guide_answer`, `request_user_input`). Your agent can show these names with a prefix, such as
 `mcp__huntaway__quiz_ask`.
 
 ## What you have
@@ -33,6 +39,77 @@ mark, and the levels. You don't write answer files or a record of your own.
 If you don't have them, you aren't in a subject's thread, and there is nowhere to keep the record: tell the user to
 make the subject on the project's Learn page (**New subject**; Learning is switched on in Settings → Experiments),
 which starts its thread, and stop.
+
+## With a builder
+
+On the board, the user can choose one model to talk with them and another to build the subject's guide and questions.
+A learning thread then has a subagent, `learning-builder`, on the building model. Your instructions say so if you have
+one, or if you are one. The work is then in two parts:
+
+- **The thread** talks with the user. It loads the record, chooses each objective and kind, asks, marks, says what was
+  right, answers the questions asked on the guide, and finishes the subject. Where this skill says **Prepare**, it
+  gives the objective and the kind to the builder and waits for the question's id (`P3`). It asks that question with
+  `quiz_ask` and the id as `prepared`, and gives nothing else. To mark, it reads what was expected from
+  `learning_get`, where the open question is.
+- **The builder** does "Preparing a question". It hands each question to the board with `quiz_prepare`: the same
+  fields as `quiz_ask`, with the expected answer and the check. It returns only the id that the board gives. It
+  doesn't ask, give hints, mark or finish.
+
+The user can read what the builder returns to the thread. So the builder must never put an expected answer, or a hint
+to one, in what it returns or in a message. The board keeps the answer out of the thread only in `quiz_prepare`.
+
+Without a builder, you do all of this skill yourself.
+
+## A subject that isn't a part of a project
+
+The subject is of no project when your instructions say so (a learning thread made on a profile's Learn page says
+"It isn't a part of any project"), or when `learning_get` gives `subject.project` as `false`. Then there is no
+repository, no commit and no copy to make. **Sources take the repository's place**: the guide's own (its `index` page
+lists them) and others that you find. Wherever this skill says "the code", "the repository" or "the commit", do this
+instead:
+
+- **The quiz is on the subject, not on the guide's wording.** Ask what the sources establish. A question that only
+  someone who read the guide's exact sentences could answer is a bad question.
+- **Establish each answer in the turn you prepare it**, in one of two ways:
+  - **From a source**: open the source and read the passage now, with the tools you have to read the web or the
+    user's documents. Don't use what you remember of it, or what the guide says of it, without reading it again.
+    Give the answer with the source's link and section.
+  - **By working it out**: a calculation, a derivation or code. Run it as a script in your folder and keep the real
+    output. Don't do arithmetic in your head.
+
+  If you can do neither (no source says it, and nothing can be run), don't ask the question. If you can't read the
+  web and the user gave no documents, tell them, and quiz only on what the guide's pages say, naming the page.
+
+- **What you give as `expected`**: the answer; what makes an answer only partly right; for an answer in the user's
+  own words, the points it must have (two to four), so you mark against them and not against your impression; and
+  "Decided by": the source's link and section, or your script.
+- **No commit**: leave `commit` out of `learning_set` and `quiz_ask`, and skip the steps about `git`.
+- **Your folder** holds your notes, your scripts and the user's code. Nothing in this skill about the repository's
+  copy applies.
+- **Feedback** says where it is: the guide's page, and the source's link and section, in the place of `path:line`.
+- **A contested mark** is decided by the source: read it again, and quote the passage that decides it.
+- **No objectives yet**: work them out from sources that you read, and give each its source as `refs`.
+
+### Kinds for a subject of no project
+
+| Kind    | The user                                                        | How you check the answer                                     |
+| ------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| Pick    | chooses from three to five options                              | Against what you established before asking                   |
+| Find    | names the part, the step or the place where something happens   | Against the source                                           |
+| Read    | says what a passage, a diagram, a table or some figures show    | Against the source it came from                              |
+| Explain | says why it is the way it is                                    | Against the points you gave as expected, each from a source  |
+| Predict | says what happens, or what the value is, for given inputs       | You worked it out with those inputs before asking (a script) |
+| Fix     | says what is wrong with a faulty statement, calculation or code | Your own correction, worked out before asking                |
+| Write   | produces it: a calculation, a derivation, a short design, code  | Your own solution, then reading theirs against your points   |
+
+Predict, Fix and Write are still the applied kinds. An objective lists one only where an answer can be checked by
+working it out or by running something. An objective that lists none becomes solid on two right answers of two
+different kinds, as the rule says. For a Predict question about numbers, say the precision you want (two significant
+figures, say), and take an answer within it as right.
+
+The final task crosses the core objectives: one real case worked through from start to end (size a pump from a
+thrust and a chamber pressure; translate and explain a paragraph), marked against the points and the numbers that
+you established first.
 
 ## Where you work
 
@@ -64,14 +141,15 @@ which starts its thread, and stop.
 Call `learning_get` at the start of every sitting, and again whenever you aren't sure where the subject is (after a
 long pause, or a new conversation). It gives:
 
-- `subject`: its name, scope, the commit it was read at, its status and its summary (and `guide`, a Docs document it
-  refers to, if the user gave one);
+- `subject`: its name, scope, whether it is a part of a project (`project`), the commit it was read at, its status
+  and its summary (and `guide`, a Docs document it refers to, if the user gave one);
 - `objectives`: each with its `level` (new, shaky, solid) and `needs` (what the rule still wants of it);
 - `questions`: the last ones, with what you expected and their marks; `asked`, how many there are in all;
 - `open`: the question that is open (`Q<n>`), if one is: the user may still answer it on its card;
 - `rule`: the levels, whether the subject is `known`, whether a final task was passed, the objectives asked in the
   last `rest` questions (`resting`), whether placement is done or due (`placement`), and the rule's numbers;
 - `wants`: one sentence of what the rule still wants;
+- `prepared`: with a builder, the questions it prepared that aren't asked yet (`P<n>`), without their answers;
 - `guide`: the guide's pages on the board (none while it has none);
 - `guide_questions`: what the user asked on the guide that still waits for your answer.
 

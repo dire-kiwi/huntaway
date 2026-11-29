@@ -1,5 +1,6 @@
 import { Config, Context, Effect, FileSystem, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
+import { threadKindOf } from "@huntaway/contracts"
 import type { AgentConfigId, PermissionMode, Project, Rewind, Task, TaskId } from "@huntaway/contracts"
 import { audienceOf } from "@huntaway/shared"
 import type { LaunchSpec } from "../agents/AgentDriver.ts"
@@ -398,6 +399,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           memory: workspace?.memory,
         })
         const configDir = yield* configDirOf(task, cfg)
+        const buildModel = threadKindOf(task)._tag === "Learning" ? yield* tasks.learningBuildModel(task.id) : null
         const spec = yield* claudeLaunch({
           run: run.id,
           runDir: dir.path(run.id),
@@ -417,6 +419,8 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           effort,
           permissionMode,
           outputStyle: launchStyle(task, project, profile),
+          // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
+          builder: buildModel === null ? null : { model: buildModel, inProject: project !== null },
           codeMode: host.experiments?.includes("code_mode") === true,
           sessionCodeMode: task.session_id !== null && (yield* runs.sessionCodeMode(task.id, task.session_id)),
           rules: yield* rules.forTask(task),

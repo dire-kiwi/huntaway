@@ -53,7 +53,7 @@ specification of behaviour and not of structure.
 | [13-milestones.md](13-milestones.md)               | The tasks, what each needs and reads, what "done" means                                             |
 | [14-dropped-and-open.md](14-dropped-and-open.md)   | What is left behind, the decisions taken, open questions, risks, what was not verified               |
 | [15-plugins.md](15-plugins.md)                     | HE-34: plugins: their MCP servers, pages, calls, routes and databases, and the board's services they use |
-| [16-learning.md](16-learning.md)                   | HE-125: learning a project's subjects: their threads, tables, RPCs, the rule for knowing one, the quiz card; HE-137: the guide on the board, its editors and language servers, questions on it |
+| [16-learning.md](16-learning.md)                   | HE-125: learning subjects (a project's, or of no project): their threads, tables, RPCs, the rule for knowing one, the quiz card; HE-137: the guide on the board, its editors and language servers, questions on it |
 | [inventory/](inventory/README.md)                  | What the old code does, area by area: eleven notes, the checklist the port is held to               |
 | [spike/](spike/README.md)                          | Code that was run against Effect 4.1.4: contracts, a server, clients, atoms, an MCP server, a test, the lint configuration |
 

@@ -5,8 +5,9 @@
 // and answering on the cards gets it to known. A second subject of the project, made at the same time, is left as it
 // was, is listed with it on the profile's Learn page, and is removed from its page after asking.
 import assert from "node:assert/strict"
+import { existsSync, readFileSync } from "node:fs"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
+import { eventually, pick, pickedValue, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -175,6 +176,69 @@ test("a subject from the Learn page, quizzed on every kind of card to known; ano
   })
 })
 
+// HE-135: a subject needn't be a part of a project. It's made from the profile's Learn page, where New subject offers
+// "No project" first, and learnt in a thread in no project, off the profile's board.
+test("a subject of no project: made from the profile's Learn page, quizzed on its own page, off the profile's board", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    const open = page.getByRole("group", { name: /^Question \d+$/ }).filter({ has: page.getByRole("button", { name: "Answer", exact: true }) })
+    const aside = page.getByTestId("subject-aside")
+    await ui.run(["goto /profile/Default/learn", "click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    const dialog = page.getByRole("dialog", { name: "New subject" })
+    // No project is what it offers first, then the profile's projects.
+    const where = dialog.getByRole("combobox", { name: "Project" })
+    assert.equal((await where.innerText()).trim(), "No project")
+    await where.click()
+    assert.deepEqual(await page.getByRole("option").allInnerTexts(), ["No project", "Demo"])
+    await page.getByRole("option", { name: "No project" }).click()
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Rocket engines")
+    await dialog.getByRole("textbox", { name: "What it should cover, and what for" }).fill("fake-quiz: the cycles")
+    await dialog.getByRole("button", { name: "Start learning" }).click()
+    await page.waitForURL(/\/profile\/Default\/learn\/[^/]+$/)
+    const subjectUrl = new URL(page.url()).pathname
+
+    // Its thread with its objectives beside it; its first card answered and marked.
+    await open.waitFor({ timeout: TURN })
+    await open.getByRole("textbox", { name: "Your answer" }).fill("Staged combustion")
+    await open.getByRole("button", { name: "Answer", exact: true }).click()
+    await aside.getByText("1 shaky · 1 new").waitFor({ timeout: TURN })
+    const subject = (await server.rpc("learning.subjects", { profile_id: board.profile.id })).find((s) => s.name === "Rocket engines")
+    assert.equal(subject.project_id, null)
+    const thread = await server.rpc("tasks.get", { id: subject.task_id })
+    assert.deepEqual([thread.key, thread.project_id, thread.task_type], ["S-1", null, "learning"])
+
+    // Its breadcrumb goes back to the profile's Learn page, which lists it as of no project.
+    await page.getByRole("button", { name: "Default · Learn" }).click()
+    await page.waitForURL((u) => u.pathname === "/profile/Default/learn")
+    const row = page.getByRole("listitem", { name: "Rocket engines" })
+    await row.getByText("No project").waitFor()
+    await row.getByTestId("levels").getByText("1 shaky · 1 new").waitFor()
+    // A second of its name is refused, and said so.
+    await ui.run(["click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    await dialog.getByRole("textbox", { name: "Name" }).fill("rocket engines")
+    await dialog.getByRole("button", { name: "Start learning" }).click()
+    await dialog.getByText("You have a subject called that already.").waitFor()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+
+    // Its thread isn't on the profile's board, where a scratch task in no project is.
+    await server.rpc("tasks.create", { task: { profile_id: board.profile.id, task_type: "scratch", title: "A scratch one", status: "in_review" } })
+    await ui.run(["goto /profile/Default", "wait A scratch one"])
+    assert.equal(await page.getByText("Rocket engines").count(), 0)
+    // Its own link opens its subject's page; Continue does too.
+    await ui.run([`goto /t/${subject.task_id}`])
+    await page.waitForURL((u) => u.pathname === subjectUrl)
+    await aside.waitFor()
+
+    // Removed from its page, after asking: back on the profile's Learn page, without it.
+    await ui.run(["click Remove subject", "wait role=dialog[name='Remove Rocket engines?']"])
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click()
+    await page.waitForURL((u) => u.pathname === "/profile/Default/learn")
+    await ui.run(["gone Rocket engines"])
+    await eventually(async () => assert.equal(await server.rpc("tasks.get", { id: subject.task_id }).catch(() => null), null))
+  })
+})
+
 /** A quiz question's card as the board opens it (`learning/Quiz.ts`): a board question whose metadata is the card. */
 const quizRequest = (n, card, prompt, resolution) => ({
   id: `legacy:${n}`,
@@ -239,5 +303,60 @@ test("a subject's page shows its agent's subagents above the subject, as the key
     const column = page.locator("[data-key-items]")
     await column.getByText("Look around").waitFor({ timeout: TURN })
     await column.getByTestId("subject-aside").waitFor()
+  })
+})
+
+// HE-134
+test("a subject's two models: its thread's own, and the one its guide and questions are built on", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  /** The fake agent's launches (its arguments and prompt), which it logs. */
+  const launches = () => {
+    const log = `${server.dataDir}/fake-claude.log`
+    return existsSync(log)
+      ? readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      : []
+  }
+  const BUILD = '[role=combobox][title="Model for the guide and questions"]'
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}/learn`, "click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    const dialog = page.getByRole("dialog", { name: "New subject" })
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Demo: two models")
+    await dialog.getByRole("textbox", { name: "What it should cover, and what for" }).fill("fake-quiz: two models")
+    // Neither is picked to start with: the thread inherits its model, and builds for itself.
+    const threadModel = dialog.locator('[role=combobox][title="Thread\'s model"]')
+    assert.deepEqual([await pickedValue(threadModel), await pickedValue(dialog.locator(BUILD))], ["", ""])
+    assert.match(await dialog.locator(BUILD).innerText(), /Same as the thread/)
+    await pick(threadModel, "sonnet")
+    await pick(dialog.locator(BUILD), "opus")
+    await dialog.getByRole("button", { name: "Start learning" }).click()
+    await page.waitForURL(/\/learn\/[^/]+$/)
+    const id = new URL(page.url()).pathname.split("/").pop()
+    const made = await server.rpc("learning.subject", { id })
+    assert.equal(made.subject.build_model, "opus")
+    assert.equal((await server.rpc("tasks.get", { id: made.subject.task_id })).model, "sonnet")
+    // Its agent runs on the thread's model, with the builder (a subagent) on the other.
+    const launch = await eventually(() => {
+      const found = launches().find((l) => String(l.prompt).includes("Demo: two models") && l.args.includes("--agents"))
+      assert.ok(found, "the thread's agent was launched with its builder")
+      return found
+    }, TURN)
+    assert.equal(launch.args[launch.args.indexOf("--model") + 1], "sonnet")
+    const agents = JSON.parse(launch.args[launch.args.indexOf("--agents") + 1])
+    assert.deepEqual([Object.keys(agents), agents["learning-builder"].model], [["learning-builder"], "opus"])
+    // The subject's column has the builder's model, and the thread's own is beside its message box.
+    const built = page.getByTestId("subject-aside").locator(BUILD)
+    await built.waitFor()
+    assert.equal(await pickedValue(built), "opus")
+    assert.equal(await pickedValue(page.locator('[role=combobox][title="Model"]')), "sonnet")
+    // Changed there, it's the subject's from then on; "Same as the thread" clears it.
+    await pick(built, "haiku")
+    await eventually(async () => assert.equal((await server.rpc("learning.subject", { id })).subject.build_model, "haiku"))
+    await eventually(async () => assert.equal(await pickedValue(built), "haiku"))
+    await pick(built, { label: "Same as the thread" })
+    await eventually(async () => assert.equal((await server.rpc("learning.subject", { id })).subject.build_model, null))
   })
 })

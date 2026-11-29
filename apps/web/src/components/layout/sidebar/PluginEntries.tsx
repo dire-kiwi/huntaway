@@ -7,7 +7,7 @@ import { navigate } from "../../../state/route"
 import { usePlugins } from "../../plugins/usePlugins"
 import { NavItem } from "./NavItem"
 
-/** HE-130: the profile's Learn page, every one of its projects' subjects, while the `learning` experiment is on. */
+/** HE-130: the profile's Learn page, its projects' subjects and (HE-135) its subjects of no project, while the `learning` experiment is on. */
 export function LearnEntry({ route, profile }: { route: Route; profile: string | undefined }) {
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
   if (!on || profile === undefined) return null

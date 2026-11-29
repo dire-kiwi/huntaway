@@ -12,9 +12,12 @@ import { editPath } from "./text.ts"
 // `edits/<root>/<path>`, which reads in place of the file until they reset it. A path is taken only inside its root,
 // symbolic links followed first.
 
-/** The folders a subject's guide reads: its project's repository, and its thread's own folder (null once that is gone). */
+/**
+ * The folders a subject's guide reads: its project's repository (null for a subject of no project, HE-135), and its
+ * thread's own folder (null once that is gone).
+ */
 export interface GuideRoots {
-  readonly repo: string
+  readonly repo: string | null
   readonly work: string | null
 }
 
@@ -59,9 +62,12 @@ export class GuideFiles extends Context.Service<GuideFiles, GuideFilesShape>()("
       const projects = yield* ProjectRepo
 
       const roots: GuideFilesShape["roots"] = Effect.fn("GuideFiles.roots")(function* (subject) {
+        const work = subject.task_id === null ? null : dataDir.documents(subject.task_id)
+        // A subject of no project has no repository: its guide's files are its thread's own.
+        if (subject.project_id === null) return { repo: null, work }
         const project = yield* projects.get(subject.project_id)
         if (Option.isNone(project)) return yield* new NotFound({ what: "project", id: subject.project_id })
-        return { repo: project.value.repo_path, work: subject.task_id === null ? null : dataDir.documents(subject.task_id) }
+        return { repo: project.value.repo_path, work }
       })
 
       /** A file's text, when it's text and not too long. */
@@ -79,6 +85,11 @@ export class GuideFiles extends Context.Service<GuideFiles, GuideFilesShape>()("
         const clean = cleanPath(ref)
         if (clean === null) return yield* invalid(`"${ref.path}" isn't a path inside ${rootName(ref.root)}`)
         const root = ref.root === "repo" ? given.repo : given.work
+        if (root === null && ref.root === "repo") {
+          return yield* invalid(
+            `the subject isn't a part of a project, so there is no repository for ${ref.root}:${ref.path}: an editor's file is one in your folder (work:<path>)`,
+          )
+        }
         if (root === null) return yield* new NotFound({ what: "file", id: `${ref.root}:${ref.path}` })
         const at = path.join(root, clean)
         const gone = () => new NotFound({ what: "file", id: `${ref.root}:${ref.path}` })

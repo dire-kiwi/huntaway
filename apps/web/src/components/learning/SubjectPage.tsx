@@ -2,36 +2,61 @@
 // level; one opened lists its questions with the answers given, the marks and the feedback. Where there's no room for
 // the column, the objectives are a tab of the thread's. Removing the subject asks first.
 import { useAtomValue } from "@effect/atom-react"
-import { experimentsAtom, mutate, query } from "@huntaway/client"
+import { experimentsAtom, hostHasExperiment, mutate, query } from "@huntaway/client"
 import { SubjectId, type LearningObjective, type LearningSubjectDetail, type QuizQuestion } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { BookOpen, ChevronRight, Trash2 } from "lucide-react"
 import { lazy, Suspense, useState, type ReactNode } from "react"
-import { failureOf, isTagged, useAction } from "../../state/mutation"
+import { failureOf, isTagged, useAction, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
-import { useProject } from "../boardHelpers"
+import { useBoard } from "../../state/board"
+import { useAvailableConfigs, useProfileName, useProject } from "../boardHelpers"
 import { TaskView } from "../task/TaskView"
 import { isCodeQuestion, KIND_LABEL, MarkedFeedback, MarkPill } from "../task/thread/QuizCard"
 import { HighlightedCode } from "../task/thread/HighlightedCode"
 import { Markdown } from "../task/thread/Markdown"
-import { Ago, Button, ErrorBox, MenuButton, resultError, resultValue, useConfirm } from "../ui"
+import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, useConfirm } from "../ui"
 import { LevelBar } from "./LearnPage"
-import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID, subjectGuideRoute } from "./learning"
+import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID, subjectRoute } from "./learning"
+import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./Models"
 
 // HE-137: the subject's guide, a chunk of its own (its Markdown renderer with it), loaded when its tab is first shown.
 const GuideView = lazy(() => import("./guide/GuideView").then((m) => ({ default: m.GuideView })))
 
-/** `/p/<project>/learn/<subject>`, and `…/guide/<page>` for its guide (HE-137): `guide` is the page being read, missing on its thread. */
-export function SubjectPage({ projectId, subjectId, guide }: { projectId: string; subjectId: string; guide?: string | undefined }) {
+/**
+ * `/p/<project>/learn/<subject>`, or (HE-135) `/profile/<name>/learn/<subject>` for a subject of no project; and
+ * `…/guide/<page>` for its guide (HE-137): `guide` is the page being read, missing on its thread.
+ */
+export function SubjectPage({
+  projectId,
+  profile,
+  subjectId,
+  guide,
+}: {
+  projectId?: string | undefined
+  profile?: string | undefined
+  subjectId: string
+  guide?: string | undefined
+}) {
   const project = useProject(projectId)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
-  const host = project?.host_id
+  // A subject of no project is on the host its thread is on; with its thread gone, on the first host its profile is on
+  // that has Learning (HE-133: the others refuse the call, or haven't it).
+  const profileHost = useBoard((s) =>
+    profile === undefined
+      ? undefined
+      : (Object.values(s.tasks).find((t) => t.learning_subject_id === subjectId)?.host_id ??
+        s.profiles.find((p) => p.name === profile && hostHasExperiment(s, p.host_id, "learning"))?.host_id),
+  )
+  const host = project?.host_id ?? profileHost
   const result = useAtomValue(query("learning.subject", host ?? "", { id: SubjectId.make(subjectId) }))
   const detail = resultValue(result)
   const failed = resultError(result)
   const gone = isTagged(failureOf(result), "NotFound")
-  const back = () => navigate({ name: "learn", projectId })
+  const back = () => navigate(projectId !== undefined ? { name: "learn", projectId } : { name: "profileLearn", profile: profile ?? "" })
+  /** This page: on its thread, or on its guide at a page of it. */
+  const here = (page?: string) => subjectRoute({ projectId, profile }, subjectId, page)
   // The page of the guide last read, to come back to from the thread.
   const [lastPage, setLastPage] = useState(guide ?? "")
   if (guide !== undefined && guide !== lastPage) setLastPage(guide)
@@ -45,10 +70,10 @@ export function SubjectPage({ projectId, subjectId, guide }: { projectId: string
         extra={{
           id: "guide",
           shown: guide !== undefined,
-          onPick: (own) => navigate(own ? subjectGuideRoute(subject, lastPage) : { name: "learn", projectId, subject: subject.id }),
+          onPick: (own) => navigate(here(own ? lastPage : undefined)),
           content: (
             <Suspense fallback={null}>
-              <GuideView host={host} subject={subject} page={guide} onPage={(page) => navigate(subjectGuideRoute(subject, page))} />
+              <GuideView host={host} subject={subject} page={guide} onPage={(page) => navigate(here(page))} />
             </Suspense>
           ),
         }}
@@ -60,15 +85,12 @@ export function SubjectPage({ projectId, subjectId, guide }: { projectId: string
       <header className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-5 narrow:px-3">
         <MenuButton />
         <button className="no-drag text-[12.5px] text-muted hover:text-fg" onClick={back}>
-          {project?.name ?? "Project"} · Learn
+          {project?.name ?? profile ?? "Project"} · Learn
         </button>
         <span className="text-faint">/</span>
         <h1 className="truncate text-[14px] font-semibold">{detail?.subject.name ?? "Subject"}</h1>
         {on && detail && !gone && guide !== undefined && (
-          <button
-            className="no-drag ml-auto text-[12.5px] text-accent hover:underline"
-            onClick={() => navigate({ name: "learn", projectId, subject: subjectId })}
-          >
+          <button className="no-drag ml-auto text-[12.5px] text-accent hover:underline" onClick={() => navigate(here())}>
             What was asked
           </button>
         )}
@@ -77,7 +99,7 @@ export function SubjectPage({ projectId, subjectId, guide }: { projectId: string
       {on && host && detail && !gone && guide !== undefined ? (
         <div className="min-h-0 flex-1">
           <Suspense fallback={null}>
-            <GuideView host={host} subject={detail.subject} page={guide} onPage={(page) => navigate(subjectGuideRoute(detail.subject, page))} />
+            <GuideView host={host} subject={detail.subject} page={guide} onPage={(page) => navigate(here(page))} />
           </Suspense>
         </div>
       ) : (
@@ -118,12 +140,13 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
   const finals = questions.filter((q) => q.final)
   const [, run] = useAction()
   const { ask, dialog } = useConfirm()
+  const profileName = useProfileName({ host_id: host, profile_id: subject.profile_id })
   const remove = () =>
     ask({
       title: `Remove ${subject.name}?`,
       body: (
         <>
-          <p>Its thread, its objectives and every question asked on it are deleted. The project&apos;s other subjects are left as they are.</p>
+          <p>Its thread, its objectives and every question asked on it are deleted. The other subjects are left as they are.</p>
           {subject.guide_at != null && <p>Its guide, and what you asked on it, go with it.</p>}
         </>
       ),
@@ -131,7 +154,12 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
       danger: true,
       onConfirm: () =>
         run(mutate("learning.remove", host, { id: subject.id })).then((exit) => {
-          if (Exit.isSuccess(exit)) navigate({ name: "learn", projectId: subject.project_id })
+          // Back to its Learn page: its project's, or its profile's for a subject of no project.
+          if (Exit.isSuccess(exit)) {
+            if (subject.project_id !== null) navigate({ name: "learn", projectId: subject.project_id })
+            else if (profileName !== undefined) navigate({ name: "profileLearn", profile: profileName })
+            else navigate({ name: "home" })
+          }
           return exit
         }),
     })
@@ -157,7 +185,10 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
             )}
           </span>
           {subject.guide_at != null && (
-            <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(subjectGuideRoute(subject))}>
+            <button
+              className="flex items-center gap-1 text-accent hover:underline"
+              onClick={() => navigate(subjectRoute({ projectId: subject.project_id ?? undefined, profile: profileName }, subject.id, ""))}
+            >
               <BookOpen size={12} /> Guide
             </button>
           )}
@@ -171,6 +202,7 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
             </button>
           )}
         </div>
+        <BuildModel subject={subject} host={host} />
         {subject.scope && (
           <details className="text-[12.5px]">
             <summary className="cursor-pointer text-faint hover:text-muted">What it covers</summary>
@@ -218,6 +250,36 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
   )
 }
 
+/**
+ * HE-134: the model the subject's guide and questions are built on, which its thread's next run builds with. (The
+ * thread's own model is beside its message box, as any thread's.) Nothing for a subject whose thread is gone, or runs on
+ * an agent that takes no builder.
+ */
+function BuildModel({ subject, host }: { subject: LearningSubjectDetail["subject"]; host: string }) {
+  const thread = useBoard((s) => (subject.task_id ? s.tasks[subject.task_id] : undefined))
+  const project = useProject(subject.project_id)
+  const available = useAvailableConfigs(host, subject.profile_id, project)
+  // The config its thread runs on: its own, else the first its project (or, in no project, its profile) offers, as its launch picks.
+  const config = available.find((c) => c.id === thread?.claude_config_id) ?? available[0]
+  const [{ error }, update] = useMutation("learning.update")
+  if (!thread || !hasBuilder(config)) return null
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5 text-[12px] text-muted">
+        <span className="shrink-0">Guide and questions</span>
+        <BuildModelPicker
+          value={subject.build_model ?? ""}
+          commitOnBlur
+          className="h-6 min-w-0 flex-1 rounded-md border border-line bg-transparent px-1 text-[11.5px] text-muted outline-none hover:border-line-strong hover:bg-white/5"
+          onChange={(m) => void update(host, { id: subject.id, patch: { build_model: m || null } })}
+        />
+        <Help label="Guide and questions">{BUILD_MODEL_HELP} A change applies from the thread&apos;s next turn.</Help>
+      </div>
+      {error !== null && <div className="text-[11.5px] text-red-400">Couldn&apos;t change the model: {error}</div>}
+    </div>
+  )
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="space-y-1">
@@ -227,7 +289,19 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** An objective with its level; opened, where it is in the code, what it still needs, and its questions. */
+/** Where an objective is: a place in the code, or for a subject of no project often a link, which opens. */
+function Ref({ text }: { text: string }) {
+  const box = "rounded bg-white/[0.05] px-1 py-0.5 font-mono text-[11px]"
+  return /^https?:\/\/\S+$/.test(text) ? (
+    <a href={text} target="_blank" rel="noreferrer" className={clsx(box, "break-all text-accent hover:underline")}>
+      {text}
+    </a>
+  ) : (
+    <code className={clsx(box, "text-muted")}>{text}</code>
+  )
+}
+
+/** An objective with its level; opened, where it is in the code (or its sources), what it still needs, and its questions. */
 function ObjectiveRow({ objective, questions }: { objective: LearningObjective; questions: ReadonlyArray<QuizQuestion> }) {
   const [open, setOpen] = useState(false)
   const level = LEVEL_SAID[objective.level]
@@ -254,9 +328,7 @@ function ObjectiveRow({ objective, questions }: { objective: LearningObjective; 
           {objective.refs.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {objective.refs.map((r) => (
-                <code key={r} className="rounded bg-white/[0.05] px-1 py-0.5 font-mono text-[11px] text-muted">
-                  {r}
-                </code>
+                <Ref key={r} text={r} />
               ))}
             </div>
           )}

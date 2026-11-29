@@ -40,6 +40,54 @@ describe("Migrations", () => {
     }).pipe(Effect.provide(TestLive)),
   )
 
+  it.effect("HE-135: learning subjects keep their rows, and may then be of no project, named once among their profile's", () =>
+    Effect.gen(function* () {
+      const all = yield* loadMigrations
+      const mine = "2026-12-01-learning-without-project"
+      yield* runMigrations(all.filter((m) => m.name < mine))
+      const sql = (yield* Db).sql
+      yield* sql`INSERT INTO profiles (id, name, created_at) VALUES ('me', 'me', '')`
+      yield* sql`INSERT INTO projects (id, profile_id, name, key, repo_path, scratch_path, worktrees_root, created_at)
+        VALUES ('p', 'me', 'Roadbook', 'RB', '/r', '/s', '/w', '')`
+      yield* sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, commit_sha, status, known_at, summary, created_at, updated_at)
+        VALUES ('s', 'me', 'p', 'The language', 'Charts', 'g', 't', 'abc', 'known', '2026', 'Done', '1', '2')`
+      yield* sql`INSERT INTO learning_objectives (id, subject_id, number, text, created_at, updated_at) VALUES ('o', 's', 1, 'Read', '', '')`
+      yield* sql`INSERT INTO learning_questions (id, subject_id, number, kind, prompt, expected, asked_at) VALUES ('q', 's', 1, 'read', 'What?', 'That', '')`
+      yield* runMigrations(all.filter((m) => m.name <= mine))
+      // The subject is as it was, with its objective and its question.
+      assert.deepStrictEqual(yield* sql`SELECT * FROM learning_subjects`, [
+        {
+          id: "s",
+          profile_id: "me",
+          project_id: "p",
+          name: "The language",
+          scope: "Charts",
+          guide: "g",
+          task_id: "t",
+          commit_sha: "abc",
+          status: "known",
+          known_at: "2026",
+          created_at: "1",
+          updated_at: "2",
+          summary: "Done",
+        },
+      ])
+      assert.deepStrictEqual(yield* sql`SELECT o.id AS o, q.id AS q FROM learning_objectives o, learning_questions q`, [{ o: "o", q: "q" }])
+      // One of no project; its name once among its profile's of none, and a project's may share it.
+      const add = (id: string, project: string | null, name: string) =>
+        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, created_at, updated_at) VALUES (${id}, 'me', ${project}, ${name}, '', '')`
+      yield* add("a", null, "Rocket engines")
+      yield* add("b", "p", "Rocket engines")
+      assert.strictEqual((yield* Effect.flip(add("c", null, "rocket ENGINES")))._tag, "SqlError")
+      assert.strictEqual((yield* Effect.flip(add("d", "p", "the language")))._tag, "SqlError")
+      // Its rows still go with their subject, and a project's subjects with the project.
+      yield* sql`DELETE FROM learning_subjects WHERE id = 's'`
+      assert.deepStrictEqual(yield* sql`SELECT id FROM learning_objectives UNION ALL SELECT id FROM learning_questions`, [])
+      yield* sql`DELETE FROM projects WHERE id = 'p'`
+      assert.deepStrictEqual(yield* sql`SELECT id FROM learning_subjects`, [{ id: "a" }])
+    }).pipe(Effect.provide(TestLive)),
+  )
+
   it.effect("runs only what is not recorded, by name; backs up first when the database has data", () =>
     Effect.gen(function* () {
       yield* Ref.set(backups, [])

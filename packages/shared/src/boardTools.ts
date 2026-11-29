@@ -46,6 +46,7 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
   "learning_get",
   "learning_set",
   "quiz_ask",
+  "quiz_prepare",
   "quiz_hint",
   "quiz_mark",
   "learning_finish",
@@ -59,8 +60,8 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
 
 /**
  * Which of the board's tools a run is offered (HE-128): a review thread's the reviewers' only; a learning thread's the
- * learning ones (`learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`, and HE-137's `guide_publish` and `guide_answer`)
- * besides all the rest; any other thread's
+ * learning ones (`learning_get`, `quiz_ask`, `quiz_prepare`, `quiz_hint`, `quiz_mark`, `learning_finish`, and HE-137's `guide_publish`
+ * and `guide_answer`) besides all the rest; any other thread's
  * all but those two groups.
  */
 export type ToolAudience = "review" | "learning" | "thread"

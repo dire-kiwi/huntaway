@@ -20,7 +20,8 @@ export const LearningHandlers = LearningRpcs.toLayer(
             ? learning.subjects({ profile: profile_id }).pipe(Effect.catchTags({ ProjectNotFound: projectNotFound, ProfileNotFound: profileNotFound }))
             : Effect.fail(new Invalid({ field: "project_id", reason: "give a project or a profile, not both" })),
       "learning.subject": ({ id }) => learning.subject(id).pipe(Effect.catchTag("SubjectNotFound", subjectNotFound)),
-      "learning.create": ({ subject }) => learning.create(subject).pipe(Effect.catchTag("ProjectNotFound", projectNotFound)),
+      "learning.create": ({ subject }) =>
+        learning.create(subject).pipe(Effect.catchTags({ ProjectNotFound: projectNotFound, ProfileNotFound: profileNotFound })),
       "learning.update": ({ id, patch }) => learning.update(id, patch).pipe(Effect.catchTag("SubjectNotFound", subjectNotFound)),
       "learning.remove": ({ id }) => Effect.flatMap(actor, (by) => learning.remove(id, by)).pipe(Effect.catchTag("SubjectNotFound", subjectNotFound)),
     })

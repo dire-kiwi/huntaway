@@ -5,7 +5,10 @@ import { migration } from "../src/platform/migration.ts"
 // A subject's guide on the board (HE-137; docs/plan/16-learning.md, "The guide"): its pages as its agent published them
 // (`guide_publish`, from the thread's folder), and the questions asked on them with their answers. `guide_at` on the
 // subject says when it was last published. Guides were Docs documents before: `guide` still names one a subject refers to.
+// After HE-135's migration, which makes `learning_subjects` again from a list of its columns (and so would leave
+// `guide_at` out, and the new tables pointing at a table that was dropped).
 export default migration({
+  after: ["2026-12-01-learning-without-project"],
   run: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql`ALTER TABLE learning_subjects ADD COLUMN guide_at TEXT`

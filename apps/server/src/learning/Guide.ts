@@ -246,7 +246,8 @@ export class Guide extends Context.Service<Guide, GuideShape>()("huntaway-server
         const subject = yield* load(id)
         const roots = yield* files.roots(subject)
         if (roots.work === null) return yield* NO_THREAD
-        return yield* servers.open(language, { repo: roots.repo, work: roots.work })
+        // A subject of no project has no repository: its language server works in the thread's folder alone.
+        return yield* servers.open(language, { repo: roots.repo ?? roots.work, work: roots.work })
       })
 
       /** The `.md` files under a folder, as paths from it with `/` between their parts; none when it isn't there. */

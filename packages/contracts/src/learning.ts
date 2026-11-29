@@ -2,9 +2,10 @@ import { Option, Schema } from "effect"
 import { ObjectiveId, ProfileId, ProjectId, QuestionId, SubjectId, TaskId } from "./ids.ts"
 import { Timestamp } from "./time.ts"
 
-// Learning (HE-125, docs/plan/16-learning.md): a project's subjects, each learnt on its own in its own thread, with its
-// objectives and the record of every question asked on it. The level of each objective, and whether the subject is
-// known, are worked out by the server from the questions (`learning/decide.ts`), never stored or set by hand.
+// Learning (HE-125, docs/plan/16-learning.md): a profile's subjects, each learnt on its own in its own thread, with its
+// objectives and the record of every question asked on it. A subject is a part of one of the profile's projects, or of
+// no project (HE-135: "rocket engines"). The level of each objective, and whether the subject is known, are worked out
+// by the server from the questions (`learning/decide.ts`), never stored or set by hand.
 
 /** The kinds of question, easiest first, as the `learning-quiz` skill orders them. */
 export const QuestionKind = Schema.Literals(["pick", "find", "read", "explain", "predict", "fix", "write"])
@@ -47,8 +48,9 @@ export interface LevelCounts extends Schema.Schema.Type<typeof LevelCounts> {}
 export const LearningSubject = Schema.Struct({
   id: SubjectId,
   profile_id: ProfileId,
-  project_id: ProjectId,
-  /** "Roadbook: the language". Unique among the profile's subjects of the project. */
+  /** The project it's a part of; null for a subject of no project (HE-135), which is its profile's alone. */
+  project_id: Schema.NullOr(ProjectId),
+  /** "Roadbook: the language". Unique among the profile's subjects of the project, or among its subjects of no project. */
   name: Schema.String,
   /** What it covers and what for, in the user's words. */
   scope: Schema.String,
@@ -61,13 +63,19 @@ export const LearningSubject = Schema.Struct({
   guide_at: Schema.optionalKey(Schema.NullOr(Timestamp)),
   /** Its thread (`task_type` `learning`); null once that's gone. */
   task_id: Schema.NullOr(TaskId),
-  /** The commit its questions were last checked against. */
+  /** The commit its questions were last checked against (a subject of a project's). */
   commit: Schema.NullOr(Schema.String),
   status: SubjectStatus,
   /** When it was last marked known. */
   known_at: Schema.NullOr(Timestamp),
   /** What the agent said of the user's knowledge when it finished the subject (`learning_finish`), or of the last sitting it paused. */
   summary: Schema.NullOr(Schema.String),
+  /**
+   * HE-134: the model its guide and its questions are built on, by its thread's `learning-builder` subagent, while its
+   * thread (on its own model, its task's) talks with the user. Null: the thread's own model builds them too. Claude
+   * Code threads only. Absent from older servers.
+   */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Timestamp,
   updated_at: Timestamp,
   /** Worked out: its objectives' levels, and when its last question was asked. */
@@ -85,7 +93,10 @@ export const LearningObjective = Schema.Struct({
   text: Schema.String,
   /** A core objective has to be solid for the subject to be known; an extra one doesn't. */
   core: Schema.Boolean,
-  /** Where it is in the code: files, symbols, lines, as text (`crates/ir/src/hash.rs:40`, `` `Machine::hash` ``). */
+  /**
+   * Where it is in the code: files, symbols, lines, as text (`crates/ir/src/hash.rs:40`, `` `Machine::hash` ``). For a
+   * subject of no project, where it is in its sources: the guide's page, a link.
+   */
   refs: Schema.Array(Schema.String),
   /** The kinds of question that can test it. */
   kinds: Schema.Array(QuestionKind),
@@ -149,14 +160,23 @@ export const LearningSubjectDetail = Schema.Struct({
 })
 export interface LearningSubjectDetail extends Schema.Schema.Type<typeof LearningSubjectDetail> {}
 
-/** What `learning.create` takes: the subject, which its thread starts on. */
+/**
+ * What `learning.create` takes: the subject, which its thread starts on. Of a project (`project_id`), or of no project
+ * (HE-135): then `profile_id` says whose it is.
+ */
 export const NewSubject = Schema.Struct({
-  project_id: ProjectId,
+  project_id: Schema.optional(Schema.NullOr(ProjectId)),
+  /** The profile of a subject of no project. With a project, the project's own (any other is refused). */
+  profile_id: Schema.optional(ProfileId),
   name: Schema.String,
   /** What it should cover and what for. Default "". */
   scope: Schema.optional(Schema.String),
   /** A Docs document to work from (its slug): what its guide and its questions may refer to. */
   guide: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: the model its thread talks with the user on; unset or blank is its project's, then its profile's, then the host's. */
+  model: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: the model its guide and questions are built on (`LearningSubject.build_model`); unset or blank is the thread's own. */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export interface NewSubject extends Schema.Schema.Type<typeof NewSubject> {}
 
@@ -167,6 +187,8 @@ export const SubjectPatch = Schema.Struct({
   guide: Schema.optional(Schema.NullOr(Schema.String)),
   status: Schema.optional(SubjectStatus),
   commit: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: null or blank is the thread's own model. Its thread's next run builds with it. (The thread's own model is its task's: `tasks.update`.) */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export interface SubjectPatch extends Schema.Schema.Type<typeof SubjectPatch> {}
 
@@ -213,10 +235,17 @@ export const quizCardOf = (request: { readonly metadata?: Readonly<Record<string
 
 /**
  * HE-128: the learning tools' arguments that are an answer key (`quiz_ask`'s `expected` and `check`, `quiz_mark`'s
- * corrected `expected`). A thread keeps the agent's calls of them without these, for every agent (Claude, Codex, ACP),
- * so what a client is sent of a thread never holds an open question's answer: the record (`learning_questions`) does.
+ * corrected `expected`, and HE-134's `quiz_prepare`'s, a builder's question handed to the board). A thread keeps the
+ * agent's calls of them without these, for every agent (Claude, Codex, ACP) and for a subagent's calls as for its
+ * own, so what a client is sent of a thread never holds an open question's answer: the record (`learning_questions`,
+ * `learning_prepared`) does.
  */
-const KEYED_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = { quiz_ask: ["expected", "check"], quiz_mark: ["expected"] }
+const KEYED_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  quiz_ask: ["expected", "check"],
+  // HE-134: a question the subject's builder hands to the board.
+  quiz_prepare: ["expected", "check"],
+  quiz_mark: ["expected"],
+}
 
 /** The learning tool whose result lists questions with their answer keys. */
 const KEYED_RESULT = "learning_get"

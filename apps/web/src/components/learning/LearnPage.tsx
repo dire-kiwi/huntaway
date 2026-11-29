@@ -1,7 +1,8 @@
 // HE-130: the Learn pages (docs/plan/16-learning.md, The web). A project's lists its subjects, each learnt on its own
 // in its own thread: how many of its objectives are solid, shaky and new, when it was last sat, its guide, its status,
-// and Continue. New subject is here. A profile's lists every one of its projects' subjects. Only while the `learning`
-// experiment is on (Settings → Experiments): the host refuses every `learning.*` call while it's off.
+// and Continue. New subject is here. A profile's lists every one of its projects' subjects, and (HE-135) its subjects
+// of no project, which are made there. Only while the `learning` experiment is on (Settings → Experiments): the host
+// refuses every `learning.*` call while it's off.
 // HE-133: only the hosts that have Learning are asked (`hostHasExperiment`): one with it off refuses, and one whose
 // build is older than Learning hasn't the call ("Unknown request tag: learning.subjects"). The page names the hosts it
 // left out, and says "No subjects yet" once, not once for each host.
@@ -14,9 +15,9 @@ import { BookOpen, FileText, GraduationCap, Loader2, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useBoard } from "../../state/board"
 import { navigate } from "../../state/route"
-import { useProject } from "../boardHelpers"
+import { useProfileName, useProject } from "../boardHelpers"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, RunningDot } from "../ui"
-import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID, subjectGuideRoute } from "./learning"
+import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID, subjectRoute } from "./learning"
 import { NewSubjectModal } from "./NewSubject"
 
 /** `/p/<project>/learn`: the project's subjects. */
@@ -59,7 +60,7 @@ export function ProjectLearnPage({ projectId }: { projectId: string }) {
   )
 }
 
-/** `/profile/<name>/learn`: every subject of the profile's projects, on each host it's on. */
+/** `/profile/<name>/learn`: the profile's subjects, of its projects and of no project (HE-135), on each host it's on. */
 export function ProfileLearnPage({ profile }: { profile: string }) {
   const profiles = useBoard((s) => s.profiles)
   const projects = useBoard((s) => s.projects)
@@ -81,7 +82,7 @@ export function ProfileLearnPage({ profile }: { profile: string }) {
       }
       action={
         on &&
-        theirs.length > 0 && (
+        own.length > 0 && (
           <Button size="sm" variant="primary" className="no-drag" onClick={() => setAdding(true)}>
             <Plus size={13} /> New subject
           </Button>
@@ -100,7 +101,7 @@ export function ProfileLearnPage({ profile }: { profile: string }) {
           )}
         </>
       )}
-      {adding && <NewSubjectModal projects={theirs} onClose={() => setAdding(false)} />}
+      {adding && <NewSubjectModal projects={theirs} profiles={own} onClose={() => setAdding(false)} />}
     </LearnFrame>
   )
 }
@@ -116,8 +117,10 @@ function LearnFrame({ crumb, action, children }: { crumb: ReactNode; action: Rea
           <GraduationCap size={15} className="text-accent" /> Learn
         </h1>
         <Help label="Learn" className="no-drag">
-          An agent teaches you one subject of a project, then questions you on it, one question at a time, checking each answer against the code, until the
-          board&apos;s rule says you know it. Each subject has its own thread and record, so you can stop and carry on later, and learn several at once.
+          An agent teaches you one subject, then questions you on it, one question at a time, until the board&apos;s rule says you know it. A subject is a part
+          of a project, where each answer is checked against the code, or anything else you&apos;d like to learn (from the profile&apos;s Learn page), where
+          it&apos;s checked against sources the agent reads. Each subject has its own thread and record, so you can stop and carry on later, and learn several
+          at once.
         </Help>
         <div className="ml-auto">{action}</div>
       </header>
@@ -197,7 +200,10 @@ function Subjects({ sources, withProject = false, onNew }: { sources: ReadonlyAr
             <button className="text-accent hover:underline" onClick={onNew}>
               New subject
             </button>{" "}
-            starts one: a part of the project to learn in a few sittings, such as &ldquo;the language&rdquo; or &ldquo;how a chart runs&rdquo;.
+            starts one:{" "}
+            {withProject
+              ? "a part of one of your projects, or anything else, small enough to learn in a few sittings, such as “how a rocket engine’s turbopump works”."
+              : "a part of the project to learn in a few sittings, such as “the language” or “how a chart runs”."}
           </div>
         )
       )}
@@ -223,25 +229,29 @@ export function LevelBar({ levels, className }: { levels: LearningSubject["level
 function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; host: string; withProject: boolean }) {
   const project: Project | undefined = useBoard((s) => s.projects.find((p) => p.host_id === host && p.id === subject.project_id))
   const thread = useBoard((s) => (subject.task_id ? s.tasks[subject.task_id] : undefined))
+  const profile = useProfileName({ host_id: host, profile_id: subject.profile_id })
   const status = STATUS_SAID[subject.status]
-  const open = () => navigate({ name: "learn", projectId: subject.project_id, subject: subject.id })
+  // Its page: its project's, or (HE-135) its profile's for a subject of no project; with `guide`, on its guide (HE-137).
+  const open = (guide?: string) => {
+    if (subject.project_id !== null || profile !== undefined) navigate(subjectRoute({ projectId: subject.project_id ?? undefined, profile }, subject.id, guide))
+  }
   const asks = thread?.status === "needs_attention"
   return (
     <li className="rounded-xl border border-line bg-panel/60 p-4 narrow:p-3" aria-label={subject.name}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <button className="min-w-0 truncate text-left text-[14px] font-semibold text-fg hover:underline" onClick={open}>
+            <button className="min-w-0 truncate text-left text-[14px] font-semibold text-fg hover:underline" onClick={() => open()}>
               {subject.name}
             </button>
             <span className={clsx("rounded px-1.5 py-0.5 text-[11px]", status.className)}>{status.text}</span>
             {thread?.running && <RunningDot />}
             {asks && <span className="rounded bg-st-attention/15 px-1.5 py-0.5 text-[11px] text-amber-300">A question is waiting</span>}
           </div>
-          {withProject && project && <div className="mt-0.5 text-[12px] text-faint">{project.name}</div>}
+          {withProject && <div className="mt-0.5 text-[12px] text-faint">{subject.project_id === null ? "No project" : project?.name}</div>}
           {subject.scope && <div className="mt-1 line-clamp-2 text-[12.5px] text-muted">{subject.scope}</div>}
         </div>
-        <Button size="sm" variant={asks ? "primary" : "secondary"} onClick={open}>
+        <Button size="sm" variant={asks ? "primary" : "secondary"} onClick={() => open()}>
           {subject.status === "known" ? "Open" : "Continue"}
         </Button>
       </div>
@@ -258,7 +268,7 @@ function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; 
           )}
         </span>
         {subject.guide_at ? (
-          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(subjectGuideRoute(subject))}>
+          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => open("")}>
             <BookOpen size={12} /> Guide
           </button>
         ) : (

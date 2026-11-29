@@ -134,4 +134,57 @@ describe.skipIf(shim === null)("learning on a whole server", () => {
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  // HE-135: a subject needn't be of a project. Its thread is in none (`S-1`), and its agent runs there as any learning
+  // thread's does: in its own folder, with the learning tools.
+  it.live("a subject of no project is learnt in a thread in no project", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const { port, token, dataDir } = yield* startServer(["--claude-bin", FAKE_CLAUDE])
+      const http = yield* RpcClient.make(CliRpcs).pipe(Effect.provide(httpRpcClientLayer(`http://127.0.0.1:${port}`, token)))
+      const claudeHome = `${dataDir}/claude-home`
+      yield* fs.makeDirectory(claudeHome, { recursive: true })
+      const claude = yield* http["configs.create"]({ config: { name: "Claude", agent: "claude", config_dir: claudeHome } })
+      const profile = yield* http["profiles.create"]({ profile: { name: "me", claude_config_ids: [claude.id] } })
+      yield* http["host.updateSettings"]({ patch: { experiments: ["learning"] } })
+
+      const rockets = yield* Effect.gen(function* () {
+        const socket = yield* RpcClient.make(CliRpcs)
+        /** The profile's one subject once its thread's run is over and `holds`. Started before what it waits for. */
+        const until = (holds: (d: LearningSubjectDetail) => boolean) =>
+          socket["board.watch"]({}).pipe(
+            Stream.filter((m) => isTask(m) && m.task.task_type === "learning" && m.task.project_id === null && !m.task.running),
+            Stream.mapEffect(() =>
+              Effect.flatMap(http["learning.subjects"]({ profile_id: profile.id }), (all) =>
+                all[0] === undefined ? Effect.succeed(null) : http["learning.subject"]({ id: all[0].id }),
+              ),
+            ),
+            Stream.filter((d): d is LearningSubjectDetail => d !== null && holds(d)),
+            Stream.take(1),
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+            Effect.forkChild({ startImmediately: true }),
+          )
+        const first = yield* until(asked(1))
+        const made = yield* http["learning.create"]({ subject: { profile_id: profile.id, name: "Rocket engines", scope: "fake-quiz" } })
+        assert.deepStrictEqual([made.project_id, made.profile_id], [null, profile.id])
+        const one = yield* Fiber.join(first)
+        const thread = one.subject.task_id ?? assert.fail("no thread")
+        const task = yield* http["tasks.get"]({ id: thread })
+        assert.deepStrictEqual([task.key, task.project_id, task.task_type, task.status], ["S-1", null, "learning", "needs_attention"])
+        // Its first question, answered on its card: marked, and the next one asked.
+        const open = one.questions[0]?.request_id ?? assert.fail("no card")
+        const next = yield* until(asked(2))
+        yield* http["threads.answerQuestion"]({ task_id: thread, request_id: open, text: "fake answer 1" })
+        return yield* Fiber.join(next)
+      }).pipe(Effect.scoped, Effect.provide(socketRpcClientLayer(port, token)), Effect.timeout("120 seconds"))
+
+      assert.deepStrictEqual(
+        [rockets.subject.name, rockets.subject.project_id, rockets.questions[0]?.mark, rockets.questions[0]?.answer, rockets.subject.levels],
+        ["Rocket engines", null, "correct", "fake answer 1", { new: 1, shaky: 1, solid: 0 }],
+      )
+      // It's the profile's, and no project's.
+      assert.strictEqual((yield* http["learning.subjects"]({ profile_id: profile.id })).length, 1)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })
