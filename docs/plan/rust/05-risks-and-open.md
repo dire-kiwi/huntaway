@@ -78,9 +78,9 @@ these, so each proposal below is what is built. A later answer changes the plan 
     other way is the host first, which gets a Rust board in daily use sooner and the GPUI UI later.
 
 Settings screens over their kind's 1.5 % (HE-141, G5.1 and G5.2, `tests/parity/ui-cases.json`): `settings.plugins`
-(1.98 %: a plugin's settings frame is G5.5's), `settings.host` and `agents.host` (2.41 % and 2.57 %, 0.13 % and 0.56 %
+(1.95 %: a plugin's settings frame is G5.5's), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %
 outside text: glyph edges in long paragraphs drawn at fractional baselines, and a paragraph wrapping a word sooner),
-and `project.prompts` (2.65 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas).
+and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas).
 
 ## Not verified
 
