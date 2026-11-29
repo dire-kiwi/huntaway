@@ -183,7 +183,6 @@ pub fn kanban_lanes(
     tasks: &BoardTasks,
     env: &CardEnv,
     can_add: bool,
-    _window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> AnyElement {
     let backlog_open = b.backlog_open(cx);

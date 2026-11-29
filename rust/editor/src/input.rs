@@ -1243,14 +1243,14 @@ impl TextInput {
                             .font_family(MONO)
                             .text_size(px(12.))
                             .text_color(MenuColors::code())
-                            .child(item.code.clone()),
+                            .child(huntaway_a11y::text(item.code.clone())),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(item.label.clone()),
+                            .child(huntaway_a11y::text(item.label.clone())),
                     )
                     .when_some(item.detail.clone(), |d, detail| {
                         d.child(
@@ -1258,10 +1258,17 @@ impl TextInput {
                                 .flex_shrink_0()
                                 .text_size(px(11.))
                                 .text_color(MenuColors::faint())
-                                .child(detail),
+                                .child(huntaway_a11y::text(detail)),
                         )
                     })
+                    // The list's options, as React's completion list has them (`role=option`, the lit one selected).
+                    .a11y(
+                        Node::new(Role::Option)
+                            .key(format!("completion:{i}"))
+                            .selected(lit),
+                    )
             }));
+        let list = list.a11y(Node::new(Role::ListBox));
         Some(
             deferred(
                 anchored()

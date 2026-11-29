@@ -448,7 +448,7 @@ impl Extras {
             async move |this, cx| match client.mutate(&host, method, payload).await {
                 Ok(t) => {
                     if let Some(id) = t["id"].as_str() {
-                        let _ = app.update(cx, |a, cx| a.open_task(id, cx));
+                        app.update(cx, |a, cx| a.open_task(id, cx));
                     }
                 }
                 Err(e) => {

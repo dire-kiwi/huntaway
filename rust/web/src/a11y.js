@@ -302,7 +302,17 @@ export function make_mirror(pull, request, draw) {
   const taskOf = (e) => (e.dataTransfer?.types.includes("text/task-id") ? e.dataTransfer.getData("text/task-id") : "")
   const pointer = (type, x, y, buttons) =>
     canvas()?.dispatchEvent(
-      new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons }),
+      new PointerEvent(type, {
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons,
+      }),
     )
   const dragTask = (id, e) => {
     const src = [...root.querySelectorAll("[data-task]")].find((el) => el.getAttribute("data-task") === id)

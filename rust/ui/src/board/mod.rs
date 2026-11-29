@@ -1502,7 +1502,7 @@ impl Render for TaskBoard {
             }
             View::Board if lanes.is_some() && !narrow => {
                 let (e, l) = lanes.as_ref().expect("lanes");
-                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, window, cx)
+                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, cx)
             }
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
             View::Board if narrow => {

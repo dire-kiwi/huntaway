@@ -1692,6 +1692,11 @@ impl Render for NewTask {
         };
         let set_projects = self.set_projects(&facts, cx);
         let also_in = self.also_in(&facts, cx);
+        // Cleared once it can't be a set (a `from:`, a scratch task, no worktree), and of a project it can't take, so
+        // taking that out again doesn't bring them back.
+        if also_in.len() != self.also_in.len() {
+            self.also_in = also_in.clone();
+        }
         // A set's tasks, branch and pen are named after its title, so it needs one.
         let set_blocked = !also_in.is_empty() && self.set_title.read(cx).text().trim().is_empty();
         let also_open = !set_projects.is_empty() && (self.also_open || !also_in.is_empty());
@@ -1919,79 +1924,90 @@ impl Render for NewTask {
                             .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click)),
                     ),
             )
-            .children(also_group)
-            .child(
-                div()
-                    .mt(px(-12.))
-                    .mx(px(if narrow { -12. } else { -16. }))
-                    .mb(px(if narrow { -12. } else { -16. }))
-                    .px(px(if narrow { 12. } else { 16. }))
-                    .pt(px(12.))
-                    .pb(px(if narrow { 12. } else { 16. }))
-                    .bg(theme::panel())
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .when_some(self.err.clone(), |d, e| {
-                        d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
-                    })
-                    .child(
-                        div()
-                            .mx(px(-16.))
-                            .px(px(16.))
-                            .pt(px(16.))
-                            .border_t_1()
-                            .border_color(theme::line())
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .mr_auto()
-                                    .flex()
-                                    .min_w_0()
-                                    .items_center()
-                                    .gap(px(12.))
-                                    .child(toggle("add-another", self.opts.add_another, "Add another", |d, v| {
-                                        d.opts.add_another = v
-                                    }))
-                                    .when_some(self.created.clone(), |d, (key, title)| {
-                                        d.child(
-                                            div()
-                                                .truncate()
-                                                .text_tw_xs()
-                                                .text_color(theme::muted())
-                                                .id("created")
-                                                .tooltip(huntaway_widgets::tooltip::text(title))
-                                                .child(huntaway_a11y::text(format!("Created {key}"))),
-                                        )
-                                    }),
-                            )
-                            .child(Button::new("cancel").ghost().label("Cancel").on_click(move |_, w, cx| cancel(w, cx)))
-                            .child(
-                                Button::new("create")
-                                    .primary()
-                                    .disabled(busy || !has_content)
-                                    // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
-                                    .child(
-                                        huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
-                                            .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
+            .children(also_group);
+        // Its buttons stay at its foot (`ModalFooter`, sticky): a dialog taller than the window scrolls under them.
+        let footer =
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .when_some(self.err.clone(), |d, e| {
+                    d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
+                })
+                .child(
+                    div()
+                        .mx(px(-16.))
+                        .px(px(16.))
+                        .pt(px(16.))
+                        .border_t_1()
+                        .border_color(theme::line())
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .mr_auto()
+                                .flex()
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(12.))
+                                .child(toggle(
+                                    "add-another",
+                                    self.opts.add_another,
+                                    "Add another",
+                                    |d, v| d.opts.add_another = v,
+                                ))
+                                .when_some(self.created.clone(), |d, (key, title)| {
+                                    d.child(
+                                        div()
+                                            .truncate()
+                                            .text_tw_xs()
+                                            .text_color(theme::muted())
+                                            .id("created")
+                                            .tooltip(huntaway_widgets::tooltip::text(title))
+                                            .child(huntaway_a11y::text(format!("Created {key}"))),
                                     )
-                                    // The keys, but on a touch screen (`touch:hidden`).
-                                    .when(!huntaway_widgets::touch(), |b| {
-                                        b.child(
-                                            div()
-                                                .text_px(11.)
-                                                .line_height(px(16.5))
-                                                .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
-                                                .child(submit_keys()),
-                                        )
-                                    })
-                                    .on_click(move |_, w, cx| submit_click(w, cx)),
-                            ),
-                    ),
-            );
+                                }),
+                        )
+                        .child(
+                            Button::new("cancel")
+                                .ghost()
+                                .label("Cancel")
+                                .on_click(move |_, w, cx| cancel(w, cx)),
+                        )
+                        .child(
+                            Button::new("create")
+                                .primary()
+                                .disabled(busy || !has_content)
+                                // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
+                                .child(
+                                    huntaway_widgets::text::sized_text(
+                                        window,
+                                        label,
+                                        theme::SANS,
+                                        13.,
+                                        FontWeight::NORMAL,
+                                    )
+                                    .when(busy || !has_content, |d| {
+                                        d.text_color(gpui::white().opacity(0.5))
+                                    }),
+                                )
+                                // The keys, but on a touch screen (`touch:hidden`).
+                                .when(!huntaway_widgets::touch(), |b| {
+                                    b.child(
+                                        div()
+                                            .text_px(11.)
+                                            .line_height(px(16.5))
+                                            .text_color(gpui::white().opacity(
+                                                if busy || !has_content { 0.3 } else { 0.6 },
+                                            ))
+                                            .child(submit_keys()),
+                                    )
+                                })
+                                .on_click(move |_, w, cx| submit_click(w, cx)),
+                        ),
+                );
 
         // Chromium's line of 14px text, which places it in the header's row.
         let title = div()
@@ -1999,6 +2015,7 @@ impl Render for NewTask {
             .child(huntaway_a11y::styled(title));
         Modal::new("new-task", title, close)
             .max_width(576.)
+            .footer(footer, 12.)
             .keep_on_backdrop(has_content)
             .on_submit(submit)
             .child(body)
