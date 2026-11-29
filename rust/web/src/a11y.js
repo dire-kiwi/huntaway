@@ -19,6 +19,10 @@ const STYLE = `
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
+/* A scroller's element scrolls its content (its descendants, placed in it), as big as GPUI's. */
+#huntaway-a11y [data-a11y-scroll] { scrollbar-width: none; }
+#huntaway-a11y [data-a11y-scroll]::after { content: ""; position: absolute; left: 0; top: 0; width: var(--sw); height: var(--sh);
+  pointer-events: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
 /* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
@@ -119,7 +123,11 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px`
+    // In a scroller, a node is placed in its content: where it is plus how far the scroller is scrolled.
+    const [sx, sy] = parent.scroll ?? [0, 0]
+    r.scroll = n.sc ?? null
+    let css = `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px`
+    if (r.scroll) css += `;overflow:auto;--sw:${r.scroll[2]}px;--sh:${r.scroll[3]}px`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -140,6 +148,7 @@ export function make_mirror(pull, request, draw) {
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
     if (n.t === "a") wanted.set("href", "#")
+    if (r.scroll) wanted.set("data-a11y-scroll", true)
     for (const [k, v] of n.a ?? []) wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
@@ -174,7 +183,7 @@ export function make_mirror(pull, request, draw) {
     const placed = []
     const seen = new Set()
     const cursor = new Map() // parent element -> the child last put in it
-    const top = { el: root, x: 0, y: 0, text: null }
+    const top = { el: root, x: 0, y: 0, text: null, scroll: null }
     for (const n of tree.nodes) {
       let path = n.p
       while (seen.has(path)) path += "'"
@@ -202,6 +211,21 @@ export function make_mirror(pull, request, draw) {
         r.el.remove()
         recs.delete(path)
       }
+    // Scrollers to where GPUI has them, once their content is in: smoothly where the node says so (and it was there
+    // before), else at once. While that's under way, the scrolling it makes isn't the page's.
+    for (const r of placed) {
+      if (!r.scroll) continue
+      const [x, y, , , smooth] = r.scroll
+      if (r.synced && Math.abs(r.synced[0] - x) <= 1 && Math.abs(r.synced[1] - y) <= 1) continue
+      const first = !r.synced
+      r.synced = [x, y]
+      if (Math.abs(r.el.scrollLeft - x) <= 1 && Math.abs(r.el.scrollTop - y) <= 1) {
+        r.target = null
+        continue
+      }
+      r.target = [x, y]
+      r.el.scrollTo({ left: x, top: y, behavior: smooth && !first ? "smooth" : "instant" })
+    }
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
@@ -239,6 +263,26 @@ export function make_mirror(pull, request, draw) {
     if (json) update(json)
   }
   for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
+
+  // A scroller scrolled from the page (a script's scrollTo or scrollTop, scrollIntoView): GPUI scrolls it there. Its
+  // own syncing to GPUI isn't, until it has got where it was going (or ended elsewhere: a swipe took over).
+  const scrolled = (e, ended) => {
+    const r = byEl.get(e.target)
+    if (!r?.scroll) return
+    const [x, y] = [r.el.scrollLeft, r.el.scrollTop]
+    if (r.target) {
+      const there = Math.abs(x - r.target[0]) <= 1 && Math.abs(y - r.target[1]) <= 1
+      if (!there && !ended) return
+      r.target = null
+      if (there) return
+    }
+    if (Math.abs(x - r.scroll[0]) <= 1 && Math.abs(y - r.scroll[1]) <= 1) return
+    r.synced = [x, y]
+    ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
+    settle()
+  }
+  root.addEventListener("scroll", (e) => scrolled(e, false), true)
+  root.addEventListener("scrollend", (e) => scrolled(e, true), true)
 
   function tick() {
     while (pending.length) {
