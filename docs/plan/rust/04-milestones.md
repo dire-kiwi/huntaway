@@ -120,7 +120,7 @@ sets across repositories, `tasks_update`, `tasks_change`, `tasks_delete`): the t
 server serves `tasks.create`, `tasks.update` and `tasks.delete`; the other writes of the group need agents, runs,
 GitHub or stacks and answer `Unavailable` ("<method> on the Rust host"). What differs from the TypeScript host, for
 now: no merge area reads git and GitHub for a change (`MergeFacts` gives `GitFacts::default()`, so a move to Ready for
-merge has no work to merge unless tasks merge into it), a described task keeps its placeholder title (titles, R3),
+merge has no work to merge unless tasks merge into it), a described task kept its placeholder title (until R3.6, which writes it),
 `tasks.create` with `start` makes the task and answers `Unavailable("agents")` as a `--no-agents` TypeScript host does,
 `tasks.delete` of a task with a worktree is refused (worktrees, R5), a move pushes no notification (R7.11), and the
 reactor writes no thread notes (R3). Not ported here, as their callers are R3's and R5's: `Leftovers` (stopping what a
@@ -175,6 +175,14 @@ thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `SetupThread` (its 
 served), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
 isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
 the TypeScript server only), and what each area left out says in 01-crates.md.
+
+R3.6 and R3.7 are done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r36-and-r37-usage-titles-tokens-background-work-dev-servers)):
+the context meter, tokens, side calls, task and stack titles over the `TitleModel` trait, the 5-hour windows, rate
+limits and the usage gate from runs, `waitForReset`, idle compaction, background work (its files, the banner, the
+graces, the banner's Stop, HA-409's detach), dev servers, port forwards, `background_wait`, and `tasks.stopServer`,
+`forwardServer`, `stopBackground`, `waitForLimit`, `updateStack`. Checked by the TypeScript tests' cases, `runs-flow.mjs`
+(the same `tasks.context` on both hosts, and a task out of usage), `runs-swap.sh` with a dev server across the switch,
+and wire cases. Not done: `TaskTmp`'s removal and sweep, telemetry, Codex's half (R6.1).
 
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
