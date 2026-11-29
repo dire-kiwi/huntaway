@@ -196,7 +196,7 @@ function FullScreen({
       aria-label={title}
       // Keeps the task panel's own clicks and keys off it (TaskView.tsx): a click in it isn't one outside the panel.
       data-modal
-      className="fixed inset-0 z-[60] flex flex-col items-center gap-2 bg-black/80 p-4 narrow:p-0"
+      className="fixed inset-0 z-[60] flex flex-col items-center gap-2 bg-black/80 p-4 pt-[max(1rem,env(titlebar-area-height,0px))] narrow:p-0"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}

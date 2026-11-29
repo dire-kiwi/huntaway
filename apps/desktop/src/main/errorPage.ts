@@ -1,3 +1,4 @@
+import { DRAG_STRIP } from "./titleBar.ts"
 import { RETRY_URL, SKIP_BACKUP_URL } from "./urls.ts"
 
 // The page a window shows when there is no board to show: a `data:` URL with what went wrong, the server's last
@@ -41,7 +42,7 @@ export const errorPage = (page: ErrorPage): string => {
     database as it is: if the new version changes it, there's no copy from before to go back to.</p>`
     buttons += button(SKIP_BACKUP_URL, "Start without a backup", false)
   }
-  const html = `<body style="background:#0b0b0e;color:#e6e6ec;font:14px system-ui;padding:40px">
+  const html = `<body style="background:#0b0b0e;color:#e6e6ec;font:14px system-ui;padding:40px">${DRAG_STRIP}
     ${body}<p>${buttons}</p>${log}
     <p style="color:#9a9aab">Config: ${esc(page.configPath)}</p></body>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
