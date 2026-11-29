@@ -90,6 +90,9 @@ pub struct TaskBoard {
     pub reminders_popover: Measured,
     pub merge_popover: Measured,
     pub tabs_scroll: gpui::ScrollHandle,
+    /// The list view's scroller, and whether it is to go to the archived tasks once drawn (`toggleArchived`'s scroll).
+    pub list_scroll: gpui::ScrollHandle,
+    pub to_archived: std::cell::Cell<bool>,
     /// The narrow layout's swipe between columns under way: how far the finger has gone across, and down.
     pub swipe: Option<(f32, f32)>,
     pub drop_target: Option<DropTarget>,
@@ -160,6 +163,8 @@ impl TaskBoard {
             reminders_popover: Measured::default(),
             merge_popover: Measured::default(),
             tabs_scroll: gpui::ScrollHandle::new(),
+            list_scroll: gpui::ScrollHandle::new(),
+            to_archived: std::cell::Cell::new(false),
             swipe: None,
             drop_target: None,
             dragging: None,
@@ -237,6 +242,7 @@ impl TaskBoard {
     /// From the Done column's archived button: the list view with Archived open.
     pub fn show_archived(&mut self, cx: &mut Context<Self>) {
         self.set_archived_open(true, cx);
+        self.to_archived.set(true);
         self.set_view(View::List, cx);
     }
 
@@ -467,7 +473,7 @@ impl TaskBoard {
             snooze,
         );
         // G2.3/G2.4 hook: a profile's board shows the pen tab picked, and a gathered stack's levels as its one card.
-        if let (Some(e), BoardKind::Profile { .. }) = (&app.extras, &self.kind) {
+        if let Some(e) = &app.extras {
             let e = e.read(cx);
             for list in tasks.shown.values_mut() {
                 list.retain(|t| e.shows_in_columns(&t.id));
@@ -480,10 +486,7 @@ impl TaskBoard {
 
     /// G2.3/G2.4's state, on a profile's board.
     pub fn extras(&self, cx: &App) -> Option<Entity<crate::extras::Extras>> {
-        match self.kind {
-            BoardKind::Profile { .. } => self.app.read(cx).extras.clone(),
-            _ => None,
-        }
+        self.app.read(cx).extras.clone()
     }
 
     /// Opens New task's dialog for a task in column `s` (G2.3/G2.4 hook).
@@ -1384,7 +1387,8 @@ impl Render for TaskBoard {
         let confirm = self.confirm.clone();
         // G2.3/G2.4 hook: the pens' tab bar, and the dialogs over the board (New task, a pen's name).
         let pen_bar = match (&extras, &self.kind) {
-            (Some(e), _) => Some(crate::pens::tab_bar(e, window, cx)),
+            (Some(e), BoardKind::Profile { .. }) => Some(crate::pens::tab_bar(e, window, cx)),
+            (Some(_), _) => None,
             (None, BoardKind::Profile { .. }) => {
                 Some(pen_tabs(tasks.total - tasks.archived.len(), narrow).into_any_element())
             }

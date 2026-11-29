@@ -719,7 +719,75 @@ pub enum BoardKind {
     Group { host_id: String, name: String },
 }
 
+/// `<host>:<project id>` of each of `projects`.
+fn in_projects(projects: &[HProject]) -> HashSet<String> {
+    projects
+        .iter()
+        .map(|p| format!("{}:{}", p.host_id, p.id))
+        .collect()
+}
+
 impl BoardKind {
+    /// The board's projects.
+    pub fn projects(&self, board: &Board) -> Vec<HProject> {
+        match self {
+            BoardKind::Profile { ids, .. } => board
+                .projects
+                .iter()
+                .filter(|p| ids.contains(&format!("{}:{}", p.host_id, p.profile_id)))
+                .cloned()
+                .collect(),
+            BoardKind::Project {
+                host_id,
+                project_id,
+            } => board
+                .projects
+                .iter()
+                .filter(|p| &*p.host_id == host_id && &p.id == project_id)
+                .cloned()
+                .collect(),
+            BoardKind::Group { host_id, name } => board
+                .projects
+                .iter()
+                .filter(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Whether the board's columns take task `t` (`useBoardTasks`' pick).
+    pub fn holds(&self, board: &Board, t: &HTask) -> bool {
+        self.holds_in(&in_projects(&self.projects(board)), t)
+    }
+
+    /// [`Self::holds`], with the board's projects as `<host>:<project id>`.
+    fn holds_in(&self, in_project: &HashSet<String>, t: &HTask) -> bool {
+        let mine = t.project_id.as_ref().is_some_and(|p| {
+            in_project.contains(&format!("{}:{p}", t.host_id))
+                && t.kind == TaskKind::Task
+                && t.parent_id.is_none()
+                && !is_learning_thread(t)
+        });
+        let group = match self {
+            BoardKind::Group { host_id, name } => {
+                &*t.host_id == host_id && is_group_task(t) && t.group_name.as_deref() == Some(name)
+            }
+            _ => false,
+        };
+        let profile = match self {
+            BoardKind::Profile { ids, .. } => {
+                t.project_id.is_none()
+                    && t.kind == TaskKind::Task
+                    && !is_assistants(t)
+                    && !is_pen_threads(t)
+                    && !is_learning_thread(t)
+                    && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
+            }
+            _ => false,
+        };
+        mine || group || profile
+    }
+
     /// The key a board's search and filters are kept by (`boardKey`).
     pub fn key(&self) -> String {
         match self {
@@ -821,64 +889,12 @@ impl BoardTasks {
         now: i64,
         snooze: bool,
     ) -> BoardTasks {
-        let projects: Vec<HProject> = match kind {
-            BoardKind::Profile { ids, .. } => board
-                .projects
-                .iter()
-                .filter(|p| ids.contains(&format!("{}:{}", p.host_id, p.profile_id)))
-                .cloned()
-                .collect(),
-            BoardKind::Project {
-                host_id,
-                project_id,
-            } => board
-                .projects
-                .iter()
-                .filter(|p| &*p.host_id == host_id && &p.id == project_id)
-                .cloned()
-                .collect(),
-            BoardKind::Group { host_id, name } => board
-                .projects
-                .iter()
-                .filter(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
-                .cloned()
-                .collect(),
-        };
-        let in_project: HashSet<String> = projects
-            .iter()
-            .map(|p| format!("{}:{}", p.host_id, p.id))
-            .collect();
+        let projects = kind.projects(board);
+        let in_project = in_projects(&projects);
         let tasks: Vec<HTask> = board
             .tasks
             .values()
-            .filter(|t| {
-                let mine = t.project_id.as_ref().is_some_and(|p| {
-                    in_project.contains(&format!("{}:{p}", t.host_id))
-                        && t.kind == TaskKind::Task
-                        && t.parent_id.is_none()
-                        && !is_learning_thread(t)
-                });
-                let group = match kind {
-                    BoardKind::Group { host_id, name } => {
-                        &*t.host_id == host_id
-                            && is_group_task(t)
-                            && t.group_name.as_deref() == Some(name)
-                    }
-                    _ => false,
-                };
-                let profile = match kind {
-                    BoardKind::Profile { ids, .. } => {
-                        t.project_id.is_none()
-                            && t.kind == TaskKind::Task
-                            && !is_assistants(t)
-                            && !is_pen_threads(t)
-                            && !is_learning_thread(t)
-                            && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                    }
-                    _ => false,
-                };
-                mine || group || profile
-            })
+            .filter(|t| kind.holds_in(&in_project, t))
             .cloned()
             .collect();
 

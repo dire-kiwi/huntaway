@@ -23,6 +23,7 @@ use huntaway_protocol::domain::{Project, Task, TaskKind, TaskType};
 use huntaway_widgets::Status;
 use serde_json::{Value, json};
 
+use crate::model::BoardKind;
 use crate::new_task::NewTask;
 use crate::pens::{self, Naming, PenTab};
 use crate::stacks::{self, Placement, Stack, T};
@@ -37,6 +38,9 @@ pub enum View {
 pub struct Extras {
     pub client: Option<Client>,
     pub board: Board,
+    /// The board the page shows (set by the shell as it draws one): which tasks the stacks, the pens' labels and the
+    /// graph are of. `None` until then, which is the first profile's board.
+    pub scope: Option<BoardKind>,
     /// The tab shown: "" for All, a pen's key, or the Active or Inactive view.
     pub pen_tab: String,
     pub view: View,
@@ -56,6 +60,7 @@ impl Extras {
         Self {
             client,
             board: Board::default(),
+            scope: None,
             pen_tab: String::new(),
             view: View::Board,
             gathered: true,
@@ -129,9 +134,61 @@ impl Extras {
         })
     }
 
-    /// The profile the board shows: its first, as the board view has it.
+    /// The profile the board shows (a project's or a group's board, its project's profile); without a board yet, the
+    /// first.
     pub fn profile_name(&self) -> Option<String> {
-        self.board.profiles.first().map(|p| p.name.clone())
+        let profile_of = |host: &str, id: &str| {
+            self.board
+                .profiles
+                .iter()
+                .find(|p| &*p.host_id == host && p.id == id)
+                .map(|p| p.name.clone())
+        };
+        match &self.scope {
+            Some(BoardKind::Profile { name, .. }) => Some(name.clone()),
+            Some(BoardKind::Project {
+                host_id,
+                project_id,
+            }) => self
+                .board
+                .projects
+                .iter()
+                .find(|p| &*p.host_id == host_id && &p.id == project_id)
+                .and_then(|p| profile_of(host_id, &p.profile_id)),
+            Some(BoardKind::Group { host_id, name }) => self
+                .board
+                .projects
+                .iter()
+                .find(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
+                .and_then(|p| profile_of(host_id, &p.profile_id)),
+            None => None,
+        }
+        .or_else(|| self.board.profiles.first().map(|p| p.name.clone()))
+    }
+
+    /// Whether the board shown is a profile's, which has the pens' tabs.
+    pub fn on_profile_board(&self) -> bool {
+        matches!(self.scope, None | Some(BoardKind::Profile { .. }))
+    }
+
+    /// Sets the board shown (no change, no redraw).
+    pub fn set_scope(&mut self, kind: &BoardKind, cx: &mut Context<Self>) {
+        if self.scope.as_ref() != Some(kind) {
+            self.scope = Some(kind.clone());
+            cx.notify();
+        }
+    }
+
+    /// Whether task `t` is one of the board's (`useBoardTasks`' pick, archived ones too).
+    pub fn in_scope(&self, t: &T) -> bool {
+        match &self.scope {
+            Some(kind) => kind.holds(&self.board, t),
+            None => self.profile_name().is_some_and(|name| {
+                on_board(t)
+                    && pens::profile_ids(&self.board, &name)
+                        .contains(&format!("{}:{}", t.host_id, t.profile_id))
+            }),
+        }
     }
 
     pub fn tabs(&self) -> Vec<PenTab> {
@@ -144,19 +201,11 @@ impl Extras {
 
     /// The tasks the profile's board has (`boardTasks` of Board.tsx): on the board, not archived.
     pub fn board_tasks(&self) -> Vec<&T> {
-        let Some(name) = self.profile_name() else {
-            return vec![];
-        };
-        let ids = pens::profile_ids(&self.board, &name);
         let now = self.now();
         self.board
             .tasks
             .values()
-            .filter(|t| {
-                on_board(t)
-                    && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                    && !stacks::is_archived(t, now)
-            })
+            .filter(|t| on_board(t) && self.in_scope(t) && !stacks::is_archived(t, now))
             .collect()
     }
 
@@ -172,7 +221,7 @@ impl Extras {
 
     /// Whether the board shows task `id` on the tab picked.
     pub fn shows(&self, id: &str) -> bool {
-        if self.pen_tab.is_empty() {
+        if self.pen_tab.is_empty() || !self.on_profile_board() {
             return true;
         }
         let Some(t) = self.board.tasks.get(id) else {
@@ -430,17 +479,11 @@ pub fn graph(
         return None;
     }
     // The board's tasks on the tab, archived ones too (the list view's are, which the graph view draws).
-    let name = e.profile_name()?;
-    let ids = pens::profile_ids(&e.board, &name);
     let mut tasks: Vec<T> = e
         .board
         .tasks
         .values()
-        .filter(|t| {
-            on_board(t)
-                && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                && e.shows(&t.id)
-        })
+        .filter(|t| on_board(t) && e.in_scope(t) && e.shows(&t.id))
         .cloned()
         .collect();
     // In the board's order: by column, then by hand within each (`shownTasks`).

@@ -81,7 +81,7 @@ pub fn cards(
             crate::extras::Entry::Stack(stack) => crate::stacks::stack_card(&e, &stack, window, cx),
             crate::extras::Entry::Card(t) => {
                 let tab = crate::stacks::stack_tab(&e, &t.id, cx);
-                let label = if e.read(cx).pen_tab.is_empty() {
+                let label = if e.read(cx).pen_tab.is_empty() || !e.read(cx).on_profile_board() {
                     crate::pens::card_label(&e, &t.id, cx)
                 } else {
                     None
@@ -194,10 +194,14 @@ fn column_node(s: Status) -> Node {
         .attr("data-status", s.as_str())
 }
 
-/// A small square icon button (`IconButton` with `h-6 w-6`).
-fn small_button(id: SharedString, name: &str) -> gpui::Stateful<gpui::Div> {
+/// A small square icon button (`IconButton` with `h-6 w-6`), named by its `title`.
+fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .child(huntaway_a11y::open(
+            Node::new(Role::Button).title(title.clone()),
+        ))
+        .tooltip(huntaway_widgets::tooltip::text(title))
         .flex()
         .flex_none()
         .items_center()
@@ -295,6 +299,7 @@ pub fn kanban(
                                             small_button(
                                                 format!("new-in-{}", s.as_str()).into(),
                                                 "plus",
+                                                format!("New task in {}", model::status_label(s)),
                                             )
                                             .on_click(
                                                 cx.listener(move |b, _, window, cx| {
@@ -305,10 +310,14 @@ pub fn kanban(
                                     })
                                     .when(s == Status::Backlog, |d| {
                                         d.child(
-                                            small_button("collapse-backlog".into(), "chevron-left")
-                                                .on_click(
-                                                    cx.listener(|b, _, _, cx| b.toggle_backlog(cx)),
-                                                ),
+                                            small_button(
+                                                "collapse-backlog".into(),
+                                                "chevron-left",
+                                                "Collapse the backlog".into(),
+                                            )
+                                            .on_click(
+                                                cx.listener(|b, _, _, cx| b.toggle_backlog(cx)),
+                                            ),
                                         )
                                     }),
                             ),
@@ -374,6 +383,14 @@ fn strip_inside(
         .rounded(px(12.))
         .pt(px(12.))
         .text_color(theme::muted())
+        .child(huntaway_a11y::open(
+            Node::new(if clickable {
+                Role::Button
+            } else {
+                Role::Generic
+            })
+            .title(title.clone()),
+        ))
         .tooltip(huntaway_widgets::tooltip::text(title))
         .when(clickable, |d| {
             d.cursor_pointer()
