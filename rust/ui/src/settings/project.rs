@@ -4,10 +4,11 @@
 //!
 //! The sections: General (project/GeneralTab.tsx), Agents (AgentsTab.tsx), Worktrees (WorktreesTab.tsx), Prompts
 //! (PromptsTab.tsx: the prompts, and the system prompt as `projects.systemPrompt` gives it for a task), Review
-//! (ReviewTab.tsx), Pull requests (PullRequestsTab.tsx) and Status scripts (StatusScriptsTab.tsx). Not ported yet: the
-//! project's Skills and MCP (AgentTools.tsx), the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's:
-//! the inherit picker is here), the system prompt's options, and Remove merged worktrees' list; Workflows and
-//! Automations are G5.3's. Archive and Delete ask first, as on the React page.
+//! (ReviewTab.tsx), Pull requests (PullRequestsTab.tsx), Status scripts (StatusScriptsTab.tsx) and Automations
+//! (Automations.tsx: the crate's `automations` module, G5.3). Not ported yet: the project's Skills and MCP
+//! (AgentTools.tsx), the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
+//! the system prompt's options, and Remove merged worktrees' list; Workflows are G5.3's. Archive and Delete ask first,
+//! as on the React page.
 
 use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
@@ -446,6 +447,7 @@ impl SettingsPage {
             "review" => self.project_review(&board, &host, &form, window, cx),
             "pull-requests" => self.project_pull_requests(&board, &form, window, cx),
             "scripts" => self.project_scripts(&form, window, cx),
+            "automations" => self.project_automations(&item, window, cx),
             _ => vec![],
         };
         let help = match current.id {

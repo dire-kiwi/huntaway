@@ -173,6 +173,16 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
             counted(&board.learning, key)
         }
         "learning.subject" | "learning.guide" => counted(&board.learning, id),
+        // The latest `automations_changed` about the owner (a project, or a profile's routines), or the automation.
+        "automations.list" => {
+            let key = payload
+                .get("project_id")
+                .and_then(Value::as_str)
+                .or_else(|| payload.get("profile_id").and_then(Value::as_str))
+                .unwrap_or("");
+            counted(&board.automations, key)
+        }
+        "automations.runs" => counted(&board.automations, id),
         _ => return None,
     })
 }
