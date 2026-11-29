@@ -1,8 +1,8 @@
 //! `Runs`, `RunInput`, a Claude run's output and `RunEnds` on the whole board's services, with a scripted agent (a
 //! run's row and folder, no process) whose output is handed to the line handler as the follower would hand it: the
-//! cases of apps/server/src/runs/Runs.test.ts and RunEnds.test.ts that the Rust host has the areas for. Left out, with
-//! their areas: usage limits' waits (`waitForReset`, R3.6), `/output-style`'s listing (R7.2), background work (R3.7),
-//! the context meter and idle compaction (R3.6), the merge lane (R5.5).
+//! cases of apps/server/src/runs/Runs.test.ts and RunEnds.test.ts that the Rust host has the areas for (background
+//! work's are tests/background.rs). Left out, with their areas: `/output-style`'s listing (R7.2), the merge lane
+//! (R5.5).
 
 mod common;
 
@@ -1080,4 +1080,33 @@ async fn new_forgets_the_sessions_context() {
     b.ended(&agent, OK).await;
     b.runs.new_session(&id).await.unwrap();
     assert_eq!(b.task(&id).context, None);
+}
+
+#[tokio::test]
+async fn sessions_are_compacted_once_idle_for_50_minutes_while_their_prompt_cache_is_warm_and_the_card_stays()
+ {
+    let b = Board::new(false);
+    let idle = b.task_with(None, "in_review", false, Some("s1"), None);
+    let stale = b.task_with(None, "in_review", false, Some("s2"), None);
+    let ago = |m: i64| {
+        (chrono::Utc::now() - chrono::Duration::minutes(m))
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    };
+    let (start, at51, at56) = (ago(60), ago(51), ago(56));
+    b.sql(&format!(
+        "UPDATE tasks SET last_activity_at = '{start}';
+         INSERT INTO runs (id, task_id, kind, status, created_at, ended_at) VALUES
+           ('r-idle', '{idle}', 'prompt', 'exited', '{start}', '{at51}'),
+           ('r-stale', '{stale}', 'prompt', 'exited', '{start}', '{at56}');"
+    ));
+    // A pass (the loop's, every minute): the first has been idle for 51 minutes, the second for 56.
+    b.runs.compact_idle().await;
+    assert_eq!(b.latest(&idle).kind, RunKind::Compact);
+    assert!(
+        b.notices(&idle)
+            .contains(&"Compacting the conversation after 50 minutes idle".to_owned())
+    );
+    assert_eq!(b.latest(&stale).kind, RunKind::Compact);
+    let t = b.task(&idle);
+    assert_eq!((t.status, t.running), (Status::InReview, true));
 }
