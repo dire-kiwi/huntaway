@@ -33,6 +33,34 @@ struct ModalState {
     before: Option<FocusHandle>,
     /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
     pressed: bool,
+    _open: Open,
+}
+
+thread_local! {
+    static OPEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a dialog as open while it's kept: a [`Modal`]'s state while it's drawn, and a dialog's own entity (a
+/// [`ConfirmModal`], or one that draws a [`Modal`]) from when it's made, before it's drawn.
+pub struct Open;
+
+impl Open {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        OPEN.with(|n| n.set(n.get() + 1));
+        Open
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.with(|n| n.set(n.get().saturating_sub(1)));
+    }
+}
+
+/// Whether a dialog is open (as `[data-modal]` on the React page): a press outside a panel then is the dialog's.
+pub fn any_open() -> bool {
+    OPEN.with(|n| n.get() > 0)
 }
 
 /// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
@@ -111,6 +139,7 @@ impl RenderOnce for Modal {
                 focus,
                 before,
                 pressed: false,
+                _open: Open::new(),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
@@ -284,6 +313,7 @@ pub struct ConfirmModal {
     busy: bool,
     error: Option<String>,
     task: Option<Task<()>>,
+    _open: Open,
 }
 
 impl ConfirmModal {
@@ -305,6 +335,7 @@ impl ConfirmModal {
             busy: false,
             error: None,
             task: None,
+            _open: Open::new(),
         }
     }
 

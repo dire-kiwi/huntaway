@@ -192,6 +192,12 @@ pub struct Node {
     pub key: Option<SharedString>,
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
+    /// Whether it has the keyboard, for an element that keeps that itself (a menu's item): the mirror puts the page's
+    /// focus on it, as the React page's `focus()` does.
+    pub has_focus: bool,
+    /// The key of the node it belongs in, where it's drawn elsewhere (a submenu, floated over the page, is in its
+    /// menu, as the React menu's is).
+    pub within: Option<SharedString>,
     pub handler: Option<Handler>,
 }
 
@@ -269,6 +275,16 @@ impl Node {
     }
     pub fn focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+    /// It has the keyboard (see [`Node::has_focus`]).
+    pub fn focused(mut self, on: bool) -> Self {
+        self.has_focus = on;
+        self
+    }
+    /// It belongs in the node keyed `key` (see [`Node::within`]).
+    pub fn within(mut self, key: impl Into<SharedString>) -> Self {
+        self.within = Some(key.into());
         self
     }
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
@@ -364,9 +380,27 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 /// isn't inside is closed first: its parent element ended without a [`close`].
 fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let clip = bounds.intersect(&window.content_mask().bounds);
-    let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
+    let focused = node.has_focus || node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     TREE.with(|t| {
         let mut t = t.borrow_mut();
+        if let Some(key) = node.within.clone() {
+            let home = t
+                .nodes
+                .iter()
+                .rposition(|p| p.node.key.as_ref() == Some(&key));
+            if let Some(parent) = home {
+                let index = t.nodes.len();
+                t.nodes.push(Placed {
+                    node,
+                    bounds,
+                    clip,
+                    parent: Some(parent),
+                    focused,
+                });
+                t.stack.push(index);
+                return index;
+            }
+        }
         while let Some(&top) = t.stack.last() {
             if t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds) {
                 t.stack.pop();

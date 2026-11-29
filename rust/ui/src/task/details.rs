@@ -47,6 +47,8 @@ pub struct DetailsState {
     /// What went wrong with each part, until it's tried again.
     errs: std::collections::HashMap<&'static str, String>,
     confirm: Option<Entity<ConfirmModal>>,
+    /// Move to project…'s dialog (board/dialogs.rs).
+    dialog: Option<gpui::AnyView>,
     /// The Agent section is open (collapsible, closed at first).
     agent_open: Option<bool>,
     worktree_busy: bool,
@@ -105,6 +107,7 @@ impl DetailsState {
             pr,
             errs: Default::default(),
             confirm: None,
+            dialog: None,
             agent_open: None,
             worktree_busy: false,
             fix_busy: false,
@@ -123,7 +126,10 @@ impl DetailsState {
 
     /// The dialogs open over the view.
     pub fn modals(&self) -> Option<AnyElement> {
-        self.confirm.clone().map(|m| m.into_any_element())
+        self.confirm
+            .clone()
+            .map(|m| m.into_any_element())
+            .or_else(|| self.dialog.clone().map(|d| d.into_any_element()))
     }
 }
 
@@ -1059,12 +1065,12 @@ impl TaskView {
                                 .small()
                                 .icon(Icon::ArrowRightLeft, 12.)
                                 .label("Move to project…")
-                                .on_click(move |_, _, cx| {
-                                    mv.update(cx, |v, cx| {
-                                        // The move dialog is G2.1's.
-                                        v.mark_err = Some("Moving a task to another project isn't in the GPUI board yet.".into());
-                                        cx.notify();
-                                    })
+                                .on_click({
+                                    let t = task.clone();
+                                    move |_, _, cx| {
+                                        let t = t.clone();
+                                        mv.update(cx, |v, cx| v.open_move(t, cx))
+                                    }
                                 }),
                         )
                     })
@@ -1082,6 +1088,26 @@ impl TaskView {
             );
         }
         out
+    }
+
+    /// Move to project…: the dialog that makes the task in another project (board/dialogs.rs).
+    fn open_move(&mut self, task: HostItem<Task>, cx: &mut Context<Self>) {
+        let view = cx.entity();
+        let d = cx.new(|_| {
+            crate::board::dialogs::MoveTaskDialog::new(
+                task,
+                self.client.clone(),
+                self.router.clone(),
+                move |_, cx| {
+                    view.update(cx, |v, cx| {
+                        v.details.dialog = None;
+                        cx.notify();
+                    })
+                },
+            )
+        });
+        self.details.dialog = Some(d.into());
+        cx.notify();
     }
 
     fn ask_delete(&mut self, task: &HostItem<Task>, _window: &mut Window, cx: &mut Context<Self>) {

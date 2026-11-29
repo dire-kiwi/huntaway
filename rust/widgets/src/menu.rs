@@ -67,6 +67,9 @@ impl MenuItem {
     }
 }
 
+/// The root menu's node's key, which its submenus' nodes are in.
+const MENU_KEY: &str = "context-menu";
+
 /// The menu is to close: an item was picked, or it was dismissed.
 pub struct MenuClosed;
 
@@ -374,7 +377,8 @@ impl ContextMenu {
                 Node::new(Role::MenuItem).expanded(l.open == Some(place))
             } else {
                 Node::new(Role::MenuItemRadio).checked(item.checked)
-            };
+            }
+            .focused(l.focused == Some(place) && self.focused_level() == level);
             let label = match item.status {
                 Some(s) => div()
                     .flex()
@@ -502,10 +506,12 @@ impl Render for ContextMenu {
                             }
                         }))
                         .children(self.render_items(level + 1, window, cx))
-                        .a11y(Node::new(Role::Menu)),
+                        .a11y(Node::new(Role::Menu).within(MENU_KEY)),
                 ));
             }
         }
-        div().child(root.a11y(Node::new(Role::Menu))).children(subs)
+        div()
+            .child(root.a11y(Node::new(Role::Menu).key(MENU_KEY)))
+            .children(subs)
     }
 }

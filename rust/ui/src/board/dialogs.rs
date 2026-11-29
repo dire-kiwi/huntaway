@@ -63,6 +63,52 @@ fn buttons(
         )
 }
 
+// ---- the marks' menu items (task/Reminders.tsx) ---------------------------------------------------------------------
+
+/// Saves a change of a task's marks (its star, its reminder).
+pub type SaveMarks = Rc<dyn Fn(Value, &mut App)>;
+/// Opens Remind me at…'s dialog for a task.
+pub type PickReminder = Rc<dyn Fn(&HTask, &mut Window, &mut App)>;
+
+/// Star or Unstar (`starItem`).
+pub fn star_item(task: &HTask, save: SaveMarks) -> huntaway_widgets::menu::MenuItem {
+    let starred = task.starred;
+    huntaway_widgets::menu::MenuItem::new(if starred { "Unstar" } else { "Star" })
+        .on_select(move |_, cx| save(json!({ "starred": !starred }), cx))
+}
+
+/// Remind me, with the presets, At… and (when it has one) Clear reminder in its submenu (`reminderMenu`).
+pub fn reminder_menu(
+    task: &HTask,
+    now: i64,
+    save: SaveMarks,
+    pick: PickReminder,
+) -> huntaway_widgets::menu::MenuItem {
+    use huntaway_widgets::menu::MenuItem;
+    let mut items: Vec<MenuItem> = crate::board::toolbar::reminder_presets(now)
+        .into_iter()
+        .map(|(label, at)| {
+            let save = save.clone();
+            MenuItem::new(label)
+                .on_select(move |_, cx| save(json!({ "remind_at": model::iso_of(at) }), cx))
+        })
+        .collect();
+    {
+        let t = task.clone();
+        items.push(MenuItem::new("At…").on_select(move |window, cx| pick(&t, window, cx)));
+    }
+    if task.remind_at.is_some() {
+        items.push(
+            MenuItem::new("Clear reminder")
+                .divider()
+                .on_select(move |_, cx| save(json!({ "remind_at": null }), cx)),
+        );
+    }
+    MenuItem::new("Remind me")
+        .checked(task.remind_at.is_some())
+        .submenu(items)
+}
+
 // ---- Remind me at… ----------------------------------------------------------------------------------------------
 
 /// Sets a task's reminder to a time picked, with a note on what it's for (`ReminderModal`).
@@ -74,6 +120,7 @@ pub struct ReminderDialog {
     busy: bool,
     error: Option<String>,
     on_close: OnClose,
+    _open: huntaway_widgets::modal::Open,
 }
 
 impl ReminderDialog {
@@ -113,6 +160,7 @@ impl ReminderDialog {
             busy: false,
             error: None,
             on_close: Rc::new(on_close),
+            _open: huntaway_widgets::modal::Open::new(),
         }
     }
 
@@ -209,6 +257,7 @@ pub struct TitleDialog {
     busy: bool,
     error: Option<String>,
     on_close: OnClose,
+    _open: huntaway_widgets::modal::Open,
 }
 
 impl TitleDialog {
@@ -243,6 +292,7 @@ impl TitleDialog {
             busy: false,
             error: None,
             on_close: Rc::new(on_close),
+            _open: huntaway_widgets::modal::Open::new(),
         }
     }
 
@@ -330,7 +380,8 @@ pub fn movable(t: &Task) -> bool {
 /// deleting this one (`MoveTaskModal`).
 pub struct MoveTaskDialog {
     task: HTask,
-    app: Entity<AppState>,
+    client: Client,
+    router: Option<huntaway_client::route::Router>,
     /// The project picked, as `<host>:<id>`.
     picked: SharedString,
     busy: bool,
@@ -338,27 +389,31 @@ pub struct MoveTaskDialog {
     /// The task made, if deleting this one then failed: trying again only deletes.
     made: Option<(String, String, String)>,
     on_close: OnClose,
+    _open: huntaway_widgets::modal::Open,
 }
 
 impl MoveTaskDialog {
     pub fn new(
         task: HTask,
-        app: Entity<AppState>,
+        client: Client,
+        router: Option<huntaway_client::route::Router>,
         on_close: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
             task,
-            app,
+            client,
+            router,
             picked: SharedString::default(),
             busy: false,
             error: None,
             made: None,
             on_close: Rc::new(on_close),
+            _open: huntaway_widgets::modal::Open::new(),
         }
     }
 
-    fn choices(&self, cx: &App) -> Vec<HostItem<Project>> {
-        let board = &self.app.read(cx).board;
+    fn choices(&self, _: &App) -> Vec<HostItem<Project>> {
+        let board = self.client.board().get();
         let mut list: Vec<HostItem<Project>> = board
             .projects
             .iter()
@@ -380,17 +435,15 @@ impl MoveTaskDialog {
             .cloned()
     }
 
-    fn task_key(&self, cx: &App) -> String {
-        crate::board::card::key_of(&self.app.read(cx).board, &self.task)
+    fn task_key(&self, _: &App) -> String {
+        crate::board::card::key_of(&self.client.board().get(), &self.task)
     }
 
     fn go(&mut self, delete_original: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
-        let Some(client) = self.app.read(cx).client.clone() else {
-            return;
-        };
+        let client = self.client.clone();
         let target = self.target(cx);
         if self.made.is_none() && target.is_none() {
             return;
@@ -400,7 +453,7 @@ impl MoveTaskDialog {
         cx.notify();
         let task = self.task.clone();
         let made = self.made.clone();
-        let app = self.app.clone();
+        let router = self.router.clone();
         let close = self.on_close.clone();
         cx.spawn_in(window, async move |this, cx| {
             let copy = match made {
@@ -441,11 +494,12 @@ impl MoveTaskDialog {
             }
             let _ = this.update_in(cx, |_, window, cx| {
                 close(window, cx);
-                let router = app.read(cx).router.clone();
-                router.go(&huntaway_client::route::Route::Task {
-                    task_id: copy.1.clone(),
-                });
-                let _ = delete_original;
+                if let Some(router) = &router {
+                    let url = huntaway_client::route::href(&huntaway_client::route::Route::Task {
+                        task_id: copy.1.clone(),
+                    });
+                    router.navigate(&url, delete_original);
+                }
             });
         })
         .detach();
@@ -535,7 +589,7 @@ impl Render for MoveTaskDialog {
         let key = self.task_key(cx);
         let choices = self.choices(cx);
         let target = self.target(cx);
-        let board = self.app.read(cx).board.clone();
+        let board = self.client.board().get();
         // The profile's name beside each project, when any is another profile's.
         let named = choices
             .iter()

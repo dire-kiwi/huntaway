@@ -207,6 +207,16 @@ export function make_mirror(pull, request, draw) {
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
     if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
+    // An element that keeps the keyboard itself (a menu's item) has the page's focus while it has GPUI's, unless a
+    // field does; keys on it go on to GPUI (`keys` below).
+    const held = !owner && placed.findLast((r) => r.focused && !r.field)
+    if (held && doc.activeElement !== held.el) {
+      const a = doc.activeElement
+      if (!a || a === doc.body || a === ime() || (root.contains(a) && !recOf(a)?.field)) {
+        if (!held.el.hasAttribute("tabindex")) held.el.setAttribute("tabindex", "-1")
+        held.el.focus({ preventScroll: true })
+      }
+    }
     const a = doc.activeElement
     if (owner && owner.focused && a !== owner.el) {
       refocusing = true

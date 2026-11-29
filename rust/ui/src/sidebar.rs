@@ -32,6 +32,9 @@ pub struct Sidebar {
     /// Hosts whose hidden projects are shown (for this session).
     show_hidden: HashSet<String>,
     menu: Option<Entity<ContextMenu>>,
+    /// The starred and reminded tasks' menu's dialog (a reminder's time, a title), and why its change failed.
+    marked_dialog: Option<gpui::AnyView>,
+    marked_err: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -49,6 +52,8 @@ impl Sidebar {
             drawer,
             show_hidden: HashSet::new(),
             menu: None,
+            marked_dialog: None,
+            marked_err: None,
             _subscriptions: subs,
         }
     }
@@ -98,6 +103,113 @@ impl Sidebar {
         }
         storage::collapsed_sections().set(&store, &keys);
         cx.notify();
+    }
+
+    fn show_menu(&mut self, menu: Entity<ContextMenu>, cx: &mut Context<Self>) {
+        cx.subscribe(&menu, |s, _, _: &MenuClosed, cx| {
+            s.menu = None;
+            cx.notify();
+        })
+        .detach();
+        self.menu = Some(menu);
+        cx.notify();
+    }
+
+    /// A starred or reminded task's menu (MarkedTasks.tsx): its star, its reminder, its title.
+    fn marked_menu(
+        &mut self,
+        t: &model::HTask,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::board::dialogs;
+        self.marked_err = None;
+        let now = self.app.read(cx).now();
+        let this = cx.entity();
+        let save: dialogs::SaveMarks = {
+            let (this, t) = (this.clone(), t.clone());
+            std::rc::Rc::new(move |patch, cx| {
+                let t = t.clone();
+                this.update(cx, |s, cx| s.save_marks(&t, patch, cx))
+            })
+        };
+        let pick: dialogs::PickReminder = {
+            let this = this.clone();
+            std::rc::Rc::new(move |t, window, cx| {
+                let t = t.clone();
+                this.update(cx, |s, cx| {
+                    let (client, now) = (s.app.read(cx).client.clone(), s.app.read(cx).now());
+                    let close = cx.entity();
+                    let d = cx.new(|cx| {
+                        dialogs::ReminderDialog::new(
+                            t,
+                            client,
+                            now,
+                            move |_, cx| close.update(cx, |s, cx| s.close_marked_dialog(cx)),
+                            window,
+                            cx,
+                        )
+                    });
+                    s.marked_dialog = Some(d.into());
+                    cx.notify();
+                })
+            })
+        };
+        let rename = {
+            let (this, t) = (this.clone(), t.clone());
+            move |window: &mut Window, cx: &mut App| {
+                let t = t.clone();
+                this.update(cx, |s, cx| {
+                    let client = s.app.read(cx).client.clone();
+                    let close = cx.entity();
+                    let d = cx.new(|cx| {
+                        dialogs::TitleDialog::new(
+                            t,
+                            client,
+                            move |_, cx| close.update(cx, |s, cx| s.close_marked_dialog(cx)),
+                            window,
+                            cx,
+                        )
+                    });
+                    s.marked_dialog = Some(d.into());
+                    cx.notify();
+                })
+            }
+        };
+        let items = vec![
+            dialogs::star_item(t, save.clone()),
+            dialogs::reminder_menu(t, now, save, pick).divider(),
+            MenuItem::new("Set title…").divider().on_select(rename),
+        ];
+        let title = match &t.reminder {
+            Some(note) => format!("{} · {note}", t.key),
+            None => t.key.clone(),
+        };
+        let menu = cx.new(|cx| ContextMenu::new(at, Some(title.into()), items, window, cx));
+        self.show_menu(menu, cx);
+    }
+
+    fn close_marked_dialog(&mut self, cx: &mut Context<Self>) {
+        self.marked_dialog = None;
+        cx.notify();
+    }
+
+    /// Saves a starred or reminded task's change of marks, saying why it failed.
+    fn save_marks(&mut self, t: &model::HTask, patch: serde_json::Value, cx: &mut Context<Self>) {
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        let (host, id) = (t.host_id.to_string(), t.id.clone());
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = client.save_marks(&host, &id, patch).await {
+                let _ = this.update(cx, |s, cx| {
+                    s.marked_err = crate::task::model::error_text(&e);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// A project's menu (`useProjectMenus`): favourite, pin to every profile, hide.
@@ -248,7 +360,7 @@ impl Sidebar {
         let ids: Vec<&str> = board.projects.iter().map(|p| p.id.as_str()).collect();
         let starred = model::starred_tasks(board.tasks.values(), &ids);
         let reminders = model::reminder_tasks(board.tasks.values());
-        if starred.is_empty() && reminders.is_empty() {
+        if starred.is_empty() && reminders.is_empty() && self.marked_err.is_none() {
             return None;
         }
         let collapsed: HashSet<String> = storage::collapsed_sections()
@@ -261,9 +373,11 @@ impl Sidebar {
         };
         let due = reminders.iter().filter(|t| model::is_due(t, now)).count();
         let app_entity = self.app.clone();
+        let this = cx.entity();
         let row = |t: &model::HTask, right: AnyElement| {
             let id = t.id.clone();
             let app = app_entity.clone();
+            let (this, menu_t) = (this.clone(), t.clone());
             nav_item(
                 SharedString::from(format!("marked-{}", t.id)),
                 div()
@@ -278,6 +392,10 @@ impl Sidebar {
                 Some(right),
             )
             .on_click(move |_, _, cx| app.update(cx, |a, cx| a.open_task(&id, cx)))
+            .on_mouse_down(gpui::MouseButton::Right, move |e, window, cx| {
+                cx.stop_propagation();
+                this.update(cx, |s, cx| s.marked_menu(&menu_t, e.position, window, cx))
+            })
             .into_any_element()
         };
         let mut sections: Vec<AnyElement> = vec![];
@@ -361,12 +479,12 @@ impl Sidebar {
                             .text_size(px(11.))
                             .text_color(color)
                             .child(icon(if on { "bell-ring" } else { "bell" }, 11., color))
-                            .child(
+                            .child(huntaway_a11y::text(
                                 t.remind_at
                                     .as_deref()
                                     .map(|at| model::reminder_label(at, now))
                                     .unwrap_or_default(),
-                            )
+                            ))
                             .into_any_element(),
                     ));
                 }
@@ -379,6 +497,32 @@ impl Sidebar {
                     .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(
                         huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Reminders"),
                     ))
+                    .into_any_element(),
+            );
+        }
+        if let Some(err) = self.marked_err.clone() {
+            sections.push(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(4.))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .text_size(px(11.5))
+                    .text_color(tw::red_400())
+                    .child(div().flex_1().min_w_0().child(huntaway_a11y::text(err)))
+                    .child(
+                        huntaway_widgets::controls::IconButton::new(
+                            "marked-error",
+                            huntaway_widgets::Icon::X,
+                            12.,
+                        )
+                        .title("Dismiss")
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.marked_err = None;
+                            cx.notify();
+                        })),
+                    )
                     .into_any_element(),
             );
         }
@@ -1213,5 +1357,6 @@ impl Render for Sidebar {
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
+            .children(self.marked_dialog.clone())
     }
 }

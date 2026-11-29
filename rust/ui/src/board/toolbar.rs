@@ -1279,44 +1279,19 @@ impl TaskBoard {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> huntaway_widgets::menu::MenuItem {
-        use huntaway_widgets::menu::MenuItem;
         let now = self.app.read(cx).now();
-        let view = cx.entity();
-        let mut items: Vec<MenuItem> = reminder_presets(now)
-            .into_iter()
-            .map(|(label, at)| {
-                let (view, task) = (view.clone(), task.clone());
-                MenuItem::new(label).on_select(move |_, cx| {
-                    let t = task.clone();
-                    view.update(cx, |b, cx| {
-                        b.save_marks(&t, serde_json::json!({"remind_at": model::iso_of(at)}), cx)
-                    })
-                })
-            })
-            .collect();
-        {
-            let (view, task) = (view.clone(), task.clone());
-            items.push(MenuItem::new("At…").on_select(move |window, cx| {
-                let t = task.clone();
-                view.update(cx, |b, cx| b.pick_reminder(&t, window, cx))
-            }));
-        }
-        if task.remind_at.is_some() {
-            let (view, task) = (view.clone(), task.clone());
-            items.push(
-                MenuItem::new("Clear reminder")
-                    .divider()
-                    .on_select(move |_, cx| {
-                        let t = task.clone();
-                        view.update(cx, |b, cx| {
-                            b.save_marks(&t, serde_json::json!({"remind_at": null}), cx)
-                        })
-                    }),
-            );
-        }
-        MenuItem::new("Remind me")
-            .checked(task.remind_at.is_some())
-            .submenu(items)
+        let (view, pick_view, t) = (cx.entity(), cx.entity(), task.clone());
+        crate::board::dialogs::reminder_menu(
+            task,
+            now,
+            std::rc::Rc::new(move |patch, cx| {
+                let t = t.clone();
+                view.update(cx, |b, cx| b.save_marks(&t, patch, cx))
+            }),
+            std::rc::Rc::new(move |t, window, cx| {
+                pick_view.update(cx, |b, cx| b.pick_reminder(t, window, cx))
+            }),
+        )
     }
 
     /// A task dropped on the Reminders bin: when to be reminded about it (`reminderItems`' presets).

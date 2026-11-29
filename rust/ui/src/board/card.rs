@@ -453,9 +453,9 @@ fn card_state(t: &HTask, env: &CardEnv) -> Div {
                 .children(
                     ended
                         .filter(|_| env.wide)
-                        .map(|r| format!("{} · ", resolution_style(r).2)),
+                        .map(|r| huntaway_a11y::text(format!("{} · ", resolution_style(r).2))),
                 )
-                .child(activity_time(t, env.now)),
+                .child(huntaway_a11y::text(activity_time(t, env.now))),
         )
 }
 
@@ -927,7 +927,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(key.clone());
+        .child(huntaway_a11y::text(key.clone()));
     // On a phone the title is on a line of its own under the rest (`narrow:order-last narrow:basis-full`), in two
     // lines at most.
     let title_el = div()
@@ -946,7 +946,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .text_size(px(13.))
                 .line_height(px(19.5))
                 .text_color(theme::fg())
-                .child(t.title.clone()),
+                .child(huntaway_a11y::text(t.title.clone())),
         )
         .when_some(
             t.attention_reason
@@ -960,7 +960,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(alpha(tw::amber_200(), 0.8))
-                        .child(r.clone()),
+                        .child(huntaway_a11y::text(r.clone())),
                 )
             },
         )
@@ -972,7 +972,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .text_color(theme::muted())
-                    .child(w),
+                    .child(huntaway_a11y::text(w)),
             )
         });
     let meta_el = div()
@@ -1001,7 +1001,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .gap(px(4.))
                 .text_color(c)
                 .child(icon(i, 11., c))
-                .child(label)
+                .child(huntaway_a11y::text(label))
         }))
         .children(links_row(t, env, true))
         .child(agent_mark(agent, 12., theme::muted()))
@@ -1016,7 +1016,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 })
                 .flex()
                 .justify_end()
-                .child(activity_time(t, env.now)),
+                .child(huntaway_a11y::text(activity_time(t, env.now))),
         );
     let row = div()
         .id(SharedString::from(format!("row-{}", t.id)))

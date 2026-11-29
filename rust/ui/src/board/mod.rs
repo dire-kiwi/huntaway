@@ -1021,10 +1021,13 @@ impl TaskBoard {
 
     /// A card menu's Move to project….
     pub fn open_move(&mut self, task: HTask, cx: &mut Context<Self>) {
-        let app = self.app.clone();
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        let router = Some(self.app.read(cx).router.clone());
         let view = cx.entity();
         let d = cx.new(|_| {
-            dialogs::MoveTaskDialog::new(task, app, move |_, cx| {
+            dialogs::MoveTaskDialog::new(task, client, router, move |_, cx| {
                 view.update(cx, |b, cx| b.close_dialog(cx))
             })
         });
