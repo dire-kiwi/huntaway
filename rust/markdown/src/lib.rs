@@ -12,6 +12,17 @@
 //!
 //! Its assets (the fonts, the book icon of a document's link) are [`asset`]'s, under `markdown/`: the app's asset source
 //! answers them from here.
+//!
+//! How it's checked against the React app (`cargo test -p huntaway-markdown`, and by eye with scripts/ui-compare.mjs on
+//! apps/web/dev/markdown.html and rust/web's `?page=markdown`): parse.rs's tree against react-markdown's
+//! (fixtures/hast.json, tools/hast.mjs), highlight.rs's tokens against shiki's (fixtures/tokens.json, tools/tokens.mjs),
+//! the blocks' places against Chromium's (fixtures/layout.json, tools/layout.mjs, tests/layout.rs), and selecting,
+//! copying and clicking links by mouse events (tests/selection.rs).
+//!
+//! Not done: a selection that runs on from one document into another (a thread's rows: [`Markdown::pos_at`],
+//! [`Markdown::block`] and [`Markdown::select`] are what it needs); scrolling a code block wider than its box sideways
+//! (it is cut off); a task key's title on hover; Mermaid and GuideMarkdown's other fences, which the thread's Markdown
+//! doesn't draw either.
 
 use std::borrow::Cow;
 
