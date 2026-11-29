@@ -1331,59 +1331,6 @@ pub fn stacks_switch(this: &Entity<Extras>, window: &Window, cx: &App) -> Option
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::extras::tests::task;
-
-    #[test]
-    fn groups_a_stack_with_a_fork_beside_it() {
-        let tasks = vec![
-            task("a", 1, "in_review", None),
-            task("b", 2, "in_review", Some("a")),
-            task("c", 3, "todo", Some("b")),
-            // A second task landing after `a`: beside the stack, and what lands after it too.
-            task("d", 4, "todo", Some("a")),
-            task("e", 5, "todo", Some("d")),
-            task("x", 6, "todo", None),
-        ];
-        let stacks = group_stacks(&tasks);
-        assert_eq!(stacks.len(), 1);
-        let s = &stacks[0];
-        let ids = |l: &[T]| l.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids(&s.main), ["a", "b", "c"]);
-        assert_eq!(ids(&s.beside), ["d", "e"]);
-        assert_eq!(s.after["d"], "a");
-        assert_eq!(stack_column(s), Status::InReview);
-        assert_eq!(lands_next(s).unwrap().id, "a");
-        let all: HashMap<String, &T> = tasks.iter().map(|t| (t.id.clone(), t)).collect();
-        let check = merge_check(s, &all);
-        assert!(!check.ok);
-        assert_eq!(check.waiting, ["c"]);
-        assert_eq!(
-            check.reason.as_deref(),
-            Some("Not through review yet: “c” (to do).")
-        );
-        let p = Placement::new(stacks.clone(), |_| true, 0);
-        assert!(p.card("a", Status::InReview).is_some());
-        assert!(p.hides("c") && p.hides("e") && !p.hides("x"));
-    }
-
-    #[test]
-    fn names_levels_by_title() {
-        let tasks = [
-            task("a", 1, "todo", None),
-            task("b", 2, "todo", None),
-            task("c", 3, "todo", None),
-            task("d", 4, "todo", None),
-        ];
-        let refs: Vec<&T> = tasks.iter().collect();
-        assert_eq!(names_of(&refs[..1], 3), "“a”");
-        assert_eq!(names_of(&refs[..2], 3), "“a” and “b”");
-        assert_eq!(names_of(&refs, 3), "“a”, “b” and 2 more");
-    }
-}
-
 // ---- what the board does with a stack (useBoardStacks.tsx) ----------------------------------------------------------
 
 impl crate::board::TaskBoard {
@@ -1560,8 +1507,10 @@ pub struct StackEditDialog {
     description: Entity<huntaway_editor::TextInput>,
     busy: bool,
     error: Option<String>,
-    on_close: std::rc::Rc<dyn Fn(&mut Window, &mut App)>,
+    on_close: OnClose,
 }
+
+type OnClose = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
 
 impl StackEditDialog {
     pub fn new(
@@ -2055,4 +2004,57 @@ fn held_choice(
             )
             .into_any_element(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extras::tests::task;
+
+    #[test]
+    fn groups_a_stack_with_a_fork_beside_it() {
+        let tasks = vec![
+            task("a", 1, "in_review", None),
+            task("b", 2, "in_review", Some("a")),
+            task("c", 3, "todo", Some("b")),
+            // A second task landing after `a`: beside the stack, and what lands after it too.
+            task("d", 4, "todo", Some("a")),
+            task("e", 5, "todo", Some("d")),
+            task("x", 6, "todo", None),
+        ];
+        let stacks = group_stacks(&tasks);
+        assert_eq!(stacks.len(), 1);
+        let s = &stacks[0];
+        let ids = |l: &[T]| l.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&s.main), ["a", "b", "c"]);
+        assert_eq!(ids(&s.beside), ["d", "e"]);
+        assert_eq!(s.after["d"], "a");
+        assert_eq!(stack_column(s), Status::InReview);
+        assert_eq!(lands_next(s).unwrap().id, "a");
+        let all: HashMap<String, &T> = tasks.iter().map(|t| (t.id.clone(), t)).collect();
+        let check = merge_check(s, &all);
+        assert!(!check.ok);
+        assert_eq!(check.waiting, ["c"]);
+        assert_eq!(
+            check.reason.as_deref(),
+            Some("Not through review yet: “c” (to do).")
+        );
+        let p = Placement::new(stacks.clone(), |_| true, 0);
+        assert!(p.card("a", Status::InReview).is_some());
+        assert!(p.hides("c") && p.hides("e") && !p.hides("x"));
+    }
+
+    #[test]
+    fn names_levels_by_title() {
+        let tasks = [
+            task("a", 1, "todo", None),
+            task("b", 2, "todo", None),
+            task("c", 3, "todo", None),
+            task("d", 4, "todo", None),
+        ];
+        let refs: Vec<&T> = tasks.iter().collect();
+        assert_eq!(names_of(&refs[..1], 3), "“a”");
+        assert_eq!(names_of(&refs[..2], 3), "“a” and “b”");
+        assert_eq!(names_of(&refs, 3), "“a”, “b” and 2 more");
+    }
 }
