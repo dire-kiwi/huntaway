@@ -39,6 +39,9 @@ Each is checked, as a test or a measurement, by the task named, before anything 
 
 For the user. Each has a proposal; the plan follows the proposal until told otherwise.
 
+On 30 November 2026 the user asked for the whole port to be done in HE-141 without stopping, and answered none of
+these, so each proposal below is what is built. A later answer changes the plan page and the code in the same change.
+
 1. **"Cranelift for the compiler."** Read as: Cranelift is rustc's code generator for native debug builds and tests,
    LLVM for release builds and the wasm32 build (Cranelift has no wasm32 backend). If it meant something else
    (Cranelift for releases too, accepting slower code; or Cranelift inside the product, as a JIT for workflows or

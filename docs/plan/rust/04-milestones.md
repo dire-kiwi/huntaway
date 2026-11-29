@@ -37,8 +37,8 @@ HE-141's pull request did R0.1 to R0.4 in part, and some of R0.5. Done: the tool
 or the wasm and release CI jobs); `huntaway-store` with the schema tier (`rust/store/FORMATS.md` lists what isn't
 covered); `huntaway-rs` serving the board's read path, checked byte for byte against the TS server; the GPUI board on
 `gpui_web` (from a fixture or a host's HTTP RPC, not yet a websocket); `test-server.sh --rust` and `--from`; and
-`scripts/ui-compare.mjs`, at 1.69% on the demo board (0.32% outside text and icons). Not done: the rest of R0.5 and its
-CI. R0.5 comes after R0.1 to R0.4. Nothing else starts before R0.5, except the types (R1.2 and R1.3,
+`scripts/ui-compare.mjs`, at 1.69% on the demo board (0.32% outside text and icons). R0.5's harness followed (`scripts/wire-diff.mjs`,
+`scripts/folder-swap.sh`, `ui-compare --cases`, the `rust-ui` and `parity` CI jobs; 03-testing.md has what it left). R0.5 comes after R0.1 to R0.4. Nothing else starts before R0.5, except the types (R1.2 and R1.3,
 after R0.3) and the UI's foundation (G0.2 and G0.3, after R0.4).
 
 | Task | Title | Does | Size | Needs | Read | Done when |
