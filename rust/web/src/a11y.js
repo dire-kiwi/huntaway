@@ -314,7 +314,11 @@ export function make_mirror(pull, request, draw) {
         if (!shift || !e.isTrusted) return
         e.stopImmediatePropagation()
         canvas()?.dispatchEvent(moved(e))
-        if (type !== "pointermove") shift = null
+        if (type !== "pointermove") {
+          shift = null
+          // As `settle` would have, which this event no longer reaches.
+          settle()
+        }
       },
       true,
     )
