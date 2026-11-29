@@ -74,7 +74,19 @@ const cases = [
   { argv: ["-v"] },
   { argv: ["serve", "--version"] },
   { argv: ["telemetry", "-v"] },
-  ...[["serve"], ["token"], ["rpc"], ["ssh-host"], ["install-service"], ["telemetry"], ["telemetry", "init"], ["telemetry", "test"], ["telemetry", "backfill"], ["google-auth"], ["import-legacy"]].map((c) => ({ argv: help(c) })),
+  ...[
+    ["serve"],
+    ["token"],
+    ["rpc"],
+    ["ssh-host"],
+    ["install-service"],
+    ["telemetry"],
+    ["telemetry", "init"],
+    ["telemetry", "test"],
+    ["telemetry", "backfill"],
+    ["google-auth"],
+    ["import-legacy"],
+  ].map((c) => ({ argv: help(c) })),
   { argv: ["--help", "serve"] },
   { argv: ["serve", "--help", "--bogus"] },
   { argv: ["-hv"] },
@@ -172,7 +184,7 @@ cases.push(
   { argv: ["rpc", "tasks.list", '{"filter":{"_tag":"ByProject","project_id":"nope"}}', "--env", serverEnv] },
   { argv: ["rpc", "host.settings", "--env", serverEnv] },
   { argv: ["rpc", "tasks.delete", '{"id":"nope"}', "--env", serverEnv] },
-  { argv: ["rpc", "host.info", "--env", testData]  },
+  { argv: ["rpc", "host.info", "--env", testData] },
 )
 
 let differ = 0

@@ -3,7 +3,7 @@
 // and unpairs. Run it against the Rust host (HUNTAWAY_IMPL=rust) or the TypeScript one; it starts neither.
 //
 //   pnpm --filter huntaway-mobile export:web --output-dir <dir>       # the web build
-//   node tests/parity/phone-check.mjs --env <test server env> --web <dir> --shots <dir> --expect <a task's title>
+//   node scripts/phone-check.mjs --env <test server env> --web <dir> --shots <dir> --expect <a task's title>
 //
 // The app looks for boards on this machine's default ports when it opens: every request to 7878 and 7879 (the live
 // boards') is turned away in the browser, so nothing reaches them.
@@ -12,9 +12,9 @@ import { createServer } from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import { dirname, extname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { open, readEnv } from "../../scripts/ui-check.mjs"
+import { open, readEnv } from "./ui-check.mjs"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const arg = (name) => {
   const i = process.argv.indexOf(name)
   return i < 0 ? undefined : process.argv[i + 1]
@@ -25,7 +25,15 @@ const shots = arg("--shots")
 const expect = arg("--expect") ?? "Demo"
 
 // The web build, served with its routes falling back to index.html.
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".ico": "image/x-icon", ".ttf": "font/ttf" }
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".ttf": "font/ttf",
+}
 const site = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname)
   let file = join(web, path)
@@ -36,9 +44,20 @@ await new Promise((r) => site.listen(0, "127.0.0.1", r))
 const siteUrl = `http://127.0.0.1:${site.address().port}`
 
 const rpc = (method, payload) =>
-  JSON.parse(execFileSync(join(root, "apps/server/bin/huntaway"), ["rpc", "--env", env.file ?? arg("--env"), method, ...(payload ? [JSON.stringify(payload)] : [])], { encoding: "utf8" }) || "null")
+  JSON.parse(
+    execFileSync(join(root, "apps/server/bin/huntaway"), ["rpc", "--env", env.file ?? arg("--env"), method, ...(payload ? [JSON.stringify(payload)] : [])], {
+      encoding: "utf8",
+    }) || "null",
+  )
 
-const ui = await open({ url: siteUrl, token: "unused", size: "412x880", touch: true, timeout: 20000, allowErrors: [/WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/.*' failed/, /net::ERR_FAILED/, /Failed to load resource/] })
+const ui = await open({
+  url: siteUrl,
+  token: "unused",
+  size: "412x880",
+  touch: true,
+  timeout: 20000,
+  allowErrors: [/WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/.*' failed/, /net::ERR_FAILED/, /Failed to load resource/],
+})
 let failed = 0
 try {
   // Never the live boards.

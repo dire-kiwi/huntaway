@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // The read-only server on both hosts (HE-141, R9.4): the cases of apps/server/src/ReadOnlyMain.test.ts and
-// tests/e2e/rehearsal.test.ts, over the wire, through the launcher. A rehearsal folder (tests/parity/rehearsal-folder.ts:
+// tests/e2e/rehearsal.test.ts, over the wire, through the launcher. A rehearsal folder (scripts/rehearsal-folder.ts:
 // an old board imported with `--rehearsal` by the TypeScript importer) is served by the TypeScript server and, on a copy,
 // by the Rust one (HUNTAWAY_IMPL=rust); on each, every read of the contract is called and every change attempted, the
 // token checked, `host.info` read; then the repository and the old folder are byte for byte what they were. The two
 // hosts' outcomes are compared method by method. A switch's folder (rehearsal: false) whose old database a process has
 // open is refused by both.
 //
-//   node tests/parity/rehearsal-check.mjs [--show]   # exit 1 on a failed check or an outcome that differs
+//   node scripts/rehearsal-check.mjs [--show]   # exit 1 on a failed check or an outcome that differs
 import { spawn, spawnSync, execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, readlinkSync, lstatSync, rmSync } from "node:fs"
@@ -16,7 +16,7 @@ import { dirname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const launcher = join(root, "apps/server/bin/huntaway")
 const show = process.argv.includes("--show")
 const sandbox = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "rehearsal-check-"))
@@ -28,7 +28,7 @@ execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: root, std
 /** A folder made by rehearsal-folder.ts, kept until `done()`. */
 const makeFolder = (args) =>
   new Promise((resolve, reject) => {
-    const child = spawn("node", [join(root, "tests/parity/rehearsal-folder.ts"), ...args], { cwd: root, stdio: ["pipe", "pipe", "inherit"] })
+    const child = spawn("node", [join(root, "scripts/rehearsal-folder.ts"), ...args], { cwd: root, stdio: ["pipe", "pipe", "inherit"] })
     const lines = createInterface({ input: child.stdout })
     lines.on("line", (line) => {
       if (!line.startsWith("{")) return
@@ -42,7 +42,7 @@ const makeFolder = (args) =>
 const snapshot = (dir) => {
   const out = []
   const walk = (d, rel) => {
-    for (const name of readdirSync(d).sort()) {
+    for (const name of readdirSync(d).toSorted()) {
       const p = join(d, name)
       const r = rel === "" ? name : `${rel}/${name}`
       const st = lstatSync(p)
@@ -60,7 +60,15 @@ const snapshot = (dir) => {
 const env = (impl) => {
   const e = {}
   for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("HUNTAWAY_")) e[k] = v
-  return { ...e, HOME: home, XDG_DATA_HOME: join(home, ".local/share"), XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...(impl === "rust" ? { HUNTAWAY_IMPL: "rust" } : {}) }
+  return {
+    ...e,
+    HOME: home,
+    XDG_DATA_HOME: join(home, ".local/share"),
+    XDG_CONFIG_HOME: join(home, ".config"),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    ...(impl === "rust" ? { HUNTAWAY_IMPL: "rust" } : {}),
+  }
 }
 
 /** `bin/huntaway serve` on `dataDir` with no `--host`: its port, its log so far, and a stop. */
@@ -84,7 +92,12 @@ const call = async (port, tag, payload, token) => {
   const headers = token === null ? [] : [["authorization", `Bearer ${token}`]]
   const body = `${JSON.stringify({ _tag: "Request", id: "1", tag, payload: payload ?? null, headers })}\n`
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/rpc`, { method: "POST", body, headers: { "content-type": "application/ndjson" }, signal: controller.signal })
+    const res = await fetch(`http://127.0.0.1:${port}/api/rpc`, {
+      method: "POST",
+      body,
+      headers: { "content-type": "application/ndjson" },
+      signal: controller.signal,
+    })
     const reader = res.body.getReader()
     let text = ""
     for (;;) {
@@ -184,6 +197,8 @@ const methods = execFileSync(join(root, "target/debug/huntaway-rs"), ["methods"]
   })
 
 let failed = 0
+/** A change refused before it acted: by `Auth`, or as its payload was decoded before `Auth`, or as unknown. */
+const refusedBefore = (o) => o === "Forbidden" || o === 'defect: "Expected object"' || o.startsWith('defect: "Unknown request tag')
 const check = (ok, what) => {
   if (!ok) failed++
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`)
@@ -215,21 +230,34 @@ try {
           JSON.stringify([true, { from: folder.oldDir, imported_at: folder.record.at }, false, ["read_only"]]),
         `${impl}: host.info says read-only, the rehearsal and no agents`,
       )
-      const refusedReads = methods.filter((m) => m.scope === "read" && /RefusedOnReadOnly|^Forbidden$|^Unauthorized$/.test(out[m.tag].outcome) && !/^(desktop|terminal|spaces|telemetry|settingsSync|link|tools|configArchives|admin)\./.test(m.tag))
-      check(refusedReads.length === 0, `${impl}: no read of a group with reads is refused (${refusedReads.map((m) => `${m.tag}: ${out[m.tag].outcome}`).join(", ")})`)
+      const refusedReads = methods.filter(
+        (m) =>
+          m.scope === "read" &&
+          /RefusedOnReadOnly|^Forbidden$|^Unauthorized$/.test(out[m.tag].outcome) &&
+          !/^(desktop|terminal|spaces|telemetry|settingsSync|link|tools|configArchives|admin)\./.test(m.tag),
+      )
+      check(
+        refusedReads.length === 0,
+        `${impl}: no read of a group with reads is refused (${refusedReads.map((m) => `${m.tag}: ${out[m.tag].outcome}`).join(", ")})`,
+      )
       const changes = methods.filter((m) => m.scope !== "read" && m.scope !== "public")
       // Over the wire a change goes with no payload, so most are refused as the payload is decoded, before `Auth`
       // (ReadOnlyMain.test.ts runs the server without serialization to reach `Auth`); those that take none, by `Auth`.
-      const refusedBefore = (o) => o === "Forbidden" || o === 'defect: "Expected object"' || o.startsWith('defect: "Unknown request tag')
       const notForbidden = changes.filter((m) => !refusedBefore(out[m.tag].outcome))
       check(
         changes.length > 100 && notForbidden.length === 0,
         `${impl}: all ${changes.length} changes are refused, ${changes.filter((m) => out[m.tag].outcome === "Forbidden").length} by Auth (${notForbidden.map((m) => `${m.tag}: ${out[m.tag].outcome}`).join(", ")})`,
       )
-      check(out["anonymous host.info"].outcome === "Unauthorized" && out["wrong token tasks.get"].outcome === "Unauthorized", `${impl}: no token or a wrong one is Unauthorized`)
+      check(
+        out["anonymous host.info"].outcome === "Unauthorized" && out["wrong token tasks.get"].outcome === "Unauthorized",
+        `${impl}: no token or a wrong one is Unauthorized`,
+      )
       check(out["public.openToken"].outcome === "NotFound", `${impl}: the open token is never given`)
       const statusFiles = out["git.status"].value?.files?.map((f) => f.path)
-      check(JSON.stringify(statusFiles) === JSON.stringify(["notes.txt"]), `${impl}: git.status reads the old folder's worktree (${JSON.stringify(statusFiles ?? out["git.status"].outcome)})`)
+      check(
+        JSON.stringify(statusFiles) === JSON.stringify(["notes.txt"]),
+        `${impl}: git.status reads the old folder's worktree (${JSON.stringify(statusFiles ?? out["git.status"].outcome)})`,
+      )
     } finally {
       await server.stop()
     }
@@ -259,8 +287,15 @@ try {
   await new Promise((r) => holder.stdout.once("data", r))
   try {
     for (const impl of ["ts", "rust"]) {
-      const r = spawnSync(launcher, ["serve", "--port", "0", "--host", "127.0.0.1", "--no-agents", "--data-dir", sw.dataDir], { env: env(impl), encoding: "utf8", timeout: 30_000 })
-      check(r.status === 1 && !r.stdout.includes("HUNTAWAY_READY") && r.stderr.includes(`process ${holder.pid}`) && r.stderr.includes("stop the old server"), `${impl}: a switch's server refuses while the old database is open (${r.status}: ${r.stderr.trim().split("\n").at(-1)})`)
+      const r = spawnSync(launcher, ["serve", "--port", "0", "--host", "127.0.0.1", "--no-agents", "--data-dir", sw.dataDir], {
+        env: env(impl),
+        encoding: "utf8",
+        timeout: 30_000,
+      })
+      check(
+        r.status === 1 && !r.stdout.includes("HUNTAWAY_READY") && r.stderr.includes(`process ${holder.pid}`) && r.stderr.includes("stop the old server"),
+        `${impl}: a switch's server refuses while the old database is open (${r.status}: ${r.stderr.trim().split("\n").at(-1)})`,
+      )
     }
   } finally {
     holder.kill("SIGKILL")

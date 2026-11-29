@@ -1,15 +1,15 @@
-// A rehearsal folder for tests/parity/rehearsal-check.mjs (HE-141, R9.4): `@huntaway/testing`'s `importedFolder`, an
+// A rehearsal folder for scripts/rehearsal-check.mjs (HE-141, R9.4): `@huntaway/testing`'s `importedFolder`, an
 // old board imported with `import-legacy --rehearsal --check` by the TypeScript importer (which the Rust server doesn't
 // have), with a task whose worktree is in the old folder. It prints the folder as one JSON line, then keeps it until
 // its stdin ends, and removes it.
 //
-//   node tests/parity/rehearsal-folder.ts [--switch]   # --switch: a switch's folder (rehearsal: false)
+//   node scripts/rehearsal-folder.ts [--switch]   # --switch: a switch's folder (rehearsal: false)
 //
 // Its packages are resolved from packages/testing, which depends on them (the repository's root doesn't).
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 
-const from = createRequire(new URL("../../packages/testing/package.json", import.meta.url))
+const from = createRequire(new URL("../packages/testing/package.json", import.meta.url))
 const load = (name: string) => import(pathToFileURL(from.resolve(name)).href)
 const NodeServices = await load("@effect/platform-node/NodeServices")
 const { Effect } = await load("effect")
