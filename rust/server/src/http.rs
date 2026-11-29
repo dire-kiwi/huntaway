@@ -40,6 +40,14 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
             axum::routing::get(terminal_socket),
         )
         .route("/api/browser/{ticket}", axum::routing::get(browser_socket))
+        .route(
+            "/api/spaces/v/{ticket}/",
+            axum::routing::any(crate::spaces_relay::relay),
+        )
+        .route(
+            "/api/spaces/v/{ticket}/{*rest}",
+            axum::routing::any(crate::spaces_relay::relay),
+        )
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)

@@ -46,6 +46,7 @@ pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
 pub mod desktop;
+pub mod spaces;
 pub mod git;
 pub mod github_repos;
 pub mod host;
@@ -112,6 +113,7 @@ pub fn registry() -> Registry {
     analytics::register(&mut r);
     browser::register(&mut r);
     desktop::register(&mut r);
+    spaces::register(&mut r);
     r
 }
 
@@ -139,6 +141,10 @@ pub struct Server {
     pub browsers: Arc<huntaway_machine::browser::Browsers>,
     /// R7.8: computer use (`huntaway-machine`): `desktop.*` and the `desktop` tools.
     pub desktop: Arc<huntaway_machine::desktop::Desktop>,
+    /// R7.9: Spaces and their site sign-ins (`huntaway-machine`): `spaces.*`, `signIns.*`, `/api/spaces/v/<ticket>/`
+    /// and the `spaces` tools.
+    pub spaces: Arc<huntaway_machine::spaces::Spaces>,
+    pub sign_ins: Arc<huntaway_machine::spaces::sign_ins::SignIns>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
@@ -365,6 +371,11 @@ impl Server {
         let terminals = terminals(&config, &db);
         let browsers = browsers(&config, &db);
         let desktop = desktop(&config, &db, &events);
+        let spaces = spaces(&config, &identity, &db);
+        let sign_ins = Arc::new(huntaway_machine::spaces::sign_ins::SignIns::new(
+            db.clone(),
+            spaces.clone(),
+        ));
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -388,6 +399,8 @@ impl Server {
             terminals,
             browsers,
             desktop,
+            spaces,
+            sign_ins,
             config,
             identity,
             about,
@@ -550,6 +563,21 @@ pub(crate) fn desktop(
     parts.desktop_locked = config.desktop_locked;
     parts.path = config.path.clone();
     Desktop::new(parts)
+}
+
+/// The host's Spaces: `HUNTAWAY_DOCKER` and `HUNTAWAY_SPACES_IMAGE`, the containers labelled with this host's id.
+pub(crate) fn spaces(
+    config: &ServerConfig,
+    identity: &Identity,
+    db: &Arc<Db>,
+) -> Arc<huntaway_machine::spaces::Spaces> {
+    huntaway_machine::spaces::Spaces::new(huntaway_machine::spaces::SpacesParts {
+        db: db.clone(),
+        host_id: identity.host_id.clone(),
+        base_image: config.spaces_image.clone(),
+        docker_bin: config.docker_bin.clone(),
+        home: config.home.clone(),
+    })
 }
 
 /// A request in flight: what stops it, and what its stream waits on for the client's `Ack`.

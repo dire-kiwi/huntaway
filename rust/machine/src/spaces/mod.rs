@@ -10,6 +10,7 @@ pub mod driver_mcp;
 pub mod service;
 pub mod sign_ins;
 pub mod spacesd;
+pub mod tools;
 pub mod teleport;
 
 pub use service::{RelayTarget, Spaces, SpacesParts, TOOLS_SETTING};

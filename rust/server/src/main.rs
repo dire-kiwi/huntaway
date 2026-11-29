@@ -272,6 +272,38 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // its `RunLink` with the permission prompts and the questions.
     let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
     server.set_runs(runs.clone());
+    // R7.9: the `spaces` server's tools, served while the host's page has them on and Docker answers. Its links name
+    // the board by `public_url`, else this server on 127.0.0.1.
+    let board_url: Arc<dyn Fn() -> String + Send + Sync> = Arc::new({
+        let (db, runs) = (db.clone(), runs.clone());
+        move || {
+            let set = db
+                .read(huntaway_store::rows::settings::host_settings)
+                .ok()
+                .and_then(|s| s.public_url)
+                .unwrap_or_default();
+            match set.trim() {
+                "" => format!(
+                    "http://127.0.0.1:{}",
+                    runs.port.load(std::sync::atomic::Ordering::Relaxed)
+                ),
+                url => url.to_owned(),
+            }
+        }
+    });
+    huntaway_machine::spaces::tools::register(
+        &mcp.servers,
+        Arc::new(huntaway_machine::spaces::tools::SpacesTools {
+            spaces: server.spaces.clone(),
+            sign_ins: server.sign_ins.clone(),
+            hooks: Arc::new(huntaway_mcp::hooks::PermissionHooks {
+                permissions: server.permissions.clone(),
+            }),
+            host_name: server.identity.host_name.clone(),
+            board_url,
+            requests: None,
+        }),
+    );
     // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
     let github = &server.git().github;
     huntaway_mcp::gh::register(
