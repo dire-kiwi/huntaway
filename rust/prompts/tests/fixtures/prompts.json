@@ -23331,6 +23331,96 @@
   "out": "Look for correctness problems: bugs, crashes, data loss, security holes, a broken build or tests, and anything that doesn't do what the task asks. Read the surrounding code where you need to. If you have a code review skill or command (such as /code-review), use it."
  },
  {
+  "fn": "project_start",
+  "args": [
+   "﻿ Plan "
+  ],
+  "out": "Plan"
+ },
+ {
+  "fn": "project_review",
+  "args": [
+   "﻿ Plan "
+  ],
+  "out": "Plan"
+ },
+ {
+  "fn": "project_merge",
+  "args": [
+   "﻿ Plan "
+  ],
+  "out": "Plan"
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "﻿ Plan ",
+   null
+  ],
+  "out": "Plan"
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "﻿ Plan ",
+   "  Look at the SQL only.  "
+  ],
+  "out": "Look at the SQL only."
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "﻿ Plan ",
+   "   "
+  ],
+  "out": "Plan"
+ },
+ {
+  "fn": "project_start",
+  "args": [
+   ""
+  ],
+  "out": ""
+ },
+ {
+  "fn": "project_review",
+  "args": [
+   ""
+  ],
+  "out": ""
+ },
+ {
+  "fn": "project_merge",
+  "args": [
+   ""
+  ],
+  "out": ""
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "",
+   null
+  ],
+  "out": ""
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "",
+   "  Look at the SQL only.  "
+  ],
+  "out": "Look at the SQL only."
+ },
+ {
+  "fn": "reviewer_instructions",
+  "args": [
+   "",
+   "   "
+  ],
+  "out": ""
+ },
+ {
   "fn": "key_prefix",
   "args": [
    {

@@ -1163,7 +1163,7 @@ for (const [t, text, b] of [
 
 // ---------------------------------------------------------------- the project's prompts (start.test.ts)
 
-for (const own of [null, "  Plan first.\n", "   "]) {
+for (const own of [null, "  Plan first.\n", "   ", "\ufeff\u00a0Plan\u0085\u2028", "\u0085"]) {
   add("project_start", [own], project.projectStart(own === null ? null : { start_prompt: own }))
   add("project_review", [own], project.projectReview({ review_prompt: own }))
   add("project_merge", [own], project.projectMerge({ merge_prompt: own }))
