@@ -239,10 +239,10 @@ impl SettingsPage {
                 ),
                 Some(vec![
                     div()
-                        .child(
+                        .child(huntaway_a11y::text(
                             "A config is a Claude Code, Codex or ACP agent config directory on a host, with its own \
                              login, settings and history. A thread's config decides which agent runs it.",
-                        )
+                        ))
                         .into_any_element(),
                     help_code(&[
                         (

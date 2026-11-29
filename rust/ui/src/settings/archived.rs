@@ -55,10 +55,10 @@ impl SettingsPage {
                     .py(px(12.))
                     .text_px(12.5)
                     .text_color(theme::faint())
-                    .child(
+                    .child(huntaway_a11y::text(
                         "No archived projects. Archive one from its menu in the sidebar (right-click it) or its \
                          settings.",
-                    )
+                    ))
                     .into_any_element(),
             ]
         } else {

@@ -269,6 +269,7 @@ pub fn start() {
                 return;
             };
             let client = huntaway_ui::live::connect(cx, url, token);
+            huntaway_ui::notifier::start(&app, &client, cx); // R7.11 hook: the board's own notifications
             composer::start(&store, cx); // G3.4 hook
             extras::start(
                 &view,

@@ -605,6 +605,10 @@ impl Render for Sidebar {
         // The plugins' pages (`PluginEntries`); none leaves no gap.
         let plugin_rows = (!plugins.is_empty()).then(|| {
             div()
+                .relative()
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Navigation).name("Plugins"),
+                ))
                 .flex()
                 .flex_col()
                 .gap(px(2.))

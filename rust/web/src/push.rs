@@ -113,12 +113,102 @@ async fn current_subscription() -> Result<Option<web_sys::PushSubscription>, Str
     };
     let manager = reg.push_manager().map_err(error_text)?;
     let had = wait(manager.get_subscription().map_err(error_text)?).await?;
-    Ok(had.dyn_into::<web_sys::PushSubscription>().ok())
+    // Read as a subscription by its members, not its class, as the React app's code reads it (a test's stand-in, a
+    // polyfill's).
+    Ok((!had.is_null() && !had.is_undefined()).then(|| had.unchecked_into::<web_sys::PushSubscription>()))
 }
 
 /// The web build's [`PushHost`].
 pub struct WebPush {
     store: Store,
+    /// Whether this tab holds the `ia.notifications` lock (or, without Web Locks, the freshest heartbeat).
+    leader: Rc<Leader>,
+}
+
+/// Which tab of the browser notifies (notifier.ts's `lead`): the first to ask holds the `ia.notifications` Web Lock
+/// for as long as it's open; pages without locks (not secure) take turns by a heartbeat in `ia.notifyLeader`.
+pub struct Leader {
+    tab: String,
+    held: std::cell::Cell<bool>,
+    locks: bool,
+}
+
+const LEADER_KEY: &str = "ia.notifyLeader";
+
+thread_local! {
+    static LEADER: std::cell::RefCell<Option<Rc<Leader>>> = const { std::cell::RefCell::new(None) };
+}
+
+impl Leader {
+    /// The page's one, started the first time it's asked for.
+    fn page() -> Rc<Leader> {
+        LEADER.with(|l| l.borrow_mut().get_or_insert_with(Leader::start).clone())
+    }
+
+    fn start() -> Rc<Leader> {
+        let tab: String = (0..8)
+            .map(|_| format!("{:02x}", (js_sys::Math::random() * 256.) as u8))
+            .collect();
+        let locks = window()
+            .map(|w| Reflect::get(&w.navigator(), &"locks".into()).unwrap_or(JsValue::UNDEFINED))
+            .filter(|l| !l.is_undefined() && !l.is_null());
+        let leader = Rc::new(Leader {
+            tab,
+            held: std::cell::Cell::new(false),
+            locks: locks.is_some(),
+        });
+        if let Some(locks) = locks {
+            // Held until the page goes: the promise it's given never settles.
+            let held = leader.clone();
+            let take = Closure::<dyn FnMut() -> js_sys::Promise>::new(move || {
+                held.held.set(true);
+                js_sys::Promise::new(&mut |_, _| {})
+            });
+            if let Ok(request) = Reflect::get(&locks, &"request".into())
+                && let Ok(request) = request.dyn_into::<js_sys::Function>()
+            {
+                let _ = request.call2(&locks, &"ia.notifications".into(), take.as_ref());
+            }
+            take.forget();
+        } else {
+            leader.beat();
+            let beat = leader.clone();
+            let every = Closure::<dyn FnMut()>::new(move || {
+                beat.beat();
+            });
+            if let Some(w) = window() {
+                let _ = w.set_interval_with_callback_and_timeout_and_arguments_0(every.as_ref().unchecked_ref(), 2_000);
+            }
+            every.forget();
+        }
+        leader
+    }
+
+    /// Takes the heartbeat over where it has gone stale (or is this tab's), and says whether it's this tab's.
+    fn beat(&self) -> bool {
+        let Some(storage) = window().and_then(|w| w.local_storage().ok().flatten()) else {
+            return true;
+        };
+        let read = || {
+            storage
+                .get_item(LEADER_KEY)
+                .ok()
+                .flatten()
+                .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+        };
+        let now = js_sys::Date::now();
+        let stale = read().is_none_or(|v| {
+            v["tab"].as_str() == Some(self.tab.as_str()) || now - v["at"].as_f64().unwrap_or(0.) > 6_000.
+        });
+        if stale {
+            let _ = storage.set_item(LEADER_KEY, &serde_json::json!({"tab": self.tab, "at": now}).to_string());
+        }
+        read().is_some_and(|v| v["tab"].as_str() == Some(self.tab.as_str()))
+    }
+
+    fn leading(&self) -> bool {
+        if self.locks { self.held.get() } else { self.beat() }
+    }
 }
 
 impl PushHost for WebPush {
@@ -242,9 +332,10 @@ impl PushHost for WebPush {
             options.set_user_visible_only(true);
             options.set_application_server_key(&Uint8Array::from(key.as_slice()));
             let sub = wait(manager.subscribe_with_options(&options).map_err(error_text)?).await?;
-            let sub = sub
-                .dyn_into::<web_sys::PushSubscription>()
-                .map_err(error_text)?;
+            if sub.is_null() || sub.is_undefined() {
+                return Err("The browser gave no subscription.".into());
+            }
+            let sub = sub.unchecked_into::<web_sys::PushSubscription>();
             Ok(subscription_of(&sub))
         }
         .boxed_local()
@@ -258,6 +349,47 @@ impl PushHost for WebPush {
             Ok(())
         }
         .boxed_local()
+    }
+
+    fn show_task_notification(
+        &self,
+        title: &str,
+        body: &str,
+        on_click: Box<dyn Fn()>,
+    ) -> Option<Rc<dyn Fn()>> {
+        if self.permission() != Permission::Granted {
+            return None;
+        }
+        // Silent: the sound is a setting of its own.
+        let options = web_sys::NotificationOptions::new();
+        options.set_body(body);
+        options.set_icon("/icon.svg");
+        options.set_silent(Some(true));
+        // Some browsers have the API but only let service workers show them (Chrome on Android).
+        let n = web_sys::Notification::new_with_options(title, &options).ok()?;
+        let shown = n.clone();
+        let click = Closure::<dyn FnMut()>::new(move || {
+            shown.close();
+            if let Some(w) = window() {
+                let _ = w.focus();
+            }
+            desktop_call("focus");
+            on_click();
+        });
+        let _ = n.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
+        click.forget();
+        let close = n.clone();
+        Some(Rc::new(move || close.close()))
+    }
+
+    fn leading(&self) -> bool {
+        self.leader.leading()
+    }
+
+    fn focused(&self) -> bool {
+        window()
+            .and_then(|w| w.document())
+            .is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible && d.has_focus().unwrap_or(false))
     }
 
     fn show_notification(&self, title: &str, body: &str) {
@@ -316,7 +448,22 @@ fn opened(router: &Router, data: &JsValue) {
 pub fn host(store: &Store) -> Rc<WebPush> {
     Rc::new(WebPush {
         store: store.clone(),
+        leader: Leader::page(),
     })
+}
+
+/// Calls the desktop app's bridge's `name` (its preload's), where it has it.
+fn desktop_call(name: &str) {
+    let Some(w) = window() else { return };
+    let Ok(bridge) = Reflect::get(&w, &"huntawayDesktop".into()) else { return };
+    if !bridge.is_object() {
+        return;
+    }
+    if let Ok(f) = Reflect::get(&bridge, &name.into())
+        && let Ok(f) = f.dyn_into::<js_sys::Function>()
+    {
+        let _ = f.call0(&bridge);
+    }
 }
 
 /// Registers the service worker, which shows push notifications, and opens the task a notification is for when it's

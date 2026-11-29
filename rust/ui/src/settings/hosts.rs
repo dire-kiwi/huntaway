@@ -78,69 +78,6 @@ pub fn status_of(host: &Host) -> (&'static str, gpui::Hsla) {
     }
 }
 
-fn short(c: Option<&str>) -> Option<String> {
-    c.map(|c| c.chars().take(7).collect())
-}
-
-/// The version line (`HostVersion`): what the host runs, and whether it needs an update. `mt` is its `mt-0.5`, which
-/// collapses into the margin above it on a host's page (`space-y-1`, a block box).
-pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
-    let outdated = host.status.as_deref() == Some("needs_update");
-    if host.version.is_none() && !outdated {
-        return None;
-    }
-    let local = board.hosts.iter().find(|h| h.local);
-    let behind = !host.local
-        && host.commit.is_some()
-        && local.and_then(|l| l.commit.as_ref()).is_some()
-        && host.commit != local.and_then(|l| l.commit.clone());
-    Some(
-        div()
-            .mt(px(mt))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text_px(11.5)
-            .line_height(px(17.25))
-            .text_color(theme::faint())
-            .children(host.version.as_ref().map(|v| {
-                let mut s = format!("v{v}");
-                if let Some(p) = host.protocol {
-                    s.push_str(&format!(" · protocol {p}"));
-                }
-                if let Some(c) = short(host.commit.as_deref()) {
-                    s.push_str(&format!(" · {c}"));
-                }
-                div().h(px(17.)).mono().child(huntaway_a11y::text(s))
-            }))
-            .when(outdated, |d| {
-                d.child(
-                    div()
-                        .rounded(px(4.))
-                        .bg(theme::alpha(
-                            theme::status(huntaway_widgets::Status::NeedsAttention),
-                            0.15,
-                        ))
-                        .px(px(6.))
-                        .py(px(1.))
-                        .text_color(tw::amber_300())
-                        .child(huntaway_a11y::text("Needs an update")),
-                )
-            })
-            .when(behind && !outdated, |d| {
-                d.child(
-                    div()
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(format!(
-                            "differs from this board ({})",
-                            short(local.and_then(|l| l.commit.as_deref())).unwrap_or_default()
-                        ))),
-                )
-            })
-            .into_any_element(),
-    )
-}
-
 impl SettingsPage {
     /// Add host's dialog, by URL with `url` filled in (a nearby host's Link), else over SSH.
     pub(super) fn open_add_host(&mut self, url: Option<String>, window: &mut Window, cx: &mut Context<Self>) {

@@ -33,10 +33,10 @@ fn old_ui_switch() -> Option<AnyElement> {
                     back();
                 }
             }),
-            Help::new("experiment-help-new-ui", label).child(div().child(
+            Help::new("experiment-help-new-ui", label).child(div().child(huntaway_a11y::text(
                 "The board drawn by the new UI (GPUI, in WebAssembly), in this browser only. Switch it off for the old \
                  one (React), which is kept for one release.",
-            )),
+            ))),
         )
         .h_full()
         .into_any_element(),

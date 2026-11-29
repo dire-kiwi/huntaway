@@ -263,10 +263,10 @@ impl SettingsPage {
                 } else if release.is_none() {
                     lines.push(
                         div()
-                            .child(
+                            .child(huntaway_a11y::text(
                                 "No source checkout found, so restart reuses the current binary. Start the server \
                                  with --source-dir to enable rebuilds.",
-                            )
+                            ))
                             .into_any_element(),
                     );
                 }
