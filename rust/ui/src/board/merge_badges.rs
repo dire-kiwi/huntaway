@@ -2,7 +2,10 @@
 //! (board/MergesInto.tsx's `MergesIntoBadge`, `IncomingBadge`), and the model a task made from one prompt with others
 //! runs with (board/Fanout.tsx's `FanoutBadge`). The task view's sections of the same are in task::merges.
 
-use gpui::{AnyElement, App, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::*, px,
+};
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::Board;
 use huntaway_protocol::domain::{AgentConfig, Project, Resolution, Status, TaskKind};
@@ -29,7 +32,11 @@ fn project_of<'a>(board: &'a Board, t: &HTask) -> Option<&'a Project> {
 
 /// "SHOP-3".
 pub fn key_of(board: &Board, t: &HTask) -> String {
-    format!("{}-{}", model::key_prefix(t, project_of(board, t)), t.number)
+    format!(
+        "{}-{}",
+        model::key_prefix(t, project_of(board, t)),
+        t.number
+    )
 }
 
 /// How a task's status reads in a list of them (`statusLabel`): merged, closed, or its column.
@@ -328,7 +335,11 @@ pub fn fanout(board: &Board, t: &HTask) -> Vec<HTask> {
         .filter(|x| x.host_id == t.host_id && x.fanout_id.as_deref() == Some(f))
         .cloned()
         .collect();
-    v.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.number.cmp(&b.number)));
+    v.sort_by(|a, b| {
+        a.created_at
+            .cmp(&b.created_at)
+            .then(a.number.cmp(&b.number))
+    });
     v
 }
 
@@ -395,7 +406,11 @@ pub fn fanout_badge(t: &HTask, env: &CardEnv) -> Option<AnyElement> {
                 app.read(cx).router.open_compare(&id);
             })
             .child(icon("cpu", 11., color))
-            .child(div().truncate().child(huntaway_a11y::text(labels[i].clone())))
+            .child(
+                div()
+                    .truncate()
+                    .child(huntaway_a11y::text(labels[i].clone())),
+            )
             .a11y(Node::new(Role::Button).title(title))
             .into_any_element(),
     )

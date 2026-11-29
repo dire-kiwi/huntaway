@@ -1149,8 +1149,15 @@ impl TaskView {
                 &links,
                 false,
                 std::rc::Rc::new(move |i, _, cx| {
-                    let rest: Vec<_> = all.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, l)| l.clone()).collect();
-                    this.update(cx, |v, cx| v.change(&t, "asana", json!({ "external_links": rest }), true, cx))
+                    let rest: Vec<_> = all
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, _)| *j != i)
+                        .map(|(_, l)| l.clone())
+                        .collect();
+                    this.update(cx, |v, cx| {
+                        v.change(&t, "asana", json!({ "external_links": rest }), true, cx)
+                    })
                 }),
             ));
         }
@@ -1175,7 +1182,13 @@ impl TaskView {
                                     let mut next = t2.external_links.clone();
                                     next.push(crate::asana::asana_link(&picked));
                                     this.update(cx, |v, cx| {
-                                        v.change(&t2, "asana", json!({ "external_links": next }), true, cx)
+                                        v.change(
+                                            &t2,
+                                            "asana",
+                                            json!({ "external_links": next }),
+                                            true,
+                                            cx,
+                                        )
                                     })
                                 },
                                 |_, _| {},

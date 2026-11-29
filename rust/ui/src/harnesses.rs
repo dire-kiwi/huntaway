@@ -52,7 +52,10 @@ pub fn lists_models(agent: Agent) -> bool {
 /// Whether `m` is one of Claude's models (`isClaudeModel`).
 pub fn is_claude_model(m: &str) -> bool {
     let v = m.trim().to_lowercase();
-    MODEL_ALIASES.contains(&v.as_str()) || v == "default" || v == "opusplan" || v.starts_with("claude")
+    MODEL_ALIASES.contains(&v.as_str())
+        || v == "default"
+        || v == "opusplan"
+        || v.starts_with("claude")
 }
 
 /// The options a config's model picker has (`modelOptions`): Claude's aliases, or the models it lists.
@@ -61,7 +64,16 @@ pub fn model_options(agent: Agent, models: Option<&[AgentModel]>) -> Vec<(String
         models
             .unwrap_or_default()
             .iter()
-            .map(|m| (m.id.clone(), if m.name.is_empty() { m.id.clone() } else { m.name.clone() }))
+            .map(|m| {
+                (
+                    m.id.clone(),
+                    if m.name.is_empty() {
+                        m.id.clone()
+                    } else {
+                        m.name.clone()
+                    },
+                )
+            })
             .collect()
     } else {
         MODEL_ALIASES
@@ -76,26 +88,49 @@ pub fn model_options(agent: Agent, models: Option<&[AgentModel]>) -> Vec<(String
 }
 
 /// The efforts to offer (`effortOptions`): Claude's, or those the model (or its default) takes, in its order.
-pub fn effort_options(agent: Option<Agent>, models: Option<&[AgentModel]>, model: &str) -> Vec<String> {
+pub fn effort_options(
+    agent: Option<Agent>,
+    models: Option<&[AgentModel]>,
+    model: &str,
+) -> Vec<String> {
     let all = || EFFORTS.iter().map(|e| e.to_string()).collect::<Vec<_>>();
     let Some(models) = models.filter(|m| !m.is_empty() && agent.is_some_and(lists_models)) else {
         return all();
     };
-    let m = models.iter().find(|x| x.id == model).or_else(|| models.iter().find(|x| x.is_default)).or(models.first());
+    let m = models
+        .iter()
+        .find(|x| x.id == model)
+        .or_else(|| models.iter().find(|x| x.is_default))
+        .or(models.first());
     match m {
-        Some(m) if !m.efforts.is_empty() => m.efforts.iter().filter(|e| EFFORTS.contains(&e.as_str())).cloned().collect(),
+        Some(m) if !m.efforts.is_empty() => m
+            .efforts
+            .iter()
+            .filter(|e| EFFORTS.contains(&e.as_str()))
+            .cloned()
+            .collect(),
         _ => all(),
     }
 }
 
 /// The model a thread inherits, as its agent sees it (`inheritedModel`): Codex and ACP agents skip Claude's.
-pub fn inherited_model(agent: Option<Agent>, models: Option<&[AgentModel]>, candidates: &[Option<String>]) -> Option<String> {
+pub fn inherited_model(
+    agent: Option<Agent>,
+    models: Option<&[AgentModel]>,
+    candidates: &[Option<String>],
+) -> Option<String> {
     let own = agent.is_some_and(lists_models);
-    if let Some(m) = candidates.iter().flatten().find(|m| !m.trim().is_empty() && !(own && is_claude_model(m))) {
+    if let Some(m) = candidates
+        .iter()
+        .flatten()
+        .find(|m| !m.trim().is_empty() && !(own && is_claude_model(m)))
+    {
         return Some(m.clone());
     }
     if own {
-        models.and_then(|ms| ms.iter().find(|m| m.is_default)).map(|m| m.id.clone())
+        models
+            .and_then(|ms| ms.iter().find(|m| m.is_default))
+            .map(|m| m.id.clone())
     } else {
         None
     }
@@ -104,9 +139,16 @@ pub fn inherited_model(agent: Option<Agent>, models: Option<&[AgentModel]>, cand
 /// Whether `id` is a numbered release of family `alias` (`gpt-6.1-sol`).
 fn release_of(id: &str, alias: &str) -> bool {
     let id = id.to_lowercase();
-    let Some(rest) = id.strip_prefix("gpt-") else { return false };
-    let Some(num) = rest.strip_suffix(&format!("-{alias}")) else { return false };
-    !num.is_empty() && num.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    let Some(rest) = id.strip_prefix("gpt-") else {
+        return false;
+    };
+    let Some(num) = rest.strip_suffix(&format!("-{alias}")) else {
+        return false;
+    };
+    !num.is_empty()
+        && num
+            .split('.')
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Compares ids as `localeCompare(…, { numeric: true })` does: runs of digits by their value.
@@ -125,7 +167,9 @@ fn numeric_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let (pa, pb) = (parts(a), parts(b));
     for (x, y) in pa.iter().zip(&pb) {
         let o = if x.0 && y.0 {
-            x.1.parse::<u64>().unwrap_or(0).cmp(&y.1.parse::<u64>().unwrap_or(0))
+            x.1.parse::<u64>()
+                .unwrap_or(0)
+                .cmp(&y.1.parse::<u64>().unwrap_or(0))
         } else {
             x.1.to_lowercase().cmp(&y.1.to_lowercase())
         };
@@ -138,19 +182,31 @@ fn numeric_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// A config's models as words, with Codex's family aliases naming their latest release.
 fn model_words(c: &HarnessConfig) -> Vec<(String, String, String)> {
-    let mut out: Vec<(String, String, String)> = c.models.iter().map(|(id, l)| (id.clone(), id.clone(), l.clone())).collect();
+    let mut out: Vec<(String, String, String)> = c
+        .models
+        .iter()
+        .map(|(id, l)| (id.clone(), id.clone(), l.clone()))
+        .collect();
     if c.agent != Agent::Codex {
         return out;
     }
     for alias in CODEX_MODEL_ALIASES {
-        let mut releases: Vec<&(String, String)> = c.models.iter().filter(|(id, _)| release_of(id, alias)).collect();
+        let mut releases: Vec<&(String, String)> = c
+            .models
+            .iter()
+            .filter(|(id, _)| release_of(id, alias))
+            .collect();
         releases.sort_by(|a, b| numeric_cmp(&b.0, &a.0));
         if let Some((id, _)) = releases.first()
             && !out.iter().any(|(_, w, _)| w.eq_ignore_ascii_case(alias))
         {
             let mut a = alias.to_string();
             a[..1].make_ascii_uppercase();
-            out.push((id.clone(), alias.to_string(), format!("{a} (latest · {id})")));
+            out.push((
+                id.clone(),
+                alias.to_string(),
+                format!("{a} (latest · {id})"),
+            ));
         }
     }
     out
@@ -170,45 +226,97 @@ fn slug(s: &str) -> String {
 }
 
 /// The words `!` takes, in the order they're offered (`harnessWords`).
-pub fn harness_words(configs: &[HarnessConfig], selected: &str, default_word: &str) -> Vec<HarnessWord> {
-    let Some(sel) = configs.iter().find(|c| c.id == selected).or(configs.first()) else {
+pub fn harness_words(
+    configs: &[HarnessConfig],
+    selected: &str,
+    default_word: &str,
+) -> Vec<HarnessWord> {
+    let Some(sel) = configs
+        .iter()
+        .find(|c| c.id == selected)
+        .or(configs.first())
+    else {
         return vec![];
     };
     let many = configs.len() > 1;
-    let named = |c: &HarnessConfig, what: &str| if many { format!("{what} · {}", c.name) } else { what.to_owned() };
+    let named = |c: &HarnessConfig, what: &str| {
+        if many {
+            format!("{what} · {}", c.name)
+        } else {
+            what.to_owned()
+        }
+    };
     let mut order: Vec<&HarnessConfig> = vec![sel];
     order.extend(configs.iter().filter(|c| c.id != sel.id));
     let slugs: Vec<String> = configs.iter().map(|c| slug(&c.name)).collect();
     let config_word = |c: &HarnessConfig| {
         let i = configs.iter().position(|x| x.id == c.id).unwrap_or(0);
         let own = &slugs[i];
-        if slugs.iter().filter(|s| *s == own).count() > 1 { format!("{own}-{}", i + 1) } else { own.clone() }
+        if slugs.iter().filter(|s| *s == own).count() > 1 {
+            format!("{own}-{}", i + 1)
+        } else {
+            own.clone()
+        }
     };
     let mut out: Vec<HarnessWord> = vec![];
     let mut add = |word: String, harness: Harness, label: String| {
         if !out.iter().any(|x| x.word.eq_ignore_ascii_case(&word)) {
-            out.push(HarnessWord { word, harness, label });
+            out.push(HarnessWord {
+                word,
+                harness,
+                label,
+            });
         }
     };
-    add(default_word.into(), Harness { config: sel.id.clone(), model: String::new() }, named(sel, "Default model"));
+    add(
+        default_word.into(),
+        Harness {
+            config: sel.id.clone(),
+            model: String::new(),
+        },
+        named(sel, "Default model"),
+    );
     for c in &order {
         for (id, w, l) in model_words(c) {
-            add(w, Harness { config: c.id.clone(), model: id }, named(c, &l));
+            add(
+                w,
+                Harness {
+                    config: c.id.clone(),
+                    model: id,
+                },
+                named(c, &l),
+            );
         }
     }
     if many {
         for c in &order {
             for (id, w, l) in model_words(c) {
-                let shared = configs
-                    .iter()
-                    .any(|o| o.id != c.id && (o.agent == c.agent || o.models.iter().any(|(x, _)| x.eq_ignore_ascii_case(&id))));
+                let shared = configs.iter().any(|o| {
+                    o.id != c.id
+                        && (o.agent == c.agent
+                            || o.models.iter().any(|(x, _)| x.eq_ignore_ascii_case(&id)))
+                });
                 if shared {
-                    add(format!("{w}.{}", config_word(c)), Harness { config: c.id.clone(), model: id }, named(c, &l));
+                    add(
+                        format!("{w}.{}", config_word(c)),
+                        Harness {
+                            config: c.id.clone(),
+                            model: id,
+                        },
+                        named(c, &l),
+                    );
                 }
             }
         }
         for c in &order {
-            add(config_word(c), Harness { config: c.id.clone(), model: String::new() }, named(c, "Default model"));
+            add(
+                config_word(c),
+                Harness {
+                    config: c.id.clone(),
+                    model: String::new(),
+                },
+                named(c, "Default model"),
+            );
         }
     }
     out
@@ -236,31 +344,93 @@ mod tests {
             id: id.into(),
             name: name.into(),
             agent: Agent::Codex,
-            models: models.iter().map(|m| (m.to_string(), m.to_string())).collect(),
+            models: models
+                .iter()
+                .map(|m| (m.to_string(), m.to_string()))
+                .collect(),
         }
     }
 
     #[test]
     fn words_name_models_aliases_and_configs() {
-        let claude = HarnessConfig { id: "c".into(), name: "Claude".into(), agent: Agent::Claude, models: model_options(Agent::Claude, None) };
+        let claude = HarnessConfig {
+            id: "c".into(),
+            name: "Claude".into(),
+            agent: Agent::Claude,
+            models: model_options(Agent::Claude, None),
+        };
         let a = codex("a", "Work", &["gpt-5.5", "gpt-6-sol", "gpt-6.1-sol"]);
         let b = codex("b", "Personal", &["gpt-5.5"]);
         let words = harness_words(&[a.clone(), b.clone(), claude], "a", "default");
-        let find = |w: &str| words.iter().find(|x| x.word == w).map(|x| x.harness.clone());
-        assert_eq!(find("gpt-5.5"), Some(Harness { config: "a".into(), model: "gpt-5.5".into() }));
-        assert_eq!(find("gpt-5.5.personal"), Some(Harness { config: "b".into(), model: "gpt-5.5".into() }));
-        assert_eq!(find("sol"), Some(Harness { config: "a".into(), model: "gpt-6.1-sol".into() }));
-        assert_eq!(find("opus"), Some(Harness { config: "c".into(), model: "opus".into() }));
-        assert_eq!(find("personal"), Some(Harness { config: "b".into(), model: String::new() }));
-        assert!(words.iter().any(|w| w.label == "Sol (latest · gpt-6.1-sol) · Work"));
+        let find = |w: &str| {
+            words
+                .iter()
+                .find(|x| x.word == w)
+                .map(|x| x.harness.clone())
+        };
+        assert_eq!(
+            find("gpt-5.5"),
+            Some(Harness {
+                config: "a".into(),
+                model: "gpt-5.5".into()
+            })
+        );
+        assert_eq!(
+            find("gpt-5.5.personal"),
+            Some(Harness {
+                config: "b".into(),
+                model: "gpt-5.5".into()
+            })
+        );
+        assert_eq!(
+            find("sol"),
+            Some(Harness {
+                config: "a".into(),
+                model: "gpt-6.1-sol".into()
+            })
+        );
+        assert_eq!(
+            find("opus"),
+            Some(Harness {
+                config: "c".into(),
+                model: "opus".into()
+            })
+        );
+        assert_eq!(
+            find("personal"),
+            Some(Harness {
+                config: "b".into(),
+                model: String::new()
+            })
+        );
+        assert!(
+            words
+                .iter()
+                .any(|w| w.label == "Sol (latest · gpt-6.1-sol) · Work")
+        );
     }
 
     #[test]
     fn efforts_and_inherited_models() {
-        let m = vec![AgentModel { id: "x".into(), name: "x".into(), is_default: true, efforts: vec!["low".into(), "max".into()] }];
-        assert_eq!(effort_options(Some(Agent::Codex), Some(&m), "x"), ["low", "max"]);
+        let m = vec![AgentModel {
+            id: "x".into(),
+            name: "x".into(),
+            is_default: true,
+            efforts: vec!["low".into(), "max".into()],
+        }];
+        assert_eq!(
+            effort_options(Some(Agent::Codex), Some(&m), "x"),
+            ["low", "max"]
+        );
         assert_eq!(effort_options(Some(Agent::Claude), None, "opus").len(), 5);
-        assert_eq!(inherited_model(Some(Agent::Codex), Some(&m), &[Some("opus".into())]).as_deref(), Some("x"));
-        assert_eq!(inherited_model(Some(Agent::Codex), Some(&m), &[Some("gpt-5.4-mini".into())]).as_deref(), Some("gpt-5.4-mini"));
+        assert_eq!(
+            inherited_model(Some(Agent::Codex), Some(&m), &[Some("opus".into())]).as_deref(),
+            Some("x")
+        );
+        assert_eq!(
+            inherited_model(Some(Agent::Codex), Some(&m), &[Some("gpt-5.4-mini".into())])
+                .as_deref(),
+            Some("gpt-5.4-mini")
+        );
     }
 }

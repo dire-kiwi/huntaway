@@ -1937,11 +1937,23 @@ impl SettingsPage {
         // board's skills and the default instructions a reviewer's own can be given (`useReviewerExtras`).
         let project_id = form["id"].as_str().unwrap_or_default().to_string();
         let tools = self
-            .query(host, "agentTools.project", json!({ "project_id": project_id }), QueryOptions::default(), cx)
+            .query(
+                host,
+                "agentTools.project",
+                json!({ "project_id": project_id }),
+                QueryOptions::default(),
+                cx,
+            )
             .value
             .and_then(Result::ok);
         let defaults = self
-            .query(host, "host.defaultPrompts", Value::Null, QueryOptions::default(), cx)
+            .query(
+                host,
+                "host.defaultPrompts",
+                Value::Null,
+                QueryOptions::default(),
+                cx,
+            )
             .value
             .and_then(Result::ok);
         let extras = match (&tools, &defaults) {
@@ -1961,12 +1973,14 @@ impl SettingsPage {
                     .collect();
                 names.sort();
                 names.dedup();
-                let own_prompt = form["review_prompt"].as_str().filter(|p| !p.trim().is_empty());
+                let own_prompt = form["review_prompt"]
+                    .as_str()
+                    .filter(|p| !p.trim().is_empty());
                 Some(super::reviewers::Extras {
                     skills: names,
-                    inherited: own_prompt
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| d["review_prompt"].as_str().unwrap_or_default().to_owned()),
+                    inherited: own_prompt.map(str::to_owned).unwrap_or_else(|| {
+                        d["review_prompt"].as_str().unwrap_or_default().to_owned()
+                    }),
                 })
             }
             _ => None,
@@ -1976,32 +1990,38 @@ impl SettingsPage {
             .filter(|m| !m.trim().is_empty())
             .map(str::to_owned)
             .or_else(|| profile.as_ref().and_then(|p| p.default_model.clone()));
-        let own_reviewers = form["reviewers"].as_array().is_some_and(|a| !a.is_empty()).then(|| {
-            self.reviewer_list(
-                host,
-                &project_id,
-                super::reviewers::Kind::Reviewers,
-                form,
-                &configs,
-                inherited_model.clone(),
-                extras.clone(),
-                window,
-                cx,
-            )
-        });
-        let own_summarizers = form["summarizers"].as_array().is_some_and(|a| !a.is_empty()).then(|| {
-            self.reviewer_list(
-                host,
-                &project_id,
-                super::reviewers::Kind::Summarizers,
-                form,
-                &configs,
-                inherited_model.clone(),
-                extras.clone(),
-                window,
-                cx,
-            )
-        });
+        let own_reviewers = form["reviewers"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            .then(|| {
+                self.reviewer_list(
+                    host,
+                    &project_id,
+                    super::reviewers::Kind::Reviewers,
+                    form,
+                    &configs,
+                    inherited_model.clone(),
+                    extras.clone(),
+                    window,
+                    cx,
+                )
+            });
+        let own_summarizers = form["summarizers"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            .then(|| {
+                self.reviewer_list(
+                    host,
+                    &project_id,
+                    super::reviewers::Kind::Summarizers,
+                    form,
+                    &configs,
+                    inherited_model.clone(),
+                    extras.clone(),
+                    window,
+                    cx,
+                )
+            });
         vec![
             switch(
                 "auto_review",

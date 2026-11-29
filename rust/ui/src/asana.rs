@@ -26,8 +26,10 @@ use crate::code::held::Held;
 
 /// The link to an Asana task, as a task keeps it (`asanaLink`).
 pub fn asana_link(t: &AsanaTask) -> ExternalLink {
-    serde_json::from_value(json!({ "provider": "asana", "id": t.gid, "url": t.url, "title": t.name }))
-        .expect("an Asana link")
+    serde_json::from_value(
+        json!({ "provider": "asana", "id": t.gid, "url": t.url, "title": t.name }),
+    )
+    .expect("an Asana link")
 }
 
 /// Links, each removable (`LinkList`): as chips (the new task dialog) or a list (the task's sidebar).
@@ -36,10 +38,18 @@ pub fn link_list(
     chips: bool,
     on_remove: Rc<dyn Fn(usize, &mut Window, &mut App)>,
 ) -> AnyElement {
-    let mut out = div().flex().gap(px(6.)).when(chips, |d| d.flex_wrap()).when(!chips, |d| d.flex_col().gap(px(4.)));
+    let mut out = div()
+        .flex()
+        .gap(px(6.))
+        .when(chips, |d| d.flex_wrap())
+        .when(!chips, |d| d.flex_col().gap(px(4.)));
     for (i, l) in links.iter().enumerate() {
         let url = l.url.clone();
-        let title = if l.title.is_empty() { l.url.clone() } else { l.title.clone() };
+        let title = if l.title.is_empty() {
+            l.url.clone()
+        } else {
+            l.title.clone()
+        };
         let group = SharedString::from(format!("asana-link-{i}"));
         let remove = on_remove.clone();
         out = out.child(
@@ -93,12 +103,18 @@ pub fn link_list(
                         .justify_center()
                         .rounded(px(4.))
                         .cursor_pointer()
-                        .when(!chips, |d| d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)))
+                        .when(!chips, |d| {
+                            d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.))
+                        })
                         .hover(|s| s.bg(theme::white(0.05)))
                         .tooltip(huntaway_widgets::tooltip::text("Unlink"))
                         .on_click(move |_, w, cx| remove(i, w, cx))
                         .child(icon(Icon::X, 11., theme::faint()))
-                        .a11y(Node::new(Role::Button).title("Unlink").name(format!("Unlink {}", l.title))),
+                        .a11y(
+                            Node::new(Role::Button)
+                                .title("Unlink")
+                                .name(format!("Unlink {}", l.title)),
+                        ),
                 ),
         );
     }
@@ -175,11 +191,15 @@ impl AsanaPicker {
                 InputEvent::Changed => cx.notify(),
                 _ => {}
             }),
-            cx.subscribe_in(&search, window, |v, _, e: &InputEvent, window, cx| match e {
-                InputEvent::Submit(_) => v.pick_active(window, cx),
-                InputEvent::Changed => v.typed(cx),
-                _ => {}
-            }),
+            cx.subscribe_in(
+                &search,
+                window,
+                |v, _, e: &InputEvent, window, cx| match e {
+                    InputEvent::Submit(_) => v.pick_active(window, cx),
+                    InputEvent::Changed => v.typed(cx),
+                    _ => {}
+                },
+            ),
         ];
         Self {
             client,
@@ -204,7 +224,14 @@ impl AsanaPicker {
     }
 
     fn is_linked(&self, t: &AsanaTask) -> bool {
-        self.linked.iter().any(|l| l.id == t.gid && serde_json::to_value(&l.provider).ok().and_then(|v| v.as_str().map(str::to_owned)).as_deref() == Some("asana"))
+        self.linked.iter().any(|l| {
+            l.id == t.gid
+                && serde_json::to_value(&l.provider)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .as_deref()
+                    == Some("asana")
+        })
     }
 
     /// What's searched for: what's typed, once typing pauses (250 ms; at once for nothing).
@@ -213,7 +240,9 @@ impl AsanaPicker {
         let wait = if q.is_empty() { 0 } else { 250 };
         self.timer = Some(cx.spawn(async move |this, cx| {
             if wait > 0 {
-                cx.background_executor().timer(Duration::from_millis(wait)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(wait))
+                    .await;
             }
             this.update(cx, |v, cx| {
                 v.searched = q;
@@ -232,9 +261,19 @@ impl AsanaPicker {
         self.connecting = true;
         self.connect_err = None;
         cx.notify();
-        let (client, host, id) = (self.client.clone(), self.host.clone(), self.profile_id.clone());
+        let (client, host, id) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.profile_id.clone(),
+        );
         cx.spawn(async move |this, cx| {
-            let r = client.mutate(&host, "profiles.update", json!({ "id": id, "patch": { "asana_token": token } })).await;
+            let r = client
+                .mutate(
+                    &host,
+                    "profiles.update",
+                    json!({ "id": id, "patch": { "asana_token": token } }),
+                )
+                .await;
             this.update(cx, |v, cx| {
                 v.connecting = false;
                 match r {
@@ -243,7 +282,9 @@ impl AsanaPicker {
                         v.read = None;
                         v.focused = None;
                     }
-                    Err(e) => v.connect_err = Some(crate::task::model::error_text(&e).unwrap_or_default()),
+                    Err(e) => {
+                        v.connect_err = Some(crate::task::model::error_text(&e).unwrap_or_default())
+                    }
                 }
                 cx.notify();
             })
@@ -261,7 +302,11 @@ impl AsanaPicker {
         if !self.current(cx) {
             return;
         }
-        let Some(t) = self.found.as_ref().and_then(|f| f.tasks.get(self.active).cloned()) else {
+        let Some(t) = self
+            .found
+            .as_ref()
+            .and_then(|f| f.tasks.get(self.active).cloned())
+        else {
             return;
         };
         if self.is_linked(&t) {
@@ -273,15 +318,21 @@ impl AsanaPicker {
 
 impl Render for AsanaPicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let profile = self
-            .client
-            .board()
-            .with(|b| b.profiles.iter().find(|p| *p.host_id == *self.host && p.id == self.profile_id).cloned());
+        let profile = self.client.board().with(|b| {
+            b.profiles
+                .iter()
+                .find(|p| *p.host_id == *self.host && p.id == self.profile_id)
+                .cloned()
+        });
         let connected = profile.as_ref().is_some_and(|p| p.asana_user.is_some()) && !self.reconnect;
         // The field shown takes the keys (`autoFocus`), once.
         if self.focused != Some(connected) {
             self.focused = Some(connected);
-            let f = if connected { self.search.clone() } else { self.token.clone() };
+            let f = if connected {
+                self.search.clone()
+            } else {
+                self.token.clone()
+            };
             f.update(cx, |i, cx| i.focus(window, cx));
         }
         let on_close = self.on_close.clone();
@@ -295,7 +346,9 @@ impl Render for AsanaPicker {
             None => div()
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(huntaway_a11y::text("This task's profile isn't on this host."))
+                .child(huntaway_a11y::text(
+                    "This task's profile isn't on this host.",
+                ))
                 .into_any_element(),
             Some(p) if !connected => {
                 let this = cx.entity().downgrade();
@@ -339,9 +392,13 @@ impl Render for AsanaPicker {
                     )
                     .into_any_element()
             }
-            Some(p) => self.search_view(p.name.clone(), p.asana_user.clone().unwrap_or_default(), cx),
+            Some(p) => {
+                self.search_view(p.name.clone(), p.asana_user.clone().unwrap_or_default(), cx)
+            }
         };
-        Modal::new("asana-picker", title, move |w, cx| on_close(w, cx)).max_width(576.).child(body)
+        Modal::new("asana-picker", title, move |w, cx| on_close(w, cx))
+            .max_width(576.)
+            .child(body)
     }
 }
 
@@ -366,15 +423,25 @@ impl AsanaPicker {
         let mut err = None;
         match &loaded {
             huntaway_widgets::loading::Loaded::Done(tasks) => {
-                if self.found.as_ref().is_none_or(|f| !Rc::ptr_eq(&f.tasks, tasks)) {
+                if self
+                    .found
+                    .as_ref()
+                    .is_none_or(|f| !Rc::ptr_eq(&f.tasks, tasks))
+                {
                     let first = tasks.iter().position(|t| !self.is_linked(t)).unwrap_or(0);
-                    self.found = Some(Found { q: held_q.clone(), tasks: tasks.clone() });
+                    self.found = Some(Found {
+                        q: held_q.clone(),
+                        tasks: tasks.clone(),
+                    });
                     self.active = first;
                 }
             }
             huntaway_widgets::loading::Loaded::Failed(e) => {
                 // The token was refused, or is gone: connect again.
-                if e.contains("didn't accept the token") || e.contains("isn't connected") || e.contains("Unavailable") {
+                if e.contains("didn't accept the token")
+                    || e.contains("isn't connected")
+                    || e.contains("Unavailable")
+                {
                     self.reconnect = true;
                     self.focused = None;
                     cx.notify();
@@ -383,7 +450,9 @@ impl AsanaPicker {
             }
             huntaway_widgets::loading::Loaded::Waiting => {}
         }
-        let loading = self.searched != q || waiting || matches!(loaded, huntaway_widgets::loading::Loaded::Waiting);
+        let loading = self.searched != q
+            || waiting
+            || matches!(loaded, huntaway_widgets::loading::Loaded::Waiting);
         let current = self.found.as_ref().is_some_and(|f| f.q == q);
         let this = cx.entity().downgrade();
         let list: AnyElement = match (&err, &self.found) {
@@ -401,7 +470,11 @@ impl AsanaPicker {
                 .justify_center()
                 .text_px(12.5)
                 .text_color(theme::faint())
-                .child(huntaway_a11y::text(if q.trim().is_empty() { "No recent Asana tasks." } else { "No Asana tasks found." }))
+                .child(huntaway_a11y::text(if q.trim().is_empty() {
+                    "No recent Asana tasks."
+                } else {
+                    "No Asana tasks found."
+                }))
                 .into_any_element(),
             (None, Some(f)) => {
                 let mut l = div()
@@ -414,18 +487,28 @@ impl AsanaPicker {
                     .overflow_y_scroll()
                     .when(!current, |d| d.opacity(0.5))
                     .child(huntaway_a11y::open(
-                        Node::new(Role::ListBox).name("Asana tasks").attr("aria-busy", (!current).to_string()),
+                        Node::new(Role::ListBox)
+                            .name("Asana tasks")
+                            .attr("aria-busy", (!current).to_string()),
                     ));
                 for (i, t) in f.tasks.iter().enumerate() {
                     let done = self.is_linked(t);
                     let on = i == self.active;
-                    let where_: Vec<String> = [Some(t.projects.join(", ")), t.workspace.clone(), t.assignee.clone()]
-                        .into_iter()
-                        .flatten()
-                        .filter(|s| !s.is_empty())
-                        .collect();
+                    let where_: Vec<String> = [
+                        Some(t.projects.join(", ")),
+                        t.workspace.clone(),
+                        t.assignee.clone(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+                    .collect();
                     let (w, w2, task) = (this.clone(), this.clone(), t.clone());
-                    let name = if t.name.is_empty() { "(untitled)".to_string() } else { t.name.clone() };
+                    let name = if t.name.is_empty() {
+                        "(untitled)".to_string()
+                    } else {
+                        t.name.clone()
+                    };
                     l = l.child(
                         div()
                             .id(SharedString::from(format!("asana-task-{}", t.gid)))
@@ -469,7 +552,11 @@ impl AsanaPicker {
                                         div()
                                             .truncate()
                                             .text_px(13.)
-                                            .text_color(if t.completed { theme::muted() } else { theme::fg() })
+                                            .text_color(if t.completed {
+                                                theme::muted()
+                                            } else {
+                                                theme::fg()
+                                            })
                                             .child(huntaway_a11y::text(name.clone())),
                                     )
                                     .when(!where_.is_empty(), |d| {
@@ -483,7 +570,13 @@ impl AsanaPicker {
                                     }),
                             )
                             .when(done, |d| {
-                                d.child(div().flex_none().text_px(11.).text_color(theme::faint()).child(huntaway_a11y::text("Linked")))
+                                d.child(
+                                    div()
+                                        .flex_none()
+                                        .text_px(11.)
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text("Linked")),
+                                )
                             })
                             .a11y(
                                 Node::new(Role::Option)
@@ -532,16 +625,24 @@ impl AsanaPicker {
                             .flex_1()
                             .truncate()
                             .child(huntaway_a11y::text(format!("Searching as {user}")))
-                            .a11y(Node::new(Role::Text).title(format!("The {profile} profile's Asana account"))),
+                            .a11y(
+                                Node::new(Role::Text)
+                                    .title(format!("The {profile} profile's Asana account")),
+                            ),
                     )
-                    .child(div().flex_none().child(huntaway_a11y::text("↑↓ to move, Enter to link"))),
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(huntaway_a11y::text("↑↓ to move, Enter to link")),
+                    ),
             )
             .capture_key_down(move |e: &gpui::KeyDownEvent, _, cx| {
                 let k = e.keystroke.key.as_str();
                 if k == "down" || k == "up" {
                     let by: isize = if k == "down" { 1 } else { -1 };
                     this.update(cx, |v, cx| {
-                        if let Some(n) = v.found.as_ref().map(|f| f.tasks.len()).filter(|n| *n > 0) {
+                        if let Some(n) = v.found.as_ref().map(|f| f.tasks.len()).filter(|n| *n > 0)
+                        {
                             v.active = ((v.active as isize + by).rem_euclid(n as isize)) as usize;
                             cx.notify();
                         }

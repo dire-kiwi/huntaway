@@ -76,21 +76,25 @@ impl Render for ThreadPlaceholder {
             .size_full()
             .flex()
             .flex_col()
-            .child(match self.thread.as_ref().filter(|t| {
-                let t = t.read(cx);
-                t.has_entries() || t.task().is_some_and(|x| x.running || x.session_id.is_some())
-            }) {
-                Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
-                None => div().min_h_0().flex_1().child(
-                    div()
-                        .mx_auto()
-                        .w_full()
-                        .max_w(px(768.))
-                        .px(px(if narrow { 12. } else { 20. }))
-                        .py(px(if narrow { 16. } else { 24. }))
-                        .child(empty_notice(self.notice.clone())),
-                ),
-            })
+            .child(
+                match self.thread.as_ref().filter(|t| {
+                    let t = t.read(cx);
+                    t.has_entries()
+                        || t.task()
+                            .is_some_and(|x| x.running || x.session_id.is_some())
+                }) {
+                    Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
+                    None => div().min_h_0().flex_1().child(
+                        div()
+                            .mx_auto()
+                            .w_full()
+                            .max_w(px(768.))
+                            .px(px(if narrow { 12. } else { 20. }))
+                            .py(px(if narrow { 16. } else { 24. }))
+                            .child(empty_notice(self.notice.clone())),
+                    ),
+                },
+            )
             .children(summaries)
             .child(self.composer.clone())
     }

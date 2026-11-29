@@ -258,7 +258,15 @@ impl Facts {
         base: Option<&HostItem<Project>>,
         text: &str,
     ) -> Facts {
-        Self::new_with(board, profile, base, text, &ConfigModels::default(), None, None)
+        Self::new_with(
+            board,
+            profile,
+            base,
+            text,
+            &ConfigModels::default(),
+            None,
+            None,
+        )
     }
 
     /// As [`Facts::new`], with the configs' models as discovered and what's left of a set.
@@ -333,8 +341,13 @@ impl Facts {
             no_project = true;
         }
         let no_project = scratch.is_some() && (no_project || project.is_none());
-        let as_group = group.is_some() && at.as_deref() == Some("group") && !no_project && project.is_some();
-        let in_project = if no_project || as_group { None } else { project.clone() };
+        let as_group =
+            group.is_some() && at.as_deref() == Some("group") && !no_project && project.is_some();
+        let in_project = if no_project || as_group {
+            None
+        } else {
+            project.clone()
+        };
         let offered: Vec<Option<&'static str>> = if no_project {
             vec![Some("scratch")]
         } else if as_group {
@@ -350,7 +363,11 @@ impl Facts {
         let task_type = last_value(&pre, "/")
             .and_then(|w| offered.iter().find(|t| t.unwrap_or("task") == w).copied())
             .unwrap_or(offered[0]);
-        let target_project = if as_group { project.as_ref() } else { in_project.as_ref() };
+        let target_project = if as_group {
+            project.as_ref()
+        } else {
+            in_project.as_ref()
+        };
         let (host_id, profile_id) = match (target_project, &scratch) {
             (Some(p), _) => (p.host_id.to_string(), p.profile_id.clone()),
             (None, Some((h, p))) => (h.clone(), p.clone()),
@@ -431,15 +448,38 @@ impl Facts {
         use crate::harnesses::{self as hn, Harness, HarnessConfig};
         let models_of = |id: &str| discovered.models.get(id).map(Vec::as_slice);
         let harness_configs: Vec<HarnessConfig> = if configs.is_empty() {
-            vec![HarnessConfig { id: String::new(), name: String::new(), agent: Agent::Claude, models: hn::model_options(Agent::Claude, None) }]
+            vec![HarnessConfig {
+                id: String::new(),
+                name: String::new(),
+                agent: Agent::Claude,
+                models: hn::model_options(Agent::Claude, None),
+            }]
         } else {
             configs
                 .iter()
-                .map(|c| HarnessConfig { id: c.id.clone(), name: c.name.clone(), agent: c.agent, models: hn::model_options(c.agent, models_of(&c.id)) })
+                .map(|c| HarnessConfig {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    agent: c.agent,
+                    models: hn::model_options(c.agent, models_of(&c.id)),
+                })
                 .collect()
         };
-        let configs_named: Vec<(String, String, Agent)> = configs.iter().map(|c| (c.id.clone(), c.name.clone(), c.agent)).collect();
-        let agent_of = |id: &str| configs.iter().find(|c| c.id == id).map(|c| c.agent).or(if configs.is_empty() { Some(Agent::Claude) } else { None });
+        let configs_named: Vec<(String, String, Agent)> = configs
+            .iter()
+            .map(|c| (c.id.clone(), c.name.clone(), c.agent))
+            .collect();
+        let agent_of = |id: &str| {
+            configs
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.agent)
+                .or(if configs.is_empty() {
+                    Some(Agent::Claude)
+                } else {
+                    None
+                })
+        };
         let claude_config = harness_configs
             .iter()
             .find(|c| c.id == config_id && c.agent == Agent::Claude)
@@ -449,16 +489,33 @@ impl Facts {
         if let Some(cc) = &claude_config {
             for t in found.iter().filter(|t| t.prefix == "!") {
                 let w = t.word.to_lowercase();
-                let ok = w.starts_with("claude-") && w.len() > 7 && w[7..].chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+                let ok = w.starts_with("claude-")
+                    && w.len() > 7
+                    && w[7..]
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
                 if ok && !hvocab.iter().any(|x| x.word == w) {
-                    hvocab.push(hn::HarnessWord { word: w.clone(), harness: Harness { config: cc.clone(), model: w.clone() }, label: w });
+                    hvocab.push(hn::HarnessWord {
+                        word: w.clone(),
+                        harness: Harness {
+                            config: cc.clone(),
+                            model: w.clone(),
+                        },
+                        label: w,
+                    });
                 }
             }
         }
         let model_vocab: Vec<String> = hvocab.iter().map(|w| w.word.clone()).collect();
-        let named_runs = hn::harnesses_of(&hvocab, &all_values(&resolve(&|p| (p == "!").then(|| model_vocab.clone())), "!"));
+        let named_runs = hn::harnesses_of(
+            &hvocab,
+            &all_values(&resolve(&|p| (p == "!").then(|| model_vocab.clone())), "!"),
+        );
         let runs: Vec<Harness> = if named_runs.is_empty() {
-            vec![Harness { config: config_id.clone(), model: String::new() }]
+            vec![Harness {
+                config: config_id.clone(),
+                model: String::new(),
+            }]
         } else {
             named_runs.clone()
         };
@@ -469,14 +526,30 @@ impl Facts {
         let profile_model = profile_obj.and_then(|p| p.default_model.clone());
         let host_model = settings.and_then(|s| s.default_model.clone());
         let run_inherits = |h: &Harness| {
-            hn::inherited_model(agent_of(&h.config), models_of(&h.config), &[project_model.clone(), profile_model.clone(), host_model.clone()])
+            hn::inherited_model(
+                agent_of(&h.config),
+                models_of(&h.config),
+                &[
+                    project_model.clone(),
+                    profile_model.clone(),
+                    host_model.clone(),
+                ],
+            )
         };
         let run_efforts = |h: &Harness| {
-            let m = if h.model.is_empty() { run_inherits(h).unwrap_or_default() } else { h.model.clone() };
+            let m = if h.model.is_empty() {
+                run_inherits(h).unwrap_or_default()
+            } else {
+                h.model.clone()
+            };
             hn::effort_options(agent_of(&h.config), models_of(&h.config), &m)
         };
         let mut effort_list: Vec<String> = vec![];
-        for e in runs.iter().flat_map(run_efforts).chain(pending.iter().flat_map(|p| p.efforts.clone())) {
+        for e in runs
+            .iter()
+            .flat_map(run_efforts)
+            .chain(pending.iter().flat_map(|p| p.efforts.clone()))
+        {
             if !effort_list.contains(&e) {
                 effort_list.push(e);
             }
@@ -505,7 +578,11 @@ impl Facts {
                 "in:" => Some(at_vocab.clone()),
                 "/" => Some(slash.clone()),
                 "!" => Some(model_vocab.clone()),
-                "^" => Some(std::iter::once(DEFAULT_WORD.to_string()).chain(effort_list.iter().cloned()).collect()),
+                "^" => Some(
+                    std::iter::once(DEFAULT_WORD.to_string())
+                        .chain(effort_list.iter().cloned())
+                        .collect(),
+                ),
                 "#" if deps => Some(dep_keys.clone()),
                 "from:" if deps => Some(from_words.clone()),
                 "into:" if deps => Some(into_keys.clone()),
@@ -518,7 +595,9 @@ impl Facts {
             .into_iter()
             .filter(|m| m != DEFAULT_WORD)
             .collect();
-        let style_ok = runs.iter().any(|h| agent_of(&h.config) == Some(Agent::Claude));
+        let style_ok = runs
+            .iter()
+            .any(|h| agent_of(&h.config) == Some(Agent::Claude));
         let effort = last_value(&tokens, "^").filter(|e| e != DEFAULT_WORD);
         let mut depends_on: Vec<String> = Vec::new();
         for k in all_values(&tokens, "#") {
@@ -564,30 +643,75 @@ impl Facts {
                 .flatten()
                 .map(|p| format!("{} isn't a git repository, so its tasks can't each have their own worktree: pick one model, or make it a scratch task.", p.name))
         };
-        let unknown: Vec<&Token> = tokens.iter().filter(|t| t.prefix == "!" && t.value.is_none()).collect();
-        let as_text = unknown.iter().map(|t| format!("!{}", t.word)).collect::<Vec<_>>().join(", ");
-        let rank = |id: &str| if id == config_id { -1 } else { configs_named.iter().position(|c| c.0 == id).map_or(-1, |i| i as i64) };
-        let harness_of = |v: &Option<String>| v.as_ref().and_then(|v| hvocab.iter().find(|w| &w.word == v));
+        let unknown: Vec<&Token> = tokens
+            .iter()
+            .filter(|t| t.prefix == "!" && t.value.is_none())
+            .collect();
+        let as_text = unknown
+            .iter()
+            .map(|t| format!("!{}", t.word))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let rank = |id: &str| {
+            if id == config_id {
+                -1
+            } else {
+                configs_named
+                    .iter()
+                    .position(|c| c.0 == id)
+                    .map_or(-1, |i| i as i64)
+            }
+        };
+        let harness_of = |v: &Option<String>| {
+            v.as_ref()
+                .and_then(|v| hvocab.iter().find(|w| &w.word == v))
+        };
         let claimable = |c: &(String, String, Agent)| -> Vec<&Token> {
             tokens
                 .iter()
                 .filter(|t| {
-                    let Some(w) = (t.prefix == "!").then(|| harness_of(&t.value)).flatten() else { return false };
-                    let agent = configs_named.iter().find(|x| x.0 == w.harness.config).map(|x| x.2);
-                    let plain = w.word.eq_ignore_ascii_case(&w.harness.model) || hn::CODEX_MODEL_ALIASES.contains(&w.word.as_str());
-                    !w.harness.model.is_empty() && plain && agent == Some(c.2) && rank(&c.0) < rank(&w.harness.config)
+                    let Some(w) = (t.prefix == "!").then(|| harness_of(&t.value)).flatten() else {
+                        return false;
+                    };
+                    let agent = configs_named
+                        .iter()
+                        .find(|x| x.0 == w.harness.config)
+                        .map(|x| x.2);
+                    let plain = w.word.eq_ignore_ascii_case(&w.harness.model)
+                        || hn::CODEX_MODEL_ALIASES.contains(&w.word.as_str());
+                    !w.harness.model.is_empty()
+                        && plain
+                        && agent == Some(c.2)
+                        && rank(&c.0) < rank(&w.harness.config)
                 })
                 .collect()
         };
-        let effort_waits = |c: &(String, String, Agent)| effort.is_some() && runs.iter().any(|h| h.config == c.0);
-        let waits_for = |c: &(String, String, Agent)| !unknown.is_empty() || !claimable(c).is_empty() || effort_waits(c);
-        let loading_for: Vec<&(String, String, Agent)> = configs_named.iter().filter(|c| discovered.loading.contains(&c.0) && waits_for(c)).collect();
+        let effort_waits =
+            |c: &(String, String, Agent)| effort.is_some() && runs.iter().any(|h| h.config == c.0);
+        let waits_for = |c: &(String, String, Agent)| {
+            !unknown.is_empty() || !claimable(c).is_empty() || effort_waits(c)
+        };
+        let loading_for: Vec<&(String, String, Agent)> = configs_named
+            .iter()
+            .filter(|c| discovered.loading.contains(&c.0) && waits_for(c))
+            .collect();
         let failed_for: Vec<(&(String, String, Agent), String)> = discovered
             .failed
             .iter()
-            .filter_map(|(id, e)| configs_named.iter().find(|c| &c.0 == id).filter(|c| waits_for(c)).map(|c| (c, e.clone())))
+            .filter_map(|(id, e)| {
+                configs_named
+                    .iter()
+                    .find(|c| &c.0 == id)
+                    .filter(|c| waits_for(c))
+                    .map(|c| (c, e.clone()))
+            })
             .collect();
-        let names = |cs: &[&(String, String, Agent)]| cs.iter().map(|c| c.1.clone()).collect::<Vec<_>>().join(", ");
+        let names = |cs: &[&(String, String, Agent)]| {
+            cs.iter()
+                .map(|c| c.1.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let claimed = |cs: &[&(String, String, Agent)]| {
             let mut out: Vec<String> = vec![];
             for c in cs {
@@ -605,7 +729,9 @@ impl Facts {
             for c in cs {
                 for t in claimable(c) {
                     if let Some(h) = harness_of(&t.value)
-                        && let Some(w) = hvocab.iter().find(|x| x.harness == h.harness && !x.word.eq_ignore_ascii_case(&h.harness.model))
+                        && let Some(w) = hvocab.iter().find(|x| {
+                            x.harness == h.harness && !x.word.eq_ignore_ascii_case(&h.harness.model)
+                        })
                     {
                         let w = format!("!{}", w.word);
                         if !out.contains(&w) {
@@ -620,23 +746,43 @@ impl Facts {
             if !unknown.is_empty() {
                 format!("which {as_text} is")
             } else if !claimed(cs).is_empty() {
-                format!("whether {} {} too", if cs.len() > 1 { "they have" } else { "it has" }, claimed(cs))
+                format!(
+                    "whether {} {} too",
+                    if cs.len() > 1 { "they have" } else { "it has" },
+                    claimed(cs)
+                )
             } else {
-                format!("whether {} {} effort", if cs.len() > 1 { "they take" } else { "it takes" }, effort.clone().unwrap_or_default())
+                format!(
+                    "whether {} {} effort",
+                    if cs.len() > 1 {
+                        "they take"
+                    } else {
+                        "it takes"
+                    },
+                    effort.clone().unwrap_or_default()
+                )
             }
         };
         let take_out = |cs: &[&(String, String, Agent)]| {
             if !unknown.is_empty() {
                 "it out".to_string()
             } else if !claimed(cs).is_empty() {
-                format!("{} out, or name its config ({})", claimed(cs), qualified(cs))
+                format!(
+                    "{} out, or name its config ({})",
+                    claimed(cs),
+                    qualified(cs)
+                )
             } else {
                 "the effort out".to_string()
             }
         };
         let models_loading = !loading_for.is_empty();
         let models_block = if models_loading {
-            Some(format!("Loading {}'s models, to see {}…", names(&loading_for), unknown_words(&loading_for)))
+            Some(format!(
+                "Loading {}'s models, to see {}…",
+                names(&loading_for),
+                unknown_words(&loading_for)
+            ))
         } else if !failed_for.is_empty() {
             let cs: Vec<&(String, String, Agent)> = failed_for.iter().map(|(c, _)| *c).collect();
             Some(format!(
@@ -649,7 +795,11 @@ impl Facts {
         } else {
             None
         };
-        let submit_block = fanout_block.clone().or(if models_loading { None } else { models_block.clone() });
+        let submit_block = fanout_block.clone().or(if models_loading {
+            None
+        } else {
+            models_block.clone()
+        });
         Facts {
             project: in_project.clone(),
             place_names,
@@ -769,7 +919,11 @@ impl Facts {
                     None => "Default effort".into(),
                 },
             ))
-            .chain(self.effort_list.iter().map(|e| s(e, &format!("{e} effort"))))
+            .chain(
+                self.effort_list
+                    .iter()
+                    .map(|e| s(e, &format!("{e} effort"))),
+            )
             .collect(),
             "#" => self
                 .dep_tasks
@@ -889,10 +1043,18 @@ impl Facts {
             task.insert("model".into(), json!(model));
         }
         // An effort only for a harness whose model takes it.
-        if let Some(e) = self.effort.as_ref().filter(|e| self.run_efforts(h).contains(e)) {
+        if let Some(e) = self
+            .effort
+            .as_ref()
+            .filter(|e| self.run_efforts(h).contains(e))
+        {
             task.insert("effort".into(), json!(e));
         }
-        let claude_run = self.configs_named.iter().find(|c| c.0 == h.config).is_none_or(|c| c.2 == Agent::Claude);
+        let claude_run = self
+            .configs_named
+            .iter()
+            .find(|c| c.0 == h.config)
+            .is_none_or(|c| c.2 == Agent::Claude);
         if let Some(st) = self.output_style.as_ref().filter(|_| claude_run) {
             task.insert("output_style".into(), json!(st));
         }
@@ -949,11 +1111,17 @@ impl Facts {
 
     /// The efforts harness `h` takes (`runEfforts`).
     pub fn run_efforts(&self, h: &crate::harnesses::Harness) -> Vec<String> {
-        let agent = self.configs_named.iter().find(|c| c.0 == h.config).map(|c| c.2).or(Some(Agent::Claude));
+        let agent = self
+            .configs_named
+            .iter()
+            .find(|c| c.0 == h.config)
+            .map(|c| c.2)
+            .or(Some(Agent::Claude));
         let models = self.config_models.models.get(&h.config).map(Vec::as_slice);
         let i = self.runs.iter().position(|r| r == h);
         let m = if h.model.is_empty() {
-            i.and_then(|i| self.inherits.get(i).cloned().flatten()).unwrap_or_default()
+            i.and_then(|i| self.inherits.get(i).cloned().flatten())
+                .unwrap_or_default()
         } else {
             h.model.clone()
         };
@@ -964,9 +1132,19 @@ impl Facts {
     /// there are several.
     pub fn run_label(&self, h: &crate::harnesses::Harness) -> String {
         let c = self.harness_configs.iter().find(|x| x.id == h.config);
-        let inherits = self.runs.iter().position(|r| r == h).and_then(|i| self.inherits.get(i).cloned().flatten());
+        let inherits = self
+            .runs
+            .iter()
+            .position(|r| r == h)
+            .and_then(|i| self.inherits.get(i).cloned().flatten());
         let m = if !h.model.is_empty() {
-            c.and_then(|c| c.models.iter().find(|(id, _)| *id == h.model).map(|(_, l)| l.clone())).unwrap_or(h.model.clone())
+            c.and_then(|c| {
+                c.models
+                    .iter()
+                    .find(|(id, _)| *id == h.model)
+                    .map(|(_, l)| l.clone())
+            })
+            .unwrap_or(h.model.clone())
         } else if let Some(i) = inherits {
             format!("default model ({i})")
         } else {
@@ -1299,12 +1477,9 @@ impl NewTask {
             }
             // On a group's board: its first project, and the group task (`in:group`).
             if let Some((host, name)) = &group {
-                if let Some(p) = e
-                    .board
-                    .projects
-                    .iter()
-                    .find(|p| *p.host_id == **host && p.group_name.as_deref() == Some(name.as_str()))
-                {
+                if let Some(p) = e.board.projects.iter().find(|p| {
+                    *p.host_id == **host && p.group_name.as_deref() == Some(name.as_str())
+                }) {
                     self.base = Some(p.clone());
                 }
                 self.group = Some(name.clone());
@@ -1355,11 +1530,17 @@ impl NewTask {
 
     /// Reads the models of the configs that list theirs (`configs.models`), once each.
     fn read_models(&mut self, facts: &Facts, cx: &mut Context<Self>) {
-        let Some(client) = self.extras.upgrade().and_then(|e| e.read(cx).client.clone()) else {
+        let Some(client) = self
+            .extras
+            .upgrade()
+            .and_then(|e| e.read(cx).client.clone())
+        else {
             return;
         };
         for (id, _, agent) in &facts.configs_named {
-            if crate::harnesses::lists_models(*agent) && !self.model_reads.iter().any(|(x, _)| x == id) {
+            if crate::harnesses::lists_models(*agent)
+                && !self.model_reads.iter().any(|(x, _)| x == id)
+            {
                 let held = crate::code::held::Held::new(
                     &client,
                     &facts.host_id,
@@ -1377,7 +1558,9 @@ impl NewTask {
     fn draft_target(facts: &Facts) -> Option<String> {
         match &facts.project {
             Some(p) => Some(p.id.clone()),
-            None if !facts.profile_id.is_empty() => Some(format!("scratch:{}:{}", facts.host_id, facts.profile_id)),
+            None if !facts.profile_id.is_empty() => {
+                Some(format!("scratch:{}:{}", facts.host_id, facts.profile_id))
+            }
             None => None,
         }
     }
@@ -1404,7 +1587,11 @@ impl NewTask {
         }
         let description = self.input.read(cx).text();
         let draft = huntaway_client::storage::new_task_draft(&key);
-        if description.trim().is_empty() && self.links.is_empty() && self.pending.is_none() && self.files.is_empty() {
+        if description.trim().is_empty()
+            && self.links.is_empty()
+            && self.pending.is_none()
+            && self.files.is_empty()
+        {
             if draft.get(&store).is_some() {
                 draft.set(&store, &None);
             }
@@ -1575,7 +1762,11 @@ impl NewTask {
             Some(p) => p.id.clone(),
             None => facts.fanout.then(new_fanout_id),
         };
-        let links = if facts.linking { self.links.clone() } else { vec![] };
+        let links = if facts.linking {
+            self.links.clone()
+        } else {
+            vec![]
+        };
         let payloads: Vec<Value> = runs
             .iter()
             .map(|h| facts.payload(&self.opts, h, &self.files, fanout.as_deref(), &links))
@@ -1605,7 +1796,9 @@ impl NewTask {
                 match client.mutate(&host, "tasks.create", p).await {
                     Ok(t) => made.push(t),
                     Err(e) => {
-                        failed = Some(crate::task::model::error_text(&e).unwrap_or_else(|| e.to_string()));
+                        failed = Some(
+                            crate::task::model::error_text(&e).unwrap_or_else(|| e.to_string()),
+                        );
                         break;
                     }
                 }
@@ -1622,7 +1815,11 @@ impl NewTask {
                             .tokens
                             .iter()
                             .filter(|t| t.prefix == "!" && t.value.is_some())
-                            .filter(|t| facts.harness_of(t.value.as_deref()).is_some_and(|h| done.contains(h)))
+                            .filter(|t| {
+                                facts
+                                    .harness_of(t.value.as_deref())
+                                    .is_some_and(|h| done.contains(h))
+                            })
                             .cloned()
                             .collect();
                         let next = tokens::remove_tokens(&description, &gone);
@@ -1631,9 +1828,17 @@ impl NewTask {
                             i.select(huntaway_editor::Selection::caret(next.len()), cx);
                         });
                         let keys: Vec<String> = made.iter().map(&key_of).collect();
-                        let mut all = d.pending.as_ref().map(|p| p.made.clone()).unwrap_or_default();
+                        let mut all = d
+                            .pending
+                            .as_ref()
+                            .map(|p| p.made.clone())
+                            .unwrap_or_default();
                         all.extend(keys.iter().cloned());
-                        d.pending = Some(Pending { id: fanout.clone(), made: all, efforts: facts.effort_list.clone() });
+                        d.pending = Some(Pending {
+                            id: fanout.clone(),
+                            made: all,
+                            efforts: facts.effort_list.clone(),
+                        });
                         d.err = Some(format!(
                             "Made {}, but not the one with {}: {err}",
                             keys.join(", "),
@@ -1672,7 +1877,11 @@ impl NewTask {
     /// yet.
     fn pick_asana(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(facts) = self.facts(cx) else { return };
-        let Some(client) = self.extras.upgrade().and_then(|e| e.read(cx).client.clone()) else {
+        let Some(client) = self
+            .extras
+            .upgrade()
+            .and_then(|e| e.read(cx).client.clone())
+        else {
             return;
         };
         let this = cx.entity().downgrade();
@@ -1804,7 +2013,11 @@ impl Render for NewTask {
             drop(o);
             // The board came in after the text (a page switch's), or a config's models did: what's offered at the caret
             // is asked again.
-            let offered = format!("{}|{}", facts.model_vocab.join(","), facts.effort_list.join(","));
+            let offered = format!(
+                "{}|{}",
+                facts.model_vocab.join(","),
+                facts.effort_list.join(",")
+            );
             let again = !first && self.offered != offered;
             self.offered = offered;
             if first || again {
@@ -1907,12 +2120,16 @@ impl Render for NewTask {
             )
             .into_any_element(),
         );
-        let default_run = facts.runs.len() == 1 && facts.runs[0].model.is_empty() && facts.named.is_empty();
+        let default_run =
+            facts.runs.len() == 1 && facts.runs[0].model.is_empty() && facts.named.is_empty();
         if default_run {
-            reads.push(chip(window, None, facts.run_label(&facts.runs[0]), true).into_any_element());
+            reads
+                .push(chip(window, None, facts.run_label(&facts.runs[0]), true).into_any_element());
         } else {
             for h in &facts.runs {
-                reads.push(chip(window, Some(Icon::Cpu), facts.run_label(h), false).into_any_element());
+                reads.push(
+                    chip(window, Some(Icon::Cpu), facts.run_label(h), false).into_any_element(),
+                );
             }
         }
         reads.push(match &facts.effort {

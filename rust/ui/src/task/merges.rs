@@ -7,7 +7,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+};
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::{Board, HostItem};
 use huntaway_protocol::domain::{Project, Status, Task, TaskKind};
@@ -23,7 +25,8 @@ use super::TaskView;
 use super::model::{self, facts};
 use super::section::{error, section};
 use crate::board::merge_badges::{
-    Target, fanout, harness_labels, incoming, is_merged, key_of, reaching, status_word, target_state,
+    Target, fanout, harness_labels, incoming, is_merged, key_of, reaching, status_word,
+    target_state,
 };
 use crate::board::reads::{st_attention, st_done};
 
@@ -55,7 +58,11 @@ fn key_list(board: &Board, tasks: &[HostItem<Task>]) -> String {
 }
 
 /// A task in a list of them that opens it (`LinkedTaskRow`).
-fn linked_row(router: Option<huntaway_client::route::Router>, board: &Board, t: &HostItem<Task>) -> AnyElement {
+fn linked_row(
+    router: Option<huntaway_client::route::Router>,
+    board: &Board,
+    t: &HostItem<Task>,
+) -> AnyElement {
     let id = t.id.clone();
     div()
         .id(SharedString::from(format!("linked-{}", t.id)))
@@ -106,7 +113,11 @@ fn linked_row(router: Option<huntaway_client::route::Router>, board: &Board, t: 
 
 impl TaskView {
     /// `FanoutSection`: the tasks made from the same prompt, each to open, and the compare view.
-    pub(crate) fn fanout_section(&self, task: &HostItem<Task>, board: &Board) -> Option<AnyElement> {
+    pub(crate) fn fanout_section(
+        &self,
+        task: &HostItem<Task>,
+        board: &Board,
+    ) -> Option<AnyElement> {
         let tasks = fanout(board, task);
         if tasks.len() < 2 {
             return None;
@@ -213,21 +224,28 @@ impl TaskView {
             }
             body = body.child(rows);
             if !closed && open > 0 {
-                body = body.child(
-                    div()
-                        .text_px(12.)
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(if task.status == Status::Done {
-                            "They go where this went."
-                        } else {
-                            "They merge into this task's branch, and go where it goes once it's merged."
-                        })),
-                );
+                body = body.child(div().text_px(12.).text_color(theme::faint()).child(
+                    huntaway_a11y::text(if task.status == Status::Done {
+                        "They go where this went."
+                    } else {
+                        "They merge into this task's branch, and go where it goes once it's merged."
+                    }),
+                ));
             }
             if closed {
-                body = body.children(self.held_choice(&task.host_id, &task.id, Some(task), board, project.as_ref(), cx));
+                body = body.children(self.held_choice(
+                    &task.host_id,
+                    &task.id,
+                    Some(task),
+                    board,
+                    project.as_ref(),
+                    cx,
+                ));
             }
-            out.push(section("Merging into this", None, Some(body.into_any_element())).into_any_element());
+            out.push(
+                section("Merging into this", None, Some(body.into_any_element()))
+                    .into_any_element(),
+            );
         }
         out
     }
@@ -251,7 +269,11 @@ impl TaskView {
             let text = match (target, &task.merges_into) {
                 (Some(t), _) => format!(
                     "{}{} {}",
-                    if is_merged(task) { "Merged into " } else { "Merges into " },
+                    if is_merged(task) {
+                        "Merged into "
+                    } else {
+                        "Merges into "
+                    },
                     key_of(board, t),
                     t.title
                 ),
@@ -264,9 +286,15 @@ impl TaskView {
                     .text_color(theme::muted())
                     .child(huntaway_a11y::text(text))
                     .when(task.merging && task.status != Status::Done, |d| {
-                        d.child(div().mt(px(4.)).text_px(12.).text_color(theme::faint()).child(
-                            huntaway_a11y::text("It's merging: move it out of Ready for merge to change this."),
-                        ))
+                        d.child(
+                            div()
+                                .mt(px(4.))
+                                .text_px(12.)
+                                .text_color(theme::faint())
+                                .child(huntaway_a11y::text(
+                                    "It's merging: move it out of Ready for merge to change this.",
+                                )),
+                        )
                     }),
             );
         } else {
@@ -283,7 +311,10 @@ impl TaskView {
                 ));
             }
             for t in &targets {
-                options.push(SelectOption::new(t.id.clone(), format!("{} {}", key_of(board, t), t.title)));
+                options.push(SelectOption::new(
+                    t.id.clone(),
+                    format!("{} {}", key_of(board, t), t.title),
+                ));
             }
             let this = cx.entity().downgrade();
             let t = task.clone();
@@ -297,13 +328,20 @@ impl TaskView {
                 .h(px(28.))
                 .w_full()
                 .on_change(move |v, _, cx| {
-                    let to: Value = if v.is_empty() { Value::Null } else { json!(v.to_string()) };
+                    let to: Value = if v.is_empty() {
+                        Value::Null
+                    } else {
+                        json!(v.to_string())
+                    };
                     let id = t.id.clone();
                     this.update(cx, |view, cx| {
                         kept(&id, |k| k.err = None);
                         view.update_task(&t, json!({ "merges_into": to }), cx, move |_, r, _| {
                             if let Err(Some(why)) = r {
-                                kept(&id, |k| k.err = Some(format!("Couldn't change what it merges into: {why}")));
+                                kept(&id, |k| {
+                                    k.err =
+                                        Some(format!("Couldn't change what it merges into: {why}"))
+                                });
                             }
                         });
                     })
@@ -315,15 +353,12 @@ impl TaskView {
             && st == Target::Merged
             && let Some(t) = target
         {
-            body = body.child(
-                div()
-                    .text_px(12.)
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!(
-                        "{} is merged, so this goes where that went.",
-                        key_of(board, t)
-                    ))),
-            );
+            body = body.child(div().text_px(12.).text_color(theme::faint()).child(
+                huntaway_a11y::text(format!(
+                    "{} is merged, so this goes where that went.",
+                    key_of(board, t)
+                )),
+            ));
         }
         if matches!(st, Target::Closed | Target::Deleted)
             && task.status != Status::Done
@@ -352,7 +387,14 @@ impl TaskView {
         }
         let g = gone_id?;
         let project = model::project_of(board, &task.host_id, task).map(|p| (*p.item).clone());
-        let choice = self.held_choice(&task.host_id, &g, board.tasks.get(&g), board, project.as_ref(), cx)?;
+        let choice = self.held_choice(
+            &task.host_id,
+            &g,
+            board.tasks.get(&g),
+            board,
+            project.as_ref(),
+            cx,
+        )?;
         Some(
             div()
                 .flex_none()
@@ -406,14 +448,20 @@ impl TaskView {
                         k.err = None;
                     });
                     let id = first.clone();
-                    view.mutate(&host, "tasks.mergeTarget", json!({ "id": first, "to": to }), cx, move |_, r, _| {
-                        kept(&id, |k| {
-                            k.busy = false;
-                            if let Err(Some(why)) = r {
-                                k.err = Some(why);
-                            }
-                        });
-                    });
+                    view.mutate(
+                        &host,
+                        "tasks.mergeTarget",
+                        json!({ "id": first, "to": to }),
+                        cx,
+                        move |_, r, _| {
+                            kept(&id, |k| {
+                                k.busy = false;
+                                if let Err(Some(why)) = r {
+                                    k.err = Some(why);
+                                }
+                            });
+                        },
+                    );
                 })
                 .ok();
             }
@@ -448,7 +496,10 @@ impl TaskView {
         if !one {
             let mut options = vec![SelectOption::new("", "Pick one of them…")];
             for t in &siblings {
-                options.push(SelectOption::new(t.id.clone(), format!("{} {}", key_of(board, t), t.title)));
+                options.push(SelectOption::new(
+                    t.id.clone(),
+                    format!("{} {}", key_of(board, t), t.title),
+                ));
             }
             let picked = pick.as_ref().map(|t| t.id.clone());
             buttons = buttons.child(
@@ -458,15 +509,19 @@ impl TaskView {
                     .items_center()
                     .gap(px(6.))
                     .child(
-                        Select::new(SharedString::from(format!("heir-{gone_id}")), heir.clone(), options)
-                            .aria_label("The new target")
-                            .h(px(28.))
-                            .min_w_0()
-                            .flex_1()
-                            .on_change(move |v, _, _| {
-                                let v = v.to_string();
-                                kept(&heir_for, |k| k.heir = v);
-                            }),
+                        Select::new(
+                            SharedString::from(format!("heir-{gone_id}")),
+                            heir.clone(),
+                            options,
+                        )
+                        .aria_label("The new target")
+                        .h(px(28.))
+                        .min_w_0()
+                        .flex_1()
+                        .on_change(move |v, _, _| {
+                            let v = v.to_string();
+                            kept(&heir_for, |k| k.heir = v);
+                        }),
                     )
                     .child(
                         Button::new("held-heir")
@@ -534,7 +589,10 @@ fn merge_targets(board: &Board, task: &HostItem<Task>) -> Vec<HostItem<Task>> {
                     .ok()
                     .and_then(|v| v.get("task_id").and_then(Value::as_str).map(str::to_owned))
             });
-            for id in [next.merges_into.clone(), start, next.parent_id.clone()].into_iter().flatten() {
+            for id in [next.merges_into.clone(), start, next.parent_id.clone()]
+                .into_iter()
+                .flatten()
+            {
                 if id == task.id {
                     return true;
                 }

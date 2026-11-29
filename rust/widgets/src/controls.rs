@@ -127,7 +127,11 @@ impl Button {
     }
 
     /// An attribute of the page's `<button>` (`type="submit"`), for the accessibility mirror.
-    pub fn a11y_attr(mut self, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+    pub fn a11y_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
         self.attrs.push((name.into(), value.into()));
         self
     }
@@ -221,7 +225,8 @@ impl RenderOnce for Button {
             .children(self.children)
             .when_some(self.label, |d, label| {
                 let size = if self.size == Size::Sm { 12. } else { 13. };
-                let w = crate::text::text_width(window, &label, theme::SANS, size, FontWeight::NORMAL);
+                let w =
+                    crate::text::text_width(window, &label, theme::SANS, size, FontWeight::NORMAL);
                 d.child(
                     div()
                         .flex_none()

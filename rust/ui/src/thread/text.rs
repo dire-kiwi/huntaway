@@ -279,11 +279,7 @@ impl Element for FracText {
         window: &mut Window,
         _cx: &mut App,
     ) {
-        huntaway_a11y::leaf(
-            huntaway_a11y::text_node(self.text.clone()),
-            bounds,
-            window,
-        );
+        huntaway_a11y::leaf(huntaway_a11y::text_node(self.text.clone()), bounds, window);
     }
 
     fn paint(

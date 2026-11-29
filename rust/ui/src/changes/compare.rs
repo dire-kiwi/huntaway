@@ -12,12 +12,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::time::Duration;
 
-use huntaway_a11y::A11yExt as _;
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
     ParentElement, Render, SharedString, Styled, StyledText, TextRun, Window, div, font,
     prelude::*, px, relative,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
@@ -842,14 +842,10 @@ impl Render for CompareView {
                                 .child(summary(t, false, window)),
                         )
                         .child(
-                            div()
-                                .min_h_0()
-                                .flex_1()
-                                .child(v.clone())
-                                .a11y(
-                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
-                                        .attr("data-sibling", t.id.clone()),
-                                ),
+                            div().min_h_0().flex_1().child(v.clone()).a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                    .attr("data-sibling", t.id.clone()),
+                            ),
                         )
                         .a11y(
                             huntaway_a11y::Node::new(huntaway_a11y::Role::Region)
@@ -1021,15 +1017,10 @@ impl Render for CompareView {
                                     .child(summary(&shown, true, window)),
                             )
                             .child(
-                                div()
-                                    .min_h_0()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .child(diff)
-                                    .a11y(
-                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
-                                            .attr("data-sibling", shown.id.clone()),
-                                    ),
+                                div().min_h_0().min_w_0().flex_1().child(diff).a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                        .attr("data-sibling", shown.id.clone()),
+                                ),
                             ),
                     ),
             );
@@ -1840,8 +1831,17 @@ fn check(
                 .flex_1()
                 .flex()
                 .flex_col()
-                .child(div().text_color(theme::fg()).child(huntaway_a11y::text(label.to_owned())))
-                .child(div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(text))),
+                .child(
+                    div()
+                        .text_color(theme::fg())
+                        .child(huntaway_a11y::text(label.to_owned())),
+                )
+                .child(
+                    div()
+                        .text_px(12.)
+                        .text_color(theme::muted())
+                        .child(huntaway_a11y::text(text)),
+                ),
         )
 }
 

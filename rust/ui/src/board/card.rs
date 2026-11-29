@@ -138,7 +138,11 @@ fn card_badge(color: impl Into<Hsla>) -> Div {
 
 /// Words that only show once the card has room (`Wide`), or always in a list row.
 fn words(env: &CardEnv, compact: bool, w: impl Into<SharedString>) -> Option<AnyElement> {
-    (!compact || env.wide).then(|| div().child(huntaway_a11y::text(w.into())).into_any_element())
+    (!compact || env.wide).then(|| {
+        div()
+            .child(huntaway_a11y::text(w.into()))
+            .into_any_element()
+    })
 }
 
 fn label_info(l: DocumentLabel) -> (&'static str, &'static str) {

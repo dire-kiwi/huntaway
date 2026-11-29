@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
@@ -61,13 +61,21 @@ fn last_part(path: &str) -> Option<String> {
 }
 
 fn with_slash(p: &str) -> String {
-    if p.ends_with('/') { p.to_owned() } else { format!("{p}/") }
+    if p.ends_with('/') {
+        p.to_owned()
+    } else {
+        format!("{p}/")
+    }
 }
 
 /// A profile's clone folder when it hasn't picked one: `~/<name>` (`defaultCloneDir`).
 pub fn default_clone_dir(name: &str) -> String {
     let n = name.trim().replace('/', "-");
-    if n.is_empty() || n == "." || n == ".." { "~".into() } else { format!("~/{n}") }
+    if n.is_empty() || n == "." || n == ".." {
+        "~".into()
+    } else {
+        format!("~/{n}")
+    }
 }
 
 /// Where a repository named `name` is cloned in `dir` (`clonePath`).
@@ -79,11 +87,15 @@ fn valid_owner(s: &str) -> bool {
     let mut c = s.chars();
     c.next().is_some_and(|f| f.is_ascii_alphanumeric())
         && s.len() <= 100
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
 }
 
 fn valid_name(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+    !s.is_empty()
+        && s.len() <= 100
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
 }
 
 /// `OWNER/REPO` from what's typed or pasted: itself, or a github.com URL (`repoFromInput`).
@@ -91,7 +103,12 @@ pub fn repo_from_input(text: &str) -> Option<String> {
     let mut t = text.trim().to_owned();
     let lower = t.to_lowercase();
     let mut rest: Option<String> = None;
-    for pre in ["https://github.com/", "http://github.com/", "https://www.github.com/", "http://www.github.com/"] {
+    for pre in [
+        "https://github.com/",
+        "http://github.com/",
+        "https://www.github.com/",
+        "http://www.github.com/",
+    ] {
         if lower.starts_with(pre) {
             rest = Some(t[pre.len()..].to_owned());
         }
@@ -129,7 +146,10 @@ pub fn repo_from_input(text: &str) -> Option<String> {
 /// The repositories with every word of `query` in their `OWNER/NAME` (`filterRepos`).
 fn filter_repos(repos: &[GithubRepo], query: &str) -> Vec<GithubRepo> {
     let q = query.to_lowercase();
-    let words: Vec<&str> = q.split(|c: char| c.is_whitespace() || c == '/').filter(|w| !w.is_empty()).collect();
+    let words: Vec<&str> = q
+        .split(|c: char| c.is_whitespace() || c == '/')
+        .filter(|w| !w.is_empty())
+        .collect();
     repos
         .iter()
         .filter(|r| words.iter().all(|w| r.full_name.to_lowercase().contains(w)))
@@ -218,7 +238,13 @@ fn field_input(window: &mut Window, cx: &mut Context<NewProject>, mono: bool) ->
 }
 
 impl NewProject {
-    fn new(app: Entity<AppState>, client: Client, profile: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        app: Entity<AppState>,
+        client: Client,
+        profile: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (board, store) = {
             let a = app.read(cx);
             (a.board.clone(), a.store.clone())
@@ -229,7 +255,10 @@ impl NewProject {
                 names.push(p.name.clone());
             }
         }
-        let profile_name = profile.filter(|p| names.contains(p)).or_else(|| names.first().cloned()).unwrap_or_default();
+        let profile_name = profile
+            .filter(|p| names.contains(p))
+            .or_else(|| names.first().cloned())
+            .unwrap_or_default();
         let host = board
             .hosts
             .iter()
@@ -237,7 +266,11 @@ impl NewProject {
             .or(board.hosts.first())
             .map(|h| h.id.clone())
             .unwrap_or_default();
-        let source = if store.raw(SOURCE_KEY).as_deref() == Some("github") { Source::Github } else { Source::Folder };
+        let source = if store.raw(SOURCE_KEY).as_deref() == Some("github") {
+            Source::Github
+        } else {
+            Source::Folder
+        };
         let path = cx.new(|cx| {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
@@ -257,20 +290,33 @@ impl NewProject {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
             style.font_size = px(12.);
-            TextInput::new(window, cx).with_style(style).with_attr("class", "font-mono text-[12px]")
+            TextInput::new(window, cx)
+                .with_style(style)
+                .with_attr("class", "font-mono text-[12px]")
         });
         let owner = field_input(window, cx, false);
         let repo_name = field_input(window, cx, false);
         let name = field_input(window, cx, false);
-        let key = cx.new(|cx| TextInput::new(window, cx).with_style(InputStyle::field()).with_placeholder("auto").with_max_len(Some(6)));
+        let key = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .with_style(InputStyle::field())
+                .with_placeholder("auto")
+                .with_max_len(Some(6))
+        });
         let config_dir = cx.new(|cx| {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
             style.font_size = px(12.);
-            TextInput::new(window, cx).with_style(style).with_text("~/.claude")
+            TextInput::new(window, cx)
+                .with_style(style)
+                .with_text("~/.claude")
         });
         // The field the dialog opens on has the keyboard (`autoFocus`).
-        let first = if source == Source::Github { search.clone() } else { path.clone() };
+        let first = if source == Source::Github {
+            search.clone()
+        } else {
+            path.clone()
+        };
         first.update(cx, |i, cx| i.focus(window, cx));
         let mut subs = vec![];
         for e in [&owner, &repo_name, &name, &config_dir] {
@@ -365,7 +411,9 @@ impl NewProject {
             return;
         }
         self.dir_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(120)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(120))
+                .await;
             this.update(cx, |v, cx| {
                 v.asked_dir = dir;
                 cx.notify();
@@ -378,7 +426,14 @@ impl NewProject {
     /// The listing of the folder typed (and the host's home folder, which the field starts in).
     fn read_dirs(&mut self, cx: &mut Context<Self>) -> (Option<Rc<DirListing>>, Option<String>) {
         if self.home.as_ref().is_none_or(|(h, _)| *h != self.host) {
-            let held = Held::new(&self.client, &self.host, "host.listDirs", json!({}), Default::default(), cx);
+            let held = Held::new(
+                &self.client,
+                &self.host,
+                "host.listDirs",
+                json!({}),
+                Default::default(),
+                cx,
+            );
             self.home = Some((self.host.clone(), held));
         }
         let (home, home_err) = match self.home.as_ref().map(|(_, h)| h.loaded()) {
@@ -398,8 +453,20 @@ impl NewProject {
         }
         let value = self.path.read(cx).text();
         let dir = value[..value.rfind('/').map_or(0, |i| i + 1)].to_owned();
-        if !self.asked_dir.is_empty() && self.listing.as_ref().is_none_or(|(a, _)| *a != self.asked_dir) {
-            let held = Held::new(&self.client, &self.host, "host.listDirs", json!({ "path": self.asked_dir }), Default::default(), cx);
+        if !self.asked_dir.is_empty()
+            && self
+                .listing
+                .as_ref()
+                .is_none_or(|(a, _)| *a != self.asked_dir)
+        {
+            let held = Held::new(
+                &self.client,
+                &self.host,
+                "host.listDirs",
+                json!({ "path": self.asked_dir }),
+                Default::default(),
+                cx,
+            );
             self.listing = Some((self.asked_dir.clone(), held));
         }
         if let Some((asked, held)) = &self.listing {
@@ -409,7 +476,10 @@ impl NewProject {
                 _ => (None, None),
             };
             // A folder under ~ is listed as the folder it expands to, and expanded in place.
-            let expanded = read.as_ref().filter(|_| asked.starts_with('~')).map(|r| with_slash(&r.path));
+            let expanded = read
+                .as_ref()
+                .filter(|_| asked.starts_with('~'))
+                .map(|r| with_slash(&r.path));
             if let Some(e) = &expanded
                 && *asked == dir
             {
@@ -436,13 +506,19 @@ impl NewProject {
         }
     }
 
-    fn dir_matches(listing: Option<&DirListing>, prefix: &str) -> Vec<huntaway_protocol::contracts::DirEntry> {
+    fn dir_matches(
+        listing: Option<&DirListing>,
+        prefix: &str,
+    ) -> Vec<huntaway_protocol::contracts::DirEntry> {
         let lower = prefix.to_lowercase();
         listing
             .map(|l| {
                 l.entries
                     .iter()
-                    .filter(|e| (!e.hidden || prefix.starts_with('.')) && e.name.to_lowercase().starts_with(&lower))
+                    .filter(|e| {
+                        (!e.hidden || prefix.starts_with('.'))
+                            && e.name.to_lowercase().starts_with(&lower)
+                    })
                     .cloned()
                     .collect()
             })
@@ -465,7 +541,9 @@ impl NewProject {
         let chosen = if self.dir_active >= 0 {
             matches.get(self.dir_active as usize).cloned()
         } else {
-            listing.as_ref().and_then(|l| l.entries.iter().find(|e| e.name == prefix).cloned())
+            listing
+                .as_ref()
+                .and_then(|l| l.entries.iter().find(|e| e.name == prefix).cloned())
         };
         if let Some(c) = chosen {
             self.pick_dir(&c.path, cx);
@@ -482,7 +560,13 @@ impl NewProject {
         match key {
             "down" | "up" if n > 0 => {
                 let a = self.dir_active;
-                self.dir_active = if key == "down" { (a + 1) % n } else if a <= 0 { n - 1 } else { a - 1 };
+                self.dir_active = if key == "down" {
+                    (a + 1) % n
+                } else if a <= 0 {
+                    n - 1
+                } else {
+                    a - 1
+                };
                 cx.notify();
                 true
             }
@@ -530,7 +614,9 @@ impl NewProject {
             return;
         }
         self.q_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(400)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(400))
+                .await;
             this.update(cx, |v, cx| {
                 v.asked_q = q;
                 cx.notify();
@@ -551,11 +637,28 @@ impl NewProject {
     }
 
     /// The repositories offered: one typed, then those listed that match, then what the search found.
-    fn repo_options(&mut self, cx: &mut Context<Self>) -> (Vec<RepoChoice>, Option<Rc<GithubRepoList>>, Option<String>, bool, Option<String>, bool) {
+    fn repo_options(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> (
+        Vec<RepoChoice>,
+        Option<Rc<GithubRepoList>>,
+        Option<String>,
+        bool,
+        Option<String>,
+        bool,
+    ) {
         let account = self.account(cx);
         let source = format!("{}\n{}", self.host, account.clone().unwrap_or_default());
         if self.repos.as_ref().is_none_or(|(s, _)| *s != source) {
-            let held = Held::new(&self.client, &self.host, "profiles.githubRepos", json!({ "account": account }), Default::default(), cx);
+            let held = Held::new(
+                &self.client,
+                &self.host,
+                "profiles.githubRepos",
+                json!({ "account": account }),
+                Default::default(),
+                cx,
+            );
             self.repos = Some((source.clone(), held));
         }
         let (read, list_failed) = match self.repos.as_ref().map(|(_, h)| h.loaded()) {
@@ -566,7 +669,11 @@ impl NewProject {
         if let Some(r) = read.as_ref().filter(|r| r.error.is_none()) {
             self.good = Some((source.clone(), r.clone()));
         }
-        let kept = self.good.as_ref().filter(|(s, _)| *s == source).map(|(_, l)| l.clone());
+        let kept = self
+            .good
+            .as_ref()
+            .filter(|(s, _)| *s == source)
+            .map(|(_, l)| l.clone());
         let shown = match (&read, &kept) {
             (Some(r), Some(k)) if r.error.is_some() => Some(k.clone()),
             (Some(r), _) => Some(r.clone()),
@@ -585,7 +692,12 @@ impl NewProject {
             self.found = Some((self.asked_q.clone(), held));
         }
         let searched = (!q.is_empty() && self.asked_q == q)
-            .then(|| self.found.as_ref().filter(|(a, _)| *a == q).map(|(_, h)| h.loaded()))
+            .then(|| {
+                self.found
+                    .as_ref()
+                    .filter(|(a, _)| *a == q)
+                    .map(|(_, h)| h.loaded())
+            })
             .flatten();
         let (found, search_err) = match searched {
             Some(huntaway_widgets::loading::Loaded::Done(v)) => (Some(v), None),
@@ -594,12 +706,19 @@ impl NewProject {
         };
         let search_done = found.is_some() || search_err.is_some();
         let listed = shown.as_ref().map(|l| l.repos.clone()).unwrap_or_default();
-        let mut repos = if q.is_empty() { listed } else { filter_repos(&listed, &q) };
+        let mut repos = if q.is_empty() {
+            listed
+        } else {
+            filter_repos(&listed, &q)
+        };
         if !q.is_empty()
             && let Some(f) = &found
         {
             for r in &f.repos {
-                if !repos.iter().any(|x| x.full_name.eq_ignore_ascii_case(&r.full_name)) {
+                if !repos
+                    .iter()
+                    .any(|x| x.full_name.eq_ignore_ascii_case(&r.full_name))
+                {
                     repos.push(r.clone());
                 }
             }
@@ -609,12 +728,27 @@ impl NewProject {
             && !repos.iter().any(|r| r.full_name.eq_ignore_ascii_case(&t))
         {
             let name = t.split('/').nth(1).unwrap_or(&t).to_owned();
-            options.push(RepoChoice { full_name: t, name, listed: None });
+            options.push(RepoChoice {
+                full_name: t,
+                name,
+                listed: None,
+            });
         }
-        options.extend(repos.into_iter().map(|r| RepoChoice { full_name: r.full_name.clone(), name: r.name.clone(), listed: Some(r) }));
+        options.extend(repos.into_iter().map(|r| RepoChoice {
+            full_name: r.full_name.clone(),
+            name: r.name.clone(),
+            listed: Some(r),
+        }));
         let search_error = search_err.or_else(|| found.as_ref().and_then(|f| f.error.clone()));
         let list_error = list_failed.or_else(|| shown.as_ref().and_then(|l| l.error.clone()));
-        (options, shown, list_error, search_done, search_error, !q.is_empty())
+        (
+            options,
+            shown,
+            list_error,
+            search_done,
+            search_error,
+            !q.is_empty(),
+        )
     }
 
     fn pick_repo(&mut self, r: RepoChoice, cx: &mut Context<Self>) {
@@ -638,7 +772,13 @@ impl NewProject {
         let n = options.len() as isize;
         if (key == "down" || key == "up") && n > 0 {
             let a = self.repo_active;
-            self.repo_active = if key == "down" { (a + 1) % n } else if a <= 0 { n - 1 } else { a - 1 };
+            self.repo_active = if key == "down" {
+                (a + 1) % n
+            } else if a <= 0 {
+                n - 1
+            } else {
+                a - 1
+            };
             cx.notify();
             return true;
         }
@@ -669,12 +809,30 @@ impl NewProject {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let board = self.board(cx);
-        let profile = board.profiles.iter().find(|p| *p.host_id == *self.host && p.name == self.profile_name);
+        let profile = board
+            .profiles
+            .iter()
+            .find(|p| *p.host_id == *self.host && p.name == self.profile_name);
         let profile_id = profile.map(|p| p.id.clone());
-        let host_configs: Vec<String> = board.claude_configs.iter().filter(|c| *c.host_id == *self.host).map(|c| c.id.clone()).collect();
-        let picked: Vec<String> = self.config_ids.iter().filter(|id| host_configs.contains(id)).cloned().collect();
+        let host_configs: Vec<String> = board
+            .claude_configs
+            .iter()
+            .filter(|c| *c.host_id == *self.host)
+            .map(|c| c.id.clone())
+            .collect();
+        let picked: Vec<String> = self
+            .config_ids
+            .iter()
+            .filter(|id| host_configs.contains(id))
+            .cloned()
+            .collect();
         let config_dir = self.config_dir.read(cx).text().trim().to_owned();
-        let can_make = !self.profile_name.trim().is_empty() && if host_configs.is_empty() { !config_dir.is_empty() } else { !picked.is_empty() };
+        let can_make = !self.profile_name.trim().is_empty()
+            && if host_configs.is_empty() {
+                !config_dir.is_empty()
+            } else {
+                !picked.is_empty()
+            };
         if (profile_id.is_none() && !can_make) || self.busy {
             return;
         }
@@ -691,7 +849,11 @@ impl NewProject {
         let visibility = self.visibility;
         let owner = self.owner.read(cx).text().trim().to_owned();
         let repo_name = self.repo_name.read(cx).text().trim().to_owned();
-        let (client, host, profile_name) = (self.client.clone(), self.host.clone(), self.profile_name.clone());
+        let (client, host, profile_name) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.profile_name.clone(),
+        );
         let pick_configs = !host_configs.is_empty();
         let app = self.app.clone();
         // Detached, so a clone goes on once the dialog is closed; a closed dialog does nothing with the answer.
@@ -792,7 +954,12 @@ fn set_placeholder(input: &Entity<TextInput>, p: String, cx: &mut App) {
 /// A row of radios (`role="radiogroup"`): each a button-like radio with its icon and label.
 fn radios(
     label: &'static str,
-    items: Vec<(&'static str, &'static str, &'static str, Option<&'static str>)>,
+    items: Vec<(
+        &'static str,
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+    )>,
     picked: &str,
     on: impl Fn(&'static str, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -812,7 +979,10 @@ fn radios(
             let lit = picked == id;
             let on = on.clone();
             let color = if lit { theme::fg() } else { theme::muted() };
-            let mut node = Node::new(Role::Button).attr("role", "radio").checked(lit).text(text);
+            let mut node = Node::new(Role::Button)
+                .attr("role", "radio")
+                .checked(lit)
+                .text(text);
             if let Some(h) = hint {
                 node = node.title(h);
             }
@@ -835,7 +1005,11 @@ fn radios(
                 .child(text)
                 .a11y(node)
         }))
-        .a11y(Node::new(Role::Generic).attr("role", "radiogroup").name(label))
+        .a11y(
+            Node::new(Role::Generic)
+                .attr("role", "radiogroup")
+                .name(label),
+        )
         .into_any_element()
 }
 
@@ -901,12 +1075,30 @@ impl Render for NewProject {
         }
 
         let board = self.board(cx);
-        let profile = board.profiles.iter().find(|p| *p.host_id == *self.host && p.name == self.profile_name).cloned();
-        let host_configs: Vec<_> = board.claude_configs.iter().filter(|c| *c.host_id == *self.host).cloned().collect();
-        let picked: Vec<String> = self.config_ids.iter().filter(|id| host_configs.iter().any(|c| &c.id == *id)).cloned().collect();
+        let profile = board
+            .profiles
+            .iter()
+            .find(|p| *p.host_id == *self.host && p.name == self.profile_name)
+            .cloned();
+        let host_configs: Vec<_> = board
+            .claude_configs
+            .iter()
+            .filter(|c| *c.host_id == *self.host)
+            .cloned()
+            .collect();
+        let picked: Vec<String> = self
+            .config_ids
+            .iter()
+            .filter(|id| host_configs.iter().any(|c| &c.id == *id))
+            .cloned()
+            .collect();
         let config_dir = self.config_dir.read(cx).text();
         let can_make = !self.profile_name.trim().is_empty()
-            && if host_configs.is_empty() { !config_dir.trim().is_empty() } else { !picked.is_empty() };
+            && if host_configs.is_empty() {
+                !config_dir.trim().is_empty()
+            } else {
+                !picked.is_empty()
+            };
         let ready = profile.is_some() || can_make;
         let from_github = self.source == Source::Github;
         let path = self.path.read(cx).text();
@@ -919,7 +1111,8 @@ impl Render for NewProject {
             self.dest.update(cx, |i, cx| i.set_text(&c, cx));
             self.dest_custom = false;
         }
-        let name_placeholder = last_part(if from_github { &clone_now } else { &path }).unwrap_or_else(|| "Project".into());
+        let name_placeholder = last_part(if from_github { &clone_now } else { &path })
+            .unwrap_or_else(|| "Project".into());
         set_placeholder(&self.name, name_placeholder, cx);
         let owner_placeholder = profile
             .as_ref()
@@ -928,7 +1121,11 @@ impl Render for NewProject {
             .filter(|a| !a.is_empty())
             .unwrap_or_else(|| "your account".into());
         set_placeholder(&self.owner, owner_placeholder, cx);
-        let rn_placeholder = if folder_name.is_empty() { "name".to_string() } else { folder_name.clone() };
+        let rn_placeholder = if folder_name.is_empty() {
+            "name".to_string()
+        } else {
+            folder_name.clone()
+        };
         set_placeholder(&self.repo_name, rn_placeholder, cx);
 
         let mut body = div().flex().flex_col().gap(px(16.));
@@ -937,15 +1134,33 @@ impl Render for NewProject {
             body = body.child(radios(
                 "Add it from",
                 vec![
-                    ("folder", "folder", "Folder", Some("A folder on the host: a repository, or a new folder")),
-                    ("github", "github", "GitHub", Some("Clone one of the GitHub repositories gh can reach on the host")),
+                    (
+                        "folder",
+                        "folder",
+                        "Folder",
+                        Some("A folder on the host: a repository, or a new folder"),
+                    ),
+                    (
+                        "github",
+                        "github",
+                        "GitHub",
+                        Some("Clone one of the GitHub repositories gh can reach on the host"),
+                    ),
                 ],
                 if from_github { "github" } else { "folder" },
                 move |id, window, cx| {
                     w.update(cx, |v, cx| {
-                        v.source = if id == "github" { Source::Github } else { Source::Folder };
+                        v.source = if id == "github" {
+                            Source::Github
+                        } else {
+                            Source::Folder
+                        };
                         // The picker's field takes the keys as it shows (`autoFocus`).
-                        let field = if id == "github" { v.search.clone() } else { v.path.clone() };
+                        let field = if id == "github" {
+                            v.search.clone()
+                        } else {
+                            v.path.clone()
+                        };
                         field.update(cx, |i, cx| i.focus(window, cx));
                         v.app.read(cx).store.set_raw(SOURCE_KEY, Some(id));
                         v.error = None;
@@ -956,28 +1171,42 @@ impl Render for NewProject {
             ));
         }
         // A host and a profile to pick, where there's a choice.
-        let hosts: Vec<_> = board.hosts.iter().filter(|h| h.connected && h.agents != Some(false)).cloned().collect();
+        let hosts: Vec<_> = board
+            .hosts
+            .iter()
+            .filter(|h| h.connected && h.agents != Some(false))
+            .cloned()
+            .collect();
         if hosts.len() > 1 {
             let w = this.clone();
             body = body.child(
                 Field::new("Host")
-                    .hint(huntaway_a11y::text("The machine the repository is on. Its agents run there."))
+                    .hint(huntaway_a11y::text(
+                        "The machine the repository is on. Its agents run there.",
+                    ))
                     .child(
-                        Select::new("new-project-host", self.host.clone(), hosts.iter().map(|h| SelectOption::new(h.id.clone(), h.name.clone())).collect())
-                            .w_full()
-                            .on_change(move |v, _, cx| {
-                                let v = v.to_string();
-                                w.update(cx, |p, cx| {
-                                    p.host = v;
-                                    p.config_ids.clear();
-                                    p.path.update(cx, |i, cx| i.set_text("", cx));
-                                    p.repo = None;
-                                    p.dest_custom = false;
-                                    p.error = None;
-                                    cx.notify();
-                                })
-                                .ok();
-                            }),
+                        Select::new(
+                            "new-project-host",
+                            self.host.clone(),
+                            hosts
+                                .iter()
+                                .map(|h| SelectOption::new(h.id.clone(), h.name.clone()))
+                                .collect(),
+                        )
+                        .w_full()
+                        .on_change(move |v, _, cx| {
+                            let v = v.to_string();
+                            w.update(cx, |p, cx| {
+                                p.host = v;
+                                p.config_ids.clear();
+                                p.path.update(cx, |i, cx| i.set_text("", cx));
+                                p.repo = None;
+                                p.dest_custom = false;
+                                p.error = None;
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
                     ),
             );
         }
@@ -985,18 +1214,27 @@ impl Render for NewProject {
             let w = this.clone();
             body = body.child(
                 Field::new("Profile")
-                    .hint(huntaway_a11y::text("The Claude profile the project's agents run under."))
+                    .hint(huntaway_a11y::text(
+                        "The Claude profile the project's agents run under.",
+                    ))
                     .child(
-                        Select::new("new-project-profile", self.profile_name.clone(), self.names.iter().map(|n| SelectOption::new(n.clone(), n.clone())).collect())
-                            .w_full()
-                            .on_change(move |v, _, cx| {
-                                let v = v.to_string();
-                                w.update(cx, |p, cx| {
-                                    p.profile_name = v;
-                                    cx.notify();
-                                })
-                                .ok();
-                            }),
+                        Select::new(
+                            "new-project-profile",
+                            self.profile_name.clone(),
+                            self.names
+                                .iter()
+                                .map(|n| SelectOption::new(n.clone(), n.clone()))
+                                .collect(),
+                        )
+                        .w_full()
+                        .on_change(move |v, _, cx| {
+                            let v = v.to_string();
+                            w.update(cx, |p, cx| {
+                                p.profile_name = v;
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
                     ),
             );
         }
@@ -1096,9 +1334,14 @@ impl Render for NewProject {
         if profile.is_none() {
             if host_configs.is_empty() {
                 body = body.child(
-                    Field::new(format!("Claude config directory for \"{}\" on this host", self.profile_name))
-                        .hint(huntaway_a11y::text("This host has no such profile yet; it's created with this directory."))
-                        .child(self.config_dir.clone()),
+                    Field::new(format!(
+                        "Claude config directory for \"{}\" on this host",
+                        self.profile_name
+                    ))
+                    .hint(huntaway_a11y::text(
+                        "This host has no such profile yet; it's created with this directory.",
+                    ))
+                    .child(self.config_dir.clone()),
                 );
             } else {
                 let mut list = div().flex().flex_col().gap(px(6.));
@@ -1124,15 +1367,23 @@ impl Render for NewProject {
                                 })
                                 .ok();
                             })
-                            .child(Checkbox::new(SharedString::from(format!("config-box-{}", c.id)), on))
+                            .child(Checkbox::new(
+                                SharedString::from(format!("config-box-{}", c.id)),
+                                on,
+                            ))
                             .child(huntaway_a11y::text(c.name.clone()))
                             .a11y(Node::new(Role::Label)),
                     );
                 }
                 body = body.child(
-                    Field::new(format!("Configs for \"{}\" on this host", self.profile_name))
-                        .hint(huntaway_a11y::text("This host has no such profile yet; it's created with these configs."))
-                        .child(list),
+                    Field::new(format!(
+                        "Configs for \"{}\" on this host",
+                        self.profile_name
+                    ))
+                    .hint(huntaway_a11y::text(
+                        "This host has no such profile yet; it's created with these configs.",
+                    ))
+                    .child(list),
                 );
             }
         }
@@ -1140,20 +1391,41 @@ impl Render for NewProject {
             div()
                 .flex()
                 .gap(px(12.))
-                .child(div().flex_1().min_w_0().child(Field::new("Name").child(self.name.clone())))
-                .child(div().w(px(120.)).flex_none().child(Field::new("Key").child(self.key.clone()))),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Field::new("Name").child(self.name.clone())),
+                )
+                .child(
+                    div()
+                        .w(px(120.))
+                        .flex_none()
+                        .child(Field::new("Key").child(self.key.clone())),
+                ),
         );
 
         let can_submit = if from_github {
             !self.busy && ready && self.repo.is_some() && !clone_now.trim().is_empty()
         } else {
             let repo_name = self.repo_name.read(cx).text();
-            !self.busy && ready && !path.is_empty() && !(creating && repo_name.trim().is_empty() && folder_name.is_empty())
+            !self.busy
+                && ready
+                && !path.is_empty()
+                && !(creating && repo_name.trim().is_empty() && folder_name.is_empty())
         };
         let label = if from_github {
-            if self.busy { "Cloning…".to_string() } else { "Clone and add project".to_string() }
+            if self.busy {
+                "Cloning…".to_string()
+            } else {
+                "Clone and add project".to_string()
+            }
         } else if creating {
-            if self.busy { "Creating…".to_string() } else { format!("Create {} repository and add project", self.visibility) }
+            if self.busy {
+                "Creating…".to_string()
+            } else {
+                format!("Create {} repository and add project", self.visibility)
+            }
         } else {
             "Add project".to_string()
         };
@@ -1163,19 +1435,31 @@ impl Render for NewProject {
             .flex_col()
             .gap(px(16.))
             .when_some(self.error.clone(), |d, e| {
-                d.child(div().text_tw_xs().text_color(tw::red_400()).child(huntaway_a11y::text(e)))
+                d.child(
+                    div()
+                        .text_tw_xs()
+                        .text_color(tw::red_400())
+                        .child(huntaway_a11y::text(e)),
+                )
             })
             .child(
                 div()
                     .flex()
                     .justify_end()
                     .gap(px(8.))
-                    .child(Button::new("new-project-cancel").ghost().label("Cancel").on_click(move |_, _, cx| close(&w_cancel, cx)))
+                    .child(
+                        Button::new("new-project-cancel")
+                            .ghost()
+                            .label("Cancel")
+                            .on_click(move |_, _, cx| close(&w_cancel, cx)),
+                    )
                     .child(
                         Button::new("new-project-submit")
                             .primary()
                             .disabled(!can_submit)
-                            .when(self.busy && (from_github || creating), |b| b.icon(Icon::Loader2, 13.))
+                            .when(self.busy && (from_github || creating), |b| {
+                                b.icon(Icon::Loader2, 13.)
+                            })
                             .label(label)
                             .on_click(move |_, window, cx| {
                                 w_submit
@@ -1189,13 +1473,17 @@ impl Render for NewProject {
             );
         let w_close = app.clone();
         let w_enter = this.clone();
-        Modal::new("new-project", huntaway_a11y::text("Add project"), move |_, cx| close(&w_close, cx))
-            .max_width(576.)
-            .on_submit(move |_, cx| {
-                w_enter.update(cx, |v, cx| v.submit(cx)).ok();
-            })
-            .child(div().track_focus(&self.focus).child(body.child(footer)))
-            .into_any_element()
+        Modal::new(
+            "new-project",
+            huntaway_a11y::text("Add project"),
+            move |_, cx| close(&w_close, cx),
+        )
+        .max_width(576.)
+        .on_submit(move |_, cx| {
+            w_enter.update(cx, |v, cx| v.submit(cx)).ok();
+        })
+        .child(div().track_focus(&self.focus).child(body.child(footer)))
+        .into_any_element()
     }
 }
 
@@ -1207,7 +1495,9 @@ impl NewProject {
         let slash = value.rfind('/').map_or(0, |i| i + 1);
         let (dir, prefix) = (&value[..slash], &value[slash..]);
         let matches = Self::dir_matches(listing.as_deref(), prefix);
-        let exact = listing.as_ref().and_then(|l| l.entries.iter().find(|e| e.name == prefix).cloned());
+        let exact = listing
+            .as_ref()
+            .and_then(|l| l.entries.iter().find(|e| e.name == prefix).cloned());
         let this = cx.entity().downgrade();
         let mut list = div()
             .id("dir-list")
@@ -1231,7 +1521,11 @@ impl NewProject {
                 .when(active, |d| d.bg(white(0.07)))
                 .hover(|s| s.bg(white(0.04)))
         };
-        if let Some(parent) = listing.as_ref().and_then(|l| l.parent.clone()).filter(|_| prefix.is_empty()) {
+        if let Some(parent) = listing
+            .as_ref()
+            .and_then(|l| l.parent.clone())
+            .filter(|_| prefix.is_empty())
+        {
             let w = this.clone();
             list = list.child(
                 row("dir-parent".into(), false)
@@ -1248,64 +1542,118 @@ impl NewProject {
         for (i, e) in matches.iter().enumerate() {
             let (w, p) = (this.clone(), e.path.clone());
             list = list.child(
-                row(SharedString::from(format!("dir-{}", e.path)), i as isize == self.dir_active)
-                    .on_click(move |_, _, cx| {
-                        let p = p.clone();
-                        w.update(cx, |v, cx| v.pick_dir(&p, cx)).ok();
-                    })
-                    .child(if e.is_git {
-                        icon(Icon::FolderGit2, 13., theme::accent())
-                    } else {
-                        icon(Icon::Folder, 13., theme::faint())
-                    })
-                    .child(div().text_color(if e.is_git { theme::fg() } else { theme::muted() }).child(e.name.clone()))
-                    .a11y(huntaway_a11y::button(e.name.clone()).attr("data-index", i.to_string())),
+                row(
+                    SharedString::from(format!("dir-{}", e.path)),
+                    i as isize == self.dir_active,
+                )
+                .on_click(move |_, _, cx| {
+                    let p = p.clone();
+                    w.update(cx, |v, cx| v.pick_dir(&p, cx)).ok();
+                })
+                .child(if e.is_git {
+                    icon(Icon::FolderGit2, 13., theme::accent())
+                } else {
+                    icon(Icon::Folder, 13., theme::faint())
+                })
+                .child(
+                    div()
+                        .text_color(if e.is_git {
+                            theme::fg()
+                        } else {
+                            theme::muted()
+                        })
+                        .child(e.name.clone()),
+                )
+                .a11y(huntaway_a11y::button(e.name.clone()).attr("data-index", i.to_string())),
             );
         }
         if let Some(e) = &err {
-            list = list.child(div().p(px(12.)).text_px(12.).text_color(tw::red_400()).child(huntaway_a11y::text(e.clone())));
+            list = list.child(
+                div()
+                    .p(px(12.))
+                    .text_px(12.)
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(e.clone())),
+            );
         }
         if !value.is_empty() && dir.is_empty() {
             list = list.child(
-                div().p(px(12.)).text_px(12.).text_color(theme::faint()).child(huntaway_a11y::text("Enter an absolute path, or start with ~/")),
+                div()
+                    .p(px(12.))
+                    .text_px(12.)
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(
+                        "Enter an absolute path, or start with ~/",
+                    )),
             );
         }
-        let status = listing.as_ref().filter(|_| prefix != "." && prefix != "..").map(|l| {
-            let target_git = if prefix.is_empty() { l.exists.then_some(l.is_git) } else { exact.as_ref().map(|e| e.is_git) };
-            match target_git {
-                Some(true) => "✓ Git repository. Tasks can use worktrees.",
-                Some(false) => "Not a git repository. Worktrees are disabled.",
-                None if !matches.is_empty() => "Tab to complete, or keep typing to name a new folder.",
-                None => "New folder. It's created when you add the project.",
-            }
-        });
+        let status = listing
+            .as_ref()
+            .filter(|_| prefix != "." && prefix != "..")
+            .map(|l| {
+                let target_git = if prefix.is_empty() {
+                    l.exists.then_some(l.is_git)
+                } else {
+                    exact.as_ref().map(|e| e.is_git)
+                };
+                match target_git {
+                    Some(true) => "✓ Git repository. Tasks can use worktrees.",
+                    Some(false) => "Not a git repository. Worktrees are disabled.",
+                    None if !matches.is_empty() => {
+                        "Tab to complete, or keep typing to name a new folder."
+                    }
+                    None => "New folder. It's created when you add the project.",
+                }
+            });
         let w = this.clone();
         div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().capture_key_down(move |e: &gpui::KeyDownEvent, _, cx| {
-                let k = e.keystroke.key.clone();
-                let shift = e.keystroke.modifiers.shift;
-                if matches!(k.as_str(), "down" | "up" | "tab")
-                    && w.update(cx, |v, cx| v.dir_key(&k, shift, cx)).unwrap_or(false)
-                {
-                    cx.stop_propagation();
-                }
-            }).child(self.path.clone()))
+            .child(
+                div()
+                    .capture_key_down(move |e: &gpui::KeyDownEvent, _, cx| {
+                        let k = e.keystroke.key.clone();
+                        let shift = e.keystroke.modifiers.shift;
+                        if matches!(k.as_str(), "down" | "up" | "tab")
+                            && w.update(cx, |v, cx| v.dir_key(&k, shift, cx))
+                                .unwrap_or(false)
+                        {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .child(self.path.clone()),
+            )
             .child(list)
-            .children(status.map(|s| div().text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(s))))
+            .children(status.map(|s| {
+                div()
+                    .text_px(11.5)
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(s))
+            }))
             .into_any_element()
     }
 
     /// `GithubRepoPicker`: the search field, the repositories, and what they are.
-    fn github_picker(&mut self, profile: &Option<huntaway_client::board::HostItem<huntaway_protocol::contracts::Profile>>, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn github_picker(
+        &mut self,
+        profile: &Option<huntaway_client::board::HostItem<huntaway_protocol::contracts::Profile>>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (options, list, list_error, search_done, search_error, typed) = self.repo_options(cx);
-        let whose = match profile.as_ref().and_then(|p| p.github_account.clone()).filter(|a| !a.is_empty()) {
+        let whose = match profile
+            .as_ref()
+            .and_then(|p| p.github_account.clone())
+            .filter(|a| !a.is_empty())
+        {
             Some(_) => format!("{}'s GitHub account", self.profile_name),
             None => "gh's active account".into(),
         };
-        let account = list.as_ref().and_then(|l| l.account.clone()).or_else(|| self.account(cx));
+        let account = list
+            .as_ref()
+            .and_then(|l| l.account.clone())
+            .or_else(|| self.account(cx));
         let now = huntaway_widgets::time::now_ms();
         let this = cx.entity().downgrade();
         let mut listbox = div()
@@ -1316,14 +1664,22 @@ impl NewProject {
             .border_1()
             .border_color(theme::line())
             .bg(alpha(theme::bg(), 0.6))
-            .child(huntaway_a11y::open(Node::new(Role::ListBox).name("Repositories")));
+            .child(huntaway_a11y::open(
+                Node::new(Role::ListBox).name("Repositories"),
+            ));
         for (i, r) in options.iter().enumerate() {
-            let picked = self.repo.as_ref().is_some_and(|x| x.full_name.eq_ignore_ascii_case(&r.full_name));
+            let picked = self
+                .repo
+                .as_ref()
+                .is_some_and(|x| x.full_name.eq_ignore_ascii_case(&r.full_name));
             let active = i as isize == self.repo_active;
             let owner = r.full_name.split('/').next().unwrap_or("").to_owned();
             let (w, choice) = (this.clone(), r.clone());
             let listed = r.listed.clone();
-            let title = listed.as_ref().and_then(|l| l.description.clone()).unwrap_or(r.full_name.clone());
+            let title = listed
+                .as_ref()
+                .and_then(|l| l.description.clone())
+                .unwrap_or(r.full_name.clone());
             listbox = listbox.child(
                 div()
                     .id(SharedString::from(format!("repo-{}", r.full_name)))
@@ -1357,29 +1713,60 @@ impl NewProject {
                             .flex_1()
                             .overflow_hidden()
                             .whitespace_nowrap()
-                            .when(listed.is_none(), |d| d.child(div().text_color(theme::muted()).child(huntaway_a11y::text("Clone "))))
-                            .child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!("{owner}/"))))
-                            .child(div().text_color(theme::fg()).child(huntaway_a11y::text(r.name.clone())))
-                            .when_some(listed.as_ref().and_then(|l| l.description.clone()), |d, desc| {
-                                d.child(div().ml(px(8.)).text_color(theme::faint()).child(huntaway_a11y::text(desc)))
-                            }),
+                            .when(listed.is_none(), |d| {
+                                d.child(
+                                    div()
+                                        .text_color(theme::muted())
+                                        .child(huntaway_a11y::text("Clone ")),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_color(theme::muted())
+                                    .child(huntaway_a11y::text(format!("{owner}/"))),
+                            )
+                            .child(
+                                div()
+                                    .text_color(theme::fg())
+                                    .child(huntaway_a11y::text(r.name.clone())),
+                            )
+                            .when_some(
+                                listed.as_ref().and_then(|l| l.description.clone()),
+                                |d, desc| {
+                                    d.child(
+                                        div()
+                                            .ml(px(8.))
+                                            .text_color(theme::faint())
+                                            .child(huntaway_a11y::text(desc)),
+                                    )
+                                },
+                            ),
                     )
-                    .when(listed.as_ref().is_some_and(|l| l.fork), |d| d.child(icon(Icon::GitFork, 12., theme::faint())))
-                    .when(listed.as_ref().is_some_and(|l| l.archived), |d| d.child(icon(Icon::Archive, 12., theme::faint())))
-                    .when_some(listed.as_ref().and_then(|l| l.pushed_at.clone()), |d, at| {
-                        d.child(
-                            div()
-                                .w(px(64.))
-                                .flex_none()
-                                .flex()
-                                .justify_end()
-                                .text_px(11.)
-                                .text_color(theme::faint())
-                                .child(huntaway_a11y::text(
-                                    crate::data::parse_time(&at).map(|ms| huntaway_widgets::time::time_ago(ms, now)).unwrap_or_default(),
-                                )),
-                        )
+                    .when(listed.as_ref().is_some_and(|l| l.fork), |d| {
+                        d.child(icon(Icon::GitFork, 12., theme::faint()))
                     })
+                    .when(listed.as_ref().is_some_and(|l| l.archived), |d| {
+                        d.child(icon(Icon::Archive, 12., theme::faint()))
+                    })
+                    .when_some(
+                        listed.as_ref().and_then(|l| l.pushed_at.clone()),
+                        |d, at| {
+                            d.child(
+                                div()
+                                    .w(px(64.))
+                                    .flex_none()
+                                    .flex()
+                                    .justify_end()
+                                    .text_px(11.)
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(
+                                        crate::data::parse_time(&at)
+                                            .map(|ms| huntaway_widgets::time::time_ago(ms, now))
+                                            .unwrap_or_default(),
+                                    )),
+                            )
+                        },
+                    )
                     .a11y(
                         Node::new(Role::Option)
                             .selected(picked)
@@ -1410,7 +1797,13 @@ impl NewProject {
         }
         if let Some(e) = &list_error {
             listbox = listbox.child(
-                div().p(px(12.)).text_px(12.).text_color(tw::red_400()).child(huntaway_a11y::text(format!("gh couldn't list the repositories: {e}"))),
+                div()
+                    .p(px(12.))
+                    .text_px(12.)
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(format!(
+                        "gh couldn't list the repositories: {e}"
+                    ))),
             );
         }
         listbox = listbox.child(huntaway_a11y::close());
@@ -1420,7 +1813,10 @@ impl NewProject {
                 account.unwrap_or_else(|| "?".into())
             )
         } else if typed && list_error.is_none() && search_error.is_some() {
-            format!("Searching its organizations failed: {}", search_error.unwrap_or_default())
+            format!(
+                "Searching its organizations failed: {}",
+                search_error.unwrap_or_default()
+            )
         } else if typed && search_done && options.is_empty() {
             "Nothing found. Type OWNER/REPO, or paste a GitHub URL, to clone any repository.".into()
         } else {
@@ -1433,15 +1829,26 @@ impl NewProject {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .child(div().capture_key_down(move |e: &gpui::KeyDownEvent, _, cx| {
-                        let k = e.keystroke.key.clone();
-                        if matches!(k.as_str(), "down" | "up") && w.update(cx, |v, cx| v.repo_key(&k, cx)).unwrap_or(false) {
-                            cx.stop_propagation();
-                        }
-                    }).child(self.search.clone()))
+                    .child(
+                        div()
+                            .capture_key_down(move |e: &gpui::KeyDownEvent, _, cx| {
+                                let k = e.keystroke.key.clone();
+                                if matches!(k.as_str(), "down" | "up")
+                                    && w.update(cx, |v, cx| v.repo_key(&k, cx)).unwrap_or(false)
+                                {
+                                    cx.stop_propagation();
+                                }
+                            })
+                            .child(self.search.clone()),
+                    )
                     .child(listbox)
                     .when(!status.is_empty(), |d| {
-                        d.child(div().text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(status)))
+                        d.child(
+                            div()
+                                .text_px(11.5)
+                                .text_color(theme::faint())
+                                .child(huntaway_a11y::text(status)),
+                        )
                     }),
             )
             .into_any_element()
@@ -1455,8 +1862,14 @@ mod tests {
     #[test]
     fn repositories_are_read_from_what_is_typed() {
         assert_eq!(repo_from_input("o/r").as_deref(), Some("o/r"));
-        assert_eq!(repo_from_input("https://github.com/someone/else/tree/main").as_deref(), Some("someone/else"));
-        assert_eq!(repo_from_input("git@github.com:o/r.git").as_deref(), Some("o/r"));
+        assert_eq!(
+            repo_from_input("https://github.com/someone/else/tree/main").as_deref(),
+            Some("someone/else")
+        );
+        assert_eq!(
+            repo_from_input("git@github.com:o/r.git").as_deref(),
+            Some("o/r")
+        );
         assert_eq!(repo_from_input("taken"), None);
         assert_eq!(repo_from_input("o/.."), None);
         assert_eq!(default_clone_dir("Default"), "~/Default");

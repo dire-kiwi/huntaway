@@ -350,7 +350,11 @@ impl TextInput {
     }
 
     /// An attribute of the page's field (`class`, `data-…`), for the accessibility mirror.
-    pub fn with_attr(mut self, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+    pub fn with_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
         self.attrs.push((name.into(), value.into()));
         self
     }

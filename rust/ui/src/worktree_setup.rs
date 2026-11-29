@@ -95,9 +95,15 @@ impl WorktreeSetup {
 
     /// `projects.get`, which reads the folder from disk: its event brings the change.
     fn recheck(&self, cx: &mut Context<Self>) {
-        let (client, host, id) = (self.client.clone(), self.host.clone(), self.project_id.clone());
+        let (client, host, id) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.project_id.clone(),
+        );
         cx.spawn(async move |_, _| {
-            let _ = client.mutate(&host, "projects.get", json!({ "id": id })).await;
+            let _ = client
+                .mutate(&host, "projects.get", json!({ "id": id }))
+                .await;
         })
         .detach();
     }
@@ -105,9 +111,15 @@ impl WorktreeSetup {
     fn check_again(&mut self, cx: &mut Context<Self>) {
         self.checking = true;
         cx.notify();
-        let (client, host, id) = (self.client.clone(), self.host.clone(), self.project_id.clone());
+        let (client, host, id) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.project_id.clone(),
+        );
         cx.spawn(async move |this, cx| {
-            let _ = client.mutate(&host, "projects.get", json!({ "id": id })).await;
+            let _ = client
+                .mutate(&host, "projects.get", json!({ "id": id }))
+                .await;
             this.update(cx, |v, cx| {
                 v.checking = false;
                 cx.notify();
@@ -121,10 +133,18 @@ impl WorktreeSetup {
         self.leaving = true;
         self.err = None;
         cx.notify();
-        let (client, host, id) = (self.client.clone(), self.host.clone(), self.project_id.clone());
+        let (client, host, id) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.project_id.clone(),
+        );
         cx.spawn(async move |this, cx| {
             let r = client
-                .mutate(&host, "projects.update", json!({ "id": id, "patch": { "use_worktrees": false } }))
+                .mutate(
+                    &host,
+                    "projects.update",
+                    json!({ "id": id, "patch": { "use_worktrees": false } }),
+                )
                 .await;
             if let Err(e) = r {
                 this.update(cx, |v, cx| {
@@ -146,11 +166,19 @@ impl WorktreeSetup {
         self.err = None;
         cx.notify();
         let message = self.text.read(cx).text();
-        let (client, host, id) = (self.client.clone(), self.host.clone(), self.project_id.clone());
+        let (client, host, id) = (
+            self.client.clone(),
+            self.host.clone(),
+            self.project_id.clone(),
+        );
         // The project's event brings its `setup_task_id`, and the thread shows in place of this.
         cx.spawn(async move |this, cx| {
             let r = client
-                .mutate(&host, "projects.setupThread", json!({ "id": id, "message": message }))
+                .mutate(
+                    &host,
+                    "projects.setupThread",
+                    json!({ "id": id, "message": message }),
+                )
                 .await;
             if let Err(e) = r {
                 this.update(cx, |v, cx| {
@@ -182,7 +210,11 @@ impl Render for WorktreeSetup {
         else {
             return div().into_any_element();
         };
-        let task = project.setup_task_id.as_ref().and_then(|id| board.tasks.get(id)).cloned();
+        let task = project
+            .setup_task_id
+            .as_ref()
+            .and_then(|id| board.tasks.get(id))
+            .cloned();
         // As soon as a turn ends, rather than at the next look.
         let running = task.as_ref().is_some_and(|t| t.running);
         if self.running && !running {
@@ -204,7 +236,13 @@ impl Render for WorktreeSetup {
             "is a git repository with no commits yet"
         };
         let host_name = (board.hosts.len() > 1)
-            .then(|| board.hosts.iter().find(|h| h.id == *self.host).map(|h| h.name.clone()))
+            .then(|| {
+                board
+                    .hosts
+                    .iter()
+                    .find(|h| h.id == *self.host)
+                    .map(|h| h.name.clone())
+            })
             .flatten();
         let this = cx.entity().downgrade();
 
@@ -336,7 +374,12 @@ impl Render for WorktreeSetup {
         let main: gpui::AnyElement = match &task {
             Some(t) => {
                 // Made again once its agent has run: the thread view shows the thread of a task that has.
-                let key = format!("{}:{}:{}", t.host_id, t.id, t.running || t.session_id.is_some());
+                let key = format!(
+                    "{}:{}:{}",
+                    t.host_id,
+                    t.id,
+                    t.running || t.session_id.is_some()
+                );
                 if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
                     let v = crate::task::thread_view(
                         &self.client,
@@ -452,7 +495,13 @@ impl Render for WorktreeSetup {
                         .child(huntaway_a11y::text(e)),
                 )
             })
-            .child(div().min_h_0().flex_1().child(main).a11y(Node::new(Role::Main)))
+            .child(
+                div()
+                    .min_h_0()
+                    .flex_1()
+                    .child(main)
+                    .a11y(Node::new(Role::Main)),
+            )
             .into_any_element()
     }
 }
@@ -467,7 +516,11 @@ impl WorktreeSetup {
         cx: &mut gpui::App,
     ) -> Entity<WorktreeSetup> {
         let key = SharedString::from(format!("worktree-setup:{}:{}", project.host_id, project.id));
-        let (client, host, id) = (client.clone(), project.host_id.to_string(), project.id.clone());
+        let (client, host, id) = (
+            client.clone(),
+            project.host_id.to_string(),
+            project.id.clone(),
+        );
         window.use_keyed_state(key, cx, move |window, cx| {
             WorktreeSetup::new(client, router, host, id, window, cx)
         })

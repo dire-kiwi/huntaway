@@ -45,7 +45,10 @@ thread_local! {
 fn row_ids(key: &str, n: usize) -> Vec<u64> {
     ROWS.with(|r| {
         let mut r = r.borrow_mut();
-        let (ids, next) = r.ids.entry(key.to_owned()).or_insert_with(|| ((0..n as u64).collect(), n as u64));
+        let (ids, next) = r
+            .ids
+            .entry(key.to_owned())
+            .or_insert_with(|| ((0..n as u64).collect(), n as u64));
         if ids.len() < n {
             let added = (n - ids.len()) as u64;
             ids.extend(*next..*next + added);
@@ -211,7 +214,9 @@ impl SettingsPage {
         if list.is_empty() {
             list.push(default_reviewer());
         }
-        let Some(row) = list.get(i).cloned() else { return };
+        let Some(row) = list.get(i).cloned() else {
+            return;
+        };
         match f(&row) {
             Some(r) => list[i] = r,
             None => {
@@ -219,7 +224,10 @@ impl SettingsPage {
                 list.remove(i);
             }
         }
-        self.local.project.edits.insert(field.into(), Value::Array(list));
+        self.local
+            .project
+            .edits
+            .insert(field.into(), Value::Array(list));
         self.local.project.saved = false;
         cx.notify();
     }
@@ -247,23 +255,34 @@ impl SettingsPage {
         }
         let v = value.to_owned();
         let e = cx.new(|cx| {
-            let mut style = if area { InputStyle::textarea() } else { InputStyle::field() };
+            let mut style = if area {
+                InputStyle::textarea()
+            } else {
+                InputStyle::field()
+            };
             style.font_size = px(12.5);
             if area {
                 style.min_lines = 4;
             } else {
                 style.height = Some(px(28.));
             }
-            let base = if area { TextArea::new(window, cx) } else { TextInput::new(window, cx) };
+            let base = if area {
+                TextArea::new(window, cx)
+            } else {
+                TextInput::new(window, cx)
+            };
             let mut input = build(base.with_style(style).with_text(&v));
             input.select(huntaway_editor::Selection::caret(0), cx);
             input
         });
-        cx.subscribe(&e, move |p: &mut SettingsPage, input, ev: &InputEvent, cx| {
-            if *ev == InputEvent::Changed {
-                on_change(p, input.read(cx).text(), cx);
-            }
-        })
+        cx.subscribe(
+            &e,
+            move |p: &mut SettingsPage, input, ev: &InputEvent, cx| {
+                if *ev == InputEvent::Changed {
+                    on_change(p, input.read(cx).text(), cx);
+                }
+            },
+        )
         .detach();
         self.inputs.insert(key, e.clone());
         e
@@ -291,7 +310,10 @@ impl SettingsPage {
         let list_key = format!("{project_id}:{field}");
         let ids = row_ids(&list_key, list.len());
         let removable = list.len() > 1;
-        let mut col = div().flex().flex_col().gap(px(if kind == Kind::Summarizers { 10. } else { 8. }));
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .gap(px(if kind == Kind::Summarizers { 10. } else { 8. }));
         for (i, (r, id)) in list.iter().zip(&ids).enumerate() {
             let row_key = format!("{list_key}:{id}");
             let row = self.reviewer_row(
@@ -303,14 +325,20 @@ impl SettingsPage {
                 r,
                 configs,
                 inherited_model.clone(),
-                if kind == Kind::Reviewers { extras.clone() } else { None },
+                if kind == Kind::Reviewers {
+                    extras.clone()
+                } else {
+                    None
+                },
                 removable,
                 window,
                 cx,
             );
             let row = match kind {
                 Kind::Reviewers => row,
-                Kind::Summarizers => self.summarizer_row(host, project_id, i, &row_key, r, row, window, cx),
+                Kind::Summarizers => {
+                    self.summarizer_row(host, project_id, i, &row_key, r, row, window, cx)
+                }
             };
             col = col.child(row);
         }
@@ -335,7 +363,10 @@ impl SettingsPage {
                                     list.push(default_reviewer());
                                 }
                                 list.push(default_reviewer());
-                                p.local.project.edits.insert(field.into(), Value::Array(list));
+                                p.local
+                                    .project
+                                    .edits
+                                    .insert(field.into(), Value::Array(list));
                                 p.local.project.saved = false;
                                 cx.notify();
                             })
@@ -366,12 +397,20 @@ impl SettingsPage {
     ) -> AnyElement {
         let this = cx.entity().downgrade();
         let config_id = text_of(r, "claude_config_id");
-        let config = config_id.as_ref().and_then(|id| configs.iter().find(|c| &c.id == id));
+        let config = config_id
+            .as_ref()
+            .and_then(|id| configs.iter().find(|c| &c.id == id));
         let listed = config.is_some_and(|c| c.agent != Agent::Claude);
         // A Codex or ACP config's own models.
         let models: Vec<Value> = match config.filter(|_| listed) {
             Some(c) => self
-                .query(host, "configs.models", json!({ "id": c.id }), QueryOptions::default(), cx)
+                .query(
+                    host,
+                    "configs.models",
+                    json!({ "id": c.id }),
+                    QueryOptions::default(),
+                    cx,
+                )
                 .value
                 .and_then(Result::ok)
                 .and_then(|v| v.as_array().cloned())
@@ -384,7 +423,8 @@ impl SettingsPage {
             let (this, host, pid) = (this.clone(), host.to_owned(), project_id.to_owned());
             move |f: Box<dyn FnOnce(&Value) -> Option<Value>>, cx: &mut gpui::App| {
                 let (host, pid) = (host.clone(), pid.clone());
-                this.update(cx, |p, cx| p.change_row(&host, &pid, kind, i, f, cx)).ok();
+                this.update(cx, |p, cx| p.change_row(&host, &pid, kind, i, f, cx))
+                    .ok();
             }
         };
 
@@ -399,7 +439,10 @@ impl SettingsPage {
         if let Some(id) = &config_id
             && config.is_none()
         {
-            config_options.push(SelectOption::new(id.clone(), "Deleted config (uses the task's)"));
+            config_options.push(SelectOption::new(
+                id.clone(),
+                "Deleted config (uses the task's)",
+            ));
         }
         let ch = change.clone();
         let config_select = Select::new(
@@ -433,11 +476,12 @@ impl SettingsPage {
                 &model,
                 |_| true,
                 |i| {
-                    i.with_label("Model").with_placeholder(match config.map(|c| c.agent) {
-                        Some(Agent::Codex) => "model id, e.g. gpt-6.1-sol",
-                        Some(Agent::Acp) => "model id, as the agent lists it",
-                        _ => "model id, e.g. claude-opus-5-5",
-                    })
+                    i.with_label("Model")
+                        .with_placeholder(match config.map(|c| c.agent) {
+                            Some(Agent::Codex) => "model id, e.g. gpt-6.1-sol",
+                            Some(Agent::Acp) => "model id, as the agent lists it",
+                            _ => "model id, e.g. claude-opus-5-5",
+                        })
                 },
                 false,
                 move |_, text, cx| {
@@ -477,7 +521,9 @@ impl SettingsPage {
             if listed {
                 for m in &models {
                     let id = text_of(m, "id").unwrap_or_default();
-                    let name = text_of(m, "name").filter(|n| !n.is_empty()).unwrap_or(id.clone());
+                    let name = text_of(m, "name")
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or(id.clone());
                     options.push(SelectOption::new(id, name));
                 }
             } else {
@@ -493,34 +539,38 @@ impl SettingsPage {
             options.push(SelectOption::new("__custom", "Specific model…"));
             let ch = change.clone();
             let (mk, this2) = (model_key.clone(), this.clone());
-            Select::new(SharedString::from(model_key.clone()), model.clone(), options)
-                .title("Model")
-                .map(small_select_style)
-                .on_change(move |v, window, cx| {
-                    if v.as_ref() == "__custom" {
-                        set_typing(&mk, true);
-                        let mk = mk.clone();
-                        this2
-                            .update(cx, |p, cx| {
-                                if let Some(e) = p.inputs.get(&mk).cloned() {
-                                    e.update(cx, |i, cx| i.focus(window, cx));
-                                }
-                                cx.notify();
-                            })
-                            .ok();
-                        return;
-                    }
-                    let v = v.to_string();
-                    ch(
-                        Box::new(move |r| {
-                            let mut r = r.clone();
-                            r["model"] = if v.is_empty() { Value::Null } else { json!(v) };
-                            Some(r)
-                        }),
-                        cx,
-                    )
-                })
-                .into_any_element()
+            Select::new(
+                SharedString::from(model_key.clone()),
+                model.clone(),
+                options,
+            )
+            .title("Model")
+            .map(small_select_style)
+            .on_change(move |v, window, cx| {
+                if v.as_ref() == "__custom" {
+                    set_typing(&mk, true);
+                    let mk = mk.clone();
+                    this2
+                        .update(cx, |p, cx| {
+                            if let Some(e) = p.inputs.get(&mk).cloned() {
+                                e.update(cx, |i, cx| i.focus(window, cx));
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    return;
+                }
+                let v = v.to_string();
+                ch(
+                    Box::new(move |r| {
+                        let mut r = r.clone();
+                        r["model"] = if v.is_empty() { Value::Null } else { json!(v) };
+                        Some(r)
+                    }),
+                    cx,
+                )
+            })
+            .into_any_element()
         };
 
         // The effort: Claude's, or those the config's model takes.
@@ -528,7 +578,11 @@ impl SettingsPage {
             let m = models
                 .iter()
                 .find(|m| text_of(m, "id").as_deref() == Some(model.as_str()))
-                .or_else(|| models.iter().find(|m| m.get("is_default") == Some(&Value::Bool(true))))
+                .or_else(|| {
+                    models
+                        .iter()
+                        .find(|m| m.get("is_default") == Some(&Value::Bool(true)))
+                })
                 .or(models.first());
             let own: Vec<String> = m
                 .and_then(|m| m.get("efforts").and_then(Value::as_array))
@@ -540,7 +594,11 @@ impl SettingsPage {
                         .collect()
                 })
                 .unwrap_or_default();
-            if own.is_empty() { EFFORTS.map(str::to_owned).to_vec() } else { own }
+            if own.is_empty() {
+                EFFORTS.map(str::to_owned).to_vec()
+            } else {
+                own
+            }
         } else {
             EFFORTS.map(str::to_owned).to_vec()
         };
@@ -553,35 +611,49 @@ impl SettingsPage {
         });
         let mut effort_options = vec![SelectOption::new(
             "",
-            default_effort.map_or("Default effort".to_string(), |e| format!("Default effort ({e})")),
+            default_effort.map_or("Default effort".to_string(), |e| {
+                format!("Default effort ({e})")
+            }),
         )];
         for e in &efforts {
             effort_options.push(SelectOption::new(e.clone(), format!("{e} effort")));
         }
         if !effort.is_empty() && !efforts.contains(&effort) {
-            effort_options.push(SelectOption::new(effort.clone(), format!("{effort} effort")));
+            effort_options.push(SelectOption::new(
+                effort.clone(),
+                format!("{effort} effort"),
+            ));
         }
         let ch = change.clone();
-        let effort_select = Select::new(SharedString::from(format!("{row_key}:effort")), effort.clone(), effort_options)
-            .title("Effort")
-            .map(small_select_style)
-            .on_change(move |v, _, cx| {
-                let v = v.to_string();
-                ch(
-                    Box::new(move |r| {
-                        let mut r = r.clone();
-                        r["effort"] = if v.is_empty() { Value::Null } else { json!(v) };
-                        Some(r)
-                    }),
-                    cx,
-                )
-            });
+        let effort_select = Select::new(
+            SharedString::from(format!("{row_key}:effort")),
+            effort.clone(),
+            effort_options,
+        )
+        .title("Effort")
+        .map(small_select_style)
+        .on_change(move |v, _, cx| {
+            let v = v.to_string();
+            ch(
+                Box::new(move |r| {
+                    let mut r = r.clone();
+                    r["effort"] = if v.is_empty() { Value::Null } else { json!(v) };
+                    Some(r)
+                }),
+                cx,
+            )
+        });
 
         let prompt = text_of(r, "prompt").filter(|p| !p.trim().is_empty());
         let skills: Vec<String> = r
             .get("skills")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let custom = prompt.is_some() || !skills.is_empty();
         let open_key = format!("{row_key}:options");
@@ -596,7 +668,11 @@ impl SettingsPage {
             .child(effort_select);
         if extras.is_some() {
             let (k, this) = (open_key.clone(), this.clone());
-            let color: gpui::Hsla = if custom { theme::accent().into() } else { theme::muted().into() };
+            let color: gpui::Hsla = if custom {
+                theme::accent().into()
+            } else {
+                theme::muted().into()
+            };
             let mut node = Node::new(Role::Button).expanded(open);
             if custom {
                 node = node.title("It has instructions or skills of its own");
@@ -618,7 +694,15 @@ impl SettingsPage {
                         toggle(&k);
                         this.update(cx, |_, cx| cx.notify()).ok();
                     })
-                    .child(icon(if open { Icon::ChevronDown } else { Icon::ChevronRight }, 13., color))
+                    .child(icon(
+                        if open {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronRight
+                        },
+                        13.,
+                        color,
+                    ))
                     .child("Instructions and skills")
                     .a11y(node.text("Instructions and skills")),
             );
@@ -626,14 +710,20 @@ impl SettingsPage {
         if removable {
             let ch = change.clone();
             line = line.child(
-                IconButton::new(SharedString::from(format!("{row_key}:remove")), Icon::Trash2, 13.)
-                    .title("Remove this reviewer")
-                    .on_click(move |_, _, cx| ch(Box::new(|_| None), cx)),
+                IconButton::new(
+                    SharedString::from(format!("{row_key}:remove")),
+                    Icon::Trash2,
+                    13.,
+                )
+                .title("Remove this reviewer")
+                .on_click(move |_, _, cx| ch(Box::new(|_| None), cx)),
             );
         }
         let mut body = div().flex().flex_col().gap(px(6.)).child(line);
         if let (Some(x), true) = (extras, open) {
-            body = body.child(self.reviewer_options(host, project_id, kind, i, row_key, r, &x, window, cx));
+            body = body.child(
+                self.reviewer_options(host, project_id, kind, i, row_key, r, &x, window, cx),
+            );
         }
         body.into_any_element()
     }
@@ -671,7 +761,13 @@ impl SettingsPage {
                     &pid,
                     kind,
                     i,
-                    move |r| Some(with_field(r, "prompt", (text != inherited).then(|| json!(text)))),
+                    move |r| {
+                        Some(with_field(
+                            r,
+                            "prompt",
+                            (text != inherited).then(|| json!(text)),
+                        ))
+                    },
                     cx,
                 )
             },
@@ -681,7 +777,12 @@ impl SettingsPage {
         let skills: Vec<String> = r
             .get("skills")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let joined = skills.join(",");
         let offered = extras.skills.clone();
@@ -698,7 +799,14 @@ impl SettingsPage {
             },
             false,
             move |p, text, cx| {
-                p.change_row(&h, &pid, kind, i, move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))), cx)
+                p.change_row(
+                    &h,
+                    &pid,
+                    kind,
+                    i,
+                    move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))),
+                    cx,
+                )
             },
             window,
             cx,
@@ -788,7 +896,10 @@ impl SettingsPage {
             format!("{row_key}:name"),
             &name,
             move |t| t == want,
-            |i| i.with_placeholder("Name").with_title("What to call this summarizer where its summary is shown"),
+            |i| {
+                i.with_placeholder("Name")
+                    .with_title("What to call this summarizer where its summary is shown")
+            },
             false,
             move |p, text, cx| {
                 p.change_row(
@@ -796,7 +907,13 @@ impl SettingsPage {
                     &pid,
                     kind,
                     i,
-                    move |r| Some(with_field(r, "name", (!text.is_empty()).then(|| json!(text)))),
+                    move |r| {
+                        Some(with_field(
+                            r,
+                            "name",
+                            (!text.is_empty()).then(|| json!(text)),
+                        ))
+                    },
                     cx,
                 )
             },
@@ -806,7 +923,12 @@ impl SettingsPage {
         let skills: Vec<String> = r
             .get("skills")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let joined = skills.join(",");
         let (h, pid) = (host.to_owned(), project_id.to_owned());
@@ -820,14 +942,22 @@ impl SettingsPage {
             },
             false,
             move |p, text, cx| {
-                p.change_row(&h, &pid, kind, i, move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))), cx)
+                p.change_row(
+                    &h,
+                    &pid,
+                    kind,
+                    i,
+                    move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))),
+                    cx,
+                )
             },
             window,
             cx,
         );
         let prompt = text_of(r, "prompt");
         let open_key = format!("{row_key}:prompt-open");
-        if prompt.is_some() && !ROWS.with(|x| x.borrow().open.contains(&format!("{open_key}:seen"))) {
+        if prompt.is_some() && !ROWS.with(|x| x.borrow().open.contains(&format!("{open_key}:seen")))
+        {
             // Open from the start when it has one (`useState(!!value.prompt)`).
             ROWS.with(|x| {
                 let mut x = x.borrow_mut();
@@ -908,7 +1038,10 @@ mod tests {
 
     #[test]
     fn skills_are_read_as_typed() {
-        assert_eq!(parse_skills("audit, /security-review"), ["audit", "security-review"]);
+        assert_eq!(
+            parse_skills("audit, /security-review"),
+            ["audit", "security-review"]
+        );
         assert_eq!(parse_skills("a, "), ["a"]);
         assert_eq!(parse_skills(" $x  x,y"), ["x", "y"]);
     }

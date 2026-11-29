@@ -404,7 +404,12 @@ impl RenderOnce for PreviewDot {
 mod tests {
     use super::*;
 
-    fn work(branch: MergeWorkBranch, worktree: MergeWorkWorktree, c: Option<i64>, u: Option<i64>) -> MergeWork {
+    fn work(
+        branch: MergeWorkBranch,
+        worktree: MergeWorkWorktree,
+        c: Option<i64>,
+        u: Option<i64>,
+    ) -> MergeWork {
         MergeWork {
             base: Some("main".into()),
             branch,
@@ -420,13 +425,25 @@ mod tests {
         use MergeWorkWorktree as W;
         let f = merge_work_facts(&work(B::Ok, W::Ok, Some(2), Some(1)));
         assert_eq!(f.tone, "changes");
-        assert_eq!(f.long, "To merge: 2 commits not on main, 1 file with uncommitted changes");
+        assert_eq!(
+            f.long,
+            "To merge: 2 commits not on main, 1 file with uncommitted changes"
+        );
         let f = merge_work_facts(&work(B::Ok, W::Gone, Some(1), None));
-        assert_eq!(f.long, "To merge: 1 commit not on main; its worktree's folder is gone");
+        assert_eq!(
+            f.long,
+            "To merge: 1 commit not on main; its worktree's folder is gone"
+        );
         let f = merge_work_facts(&work(B::Ok, W::Ok, Some(0), Some(0)));
         assert_eq!((f.tone, f.short.as_str()), ("nothing", "nothing to merge"));
-        assert_eq!(f.long, "Nothing to merge: main has all of its commits, and nothing is uncommitted");
+        assert_eq!(
+            f.long,
+            "Nothing to merge: main has all of its commits, and nothing is uncommitted"
+        );
         let f = merge_work_facts(&work(B::Gone, W::Gone, None, None));
-        assert_eq!((f.tone, f.long.as_str()), ("gone", "Its branch is gone, and so is its worktree"));
+        assert_eq!(
+            (f.tone, f.long.as_str()),
+            ("gone", "Its branch is gone, and so is its worktree")
+        );
     }
 }
