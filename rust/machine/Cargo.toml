@@ -33,6 +33,16 @@ sha2 = "0.10"
 
 # R7.8: the desktop journal's op ids.
 uuid = { workspace = true }
+# R7.9 (teleport): Chromium's Safe Storage (PBKDF2-HMAC-SHA1, AES-128-CBC), the public suffix list's sites (ICANN and
+# private sections, as tldts reads them), origins' hosts, LevelDB's keys in the order they're met, and expiry times.
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = "0.10"
+psl = "2"
+url = "2"
+indexmap = "2"
+chrono = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"
@@ -41,3 +51,5 @@ tokio = { workspace = true, features = ["test-util"] }
 # R7.7: the browser's tests call its tools as a run does, through the dispatcher.
 huntaway-runs = { path = "../runs" }
 uuid = { workspace = true }
+# R7.9: the fake spacesd the teleport tests send to (tests/support/spacesd.rs).
+axum = { version = "0.8" }
