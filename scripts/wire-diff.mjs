@@ -212,25 +212,25 @@ async function openWatch(host) {
   const events = []
   const waiting = []
   let hello = false
-  let closed = false
+  const state = { closed: false }
   const wake = () => {
     for (const w of waiting.splice(0)) w()
   }
   const ready = new Promise((resolve, reject) => {
-    ;(async () => {
+    void (async () => {
       for (;;) {
         let m
         try {
           m = parse(await socket.next())
         } catch {
-          closed = true
+          state.closed = true
           wake()
           return
         }
         if (m.requestId !== id) continue
         if (m._tag === "Exit") {
           if (!hello) reject(new Error(`board.watch on ${host.url} ended: ${JSON.stringify(m.exit)}`))
-          closed = true
+          state.closed = true
           wake()
           return
         }
@@ -250,7 +250,7 @@ async function openWatch(host) {
   return {
     take: async (n) => {
       const deadline = Date.now() + 5000
-      while (events.length < n && !closed && Date.now() < deadline) {
+      while (events.length < n && !state.closed && Date.now() < deadline) {
         await new Promise((resolve) => {
           waiting.push(resolve)
           setTimeout(resolve, Math.max(0, deadline - Date.now()))
@@ -326,8 +326,8 @@ function normalize(value, ignore, dataDir, made = new Map()) {
 }
 
 /** What `path` names in `value` ("" for the value): dots, [n] and [key=value], as `lookup` reads them. */
-function at(value, path) {
-  return path === "" ? value : lookup(`$v${path.startsWith("[") || path.startsWith(".") ? path : `.${path}`}`, { v: value })
+function valueAt(value, where) {
+  return where === "" ? value : lookup(`$v${where.startsWith("[") || where.startsWith(".") ? where : `.${where}`}`, { v: value })
 }
 
 /** The value an answer's Exit succeeded with, if it did (for `as`). */
@@ -406,10 +406,10 @@ async function runAll(host, cases, transports) {
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, made, ...r })
           const value = successValue(r.messages)
           if (c.as && !(c.as in saved) && value !== undefined) saved[c.as] = value
-          for (const [label, path] of Object.entries(c.made ?? {})) {
+          for (const [label, where] of Object.entries(c.made ?? {})) {
             let v
             try {
-              v = at(value, path)
+              v = valueAt(value, where)
             } catch {
               continue
             }
@@ -511,6 +511,12 @@ function compare(cases, a, b, ignoreAll, o, label) {
   return totals
 }
 
+/** A TypeScript answer as `--record` writes it. */
+function recorded({ name, transport, sent, got, messages }) {
+  const events = messages?.find((m) => m?.events)?.events
+  return JSON.stringify({ case: name, transport, sent, got, ...(events ? { events } : {}) })
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2))
   const { ignore, cases } = loadCases(o)
@@ -561,10 +567,6 @@ async function main() {
     }
     const a = await runAll(ts, cases, transports)
     const b = await runAll(rust, cases, transports)
-    const recorded = ({ name, transport, sent, got, messages }) => {
-      const events = messages?.find((m) => m?.events)?.events
-      return JSON.stringify({ case: name, transport, sent, got, ...(events ? { events } : {}) })
-    }
     if (o.record) fs.writeFileSync(o.record, a.map(recorded).join("\n") + "\n")
     return report(compare(cases, a, b, ignore, o, "the Rust host"), o)
   } finally {

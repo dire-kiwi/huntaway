@@ -198,12 +198,7 @@ fn tidies_terminal_tools_and_gives_each_a_usable_unique_id() {
     // A stored list another build left unreadable reads as none.
     db.tx(|tx| set(tx, "terminal_tools", Some("{nope")))
         .unwrap();
-    assert!(
-        db.read(|c| host_settings(c))
-            .unwrap()
-            .terminal_tools
-            .is_empty()
-    );
+    assert!(db.read(host_settings).unwrap().terminal_tools.is_empty());
 }
 
 #[tokio::test]
@@ -238,10 +233,7 @@ async fn keeps_the_switches_and_emits_settings_changed_with_all_of_them() {
 #[test]
 fn keeps_the_experiments_switched_on_each_as_its_own_row_all_off_at_first() {
     let db = db();
-    assert_eq!(
-        db.read(|c| host_settings(c)).unwrap().experiments,
-        Some(vec![])
-    );
+    assert_eq!(db.read(host_settings).unwrap().experiments, Some(vec![]));
     let out = update(
         &db,
         &patch(serde_json::json!({ "experiments": ["fold_turns"] })),
@@ -262,10 +254,7 @@ fn keeps_the_experiments_switched_on_each_as_its_own_row_all_off_at_first() {
     // A row for an experiment this build doesn't have is ignored.
     db.tx(|tx| set(tx, "experiment_gone", Some("true")))
         .unwrap();
-    assert_eq!(
-        db.read(|c| host_settings(c)).unwrap().experiments,
-        Some(vec![])
-    );
+    assert_eq!(db.read(host_settings).unwrap().experiments, Some(vec![]));
 }
 
 #[test]

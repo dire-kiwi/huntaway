@@ -8,27 +8,25 @@
 //! per group. Adding a group is adding its file, its `mod` line and its `register` line: nothing else here changes.
 //!
 //! ```ignore
+//! use huntaway_protocol::rpc::profiles as p;
+//!
 //! pub fn register(r: &mut Registry) {
-//!     r.void("profiles.list", Some(Scope::Read), |call| async move {
-//!         answer(call.server.board.profiles_list())
-//!     });
-//!     r.unary("tasks.get", Some(Scope::Read), |call, p: TasksGet| async move {
-//!         answer(call.server.board.tasks_get(&p.id))
+//!     r.method::<p::ProfilesList, _, _>(|call, ()| async move { answer(call.server.board.profiles_list()) });
+//!     r.method::<p::ProfilesUpdate, _, _>(|call, payload| async move {
+//!         answer(Profiles::of(&call.server).update(&payload.id, &payload.patch))
 //!     });
 //! }
 //! ```
 //!
-//! A method is its tag, the scope it needs (None for `public.*`) and its handler. [`Registry::void`] takes a method
-//! with no payload (`null` or absent); [`Registry::unary`] one whose payload is an object, decoded into the handler's
-//! payload type (in `huntaway-protocol`, the contract's). A handler gets a [`Call`] (the server, the request's headers,
-//! the session that was let in) and gives a [`Reply`]: an exit ([`answer`], [`success`], [`fail`], [`die`]), or a
-//! stream of chunks ([`Reply::Stream`]: the handler spawns what feeds it, and the stream ends with a successful exit
-//! when that drops its sender; it stops when the client interrupts or goes, which closes the receiver). The registry is
-//! keyed by tag alone, so the full catalog of methods (R1.3) can supply each method's scope and payload type and this
-//! file keep only the handlers.
-//!
-//! [`Registry::method`] takes a method of the generated contract (`huntaway_protocol::rpc::<group>::<Method>`): its tag,
-//! scope and payload type come from the contract, so a handler can't name them wrong.
+//! A method is its tag, the scope it needs (None for `public.*`) and its handler. [`Registry::method`] takes a method
+//! of the generated contract (`huntaway_protocol::rpc::<group>::<Method>`): its tag, scope and payload type are the
+//! contract's, so a handler can't name them wrong, and a method without a payload takes `()` (`null` or absent).
+//! ([`Registry::void`] and [`Registry::unary`] name the tag and scope by hand, as the first groups did.) A handler gets
+//! a [`Call`] (the server, the request's headers, the session that was let in) and gives a [`Reply`]: an exit
+//! ([`answer`], [`success`], [`fail`], [`die`]), or a stream of chunks ([`Reply::Stream`]: the handler spawns what feeds
+//! it, and the stream ends with a successful exit when that drops its sender; it stops when the client interrupts or
+//! goes, which closes the receiver). Over a websocket, the chunks ready when the last was acknowledged go as one, as a
+//! queue's do on Effect's server.
 //!
 //! A request goes as Effect's server takes it: a method the contract doesn't have is a `Die` ("Unknown request tag:
 //! …"), then the payload is decoded (a `Die` with why, if it doesn't), then the `Auth` middleware runs

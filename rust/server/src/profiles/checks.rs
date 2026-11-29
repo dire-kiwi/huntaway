@@ -273,9 +273,10 @@ pub fn check_profile_name(
     if name.is_empty() {
         return Err(invalid("name", "name is required"));
     }
-    if let Some((_, other)) = profiles.iter().find(|(id, n)| {
-        Some(id.as_str()) != own && n.to_ascii_lowercase() == name.to_ascii_lowercase()
-    }) {
+    if let Some((_, other)) = profiles
+        .iter()
+        .find(|(id, n)| Some(id.as_str()) != own && n.eq_ignore_ascii_case(name))
+    {
         return Err(conflict(
             ConflictReason::DuplicateName,
             format!("there's a profile named {other} already"),
