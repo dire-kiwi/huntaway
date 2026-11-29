@@ -38,9 +38,11 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
+pub mod automations;
 pub mod board;
 pub mod browser;
 pub mod catalog;
@@ -49,6 +51,8 @@ pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
+pub mod learning;
+pub mod learning_guide;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -56,6 +60,7 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod speech;
+pub mod task_documents;
 pub mod tasks;
 pub mod terminal;
 pub mod threads;
@@ -110,6 +115,11 @@ pub fn registry() -> Registry {
     approval_rules::register(&mut r);
     analytics::register(&mut r);
     browser::register(&mut r);
+    automations::register(&mut r);
+    learning::register(&mut r);
+    learning_guide::register(&mut r);
+    agent_tools::register(&mut r);
+    task_documents::register(&mut r);
     r
 }
 
@@ -129,6 +139,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// R7.3: the automations, made on first use (`automations()`).
+    automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -140,6 +152,12 @@ pub struct Server {
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
     pub questions: Arc<huntaway_runs::permissions::questions::Questions>,
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
+    /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
+    pub learning: Arc<huntaway_assistant::learning::Learning>,
+    /// R7.2: skills and MCP servers for agents (`agentTools.*`, `tasks.skills`, a run's tools).
+    pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
+    /// R7.2: a task's documents (`tasks.document`).
+    pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -374,7 +392,32 @@ impl Server {
             db.clone(),
             threads.clone(),
         ));
+        let learning = Arc::new(huntaway_assistant::learning::Learning::new(
+            areas.clone(),
+            threads.clone(),
+            Arc::new(huntaway_assistant::lsp::LanguageServers::new(
+                config.agent_env(),
+            )),
+        ));
+        let agent_tools = Arc::new(huntaway_agents::agent_tools::AgentTools::new(
+            db.clone(),
+            config.data_dir.clone(),
+            &config.home,
+            huntaway_git::git::Git::new(config.agent_env()),
+            huntaway_agents::agent_tools::builtin::BuiltinSkills::read(
+                config.skills_dir.as_deref(),
+                config.release,
+            ),
+        ));
+        let documents = Arc::new(huntaway_assistant::docs::TaskDocuments::new(
+            db.clone(),
+            threads.clone(),
+            config.data_dir.clone(),
+        ));
         Server {
+            learning,
+            agent_tools,
+            documents,
             permissions,
             questions,
             approval_rules,
@@ -391,6 +434,7 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            automations: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -405,6 +449,24 @@ impl Server {
                 self.threads.clone(),
                 self.areas.clone(),
             ))
+        })
+    }
+
+    /// The automations (R7.3): on the system's clock, in the host's time zone.
+    pub fn automations(&self) -> &Arc<huntaway_flow::automations::Automations> {
+        self.automations.get_or_init(|| {
+            huntaway_flow::automations::Automations::new(huntaway_flow::automations::Parts {
+                db: self.db.clone(),
+                areas: self.areas.clone(),
+                clock: Arc::new(huntaway_flow::automations::service::SystemClock),
+                zone: huntaway_flow::automations::schedule::host_zone(),
+                agent_env: self.config.agent_env(),
+                home: self.config.home.clone(),
+                host_id: self.identity.host_id.clone(),
+                host_name: self.identity.host_name.clone(),
+                permissions: Some(self.permissions.clone()),
+                threads: self.threads.clone(),
+            })
         })
     }
 
@@ -763,7 +825,7 @@ mod tests {
         assert!(
             listing
                 .iter()
-                .any(|(m, s)| m.tag == "agentTools.project" && !s)
+                .any(|(m, s)| m.tag == "assistant.memoryFile" && !s)
         );
     }
 
@@ -868,38 +930,41 @@ mod tests {
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // agentTools.project: a read method of the contract this server doesn't serve.
+        // assistant.memoryFile: a read method of the contract this server doesn't serve.
         let reply = s
             .dispatch(
                 &request(
-                    "agentTools.project",
-                    serde_json::json!({ "project_id": "p" }),
+                    "assistant.memoryFile",
+                    serde_json::json!({ "profile_id": "p", "path": "x" }),
                 ),
                 board.clone(),
             )
             .await;
-        assert!(catalog::is_unavailable(&reply, "agentTools.project"));
+        assert!(catalog::is_unavailable(&reply, "assistant.memoryFile"));
         assert_eq!(
             exit_json(reply)["cause"][0]["error"],
             serde_json::json!({
                 "_tag": "Unavailable",
-                "what": "agentTools.project on the Rust host",
+                "what": "assistant.memoryFile on the Rust host",
                 "reason": catalog::NOT_PORTED,
             })
         );
         // Its payload is decoded first, then its session checked, as for one served.
         let bad = s
-            .dispatch(&request("agentTools.project", serde_json::json!({})), board)
+            .dispatch(
+                &request("assistant.memoryFile", serde_json::json!({})),
+                board,
+            )
             .await;
         assert_eq!(
             exit_json(bad)["cause"][0]["defect"],
-            "Missing key\n  at [\"project_id\"]"
+            "Missing key\n  at [\"profile_id\"]"
         );
         let none = s
             .dispatch(
                 &request(
-                    "agentTools.project",
-                    serde_json::json!({ "project_id": "p" }),
+                    "assistant.memoryFile",
+                    serde_json::json!({ "profile_id": "p", "path": "x" }),
                 ),
                 vec![],
             )

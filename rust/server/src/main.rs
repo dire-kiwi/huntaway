@@ -283,6 +283,18 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     );
     let _browser_reaper = server.browsers.spawn_reaper();
     let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
+    // R7.3: the automation tools in their stubs' places.
+    huntaway_mcp::automations::register(
+        &mcp.servers,
+        server.automations().clone(),
+        server.permissions.clone(),
+        &server.identity.host_name,
+    );
+    // R7.6: the learning tools, in their stubs' places.
+    mcp.servers.add(
+        huntaway_mcp::tool::BOARD_SERVER,
+        huntaway_mcp::tools::learning::tools(server.learning.clone(), db.clone()),
+    );
     let mcp_routes = mcp.router(&server.identity.token);
     // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
     // its `RunLink` with the permission prompts and the questions.
@@ -303,6 +315,10 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // R7.3: the automations send their messages through the runs area.
+    server.automations().set_messenger(Arc::new(
+        huntaway_flow::automations::service::RunsMessenger(runs.runs.clone()),
+    ));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -333,13 +349,31 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         git: Some(server.git().clone()),
         terminals: Some(server.terminals.clone()),
         permissions: Some(server.permissions.clone()),
+        automations: Some(server.automations().clone()),
     });
+    // R7.3: the automations' scheduler (`Scheduler.loop`): runs a stop interrupted marked so, then a pass every 5 s,
+    // and old runs and routine threads pruned now and hourly.
+    let _automations = server.automations().spawn_loops();
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();
     // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
     let _reaper = server.terminals.spawn_reaper();
-    // Tasks waiting for a usage limit carry on once it resets.
+    // Tasks waiting for a usage limit carry on once it resets; idle sessions are compacted; the tasks' servers are
+    // looked for; the shares a stopped board left are cleared (`RunLoops`); the 5-hour windows restarted (R3.6, R3.7).
     let _limit_resets = runs.runs.spawn_limit_resets();
+    // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
+    // task's documents and skills folders, and a deleted project's tasks' documents, removed.
+    let _sources = server.agent_tools.spawn_catching_up();
+    let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
+    let _compaction = runs.runs.spawn_compaction();
+    let _scanner = runs.dev_servers.spawn_scanner();
+    if let Err(e) = runs.port_forwards.reset() {
+        tracing::warn!(
+            module = "runs",
+            "clearing the shares a stopped board left: {e:?}"
+        );
+    }
+    let _window = runs.usage_window.spawn_loop();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.

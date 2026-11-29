@@ -893,6 +893,18 @@
       }
     },
     {
+      "name": "background_wait, no background task going",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "background_wait", "arguments": { "task_id": " b1 " } }
+    },
+    {
+      "name": "background_wait, a bad argument",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "background_wait", "arguments": { "task_id": "b1", "waiting": "no" } }
+    },
+    {
       "name": "an error on an event stream",
       "runs": ["thread"],
       "servers": ["huntaway"],
@@ -2119,6 +2131,254 @@
         }
       },
       "ignore": ["<uuid>", "<data-dir>"]
+    },
+    {
+      "name": "automations: a project's list",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_automations",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "automations: a profile's routines",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_automations",
+        "arguments": {
+          "routines": true
+        }
+      }
+    },
+    {
+      "name": "automations: the assistant's own routines",
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_automations",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "automations: another profile's routines",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_automations",
+        "arguments": {
+          "routines": true,
+          "profile": "nobody"
+        }
+      }
+    },
+    {
+      "name": "automations: a project named that isn't there",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_automations",
+        "arguments": {
+          "project_id": "NOPE"
+        }
+      }
+    },
+    {
+      "name": "automations: an interval too short",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "x",
+          "trigger": {
+            "kind": "interval",
+            "every_minutes": 1
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: a trigger's missing field",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "x",
+          "trigger": {
+            "kind": "cron"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: an action's missing field",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "x",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "send_to_task",
+            "message": "m"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: a message to a task not in the project",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "x",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "send_to_task",
+            "task_id": "NOPE-9",
+            "message": "m"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: a secret for a schedule",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "x",
+          "generate_secret": true,
+          "trigger": {
+            "kind": "interval",
+            "every_minutes": 60
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: an at that has passed",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "R",
+          "trigger": {
+            "kind": "at",
+            "at": "2020-01-01 09:00"
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "m"
+          },
+          "precheck": null
+        }
+      }
+    },
+    {
+      "name": "automations: a blank name",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": "  ",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: a name of the wrong type",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_automation",
+        "arguments": {
+          "name": 5,
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations: a change to none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_automation",
+        "arguments": {
+          "automation_id": "nope",
+          "name": "y"
+        }
+      }
+    },
+    {
+      "name": "automations: a deletion of none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "delete_automation",
+        "arguments": {
+          "automation_id": "nope",
+          "reason": null
+        }
+      }
+    },
+    {
+      "name": "automations: a run of none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "run_automation",
+        "arguments": {
+          "automation_id": "nope"
+        }
+      }
+    },
+    {
+      "name": "automations: a run of a routine that isn't",
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "run_automation",
+        "arguments": {
+          "automation_id": "nope"
+        }
+      }
     }
   ]
 }

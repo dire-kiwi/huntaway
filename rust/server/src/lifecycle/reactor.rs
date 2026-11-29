@@ -6,15 +6,17 @@
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
-//! `Terminals::kill_all`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
-//! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
-//! `match` below names each).
+//! `Terminals::kill_all`); after a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or deleted task's agents left running
+//! (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7). The rest joins with its area: reviews, merges,
+//! restacks, stack threads, workflows, status scripts, temp folders (`TaskTmp`), telemetry, previews following a
+//! project's template (the `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
 use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::{Change, NoteLevel};
+use huntaway_protocol::contracts::TaskKind;
 use huntaway_protocol::domain::Status;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
@@ -35,6 +37,8 @@ pub struct Reactor {
     pub terminals: Option<Arc<Terminals>>,
     /// R4.2: the permission prompts a change settles.
     pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
+    /// R7.3: the automations a run's end charges, and the routine threads that report.
+    pub automations: Option<Arc<huntaway_flow::automations::Automations>>,
 }
 
 impl Reactor {
@@ -47,6 +51,7 @@ impl Reactor {
             git: None,
             terminals: None,
             permissions: None,
+            automations: None,
         }
     }
 }
@@ -125,6 +130,10 @@ pub fn permissions_changed(
 
 /// One change, as `Reactor.handle` does what this host has of it.
 pub async fn handle(r: &Reactor, change: Change) {
+    // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written after a pause.
+    if let (Some(runs), Change::TaskChanged { .. }) = (&r.runs, &change) {
+        runs.stack_titles.changed(&change).await;
+    }
     match change {
         // A run's end (docs/plan/07-agents.md, When a run ends): its task's column, under its lock, then what follows
         // as for any change of the task (the `TaskChanged` it offers).
@@ -137,14 +146,23 @@ pub async fn handle(r: &Reactor, change: Change) {
             if let Some(runs) = &r.runs {
                 runs.ends
                     .ended(&RunExited {
-                        run,
+                        run: run.clone(),
                         task: task.clone(),
-                        exit,
-                        error_tail,
+                        exit: exit.clone(),
+                        error_tail: error_tail.clone(),
                     })
                     .await;
             }
-            // 6.5's routines' reports come with R7.3; 4.8's restack after a run with R5.5.
+            // 6.5 (R7.3): after `RunEnds`, the automation runs it took the messages of record its cost, and a routine
+            // thread's run reports (`Routines.runEnded`). 4.8's restack after a run comes with R5.5.
+            if let Some(automations) = &r.automations
+                && let Err(e) = automations.run_ended(&run, &exit, &error_tail)
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "run={run} its automations' step failed: {e:?}"
+                );
+            }
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;
@@ -191,6 +209,27 @@ pub async fn handle(r: &Reactor, change: Change) {
                 && after.status == Status::Done
             {
                 git.base.keep_starts(&after.id).await;
+            }
+            if let Some(runs) = &r.runs {
+                match (&before, &after) {
+                    // What a deleted task's agents left running, such as a dev server its run's end left (HA-409).
+                    (Some(gone), None) if gone.kind == TaskKind::Task => {
+                        runs.dev_servers.stop_left(&gone.id, "it's being deleted");
+                    }
+                    (_, Some(a)) => {
+                        // Done with no agent left in it, what its agents left running stops (HA-409).
+                        let done_now =
+                            a.kind == TaskKind::Task && a.status == Status::Done && !a.running;
+                        if done_now && (moved || before.as_ref().is_some_and(|b| b.running)) {
+                            runs.dev_servers.stop_left(&a.id, "it's done");
+                        }
+                        // An unpinned title catches up with what was said since.
+                        if before.as_ref().is_some_and(|b| b.title_pinned) && !a.title_pinned {
+                            runs.titles.refresh_later(&a.id);
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
         // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).

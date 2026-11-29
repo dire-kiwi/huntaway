@@ -120,7 +120,7 @@ sets across repositories, `tasks_update`, `tasks_change`, `tasks_delete`): the t
 server serves `tasks.create`, `tasks.update` and `tasks.delete`; the other writes of the group need agents, runs,
 GitHub or stacks and answer `Unavailable` ("<method> on the Rust host"). What differs from the TypeScript host, for
 now: no merge area reads git and GitHub for a change (`MergeFacts` gives `GitFacts::default()`, so a move to Ready for
-merge has no work to merge unless tasks merge into it), a described task keeps its placeholder title (titles, R3),
+merge has no work to merge unless tasks merge into it), a described task kept its placeholder title (until R3.6, which writes it),
 `tasks.create` with `start` makes the task and answers `Unavailable("agents")` as a `--no-agents` TypeScript host does,
 `tasks.delete` of a task with a worktree is refused (worktrees, R5), a move pushes no notification (R7.11), and the
 reactor writes no thread notes (R3). Not ported here, as their callers are R3's and R5's: `Leftovers` (stopping what a
@@ -175,6 +175,14 @@ thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `SetupThread` (its 
 served), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
 isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
 the TypeScript server only), and what each area left out says in 01-crates.md.
+
+R3.6 and R3.7 are done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r36-and-r37-usage-titles-tokens-background-work-dev-servers)):
+the context meter, tokens, side calls, task and stack titles over the `TitleModel` trait, the 5-hour windows, rate
+limits and the usage gate from runs, `waitForReset`, idle compaction, background work (its files, the banner, the
+graces, the banner's Stop, HA-409's detach), dev servers, port forwards, `background_wait`, and `tasks.stopServer`,
+`forwardServer`, `stopBackground`, `waitForLimit`, `updateStack`. Checked by the TypeScript tests' cases, `runs-flow.mjs`
+(the same `tasks.context` on both hosts, and a task out of usage), `runs-swap.sh` with a dev server across the switch,
+and wire cases. Not done: `TaskTmp`'s removal and sweep, telemetry, Codex's half (R6.1).
 
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
@@ -275,6 +283,8 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
+| R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
+| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
 | R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
 | R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
 | R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620 (the prebuilt library, no C++ build: [01-crates.md](01-crates.md#as-built-in-r710-speech)) | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked (with a fake server; a real model only behind `HUNTAWAY_SPEECH_TEST_MODEL`) |
@@ -282,6 +292,15 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
+
+R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
+[01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
+Automations section) is [02-ui.md](02-ui.md)'s.
+R7.2 is built ([01-crates.md](01-crates.md#as-built-in-r72-agent-tools-and-task-documents)): `huntaway-agents::agent_tools`,
+`huntaway-assistant::docs`, every `agentTools.*`, `tasks.skills` and `tasks.document` (but the assistant's `brief`,
+R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the same. With it G3.5's documents
+([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
+and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
@@ -414,6 +433,9 @@ Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experime
 a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
+G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
+half is not.
 
 ## G6: the UI switch
 

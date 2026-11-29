@@ -2,10 +2,9 @@
 //! and CodexQueriesLive.ts; inventory 01 §2 Housekeeping, inventory 02): a config's models (for the model picker and a
 //! run's effort, cached 10 minutes per config folder), its skills in a folder (a minute), and its account's plan and
 //! rate limits (for the usage page, and from a run's `account/rateLimits/updated`). Each question is an app-server with
-//! the config's `CODEX_HOME`, killed once it has answered or after 20 seconds.
-//!
-//! Not ported: `title` (a task's title from the config's cheapest model), whose caller (`TitleModel`) isn't on the
-//! Rust host yet.
+//! the config's `CODEX_HOME`, killed once it has answered or after 20 seconds; and a reply from the config's cheapest
+//! model in an ephemeral thread with no tools (`title`, 60 seconds), for a Codex config's task titles and the start of its
+//! usage window.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,6 +19,8 @@ use tokio::time::Instant;
 
 use super::items::{field, integer, str_field};
 use super::rpc::{AppServer, AppServerOptions, error_text};
+use crate::titles::model::TitleAnswer;
+use crate::tokens::calls::{Spent, spent_from_codex};
 
 /// A model a Codex config can use, as `model/list` lists it (the wire's `AgentModel`).
 pub type CodexModel = AgentModel;
@@ -153,6 +154,40 @@ pub fn config_dir(cfg: &AgentConfigRow, home: &str) -> String {
         dir.to_owned()
     }
 }
+
+/// The model and effort for a title, from a config's models (`titleModel`): the first cheap one (by its id, name or
+/// description), current ones before older ones and the default before the rest, or the config's default (None) if
+/// none is; at low effort, or the least the model has if it can't do low.
+pub fn title_model(list: &[CodexModel]) -> (Option<String>, String) {
+    let cheap = regex::Regex::new(
+        r"(?i)\b(?:mini|nano|lite|small|spark|fast|faster|affordable|efficient|cheap|cheaper|lightweight)\b",
+    )
+    .expect("a regex");
+    let old = regex::Regex::new(r"(?i)\b(?:older|legacy|deprecated|previous)\b").expect("a regex");
+    let text = |m: &CodexModel| {
+        format!(
+            "{} {} {}",
+            m.id,
+            m.name,
+            m.description.as_deref().unwrap_or("")
+        )
+    };
+    let rank =
+        |m: &CodexModel| (if old.is_match(&text(m)) { 2 } else { 0 }) + usize::from(!m.is_default);
+    let mut found: Vec<&CodexModel> = list.iter().filter(|m| cheap.is_match(&text(m))).collect();
+    found.sort_by_key(|m| rank(m));
+    let m = found.first();
+    let effort = match m {
+        Some(m) if !m.efforts.is_empty() && !m.efforts.iter().any(|e| e == "low") => {
+            m.efforts[0].clone()
+        }
+        _ => "low".into(),
+    };
+    (m.map(|m| m.id.clone()), effort)
+}
+
+/// How long a title may take.
+const TITLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How long the models and the skills are kept.
 const MODELS_FOR: Duration = Duration::from_secs(600);
@@ -296,6 +331,174 @@ impl CodexQueries {
             .unwrap_or_else(|e| e.into_inner())
             .insert(key, (Instant::now(), list.clone()));
         Ok(list)
+    }
+
+    /// A reply to `input` under `instructions` from the config's cheapest model, at low effort, in an ephemeral thread
+    /// with no tools and none of the user's MCP servers, in `cwd` (`title`); what it used, when it says.
+    pub async fn title(
+        &self,
+        cfg: &AgentConfigRow,
+        cwd: &str,
+        instructions: &str,
+        input: &str,
+    ) -> TitleAnswer {
+        if self.scripted.is_some() {
+            return TitleAnswer {
+                reply: Err("no Codex titles in tests".into()),
+                spent: None,
+            };
+        }
+        let spent = Mutex::new(None);
+        let reply = match tokio::time::timeout(
+            TITLE_TIMEOUT,
+            self.write_title(cfg, cwd, instructions, input, &spent),
+        )
+        .await
+        {
+            Ok(r) => r,
+            Err(_) => Err("codex title timed out: deadline has elapsed".into()),
+        };
+        TitleAnswer {
+            reply,
+            spent: spent.into_inner().unwrap_or_else(|e| e.into_inner()),
+        }
+    }
+
+    async fn write_title(
+        &self,
+        cfg: &AgentConfigRow,
+        cwd: &str,
+        instructions: &str,
+        input: &str,
+        spent: &Mutex<Option<Spent>>,
+    ) -> Result<String, String> {
+        let server = AppServer::start(&AppServerOptions {
+            program: self.config.program.clone(),
+            cwd: cwd.to_owned(),
+            env: vec![("CODEX_HOME".into(), self.home_of(cfg))],
+            env_remove: self.config.env_remove.clone(),
+            inherit_stderr: false,
+            ..AppServerOptions::default()
+        })
+        .map_err(|e| error_text(&e))?;
+        let ask = |e: super::rpc::AppServerError| error_text(&e);
+        server.initialize(&self.config.version).await.map_err(ask)?;
+        // Config overrides merge maps, so an empty map alone would keep the user's servers.
+        let read = server
+            .request("config/read", json!({ "includeLayers": false, "cwd": cwd }))
+            .await
+            .map_err(ask)?;
+        let key = self.home_of(cfg);
+        let cached = self
+            .models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .filter(|(at, _)| at.elapsed() < MODELS_FOR)
+            .map(|(_, l)| l.clone());
+        let list = match cached {
+            Some(l) => l,
+            None => match server.request("model/list", json!({})).await {
+                Ok(reply) => {
+                    let list = parse_models(&reply);
+                    self.models
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(key, (Instant::now(), list.clone()));
+                    list
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        module = "codex",
+                        "codex: listing models for a title: {}",
+                        error_text(&e)
+                    );
+                    vec![]
+                }
+            },
+        };
+        let (model, effort) = title_model(&list);
+        let mut servers = serde_json::Map::new();
+        if let Some(have) = field(field(&read, "config"), "mcp_servers").as_object() {
+            for name in have.keys() {
+                servers.insert(name.clone(), json!({ "enabled": false }));
+            }
+        }
+        let mut params = serde_json::Map::new();
+        params.insert("cwd".into(), cwd.into());
+        params.insert("ephemeral".into(), true.into());
+        params.insert("approvalPolicy".into(), "never".into());
+        params.insert("sandbox".into(), "read-only".into());
+        params.insert("baseInstructions".into(), instructions.into());
+        params.insert("developerInstructions".into(), "".into());
+        if let Some(m) = &model {
+            params.insert("model".into(), m.clone().into());
+        }
+        params.insert(
+            "config".into(),
+            json!({
+                "mcp_servers": servers,
+                "project_doc_max_bytes": 0,
+                "web_search": "disabled",
+                "features.shell_tool": false,
+                "features.apply_patch_freeform": false,
+                "features.multi_agent": false,
+                "features.apps": false,
+            }),
+        );
+        let started = server
+            .request("thread/start", Value::Object(params))
+            .await
+            .map_err(ask)?;
+        let Some(thread) = str_field(field(&started, "thread"), "id").map(str::to_owned) else {
+            return Err("no title thread id".into());
+        };
+        let model = str_field(&started, "model")
+            .filter(|m| !m.is_empty())
+            .unwrap_or("codex")
+            .to_owned();
+        server
+            .request(
+                "turn/start",
+                json!({ "threadId": thread, "effort": effort, "input": [{ "type": "text", "text": input, "text_elements": [] }] }),
+            )
+            .await
+            .map_err(ask)?;
+        let mut title = String::new();
+        loop {
+            let Some(msg) = server.next().await else {
+                return Err("codex app-server exited before writing a title".into());
+            };
+            // A title never needs tools or approvals.
+            if let Some(id) = msg.get("id") {
+                server.respond_error(id, "Tools are unavailable while writing a task title");
+                continue;
+            }
+            let p = field(&msg, "params");
+            if str_field(p, "threadId") != Some(thread.as_str()) {
+                continue;
+            }
+            match str_field(&msg, "method") {
+                // Its thread's totals so far: Codex sends the last of them just before `turn/completed`.
+                Some("thread/tokenUsage/updated") => {
+                    *spent.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some(spent_from_codex(&model, field(p, "tokenUsage")));
+                }
+                Some("item/completed")
+                    if str_field(field(p, "item"), "type") == Some("agentMessage") =>
+                {
+                    title = str_field(field(p, "item"), "text").unwrap_or("").to_owned();
+                }
+                Some("turn/completed") => {
+                    return if str_field(field(p, "turn"), "status") == Some("completed") {
+                        Ok(title)
+                    } else {
+                        Err("codex title turn failed".into())
+                    };
+                }
+                _ => {}
+            }
+        }
     }
 
     /// The config's account's plan and rate limits.

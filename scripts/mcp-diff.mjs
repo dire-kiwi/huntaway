@@ -32,6 +32,12 @@
 //
 // The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
 // `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
+//
+// A cases file may have a `setup` (R7.6's learning cases): `experiments` switched on on both hosts
+// (`host.updateSettings`), `subjects` (by a run's task name: a learning subject of no project whose thread that task
+// is, `{ name, scope }`), and `files` (by a run's task name: files written in that task's own folder, documents/<task
+// id>, by their paths in it). `mask_times` reads every time (`2026-…T…Z`) in an answer as "<time>", so the answers of
+// calls that record when they were made compare.
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
 import { execFileSync } from "node:child_process"
@@ -134,7 +140,7 @@ const mcpRun = (given) => {
  * The cases' tasks and runs, on the board of the (running) server at `dir`: a task of each kind of the demo profile,
  * a live run of each case's run, and its folder.
  */
-function addRuns(dir, runs) {
+function addRuns(dir, runs, setup = {}) {
   const db = new DatabaseSync(path.join(dir, "board.db"), { timeout: 5000 })
   try {
     const profile = db.prepare("SELECT id FROM profiles ORDER BY created_at LIMIT 1").get()?.id
@@ -180,6 +186,23 @@ function addRuns(dir, runs) {
       fs.mkdirSync(folder, { recursive: true })
       if (r.mcp_run) fs.writeFileSync(path.join(folder, "mcp-run.json"), JSON.stringify(mcpRun(r.mcp_run)))
     }
+    // A learning subject of no project for each task `setup.subjects` names, its thread that task.
+    for (const [name, subject] of Object.entries(setup.subjects ?? {})) {
+      const task = tasks[name] ?? usage(`setup subject ${name}'s task isn't one of ${Object.keys(tasks).join(", ")}`)
+      const id = runId(`subject ${name}`)
+      db.prepare(
+        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, task_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
+      ).run(id, profile, subject.name, subject.scope ?? "", task, AT, AT)
+      db.prepare("UPDATE tasks SET learning_subject_id = ? WHERE id = ?").run(id, task)
+    }
+    for (const [name, files] of Object.entries(setup.files ?? {})) {
+      const task = tasks[name] ?? usage(`setup files' task ${name} isn't one of ${Object.keys(tasks).join(", ")}`)
+      for (const [rel, text] of Object.entries(files)) {
+        const at = path.join(dir, "documents", task, rel)
+        fs.mkdirSync(path.dirname(at), { recursive: true })
+        fs.writeFileSync(at, text)
+      }
+    }
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
   } finally {
     db.close()
@@ -212,6 +235,23 @@ function expand(c) {
   return out
 }
 
+/** Calls an RPC over HTTP with the board token, failing on anything but a success. */
+async function rpc(host, tag, payload) {
+  const response = await fetch(`${host.url}/api/rpc`, {
+    method: "POST",
+    headers: { "content-type": "application/ndjson", authorization: `Bearer ${host.token}` },
+    body: `${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
+    signal: AbortSignal.timeout(PATIENCE),
+  })
+  const text = await response.text()
+  if (!text.includes('"_tag":"Success"')) throw new Error(`${tag} on ${host.url}: ${text}`)
+}
+
+/** The cases file's `mask_times`. */
+let maskTimes = false
+
+const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g
+
 async function send(host, r) {
   const run = runId(r.run)
   const headers = { accept: r.accept ?? "application/json" }
@@ -230,7 +270,8 @@ async function send(host, r) {
     signal: AbortSignal.timeout(PATIENCE),
   })
   const type = response.headers.get("content-type")
-  const got = ignored(await response.text(), r.ignore ?? [], host)
+  const raw = ignored(await response.text(), r.ignore ?? [], host)
+  const got = maskTimes ? raw.replace(TIME, "<time>") : raw
   return {
     status: response.status,
     "content-type": type,
@@ -321,6 +362,7 @@ async function main() {
   const o = parseArgs(process.argv.slice(2))
   const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
   const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
+  maskTimes = file.mask_times === true
   const started = []
   const site = file.site === undefined ? null : await serveSite(file.site)
   try {
@@ -338,9 +380,11 @@ async function main() {
       stopServer(source)
     }
     // Once they run: a run a starting server finds with no agent behind it, it ends.
-    addRuns(ts.dataDir, file.runs)
-    addRuns(rust.dataDir, file.runs)
+    addRuns(ts.dataDir, file.runs, file.setup)
+    addRuns(rust.dataDir, file.runs, file.setup)
     ts.site = rust.site = site?.url ?? null
+    const experiments = file.setup?.experiments ?? []
+    if (experiments.length > 0) for (const h of [ts, rust]) await rpc(h, "host.updateSettings", { patch: { experiments } })
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }
     for (const r of requests) {

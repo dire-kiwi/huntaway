@@ -405,6 +405,22 @@ same `replay` clicks (`path` the React one, `query.task` the GPUI one), then bot
 and compared all but ids, times and the tasks' own names: the run's input is what the thread shows of it (the
 stand-in's tool result, or its reply to the message).
 
+### A task's documents and the Skills and MCP dialogs
+
+R7.2's screens: the plan on the demo board's DEMO-10 (an unseeded `--demo` server; B is `?page=task&tab=plan`) and the
+Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` server (`--only '^agents\.'`).
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `task.plan` (the bar and the composer; the plan's frame masked, `["iframe"]`) | 2.06–2.23 % | 2.5 % | 0.34–0.35 % | 0.5 % |
+| `task.plan.source` (Source, replayed: the HTML as wrapped mono text) | 2.53–2.58 % | 2.9 % | 0.19–0.20 % | 0.3 % |
+| `agents.skill-editor` (New skill) | 1.23 % | 1.5 % | 0.37 % | 0.5 % |
+| `agents.server-editor` (Add MCP server, a stdio server's form) | 0.93 % | 1.3 % | 0.34 % | 0.5 % |
+| `agents.source-adder` (Add from git) | 0.62 % | 1.0 % | 0.03 % | 0.1 % |
+
+On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
+missing, 6 known.
+
 ## Tools for agents
 
 | Tool | Change |

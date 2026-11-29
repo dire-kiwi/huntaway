@@ -1,43 +1,25 @@
 //! `Runs`, `RunInput`, a Claude run's output and `RunEnds` on the whole board's services, with a scripted agent (a
 //! run's row and folder, no process) whose output is handed to the line handler as the follower would hand it: the
-//! cases of apps/server/src/runs/Runs.test.ts and RunEnds.test.ts that the Rust host has the areas for. Left out, with
-//! their areas: usage limits' waits (`waitForReset`, R3.6), `/output-style`'s listing (R7.2), background work (R3.7),
-//! the context meter and idle compaction (R3.6), the merge lane (R5.5).
+//! cases of apps/server/src/runs/Runs.test.ts and RunEnds.test.ts that the Rust host has the areas for (background
+//! work's are tests/background.rs). Left out, with their areas: `/output-style`'s listing (R7.2), the merge lane
+//! (R5.5).
 
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicU16;
 
-use common::{AT, BOOT};
-use huntaway_agents::prompts::Prompts;
-use huntaway_board::Areas;
+use common::AT;
+use common::board::Board;
 use huntaway_platform::changes::{Change, RunExitStatus};
-use huntaway_platform::db::Db;
-use huntaway_platform::events::Events;
 use huntaway_protocol::contracts::{NewTask, NewTaskStart, Status, Task};
 use huntaway_protocol::thread::Item;
-use huntaway_runs::claude::ClaudeOutput;
 use huntaway_runs::dir::RunDir;
-use huntaway_runs::ends::{RunEnds, RunExited};
-use huntaway_runs::follower::RunFollower;
-use huntaway_runs::hooks::{NoBackground, TurnHooks};
-use huntaway_runs::input::{RunInput, STEER_GRACE, STOP_GRACE, Timer};
-use huntaway_runs::launch::{LaunchConfig, LaunchFacts, NoRules};
-use huntaway_runs::output::RunOutput;
+use huntaway_runs::ends::RunExited;
+use huntaway_runs::input::{STEER_GRACE, STOP_GRACE, Timer};
 use huntaway_runs::queue::Outgoing;
-use huntaway_runs::recovery::Recovery;
-use huntaway_runs::repo::RunRepo;
-use huntaway_runs::requests::AgentRequests;
-use huntaway_runs::run_hooks::RunHooks;
-use huntaway_runs::service::{RefusedReason, Runs, RunsError, RunsParts};
-use huntaway_runs::shim::{Shim, ShimConfig};
-use huntaway_runs::{NewRun, Run, RunColumns, RunKind, RunPhase, StopState};
-use huntaway_store::datadir::DataDir;
+use huntaway_runs::service::{RefusedReason, RunsError};
+use huntaway_runs::{NewRun, RunColumns, RunKind, RunPhase, StopState};
 use huntaway_store::rows::task::MessageSource;
-use huntaway_threads::NoTaskEvents;
-use huntaway_threads::readers::ThreadReaders;
-use huntaway_threads::threads::Threads;
 use serde_json::{Value, json};
 
 const OK: RunExitStatus = RunExitStatus {
@@ -51,363 +33,6 @@ fn exit(code: i32) -> RunExitStatus {
         code: Some(code),
         signal: None,
         error: None,
-    }
-}
-
-/// The board's services with the runs area, on a database in memory and a temp data folder; no reactor takes
-/// `Changes`, so a test calls `RunEnds` itself, as the reactor would. No ia-shim: a launch writes its folder, then gives
-/// up.
-struct Board {
-    tmp: tempfile::TempDir,
-    db: Arc<Db>,
-    areas: Arc<Areas>,
-    threads: Arc<Threads>,
-    dir: Arc<RunDir>,
-    repo: Arc<RunRepo>,
-    input: Arc<RunInput>,
-    output: Arc<ClaudeOutput>,
-    runs: Arc<Runs>,
-    ends: RunEnds,
-    tasks: std::sync::atomic::AtomicUsize,
-}
-
-impl Board {
-    fn new(no_agents: bool) -> Board {
-        let tmp = tempfile::tempdir().unwrap();
-        let db = Arc::new(Db::memory(Arc::new(Events::new())));
-        let areas = Arc::new(Areas::new(
-            db.clone(),
-            DataDir::at(tmp.path()),
-            tmp.path().to_path_buf(),
-            no_agents,
-        ));
-        let threads = Arc::new(Threads::new(db.clone(), BOOT, Arc::new(NoTaskEvents)));
-        let dir = Arc::new(RunDir::with_boot(
-            tmp.path().join("runs"),
-            Some(BOOT.into()),
-            "0.1.0",
-        ));
-        let repo = Arc::new(RunRepo::new(db.clone()));
-        let shim = Arc::new(Shim::new(
-            dir.clone(),
-            ShimConfig {
-                shim_bin: Some("/nonexistent/ia-shim".into()),
-                exe: None,
-                home: tmp.path().to_path_buf(),
-                agent_env: vec![],
-                target_dir: None,
-            },
-        ));
-        let prompts = Arc::new(Prompts::new(db.clone(), tmp.path(), tmp.path(), None));
-        let background = Arc::new(NoBackground);
-        let changes = areas.changes.clone();
-        let input = RunInput::new(
-            db.clone(),
-            dir.clone(),
-            shim.clone(),
-            threads.clone(),
-            prompts.clone(),
-            background.clone(),
-            changes.clone(),
-        );
-        let requests = Arc::new(AgentRequests::new(dir.clone()));
-        let turn_hooks = Arc::new(TurnHooks::default());
-        let output = Arc::new(ClaudeOutput::new(
-            db.clone(),
-            dir.clone(),
-            threads.clone(),
-            Arc::new(NoTaskEvents),
-            Arc::new(RunHooks {
-                input: input.clone(),
-                requests: requests.clone(),
-                turn_hooks: turn_hooks.clone(),
-                checkpoints: None,
-            }),
-        ));
-        let follower = Arc::new(RunFollower::new(
-            dir.clone(),
-            repo.clone(),
-            shim.clone(),
-            changes.clone(),
-            output.clone(),
-        ));
-        let recovery = Arc::new(Recovery::new(
-            dir.clone(),
-            repo.clone(),
-            shim.clone(),
-            follower.clone(),
-            changes,
-        ));
-        let facts = Arc::new(LaunchFacts::new(
-            db.clone(),
-            dir.clone(),
-            threads.clone(),
-            prompts,
-            requests.clone(),
-            background.clone(),
-            None,
-            None,
-            Arc::new(NoRules),
-            LaunchConfig {
-                claude_bin: "claude".into(),
-                codex_bin: "codex".into(),
-                exe: None,
-                home: tmp.path().to_path_buf(),
-                data_root: tmp.path().to_path_buf(),
-                tmp_dir: tmp.path().to_path_buf(),
-                task_tmp_root: Some(tmp.path().join("task-tmp")),
-                port: Arc::new(AtomicU16::new(1)),
-                token: "token".into(),
-                host_name: "host".into(),
-            },
-        ));
-        let runs = Runs::new(RunsParts {
-            areas: areas.clone(),
-            repo: repo.clone(),
-            dir: dir.clone(),
-            shim,
-            input: input.clone(),
-            follower,
-            threads: threads.clone(),
-            facts,
-            requests: requests.clone(),
-            background: background.clone(),
-            recovery,
-        });
-        let ends = RunEnds {
-            areas: areas.clone(),
-            runs: runs.clone(),
-            threads: threads.clone(),
-            readers: Arc::new(ThreadReaders::new(db.clone())),
-            requests,
-            background,
-            turn_hooks,
-            checkpoints: None,
-            task_base: None,
-            reviews: false,
-        };
-        Board {
-            tmp,
-            db,
-            areas,
-            threads,
-            dir,
-            repo,
-            input,
-            output,
-            runs,
-            ends,
-            tasks: Default::default(),
-        }
-    }
-
-    fn sql(&self, statement: &str) {
-        self.db
-            .tx(|tx| tx.execute_batch(statement))
-            .unwrap_or_else(|e| panic!("{statement}: {e}"));
-    }
-
-    /// A project of profile "p", archived or not.
-    fn project(&self, archived: bool) -> String {
-        self.sql(&format!(
-            "INSERT OR IGNORE INTO profiles (id, name, created_at) VALUES ('p', 'p', '{AT}');
-             INSERT INTO projects (id, profile_id, name, key, repo_path, scratch_path, worktrees_root, created_at, archived_at)
-               VALUES ('pr', 'p', 'Old', 'OLD', '/tmp/x', '/tmp/x/s', '/tmp/x/w', '{AT}', {});",
-            if archived { format!("'{AT}'") } else { "NULL".into() }
-        ));
-        "pr".into()
-    }
-
-    /// A task of profile "p", in a project or none, with its columns as given.
-    fn task_with(
-        &self,
-        project: Option<&str>,
-        status: &str,
-        running: bool,
-        session: Option<&str>,
-        task_type: Option<&str>,
-    ) -> String {
-        let n = self
-            .tasks
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let id = format!("t-{n}");
-        let q = |s: Option<&str>| s.map(|s| format!("'{s}'")).unwrap_or_else(|| "NULL".into());
-        self.sql(&format!(
-            "INSERT OR IGNORE INTO profiles (id, name, created_at) VALUES ('p', 'p', '{AT}');
-             INSERT INTO tasks (id, profile_id, project_id, number, title, status, running, steerable, session_id, task_type,
-               last_activity_at, created_at, updated_at)
-             VALUES ('{id}', 'p', {}, {}, 'A task', '{status}', {}, {}, {}, {}, '{AT}', '{AT}', '{AT}');",
-            q(project),
-            n + 1,
-            i64::from(running),
-            i64::from(running),
-            q(session),
-            q(task_type),
-        ));
-        id
-    }
-
-    fn new_task(&self, status: &str) -> String {
-        self.task_with(None, status, false, None, None)
-    }
-
-    /// A run as if ia-shim had started it: a `running` row, its folder with an empty `out.jsonl` and (with `input`)
-    /// `input.jsonl`, no process.
-    fn agent(&self, task: &str, kind: RunKind, input: bool) -> Agent {
-        let run = self
-            .repo
-            .insert(&NewRun {
-                id: uuid::Uuid::new_v4().to_string(),
-                task_id: task.into(),
-                kind,
-                hops: 0,
-                created_at: AT.into(),
-            })
-            .unwrap();
-        self.repo.set_phase(&run.id, RunPhase::Running).unwrap();
-        let folder = self.dir.folder(&run.id);
-        folder.make().unwrap();
-        self.dir.write_header(&run.id).unwrap();
-        folder.write_prompt("").unwrap();
-        std::fs::write(folder.file("out.jsonl"), "").unwrap();
-        if input {
-            folder.create_input().unwrap();
-        }
-        Agent {
-            id: run.id.clone(),
-            task: task.into(),
-            path: folder.path.clone(),
-        }
-    }
-
-    /// A task (in no project, running, session `s1`) with its agent's run going.
-    fn running(&self) -> (String, Agent) {
-        self.running_with(true)
-    }
-
-    fn running_with(&self, input: bool) -> (String, Agent) {
-        let task = self.task_with(None, "in_progress", true, Some("s1"), None);
-        let agent = self.agent(&task, RunKind::Prompt, input);
-        (task, agent)
-    }
-
-    fn row(&self, a: &Agent) -> Run {
-        self.repo.get(&a.id).unwrap().unwrap()
-    }
-
-    /// The agent writes these lines, and the handler applies them as the follower would.
-    async fn output(&self, a: &Agent, lines: &[Value]) {
-        for line in lines {
-            let text = line.to_string();
-            use std::io::Write;
-            let mut f = std::fs::OpenOptions::new()
-                .append(true)
-                .open(a.path.join("out.jsonl"))
-                .unwrap();
-            writeln!(f, "{text}").unwrap();
-            let end = std::fs::metadata(a.path.join("out.jsonl")).unwrap().len();
-            let row = self.row(a);
-            self.output.handle(&row, &text, end).await.unwrap();
-        }
-    }
-
-    async fn send(&self, task: &str, text: &str) -> Result<Task, RunsError> {
-        self.runs.send(task, Outgoing::user(text)).await
-    }
-
-    fn task(&self, id: &str) -> Task {
-        self.db
-            .read(|c| huntaway_board::tasks::repo::get(c, id))
-            .unwrap()
-            .unwrap()
-    }
-
-    fn items(&self, task: &str) -> Vec<Item> {
-        self.threads
-            .stored(task)
-            .unwrap()
-            .entries
-            .into_iter()
-            .map(|e| e.item)
-            .collect()
-    }
-
-    fn user_messages(&self, task: &str) -> Vec<(String, bool)> {
-        self.items(task)
-            .into_iter()
-            .filter_map(|i| match i {
-                Item::UserMessage(m) => Some((m.text, m.steered == Some(true))),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn notices(&self, task: &str) -> Vec<String> {
-        self.items(task)
-            .into_iter()
-            .filter_map(|i| match i {
-                Item::Notice(n) => Some(n.text),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn results(&self, task: &str) -> Vec<Item> {
-        self.items(task)
-            .into_iter()
-            .filter(|i| matches!(i, Item::TurnResult(_)))
-            .collect()
-    }
-
-    /// The agent's run ended (its exit, as the follower tells it), as the reactor hands it on.
-    async fn ended(&self, a: &Agent, exit: RunExitStatus) {
-        self.ends
-            .ended(&RunExited {
-                run: a.id.clone(),
-                task: a.task.clone(),
-                exit,
-                error_tail: String::new(),
-            })
-            .await;
-    }
-
-    fn column(&self, id: &str) -> (bool, Status, Option<String>) {
-        let t = self.task(id);
-        (t.running, t.status, t.attention_reason)
-    }
-
-    fn latest(&self, task: &str) -> Run {
-        self.repo.latest(task, None).unwrap().unwrap()
-    }
-}
-
-struct Agent {
-    id: String,
-    task: String,
-    path: std::path::PathBuf,
-}
-
-impl Agent {
-    /// What the server has sent it after its prompt, one value per line.
-    fn input(&self) -> Vec<Value> {
-        std::fs::read_to_string(self.path.join("input.jsonl"))
-            .unwrap_or_default()
-            .lines()
-            .filter(|l| !l.is_empty())
-            .map(|l| serde_json::from_str(l).unwrap())
-            .collect()
-    }
-
-    /// The messages written to its input (not the board's control requests).
-    fn user_lines(&self) -> Vec<Value> {
-        self.input()
-            .into_iter()
-            .filter(|l| l["type"] == "user")
-            .collect()
-    }
-
-    fn input_closed(&self) -> bool {
-        self.path.join("input.closed").exists()
     }
 }
 
@@ -1366,4 +991,122 @@ async fn a_task_whose_dependencies_are_merged_starts_one_in_an_archived_project_
 #[allow(dead_code)]
 fn keep(b: &Board) -> (&tempfile::TempDir, &Arc<RunDir>) {
     (&b.tmp, &b.dir)
+}
+
+#[tokio::test]
+async fn a_message_to_a_task_waiting_for_its_usage_limits_reset_joins_the_queue_and_it_carries_on_once_the_limit_resets()
+ {
+    let b = Board::new(false);
+    let id = b.new_task("in_progress");
+    let soon = chrono::Utc::now() + chrono::Duration::hours(1);
+    let until = soon.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    b.sql(&format!(
+        "UPDATE tasks SET waiting = 1, limit_reset_at = '{until}' WHERE id = '{id}'"
+    ));
+    let t = b.send(&id, "Carry on").await.unwrap();
+    assert_eq!(
+        (
+            t.waiting,
+            t.running,
+            t.queued_message.as_deref(),
+            t.limit_reset_at.as_deref()
+        ),
+        (true, false, Some("Carry on"), Some(until.as_str()))
+    );
+    assert!(!b.runs.is_running(&id));
+    // A minute after the reset, the next pass starts it with what was queued: here the reset is moved back instead.
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2020-01-01T00:00:00.000Z' WHERE id = '{id}'"
+    ));
+    b.runs.start_unblocked(None).await;
+    let after = b.task(&id);
+    assert_eq!(
+        (
+            after.waiting,
+            after.running,
+            after.queued_message,
+            after.limit_reset_at
+        ),
+        (false, true, None, None)
+    );
+    assert!(
+        b.notices(&id)
+            .contains(&"Its usage limit has reset, so its agent is carrying on".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn carry_on_then_a_task_out_of_usage_waits_for_the_reset_not_one_that_isnt_or_is_running() {
+    let b = Board::new(false);
+    let id = b.new_task("needs_attention");
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2999-01-01T00:00:00.000Z' WHERE id = '{id}'"
+    ));
+    let t = b.runs.wait_for_reset(&id).await.unwrap();
+    assert_eq!(
+        (t.waiting, t.status, t.attention_reason),
+        (true, Status::InProgress, None)
+    );
+    let fresh = b.new_task("needs_attention");
+    let refused = b.runs.wait_for_reset(&fresh).await.unwrap_err();
+    assert!(
+        format!("{:?}", refused.to_rpc()).contains("its agent isn't out of usage"),
+        "{refused:?}"
+    );
+    let (running, _agent) = b.running();
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2999-01-01T00:00:00.000Z' WHERE id = '{running}'"
+    ));
+    let refused = b.runs.wait_for_reset(&running).await.unwrap_err();
+    assert!(format!("{:?}", refused.to_rpc()).contains("its agent is running"));
+}
+
+#[tokio::test]
+async fn new_forgets_the_sessions_context() {
+    let b = Board::with(false, true);
+    let (id, agent) = b.running();
+    let reply = json!({"type": "assistant", "parent_tool_use_id": null, "message": {"model": "claude-x",
+        "content": [{"type": "text", "text": "hi"}],
+        "usage": {"input_tokens": 2, "cache_creation_input_tokens": 10, "cache_read_input_tokens": 1000}}});
+    b.output(&agent, &[reply, result("success", 0.1)]).await;
+    assert_eq!(b.task(&id).context.map(|c| c.tokens), Some(1012));
+    // The turn's end asked for the breakdown.
+    assert!(
+        agent
+            .input()
+            .iter()
+            .any(|l| l["request"]["subtype"] == "get_context_usage")
+    );
+    b.ended(&agent, OK).await;
+    b.runs.new_session(&id).await.unwrap();
+    assert_eq!(b.task(&id).context, None);
+}
+
+#[tokio::test]
+async fn sessions_are_compacted_once_idle_for_50_minutes_while_their_prompt_cache_is_warm_and_the_card_stays()
+ {
+    let b = Board::new(false);
+    let idle = b.task_with(None, "in_review", false, Some("s1"), None);
+    let stale = b.task_with(None, "in_review", false, Some("s2"), None);
+    let ago = |m: i64| {
+        (chrono::Utc::now() - chrono::Duration::minutes(m))
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    };
+    let (start, at51, at56) = (ago(60), ago(51), ago(56));
+    b.sql(&format!(
+        "UPDATE tasks SET last_activity_at = '{start}';
+         INSERT INTO runs (id, task_id, kind, status, created_at, ended_at) VALUES
+           ('r-idle', '{idle}', 'prompt', 'exited', '{start}', '{at51}'),
+           ('r-stale', '{stale}', 'prompt', 'exited', '{start}', '{at56}');"
+    ));
+    // A pass (the loop's, every minute): the first has been idle for 51 minutes, the second for 56.
+    b.runs.compact_idle().await;
+    assert_eq!(b.latest(&idle).kind, RunKind::Compact);
+    assert!(
+        b.notices(&idle)
+            .contains(&"Compacting the conversation after 50 minutes idle".to_owned())
+    );
+    assert_eq!(b.latest(&stale).kind, RunKind::Compact);
+    let t = b.task(&idle);
+    assert_eq!((t.status, t.running), (Status::InReview, true));
 }

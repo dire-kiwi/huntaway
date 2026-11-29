@@ -20,7 +20,10 @@ serde_json = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }
 regex = "1"
 tokio = { workspace = true, features = ["io-std"] }
+thiserror = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]

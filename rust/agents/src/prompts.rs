@@ -3,8 +3,7 @@
 //! The texts are huntaway-prompts'; this is the gathering.
 //!
 //! What the areas not ported yet give is what the TypeScript's give when their feature is off (its `OFF`): no workflow
-//! (`workflowStart` None, `boardPr` false, R7.x), the project's agent tools leave every board server (`AgentTools`,
-//! R7.2), no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across repositories'
+//! (`workflowStart` None, `boardPr` false, R7.x), no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across repositories'
 //! brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the composition root gives a
 //! `TaskBase`. `preview` (projects.systemPrompt) isn't here.
 
@@ -12,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use huntaway_board::tasks::repo as tasks;
+
+use crate::claude::access::{DOCS_SERVER, GH_SERVER, uses_server};
 use huntaway_git::TaskBase;
 use huntaway_platform::db::Db;
 use huntaway_prompts::build::context::{
@@ -168,6 +169,8 @@ pub struct Prompts {
     home: PathBuf,
     /// Where a task's pull request goes (`GithubRemote`) and the base a stacked task is told of (`taskBase`).
     base: Option<Arc<TaskBase>>,
+    /// R7.2: the project's agent tools, which may leave out the board's own servers (`agentTools.preview`).
+    tools: std::sync::OnceLock<Arc<crate::agent_tools::AgentTools>>,
 }
 
 impl Prompts {
@@ -182,7 +185,13 @@ impl Prompts {
             data_root: data_root.into(),
             home: home.into(),
             base,
+            tools: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Gives the prompts the agent tools (once): what a run gets of the board's servers follows its project's.
+    pub fn set_agent_tools(&self, tools: Arc<crate::agent_tools::AgentTools>) {
+        let _ = self.tools.set(tools);
     }
 
     fn documents_folder(&self, task: &str) -> PathBuf {
@@ -326,9 +335,24 @@ impl Prompts {
                 Kind::Pen { pen } => Self::pen_of(c, task, pen.as_deref())?,
                 _ => String::new(),
             };
-            Ok((project, profile, parent, target, group, profiles, a2ui, pen))
+            // HE-134: a learning thread on Claude Code has its subject's builder (the launch gives it the subagent).
+            let builder = match kind {
+                Kind::Learning { .. } if !run.codex => {
+                    huntaway_store::rows::learning::build_model_of_thread(c, &task.id)?
+                }
+                _ => None,
+            };
+            Ok((
+                project, profile, parent, target, group, profiles, a2ui, pen, builder,
+            ))
         })?;
-        let (project, profile, parent, target, group, profiles, a2ui, pen) = facts;
+        // What the project's agent tools leave of the board's own servers (6.4).
+        let tools = self
+            .tools
+            .get()
+            .map(|t| t.preview(task))
+            .unwrap_or_default();
+        let (project, profile, parent, target, group, profiles, a2ui, pen, builder) = facts;
         let github = match (&task.kind, &project, &task.branch, &self.base) {
             (TaskKind::Task, Some(p), Some(_), Some(base)) => {
                 let base_branch = task
@@ -382,14 +406,15 @@ impl Prompts {
             pen,
             stack_brief: String::new(),
             stack_level: None,
-            builder: None,
+            builder,
             set: None,
             github,
-            // The board serves gh (4.4), and docs when the docs plugin runs (HE-42); no project's own tools (R7.2).
-            gh_tools: true,
+            // The board serves gh (4.4), and docs when the docs plugin runs (HE-42), unless the project's own tools
+            // turn them off or have a server of the name (6.4).
+            gh_tools: uses_server(&tools, GH_SERVER, true),
             board_pr: false,
             workflow_start: None,
-            docs_tools: run.docs_server,
+            docs_tools: uses_server(&tools, DOCS_SERVER, run.docs_server),
             desktop_host: run.desktop_host.clone(),
             spaces_host: run.spaces_host.clone(),
             browser_tools: run.browser_tools,

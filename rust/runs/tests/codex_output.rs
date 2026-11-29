@@ -3,7 +3,8 @@
 //! `CodexOutput`) as the follower does, on the board's services: the session and turn written to the task and run, the
 //! turn's end closing the input, a line read again adding nothing, Codex's approvals and questions asked as the
 //! thread's prompts and answered on the run's input as Codex takes them (and not when Codex stops waiting), and a tool
-//! of another namespace answered at once. Left out with their areas: a subagent's end ending the wait (R4.4's
+//! of another namespace answered at once; and the context meter: the thread's token usage (not a child thread's) is the
+//! task's context, and a turn's end records it. Left out with their areas: a subagent's end ending the wait (R4.4's
 //! `RunWaits`) and the task documents' edits (HE-122, 6.2).
 
 mod common;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 
 use common::{AT, BOOT, TestRuns};
 use huntaway_agents::claude::lines::ControlRequestLine;
+use huntaway_agents::context_meter::ContextMeter;
 use huntaway_agents::prompts::Prompts;
 use huntaway_board::Fail;
 use huntaway_protocol::contracts::{PermissionAnswer, Task};
@@ -94,13 +96,14 @@ impl Board {
         let db = t.db.clone();
         let threads = Arc::new(Threads::new(db.clone(), BOOT, Arc::new(NoTaskEvents)));
         let prompts = Arc::new(Prompts::new(db.clone(), t.tmp.path(), t.tmp.path(), None));
+        let background: Arc<dyn huntaway_runs::hooks::Background> = Arc::new(NoBackground);
         let input = RunInput::new(
             db.clone(),
             t.dir.clone(),
             t.shim.clone(),
             threads.clone(),
             prompts,
-            Arc::new(NoBackground),
+            background.clone(),
             t.changes.clone(),
         );
         let requests = Arc::new(AgentRequests::new(t.dir.clone()));
@@ -130,6 +133,14 @@ impl Board {
             requests,
             turn_hooks: Arc::new(TurnHooks::default()),
             checkpoints: None,
+            usage: None,
+            meter: Some(ContextMeter::new(
+                db.clone(),
+                Arc::new(ThreadReaders::new(db.clone())),
+            )),
+            background,
+            db: db.clone(),
+            dir: t.dir.clone(),
         });
         let claude = Arc::new(ClaudeOutput::new(
             db.clone(),
@@ -440,4 +451,35 @@ async fn a_board_tool_with_no_dispatch_is_refused_at_once() {
             json!({ "type": "codex_response", "id": 13, "error": { "code": -32601, "message": "the board doesn't handle the board's tools yet" } })
         ]
     );
+}
+
+#[tokio::test]
+async fn the_threads_token_usage_is_the_tasks_context_a_childs_isnt_and_the_turn_is_recorded() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    let usage = |thread: &str, total: i64| {
+        let t = json!({ "totalTokens": total, "inputTokens": total, "cachedInputTokens": 0, "outputTokens": 0, "reasoningOutputTokens": 0 });
+        json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": thread, "turnId": "turn1", "tokenUsage": { "total": t, "last": t, "modelContextWindow": 200000 } } })
+    };
+    let mut lines = vec![started()];
+    lines.extend(turn(
+        vec![usage("th1", 1200), usage("child", 99)],
+        "completed",
+    ));
+    b.feed(&run, &lines).await;
+    let task =
+        b.t.db
+            .read(|c| huntaway_board::tasks::repo::get(c, &run.task_id))
+            .unwrap()
+            .unwrap();
+    let context = serde_json::to_value(&task.context).unwrap();
+    assert_eq!(
+        (context["tokens"].clone(), context["max_tokens"].clone()),
+        (json!(1200), json!(200000))
+    );
+    let turns: i64 =
+        b.t.db
+            .read(|c| c.query_row("SELECT count(*) FROM context_stats", [], |r| r.get(0)))
+            .unwrap();
+    assert_eq!(turns, 1);
 }
