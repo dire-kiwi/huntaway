@@ -1,0 +1,89 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "projects.list, test", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects" },
+    {
+      "name": "tasks.list, Test",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=TES].id" } },
+      "as": "tasks"
+    },
+    { "name": "git.status", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "as": "status" },
+    { "name": "git.status, no such task", "method": "git.status", "payload": { "id": "nope" } },
+    { "name": "git.diff, unstaged", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": "src/main.ts" } },
+    { "name": "git.diff, staged", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": "staged.txt", "staged": true } },
+    { "name": "git.diff, everything staged", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": ".", "staged": true } },
+    {
+      "name": "git.diff, untracked",
+      "method": "git.diff",
+      "payload": { "id": "$tasks[key=TES-1].id", "path": "untracked.txt", "untracked": true }
+    },
+    { "name": "git.diff, untracked, not ASCII", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": "notes.txt", "untracked": true } },
+    { "name": "git.diff, a path outside", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": "../x" } },
+    { "name": "git.show, a commit", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "$status.commits[0].sha" } },
+    { "name": "git.show, the base's commit", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "$status.commits[1].sha" } },
+    {
+      "name": "git.show, a stash",
+      "method": "git.show",
+      "payload": { "id": "$tasks[key=TES-1].id", "rev": "$status.stashes[0].sha", "stash": true }
+    },
+    { "name": "git.show, not a hash", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "HEAD" } },
+    { "name": "git.show, no such commit", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "0123456789abcdef" } },
+    { "name": "git.files", "method": "git.files", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.files, ignored, dist open", "method": "git.files", "payload": { "id": "$tasks[key=TES-1].id", "ignored": true, "open": ["dist", "src", "../x"] } },
+    { "name": "git.readFile", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "src/util.ts" } },
+    { "name": "git.readFile, UTF-8", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "notes.txt" } },
+    { "name": "git.readFile, in .git", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": ".git/config" } },
+    { "name": "git.readFile, a folder", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "src" } },
+    { "name": "git.readFile, no such file", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "nope.ts" } },
+    { "name": "git.symbol", "method": "git.symbol", "payload": { "id": "$tasks[key=TES-1].id", "name": "helper", "path": "src/main.ts" } },
+    { "name": "git.symbol, nowhere", "method": "git.symbol", "payload": { "id": "$tasks[key=TES-1].id", "name": "nowhere" } },
+    { "name": "git.symbol, not a name", "method": "git.symbol", "payload": { "id": "$tasks[key=TES-1].id", "name": "a b" } },
+    { "name": "git.taskDiff", "method": "git.taskDiff", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.taskDiff, no such task", "method": "git.taskDiff", "payload": { "id": "nope" } },
+    { "name": "git.mergeWork", "method": "git.mergeWork", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.mergeWork, no such task", "method": "git.mergeWork", "payload": { "id": "nope" } },
+    { "name": "git.stage", "method": "git.stage", "payload": { "id": "$tasks[key=TES-1].id", "paths": ["untracked.txt"] } },
+    { "name": "git.status, staged", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.unstage", "method": "git.unstage", "payload": { "id": "$tasks[key=TES-1].id", "paths": ["untracked.txt"] } },
+    { "name": "git.stage, outside", "method": "git.stage", "payload": { "id": "$tasks[key=TES-1].id", "paths": ["/etc/passwd"] } },
+    { "name": "git.discard, nothing", "method": "git.discard", "payload": { "id": "$tasks[key=TES-1].id", "paths": [] } },
+    { "name": "git.discard, a folder", "method": "git.discard", "payload": { "id": "$tasks[key=TES-1].id", "paths": ["src"] } },
+    { "name": "git.apply, not a patch", "method": "git.apply", "payload": { "id": "$tasks[key=TES-1].id", "patch": "nothing\n", "cached": true } },
+    { "name": "git.commit, no message", "method": "git.commit", "payload": { "id": "$tasks[key=TES-1].id", "message": " " } },
+    {
+      "name": "git.stash, which stash",
+      "method": "git.stash",
+      "payload": { "id": "$tasks[key=TES-1].id", "action": "pop" }
+    },
+    {
+      "name": "git.stash, changed meanwhile",
+      "method": "git.stash",
+      "payload": { "id": "$tasks[key=TES-1].id", "action": "drop", "index": 0, "sha": "$status.commits[0].sha" }
+    },
+    { "name": "git.reset, not a hash", "method": "git.reset", "payload": { "id": "$tasks[key=TES-1].id", "rev": "HEAD~1", "mode": "soft" } },
+    { "name": "git.setupWorktree, ready", "method": "git.setupWorktree", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.setupWorktree, no such task", "method": "git.setupWorktree", "payload": { "id": "nope" } },
+    { "name": "git.teardownWorktree, uncommitted", "method": "git.teardownWorktree", "payload": { "id": "$tasks[key=TES-1].id" } },
+    { "name": "git.teardownWorktree, no such task", "method": "git.teardownWorktree", "payload": { "id": "nope" } },
+    { "name": "projects.branches", "method": "projects.branches", "payload": { "id": "$projects[key=TES].id" } },
+    { "name": "projects.branches, no such project", "method": "projects.branches", "payload": { "id": "nope" } },
+    { "name": "projects.removeMergedWorktrees", "method": "projects.removeMergedWorktrees", "payload": { "id": "$projects[key=TES].id" } },
+    { "name": "projects.removeMergedWorktrees, no such project", "method": "projects.removeMergedWorktrees", "payload": { "id": "nope" } },
+    { "name": "checkpoints.turns", "method": "checkpoints.turns", "payload": { "task_id": "$tasks[key=TES-1].id" } },
+    { "name": "checkpoints.turns, no such task", "method": "checkpoints.turns", "payload": { "task_id": "nope" } },
+    { "name": "checkpoints.turnDiff, turn 1", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 1 } },
+    { "name": "checkpoints.turnDiff, turn 2", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 1, "to": 2 } },
+    { "name": "checkpoints.turnDiff, both", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 2 } },
+    { "name": "checkpoints.turnDiff, no such checkpoint", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 99 } },
+    {
+      "name": "checkpoints.rewind, no such message",
+      "method": "checkpoints.rewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id", "message_id": 999 }
+    },
+    { "name": "checkpoints.rewind, no such task", "method": "checkpoints.rewind", "payload": { "task_id": "nope", "message_id": 1 } },
+    { "name": "checkpoints.cancelRewind, none", "method": "checkpoints.cancelRewind", "payload": { "task_id": "$tasks[key=TES-1].id" } },
+    { "name": "checkpoints.cancelRewind, no such task", "method": "checkpoints.cancelRewind", "payload": { "task_id": "nope" } }
+  ]
+}

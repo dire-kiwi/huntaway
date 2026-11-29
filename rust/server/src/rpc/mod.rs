@@ -36,6 +36,8 @@
 
 pub mod admin;
 pub mod board;
+pub mod checkpoints;
+pub mod git;
 pub mod host;
 pub mod hub;
 pub mod plugins;
@@ -83,6 +85,8 @@ pub fn registry() -> Registry {
     hub::register(&mut r);
     admin::register(&mut r);
     speech::register(&mut r);
+    git::register(&mut r);
+    checkpoints::register(&mut r);
     r
 }
 
@@ -94,6 +98,8 @@ pub struct Server {
     pub db: Arc<Db>,
     pub board: Board,
     pub events: Arc<Events>,
+    /// The git area's services, made on first use (`git()`).
+    git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -276,9 +282,16 @@ impl Server {
             db,
             board,
             events,
+            git: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
+    }
+
+    /// The git area (`huntaway-git`'s services and the board they write through).
+    pub fn git(&self) -> &Arc<crate::git_area::GitArea> {
+        self.git
+            .get_or_init(|| Arc::new(crate::git_area::GitArea::new(&self.config, self.db.clone())))
     }
 
     fn next_fiber(&self) -> i64 {
@@ -567,6 +580,29 @@ mod tests {
                 "speech.remove",
                 "speech.select",
                 "speech.transcribe",
+                "git.setupWorktree",
+                "git.teardownWorktree",
+                "git.taskDiff",
+                "git.mergeWork",
+                "git.status",
+                "git.diff",
+                "git.show",
+                "git.files",
+                "git.readFile",
+                "git.symbol",
+                "git.stage",
+                "git.unstage",
+                "git.discard",
+                "git.apply",
+                "git.commit",
+                "git.stash",
+                "git.reset",
+                "projects.branches",
+                "projects.removeMergedWorktrees",
+                "checkpoints.turns",
+                "checkpoints.turnDiff",
+                "checkpoints.rewind",
+                "checkpoints.cancelRewind",
             ]
         );
         let r = registry();

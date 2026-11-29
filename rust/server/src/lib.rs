@@ -4,12 +4,14 @@
 //! Startup), and reads the board. Its platform (config, identity, database, events, locks) is `huntaway-platform`; its
 //! rows and files are `huntaway-store`.
 //!
-//! - `board`: the board's reads, rows to wire types. `seed`: the demo board and the test board.
+//! - `board`: the board's reads, rows to wire types. `git_area`: the git area's services and the board they write
+//!   through. `seed`: the demo board and the test board.
 //! - `rpc`: the RPC server, its registry and one module per RPC group. `about`: what the host says of itself.
 //! - `http`: the HTTP edge, and `ui` the built web UI it serves.
 
 pub mod about;
 pub mod board;
+pub mod git_area;
 pub mod http;
 pub mod rpc;
 pub mod seed;
