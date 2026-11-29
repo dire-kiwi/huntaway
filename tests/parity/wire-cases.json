@@ -375,6 +375,67 @@
       }
     },
     {
+      "name": "tasks.stackThread, a task in no stack",
+      "method": "tasks.stackThread",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.stackThread, no such task",
+      "method": "tasks.stackThread",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a task in no stack",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "A stack"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, nothing to change",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a title and regenerate",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "A stack",
+        "regenerate": true
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a title too long",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, no such task",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "nope",
+        "regenerate": true
+      },
+      "events": 0
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {

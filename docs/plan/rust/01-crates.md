@@ -463,6 +463,34 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   level's agent is told…", "a waiting level can be talked to…", where held tasks go and the whole-stack merges; the
   retarget case sends its level onward with the columns `setTarget`'s `onward` writes.
 
+#### As built in R5.4 and R5.5: reviews, merges and stacks (`huntaway-flow`)
+
+- **`merge::stack_threads::StackThreads`** (tasks/StackThreads.ts, HE-105): the pure rules (`stack_thread_title`,
+  `is_stack_thread`, `stack_thread_of`, `held_level`, `home_in`, `settle_threads`) and the service: `thread`
+  (`tasks.stackThread`: found or made in the transaction that looks for it, in the stack's project under its bottom,
+  pinned "Stack: …", its first config; `Invalid` `id` for a task in no stack), `find`, `move_under` and `settle` (the
+  reactor's step: the threads moved where their stacks' homes are; the ones with no stack left are given back, and the
+  reactor aborts their runs and deletes them with `Areas::tasks_delete`). **Not here**: TaskDeletion's `beforeDelete`
+  and `rehome` (the thread moved before a deleted task's row goes): the board's delete gives a thread to the first level
+  on the deleted task (`lanes::stack_thread_heir`) and `settle` moves it on from there; TaskDeletion's unstacking of
+  the levels on a merged task (`TaskBase::unstack`) isn't called by the board's delete yet, so the ported case does it
+  first, as TaskDeletion would. Checked: settleThreads.test.ts's 6 cases (unit tests) and StackThreads.test.ts's but
+  the one on the system prompts (`Prompts` leaves the stack facts out on this host), 9, on the board's services with
+  the reactor's two stack steps (`rust/flow/tests/stack_threads.rs`).
+- **`merge::stack_titles::StackTitles`** (agents/StackTitles.ts, stackTitles/text.ts, StackTitleRepo.ts's statements;
+  HA-387): `changed` (the reactor's step for every `TaskChanged`: the fields settled on the stack's bottom at once, a
+  write after the 5 s pause, a timer per bottom replaced by a later change), `update` (`tasks.updateStack`: a hand edit
+  pins, `regenerate` unpins and writes again; `Invalid` with `StackInvalid`'s field and reason), `resume` (Recovery,
+  last: the open stacks a minute on), `settled` (tests); writes one at a time, only when `stack_input` (the hidden
+  column) differs, never while pinned nor all done unless asked; `stack_input`, `parse_stack_reply` and titles/text.ts's
+  `clean`. **The model's write is R3.6's**: it goes through a `StackTitleWriter` (the bottom, its config, the text), which
+  the server gives as `NoWriter` (no reply, so nothing is written, quietly); the prompt is `huntaway_prompts`'
+  `STACK_TITLE`, and the side call's cost isn't recorded. Checked: StackTitles.test.ts's 14 cases with a scripted
+  writer on the paused clock (the login case checks the config the writer is given, as the agent's runtime is the
+  model's), in `rust/flow/tests/stack_threads.rs`. Wire: `tasks.stackThread` and `tasks.updateStack`'s refusals on the
+  demo board (`wire-cases.json`, 7 cases, the same on both hosts); a stack's title isn't checked against the
+  TypeScript host, whose model calls are real.
+
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
