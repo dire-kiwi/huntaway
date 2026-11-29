@@ -46,9 +46,13 @@ into its answer as `as` reads it) labels each host's value, and from then on it 
 that case's answers and later ones'; a new row's time is left out with the case's `ignore` (`created_at`). A case's
 `events: n` takes the n board events the call published from a `board.watch` with `events_only` the run keeps open on
 each host, and compares them with its answer; an event no case asked for is reported with the next case, or at the
-end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too.
-Cases that write (R2.2 to R2.4: the cases named `projects writes: …`, `pens writes: …` and `tasks writes: …`, after
-the reads in `wire-cases.json`, so their rows don't change what the reads see) make rows on each host, so: a payload
+end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too. Every
+case that publishes events says how many, so none is left to land on a later case as a stray, which would depend on
+when it arrived; the watch waits for events as long as its socket is open (a quiet stretch of reads doesn't end it).
+
+`wire-cases.json` runs the reads first, then the settings', profiles' and configs' writes (R2.1), then the cases named
+`projects writes: …`, `pens writes: …` and `tasks writes: …` (R2.2 to R2.4), each area's after its own `hello`. These
+make rows on each host, so: a payload
 string starting with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers
 normalise back; each write case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
 `updated_at`, `last_activity_at`, `done_at`, `archived_at`, a pen's `thread_id`, an attachment's `path`, `seq`), and
