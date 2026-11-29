@@ -168,6 +168,10 @@ pub struct LaunchSpec {
     /// `mcp.json`'s servers, in the order they were added.
     pub mcp_servers: Option<Map<String, Value>>,
     pub mcp_run: Option<McpRunSettings>,
+    /// A Codex run's `codex.json` (`codex::spec::CodexSpec`), which also marks the run as Codex's; None for Claude's.
+    pub codex: Option<Value>,
+    /// An ACP agent's run's `acp.json` (`acp::spec::AcpSpec`), which also marks the run as an ACP agent's.
+    pub acp: Option<Value>,
 }
 
 impl LaunchSpec {
@@ -180,8 +184,8 @@ impl LaunchSpec {
             mcp_run: self.mcp_run.clone(),
             mcp_servers: self.mcp_servers.clone(),
             system_prompt: self.system_prompt.clone(),
-            codex: None,
-            acp: None,
+            codex: self.codex.clone(),
+            acp: self.acp.clone(),
             args: self.args.clone(),
             config_dir: self.config_dir.clone(),
             cwd: self.cwd.clone(),
@@ -555,6 +559,8 @@ pub fn claude_launch(input: &ClaudeLaunchInput) -> LaunchSpec {
         system_prompt: Some(input.system_prompt.clone()),
         mcp_servers: Some(board_servers(&input.mcp, tools, &servers, in_process)),
         mcp_run: Some(mcp_run(settings, &servers, task.task_type.as_deref())),
+        codex: None,
+        acp: None,
     }
 }
 

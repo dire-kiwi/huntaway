@@ -2798,10 +2798,13 @@ dependencies = [
  "huntaway-store",
  "huntaway-threads",
  "indexmap",
+ "libc",
  "regex",
  "rusqlite",
  "serde",
  "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
