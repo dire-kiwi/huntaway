@@ -522,12 +522,22 @@ impl Client {
                 None => reply.await,
             };
             let id = request_id;
+            let mut first = true;
             let exit = match reply {
                 Reply::Exit(exit) => exit,
                 Reply::Stream(mut chunks) => loop {
                     tokio::select! {
                         chunk = chunks.recv() => match chunk {
-                            Some(values) => {
+                            Some(mut values) => {
+                                // What else is ready by now goes with it, as Effect's server pulls a stream's next
+                                // chunk once the last is acknowledged and a queue gives all it holds. The first
+                                // chunk (a snapshot, a replay) is the stream's own.
+                                if !first {
+                                    while let Ok(more) = chunks.try_recv() {
+                                        values.extend(more);
+                                    }
+                                }
+                                first = false;
                                 if out.send(FromServer::Chunk { request_id: id.clone(), values }).is_err() {
                                     return;
                                 }
@@ -640,6 +650,75 @@ mod tests {
             Reply::Exit(exit) => serde_json::to_value(exit).unwrap(),
             Reply::Stream(_) => panic!("a stream"),
         }
+    }
+
+    fn types(chunk: &[Value]) -> Vec<&str> {
+        chunk.iter().map(|v| v["type"].as_str().unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn board_watch_sends_a_commits_events_together_and_replays_from_a_since() {
+        let s = server();
+        let board = vec![(
+            "authorization".to_owned(),
+            format!("Bearer {}", s.identity.token),
+        )];
+        let watch = |payload: Value| {
+            let (s, board) = (s.clone(), board.clone());
+            async move { s.dispatch(&request("board.watch", payload), board).await }
+        };
+        let Reply::Stream(mut live) = watch(serde_json::json!({ "events_only": true })).await
+        else {
+            panic!("board.watch streams");
+        };
+        assert_eq!(
+            types(&live.recv().await.unwrap()),
+            ["hello"],
+            "events only: no snapshot"
+        );
+        let profiles = crate::profiles::Profiles::of(&s);
+        let p = profiles
+            .create(&serde_json::from_value(serde_json::json!({ "name": "work" })).unwrap())
+            .unwrap();
+        assert_eq!(types(&live.recv().await.unwrap()), ["profiles_changed"]);
+        s.db.tx(|tx| {
+            tx.execute_batch(&format!(
+                "INSERT INTO projects (id, profile_id, name, key, repo_path, scratch_path, worktrees_root, created_at)
+                 VALUES ('pr', '{0}', 'x', 'X', '/x', '/s', '/w', '');
+                 INSERT INTO tasks (id, profile_id, title, last_activity_at, created_at, updated_at)
+                 VALUES ('t', '{0}', 't', '', '', '');",
+                p.id
+            ))
+        })
+        .unwrap();
+        profiles.delete(&p.id).unwrap();
+        let chunk = live.recv().await.unwrap();
+        assert_eq!(
+            types(&chunk),
+            ["project_deleted", "task_deleted", "profiles_changed"]
+        );
+        assert_eq!(
+            chunk
+                .iter()
+                .map(|e| e["seq"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [2, 3, 4]
+        );
+        // A client that saw up to 2 of this boot gets hello and what came after, not a snapshot.
+        let since = serde_json::json!({ "since": { "boot": s.events.boot, "seq": 2 } });
+        let Reply::Stream(mut resumed) = watch(since).await else {
+            panic!("board.watch streams");
+        };
+        assert_eq!(
+            types(&resumed.recv().await.unwrap()),
+            ["hello", "task_deleted", "profiles_changed"]
+        );
+        // One of another boot gets a snapshot.
+        let other = serde_json::json!({ "since": { "boot": "other", "seq": 2 } });
+        let Reply::Stream(mut fresh) = watch(other).await else {
+            panic!("board.watch streams");
+        };
+        assert_eq!(types(&fresh.recv().await.unwrap()), ["hello", "snapshot"]);
     }
 
     #[tokio::test]
