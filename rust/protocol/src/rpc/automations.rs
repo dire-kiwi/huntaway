@@ -47,7 +47,11 @@ pub struct DeletePayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunPayload {
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::present"
+    )]
     pub payload: Option<Value>,
     #[serde(
         default,

@@ -1,0 +1,55 @@
+space.SpaceState	"stopped"
+space.SpaceState	"preparing"
+space.SpaceState	"failed"
+space.SpaceState	"running"
+space.Space	{"id":"","name":"","image":"","state":"preparing","detail":"","direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":""}
+space.Space	{"id":"","name":"","image":"","state":"stopped","detail":"","direct":true,"claude_config_id":null,"codex_config_id":"","created_at":""}
+space.Space	{"id":"\n","name":"F.JP","image":"V20","state":"running","detail":null,"direct":true,"claude_config_id":"-1","codex_config_id":"0","created_at":""}
+space.Space	{"id":"|~l`","name":"😀","image":">iP=","state":"stopped","detail":null,"direct":false,"claude_config_id":"","codex_config_id":null,"created_at":""}
+space.Space	{"id":"\u0000","name":"","image":"o=FcZP;-.^","state":"preparing","detail":"0.","direct":true,"claude_config_id":"","codex_config_id":"toString","created_at":"0"}
+space.Space	{"id":"4294967295","name":"-1","image":"zCh","state":"stopped","detail":"!;(OdB5Y@PXH","direct":false,"claude_config_id":"","codex_config_id":null,"created_at":"4294967295"}
+space.Space	{"id":"\t","name":"^rQN\\S[WJ#Y{","image":":|=H[TX&j&FD","state":"stopped","detail":"4294967295","direct":true,"claude_config_id":"\t","codex_config_id":null,"created_at":""}
+space.SpacesStatus	{"docker":{"available":true,"version":"","reason":null},"agent_tools":false,"base_image":"","spaces":[]}
+space.SpacesStatus	{"docker":{"available":false,"version":null,"reason":""},"agent_tools":true,"base_image":"","spaces":[]}
+space.SpacesStatus	{"docker":{"available":true,"version":null,"reason":null},"agent_tools":true,"base_image":"","spaces":[{"id":"\t","name":"\n","image":"-1","state":"stopped","detail":null,"direct":true,"claude_config_id":null,"codex_config_id":"6g","created_at":"_3q$"},{"id":"😀","name":"","image":"","state":"failed","detail":"1)(V","direct":false,"claude_config_id":"","codex_config_id":"😀","created_at":"55m;"},{"id":"","name":"","image":"Sr","state":"preparing","detail":null,"direct":false,"claude_config_id":"\t","codex_config_id":null,"created_at":"l0tc"},{"id":"","name":"bkCo","image":"","state":"failed","detail":"j_","direct":true,"claude_config_id":null,"codex_config_id":"\u0000","created_at":"k-tu"}]}
+space.SpacesStatus	{"docker":{"available":false,"version":null,"reason":null},"agent_tools":false,"base_image":"prototype","spaces":[{"id":"😀","name":"YTpmbBce,EN","image":"","state":"running","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":".lv|er`+p@_3","created_at":" "},{"id":"4","name":"~K+LE!J\\TSh","image":"\t","state":"failed","detail":"D<","direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":"-1"},{"id":"OkeI8","name":"\u0000","image":"","state":"running","detail":null,"direct":true,"claude_config_id":"\t","codex_config_id":null,"created_at":"H(/.B\\9B~#j+"}]}
+space.NewSpace	{"name":""}
+space.NewSpace	{"name":"(I"}
+space.NewSpace	{"name":"6~Y","claude_config_id":null}
+space.NewSpace	{"name":"\u0000"}
+space.NewSpace	{"name":"😀","claude_config_id":"p/mLmI{%","codex_config_id":null}
+space.NewSpace	{"name":"prototype","direct":false}
+space.SpaceView	{"relay_path":"","direct_port":1,"fragment":"","expires_at":""}
+space.SpaceView	{"relay_path":"","direct_port":null,"fragment":"","expires_at":""}
+space.SpaceView	{"relay_path":"_","direct_port":-13,"fragment":"\t","expires_at":"0"}
+space.SpaceView	{"relay_path":"0","direct_port":null,"fragment":"","expires_at":"0"}
+space.SpaceView	{"relay_path":"\n","direct_port":null,"fragment":"\n","expires_at":"OjD!>a_dP1X~"}
+space.SpaceView	{"relay_path":" ","direct_port":60,"fragment":"","expires_at":"prototype"}
+space.SignIn	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":"","created_at":"","updated_at":"","last_used_at":""}
+space.SignIn	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":"","created_at":"","updated_at":"","last_used_at":null}
+space.SignIn	{"id":"\t","profile_id":"0","origin":"","login_url":"r9Uf","username":"\t","label":"\t","created_at":"\u0000","updated_at":"\t","last_used_at":"JTdp"}
+space.SignIn	{"id":"","profile_id":"G[kj.eRL!6Je","origin":"4294967295","login_url":"__proto__","username":"B)nW>UcCP\"","label":"","created_at":"prototype","updated_at":"8aKqqSn1Uiu!","last_used_at":""}
+space.SignIn	{"id":",[.\"X?N=%tGc","profile_id":"4294967295","origin":"mD","login_url":"rr'=2VuB>Hw9","username":"^O=xLnDT?GHg","label":null,"created_at":"iy;ds","updated_at":" ","last_used_at":null}
+space.Password	""
+space.Password	" "
+space.Password	"-1"
+space.Password	"q;ZbB1zU\"=\\k"
+space.Password	"|?BM-r=Bi"
+space.NewSignIn	{"profile_id":"","url":"","username":"","password":""}
+space.NewSignIn	{"profile_id":"EO/v","url":"0","username":"8/ e","password":" "}
+space.NewSignIn	{"profile_id":" ","url":"\t","username":"xP)T","password":"uc"}
+space.NewSignIn	{"profile_id":"a","url":"-1","username":"-gn%","password":""}
+space.NewSignIn	{"profile_id":"toString","url":"4294967295","username":"-1","password":""}
+space.NewSignIn	{"profile_id":"]_u,=;q^IIA@","url":"5\"~Cj:Xb65=i","username":"😀","password":"sb|EBe"}
+space.NewSignIn	{"profile_id":"toString","url":"NfW2","username":"\u0000","password":"😀"}
+space.SignInChange	{"id":""}
+space.SignInChange	{"id":"\n"}
+space.SignInChange	{"id":"4pjB"}
+space.SignInChange	{"id":"-1","password":"","label":null}
+space.SignInChange	{"id":"","url":"constructor","password":"E[nCt5m^:\"\\"}
+space.SignInChange	{"id":"oF"}
+space.SignedIn	{"origin":"","username_hint":"","submitted":true,"page_url":"","password_in_address":false,"session":"","target_id":"","tab_id":""}
+space.SignedIn	{"origin":"","username_hint":"","submitted":true,"page_url":"","password_in_address":true,"session":"","target_id":"","tab_id":""}
+space.SignedIn	{"origin":" ","username_hint":"\n","submitted":true,"page_url":"C5a]","password_in_address":true,"session":"","target_id":"\n","tab_id":"MaPo"}
+space.SignedIn	{"origin":"","username_hint":"4294967295","submitted":false,"page_url":"Sd7B","password_in_address":false,"session":"N138x!Z!(l|","target_id":"0","tab_id":"toString"}
+space.SignedIn	{"origin":"\n","username_hint":"O~i'4q{^av.?","submitted":false,"page_url":"{Eh#<H &V(M,","password_in_address":false,"session":"x4)F","target_id":"__proto__","tab_id":"\u0000"}

@@ -1,0 +1,21 @@
+speech.SpeechModel	{"id":"","name":"","description":"","size":0,"languages":[],"recommended":true,"installed":true}
+speech.SpeechModel	{"id":"","name":"","description":"","size":-1,"languages":[],"recommended":false,"installed":true}
+speech.SpeechModel	{"id":";Ok^","name":"45","description":"42MI","size":3,"languages":["AykC"],"recommended":false,"installed":false}
+speech.SpeechModel	{"id":"","name":"|&q_`k$6w","description":"cSvJ{ ","size":11,"languages":[],"recommended":true,"installed":true}
+speech.SpeechDownload	{"model":"","phase":"downloading","received":0,"total":1}
+speech.SpeechDownload	{"model":"","phase":"verifying","received":1,"total":-1}
+speech.SpeechDownload	{"model":"","phase":"verifying","received":-2,"total":0}
+speech.SpeechDownload	{"model":"\n","phase":"verifying","received":4,"total":3}
+speech.SpeechDownload	{"model":"\t","phase":"verifying","received":7,"total":-1}
+speech.SpeechDownload	{"model":"0","phase":"downloading","received":6,"total":-69}
+speech.SpeechDownload	{"model":"rtJpFQ_1","phase":"downloading","received":74,"total":59}
+speech.SpeechStatus	{"unsupported":"","models":[],"active":null,"downloading":null,"failed":{"model":"","reason":""}}
+speech.SpeechStatus	{"unsupported":null,"models":[],"active":"","downloading":{"model":"","phase":"verifying","received":0,"total":-1},"failed":{"model":"","reason":""}}
+speech.SpeechStatus	{"unsupported":" ","models":[],"active":null,"downloading":null,"failed":null}
+speech.SpeechStatus	{"unsupported":null,"models":[{"id":"0","name":"\u0000","description":"","size":-96,"languages":[],"recommended":false,"installed":true},{"id":"5bB6C=O<S,1A","name":"{2","description":"","size":2,"languages":["Cwxj~^P+!Us"," ","DnV{PilY<","\\<_","t Z","Njq\"","constructor","constructor","`4]"],"recommended":true,"installed":true}],"active":"4294967295","downloading":null,"failed":{"model":"😀","reason":""}}
+speech.SpeechStatus	{"unsupported":null,"models":[],"active":null,"downloading":{"model":"prototype","phase":"verifying","received":-76,"total":141},"failed":{"model":"\n","reason":"0"}}
+speech.SpeechTranscript	{"text":""}
+speech.SpeechTranscript	{"text":"0"}
+speech.SpeechTranscript	{"text":"\t"}
+speech.SpeechTranscript	{"text":"prototype"}
+speech.SpeechTranscript	{"text":";FZ"}

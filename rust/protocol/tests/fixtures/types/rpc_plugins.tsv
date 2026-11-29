@@ -1,0 +1,24 @@
+plugins.list#success	[]
+plugins.list#success	[{"id":"0","name":"\t","version":"","description":"\n","nav":null,"settings":null,"task":true,"mcp":null,"error":null}]
+plugins.page#payload	{"plugin":"f","slot":"settings","path":"","query":{},"task_id":""}
+plugins.page#payload	{"plugin":"f","slot":"settings","path":"","query":{},"task_id":null}
+plugins.page#payload	{"plugin":"ov4","slot":"page","path":" ","query":{},"task_id":null}
+plugins.page#payload	{"plugin":"w","slot":"settings","path":"","query":{},"task_id":"q?T`F=Lh88tU"}
+plugins.page#success	{"type":"redirect","path":""}
+plugins.page#success	{"type":"html","title":"","html":"0","empty":true}
+plugins.page#success	{"type":"redirect","path":"f0"}
+plugins.page#success	{"type":"html","title":null,"html":"","empty":false}
+plugins.page#success	{"type":"redirect","path":"\"~rDhZ)wpZb;"}
+plugins.page#success	{"type":"redirect","path":"\n"}
+plugins.page#success	{"type":"redirect","path":"U"}
+plugins.call#payload	{"plugin":"d","method":"","payload":null}
+plugins.call#payload	{"plugin":"u","method":"","payload":false}
+plugins.call#payload	{"plugin":"e","method":" ","payload":true}
+plugins.call#payload	{"plugin":"zb","method":"😀","payload":{"-1":{}," ":false,"":-3e-323,"\u0000":true}}
+plugins.call#payload	{"plugin":"i","method":"-1","payload":null}
+plugins.call#payload	{"plugin":"q69i0eelu_97","method":"__proto__","payload":[]}
+plugins.call#success	{}
+plugins.call#success	""
+plugins.call#success	[{},[],"",null]
+plugins.call#success	null
+plugins.call#success	[]

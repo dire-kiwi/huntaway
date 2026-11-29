@@ -39,6 +39,7 @@ pub struct Skill {
 
 /// An `mcpServers` entry, as in `.mcp.json`: the fields the board reads, and any others kept as given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct McpServerConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<McpServerConfigType>,
@@ -55,6 +56,20 @@ pub struct McpServerConfig {
     /// The keys the schema doesn't name, kept in their order.
     #[serde(flatten)]
     pub rest: IndexMap<String, Value>,
+}
+
+impl Serialize for McpServerConfig {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let value = McpServerConfig::serialize(self, serde_json::value::Serializer)
+            .map_err(serde::ser::Error::custom)?;
+        crate::json::js_key_order(value).serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for McpServerConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        McpServerConfig::deserialize(d)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -279,7 +294,11 @@ pub struct SkillInput {
 pub struct McpServerInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::present"
+    )]
     pub config: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,

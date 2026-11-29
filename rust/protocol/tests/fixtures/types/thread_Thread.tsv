@@ -1,0 +1,14 @@
+thread/Thread.ThreadStatus	"running"
+thread/Thread.ThreadStatus	"waiting"
+thread/Thread.ThreadStatus	"idle"
+thread/Thread.ThreadPermissionMode	"bypass"
+thread/Thread.ThreadPermissionMode	"auto"
+thread/Thread.ThreadPermissionMode	"dont_ask"
+thread/Thread.ThreadPermissionMode	"default"
+thread/Thread.Thread	{"id":"","harness":"acp","status":"running","created_at":""}
+thread/Thread.Thread	{"id":"","harness":"codex","status":"idle","created_at":""}
+thread/Thread.Thread	{"id":"😀","harness":"codex","status":"running","created_at":"\n"}
+thread/Thread.Thread	{"id":"","harness":"claude","status":"waiting","created_at":"cWX0"}
+thread/Thread.Thread	{"id":"","harness":"acp","status":"waiting","created_at":"o"}
+thread/Thread.Thread	{"id":"","harness":"claude","status":"idle","title":"\n","model":"dFnY%V|d#.^f","effort":"max","permission_mode":"plan","cwd":"58#kj)%WN24'","session_id":"NF[Cs+J Am-|","created_at":"\t","updated_at":"\u0000"}
+thread/Thread.Thread	{"id":"QO+`Zb^","harness":"acp","status":"running","title":"V\\Iwj4>MY.SD","model":"\u0000","effort":"medium","permission_mode":"dont_ask","cwd":"prototype","session_id":"","created_at":"","updated_at":""}

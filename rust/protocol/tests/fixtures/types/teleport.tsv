@@ -1,0 +1,44 @@
+teleport.BrowserKind	"firefox"
+teleport.BrowserKind	"chromium"
+teleport.BrowserProfile	{"id":"","label":""}
+teleport.BrowserProfile	{"id":"g$zw","label":""}
+teleport.BrowserProfile	{"id":"\n","label":"-1"}
+teleport.BrowserProfile	{"id":"3","label":"0"}
+teleport.BrowserProfile	{"id":"5Q","label":""}
+teleport.BrowserProfile	{"id":";k[|.^jO=(iS","label":"L.!MXf=t8`"}
+teleport.BrowserSource	{"key":"","kind":"chromium","label":"","profiles":[]}
+teleport.BrowserSource	{"key":"","kind":"chromium","label":"-1","profiles":[{"id":"8OS=","label":")I7j"}]}
+teleport.BrowserSource	{"key":"prototype","kind":"firefox","label":"T2&yt7%!y*.)","profiles":[{"id":"prototype","label":"Zk#QW)"}]}
+teleport.BrowserSource	{"key":"__proto__","kind":"firefox","label":"r|KV","profiles":[{"id":"","label":"v9q`~x@\\<4(u"},{"id":"prototype","label":"2sPX)50D"},{"id":"'dHRwgsMF)","label":"@:"},{"id":"","label":"prototype"},{"id":"\n","label":"~Zkn2"}]}
+teleport.TeleportSite	{"site":"","cookie_count":-1,"storage_count":0,"signed_in":true,"identity_provider":true}
+teleport.TeleportSite	{"site":"","cookie_count":0,"storage_count":0,"signed_in":true,"identity_provider":false}
+teleport.TeleportSite	{"site":"-1","cookie_count":0,"storage_count":6,"signed_in":false,"identity_provider":true}
+teleport.TeleportSite	{"site":"😀","cookie_count":1,"storage_count":2,"signed_in":true,"identity_provider":true}
+teleport.TeleportSite	{"site":" ","cookie_count":4,"storage_count":-3,"signed_in":false,"identity_provider":false}
+teleport.TeleportSite	{"site":";*DQ1^\"W(z<,","cookie_count":-1,"storage_count":137,"signed_in":true,"identity_provider":true}
+teleport.TeleportSite	{"site":"__proto__","cookie_count":3,"storage_count":2,"signed_in":true,"identity_provider":true}
+teleport.TeleportSite	{"site":"Qd9/3bZ)_LZ\\","cookie_count":-19,"storage_count":6,"signed_in":true,"identity_provider":false}
+teleport.TeleportSites	{"browser":"","kind":"firefox","profile":"","sites":[]}
+teleport.TeleportSites	{"browser":"","kind":"chromium","profile":"","sites":[]}
+teleport.TeleportSites	{"browser":"","kind":"firefox","profile":"\n","sites":[{"site":"\u0000","cookie_count":-1,"storage_count":8,"signed_in":true,"identity_provider":false},{"site":"","cookie_count":-13,"storage_count":2,"signed_in":false,"identity_provider":true}]}
+teleport.TeleportSites	{"browser":"","kind":"firefox","profile":"0","sites":[]}
+teleport.TeleportSites	{"browser":"P6k","kind":"chromium","profile":"c\"9&3","sites":[{"site":"","cookie_count":-75,"storage_count":0,"signed_in":true,"identity_provider":false},{"site":"0","cookie_count":-7,"storage_count":0,"signed_in":false,"identity_provider":true},{"site":"4294967295","cookie_count":-51,"storage_count":-139,"signed_in":false,"identity_provider":true}]}
+teleport.TeleportSites	{"browser":"\t","kind":"chromium","profile":"prototype","sites":[{"site":"\n","cookie_count":-5,"storage_count":-87,"signed_in":false,"identity_provider":true},{"site":")<","cookie_count":2,"storage_count":-138,"signed_in":false,"identity_provider":true},{"site":"","cookie_count":-23,"storage_count":4,"signed_in":false,"identity_provider":false}]}
+teleport.WipeAfter	"day"
+teleport.WipeAfter	"never"
+teleport.WipeAfter	"hour"
+teleport.BringSignIns	{"id":"","browser":"","profile":"","sites":[]}
+teleport.BringSignIns	{"id":"/1%X","browser":"XNq","profile":"\t","sites":[]}
+teleport.BringSignIns	{"id":"pCNN","browser":"","profile":"\t","sites":[]}
+teleport.BringSignIns	{"id":"gNPK","browser":"😀","profile":"f","sites":[]}
+teleport.BringSignIns	{"id":"","browser":"4294967295","profile":"","sites":["m-m^Qbn'/"," ","@8%","\n","","__proto__",":EuRO>4\"7]%>","@%q+e[%kd]Q}","","@mTI%WPEoL","constructor","%'' &?(c8P7,"],"wipe_after":"day"}
+teleport.BringSignIns	{"id":"","browser":"","profile":"","sites":["4294967295","\t","prototype"]}
+teleport.BringSignIns	{"id":"\t","browser":"","profile":"","sites":["p{'\">H1","gG ","😀"]}
+teleport.TeleportImport	{"import_id":"","space_id":"","app":"","label":"","site_count":1,"expires_at":"","created_at":""}
+teleport.TeleportImport	{"import_id":"","space_id":"","app":"","label":"","site_count":1,"expires_at":null,"created_at":""}
+teleport.TeleportImport	{"import_id":"0","space_id":"","app":"'d=}","label":"\t","site_count":16,"expires_at":" ","created_at":"\t"}
+teleport.TeleportImport	{"import_id":"","space_id":"constructor","app":"-1","label":"constructor","site_count":-28,"expires_at":"en.B'1%Mp8.\"","created_at":"{?,T/q;!5}x8"}
+teleport.TeleportImport	{"import_id":"😀","space_id":"","app":"__proto__","label":">w%V\\5","site_count":80,"expires_at":null,"created_at":""}
+teleport.BringResult	{"import":{"import_id":"","space_id":"","app":"","label":"","site_count":0,"expires_at":null,"created_at":""},"imported":[],"skipped":[]}
+teleport.BringResult	{"import":{"import_id":"","space_id":"","app":"","label":"","site_count":0,"expires_at":"","created_at":""},"imported":[],"skipped":[]}
+teleport.BringResult	{"import":{"import_id":"(MJ7","space_id":"prototype","app":"0","label":"[2s3}nW:`,Jl","site_count":-114,"expires_at":"-1","created_at":")Yo:>Ky"},"imported":["-1","__proto__"],"skipped":[]}

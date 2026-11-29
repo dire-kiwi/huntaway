@@ -2403,7 +2403,8 @@
   "name": "admin.status#payload",
   "module": "rpc/admin",
   "rpc": "admin.status",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "admin.status#success",
@@ -2421,7 +2422,8 @@
   "name": "admin.restart#success",
   "module": "rpc/admin",
   "rpc": "admin.restart",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "admin.update#payload",
@@ -2439,7 +2441,8 @@
   "name": "admin.checkRelease#payload",
   "module": "rpc/admin",
   "rpc": "admin.checkRelease",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "admin.checkRelease#success",
@@ -2457,37 +2460,43 @@
   "name": "admin.updateRelease#success",
   "module": "rpc/admin",
   "rpc": "admin.updateRelease",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "admin.rollback#payload",
   "module": "rpc/admin",
   "rpc": "admin.rollback",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "admin.rollback#success",
   "module": "rpc/admin",
   "rpc": "admin.rollback",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "admin.installService#payload",
   "module": "rpc/admin",
   "rpc": "admin.installService",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "admin.installService#success",
   "module": "rpc/admin",
   "rpc": "admin.installService",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "agentTools.get#payload",
   "module": "rpc/agentTools",
   "rpc": "agentTools.get",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "agentTools.get#success",
@@ -2529,7 +2538,8 @@
   "name": "agentTools.setSwitch#success",
   "module": "rpc/agentTools",
   "rpc": "agentTools.setSwitch",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "agentTools.addSource#payload",
@@ -2565,7 +2575,8 @@
   "name": "agentTools.removeSource#success",
   "module": "rpc/agentTools",
   "rpc": "agentTools.removeSource",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "agentTools.addSkill#payload",
@@ -2601,7 +2612,8 @@
   "name": "agentTools.removeSkill#success",
   "module": "rpc/agentTools",
   "rpc": "agentTools.removeSkill",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "agentTools.addServer#payload",
@@ -2637,7 +2649,8 @@
   "name": "agentTools.removeServer#success",
   "module": "rpc/agentTools",
   "rpc": "agentTools.removeServer",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "analytics.report#payload",
@@ -2997,7 +3010,8 @@
   "name": "automations.delete#success",
   "module": "rpc/automations",
   "rpc": "automations.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "automations.run#payload",
@@ -3159,7 +3173,8 @@
   "name": "desktop.status#payload",
   "module": "rpc/desktop",
   "rpc": "desktop.status",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "desktop.status#success",
@@ -3183,7 +3198,8 @@
   "name": "desktop.install#payload",
   "module": "rpc/desktop",
   "rpc": "desktop.install",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "desktop.install#success",
@@ -3195,7 +3211,8 @@
   "name": "desktop.uninstall#payload",
   "module": "rpc/desktop",
   "rpc": "desktop.uninstall",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "desktop.uninstall#success",
@@ -3207,7 +3224,8 @@
   "name": "desktop.stop#payload",
   "module": "rpc/desktop",
   "rpc": "desktop.stop",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "desktop.stop#success",
@@ -3219,7 +3237,8 @@
   "name": "desktop.check#payload",
   "module": "rpc/desktop",
   "rpc": "desktop.check",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "desktop.check#success",
@@ -3255,7 +3274,8 @@
   "name": "hub.devices.list#payload",
   "module": "rpc/devices",
   "rpc": "hub.devices.list",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.devices.list#success",
@@ -3267,7 +3287,8 @@
   "name": "hub.devices.startPairing#payload",
   "module": "rpc/devices",
   "rpc": "hub.devices.startPairing",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.devices.startPairing#success",
@@ -3279,13 +3300,15 @@
   "name": "hub.devices.stopPairing#payload",
   "module": "rpc/devices",
   "rpc": "hub.devices.stopPairing",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.devices.stopPairing#success",
   "module": "rpc/devices",
   "rpc": "hub.devices.stopPairing",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "hub.devices.revoke#payload",
@@ -3297,19 +3320,22 @@
   "name": "hub.devices.revoke#success",
   "module": "rpc/devices",
   "rpc": "hub.devices.revoke",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "hub.devices.unpair#payload",
   "module": "rpc/devices",
   "rpc": "hub.devices.unpair",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.devices.unpair#success",
   "module": "rpc/devices",
   "rpc": "hub.devices.unpair",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "tasks.fanout#payload",
@@ -3465,7 +3491,8 @@
   "name": "git.stage#success",
   "module": "rpc/git",
   "rpc": "git.stage",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "git.unstage#payload",
@@ -3477,7 +3504,8 @@
   "name": "git.unstage#success",
   "module": "rpc/git",
   "rpc": "git.unstage",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "git.discard#payload",
@@ -3489,7 +3517,8 @@
   "name": "git.discard#success",
   "module": "rpc/git",
   "rpc": "git.discard",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "git.apply#payload",
@@ -3501,7 +3530,8 @@
   "name": "git.apply#success",
   "module": "rpc/git",
   "rpc": "git.apply",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "git.commit#payload",
@@ -3537,13 +3567,15 @@
   "name": "git.reset#success",
   "module": "rpc/git",
   "rpc": "git.reset",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "profiles.githubAccounts#payload",
   "module": "rpc/githubRepos",
   "rpc": "profiles.githubAccounts",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "profiles.githubAccounts#success",
@@ -3591,7 +3623,8 @@
   "name": "host.info#payload",
   "module": "rpc/host",
   "rpc": "host.info",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "host.info#success",
@@ -3603,7 +3636,8 @@
   "name": "host.settings#payload",
   "module": "rpc/host",
   "rpc": "host.settings",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "host.settings#success",
@@ -3651,7 +3685,8 @@
   "name": "host.defaultPrompts#payload",
   "module": "rpc/host",
   "rpc": "host.defaultPrompts",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "host.defaultPrompts#success",
@@ -3663,7 +3698,8 @@
   "name": "hub.hosts.watch#payload",
   "module": "rpc/hub",
   "rpc": "hub.hosts.watch",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.hosts.watch#success",
@@ -3675,7 +3711,8 @@
   "name": "hub.hosts.list#payload",
   "module": "rpc/hub",
   "rpc": "hub.hosts.list",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.hosts.list#success",
@@ -3711,7 +3748,8 @@
   "name": "hub.hosts.sshKey#payload",
   "module": "rpc/hub",
   "rpc": "hub.hosts.sshKey",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.hosts.sshKey#success",
@@ -3735,7 +3773,8 @@
   "name": "hub.hosts.discover#payload",
   "module": "rpc/hub",
   "rpc": "hub.hosts.discover",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.hosts.discover#success",
@@ -3753,7 +3792,8 @@
   "name": "hub.hosts.update#success",
   "module": "rpc/hub",
   "rpc": "hub.hosts.update",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "hub.hosts.remove#payload",
@@ -3765,7 +3805,8 @@
   "name": "hub.hosts.remove#success",
   "module": "rpc/hub",
   "rpc": "hub.hosts.remove",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "hub.hosts.copyConfig#payload",
@@ -3861,7 +3902,8 @@
   "name": "learning.remove#success",
   "module": "rpc/learning",
   "rpc": "learning.remove",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "learning.guide#payload",
@@ -3921,7 +3963,8 @@
   "name": "learning.removeComment#success",
   "module": "rpc/learningGuide",
   "rpc": "learning.removeComment",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "learning.file#payload",
@@ -4029,7 +4072,8 @@
   "name": "link.upcallResult#success",
   "module": "rpc/link",
   "rpc": "link.upcallResult",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "pens.list#payload",
@@ -4077,7 +4121,8 @@
   "name": "pens.delete#success",
   "module": "rpc/pens",
   "rpc": "pens.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "pens.thread#payload",
@@ -4131,7 +4176,8 @@
   "name": "permissions.approvals#payload",
   "module": "rpc/permissions",
   "rpc": "permissions.approvals",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "permissions.approvals#success",
@@ -4143,7 +4189,8 @@
   "name": "plugins.list#payload",
   "module": "rpc/plugins",
   "rpc": "plugins.list",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "plugins.list#success",
@@ -4179,7 +4226,8 @@
   "name": "profiles.list#payload",
   "module": "rpc/profiles",
   "rpc": "profiles.list",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "profiles.list#success",
@@ -4221,13 +4269,15 @@
   "name": "profiles.delete#success",
   "module": "rpc/profiles",
   "rpc": "profiles.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "configs.list#payload",
   "module": "rpc/profiles",
   "rpc": "configs.list",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "configs.list#success",
@@ -4269,7 +4319,8 @@
   "name": "configs.delete#success",
   "module": "rpc/profiles",
   "rpc": "configs.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "configs.models#payload",
@@ -4341,7 +4392,8 @@
   "name": "projects.delete#success",
   "module": "rpc/projects",
   "rpc": "projects.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "projects.systemPrompt#payload",
@@ -4395,7 +4447,8 @@
   "name": "public.health#payload",
   "module": "rpc/public",
   "rpc": "public.health",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "public.health#success",
@@ -4407,7 +4460,8 @@
   "name": "public.openToken#payload",
   "module": "rpc/public",
   "rpc": "public.openToken",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "public.openToken#success",
@@ -4431,7 +4485,8 @@
   "name": "hub.push.info#payload",
   "module": "rpc/push",
   "rpc": "hub.push.info",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "hub.push.info#success",
@@ -4473,7 +4528,8 @@
   "name": "hub.push.unsubscribe#success",
   "module": "rpc/push",
   "rpc": "hub.push.unsubscribe",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "hub.push.test#payload",
@@ -4485,13 +4541,15 @@
   "name": "hub.push.test#success",
   "module": "rpc/push",
   "rpc": "hub.push.test",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "settingsSync.get#payload",
   "module": "rpc/settingsSync",
   "rpc": "settingsSync.get",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "settingsSync.get#success",
@@ -4527,7 +4585,8 @@
   "name": "spaces.status#payload",
   "module": "rpc/spaces",
   "rpc": "spaces.status",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "spaces.status#success",
@@ -4581,7 +4640,8 @@
   "name": "spaces.delete#success",
   "module": "rpc/spaces",
   "rpc": "spaces.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "spaces.syncAgents#payload",
@@ -4665,7 +4725,8 @@
   "name": "signIns.delete#success",
   "module": "rpc/spaces",
   "rpc": "signIns.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "spaces.signIn#payload",
@@ -4683,7 +4744,8 @@
   "name": "speech.status#payload",
   "module": "rpc/speech",
   "rpc": "speech.status",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "speech.status#success",
@@ -4707,7 +4769,8 @@
   "name": "speech.cancel#payload",
   "module": "rpc/speech",
   "rpc": "speech.cancel",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "speech.cancel#success",
@@ -4821,7 +4884,8 @@
   "name": "tasks.delete#success",
   "module": "rpc/tasks",
   "rpc": "tasks.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "tasks.send#payload",
@@ -5043,7 +5107,8 @@
   "name": "admin.telemetry#payload",
   "module": "rpc/telemetry",
   "rpc": "admin.telemetry",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "admin.telemetry#success",
@@ -5091,7 +5156,8 @@
   "name": "teleport.sources#payload",
   "module": "rpc/teleport",
   "rpc": "teleport.sources",
-  "side": "payload"
+  "side": "payload",
+  "void": true
  },
  {
   "name": "teleport.sources#success",
@@ -5145,7 +5211,8 @@
   "name": "teleport.remove#success",
   "module": "rpc/teleport",
   "rpc": "teleport.remove",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "terminal.status#payload",
@@ -5181,7 +5248,8 @@
   "name": "terminal.kill#success",
   "module": "rpc/terminal",
   "rpc": "terminal.kill",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "terminal.keepalive#payload",
@@ -5193,7 +5261,8 @@
   "name": "terminal.keepalive#success",
   "module": "rpc/terminal",
   "rpc": "terminal.keepalive",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "threads.watch#payload",
@@ -5265,7 +5334,8 @@
   "name": "threads.actOnSuggestion#success",
   "module": "rpc/threads",
   "rpc": "threads.actOnSuggestion",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "tools.call#payload",
@@ -5337,7 +5407,8 @@
   "name": "workflows.delete#success",
   "module": "rpc/workflows",
   "rpc": "workflows.delete",
-  "side": "success"
+  "side": "success",
+  "void": true
  },
  {
   "name": "workflows.run#payload",

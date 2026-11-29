@@ -1,0 +1,56 @@
+learning.QuestionKind	"write"
+learning.QuestionKind	"find"
+learning.QuestionKind	"read"
+learning.QuestionKind	"pick"
+learning.QuestionKind	"fix"
+learning.Level	"shaky"
+learning.Level	"solid"
+learning.Level	"new"
+learning.SubjectStatus	"paused"
+learning.SubjectStatus	"learning"
+learning.Mark	"partly"
+learning.Mark	"wrong"
+learning.Mark	"unanswered"
+learning.ObjectiveNeeds	{"answers":0,"other_than":[],"applied":true}
+learning.ObjectiveNeeds	{"answers":-1,"other_than":[],"applied":true}
+learning.ObjectiveNeeds	{"answers":-6,"other_than":["explain","explain","find","write"],"applied":false}
+learning.ObjectiveNeeds	{"answers":8,"other_than":["pick","predict","read","fix"],"applied":false}
+learning.ObjectiveNeeds	{"answers":3,"other_than":[],"applied":false}
+learning.ObjectiveNeeds	{"answers":-7,"other_than":["read","write","predict","pick","pick","read","find"],"applied":true}
+learning.ObjectiveNeeds	{"answers":-99,"other_than":["read","write","predict","write","read","explain","pick","read","fix","fix","write","read"],"applied":true}
+learning.ObjectiveNeeds	{"answers":142,"other_than":["fix","pick","find","predict","predict","write"],"applied":false}
+learning.LevelCounts	{"new":0,"shaky":-1,"solid":0}
+learning.LevelCounts	{"new":1,"shaky":0,"solid":-1}
+learning.LevelCounts	{"new":-2,"shaky":16,"solid":-4}
+learning.LevelCounts	{"new":14,"shaky":-7,"solid":-12}
+learning.LevelCounts	{"new":-12,"shaky":14,"solid":2}
+learning.LevelCounts	{"new":3,"shaky":-5,"solid":-5}
+learning.LevelCounts	{"new":-143,"shaky":-6,"solid":0}
+learning.LevelCounts	{"new":1,"shaky":141,"solid":-4}
+learning.LearningSubject	{"id":"","profile_id":"","project_id":"","name":"","scope":"","guide":"","task_id":null,"commit":null,"status":"known","known_at":null,"summary":null,"created_at":"","updated_at":"","levels":{"new":1,"shaky":0,"solid":1},"last_asked_at":""}
+learning.LearningSubject	{"id":"","profile_id":"","project_id":"","name":"","scope":"","guide":null,"task_id":"","commit":null,"status":"known","known_at":null,"summary":"","created_at":"","updated_at":"","levels":{"new":0,"shaky":0,"solid":1},"last_asked_at":""}
+learning.LearningSubject	{"id":"0","profile_id":"sz4Y","project_id":null,"name":"","scope":"","guide":null,"task_id":null,"commit":null,"status":"paused","known_at":"\"n","summary":null,"created_at":"m>","updated_at":"😀","levels":{"new":-6,"shaky":2,"solid":10},"last_asked_at":null}
+learning.LearningSubject	{"id":"","profile_id":"s%","project_id":null,"name":"0","scope":"","guide":null,"task_id":"7","commit":null,"status":"known","known_at":null,"summary":null,"created_at":"n#TU","updated_at":"\u0000","levels":{"new":-10,"shaky":-15,"solid":7},"last_asked_at":null}
+learning.LearningSubject	{"id":"-1","profile_id":"","project_id":null,"name":",Hf$EB\"Wp","scope":"l;(=4uq5[a","guide":null,"task_id":"\u0000","commit":"'%h+sKGGLw/A","status":"learning","known_at":"\t","summary":null,"created_at":"\u0000","updated_at":"\t","levels":{"new":-1,"shaky":-7,"solid":0},"last_asked_at":"4294967295"}
+learning.LearningObjective	{"id":"","subject_id":"","number":-1,"text":"","core":false,"refs":[],"kinds":[],"check":null,"retired":true,"created_at":"","updated_at":"","level":"new","counting":[],"needs":{"answers":1,"other_than":[],"applied":false}}
+learning.LearningObjective	{"id":"","subject_id":"","number":0,"text":"","core":false,"refs":[],"kinds":[],"check":"","retired":false,"created_at":"","updated_at":"","level":"shaky","counting":[],"needs":{"answers":0,"other_than":[],"applied":true}}
+learning.LearningObjective	{"id":"4294967295","subject_id":"\n","number":-3,"text":"prototype","core":true,"refs":["@6%Z_98\",_9","","toString","😀","","4294967295","c+r'.zKq6K~","","😀"," "],"kinds":[],"check":"__proto__","retired":false,"created_at":"H-;aGQ_`?Cyr","updated_at":"W\"0","level":"new","counting":[],"needs":null}
+learning.LearningObjective	{"id":"\t","subject_id":"\t","number":-2,"text":"-1","core":false,"refs":[],"kinds":["explain","explain","predict","pick","predict","fix","explain","pick","find","find"],"check":"0","retired":false,"created_at":"p{0+v_lfMdoi","updated_at":".r)N$b[","level":"shaky","counting":[],"needs":{"answers":24,"other_than":["fix"],"applied":false}}
+learning.QuizQuestion	{"id":"","subject_id":"","number":0,"objectives":[],"kind":"write","final":false,"prompt":"","options":[],"starter":"","language":null,"expected":"","check":"","commit":"","request_id":null,"asked_at":"","answer":null,"answered_at":null,"mark":null,"hinted":false,"feedback":"","marked_at":null}
+learning.QuizQuestion	{"id":"","subject_id":"","number":0,"objectives":[],"kind":"pick","final":true,"prompt":"","options":[],"starter":null,"language":"","expected":"","check":"","commit":null,"request_id":null,"asked_at":"","answer":null,"answered_at":"","mark":"correct","hinted":false,"feedback":null,"marked_at":null}
+learning.LearningSubjectDetail	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":null,"task_id":null,"commit":"","status":"paused","known_at":null,"summary":"","created_at":"","updated_at":"","levels":{"new":0,"shaky":1,"solid":0},"last_asked_at":""},"objectives":[],"questions":[],"known":false,"final":""}
+learning.LearningSubjectDetail	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":"","task_id":null,"commit":"","status":"learning","known_at":"","summary":"","created_at":"","updated_at":"","levels":{"new":1,"shaky":0,"solid":-1},"last_asked_at":null},"objectives":[],"questions":[],"known":true,"final":""}
+learning.NewSubject	{"name":""}
+learning.NewSubject	{"name":" "}
+learning.NewSubject	{"profile_id":"\n","name":"0"}
+learning.NewSubject	{"name":"x@<r"}
+learning.NewSubject	{"name":"4{V,U2N)4z","guide":"__proto__","model":" "}
+learning.NewSubject	{"name":"I_Y"}
+learning.NewSubject	{"project_id":null,"name":" ","scope":"N^jn K;,o.7"}
+learning.SubjectPatch	{}
+learning.SubjectPatch	{"name":".?~ ","scope":"\t"}
+learning.SubjectPatch	{"guide":"-1"}
+learning.SubjectPatch	{"name":" ","scope":"-1","guide":null}
+learning.QuizCard	{"subject_id":"","question_id":"","number":-1,"kind":"fix","objectives":[],"final":true,"options":[],"starter":"","language":""}
+learning.QuizCard	{"subject_id":"","question_id":"","number":0,"kind":"fix","objectives":[],"final":true,"options":[],"starter":null,"language":null}
+learning.QuizCard	{"subject_id":"","question_id":"UWd","number":13,"kind":"predict","objectives":["\u0000","","\u0000",""],"final":false,"options":null,"starter":null,"language":""}

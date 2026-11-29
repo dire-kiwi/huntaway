@@ -1,0 +1,32 @@
+host.info#success	{"host_id":"","host_name":"","build_id":"","version":"","protocol":-1,"capabilities":[],"read_only":false,"commit":null,"updates_from":null,"agents":false,"agent_clis":[],"data_dir":"","hostname":"","home":null}
+host.info#success	{"host_id":"","host_name":"","build_id":"","version":"","protocol":0,"capabilities":[],"read_only":false,"commit":null,"updates_from":null,"agents":true,"agent_clis":[],"data_dir":"","hostname":"","home":null}
+host.info#success	{"host_id":"~4t9","host_name":"\n","build_id":"~0!4","version":"]=z2","protocol":-3,"capabilities":["/&ui","","pI{"],"read_only":false,"commit":"=\\KD","updates_from":"checkout","agents":false,"agent_clis":["","\t"],"data_dir":"\t","hostname":"8N4L","home":null}
+host.settings#success	{"default_model":"","default_effort":"low","default_permission_mode":null,"scratch_host":null,"terminal_tools":[],"public_url":null,"release_prereleases":true,"settings_sync":false}
+host.settings#success	{"default_model":"","default_effort":null,"default_permission_mode":null,"scratch_host":"","terminal_tools":[],"public_url":null,"release_prereleases":false,"settings_sync":true}
+host.updateSettings#payload	{"patch":{}}
+host.updateSettings#payload	{"patch":{"scratch_host":null}}
+host.updateSettings#payload	{"patch":{"terminal_tools":[{"name":":[S\\","command":"\u0000"},{"name":"d/*[","command":"\n"},{"name":"\u0000","command":"\n"},{"id":"-1","name":"😀","command":""}],"settings_sync":true}}
+host.updateSettings#success	{"default_model":"","default_effort":"xhigh","default_permission_mode":null,"scratch_host":"","terminal_tools":[],"public_url":"","release_prereleases":true,"settings_sync":true}
+host.updateSettings#success	{"default_model":null,"default_effort":"max","default_permission_mode":"bypassPermissions","scratch_host":"","terminal_tools":[],"public_url":null,"release_prereleases":true,"settings_sync":true}
+host.updateSettings#success	{"default_model":"","default_effort":null,"default_permission_mode":null,"scratch_host":null,"terminal_tools":[{"id":"-1","name":" ","command":" "},{"id":"\n","name":"","command":""},{"id":"%0%n","name":"\\,","command":"😀"}],"public_url":"","release_prereleases":false,"settings_sync":false}
+host.updateSettings#success	{"default_model":null,"default_effort":null,"default_permission_mode":"default","scratch_host":" ","terminal_tools":[{"id":"747@","name":"\t","command":"0"}],"public_url":">xy","release_prereleases":true,"settings_sync":false}
+host.updateSettings#success	{"default_model":null,"default_effort":null,"default_permission_mode":"plan","scratch_host":"P]DE","terminal_tools":[{"id":"\t","name":"😀","command":"-_L1"},{"id":"%vTC","name":"\t","command":"0"}],"public_url":null,"release_prereleases":false,"settings_sync":true}
+host.updateSettings#success	{"default_model":" ","default_effort":"xhigh","default_permission_mode":"dontAsk","scratch_host":null,"terminal_tools":[],"public_url":"","release_prereleases":true,"socks_proxy":null,"settings_sync":false,"experiments":[],"role":"access"}
+host.updateSettings#success	{"default_model":null,"default_effort":"xhigh","default_permission_mode":"dontAsk","scratch_host":"😀","terminal_tools":[],"public_url":null,"release_prereleases":true,"socks_proxy":"","settings_sync":true,"experiments":[]}
+host.usage#payload	{}
+host.usage#payload	{"refresh":true}
+host.usage#success	[]
+host.listDirs#payload	{}
+host.listDirs#payload	{"path":"YUE~[W0]VT0 "}
+host.listDirs#success	{"path":"","parent":null,"exists":false,"is_git":true,"entries":[]}
+host.listDirs#success	{"path":"","parent":null,"exists":false,"is_git":false,"entries":[]}
+host.listDirs#success	{"path":"\t","parent":"\t","exists":false,"is_git":false,"entries":[{"name":"-1","path":"\t","is_git":false,"hidden":true},{"name":"sa}#","path":"","is_git":false,"hidden":true},{"name":"\t","path":"","is_git":true,"hidden":false}]}
+host.listDirs#success	{"path":"","parent":"","exists":false,"is_git":true,"entries":[]}
+host.listDirs#success	{"path":"","parent":"","exists":false,"is_git":true,"entries":[{"name":"0","path":"*@","is_git":false,"hidden":true},{"name":"\t","path":"😀","is_git":true,"hidden":false},{"name":"\t","path":"K.u|","is_git":true,"hidden":true}]}
+host.listDirs#success	{"path":"\n","parent":null,"exists":false,"is_git":true,"entries":[{"name":"QAkWEoPxyxgM","path":"c[(O.|O3Sa4j","is_git":true,"hidden":false},{"name":"\u0000","path":"\n","is_git":false,"hidden":true},{"name":"-1","path":"R'GyKX2-FhE>","is_git":true,"hidden":false},{"name":"","path":"😀","is_git":false,"hidden":false},{"name":"`L","path":"constructor","is_git":true,"hidden":false},{"name":"","path":"0","is_git":false,"hidden":true},{"name":"constructor","path":"\n","is_git":true,"hidden":true},{"name":"","path":"","is_git":true,"hidden":false},{"name":"prototype","path":"g4dI*H!{ [57","is_git":true,"hidden":false},{"name":" ","path":"\t","is_git":true,"hidden":true},{"name":"prototype","path":"lo-","is_git":true,"hidden":false},{"name":"","path":"\u0000","is_git":true,"hidden":true}]}
+host.defaultPrompts#success	{"start_prompt":"","review_prompt":"","merge_prompt":""}
+host.defaultPrompts#success	{"start_prompt":"","review_prompt":"","merge_prompt":"0"}
+host.defaultPrompts#success	{"start_prompt":"-1","review_prompt":" ","merge_prompt":"6'/T"}
+host.defaultPrompts#success	{"start_prompt":"","review_prompt":"Bo/","merge_prompt":"-1"}
+host.defaultPrompts#success	{"start_prompt":"","review_prompt":"f5UN~J%!MF E","merge_prompt":""}
+host.defaultPrompts#success	{"start_prompt":"toString","review_prompt":"L2uw7stV  ","merge_prompt":"prototype"}

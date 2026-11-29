@@ -1,0 +1,67 @@
+rpc/link.UpCall	{"id":-1,"profile":"","tool":"","args":false,"call_id":""}
+rpc/link.UpCall	{"id":-4,"profile":"(\\(5","tool":"","args":[],"call_id":"L\\"}
+rpc/link.UpCall	{"id":6,"profile":"aJ[8","tool":"0","args":null,"call_id":"\n"}
+rpc/link.UpCall	{"id":5,"profile":"k`7S@*J;x^~6","tool":"toString","args":[],"call_id":"YUmZ/;t)'L","hops":-5}
+rpc/link.UpCall	{"id":-140,"profile":"","tool":"BYl\"S(i","args":null,"call_id":"O8ZG/RzQ:F\\F","hops":-38}
+rpc/link.UpCallResult	{"id":0,"outcome":{"_tag":"Ok","value":true}}
+rpc/link.UpCallResult	{"id":-1,"outcome":{"_tag":"Ok","value":[]}}
+rpc/link.UpCallResult	{"id":12,"outcome":{"_tag":"Ok","value":[{}]}}
+rpc/link.UpCallResult	{"id":-13,"outcome":{"_tag":"Ok","value":[false,[],[],[]]}}
+rpc/link.UpCallResult	{"id":10,"outcome":{"_tag":"Err","message":"|\"","not_found":true}}
+rpc/link.UpCallResult	{"id":-116,"outcome":{"_tag":"Err","message":"5.D| i","not_found":false}}
+rpc/link.UpCallResult	{"id":7,"outcome":{"_tag":"Off","why":null}}
+rpc/link.UpCallResult	{"id":137,"outcome":{"_tag":"Err","message":"😀","not_found":true}}
+link.hello#payload	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":"","agents":true,"updates_from":"checkout"}
+link.hello#payload	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":null,"agents":false,"updates_from":null}
+link.hello#payload	{"host_id":" ","name":"0","protocol":3,"version":"","capabilities":["\t"],"commit":null,"agents":false,"updates_from":null}
+link.hello#payload	{"host_id":"","name":"","protocol":-4,"version":"LT","capabilities":["0","ofeY","\n","]<Z:"],"commit":null,"agents":true,"updates_from":null}
+link.hello#payload	{"host_id":"😀","name":"😀","protocol":-16,"version":"","capabilities":[],"commit":null,"agents":false,"updates_from":null}
+link.hello#payload	{"host_id":"+$e","name":"\t","protocol":-53,"version":"#sh[2!","capabilities":["~f:@K^:F#pyx","!*2s%a\"CdNB","constructor","6eOR$]<R"],"commit":null,"agents":true,"updates_from":null,"role":"access"}
+link.hello#success	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":"","agents":true,"updates_from":"releases"}
+link.hello#success	{"host_id":"","name":"","protocol":-1,"version":"","capabilities":[],"commit":"","agents":true,"updates_from":null}
+link.hello#success	{"host_id":"\t","name":"","protocol":-1,"version":"C","capabilities":["zf*J"," "],"commit":"","agents":false,"updates_from":"checkout"}
+link.hello#success	{"host_id":"\u0000","name":"😀","protocol":-4,"version":"","capabilities":["Tx*f","[k*Y"],"commit":" ","agents":true,"updates_from":"checkout"}
+link.hello#success	{"host_id":"JObXX0w52`","name":"","protocol":114,"version":"q[B??d$l","capabilities":["prototype","9!!Rt+>C_JAu",""],"commit":"-1","agents":true,"updates_from":"checkout","role":"access"}
+link.hello#success	{"host_id":"__proto__","name":"hak]5[ML}M,<","protocol":0,"version":"","capabilities":["4294967295","0","6"],"commit":"']6i(R","agents":false,"updates_from":null}
+link.attach#payload	{"host_id":"","name":"","protocol":1,"version":"","capabilities":[],"commit":"","agents":true,"updates_from":"checkout"}
+link.attach#payload	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":null,"agents":true,"updates_from":"checkout"}
+link.attach#payload	{"host_id":"\n","name":"0","protocol":-1,"version":"😀","capabilities":["😀","😀","","\u0000"],"commit":"3FOu","agents":false,"updates_from":null}
+link.attach#payload	{"host_id":"2gRjzX<Ej1W'","name":"-1","protocol":1,"version":"😀","capabilities":["jxQRX>Bie6zu","8l}bCqBPf_`V","constructor","\n"],"commit":"","agents":false,"updates_from":"releases","role":"projects"}
+link.attach#payload	{"host_id":"L_B3jG5DWXJs","name":"#q%-j%D\\&zmh","protocol":-23,"version":"","capabilities":["0","","PIQu]/C[~","","ziR>1v?@sT","__proto__","\t","-1","\n","__proto__","\u0000","x;uBlq"],"commit":null,"agents":false,"updates_from":null,"role":"projects"}
+link.attach#success	{"id":"","path":"","session":{"kind":"device","scopes":[],"device_id":null,"exp":-1}}
+link.attach#success	{"id":"","path":"","session":{"kind":"device","scopes":[],"device_id":"","exp":1}}
+link.attach#success	{"id":"\n","path":"-1","session":{"kind":"device","scopes":[],"device_id":"\u0000","exp":-14}}
+link.attach#success	{"id":"\u0000","path":"","session":{"kind":"device","scopes":[],"device_id":"\n","exp":-4}}
+link.attach#success	{"id":"sWQVeFd]#x6'","path":"<~O","session":{"kind":"board","scopes":[],"device_id":null,"exp":139}}
+link.attach#success	{"id":"I","path":"H=/Mg;N+=A`v","session":{"kind":"link","scopes":["operate","admin","terminal","read"],"device_id":null,"exp":94}}
+link.attach#success	{"id":"__proto__","path":"_&QXFKF@o","session":{"kind":"device","scopes":["operate","read"],"device_id":"\n","exp":-9}}
+link.upcalls#payload	{"host_id":"","name":"","protocol":-1,"version":"","capabilities":[],"commit":"","agents":false,"updates_from":null}
+link.upcalls#payload	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":"","agents":false,"updates_from":"checkout"}
+link.upcalls#payload	{"host_id":"\t","name":"\u0000","protocol":3,"version":"M=6Z","capabilities":[" ","","n","0"],"commit":null,"agents":false,"updates_from":"releases"}
+link.upcalls#payload	{"host_id":"","name":",","protocol":-2,"version":"","capabilities":["",""],"commit":"","agents":false,"updates_from":"checkout"}
+link.upcalls#payload	{"host_id":":I(A=E-R,7f\\","name":"","protocol":3,"version":"M&M","capabilities":[],"commit":"","agents":true,"updates_from":"releases","role":"projects"}
+link.upcalls#success	{"id":1,"profile":"","tool":"","args":[],"call_id":""}
+link.upcalls#success	{"id":1,"profile":"","tool":"","args":true,"call_id":""}
+link.upcalls#success	{"id":15,"profile":"","tool":"","args":"","call_id":"l^#K"}
+link.upcalls#success	{"id":2,"profile":"😀","tool":"\u0000","args":-9e-323,"call_id":"O.bp"}
+link.upcalls#success	{"id":7,"profile":"\u0000","tool":"0","args":true,"call_id":"\u0000"}
+link.upcalls#success	{"id":-92,"profile":"\u0000","tool":"?\"*y|G'-NwlE","args":true,"call_id":"tJZ1JAxu]3rs","hops":3}
+link.ticket#payload	{"path":"","session":{"kind":"board","scopes":[],"device_id":"","exp":1}}
+link.ticket#payload	{"path":"\t","session":{"kind":"link","scopes":[],"device_id":"😀","exp":-1}}
+link.ticket#payload	{"path":"","session":{"kind":"device","scopes":["settings","git"],"device_id":"","exp":7}}
+link.ticket#payload	{"path":" ","session":{"kind":"board","scopes":["operate","link","operate","settings"],"device_id":"])gD","exp":16}}
+link.ticket#payload	{"path":"__proto__","session":{"kind":"device","scopes":["admin"],"device_id":"","exp":7}}
+link.ticket#payload	{"path":"-1","session":{"kind":"board","scopes":["git","git","operate","git","operate","git","link","read","terminal","terminal","git","git"],"device_id":null,"exp":-6}}
+link.ticket#payload	{"path":"prototype","session":{"kind":"board","scopes":["admin","git","admin","admin","read","operate","read","admin","settings","terminal","terminal","settings"],"device_id":"hh]Ri6P","exp":-6}}
+link.ticket#success	{"ticket":""}
+link.ticket#success	{"ticket":"Cnh("}
+link.ticket#success	{"ticket":"7xe9-\"#[*Jb@"}
+link.ticket#success	{"ticket":"😀"}
+link.ticket#success	{"ticket":"_^_rM9"}
+link.upcallResult#payload	{"id":-1,"outcome":{"_tag":"Err","message":"","not_found":false}}
+link.upcallResult#payload	{"id":0,"outcome":{"_tag":"Off","why":""}}
+link.upcallResult#payload	{"id":-12,"outcome":{"_tag":"Err","message":"g6E$","not_found":false}}
+link.upcallResult#payload	{"id":6,"outcome":{"_tag":"Off","why":""}}
+link.upcallResult#payload	{"id":-15,"outcome":{"_tag":"Err","message":"\t","not_found":true}}
+link.upcallResult#payload	{"id":-3,"outcome":{"_tag":"Ok","value":null}}
+link.upcallResult#payload	{"id":87,"outcome":{"_tag":"Err","message":"pZw,`HT","not_found":true}}

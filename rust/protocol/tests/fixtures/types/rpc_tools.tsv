@@ -1,0 +1,27 @@
+rpc/tools.ToolOutcome	{"_tag":"Off","why":""}
+rpc/tools.ToolOutcome	{"_tag":"Off","why":null}
+rpc/tools.ToolOutcome	{"_tag":"Err","message":"","not_found":false}
+rpc/tools.ToolOutcome	{"_tag":"Ok","value":true}
+rpc/tools.ToolOutcome	{"_tag":"Ok","value":{"":null,"\n":null,"mZem":"","!.+5":"`"}}
+rpc/tools.ToolOutcome	{"_tag":"Ok","value":false}
+rpc/tools.ToolOutcome	{"_tag":"Ok","value":""}
+rpc/tools.RemoteToolCall	{"profile":"","tool":"","args":[],"call_id":null}
+rpc/tools.RemoteToolCall	{"profile":"","tool":"","args":[],"call_id":""}
+rpc/tools.RemoteToolCall	{"profile":"o","tool":"","args":"","call_id":null}
+rpc/tools.RemoteToolCall	{"profile":"+p","tool":"\t","args":false,"call_id":null}
+rpc/tools.RemoteToolCall	{"profile":"\t","tool":"","args":false,"call_id":"wn-B"}
+rpc/tools.RemoteToolCall	{"profile":"toString","tool":"m<?YfA_9j6{[","args":-4.0942517250146916e+243,"call_id":null,"hops":140}
+tools.call#payload	{"profile":"","tool":"","args":[],"call_id":null,"up":true}
+tools.call#payload	{"profile":"","tool":"","args":1.3338887542252016e+234,"call_id":null,"up":true}
+tools.call#payload	{"profile":"%HKu","tool":" ","args":["V$NE"],"call_id":null,"up":true}
+tools.call#payload	{"profile":"","tool":"\t","args":"\n","call_id":null,"up":false}
+tools.call#payload	{"profile":"😀","tool":"","args":null,"call_id":null,"up":false}
+tools.call#payload	{"profile":"`1%\\'ai\\Pz","tool":"-1","args":-5e-324,"call_id":null,"hops":144,"up":false}
+tools.call#payload	{"profile":"\t","tool":"FFCX96%ik#sd","args":{},"call_id":"","up":false}
+tools.call#payload	{"profile":".F","tool":"+]?qGBVr","args":true,"call_id":"/fATV\"gS&xhw","up":true}
+tools.call#success	{"_tag":"Ok","value":null}
+tools.call#success	{"_tag":"Off","why":null}
+tools.call#success	{"_tag":"Ok","value":true}
+tools.call#success	{"_tag":"Err","message":" ","not_found":true}
+tools.call#success	{"_tag":"Off","why":"4294967295"}
+tools.call#success	{"_tag":"Err","message":"","not_found":true}

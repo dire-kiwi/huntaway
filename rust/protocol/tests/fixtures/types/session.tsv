@@ -1,0 +1,5 @@
+session.Scope	"operate"
+session.Scope	"link"
+session.Scope	"admin"
+session.Scope	"settings"
+session.Scope	"terminal"

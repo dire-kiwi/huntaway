@@ -1,0 +1,45 @@
+project.WatchPullRequests	"off"
+project.WatchPullRequests	"all"
+project.WatchPullRequests	"failures"
+project.Reviewer	{"claude_config_id":"","model":"","effort":""}
+project.Reviewer	{"claude_config_id":"","model":null,"effort":null}
+project.Reviewer	{"claude_config_id":null,"model":null,"effort":"}(ya"}
+project.Reviewer	{"claude_config_id":null,"model":"","effort":null}
+project.Reviewer	{"claude_config_id":null,"model":null,"effort":"gFW"}
+project.Reviewer	{"claude_config_id":"","model":"","effort":"B~,\\rs%aD_c+"}
+project.Reviewer	{"claude_config_id":null,"model":null,"effort":null}
+project.Reviewer	{"claude_config_id":"n{Sx\\l7%;4(u","model":null,"effort":null,"name":"ZVl9i`,Nmi","prompt":"*L7s0{LGUu"}
+project.StatusScripts	{}
+project.StatusScripts	{"backlog":"E<0'"}
+project.StatusScripts	{"backlog":"","todo":" t","needs_attention":"\t","done":"u"}
+project.StatusScripts	{"backlog":"\t"}
+project.Project	{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":"","setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":true,"is_git":true,"has_commits":false,"setup_task_id":"","permission_mode":"bypassPermissions","model":null,"claude_config_ids":[],"auto_review":false,"done_when_merged":true,"use_workflows":false,"pull_requests":false,"review_rounds":0,"reviewers":[],"auto_summary":false,"summarizers":[],"merge_approval":false,"require_pr_approval":false,"start_prompt":"","review_prompt":null,"merge_prompt":null,"group_name":null,"archived_at":"","github_account":"","watch_pull_requests":"all","pr_preview_url":"","created_at":""}
+project.Project	{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":null,"setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":false,"is_git":false,"has_commits":true,"setup_task_id":null,"permission_mode":"plan","model":"","claude_config_ids":null,"auto_review":true,"done_when_merged":true,"use_workflows":true,"pull_requests":false,"review_rounds":0,"reviewers":[],"auto_summary":false,"summarizers":[],"merge_approval":null,"require_pr_approval":true,"start_prompt":null,"review_prompt":null,"merge_prompt":null,"group_name":"","archived_at":null,"github_account":null,"watch_pull_requests":"all","pr_preview_url":null,"created_at":""}
+project.NewProject	{"profile_id":"","repo_path":""}
+project.NewProject	{"profile_id":"%","repo_path":"😀"}
+project.NewProject	{"profile_id":"\t","repo_path":"\n","use_worktrees":null}
+project.NewProject	{"profile_id":"\n","repo_path":"0"}
+project.NewProject	{"profile_id":"l}n=W\\zUL>(","repo_path":"😀"}
+project.ProjectPatch	{}
+project.ProjectPatch	{"status_scripts":null}
+project.ProjectPatch	{"review_prompt":null}
+project.ProjectPatch	{"status_scripts":{"backlog":"+@)Vuq","in_progress":"-1"},"group_name":null}
+project.ProjectPatch	{"status_scripts":null,"auto_summary":true}
+project.DefaultPrompts	{"start_prompt":"","review_prompt":"","merge_prompt":""}
+project.DefaultPrompts	{"start_prompt":"","review_prompt":"","merge_prompt":" "}
+project.DefaultPrompts	{"start_prompt":"#&w:","review_prompt":"\n","merge_prompt":"/(lX"}
+project.DefaultPrompts	{"start_prompt":"__proto__","review_prompt":"","merge_prompt":"4294967295"}
+project.DefaultPrompts	{"start_prompt":"","review_prompt":"0n;x^tb","merge_prompt":" "}
+project.SystemPromptOptions	{}
+project.SystemPromptOptions	{"type":"task"}
+project.SystemPromptOptions	{"type":"task","labels":["plan","artifact","diagram","diagram"],"runtime":"claude"}
+project.SystemPromptOptions	{"type":"scratch","runtime":"codex"}
+project.SystemPromptOptions	{"labels":[]}
+project.SystemPromptPreview	{"text":"","runtime":"acp","permission_mode":"default"}
+project.SystemPromptPreview	{"text":"","runtime":"claude","permission_mode":"acceptEdits"}
+project.SystemPromptPreview	{"text":"6<r@","runtime":"claude","permission_mode":"plan"}
+project.SystemPromptPreview	{"text":"\n","runtime":"acp","permission_mode":"plan"}
+project.SystemPromptPreview	{"text":"\n","runtime":"codex","permission_mode":"default"}
+project.SystemPromptPreview	{"text":"\t","runtime":"claude","permission_mode":"plan"}
+project.SystemPromptPreview	{"text":"","runtime":"acp","permission_mode":"auto"}
+project.SystemPromptPreview	{"text":"4294967295","runtime":"claude","permission_mode":"dontAsk"}

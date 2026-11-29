@@ -1,0 +1,118 @@
+spaces.status#success	{"docker":{"available":false,"version":"","reason":null},"agent_tools":true,"base_image":"","spaces":[]}
+spaces.status#success	{"docker":{"available":true,"version":"","reason":""},"agent_tools":false,"base_image":"","spaces":[]}
+spaces.status#success	{"docker":{"available":false,"version":null,"reason":null},"agent_tools":true,"base_image":"😀","spaces":[]}
+spaces.status#success	{"docker":{"available":false,"version":"😀","reason":null},"agent_tools":false,"base_image":"","spaces":[{"id":"$:Dq","name":"M<R","image":"?>lY","state":"stopped","detail":"c2\"M","direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":"~L"}]}
+spaces.status#success	{"docker":{"available":true,"version":null,"reason":"^"},"agent_tools":false,"base_image":"*3u,","spaces":[]}
+spaces.status#success	{"docker":{"available":true,"version":"","reason":"3KepF/"},"agent_tools":true,"base_image":" ","spaces":[]}
+spaces.status#success	{"docker":{"available":false,"version":null,"reason":null},"agent_tools":true,"base_image":"4294967295","spaces":[]}
+spaces.create#payload	{"name":""}
+spaces.create#payload	{"name":"0"}
+spaces.create#payload	{"name":"\t","claude_config_id":null}
+spaces.create#payload	{"name":",Eu?","direct":true}
+spaces.create#payload	{"name":"\n","codex_config_id":"qrD(AIlv$>*S"}
+spaces.create#payload	{"name":">ZyYiod","codex_config_id":"t\\>e(gxDgP?<"}
+spaces.create#payload	{"name":"d\""}
+spaces.create#success	{"id":"","name":"","image":"","state":"failed","detail":"","direct":true,"claude_config_id":"","codex_config_id":null,"created_at":""}
+spaces.create#success	{"id":"","name":"","image":"","state":"failed","detail":null,"direct":true,"claude_config_id":null,"codex_config_id":"","created_at":""}
+spaces.create#success	{"id":"4Vs","name":"\u0000","image":"","state":"preparing","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":" "}
+spaces.create#success	{"id":"0","name":"","image":"\u0000","state":"running","detail":null,"direct":true,"claude_config_id":"_o","codex_config_id":"c^7I","created_at":"0"}
+spaces.create#success	{"id":":(c?_[4]^Pl","name":"__proto__","image":"Bk8","state":"running","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":""}
+spaces.create#success	{"id":"","name":"Ev8v","image":"prototype","state":"failed","detail":"","direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":" "}
+spaces.create#success	{"id":"OSGhC","name":"QP","image":"H7","state":"running","detail":null,"direct":false,"claude_config_id":" ","codex_config_id":" ","created_at":"0"}
+spaces.start#payload	{"id":""}
+spaces.start#payload	{"id":"0"}
+spaces.start#payload	{"id":"😀"}
+spaces.start#payload	{"id":"\u0000"}
+spaces.start#payload	{"id":"4294967295"}
+spaces.start#payload	{"id":"JieFk6"}
+spaces.start#success	{"id":"","name":"","image":"","state":"failed","detail":null,"direct":true,"claude_config_id":"","codex_config_id":"","created_at":""}
+spaces.start#success	{"id":"","name":"","image":"","state":"preparing","detail":"","direct":false,"claude_config_id":"","codex_config_id":null,"created_at":""}
+spaces.start#success	{"id":" ","name":"A/$5","image":"","state":"failed","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":""}
+spaces.start#success	{"id":"","name":"-1","image":"\t","state":"preparing","detail":" ","direct":false,"claude_config_id":";0","codex_config_id":null,"created_at":"Bj@Z"}
+spaces.start#success	{"id":"l6GY","name":"","image":"/m8Z","state":"failed","detail":null,"direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":",YKt"}
+spaces.start#success	{"id":"","name":"","image":"0","state":"preparing","detail":"+7","direct":false,"claude_config_id":null,"codex_config_id":"x5'","created_at":" "}
+spaces.stop#payload	{"id":""}
+spaces.stop#payload	{"id":"-1"}
+spaces.stop#payload	{"id":"\n"}
+spaces.stop#payload	{"id":"ruuSc\\/{60n "}
+spaces.stop#payload	{"id":"9y^a9'FxgS"}
+spaces.stop#payload	{"id":"6 Qv$Y+S?H*"}
+spaces.stop#success	{"id":"","name":"","image":"","state":"preparing","detail":null,"direct":false,"claude_config_id":"","codex_config_id":"","created_at":""}
+spaces.stop#success	{"id":"","name":"","image":"","state":"running","detail":"","direct":true,"claude_config_id":"","codex_config_id":"","created_at":""}
+spaces.stop#success	{"id":"\t","name":"","image":"😀","state":"failed","detail":"ld<U","direct":true,"claude_config_id":"","codex_config_id":null,"created_at":"VSgI"}
+spaces.stop#success	{"id":"1\\4Q","name":"","image":"","state":"stopped","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":"0"}
+spaces.stop#success	{"id":"-1","name":"/#Knm_)_D=A)","image":"=RX13dh}aE","state":"stopped","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":"\t","created_at":"😀"}
+spaces.stop#success	{"id":"\n","name":"","image":"?P<","state":"stopped","detail":"k-3\"[;YJ#7JR","direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":"CG$!=p2cOF"}
+spaces.delete#payload	{"id":""}
+spaces.delete#payload	{"id":"😀"}
+spaces.delete#payload	{"id":"~(@s'F"}
+spaces.delete#payload	{"id":"prototype"}
+spaces.syncAgents#payload	{"id":""}
+spaces.syncAgents#payload	{"id":"\u0000"}
+spaces.syncAgents#payload	{"id":"&=M\\"}
+spaces.syncAgents#payload	{"id":"toString"}
+spaces.syncAgents#success	{"id":"","name":"","image":"","state":"failed","detail":null,"direct":false,"claude_config_id":"","codex_config_id":"","created_at":""}
+spaces.syncAgents#success	{"id":"","name":"","image":"","state":"preparing","detail":null,"direct":true,"claude_config_id":"","codex_config_id":null,"created_at":""}
+spaces.syncAgents#success	{"id":"\t","name":"2","image":"","state":"running","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":null,"created_at":"/aDB"}
+spaces.syncAgents#success	{"id":"fT.","name":"a","image":"","state":"preparing","detail":null,"direct":false,"claude_config_id":null,"codex_config_id":"\u0000","created_at":"EF"}
+spaces.syncAgents#success	{"id":"constructor","name":"V570HpS&,@Ww","image":"(`ko0X4GQ/#'","state":"failed","detail":"__proto__","direct":true,"claude_config_id":null,"codex_config_id":null,"created_at":"Iu^zs@%0s0E<"}
+spaces.syncAgents#success	{"id":"3-CG}e`","name":"\u0000","image":"Xy$n*pk~","state":"failed","detail":"__proto__","direct":false,"claude_config_id":"*k{$`q&iDG=y","codex_config_id":null,"created_at":"0"}
+spaces.setAgentTools#payload	{"enabled":false}
+spaces.setAgentTools#payload	{"enabled":true}
+spaces.setAgentTools#success	{"docker":{"available":true,"version":"","reason":null},"agent_tools":false,"base_image":"","spaces":[]}
+spaces.setAgentTools#success	{"docker":{"available":true,"version":null,"reason":null},"agent_tools":true,"base_image":"","spaces":[]}
+spaces.setAgentTools#success	{"docker":{"available":true,"version":"T","reason":null},"agent_tools":false,"base_image":"😀","spaces":[]}
+spaces.setAgentTools#success	{"docker":{"available":false,"version":"","reason":null},"agent_tools":false,"base_image":"n+x@diCK\\RX7","spaces":[]}
+spaces.view#payload	{"id":""}
+spaces.view#payload	{"id":"\n"}
+spaces.view#payload	{"id":"D|P/"}
+spaces.view#payload	{"id":"4294967295"}
+spaces.view#payload	{"id":"\t","interactive":false}
+spaces.view#success	{"relay_path":"","direct_port":null,"fragment":"","expires_at":""}
+spaces.view#success	{"relay_path":"","direct_port":null,"fragment":"😀","expires_at":"\t"}
+spaces.view#success	{"relay_path":"\u0000","direct_port":4,"fragment":"vXN*","expires_at":""}
+spaces.view#success	{"relay_path":"0","direct_port":null,"fragment":"\t","expires_at":" "}
+spaces.view#success	{"relay_path":"toString","direct_port":null,"fragment":"","expires_at":"0"}
+spaces.view#success	{"relay_path":"\t","direct_port":-1,"fragment":"","expires_at":" "}
+signIns.list#payload	{}
+signIns.list#success	[]
+signIns.list#success	[{"id":"sz*0oKu4:","profile_id":"toString","origin":"\t","login_url":"","username":"-1","label":"4294967295","created_at":"toString","updated_at":"\u0000","last_used_at":"e^(m(^gs68dk"},{"id":"4294967295","profile_id":"","origin":"-1","login_url":"toString","username":"","label":null,"created_at":"","updated_at":"__proto__","last_used_at":null}]
+signIns.create#payload	{"profile_id":"","url":"","username":"","password":""}
+signIns.create#payload	{"profile_id":"\n","url":"*U","username":"kxYA","password":""}
+signIns.create#payload	{"profile_id":"😀","url":"\t","username":"","password":"V:M"}
+signIns.create#payload	{"profile_id":"-1","url":"toString","username":"😀","password":"","label":null}
+signIns.create#payload	{"profile_id":" ","url":"","username":" ","password":""}
+signIns.create#payload	{"profile_id":"constructor","url":"\t","username":"😀","password":"<G8:Opf3B5Fx"}
+signIns.create#success	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":"","created_at":"","updated_at":"","last_used_at":""}
+signIns.create#success	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":null,"created_at":"","updated_at":"","last_used_at":null}
+signIns.create#success	{"id":"E\\|f","profile_id":"e@","origin":">g(E","login_url":"5h5?","username":"😀","label":"_72!","created_at":"\n","updated_at":"😀","last_used_at":null}
+signIns.create#success	{"id":"\n","profile_id":"","origin":"-1","login_url":"0","username":"-1","label":"[&#=9-(Ne>JQ","created_at":"","updated_at":"x","last_used_at":"prototype"}
+signIns.update#payload	{"id":""}
+signIns.update#payload	{"id":"\n"}
+signIns.update#payload	{"id":"\"\"?P","label":"0"}
+signIns.update#payload	{"id":"I\\G;","username":"","password":"Asho"}
+signIns.update#payload	{"id":"","url":""}
+signIns.update#payload	{"id":"\u0000","username":"\u0000"}
+signIns.update#payload	{"id":"","password":"toString","label":" "}
+signIns.update#success	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":"","created_at":"","updated_at":"","last_used_at":""}
+signIns.update#success	{"id":"","profile_id":"","origin":"","login_url":"","username":"","label":null,"created_at":"","updated_at":"","last_used_at":null}
+signIns.update#success	{"id":"-1","profile_id":"0","origin":" ","login_url":"😀","username":"\t","label":null,"created_at":"","updated_at":"Slr","last_used_at":null}
+signIns.update#success	{"id":"W~L{","profile_id":"","origin":"😀","login_url":",Gt-","username":"","label":"-1","created_at":"b>","updated_at":"","last_used_at":"i#wR"}
+signIns.update#success	{"id":".&N","profile_id":"-1","origin":"u-:","login_url":"\\.","username":"\t","label":null,"created_at":" ","updated_at":"QrB","last_used_at":null}
+signIns.update#success	{"id":"😀","profile_id":"4294967295","origin":"v?<Q[ea;j.T","login_url":"gwF","username":"\u0000","label":"","created_at":"BL.v?","updated_at":"~Vi!v`2CRBH5","last_used_at":null}
+signIns.delete#payload	{"id":""}
+signIns.delete#payload	{"id":"😀"}
+signIns.delete#payload	{"id":" "}
+signIns.delete#payload	{"id":"\t"}
+signIns.delete#payload	{"id":"JY;Z~["}
+spaces.signIn#payload	{"id":"","sign_in_id":""}
+spaces.signIn#payload	{"id":"q","sign_in_id":"\n"}
+spaces.signIn#payload	{"id":"Xv\\w","sign_in_id":"w}G2"}
+spaces.signIn#payload	{"id":"t]w[","sign_in_id":""}
+spaces.signIn#payload	{"id":"KjHwH","sign_in_id":"|BI8LqT50j\"j"}
+spaces.signIn#payload	{"id":"4294967295","sign_in_id":""}
+spaces.signIn#success	{"origin":"","username_hint":"","submitted":true,"page_url":"","password_in_address":false,"session":"","target_id":"","tab_id":""}
+spaces.signIn#success	{"origin":"","username_hint":"","submitted":true,"page_url":"","password_in_address":true,"session":"","target_id":"","tab_id":""}
+spaces.signIn#success	{"origin":"","username_hint":"","submitted":true,"page_url":"qh","password_in_address":true,"session":"","target_id":"","tab_id":"+9T{"}
+spaces.signIn#success	{"origin":"prototype","username_hint":"","submitted":true,"page_url":"@^+;aK{y# T","password_in_address":false,"session":"__proto__","target_id":" ","tab_id":""}
+spaces.signIn#success	{"origin":"\t","username_hint":"toString","submitted":false,"page_url":"__proto__","password_in_address":false,"session":"\t","target_id":" ]\"1Z7","tab_id":"4294967295"}

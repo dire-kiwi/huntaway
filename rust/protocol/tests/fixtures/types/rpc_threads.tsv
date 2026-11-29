@@ -1,0 +1,59 @@
+threads.watch#payload	{"task_id":"","limit":-1}
+threads.watch#payload	{"task_id":"","limit":0}
+threads.watch#payload	{"task_id":"^y","limit":-4,"since":-14}
+threads.watch#payload	{"task_id":"#%5]","limit":10}
+threads.watch#payload	{"task_id":"U","limit":-62}
+threads.watch#payload	{"task_id":"3S","limit":-54}
+threads.watch#payload	{"task_id":"","limit":137}
+threads.watch#success	{"type":"item.added","thread_id":"","seq":1,"item":{"id":"","type":"assistant_message","text":""}}
+threads.watch#success	{"type":"","thread_id":"","seq":1}
+threads.watch#success	{"type":"item.updated","thread_id":"\t","seq":2,"item_id":")1_#","patch":{"0":null}}
+threads.watch#success	{"type":"item.added","thread_id":" ","seq":1,"item":{"id":"2be","type":"compaction"}}
+threads.watch#success	{"type":"preview","thread_id":" ","seq":14,"item_id":"","offset":9,"text":" "}
+threads.watch#success	{"type":"preview","thread_id":"toString","seq":138,"item_id":"!@E9","offset":-51,"text":"toString"}
+threads.watch#success	{"type":"request.opened","thread_id":"toString","seq":-142,"request":{"id":" ","type":"permission","name":"}#yY't.|","kind":"search","input":null}}
+threads.watch#success	{"type":"V*=.y","thread_id":"","seq":-5}
+threads.page#payload	{"task_id":"","before":0,"limit":0}
+threads.page#payload	{"task_id":"","before":-1,"limit":-1}
+threads.page#payload	{"task_id":"","before":2,"limit":-13}
+threads.page#payload	{"task_id":"\u0000","before":1,"limit":9}
+threads.page#payload	{"task_id":"","before":-4,"limit":-7}
+threads.page#payload	{"task_id":"","before":6,"limit":-103}
+threads.page#payload	{"task_id":"prototype","before":4,"limit":-65}
+threads.page#payload	{"task_id":"e","before":6,"limit":18}
+threads.page#success	{"thread_id":"","items":[],"requests":[],"start":1,"context":[],"seq":0}
+threads.page#success	{"thread_id":"","items":[],"requests":[],"start":-1,"context":[],"seq":1}
+threads.page#success	{"thread_id":"[4HT#a'===V6","items":[{"id":"","created_at":" ","type":"turn_result","ok":false,"interrupted":true,"error":"\t"},{"id":"","created_at":"p[:%9ri7cW<p","type":"compaction"}],"requests":[],"start":143,"context":[6],"seq":-33}
+threads.answerQuestion#payload	{"task_id":"","request_id":""}
+threads.answerQuestion#payload	{"task_id":"KS5","request_id":""}
+threads.answerQuestion#payload	{"task_id":"constructor","request_id":"-1"}
+threads.answerQuestion#payload	{"task_id":"\u0000","request_id":"\t","choices":["","prototype","","O)-*80@c\"bC*","\u0000","__proto__","-!Q``FB","","d","toString","\t","<{}\"hEF;\\'+a"],"text":"4H"}
+threads.answerQuestion#payload	{"task_id":"constructor","request_id":"-P+{kgq5s9@W","choices":["toString","\t","","j<gAu:;!y nS","6qpeHRD7X?zS","__proto__"]}
+threads.answerQuestion#success	{"id":"","profile_id":"","project_id":null,"kind":"task","parent_id":null,"task_type":null,"labels":[],"group_name":"","number":0,"key":"","pen_id":"","fanout_id":"","created_by":null,"position":4.033694130710877e-62,"work_dir":"","title":"","title_pinned":false,"description":"","status":"in_review","resolution":null,"done_at":null,"attention_reason":"","starred":false,"remind_at":null,"reminder":null,"preview_url":"","pr_url":"","pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":{"tokens":-1,"max_tokens":null,"compact_at":null,"model":"","updated_at":"","detail_at":""},"document_at":"","cost_usd":-3.157573838494424e+150,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":null,"worktree_state":"setting_up","worktree_error":null,"branch":"","base_branch":"","start_from":null,"merges_into":"","carries":{"key":"","commit":null},"restack":"conflict","github_stack":null,"stack_title":null,"stack_description":null,"stack_pinned":true,"stack_run":"","merging":false,"remerge":false,"merge_approval":null,"depends_on":[],"waiting":false,"session_id":"","running":true,"run_started_at":null,"steerable":true,"limit_reset_at":"","agent_wait":{"reason":null,"since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":{"run_id":"","idle":true,"tasks":[]},"servers":[],"queued_message":"","steering":[],"model":"","effort":"minimal","permission_mode":null,"claude_config_id":"","auto_allow":[],"review":{"thread_id":"","state":"failed","head":null,"summary":"","issues":[],"fixes":0,"extra_rounds":-1,"updated_at":"","reviewers":[]},"summaries":[],"rewind":{"turn":0,"message_id":0,"session":""}}
+threads.answerQuestion#success	{"id":"","profile_id":"","project_id":null,"kind":"task","parent_id":null,"task_type":"routine","labels":[],"group_name":"","number":-1,"key":"","pen_id":null,"fanout_id":"","created_by":"","position":-1.7976931348623147e+308,"work_dir":null,"title":"","title_pinned":false,"description":"","status":"ready_for_merge","resolution":null,"done_at":null,"attention_reason":"","starred":false,"remind_at":"","reminder":null,"preview_url":"","pr_url":"","pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":null,"cost_usd":-2.965679247268508e+123,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":false,"worktree_path":null,"worktree_state":"error","worktree_error":"","branch":null,"base_branch":"","start_from":null,"merges_into":null,"carries":{"key":null,"commit":null},"restack":"conflict","github_stack":0,"stack_title":"","stack_description":null,"stack_pinned":true,"stack_run":"","merging":false,"remerge":false,"merge_approval":"pending","depends_on":[],"waiting":false,"session_id":null,"running":true,"run_started_at":"","steerable":false,"limit_reset_at":"","agent_wait":{"reason":"","since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":null,"servers":[],"queued_message":"","steering":[],"model":"","effort":null,"permission_mode":null,"claude_config_id":"","auto_allow":[],"review":{"thread_id":"","state":"issues","head":"","summary":"","issues":[],"fixes":1,"extra_rounds":1,"updated_at":"","reviewers":[]},"summaries":[],"rewind":{"turn":0,"message_id":-1,"session":""}}
+threads.checkConnection#payload	{"task_id":"","request_id":""}
+threads.checkConnection#payload	{"task_id":"\t","request_id":"0"}
+threads.checkConnection#payload	{"task_id":"","request_id":"\n"}
+threads.checkConnection#payload	{"task_id":"-1","request_id":""}
+threads.checkConnection#payload	{"task_id":"","request_id":"toString"}
+threads.checkConnection#payload	{"task_id":"constructor","request_id":"0"}
+threads.checkConnection#success	{"connected":false,"account":null,"problem":null}
+threads.checkConnection#success	{"connected":true,"account":null,"problem":""}
+threads.checkConnection#success	{"connected":false,"account":null,"problem":"x"}
+threads.checkConnection#success	{"connected":false,"account":"u5,","problem":null}
+threads.checkConnection#success	{"connected":false,"account":"constructor","problem":" "}
+threads.checkConnection#success	{"connected":false,"account":null,"problem":""}
+threads.checkConnection#success	{"connected":true,"account":null,"problem":"toString"}
+threads.skipConnection#payload	{"task_id":"","request_id":""}
+threads.skipConnection#payload	{"task_id":"7e7b","request_id":""}
+threads.skipConnection#payload	{"task_id":"constructor","request_id":""}
+threads.skipConnection#payload	{"task_id":"4294967295","request_id":"LVJI YGfmkJr"}
+threads.skipConnection#success	{"id":"","profile_id":"","project_id":null,"kind":"task","parent_id":"","task_type":"summary","labels":[],"group_name":"","number":-1,"key":"","pen_id":"","fanout_id":null,"created_by":null,"position":-1.130721094151918e+73,"work_dir":null,"title":"","title_pinned":true,"description":"","status":"ready_for_merge","resolution":"done","done_at":"","attention_reason":"","starred":true,"remind_at":null,"reminder":"","preview_url":null,"pr_url":null,"pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":null,"cost_usd":3.2197537018826654e-204,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":"","worktree_state":"setting_up","worktree_error":"","branch":null,"base_branch":null,"start_from":{"type":"pull_request","number":0},"merges_into":"","carries":{"key":"","commit":null},"restack":"conflict","github_stack":null,"stack_title":"","stack_description":"","stack_pinned":true,"stack_run":"","merging":true,"remerge":true,"merge_approval":"pending","depends_on":[],"waiting":false,"session_id":null,"running":true,"run_started_at":null,"steerable":false,"limit_reset_at":null,"agent_wait":null,"background_work":null,"servers":[],"queued_message":"","steering":[],"model":"","effort":null,"permission_mode":"auto","claude_config_id":null,"auto_allow":[],"review":{"thread_id":"","state":"passed","head":null,"summary":"","issues":[],"fixes":0,"extra_rounds":-1,"updated_at":"","reviewers":[]},"summaries":[],"rewind":{"turn":1,"message_id":-1,"session":""}}
+threads.skipConnection#success	{"id":"","profile_id":"","project_id":"","kind":"task","parent_id":null,"task_type":null,"labels":[],"group_name":"","number":-1,"key":"","pen_id":"","fanout_id":null,"created_by":"","position":-8.1756380341168e-299,"work_dir":"","title":"","title_pinned":false,"description":"","status":"backlog","resolution":null,"done_at":"","attention_reason":null,"starred":true,"remind_at":"","reminder":null,"preview_url":"","pr_url":null,"pr_checks":{"url":"","head":"","outcome":"passed","failed":[],"more_failed":0,"pending":-1,"passed":-1,"since":""},"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":"","cost_usd":-1.7976931348623135e+308,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":false,"worktree_path":"","worktree_state":"ready","worktree_error":null,"branch":"","base_branch":"","start_from":{"type":"commit","commit":""},"merges_into":"","carries":null,"restack":"conflict","github_stack":1,"stack_title":null,"stack_description":"","stack_pinned":false,"stack_run":"","merging":false,"remerge":false,"merge_approval":"pending","depends_on":[],"waiting":true,"session_id":"","running":true,"run_started_at":"","steerable":true,"limit_reset_at":"","agent_wait":{"reason":null,"since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":{"run_id":"","idle":true,"tasks":[]},"servers":[],"queued_message":"","steering":[],"model":null,"effort":"ultra","permission_mode":null,"claude_config_id":null,"auto_allow":[],"review":{"thread_id":"","state":"failed","head":"","summary":null,"issues":[],"fixes":-1,"extra_rounds":0,"updated_at":"","reviewers":[]},"summaries":[],"rewind":null}
+threads.actOnSuggestion#payload	{"task_id":"","item_id":"","index":-1,"choice":"delete"}
+threads.actOnSuggestion#payload	{"task_id":"","item_id":"","index":0,"choice":"keep"}
+threads.actOnSuggestion#payload	{"task_id":"$Q","item_id":"","index":-12,"choice":"merge"}
+threads.actOnSuggestion#payload	{"task_id":"U","item_id":"A3/+","index":-12,"choice":"wont_fix"}
+threads.actOnSuggestion#payload	{"task_id":"y~4T6i","item_id":"","index":-5,"choice":"message"}
+threads.actOnSuggestion#payload	{"task_id":"prototype","item_id":"$)/Y8Z(dbCkD","index":138,"choice":"done"}
+threads.actOnSuggestion#payload	{"task_id":"\n","item_id":"","index":-2,"choice":"message","todos_override":false}

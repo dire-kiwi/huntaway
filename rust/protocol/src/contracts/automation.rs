@@ -317,7 +317,11 @@ pub enum TriggerInput {
 pub struct TriggerInputWebhookFiltersItem {
     pub path: String,
     pub op: FilterOp,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::present"
+    )]
     pub value: Option<Value>,
 }
 

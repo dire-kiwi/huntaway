@@ -1,0 +1,196 @@
+task.Status	"done"
+task.Status	"todo"
+task.Status	"needs_attention"
+task.Resolution	"not_done"
+task.Resolution	"done"
+task.Resolution	"wont_fix"
+task.TaskKind	"task"
+task.TaskKind	"review"
+task.TaskType	"stack"
+task.TaskType	"routine"
+task.TaskType	"workflow"
+task.TaskType	"scratch"
+task.TaskType	"summary"
+task.TaskType	"learning"
+task.TaskType	"pens"
+task.DocumentLabel	"artifact"
+task.DocumentLabel	"plan"
+task.DocumentLabel	"diagram"
+task.PermissionMode	"bypassPermissions"
+task.PermissionMode	"default"
+task.PermissionMode	"dontAsk"
+task.PermissionMode	"auto"
+task.Effort	"xhigh"
+task.Effort	"high"
+task.Effort	"minimal"
+task.Effort	"ultra"
+task.Effort	"max"
+task.Agent	"claude"
+task.Agent	"acp"
+task.Agent	"codex"
+task.WorktreeState	"none"
+task.WorktreeState	"ready"
+task.WorktreeState	"error"
+task.WorktreeState	"tearing_down"
+task.StartFrom	{"type":"commit","commit":""}
+task.StartFrom	{"type":"task","task_id":"\n"}
+task.StartFrom	{"type":"task","task_id":"__proto__"}
+task.StartFrom	{"type":"branch","branch":"constructor"}
+task.StartFrom	{"type":"branch","branch":"2]:ui,/T,^"}
+task.Carries	{"key":null,"commit":""}
+task.Carries	{"key":null,"commit":null}
+task.Carries	{"key":"PI-6","commit":null}
+task.Carries	{"key":"","commit":null}
+task.Carries	{"key":null,"commit":"4294967295"}
+task.Carries	{"key":null,"commit":"\u0000"}
+task.ExternalLink	{"provider":"asana","id":"","url":"","title":""}
+task.ExternalLink	{"provider":"asana","id":"^D*V","url":"","title":"\"b"}
+task.ExternalLink	{"provider":"asana","id":"__proto__","url":"x*'-gASI8 .%","title":"x%zA)-{z"}
+task.ExternalLink	{"provider":"asana","id":"😀","url":"4294967295","title":"\t"}
+task.ExternalLink	{"provider":"asana","id":"-1","url":"prototype","title":"__proto__"}
+task.FailedCheck	{"name":"","conclusion":"","url":""}
+task.FailedCheck	{"name":"","conclusion":"","url":null}
+task.FailedCheck	{"name":"]mX","conclusion":"YwI","url":null}
+task.FailedCheck	{"name":"😀","conclusion":"","url":"__proto__"}
+task.FailedCheck	{"name":"a:{)eH+N1Km]","conclusion":"😀","url":"l"}
+task.PrChecks	{"url":"","head":"","outcome":"none","failed":[],"more_failed":0,"pending":1,"passed":1,"since":""}
+task.PrChecks	{"url":"","head":"","outcome":"none","failed":[],"more_failed":0,"pending":0,"passed":1,"since":""}
+task.PrChecks	{"url":"","head":"@pK2","outcome":"none","failed":[],"more_failed":-8,"pending":9,"passed":-10,"since":"$\\KQ"}
+task.PrChecks	{"url":"","head":"😀","outcome":"none","failed":[{"name":"","conclusion":"0XyrJ>w","url":"\n"},{"name":"-1","conclusion":"😀","url":null},{"name":"0","conclusion":"\t","url":null},{"name":"\t","conclusion":"","url":""},{"name":"I\\vK#.Ot>'-\\","conclusion":"","url":"0"},{"name":"4294967295","conclusion":"constructor","url":null}],"more_failed":-2,"pending":128,"passed":-119,"since":"yCZI!"}
+task.Context	{"tokens":0,"max_tokens":1,"compact_at":0,"model":"","updated_at":"","detail_at":null}
+task.Context	{"tokens":0,"max_tokens":null,"compact_at":null,"model":null,"updated_at":"","detail_at":""}
+task.Context	{"tokens":13,"max_tokens":null,"compact_at":null,"model":"/ ]n","updated_at":"\n","detail_at":"😀"}
+task.Context	{"tokens":-8,"max_tokens":-1,"compact_at":null,"model":"","updated_at":"😀","detail_at":null}
+task.Context	{"tokens":-138,"max_tokens":6,"compact_at":null,"model":" ","updated_at":"","detail_at":null}
+task.Context	{"tokens":-137,"max_tokens":-137,"compact_at":-44,"model":"","updated_at":"l'ulT3o","detail_at":null}
+task.Context	{"tokens":-27,"max_tokens":null,"compact_at":null,"model":null,"updated_at":"","detail_at":null}
+task.Todo	{"text":"","status":"completed"}
+task.Todo	{"text":"","status":"in_progress"}
+task.Todo	{"text":"\u0000","status":"completed"}
+task.Todo	{"text":"`","status":"completed"}
+task.Todo	{"text":"`$swzVkhjj^R","status":"in_progress"}
+task.TrackedItem	{"id":"","title":"","note":null,"status":"done","task_id":"","task_key":"","url":"","created_at":"","updated_at":""}
+task.TrackedItem	{"id":"","title":"","note":"","status":"waiting_task","task_id":null,"task_key":"","url":"","created_at":"","updated_at":""}
+task.TrackedItem	{"id":"","title":"1:m","note":null,"status":"failed","task_id":null,"task_key":"","url":"","created_at":"","updated_at":"IgSL"}
+task.TrackedItem	{"id":"u","title":"","note":" ","status":"failed","task_id":null,"task_key":null,"url":null,"created_at":" ","updated_at":""}
+task.TrackedItem	{"id":"4294967295","title":"4294967295","note":"","status":"failed","task_id":"","task_key":"o|(&t>)qebtI","url":null,"created_at":"","updated_at":"\u0000"}
+task.WaitTask	{"id":"","key":"","status":"done"}
+task.WaitTask	{"id":"0","key":"\t","status":"todo","review_at":null}
+task.WaitTask	{"id":"0","key":"0","status":"in_progress"}
+task.WaitTask	{"id":" ","key":"9~","status":"done"}
+task.WaitTask	{"id":"","key":"0","status":"todo","review_at":null}
+task.WaitTask	{"id":"zDl H|h<<i>`","key":"c,6'L\\TYR|]T","status":"ready_for_merge"}
+task.WaitTask	{"id":"c","key":"0","status":"todo"}
+task.WaitPr	{"url":"","repo":"","number":0,"events":[]}
+task.WaitPr	{"url":"","repo":"","number":-16,"events":[]}
+task.WaitPr	{"url":"L\\[h","repo":"dfxm","number":0,"events":[]}
+task.WaitPr	{"url":"","repo":"4%","number":-5,"events":["checks_failed","checks_failed","conflicts","conflicts","checks_failed","checks_failed"]}
+task.WaitPr	{"url":"","repo":"8-Rgct","number":-90,"events":["checks_passed","checks_failed","checks_passed","checks_failed","conflicts","checks_failed","checks_passed","conflicts","comments"],"news":true}
+task.WaitPr	{"url":"0","repo":"z~+MEzkt<;Q","number":-5,"events":["conflicts","conflicts","checks_passed","comments","checks_passed","checks_failed","checks_failed","comments","conflicts","conflicts","checks_failed","comments"]}
+task.ModelFallback	{"from":"","to":"","reason":"error","at":""}
+task.ModelFallback	{"from":"","to":"","reason":"refusal","at":""}
+task.ModelFallback	{"from":"\u0000","to":"","reason":"error","at":"\t"}
+task.ModelFallback	{"from":"-1","to":"0\\ %","reason":"refusal","at":"\u0000"}
+task.ModelFallback	{"from":"0","to":"``UV","reason":"refusal","at":"0"}
+task.ModelFallback	{"from":"o","to":"Z5Vn6A=r86hf","reason":"refusal","at":"n}6"}
+task.ModelFallback	{"from":"-1","to":"LyX","reason":"refusal","at":">rE2*UEB6+t"}
+task.ModelFallback	{"from":"prototype","to":"toString","reason":"refusal","at":"prototype"}
+task.AgentWait	{"reason":null,"since":"","until":"","tasks":[],"call_id":"","run_id":""}
+task.AgentWait	{"reason":"","since":"","until":"","tasks":[],"call_id":"","run_id":""}
+task.AgentWait	{"reason":null,"since":"\u0000","until":"JL","tasks":[],"call_id":"0","run_id":""}
+task.AgentWait	{"reason":"\t","since":"\t","until":" ","tasks":[{"id":"","key":"lj","status":"done"},{"id":"","key":"0L|}","status":"todo"},{"id":"\u0000","key":"\u0000","status":"done"},{"id":"B/}9","key":"[","status":"in_progress"}],"call_id":"k","run_id":"\u0000"}
+task.AgentWait	{"reason":"","since":"+","until":"constructor","tasks":[{"id":"4294967295","key":"prototype","status":"ready_for_merge","review_at":null},{"id":"]a%THq","key":" :29yN","status":"needs_attention"},{"id":"4294967295","key":"","status":"done"},{"id":"wqaujkEAqaM1","key":"-1","status":"ready_for_merge"}],"command":"Q","call_id":"ZK8qSm.2","run_id":"~aW@Id(8Ew,&"}
+task.AgentWait	{"reason":null,"since":"","until":"'pPw8(KZb","tasks":[],"command":"prototype","call_id":"!=nATUVEdi%:","run_id":"😀","pull_request":{"url":"=6","repo":"\u0000","number":17,"events":["checks_failed","checks_failed","checks_failed","checks_failed","checks_passed","checks_failed","checks_failed","comments"]}}
+task.BackgroundItem	{"id":null,"kind":"subagent","description":null,"command":"","since":"","waited":false}
+task.BackgroundItem	{"id":null,"kind":"other","description":null,"command":"","since":null,"waited":false}
+task.BackgroundItem	{"id":"AZA+","kind":"subagent","description":null,"command":"?[e2","since":null,"waited":true}
+task.BackgroundItem	{"id":null,"kind":"subagent","description":null,"command":null,"since":null,"waited":false}
+task.BackgroundItem	{"id":null,"kind":"subagent","description":null,"command":"","since":" ","waited":false}
+task.BackgroundItem	{"id":"__proto__","kind":"shell","description":")&F-eo>q2","command":null,"since":"\t","waited":true}
+task.BackgroundItem	{"id":"\u0000","kind":"other","description":"__proto__","command":"","since":null,"waited":false}
+task.BackgroundItem	{"id":null,"kind":"other","description":"Fz57oXFR}@[q","command":null,"since":"","waited":true}
+task.BackgroundWork	{"run_id":"","idle":false,"tasks":[]}
+task.BackgroundWork	{"run_id":" ","idle":false,"tasks":[{"id":"\t","kind":"shell","description":null,"command":"\n","since":">W==","waited":true},{"id":"EBS6","kind":"other","description":"","command":null,"since":"","waited":false},{"id":"n\"-W","kind":"subagent","description":"","command":"\t","since":"","waited":true},{"id":"\n","kind":"shell","description":"3L","command":"","since":null,"waited":false}]}
+task.BackgroundWork	{"run_id":"rI@d","idle":true,"tasks":[]}
+task.BackgroundWork	{"run_id":"'A?_`ch_'HN;","idle":true,"tasks":[{"id":"pHf-D4}QQ~>h","kind":"subagent","description":"","command":null,"since":null,"waited":false},{"id":null,"kind":"other","description":"&{j[:H)E}","command":null,"since":null,"waited":true},{"id":null,"kind":"other","description":"toString","command":"-1","since":"\u0000","waited":false},{"id":null,"kind":"other","description":"\t","command":"__proto__","since":null,"waited":false},{"id":null,"kind":"other","description":null,"command":null,"since":null,"waited":true},{"id":null,"kind":"subagent","description":null,"command":"NJ}6\"~d<GgAX","since":null,"waited":false},{"id":null,"kind":"other","description":"","command":"","since":"prototype","waited":false}]}
+task.TaskServer	{"port":0,"address":"","pid":-1,"pgid":0,"command":"","since":"","detached":true}
+task.TaskServer	{"port":0,"address":"","pid":0,"pgid":1,"command":"","since":"","detached":false}
+task.TaskServer	{"port":-5,"address":"o<e/","pid":-3,"pgid":0,"command":"","since":"Z=2","detached":false}
+task.TaskServer	{"port":2,"address":"","pid":-14,"pgid":-3,"command":"\n","since":"]LM]","detached":true}
+task.TaskServer	{"port":12,"address":"$<","pid":-14,"pgid":-15,"command":" ","since":"\n","detached":false}
+task.TaskServer	{"port":-110,"address":"","pid":7,"pgid":-138,"command":"toString","since":"7k]EI;@XbnQp","detached":true,"forwarded":"0"}
+task.TaskServer	{"port":75,"address":"l=x7URqCD","pid":5,"pgid":-104,"command":" ","since":"9@l,M","detached":false}
+task.TaskServer	{"port":-137,"address":"(P@HG|m%D-?7","pid":-70,"pgid":-4,"command":"K{k{vTIRxFv","since":"","detached":true}
+task.PortForward	{"address":"","port":0}
+task.PortForward	{"address":"","port":-1}
+task.PortForward	{"address":"","port":-16}
+task.PortForward	{"address":"_+","port":-15}
+task.PortForward	{"address":"","port":112,"since":""}
+task.PortForward	{"address":"😀","port":-140}
+task.PortForward	{"address":"prototype","port":-7}
+task.Steer	{"id":"","text":"","from_agent":false,"run_id":"","written":true}
+task.Steer	{"id":"(","text":"N","from_agent":true,"run_id":"$?>I","written":false}
+task.Steer	{"id":"😀","text":"-1","from_agent":true,"run_id":"","written":false}
+task.Steer	{"id":"4294967295","text":"P'~#Vqs@(a","from_agent":false,"run_id":"V9W","written":true}
+task.Steer	{"id":"C[\"dHJlK _y=","text":"constructor","from_agent":false,"run_id":"Yg?fAT4<3X","written":false}
+task.ReviewState	"running"
+task.ReviewState	"passed"
+task.ReviewState	"failed"
+task.ReviewState	"issues"
+task.ReviewState	"stopped"
+task.ReviewerRun	{"thread_id":"","label":"","state":"passed","summary":"","issues":[]}
+task.ReviewerRun	{"thread_id":"","label":"","state":"failed","summary":null,"issues":[]}
+task.ReviewerRun	{"thread_id":"😀","label":"","state":"passed","summary":null,"issues":["","\n"]}
+task.ReviewerRun	{"thread_id":"(uf/","label":"0","state":"failed","summary":null,"issues":["\n","$?m"," ","-1"]}
+task.ReviewerRun	{"thread_id":"$cl","label":"cyVN","state":"passed","summary":null,"issues":["6v4","1#","-1"]}
+task.ReviewerRun	{"thread_id":"4294967295","label":"","state":"running","summary":null,"issues":[],"verdict":""}
+task.ReviewerRun	{"thread_id":"lm8'wz=kU~>=","label":"","state":"running","summary":null,"issues":[]}
+task.Review	{"thread_id":"","state":"issues","head":null,"summary":null,"issues":[],"fixes":0,"extra_rounds":0,"updated_at":"","reviewers":[]}
+task.Review	{"thread_id":"","state":"running","head":null,"summary":null,"issues":[],"fixes":0,"extra_rounds":0,"updated_at":"","reviewers":[]}
+task.Review	{"thread_id":"B\\9","state":"running","head":")AM","summary":null,"issues":["\u0000","","","-1"],"fixes":-2,"extra_rounds":1,"updated_at":" ","reviewers":[]}
+task.Review	{"thread_id":"4294967295","state":"stopped","head":"\t","summary":null,"issues":[],"fixes":0,"extra_rounds":6,"updated_at":"","reviewers":[]}
+task.SummaryState	"running"
+task.SummaryState	"failed"
+task.SummaryState	"stopped"
+task.SummaryState	"done"
+task.ChangeSummary	{"thread_id":"","label":"","state":"running","head":"","text":null,"updated_at":""}
+task.ChangeSummary	{"thread_id":"","label":"","state":"done","head":null,"text":null,"updated_at":""}
+task.ChangeSummary	{"thread_id":"2","label":"\\\"Ri","state":"stopped","head":null,"text":null,"updated_at":" "}
+task.ChangeSummary	{"thread_id":"_A6q","label":"-1","state":"stopped","head":null,"text":null,"updated_at":"\u0000"}
+task.ChangeSummary	{"thread_id":"Yx","label":"\t","state":"stopped","head":null,"text":null,"updated_at":""}
+task.ChangeSummary	{"thread_id":"wY)d[(qmLQJR","label":"=/THG(*o","state":"done","head":null,"text":null,"updated_at":"M?Fc|zK"}
+task.ChangeSummary	{"thread_id":"GDN0]tr","label":"__proto__","name":" ","state":"stopped","head":null,"text":"4294967295","after_run":"'?=;&b#I,F{x","updated_at":""}
+task.ChangeSummary	{"thread_id":"😀","label":"0","state":"stopped","head":">x1z8x1?Zu#|","text":null,"updated_at":""}
+task.Rewind	{"turn":0,"message_id":0,"session":""}
+task.Rewind	{"turn":0,"message_id":1,"session":""}
+task.Rewind	{"turn":-5,"message_id":11,"session":"😀"}
+task.Rewind	{"turn":0,"message_id":1,"session":" 9P"}
+task.Rewind	{"turn":16,"message_id":5,"session":"0","resume_at":"2vxh"}
+task.Rewind	{"turn":-75,"message_id":0,"session":"/A-"}
+task.Rewind	{"turn":18,"message_id":1,"session":"r?VCY8<7)kP<"}
+task.Rewind	{"turn":-128,"message_id":-131,"session":"yoNo MLTN","before_turn":"\u0000"}
+task.Task	{"id":"","profile_id":"","project_id":"","kind":"task","parent_id":null,"task_type":null,"labels":[],"group_name":null,"number":0,"key":"","pen_id":"","fanout_id":null,"created_by":"","position":-1.7976931348623123e+308,"work_dir":"","title":"","title_pinned":false,"description":"","status":"needs_attention","resolution":"wont_fix","done_at":null,"attention_reason":"","starred":true,"remind_at":null,"reminder":"","preview_url":null,"pr_url":null,"pr_checks":{"url":"","head":"","outcome":"pending","failed":[],"more_failed":1,"pending":0,"passed":1,"since":""},"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":null,"cost_usd":1.5e-323,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":false,"worktree_path":null,"worktree_state":"tearing_down","worktree_error":"","branch":null,"base_branch":"","start_from":null,"merges_into":"","carries":{"key":"","commit":null},"restack":null,"github_stack":null,"stack_title":null,"stack_description":null,"stack_pinned":true,"stack_run":null,"merging":true,"remerge":true,"merge_approval":null,"depends_on":[],"waiting":false,"session_id":"","running":true,"run_started_at":"","steerable":true,"limit_reset_at":"","agent_wait":null,"background_work":{"run_id":"","idle":false,"tasks":[]},"servers":[],"queued_message":null,"steering":[],"model":"","effort":null,"permission_mode":"acceptEdits","claude_config_id":null,"auto_allow":[],"review":null,"summaries":[],"rewind":{"turn":0,"message_id":1,"session":""}}
+task.Task	{"id":"","profile_id":"","project_id":null,"kind":"review","parent_id":null,"task_type":null,"labels":[],"group_name":"","number":1,"key":"","pen_id":"","fanout_id":"","created_by":null,"position":3.7794940824635856e-255,"work_dir":"","title":"","title_pinned":true,"description":"","status":"in_progress","resolution":null,"done_at":null,"attention_reason":null,"starred":true,"remind_at":"","reminder":null,"preview_url":"","pr_url":null,"pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":{"tokens":0,"max_tokens":0,"compact_at":null,"model":"","updated_at":"","detail_at":""},"document_at":"","cost_usd":1.1074777089626095e-110,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":null,"worktree_state":"error","worktree_error":"","branch":null,"base_branch":null,"start_from":{"type":"branch","branch":""},"merges_into":null,"carries":{"key":"","commit":null},"restack":null,"github_stack":null,"stack_title":null,"stack_description":"","stack_pinned":false,"stack_run":"","merging":true,"remerge":true,"merge_approval":null,"depends_on":[],"waiting":false,"session_id":null,"running":false,"run_started_at":"","steerable":false,"limit_reset_at":null,"agent_wait":{"reason":"","since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":null,"servers":[],"queued_message":"","steering":[],"model":"","effort":null,"permission_mode":"dontAsk","claude_config_id":null,"auto_allow":[],"review":null,"summaries":[],"rewind":{"turn":0,"message_id":0,"session":""}}
+task.StartFromInput	{"type":"commit","commit":""}
+task.StartFromInput	""
+task.StartFromInput	"\n"
+task.StartFromInput	{"type":"pull_request","number":2}
+task.StartFromInput	{"type":"task","task_id":""}
+task.StartFromInput	{"type":"branch","branch":""}
+task.StartFromInput	{"type":"commit","commit":">a-sEP$qD&O"}
+task.TaskPatch	{}
+task.TaskPatch	{"title":",b$C","use_worktree":true,"pen":""}
+task.TaskPatch	{"use_worktree":true,"reminder":null}
+task.TaskPatch	{"status":"in_review","merges_into":"prototype","todos_override":true}
+task.NewTask	{}
+task.NewTask	{"status":"in_review","task_type":"scratch","labels":["artifact","plan","artifact","plan"]}
+task.NewTask	{"group":"\u0000","title":""}
+task.NewTask	{"resolution":"wont_fix","model":null,"claude_config_id":"😀","depends_on":["Wg-lh\\:~no","<I\"?b`:QP[DX","D","__proto__","constructor","\n","RQKn&,","","5)*)PG}Dew!`","\n","constructor","4294967295"],"also_in":[]}
+task.TaskFilter	{"_tag":"ByProfile","profile_id":""}
+task.TaskFilter	{"_tag":"Projectless","profile_id":""}
+task.TaskFilter	{"_tag":"ByProject","project_id":""}
+task.TaskFilter	{"_tag":"ByProfile","profile_id":" "}
+task.TaskFilter	{"_tag":"ByProfile","profile_id":"5b","include_assistant":false}
+task.TaskFilter	{"_tag":"Projectless","profile_id":"gHL1h!9W7,I}"}
+task.TaskFilter	{"_tag":"Projectless","profile_id":"toString","include_assistant":true,"include_pen_threads":true}
+task.TaskFilter	{"_tag":"Projectless","profile_id":"😀","include_pens":true}

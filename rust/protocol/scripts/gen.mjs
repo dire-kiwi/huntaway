@@ -381,6 +381,8 @@ function fieldLines(ast, mod, owner, indent, pub) {
       ty = `Option<${ty}>`
       attrs.push("default", `skip_serializing_if = "Option::is_none"`)
       if (nullable && !numberWith(ty)) attrs.push(`deserialize_with = "crate::json::nullable::deserialize"`)
+      // An optional Unknown that came as null is null, not absent.
+      else if (ty === "Option<Value>") attrs.push(`deserialize_with = "crate::json::present"`)
     }
     const w = numberWith(ty)
     if (w) attrs.push(`with = "${w}"`)
@@ -410,6 +412,26 @@ function emitStruct(ast, mod, name, doc) {
   const slot = mod.items.length
   mod.items.push(null)
   const lines = fieldLines(ast, mod, name, "    ", "pub ")
+  if (ast.indexSignatures.length && ast.propertySignatures.length) {
+    // Named fields and rest keys: JavaScript writes an object's integer keys ("0", "1"…) before its others, whatever
+    // order they were set in, so a rest key "0" comes before the named fields. Serde's derive (as `Self::serialize`)
+    // writes the fields and the rest; the Serialize impl puts the keys in JavaScript's order.
+    mod.items[slot] = `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n#[serde(remote = "Self")]\npub struct ${name} {\n${lines.join("\n")}\n}\n
+impl Serialize for ${name} {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let value = ${name}::serialize(self, serde_json::value::Serializer).map_err(serde::ser::Error::custom)?;
+        crate::json::js_key_order(value).serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for ${name} {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        ${name}::deserialize(d)
+    }
+}
+`
+    return
+  }
   const derive = "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"
   mod.items[slot] = `${rustDoc(doc)}${derive}\npub struct ${name} {\n${lines.join("\n")}\n}\n`
 }
@@ -688,7 +710,7 @@ for (const { mod, name: groupName, group } of groups) {
 function qualify(ty, mod) {
   // A type as the tests name it: the module's own names with its path, the rest as they are (contracts' are re-exported
   // at crate::contracts).
-  return ty.replace(/\b([A-Z][A-Za-z0-9]*)\b/g, (m) => {
+  return ty.replace(/(?<!::)\b([A-Z][A-Za-z0-9]*)\b/g, (m) => {
     if (["Vec", "Option", "IndexMap", "String", "Value", "Box"].includes(m)) return m
     if (mod.names.has(m)) return `${mod.rustPath}::${m}`
     if (globalNames.has(m)) return `crate::contracts::${m}`
@@ -819,11 +841,11 @@ write(
 write(
   "rust/protocol/tests/registry/mod.rs",
   HEADER +
-    `//! A fixture's type name (\`task.Task\`, \`tasks.get#success\`) to a decode and encode through its Rust type.\n\n#![allow(clippy::all)]\n\nuse huntaway_protocol as crate_;\n\n/// Decodes \`json\` as the type named \`name\` and encodes it again; None for a name it doesn't know.\npub fn round_trip(name: &str, json: &str) -> Option<Result<String, String>> {\n    Some(match name {\n` +
-    registry.map((r) => `        ${JSON.stringify(r.name)} => rt::<${r.rust.replace(/crate::/g, "crate_::")}>(json),`).join("\n") +
+    `//! A fixture's type name (\`task.Task\`, \`tasks.get#success\`) to a decode and encode through its Rust type.\n\n#![allow(clippy::all, unused_imports)]\n\nuse indexmap::IndexMap;\nuse serde_json::Value;\n\n/// Decodes \`json\` as the type named \`name\` and encodes it again; None for a name it doesn't know.\npub fn round_trip(name: &str, json: &str) -> Option<Result<String, String>> {\n    Some(match name {\n` +
+    registry.map((r) => `        ${JSON.stringify(r.name)} => rt::<${r.rust.replace(/crate::/g, "huntaway_protocol::")}>(json),`).join("\n") +
     `\n        _ => return None,\n    })\n}\n\nfn rt<T: serde::Serialize + serde::de::DeserializeOwned>(json: &str) -> Result<String, String> {\n    let value: T = serde_json::from_str(json).map_err(|e| format!("decode: {e}"))?;\n    serde_json::to_string(&value).map_err(|e| format!("encode: {e}"))\n}\n\n/// Every name the registry knows.\npub const NAMES: &[&str] = &[\n${registry.map((r) => `    ${JSON.stringify(r.name)},`).join("\n")}\n];\n`,
 )
-write("rust/protocol/tests/fixtures/types.json", JSON.stringify(registry.map(({ name, module, export: e, rpc, side }) => ({ name, module, export: e, rpc, side })), null, 1) + "\n")
+write("rust/protocol/tests/fixtures/types.json", JSON.stringify(registry.map(({ name, rust, module, export: e, rpc, side }) => ({ name, module, export: e, rpc, side, void: rust === "()" || undefined })), null, 1) + "\n")
 write("rust/protocol/tests/fixtures/methods.json", JSON.stringify(methods, null, 1) + "\n")
 
 // Write, or with --check say what differs; a generated file the contracts no longer make is removed.

@@ -1,0 +1,52 @@
+desktop.DesktopInstall	{"version":"","phase":"verifying","received":1,"total":0,"error":"","started_at":"","finished_at":null}
+desktop.DesktopInstall	{"version":"","phase":"done","received":0,"total":-1,"error":"","started_at":"","finished_at":null}
+desktop.DesktopInstall	{"version":"\t","phase":"downloading","received":5,"total":-3,"error":"0","started_at":"","finished_at":null}
+desktop.DesktopInstall	{"version":"\u0000","phase":"unpacking","received":2,"total":-12,"error":null,"started_at":"^\"R","finished_at":""}
+desktop.DesktopInstall	{"version":"","phase":"downloading","received":142,"total":44,"error":"constructor","started_at":"","finished_at":null}
+desktop.DesktopInstall	{"version":"wKutE8mz6&~","phase":"downloading","received":-138,"total":-7,"error":"[-_G%X>xHk4P","started_at":"@[","finished_at":"{xe"}
+desktop.DesktopInstall	{"version":"{","phase":"failed","received":66,"total":-144,"error":"okS%","started_at":"","finished_at":"]84BQe>qOj\"("}
+desktop.DesktopDriverStatus	{"state":"failed","version":"","error":null,"started_at":null,"last_call_at":"","tools":-1,"stderr":""}
+desktop.DesktopDriverStatus	{"state":"running","version":null,"error":"","started_at":null,"last_call_at":null,"tools":0,"stderr":""}
+desktop.DesktopDriverStatus	{"state":"failed","version":"-1","error":"Q","started_at":null,"last_call_at":"0","tools":6,"stderr":"U"}
+desktop.DesktopDriverStatus	{"state":"running","version":"x","error":null,"started_at":null,"last_call_at":null,"tools":-12,"stderr":""}
+desktop.DesktopDriverStatus	{"state":"starting","version":"\t","error":"","started_at":"@xZWDU","last_call_at":"3hW4SDzC+)K\"","tools":86,"stderr":"ZT+;!F;szI!+"}
+desktop.DesktopStatus	{"enabled":false,"platform":"","release":{"version":"","bytes":0},"installed":null,"install":{"version":"","phase":"downloading","received":0,"total":1,"error":null,"started_at":"","finished_at":""},"driver":{"state":"failed","version":null,"error":"","started_at":null,"last_call_at":null,"tools":1,"stderr":""},"session":"","locked":false,"in_use_by":{"task_id":"","title":""}}
+desktop.DesktopStatus	{"enabled":false,"platform":"","release":{"version":"","bytes":-1},"installed":{"path":"","source":"installed","version":""},"install":null,"driver":{"state":"stopped","version":null,"error":null,"started_at":"","last_call_at":"","tools":0,"stderr":""},"session":null,"locked":null,"in_use_by":{"task_id":"","title":""}}
+desktop.DesktopStatus	{"enabled":true,"platform":" ","release":null,"installed":{"path":"","source":"path","version":null},"install":{"version":"oa86\\ubR&QO?","phase":"unpacking","received":-141,"total":0,"error":"","started_at":"","finished_at":"constructor"},"driver":{"state":"failed","version":null,"error":null,"started_at":"\u0000","last_call_at":"E\"]v?|T$f[w","tools":-96,"stderr":"constructor"},"session":null,"locked":false,"in_use_by":{"task_id":"\t","title":"Qg\\]`*MCxK'n"}}
+desktop.DesktopStatus	{"enabled":false,"platform":"-1","release":null,"installed":{"path":"😀","source":"path","version":null},"install":{"version":"O\\@~","phase":"unpacking","received":142,"total":-3,"error":null,"started_at":"","finished_at":"|Z(g:{E`pK"},"driver":{"state":"stopped","version":null,"error":"constructor","started_at":"9e{ <m78o3!J","last_call_at":null,"tools":-1,"stderr":"U/UF\""},"session":"","locked":true,"in_use_by":{"task_id":"x:'^J0kUXK;`","title":"\t"}}
+desktop.DesktopCheck	{"enabled":false,"platform":"","release":{"version":"","bytes":-1},"installed":null,"install":{"version":"","phase":"unpacking","received":0,"total":0,"error":null,"started_at":"","finished_at":""},"driver":{"state":"failed","version":null,"error":"","started_at":"","last_call_at":null,"tools":1,"stderr":""},"session":"","locked":true,"in_use_by":null,"check":""}
+desktop.DesktopCheck	{"enabled":true,"platform":"","release":null,"installed":null,"install":null,"driver":{"state":"running","version":"","error":"","started_at":null,"last_call_at":null,"tools":-1,"stderr":""},"session":"","locked":null,"in_use_by":null,"check":""}
+desktop.DesktopCheck	{"enabled":false,"platform":"\t","release":null,"installed":{"path":":m3o","source":"path","version":""},"install":null,"driver":{"state":"failed","version":null,"error":null,"started_at":"","last_call_at":"\u0000","tools":-14,"stderr":"6-by"},"session":null,"locked":null,"in_use_by":null,"check":""}
+desktop.DesktopFrame	{"mime":"","data":"","width":null,"height":-2e-323,"pid":0,"window_id":-1,"at":""}
+desktop.DesktopFrame	{"mime":"","data":"","width":null,"height":0,"pid":-1,"window_id":null,"at":""}
+desktop.DesktopFrame	{"mime":"Wm","data":"Ik","width":1.7976931348623123e+308,"height":-2.3287103473729816e-99,"pid":null,"window_id":12,"at":"y2|I"}
+desktop.DesktopFrame	{"mime":"0","data":"P&:j","width":1.5467675977107873e-265,"height":null,"pid":null,"window_id":3,"at":"alDX"}
+desktop.DesktopFrame	{"mime":"I]-ED","data":" ","width":1.684980320098725e+170,"height":null,"pid":null,"window_id":null,"at":"\t"}
+desktop.DesktopFrameResult	{"frame":{"mime":"","data":"","width":5e-324,"height":-1.7976931348623127e+308,"pid":null,"window_id":null,"at":""}}
+desktop.DesktopFrameResult	{"frame":{"mime":"","data":"","width":-1.797693134862313e+308,"height":null,"pid":null,"window_id":null,"at":""}}
+desktop.DesktopFrameResult	{"frame":{"mime":"","data":"6M?)","width":null,"height":null,"pid":null,"window_id":-6,"at":"kp0"}}
+desktop.DesktopFrameResult	{"frame":null,"reason":""}
+desktop.DesktopFrameResult	{"frame":null}
+desktop.DesktopFrameResult	{"frame":{"mime":"Qq889WSL6^l:","data":"YmIJ>\\Udn3@\\","width":-1.1101150470605843e+89,"height":-3.5e-323,"pid":-55,"window_id":null,"at":""},"reason":"\u0000"}
+desktop.DesktopFrameResult	{"frame":{"mime":"uC]Nc@b.&q,w","data":"-1","width":-4.108792884212318e-61,"height":-2e-323,"pid":-139,"window_id":null,"at":"`"}}
+desktop.DesktopOpStatus	"interrupted"
+desktop.DesktopOpStatus	"failed"
+desktop.DesktopOpStatus	"running"
+desktop.DesktopOpStatus	"ok"
+desktop.DesktopOp	{"id":"","task_id":"","run_id":"","op_id":null,"tool":"launch","summary":"","status":"ok","result":"","created_at":"","finished_at":null}
+desktop.DesktopOp	{"id":"","task_id":"","run_id":"","op_id":null,"tool":"launch","summary":"","status":"running","result":null,"created_at":"","finished_at":""}
+desktop.DesktopOp	{"id":"","task_id":" ","run_id":null,"op_id":"😀","tool":"launch","summary":"%","status":"interrupted","result":null,"created_at":" ","finished_at":"-t-c"}
+desktop.DesktopOp	{"id":"","task_id":" ","run_id":null,"op_id":"lXeK","tool":"act","summary":"-1","status":"interrupted","result":"","created_at":"","finished_at":null}
+desktop.DesktopOp	{"id":"r","task_id":"\n","run_id":"toString","op_id":null,"tool":"act","summary":"\"hv2!9q)LW@3","status":"interrupted","result":"","created_at":"\t","finished_at":null}
+desktop.DesktopOp	{"id":"constructor","task_id":"\"*j","run_id":null,"op_id":"😀","tool":"launch","summary":"","status":"running","result":null,"created_at":"4294967295","finished_at":null}
+desktop.DesktopTarget	{"pid":0,"window_id":-1,"at":""}
+desktop.DesktopTarget	{"pid":0,"window_id":0,"at":""}
+desktop.DesktopTarget	{"pid":0,"window_id":-4,"at":"v.SS"}
+desktop.DesktopTarget	{"pid":7,"window_id":null,"at":""}
+desktop.DesktopTarget	{"pid":-12,"window_id":null,"at":""}
+desktop.DesktopTarget	{"pid":4,"window_id":null,"at":"prototype"}
+desktop.DesktopTarget	{"pid":-40,"window_id":null,"at":"Wm>"}
+desktop.DesktopTarget	{"pid":-65,"window_id":null,"at":"gOo$kv1Ja_X+"}
+desktop.TaskDesktop	{"ops":[],"target":null}
+desktop.TaskDesktop	{"ops":[],"target":{"pid":0,"window_id":0,"at":""}}
+desktop.TaskDesktop	{"ops":[{"id":")y=O","task_id":"","run_id":null,"op_id":"","tool":"launch","summary":"","status":"running","result":"0","created_at":"0","finished_at":null}],"target":{"pid":-3,"window_id":null,"at":"=hlu"}}

@@ -1,0 +1,36 @@
+host.HostEffort	"low"
+host.HostEffort	"xhigh"
+host.HostEffort	"high"
+host.HostRole	"access"
+host.HostRole	"projects"
+host.TerminalTool	{"id":"","name":"","command":""}
+host.TerminalTool	{"id":"","name":"\n","command":"\n"}
+host.TerminalTool	{"id":"😀","name":"😀","command":""}
+host.TerminalTool	{"id":"u@)vKxE>~b)v","name":"\n","command":""}
+host.TerminalTool	{"id":"toString","name":";_UB}&|B`4>}","command":"toString"}
+host.TerminalTool	{"id":"😀","name":"\u0000","command":"m'nmu{"}
+host.HostSettings	{"default_model":null,"default_effort":null,"default_permission_mode":"plan","scratch_host":null,"terminal_tools":[],"public_url":null,"release_prereleases":false,"settings_sync":false}
+host.HostSettings	{"default_model":null,"default_effort":"xhigh","default_permission_mode":null,"scratch_host":"","terminal_tools":[],"public_url":"","release_prereleases":false,"settings_sync":false}
+host.HostSettings	{"default_model":null,"default_effort":null,"default_permission_mode":null,"scratch_host":"\n","terminal_tools":[{"id":"lVk","name":"0","command":"\u0000"},{"id":"\t","name":"\n","command":""}],"public_url":"~YO","release_prereleases":true,"settings_sync":true}
+host.HostSettings	{"default_model":null,"default_effort":null,"default_permission_mode":null,"scratch_host":"😀","terminal_tools":[{"id":"Xl*,Fc?r","name":"","command":""},{"id":"\n","name":"y^H?Y+Rc.","command":""},{"id":"","name":"prototype","command":"~kJIZi`{Kutm"},{"id":"😀","name":"","command":"\t"},{"id":"K~.1%","name":" ","command":""},{"id":"prototype","name":"I","command":",K$O3"},{"id":" ","name":"constructor","command":"5VC$JVNdE"},{"id":"|+","name":"X","command":"Whss"},{"id":"","name":"[s{VE+rB0.","command":">{R?fI7t8+Cm"},{"id":"6'\\NPN]Dl:t}","name":"prototype","command":";~'6x(h"}],"public_url":"aD:&H$\\:Iu!y","release_prereleases":false,"socks_proxy":"","settings_sync":true,"experiments":["constructor","4294967295","s[5da!S~njf]","","td/B#+Z6s6ut","`%~g?q{%0up:","","","0","|Pem~\"","prototype","\t"],"role":"projects"}
+host.HostSettingsPatch	{}
+host.HostSettingsPatch	{"default_effort":"low","experiments":[]}
+host.HostSettingsPatch	{"default_model":"toString","scratch_host":"ck|","release_prereleases":true,"socks_proxy":null,"experiments":["a2ui","learning","code_mode","learning","draft_cards","code_mode"]}
+host.UpdatesFrom	"releases"
+host.UpdatesFrom	"checkout"
+host.Health	{"ok":true,"host_id":"","version":"","protocol":0,"capabilities":[],"commit":null}
+host.Health	{"ok":true,"host_id":"","version":"","protocol":0,"capabilities":[],"commit":""}
+host.Health	{"ok":true,"host_id":"\t","version":"😀","protocol":4,"capabilities":[""],"commit":null}
+host.Health	{"ok":true,"host_id":"\u0000","version":"+i","protocol":-6,"capabilities":[],"commit":"-1"}
+host.Health	{"ok":true,"host_id":"😀","version":"","protocol":-14,"capabilities":["o$Hq",""],"commit":null}
+host.Health	{"ok":true,"host_id":"-1","version":"iQ=mkjuTIF","protocol":6,"capabilities":[],"commit":null,"name":"+;xDLb[wzN?^"}
+host.HostInfo	{"host_id":"","host_name":"","build_id":"","version":"","protocol":0,"capabilities":[],"read_only":true,"commit":null,"updates_from":"checkout","agents":true,"agent_clis":[],"data_dir":"","hostname":"","home":null}
+host.HostInfo	{"host_id":"","host_name":"","build_id":"","version":"","protocol":-1,"capabilities":[],"read_only":true,"commit":null,"updates_from":"releases","agents":false,"agent_clis":[],"data_dir":"","hostname":"","home":null}
+host.HostInfo	{"host_id":" ","host_name":"","build_id":"HM?5","version":"\n","protocol":16,"capabilities":[],"read_only":true,"commit":null,"updates_from":"checkout","agents":true,"agent_clis":[" ","O",""],"data_dir":"","hostname":"\t","home":null}
+host.HostInfo	{"host_id":"w-X7L,>KVcP7","host_name":"\u0000","build_id":"","version":"4294967295","protocol":137,"capabilities":[],"read_only":false,"commit":null,"updates_from":"checkout","agents":true,"agent_clis":["","R{h"],"data_dir":"😀","hostname":"constructor","home":null}
+host.Host	{"id":"","name":"","local":false,"connected":true,"mode":"reverse","agents":false,"url":null,"version":null,"protocol":1,"capabilities":[],"commit":null,"updates_from":"checkout","last_seen":"","last_message_at":"","uplink":true}
+host.Host	{"id":"","name":"","local":true,"connected":false,"mode":"ssh","agents":null,"url":null,"version":"","protocol":1,"capabilities":[],"commit":"","updates_from":"checkout","last_seen":null,"last_message_at":"","uplink":false}
+host.Host	{"id":"u2","name":"wyK","local":false,"connected":false,"mode":"mesh","agents":null,"url":null,"version":null,"protocol":0,"capabilities":[],"commit":null,"updates_from":"releases","last_seen":"","last_message_at":null,"uplink":true}
+host.Host	{"id":"","name":"","local":false,"connected":true,"mode":"local","agents":null,"url":null,"version":"-1","protocol":null,"capabilities":["4294967295","\n","","","constructor","","😀"],"commit":null,"updates_from":"releases","last_seen":"","last_message_at":"__proto__","uplink":true}
+host.Host	{"id":" ","name":".KLfarz^}}3Y","local":true,"connected":false,"mode":"reverse","agents":null,"url":null,"version":null,"protocol":null,"capabilities":["constructor"],"commit":",C*~,T\\gHL=_","updates_from":"releases","last_seen":null,"last_message_at":"y3g\"BH>H","uplink":false}
+host.Host	{"id":"","name":"prototype","local":true,"connected":false,"mode":"reverse","agents":false,"url":"prototype","version":null,"protocol":109,"capabilities":[],"commit":"toString","updates_from":"releases","last_seen":"tYeF~eezbKNO","last_message_at":null,"uplink":true}

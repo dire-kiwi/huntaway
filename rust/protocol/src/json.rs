@@ -125,6 +125,34 @@ pub mod js_number {
     }
 }
 
+/// An object's keys in the order JavaScript keeps them: the array indices (`"0"`, `"7"`, not `"07"` or `"-1"`) first,
+/// in numeric order, then the others in the order they were set. Only the object's own keys: what is in it is as given.
+pub fn js_key_order(value: serde_json::Value) -> serde_json::Value {
+    fn index(key: &str) -> Option<u32> {
+        let n: u32 = key.parse().ok()?;
+        (n != u32::MAX && n.to_string() == key).then_some(n)
+    }
+    match value {
+        serde_json::Value::Object(map) => {
+            let (mut indices, others): (Vec<_>, Vec<_>) =
+                map.into_iter().partition(|(k, _)| index(k).is_some());
+            indices.sort_by_key(|(k, _)| index(k));
+            serde_json::Value::Object(indices.into_iter().chain(others).collect())
+        }
+        other => other,
+    }
+}
+
+/// An optional key's value, whatever it is (`null` included): `Schema.optionalKey(Schema.Unknown)`, where `null` is a
+/// value. Use with `#[serde(default, deserialize_with = "json::present", skip_serializing_if = "Option::is_none")]`.
+pub fn present<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(d).map(Some)
+}
+
 /// `Schema.optional(Schema.NullOr(…))`: an absent key is `None`, `null` is `Some(None)`. Use with
 /// `#[serde(default, deserialize_with = "nullable::deserialize", skip_serializing_if = "Option::is_none")]`.
 pub mod nullable {

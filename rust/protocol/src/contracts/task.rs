@@ -942,7 +942,11 @@ pub struct AgentWait {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<Status>,
     /// The first subagent that finished during the wait, kept until the call returns.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::present"
+    )]
     pub subagent_finished: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_request: Option<WaitPr>,
@@ -973,7 +977,11 @@ pub struct WaitPr {
     /// What ends the wait besides its being merged or closed.
     pub events: Vec<WaitPrEventsItem>,
     /// What a read found that ends the wait, kept until the call returns.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::present"
+    )]
     pub news: Option<Value>,
 }
 

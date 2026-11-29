@@ -1,0 +1,23 @@
+agentConfig.AgentConfig	{"id":"","name":"","config_dir":"","agent":"claude","show_usage":true,"restart_window":false,"api_url":"","settings_api_url":"","has_api_key":true,"has_management_key":true,"created_at":""}
+agentConfig.AgentConfig	{"id":"","name":"","config_dir":"","agent":"acp","show_usage":false,"restart_window":true,"api_url":"","settings_api_url":null,"has_api_key":true,"has_management_key":false,"created_at":""}
+agentConfig.AgentConfig	{"id":"k\"(","name":"","config_dir":"","agent":"codex","show_usage":true,"restart_window":false,"api_url":"-1","settings_api_url":" ","has_api_key":false,"has_management_key":true,"created_at":"0"}
+agentConfig.AgentConfig	{"id":")","name":"\t","config_dir":"","agent":"claude","show_usage":true,"restart_window":true,"api_url":null,"settings_api_url":"c9 k","has_api_key":true,"has_management_key":false,"created_at":"Y"}
+agentConfig.AgentConfig	{"id":"","name":"Gx*ocZ%v_}x","config_dir":"zWP>r1d","agent":"acp","command":"0","show_usage":false,"restart_window":true,"api_url":null,"settings_api_url":null,"has_api_key":false,"has_management_key":false,"created_at":"x,H 6z=Uh2F:"}
+agentConfig.AgentConfig	{"id":"}","name":"4294967295","config_dir":"4294967295","agent":"claude","show_usage":false,"restart_window":false,"api_url":"-1","settings_api_url":"8PgL+\"-&p","has_api_key":false,"has_management_key":false,"created_at":".EelHt=e>sG%"}
+agentConfig.AgentModel	{"id":"","name":"","description":"","is_default":true,"efforts":[],"default_effort":null}
+agentConfig.AgentModel	{"id":"","name":"","description":null,"is_default":true,"efforts":[],"default_effort":null}
+agentConfig.AgentModel	{"id":"","name":"","description":null,"is_default":false,"efforts":[],"default_effort":null}
+agentConfig.AgentModel	{"id":"","name":"7I#nj{Oy$Bb~","description":null,"is_default":false,"efforts":[],"default_effort":"\t"}
+agentConfig.NewAgentConfig	{"name":""}
+agentConfig.NewAgentConfig	{"name":"Hgm","management_key":"\n"}
+agentConfig.NewAgentConfig	{"name":"\t","api_url":"pAtb"}
+agentConfig.NewAgentConfig	{"name":"vM?/","api_key":"0"}
+agentConfig.NewAgentConfig	{"name":"x'LXCv}\"_","api_url":"-$\\zrQhSS}X,","management_key":null}
+agentConfig.NewAgentConfig	{"name":"\\ Igk"}
+agentConfig.NewAgentConfig	{"name":"l2;[HWYU$@","agent":"codex","command":""}
+agentConfig.AgentConfigPatch	{}
+agentConfig.AgentConfigPatch	{"config_dir":""}
+agentConfig.AgentConfigPatch	{"agent":"claude"}
+agentConfig.AgentConfigPatch	{"config_dir":"\u0000","command":null,"show_usage":false,"management_key":""}
+agentConfig.AgentConfigPatch	{"config_dir":"i,N1~q:","agent":"claude","command":null,"show_usage":false,"api_url":"TabY`@@oyX9="}
+agentConfig.AgentConfigPatch	{"agent":"claude","restart_window":false,"api_url":null,"api_key":"4294967295"}
