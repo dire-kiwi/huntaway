@@ -588,8 +588,17 @@ impl Areas {
         by: &Actor,
     ) -> Result<Task, Fail> {
         let read = self.db.read(|c| load(c, id))?;
-        // No merge area reads git and GitHub here yet: the facts with nothing read (`NO_GIT_FACTS`).
-        let git = GitFacts::default();
+        // What git and GitHub say, read before the task's lock by the merge area (`MergeFacts.read`): the facts with
+        // nothing read (`NO_GIT_FACTS`) when the change needs none or no merge area is registered.
+        let reader = self
+            .merge_facts
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let git = match reader {
+            Some(r) if super::decide::needs_git_facts(&read, patch) => r.read(&read, patch).await,
+            _ => GitFacts::default(),
+        };
         let _held = self.locks.lock(LockKey::Task(id.to_owned())).await;
         let at = now();
         let no_agents = self.no_agents;

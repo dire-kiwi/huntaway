@@ -651,6 +651,116 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   `approvedByReviews`, on the fake gh (`rust/git/tests/github.rs`); `tests/golden_github.rs` against the TypeScript;
   `mcp-diff.mjs`, `wire-diff.mjs` and `tests/parity/pr-wire.sh` on the wire and the folder (03-testing.md).
 
+#### As built in R5.5: `Restack` and GitHub's stacks (`huntaway-git`)
+
+- **`huntaway_git::restack::Restack`** is git/Restack.ts with `restack::git` for restack/git.ts, step for step (the
+  same git commands, hooks off, the `huntaway-restack-` worktree under the temp folder, `--force-with-lease`, the
+  texts): `reconcile_dependants(&Task)`, `schedule(id)` (a tokio task per restack, under the board's `KeyedLock`
+  `LockKey::Restack(repo)` and then the level's worktree lock, `Worktrees::with_lock`), `after_run(id)`, `settled(id)`
+  (what a launch waits for: `LaunchFacts::set_before_work`, wired in `runs_area.rs`) and `resume()`. Its writes are
+  `Areas::tasks_change` as the board (derived columns, the `task` event, the reactor's offer), its notices the git
+  board's; the first conflict offers `Change::RestackAsk` with huntaway-prompts' `restack` text. Whether an agent is in
+  a level's worktree is `Worktrees::agent_in_worktree` or, once `main.rs` sets it (`set_is_running`), the runs area's
+  `is_running` of the task and its review threads. `set_after_rebase` is the TypeScript's `AfterRebase`.
+- **`huntaway_git::github::stacks::GhStacks`** is github/GhStacks.ts: `link(id)` (in the background, one at a time
+  under a semaphore, a failure said once per pull-request pair), `link_all()`, `settled()`, `restacked`, `retarget`,
+  `set_wait` (`GhStackWait`). **`GitHubAccess`** gained `restacked`, `retarget` and `link_stacks`, which default to
+  `noGitHubStacks`'s answers; **`GitHubAccessStacked`** (`GitHubAccessLive` with `GhStacks`) has them, and is what
+  `Restack` is given. `TaskBase` keeps the live access (it needs none of them). The fake gh had GitHub's stacks already.
+- **The server**: `GitArea.restack` and `GitArea.github.stacks`. The reactor: `RunExited` → `restack.after_run`; a
+  `TaskChanged` to merged → `restack.reconcile_dependants` (before the merge queue, so a waiting level waits for its
+  restack); a `pr_url` set or changed → `stacks.link`. Recovery (`recovery::run`, which now takes the git area):
+  `restack.resume()` and `stacks.link_all()` in the background, after the runs' re-attach. `huntaway-store`'s
+  `task::restacks_due` and `unstacked_pr_projects` are TaskRepo's.
+- **Checked** (`rust/git/tests/stacks.rs`, 18 cases): Stacks.test.ts' restack cases (a squash-merged level below, an
+  upstream that's another branch, three levels, a conflict to the agent then the user then finished by a run's end,
+  remote ahead and uncommitted, no remote, an agent running, a restack due at a restart; and a reviewer the runs area
+  says runs) and GhStacks.test.ts' (linking and a second level not stacked, said once; the level below linked first;
+  linking at a start; not on one whose base will change; GitHub's restack taken in; unstacking before a retarget,
+  recorded or not; the wait given up and an unstacked level), on real git and the Rust fake gh. No reactor runs there:
+  the tests call what it would, and read `RestackAsk` off the queue. **Left to the flow area**, with `MergeTargets` and
+  `Merges`: `RestackAsk`'s send (`askToRestack`), and the cases "a waiting level merges once restacked", "a restacked
+  level's agent is told…", "a waiting level can be talked to…", where held tasks go and the whole-stack merges; the
+  retarget case sends its level onward with the columns `setTarget`'s `onward` writes.
+
+#### As built in R5.4 and R5.5: reviews, merges and stacks (`huntaway-flow`)
+
+`rust/flow` (`huntaway-flow`) was made in R5.4 with `review` and `merge`; `writes` is review/taskWrites.ts (a task's
+write under its lock in one transaction that may read what decides it, `huntaway_runs::service::write` for the derived
+columns and the `task` event, then the board's `TaskChanged`) and `FlowError` (`ReviewRefused`, a refused send, the
+board's errors; `to_rpc` is the RPC's `reviewRefused`/`sendRefused`). The server builds the area in `flow_area.rs`
+(`Server::flow()`, after the runs area): `FlowArea { reviews, summaries, in_review, merges, gate, targets,
+stack_threads }`.
+
+- **`review::{model, repo, work, stats, reviews, summaries}`** (model.ts, ReviewRepo.ts, work.ts, ReviewStats.ts,
+  changesCode.ts, Reviews.ts, Summaries.ts), function for function, the same texts: who reviews (the project's, else
+  the profile's, else one with the task's config, `LaunchFacts::config`), a thread per reviewer kept from one review
+  to the next, the prompt (`huntaway_prompts::texts::review`), the part's `after_run`, the later-run check and the
+  recording in one transaction under the task's lock, `LockKey::Review`/`Summary` for one start at a time; `submit`
+  (stats in `review_stats` with the work's effort, in the same transaction), a part's end, `combine`, a round of fixes
+  (`review_round`) or Needs attention out of rounds, `extend`, `supersede`, `stop_task`, `reconcile_all`
+  (Recovery), `held` (`ReviewDue`). The rows are `huntaway_store::rows::review`. A JSON column's keys are in the
+  struct's order (the contract's), where the TypeScript writes its spreads' order: the same values, the same wire.
+- **`submit_review`** is registered by `flow_area::register_tools` in its stub's place (null arguments dropped, a lone
+  string a list of one, then its parameters decoded, as `threadTool` does); `RunEnds.reviews` is on.
+- **`merge::{decide, request, sets, targets}`** (decide.ts, request.ts, sets.ts, targets.ts) are pure over
+  `huntaway_board::tasks::lanes`; **`gate::MergeGate`** (`required`, `request_summary`, `ask` with the card's
+  metadata in the TypeScript's order, `settle`, `decide`; `GateDecider` is what `Questions::on_merge_approval` gets);
+  **`merges::Merges`** (`reconcile_lane` under `LockKey::Merges`, `reconcile_all`, `task_changed` with the lane
+  columns and the sets' notes); **`merge_targets::MergeTargets`** (`task_changed`, `set_target`, `merge_stack`,
+  `ask_to_restack`); **`facts::MergeFacts`**, the `MergeFactsReader` the board's `tasks_update` asks before the task's
+  lock (`Areas::register_merge_facts`: a seam added to `huntaway-board`, as MergeFacts.ts is the tasks area's).
+- **The server**: the reactor's `RestackAsk`, `ReviewFinished`, `ReviewDue`, `PromptStarted`, and in `TaskChanged`
+  the TypeScript's order (restack, merge targets, merge queue, the In review rule, stack titles and threads); Recovery's
+  `Merges.reconcileAll` after `reattach` and `Reviews.reconcileAll` after `startUnblocked`; `tasks.review`,
+  `extendReview`, `summarize`, `mergeTarget`, `mergeStack` served, and `tasks.stop` is `Reviews.stopTask`.
+- **Checked**: `rust/runs/scripts/runs-flow.mjs` (a review with a round of fixes, a summary, a merge request, a target
+  closed and its task sent onward) and `tests/parity/runs-swap.sh --review` the same on both hosts; the refusals in
+  `wire-cases.json` (12 cases); model.test.ts (15 unit tests, `review/model_tests.rs`; its prompt texts are
+  `rust/prompts`' goldens'), Reviews.test.ts (all 24, `tests/reviews.rs`), decide.test.ts, request.test.ts and
+  sets.test.ts (29 unit tests, `merge/*_tests.rs`; decide.test.ts's lanes and stacks blocks are huntaway-board's
+  `lanes` tests), Merges.test.ts (all 7), Stacks.test.ts's MergeTargets and Merges cases and SetsLanding.test.ts's
+  landing cases (`tests/merges.rs`, 19). Not ported: "a restacked level's agent is told…" (`Prompts` leaves the stack
+  facts out), SetsLanding's "leaving the set" (the tasks area's). **Decided** in the tests: a launch here fails at once
+  (no ia-shim), so `tests/reviews.rs`' reactor holds the board's launches' ends until its `settle`, as though they took
+  a while. A write's decision reads through its own transaction (`rows::run::has_active`, not `Runs::is_running`,
+  whose read connection can't see the write and, on a database in memory, panics).
+- **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
+  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
+  and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
+  says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
+  run without its merge knob) and the user moves the task to Done.
+
+- **`review::in_review::InReview`** (InReview.ts's `sweep` and watcher; Fix broken checks stayed R5.3's
+  `github::fix_checks`): the tasks in In review with a pull request in projects that watch them
+  (`huntaway_store::rows::pr_watch::in_review`), each read every 120 s from when the board first sees it there (a sweep
+  every 15 s, the first at once, four reads at a time; nothing with `--no-agents`), as its task's account, through
+  `PrWatch`; failures back off as a wait's do and are said once at `GIVE_UP`; news the project wakes for goes to an idle
+  agent through `Runs::send` (`Outgoing::board`, the `wakeMessage` text with the failed jobs' logs), checked again after
+  the logs are read (`set_after_logs` is the TypeScript's `AfterLogs`). The pure rules (`decideWake`, `idle`, `woke`,
+  `COMMENT_WAKES`) are `huntaway_git::github::pr_watch::in_review`; `pr_watch::read_row`/`write_row` are public for
+  the wake's transaction. Its clock is the service's (`set_clock`, milliseconds), so tests sweep "as though n reads'
+  time had gone by" without pausing tokio's clock, which would time gh's calls out at once. `FlowArea.in_review`;
+  `main.rs` spawns the watcher. Checked: InReview.test.ts's eight watcher cases and its Fix broken checks case
+  (`rust/flow/tests/in_review.rs`, on the Rust fake gh and the runs area with no ia-shim, a reactor of the test's own
+  taking `RunExited`). Where it differs: a wake's run fails to launch at once here, so the first case checks the task
+  left In review rather than that it is In progress.
+- **`merge::stack_threads::StackThreads`** (tasks/StackThreads.ts, HE-105): the pure rules (`stack_thread_title`,
+  `is_stack_thread`, `stack_thread_of`, `held_level`, `home_in`, `settle_threads`) and the service: `thread`
+  (`tasks.stackThread`: found or made in the transaction that looks for it, in the stack's project under its bottom,
+  pinned "Stack: …", its first config; `Invalid` `id` for a task in no stack), `find`, `move_under` and `settle` (the
+  reactor's step: the threads moved where their stacks' homes are; the ones with no stack left are given back, and the
+  reactor aborts their runs and deletes them with `Areas::tasks_delete`). **Not here**: TaskDeletion's `beforeDelete`
+  and `rehome` (the thread moved before a deleted task's row goes): the board's delete gives a thread to the first level
+  on the deleted task (`lanes::stack_thread_heir`) and `settle` moves it on from there; TaskDeletion's unstacking of
+  the levels on a merged task (`TaskBase::unstack`) isn't called by the board's delete yet, so the ported case does it
+  first, as TaskDeletion would. Checked: settleThreads.test.ts's 6 cases (unit tests) and StackThreads.test.ts's but
+  the one on the system prompts (`Prompts` leaves the stack facts out on this host), 9, on the board's services with
+  the reactor's two stack steps (`rust/flow/tests/stack_threads.rs`).
+- **Stack titles** were ported twice at once: as `merge::stack_titles` here (with no title model) and, with the model,
+  as huntaway-agents' `titles::stack` (R3.6). The server uses the latter (the runs area's `stack_titles`: the reactor's
+  `changed`, `tasks.updateStack`, Recovery's `resume`); the flow crate's copy was removed on merging, its title cases
+  with it (huntaway-agents has its own).
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three

@@ -252,6 +252,15 @@ checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run'
 done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
 (R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
+R5.4 and R5.5 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r54-and-r55-reviews-merges-and-stacks-huntaway-flow)):
+`huntaway-flow` with `review` (Reviews, Summaries, ReviewStats, ReviewRepo, InReview's watcher, `submit_review`) and
+`merge` (Merges with decide.ts's lanes, request.ts, MergeGate, MergeTargets, MergeFacts, StackThreads, StackTitles but
+the model's write), `huntaway-git`'s `Restack` and `GhStacks`, their reactor and recovery steps and RPCs. Checked: the
+TS tests' cases (see 01-crates.md), runs-flow with a review, a round of fixes, a summary and a merge request on both
+hosts with fake-claude and `--fake-gh`, `runs-swap.sh --review`, the wire cases. Not done: "done when" `flow.test.ts`
+in `e2e-rust` (no `e2e-rust` suite yet; runs-flow is its stand-in), the agent's own `update_task` at the end of a merge
+(R4.3), workflows' parts (R7.4), the stack titles' model (R3.6).
+
 ## R6: Codex and ACP
 
 | Task | Title | Does | Size | Needs | Read | Done when |
