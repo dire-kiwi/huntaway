@@ -4,8 +4,8 @@
 //! account's refresh token is tried with Google once, through a [`TokenClient`] (tests give their own; nothing here
 //! reaches Google but `ReqwestToken`).
 //!
-//! The global server's row and the profile's switch are the agent tools' (`AgentTools`, R7.2): until that area is on
-//! the Rust host, they're read and written here with its SQL, and `agent_tools_changed` published as it does.
+//! The global server's row and the profile's switch are the agent tools' (`AgentTools`, R7.2, which came at the same
+//! time and keeps no cache): they're read and written here with its SQL, and `agent_tools_changed` published as it does.
 //! Not here: the consent flow (`huntaway google-auth`, `cli/googleAuth.ts`), which is R9.3's.
 
 use std::os::unix::fs::PermissionsExt;

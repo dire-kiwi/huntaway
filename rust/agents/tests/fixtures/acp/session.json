@@ -1,0 +1,8107 @@
+{
+ "sessions": [
+  {
+   "raw": {
+    "sessionId": "s",
+    "modes": {
+     "currentModeId": "default",
+     "availableModes": [
+      {
+       "id": "default"
+      },
+      {
+       "id": "auto_edit"
+      },
+      {
+       "id": "yolo"
+      }
+     ]
+    },
+    "configOptions": [
+     {
+      "id": "model",
+      "name": "Model",
+      "category": "model",
+      "type": "select",
+      "currentValue": "flash",
+      "options": [
+       {
+        "value": "flash",
+        "name": "Flash"
+       },
+       {
+        "group": "pro",
+        "name": "Pro",
+        "options": [
+         {
+          "value": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "thinking",
+      "name": "Thinking",
+      "category": "thought_level",
+      "type": "select",
+      "currentValue": "low",
+      "options": [
+       {
+        "value": "low",
+        "name": "Low"
+       },
+       {
+        "value": "high",
+        "name": "High"
+       }
+      ]
+     },
+     "not an option"
+    ]
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Config",
+      "configId": "model",
+      "value": "pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "Config",
+      "configId": "thinking",
+      "value": "high"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort max"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort minimal"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort nested"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "SetMode",
+      "modeId": "auto_edit"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "SetMode",
+      "modeId": "yolo"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": "flash",
+   "currentMode": "default",
+   "reportsModes": true,
+   "asksNothing": false,
+   "modelList": {
+    "models": [
+     {
+      "id": "flash",
+      "name": "Flash",
+      "description": null
+     },
+     {
+      "id": "pro",
+      "name": "Pro",
+      "description": "Big"
+     }
+    ],
+    "current": "flash",
+    "efforts": [
+     "low",
+     "high"
+    ],
+    "default_effort": "low"
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": "pro",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "pro",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "high"
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "flash",
+     "currentMode": "default",
+     "reportsModes": true,
+     "asksNothing": false,
+     "modelList": {
+      "models": [
+       {
+        "id": "flash",
+        "name": "Flash",
+        "description": null
+       },
+       {
+        "id": "pro",
+        "name": "Pro",
+        "description": "Big"
+       }
+      ],
+      "current": "flash",
+      "efforts": [
+       "low",
+       "high"
+      ],
+      "default_effort": "low"
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "configOptions": [
+     {
+      "id": "model",
+      "category": "model",
+      "type": "select",
+      "currentValue": "pro",
+      "options": [
+       {
+        "value": "claude-opus-4-6"
+       },
+       {
+        "value": "gpt-5.4"
+       }
+      ]
+     }
+    ]
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "Config",
+      "configId": "model",
+      "value": "claude-opus-4-6"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "Config",
+      "configId": "model",
+      "value": "gpt-5.4"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": "pro",
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [
+     {
+      "id": "claude-opus-4-6",
+      "name": "claude-opus-4-6",
+      "description": null
+     },
+     {
+      "id": "gpt-5.4",
+      "name": "gpt-5.4",
+      "description": null
+     }
+    ],
+    "current": "pro",
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": "pro",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "claude-opus-4-6",
+          "name": "claude-opus-4-6",
+          "description": null
+         },
+         {
+          "id": "gpt-5.4",
+          "name": "gpt-5.4",
+          "description": null
+         }
+        ],
+        "current": "pro",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": "pro",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "claude-opus-4-6",
+          "name": "claude-opus-4-6",
+          "description": null
+         },
+         {
+          "id": "gpt-5.4",
+          "name": "gpt-5.4",
+          "description": null
+         }
+        ],
+        "current": "pro",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": "pro",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "claude-opus-4-6",
+          "name": "claude-opus-4-6",
+          "description": null
+         },
+         {
+          "id": "gpt-5.4",
+          "name": "gpt-5.4",
+          "description": null
+         }
+        ],
+        "current": "pro",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": "pro",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "claude-opus-4-6",
+          "name": "claude-opus-4-6",
+          "description": null
+         },
+         {
+          "id": "gpt-5.4",
+          "name": "gpt-5.4",
+          "description": null
+         }
+        ],
+        "current": "pro",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": "pro",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "claude-opus-4-6",
+          "name": "claude-opus-4-6",
+          "description": null
+         },
+         {
+          "id": "gpt-5.4",
+          "name": "gpt-5.4",
+          "description": null
+         }
+        ],
+        "current": "pro",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "pro",
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [
+       {
+        "id": "claude-opus-4-6",
+        "name": "claude-opus-4-6",
+        "description": null
+       },
+       {
+        "id": "gpt-5.4",
+        "name": "gpt-5.4",
+        "description": null
+       }
+      ],
+      "current": "pro",
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "models": {
+     "currentModelId": "a",
+     "availableModels": [
+      {
+       "modelId": "a"
+      },
+      {
+       "modelId": "b",
+       "name": "B",
+       "description": "Bee"
+      }
+     ]
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "SetModel",
+      "modelId": "b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": "a",
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [
+     {
+      "id": "a",
+      "name": "a",
+      "description": null
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "description": "Bee"
+     }
+    ],
+    "current": "a",
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": "a",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "a",
+          "name": "a",
+          "description": null
+         },
+         {
+          "id": "b",
+          "name": "B",
+          "description": "Bee"
+         }
+        ],
+        "current": "a",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": "a",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "a",
+          "name": "a",
+          "description": null
+         },
+         {
+          "id": "b",
+          "name": "B",
+          "description": "Bee"
+         }
+        ],
+        "current": "a",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": "a",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "a",
+          "name": "a",
+          "description": null
+         },
+         {
+          "id": "b",
+          "name": "B",
+          "description": "Bee"
+         }
+        ],
+        "current": "a",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": "a",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "a",
+          "name": "a",
+          "description": null
+         },
+         {
+          "id": "b",
+          "name": "B",
+          "description": "Bee"
+         }
+        ],
+        "current": "a",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": "a",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "a",
+          "name": "a",
+          "description": null
+         },
+         {
+          "id": "b",
+          "name": "B",
+          "description": "Bee"
+         }
+        ],
+        "current": "a",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "b",
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [
+       {
+        "id": "a",
+        "name": "a",
+        "description": null
+       },
+       {
+        "id": "b",
+        "name": "B",
+        "description": "Bee"
+       }
+      ],
+      "current": "b",
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "models": {
+     "currentModelId": null,
+     "availableModels": null
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "b",
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": "b",
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {},
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "s",
+    "modes": {
+     "currentModeId": "yolo",
+     "availableModes": [
+      {
+       "id": "default"
+      },
+      {
+       "id": "yolo"
+      }
+     ]
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": "yolo",
+   "reportsModes": true,
+   "asksNothing": true,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": "yolo",
+     "reportsModes": true,
+     "asksNothing": true,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "s",
+    "configOptions": [
+     {
+      "id": "mode",
+      "name": "Mode",
+      "category": "mode",
+      "type": "select",
+      "currentValue": "yolo",
+      "options": [
+       {
+        "value": "default",
+        "name": "Default"
+       },
+       {
+        "value": "yolo",
+        "name": "YOLO"
+       }
+      ]
+     }
+    ]
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "Config",
+      "configId": "mode",
+      "value": "default"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "Config",
+      "configId": "mode",
+      "value": "default"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "Config",
+      "configId": "mode",
+      "value": "default"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "Config",
+      "configId": "mode",
+      "value": "default"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "Config",
+      "configId": "mode",
+      "value": "default"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": "yolo",
+   "reportsModes": true,
+   "asksNothing": true,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": "yolo",
+     "reportsModes": true,
+     "asksNothing": true,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "s",
+    "modes": {
+     "currentModeId": "yolo",
+     "availableModes": [
+      {
+       "id": "yolo"
+      },
+      {
+       "id": "code"
+      }
+     ]
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's default"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's acceptEdits"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's plan"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's dontAsk"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's auto"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": "yolo",
+   "reportsModes": true,
+   "asksNothing": true,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": "yolo",
+       "reportsModes": true,
+       "asksNothing": true,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": "yolo",
+     "reportsModes": true,
+     "asksNothing": true,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "s",
+    "modes": {
+     "currentModeId": "plan",
+     "availableModes": []
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": "plan",
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": "plan",
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": "plan",
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "s",
+    "modes": {
+     "availableModes": [
+      {
+       "id": "plan",
+       "name": "Plan"
+      },
+      {
+       "id": "default"
+      }
+     ]
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "SetMode",
+      "modeId": "plan"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's bypassPermissions"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "SetMode",
+      "modeId": "default"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": true,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": true,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "configOptions": [
+     {
+      "id": "m2",
+      "category": "model",
+      "type": "select",
+      "currentValue": 3,
+      "options": [
+       {
+        "value": "x"
+       },
+       {
+        "value": "y",
+        "name": null,
+        "description": null
+       },
+       {
+        "name": "no value"
+       }
+      ]
+     },
+     {
+      "id": "model",
+      "category": "model",
+      "type": "boolean",
+      "currentValue": true
+     },
+     {
+      "id": "effort",
+      "category": "thought_level",
+      "options": [
+       {
+        "value": "minimal"
+       },
+       {
+        "options": [
+         {
+          "value": "max"
+         },
+         5
+        ]
+       },
+       {
+        "value": "v",
+        "options": [
+         {
+          "value": "nested"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "m3",
+      "category": "mode",
+      "type": null,
+      "currentValue": "acceptEdits",
+      "options": [
+       {
+        "value": "acceptEdits"
+       },
+       {
+        "value": "bypassPermissions"
+       }
+      ]
+     },
+     {
+      "name": "no id"
+     }
+    ],
+    "models": {
+     "currentModelId": "legacy",
+     "availableModels": [
+      {
+       "modelId": "legacy"
+      }
+     ]
+    },
+    "modes": {
+     "currentModeId": "default",
+     "availableModes": [
+      {
+       "id": "default"
+      }
+     ]
+    }
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Config",
+      "configId": "m2",
+      "value": "x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Config",
+      "configId": "m2",
+      "value": "y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort low"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort high"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "Config",
+      "configId": "effort",
+      "value": "max"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "Config",
+      "configId": "effort",
+      "value": "minimal"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort nested"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's default"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's plan"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's dontAsk"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "Config",
+      "configId": "m3",
+      "value": "bypassPermissions"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "Unavailable",
+      "what": "a mode for the board's auto"
+     }
+    ]
+   ],
+   "currentModel": "legacy",
+   "currentMode": "acceptEdits",
+   "reportsModes": true,
+   "asksNothing": false,
+   "modelList": {
+    "models": [
+     {
+      "id": "x",
+      "name": "x",
+      "description": null
+     },
+     {
+      "id": "y",
+      "name": "y",
+      "description": null
+     }
+    ],
+    "current": "legacy",
+    "efforts": [
+     "minimal",
+     "max",
+     "v"
+    ],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": "legacy",
+       "currentMode": "acceptEdits",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "x",
+          "name": "x",
+          "description": null
+         },
+         {
+          "id": "y",
+          "name": "y",
+          "description": null
+         }
+        ],
+        "current": "legacy",
+        "efforts": [
+         "minimal",
+         "max",
+         "v"
+        ],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": "legacy",
+       "currentMode": "acceptEdits",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "x",
+          "name": "x",
+          "description": null
+         },
+         {
+          "id": "y",
+          "name": "y",
+          "description": null
+         }
+        ],
+        "current": "legacy",
+        "efforts": [
+         "minimal",
+         "max",
+         "v"
+        ],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": "legacy",
+       "currentMode": "acceptEdits",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "x",
+          "name": "x",
+          "description": null
+         },
+         {
+          "id": "y",
+          "name": "y",
+          "description": null
+         }
+        ],
+        "current": "legacy",
+        "efforts": [
+         "minimal",
+         "max",
+         "v"
+        ],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": "legacy",
+       "currentMode": "acceptEdits",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "x",
+          "name": "x",
+          "description": null
+         },
+         {
+          "id": "y",
+          "name": "y",
+          "description": null
+         }
+        ],
+        "current": "legacy",
+        "efforts": [
+         "minimal",
+         "max",
+         "v"
+        ],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": "y",
+       "currentMode": "acceptEdits",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "x",
+          "name": "x",
+          "description": null
+         },
+         {
+          "id": "y",
+          "name": "y",
+          "description": null
+         }
+        ],
+        "current": "y",
+        "efforts": [
+         "minimal",
+         "max",
+         "v"
+        ],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "b",
+     "currentMode": "acceptEdits",
+     "reportsModes": true,
+     "asksNothing": false,
+     "modelList": {
+      "models": [
+       {
+        "id": "x",
+        "name": "x",
+        "description": null
+       },
+       {
+        "id": "y",
+        "name": "y",
+        "description": null
+       }
+      ],
+      "current": "b",
+      "efforts": [
+       "minimal",
+       "max",
+       "v"
+      ],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": "sess-1",
+    "modes": {
+     "currentModeId": "default",
+     "availableModes": [
+      {
+       "id": "default",
+       "name": "Default"
+      },
+      {
+       "id": "auto_edit",
+       "name": "Auto edit"
+      },
+      {
+       "id": "yolo",
+       "name": "YOLO"
+      }
+     ]
+    },
+    "configOptions": [
+     {
+      "id": "model",
+      "name": "Model",
+      "category": "model",
+      "type": "select",
+      "currentValue": "fake-flash",
+      "options": [
+       {
+        "value": "fake-flash",
+        "name": "Fake Flash",
+        "description": "The fake-flash model."
+       },
+       {
+        "value": "fake-pro",
+        "name": "Fake Pro",
+        "description": "The fake-pro model."
+       }
+      ]
+     },
+     {
+      "id": "thinking",
+      "name": "Thinking",
+      "category": "thought_level",
+      "type": "select",
+      "currentValue": "low",
+      "options": [
+       {
+        "value": "low",
+        "name": "Low"
+       },
+       {
+        "value": "high",
+        "name": "High"
+       }
+      ]
+     }
+    ]
+   },
+   "decoded": true,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Config",
+      "configId": "model",
+      "value": "fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "Config",
+      "configId": "thinking",
+      "value": "high"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort max"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort minimal"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "Unavailable",
+      "what": "the effort nested"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "SetMode",
+      "modeId": "auto_edit"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "SetMode",
+      "modeId": "yolo"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": "fake-flash",
+   "currentMode": "default",
+   "reportsModes": true,
+   "asksNothing": false,
+   "modelList": {
+    "models": [
+     {
+      "id": "fake-flash",
+      "name": "Fake Flash",
+      "description": "The fake-flash model."
+     },
+     {
+      "id": "fake-pro",
+      "name": "Fake Pro",
+      "description": "The fake-pro model."
+     }
+    ],
+    "current": "fake-flash",
+    "efforts": [
+     "low",
+     "high"
+    ],
+    "default_effort": "low"
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": "fake-flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "fake-flash",
+          "name": "Fake Flash",
+          "description": "The fake-flash model."
+         },
+         {
+          "id": "fake-pro",
+          "name": "Fake Pro",
+          "description": "The fake-pro model."
+         }
+        ],
+        "current": "fake-flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": "pro",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "fake-flash",
+          "name": "Fake Flash",
+          "description": "The fake-flash model."
+         },
+         {
+          "id": "fake-pro",
+          "name": "Fake Pro",
+          "description": "The fake-pro model."
+         }
+        ],
+        "current": "pro",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": "fake-flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "fake-flash",
+          "name": "Fake Flash",
+          "description": "The fake-flash model."
+         },
+         {
+          "id": "fake-pro",
+          "name": "Fake Pro",
+          "description": "The fake-pro model."
+         }
+        ],
+        "current": "fake-flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "high"
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": "fake-flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "fake-flash",
+          "name": "Fake Flash",
+          "description": "The fake-flash model."
+         },
+         {
+          "id": "fake-pro",
+          "name": "Fake Pro",
+          "description": "The fake-pro model."
+         }
+        ],
+        "current": "fake-flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": "fake-flash",
+       "currentMode": "default",
+       "reportsModes": true,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "fake-flash",
+          "name": "Fake Flash",
+          "description": "The fake-flash model."
+         },
+         {
+          "id": "fake-pro",
+          "name": "Fake Pro",
+          "description": "The fake-pro model."
+         }
+        ],
+        "current": "fake-flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": "fake-flash",
+     "currentMode": "default",
+     "reportsModes": true,
+     "asksNothing": false,
+     "modelList": {
+      "models": [
+       {
+        "id": "fake-flash",
+        "name": "Fake Flash",
+        "description": "The fake-flash model."
+       },
+       {
+        "id": "fake-pro",
+        "name": "Fake Pro",
+        "description": "The fake-pro model."
+       }
+      ],
+      "current": "fake-flash",
+      "efforts": [
+       "low",
+       "high"
+      ],
+      "default_effort": "low"
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "modes": {
+     "availableModes": [
+      {
+       "name": "no id"
+      }
+     ]
+    }
+   },
+   "decoded": false,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "sessionId": 3
+   },
+   "decoded": false,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "configOptions": "x"
+   },
+   "decoded": false,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": "not a session",
+   "decoded": false,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  },
+  {
+   "raw": null,
+   "decoded": false,
+   "models": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "flash",
+     {
+      "_tag": "Unavailable",
+      "what": "the model flash"
+     }
+    ],
+    [
+     "pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model pro"
+     }
+    ],
+    [
+     "gemini-9",
+     {
+      "_tag": "Unavailable",
+      "what": "the model gemini-9"
+     }
+    ],
+    [
+     "opus",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-opus-4-6",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "claude-sonnet-4-5",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.4",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "gpt-5.1",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "codex-mini",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "o3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     " O3",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "b",
+     {
+      "_tag": "Unavailable",
+      "what": "the model b"
+     }
+    ],
+    [
+     "a",
+     {
+      "_tag": "Unavailable",
+      "what": "the model a"
+     }
+    ],
+    [
+     "x",
+     {
+      "_tag": "Unavailable",
+      "what": "the model x"
+     }
+    ],
+    [
+     "y",
+     {
+      "_tag": "Unavailable",
+      "what": "the model y"
+     }
+    ],
+    [
+     "legacy",
+     {
+      "_tag": "Unavailable",
+      "what": "the model legacy"
+     }
+    ],
+    [
+     "fake-pro",
+     {
+      "_tag": "Unavailable",
+      "what": "the model fake-pro"
+     }
+    ]
+   ],
+   "efforts": [
+    [
+     null,
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "low",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "high",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "max",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "minimal",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "nested",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "modes": [
+    [
+     "default",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "acceptEdits",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "plan",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "dontAsk",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "bypassPermissions",
+     {
+      "_tag": "None"
+     }
+    ],
+    [
+     "auto",
+     {
+      "_tag": "None"
+     }
+    ]
+   ],
+   "currentModel": null,
+   "currentMode": null,
+   "reportsModes": false,
+   "asksNothing": false,
+   "modelList": {
+    "models": [],
+    "current": null,
+    "efforts": [],
+    "default_effort": null
+   },
+   "after": {
+    "withConfigOptions": [
+     [
+      [
+       {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "flash",
+        "options": [
+         {
+          "value": "flash",
+          "name": "Flash"
+         },
+         {
+          "group": "pro",
+          "name": "Pro",
+          "options": [
+           {
+            "value": "pro",
+            "name": "Pro",
+            "description": "Big"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "name": "Thinking",
+        "category": "thought_level",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "low",
+          "name": "Low"
+         },
+         {
+          "value": "high",
+          "name": "High"
+         }
+        ]
+       },
+       "not an option"
+      ],
+      {
+       "currentModel": "flash",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "flash",
+          "name": "Flash",
+          "description": null
+         },
+         {
+          "id": "pro",
+          "name": "Pro",
+          "description": "Big"
+         }
+        ],
+        "current": "flash",
+        "efforts": [
+         "low",
+         "high"
+        ],
+        "default_effort": "low"
+       }
+      }
+     ],
+     [
+      "x",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      [
+       {
+        "id": "model",
+        "type": "select",
+        "currentValue": "new",
+        "options": [
+         {
+          "value": "new"
+         }
+        ]
+       }
+      ],
+      {
+       "currentModel": "new",
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [
+         {
+          "id": "new",
+          "name": "new",
+          "description": null
+         }
+        ],
+        "current": "new",
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withValue": [
+     [
+      "model",
+      "pro",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "thinking",
+      "high",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "mode",
+      "default",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ],
+     [
+      "m2",
+      "y",
+      {
+       "currentModel": null,
+       "currentMode": null,
+       "reportsModes": false,
+       "asksNothing": false,
+       "modelList": {
+        "models": [],
+        "current": null,
+        "efforts": [],
+        "default_effort": null
+       }
+      }
+     ]
+    ],
+    "withModel": {
+     "currentModel": null,
+     "currentMode": null,
+     "reportsModes": false,
+     "asksNothing": false,
+     "modelList": {
+      "models": [],
+      "current": null,
+      "efforts": [],
+      "default_effort": null
+     }
+    }
+   }
+  }
+ ],
+ "candidates": [
+  [
+   "default",
+   [
+    "default"
+   ],
+   false
+  ],
+  [
+   "acceptEdits",
+   [
+    "auto_edit",
+    "acceptEdits",
+    "accept-edits",
+    "default"
+   ],
+   false
+  ],
+  [
+   "plan",
+   [
+    "plan",
+    "default"
+   ],
+   false
+  ],
+  [
+   "dontAsk",
+   [
+    "default"
+   ],
+   false
+  ],
+  [
+   "bypassPermissions",
+   [
+    "yolo",
+    "bypassPermissions",
+    "full-access",
+    "full_access"
+   ],
+   true
+  ],
+  [
+   "auto",
+   [
+    "default"
+   ],
+   false
+  ],
+  [
+   "",
+   [
+    "default"
+   ],
+   false
+  ],
+  [
+   "yolo",
+   [
+    "default"
+   ],
+   false
+  ]
+ ],
+ "asksNothing": [
+  [
+   null,
+   false
+  ],
+  [
+   "yolo",
+   true
+  ],
+  [
+   "bypassPermissions",
+   true
+  ],
+  [
+   "full-access",
+   true
+  ],
+  [
+   "full_access",
+   true
+  ],
+  [
+   "default",
+   false
+  ],
+  [
+   "auto_edit",
+   false
+  ],
+  [
+   "",
+   false
+  ]
+ ]
+}

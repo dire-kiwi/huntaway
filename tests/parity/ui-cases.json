@@ -1299,6 +1299,60 @@
       "outside": 0.2,
       "why": "G3.7: the assistant's Actions tab (approvalRules.log) with nothing in it yet. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.65%, 0.07% outside text and icons (HE-141, G3.7)",
       "replay": ["click Actions"]
+    },
+    {
+      "name": "task.plan",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "sleep 2000"],
+      "mask": ["iframe"],
+      "size": "1600x900",
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "R7.2/G3.5: a task's plan (tasks.document): its bar (the label, the versions, Preview and Source, copy, download), the composer floating over it. The page itself is in a sandboxed frame (htmlFrame.ts), masked: GPUI has no frames layer on this branch (G0.3/G3.3), so its preview says so and offers the source. Measured 2.06–2.23%, 0.34–0.35% outside (the bar, and the composer's foot by the mask's edge)."
+    },
+    {
+      "name": "task.plan.source",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "sleep 1000"],
+      "replay": ["click Source"],
+      "size": "1600x900",
+      "threshold": 2.9,
+      "outside": 0.3,
+      "why": "R7.2/G3.5: the plan's source (Source, replayed on both pages): the HTML wrapped as `whitespace-pre-wrap` mono text under the bar, the composer over its foot. Measured 2.53–2.58%, 0.19–0.20% outside: glyph edges; the rows are wrapped as pre-wrap wraps them and laid out on Chromium's half pixels."
+    },
+    {
+      "name": "agents.skill-editor",
+      "path": "/settings/tools",
+      "replay": ["click New skill"],
+      "threshold": 1.5,
+      "outside": 0.5,
+      "why": "R7.2: Settings → Skills and MCP's New skill dialog (SkillEditor): the template SKILL.md in a 20-row mono text area. Measured 1.23%, 0.37% outside (its rows' half pixels). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "agents.server-editor",
+      "path": "/settings/tools",
+      "replay": ["click Add MCP server"],
+      "threshold": 1.3,
+      "outside": 0.5,
+      "why": "R7.2: Settings → Skills and MCP's Add MCP server dialog (McpEditor), a stdio server's form. Measured 0.93%, 0.34% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "agents.source-adder",
+      "path": "/settings/tools",
+      "replay": ["click Add from git"],
+      "threshold": 1.0,
+      "outside": 0.1,
+      "why": "R7.2: Settings → Skills and MCP's Add from git dialog (SourceAdder). Measured 0.62%, 0.03% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
     }
   ]
 }

@@ -1591,6 +1591,10 @@ impl TaskView {
         if model::is_terminal_tab(&f.tab) {
             return self.terminal_pane(f, window, cx);
         }
+        // R7.2/G3.5: a label's document draws its own composer, floating over its foot (Document.tsx).
+        if matches!(f.tab.as_str(), "plan" | "artifact" | "diagram") {
+            return slots::tab_view(self, &f.tab, task, window, cx);
+        }
         let content: AnyElement = if f.shown == "details" {
             self.details_tab(task, &f.board, f.wide, window, cx)
         } else {

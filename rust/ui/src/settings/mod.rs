@@ -45,6 +45,7 @@ mod project;
 mod server;
 mod shortcuts;
 mod telemetry;
+mod tool_editors;
 mod tools;
 mod voice;
 
@@ -203,6 +204,10 @@ struct Held {
 pub enum Dialog {
     Profile(Entity<profiles::ProfileForm>),
     Config(Entity<configs::ConfigForm>),
+    /// R7.2: Skills and MCP's dialogs.
+    Skill(Entity<tool_editors::SkillForm>),
+    Server(Entity<tool_editors::ServerForm>),
+    Source(Entity<tool_editors::SourceForm>),
     SiteSignIns(String),
 }
 
@@ -693,6 +698,9 @@ impl Render for SettingsPage {
         let dialog = match &self.dialog {
             Some(Dialog::Profile(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Config(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Skill(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Server(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Source(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::SiteSignIns(_)) => None,
             None => None,
         };

@@ -10,9 +10,11 @@
 //! when it fires, so they can be armed again from the row after a restart ([`RunInput::rearm`]). Time is
 //! `tokio::time`, so a test's paused clock moves them.
 //!
-//! Background work (R3.7) is read through [`Background`]: with none ported, no run has background tasks, so a turn's
-//! end closes the input (or waits for its steers) and the background stops (`stopBackground`, `backgroundChanged`,
-//! `tookIn`, `onStopResponse`, the dev servers' detach) aren't here.
+//! Background work (R3.7) is read and kept through [`Background`] (`BackgroundWork`): an agent with background tasks
+//! going doesn't exit until they end, so its input stays open between turns (HA-187), a turn's end with only dev
+//! servers left ends the run and leaves them running (HA-409, [`DETACH_AFTER`]), the tasks that end between turns get
+//! [`BACKGROUND_GRACE`] (during one, [`FOLLOW_UP_GRACE`]) for the turn Claude Code takes on their outcome, and the
+//! banner's Stop asks Claude Code to stop its shells (`stop_task`, [`BACKGROUND_STOP_GRACE`]).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -29,11 +31,14 @@ use huntaway_threads::threads::{Threads, UserMessageMeta};
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
+use crate::background;
+use crate::dev_servers;
 use crate::dir::RunDir;
 use crate::hooks::Background;
 use crate::queue::plain_ahead;
 use crate::shim::Shim;
 use crate::{Run, RunColumns, RunKind, StopState};
+use huntaway_store::datadir::run::{BackgroundEnded, BackgroundTask};
 
 /// How long a stopped agent has to end its turn before its process is stopped.
 pub const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -42,6 +47,18 @@ pub const STEER_GRACE: Duration = Duration::from_secs(30);
 /// How long an agent that asks on its output has, between turns after a restart, to start the turn Claude Code takes
 /// on its background tasks' outcome, while it says nothing: armed again while its output grows.
 pub const BACKGROUND_GRACE: Duration = Duration::from_secs(120);
+/// The same for background tasks that ended during a turn whose outcome Claude Code didn't give the agent in it.
+pub const FOLLOW_UP_GRACE: Duration = Duration::from_secs(15);
+/// How long Claude Code has to stop a background shell (`stop_task`) before the run is stopped instead.
+pub const BACKGROUND_STOP_GRACE: Duration = Duration::from_secs(10);
+/// How long after a turn ends with only dev servers left the board first looks whether they listen.
+pub const DETACH_AFTER: Duration = Duration::from_millis(1500);
+/// How often it looks again while one doesn't listen yet…
+pub const DETACH_RETRY: Duration = Duration::from_secs(5);
+/// …until this long after the turn's end, when it leaves the run be.
+pub const DETACH_FOR: Duration = Duration::from_secs(120);
+/// The request id prefix of a `stop_task` the board sends.
+pub const BACKGROUND_STOP: &str = "bgstop-";
 
 /// The kinds of timer a run has (`settled`'s names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +66,8 @@ pub enum Timer {
     Stop,
     Steer,
     Grace,
+    Shells,
+    Detach,
 }
 
 /// One kind of timer per run: arming again replaces it.
@@ -399,14 +418,273 @@ impl RunInput {
             self.close_unless_taken_in(run, waiting.into_iter().map(|s| s.id).collect());
             return;
         }
-        // An agent with background tasks going doesn't exit until they end (R3.7): a stopped turn's run is ended.
+        // An agent with background tasks going doesn't exit until they end: its input stays open, so what's sent to it
+        // meanwhile starts a turn at once (HA-187). A stopped turn's run is ended instead: the stop was for all of it.
         if !self.background.tasks(&run.id).is_empty() {
+            self.background.set_ended(&run.id, None);
             if self.stopping(&run.id) {
                 self.close_and_kill(&run.id);
+            } else {
+                // Only dev servers it doesn't wait on: the run ends, and leaves them running (HA-409).
+                self.detach_later(run);
             }
             return;
         }
+        // Background tasks ended during the turn: Claude Code takes another on those it didn't give the agent the
+        // outcome of, which may ask for permission on its input.
+        if let Some(ended) = self.background.ended(&run.id) {
+            self.background.set_ended(&run.id, None);
+            if !background::not_taken_in(&ended).is_empty()
+                && self.asks_on_output(run)
+                && !self.stopping(&run.id)
+            {
+                self.close_unless_turn_starts(run, FOLLOW_UP_GRACE);
+                return;
+            }
+        }
         self.close_input(&run.id);
+    }
+
+    /// Whether the run is between turns with only dev servers left that it doesn't wait on, and nothing sent to it.
+    fn only_servers(&self, id: &str) -> Option<Run> {
+        let row = self.row(id)?;
+        if !row.is_live()
+            || !row.between_turns
+            || row.stop != StopState::None
+            || row.kind == RunKind::Compact
+        {
+            return None;
+        }
+        // A message sent meanwhile starts its next turn, whose end looks again.
+        if !self.steers(&row.task_id, Some(id)).is_empty() {
+            return None;
+        }
+        background::detachable(&self.background.tasks(id), &self.background.waited(id))
+            .then_some(row)
+    }
+
+    /// The agent's turn ended with only shells left that look like dev servers it doesn't wait on, of a task that goes
+    /// to review, on a host that finds them again (Linux): once `DETACH_AFTER` has passed and each of them listens on a
+    /// port (looked at again every `DETACH_RETRY`, up to `DETACH_FOR` after), its agent is killed outright, leaving
+    /// them running, and its run ends as a turn's end without them would (HA-409).
+    fn detach_later(&self, run: &Run) {
+        if !dev_servers::SUPPORTED || run.kind == RunKind::Compact {
+            return;
+        }
+        let Ok(Some(task)) = self
+            .db
+            .read(|c| huntaway_board::tasks::repo::get(c, &run.task_id))
+        else {
+            return;
+        };
+        if task.kind != huntaway_protocol::contracts::TaskKind::Task
+            || crate::finish::lasting_of(&task).is_some()
+        {
+            return;
+        }
+        // `onlyIfMissing`: one armed already goes on.
+        if self.only_servers(&run.id).is_none() || self.armed(&run.id, Timer::Detach) {
+            return;
+        }
+        let me = self.this();
+        let id = run.id.clone();
+        self.arm(&run.id, Timer::Detach, async move {
+            tokio::time::sleep(DETACH_AFTER).await;
+            let until = tokio::time::Instant::now() + DETACH_FOR;
+            loop {
+                if me.only_servers(&id).is_none() {
+                    return;
+                }
+                let (_, agent) = me.dir.folder(&id).pids();
+                if let Some(agent) = agent {
+                    let listen =
+                        tokio::task::spawn_blocking(move || dev_servers::shells_listen(agent))
+                            .await
+                            .unwrap_or(false);
+                    if listen {
+                        break;
+                    }
+                }
+                if tokio::time::Instant::now() >= until {
+                    return;
+                }
+                tokio::time::sleep(DETACH_RETRY).await;
+            }
+            let left = me.background.tasks(&id);
+            me.background.set_detached(&id, &left);
+            if me.shim.kill_agent_only(&id) {
+                let ids: Vec<&str> = left.iter().filter_map(|t| t.id.as_deref()).collect();
+                tracing::info!(
+                    module = "runs",
+                    "run={id} its turn ended with only servers left in the background; ending it, and leaving {} running",
+                    ids.join(", ")
+                );
+            } else {
+                me.background.set_detached(&id, &[]);
+            }
+        });
+    }
+
+    /// Claude Code listed the agent's background tasks (`background_tasks_changed`): kept, shown, and with none left
+    /// between turns, the input closed as at the end of a turn without them (after `BACKGROUND_GRACE` for the turn
+    /// Claude Code takes on their outcome, for an agent that asks on its output). Those that end during a turn are
+    /// kept, for `FOLLOW_UP_GRACE` at its end.
+    pub fn background_changed(&self, run: &Run, given: &[serde_json::Value]) {
+        let before = self.background.tasks(&run.id);
+        let after = background::listed(&before, given, &huntaway_board::now());
+        self.background.set_tasks(&run.id, &after);
+        self.background.sync(&run.id);
+        let asks = self.asks_on_output(run);
+        let Some(row) = self.row(&run.id).filter(Run::is_live) else {
+            return;
+        };
+        let ids: Vec<Option<String>> = after.iter().map(|t| t.id.clone()).collect();
+        if !row.between_turns {
+            if !asks {
+                return;
+            }
+            // Those no longer going; one without an id, if fewer are.
+            let mut gone: Vec<Option<String>> = before
+                .iter()
+                .filter(|t| t.id.is_some() && !ids.contains(&t.id))
+                .map(|t| t.id.clone())
+                .collect();
+            if before.iter().any(|t| t.id.is_none()) && ids.len() < before.len() {
+                gone.push(None);
+            }
+            if gone.is_empty() {
+                return;
+            }
+            let mut ended = self.background.ended(&run.id).unwrap_or(BackgroundEnded {
+                ended: vec![],
+                taken: vec![],
+            });
+            ended.ended.extend(gone);
+            self.background.set_ended(&run.id, Some(&ended));
+            return;
+        }
+        if !ids.is_empty() {
+            return;
+        }
+        // Those the board stopped (the banner's Stop) get no turn: Claude Code takes none on a task it was told to stop.
+        let stopped: Vec<Option<String>> = self
+            .background
+            .killed(&run.id)
+            .into_iter()
+            .map(|t| t.id)
+            .collect();
+        let unasked = before
+            .iter()
+            .any(|t| t.id.is_none() || !stopped.contains(&t.id));
+        if asks && unasked && !self.stopping(&run.id) {
+            self.close_unless_turn_starts(&row, BACKGROUND_GRACE);
+        } else {
+            self.turn_ended(&row);
+        }
+    }
+
+    /// Claude Code gave the agent the outcome of its background task `id` (its `<task-notification>`).
+    pub fn took_in(&self, run: &Run, id: &str) {
+        if !self.asks_on_output(run) {
+            return;
+        }
+        let mut ended = self.background.ended(&run.id).unwrap_or(BackgroundEnded {
+            ended: vec![],
+            taken: vec![],
+        });
+        if !ended.taken.iter().any(|t| t == id) {
+            ended.taken.push(id.to_owned());
+            self.background.set_ended(&run.id, Some(&ended));
+        }
+    }
+
+    /// The banner's Stop: stop the agent's background shells (or just `id`) with `stop_task` control requests, leaving
+    /// the agent be; the run is stopped instead if they can't be asked, or haven't stopped within
+    /// `BACKGROUND_STOP_GRACE`. The ids asked, or why it can't (`BackgroundRefused`).
+    pub fn stop_background(&self, run: &Run, id: Option<&str>) -> Result<Vec<String>, String> {
+        let shells: Vec<BackgroundTask> = self
+            .background
+            .tasks(&run.id)
+            .into_iter()
+            .filter(|t| {
+                background::kind_of(t) == huntaway_protocol::contracts::BackgroundItemKind::Shell
+                    && id.is_none_or(|id| t.id.as_deref() == Some(id))
+            })
+            .collect();
+        if shells.is_empty() {
+            return Err(match id {
+                None => "the agent has no background shells going".into(),
+                Some(id) => format!("the agent has no background shell {id}"),
+            });
+        }
+        // For the agent's next prompt if the run ends before it hears of it.
+        self.background.add_killed(&run.id, &shells);
+        let mut asked = vec![];
+        for t in &shells {
+            let Some(tid) = &t.id else { continue };
+            let line = serde_json::json!({
+                "type": "control_request",
+                "request_id": format!("{BACKGROUND_STOP}{}", huntaway_board::new_id()),
+                "request": {"subtype": "stop_task", "task_id": tid},
+            });
+            if self
+                .dir
+                .folder(&run.id)
+                .append_input(&line.to_string())
+                .unwrap_or(false)
+            {
+                asked.push(tid.clone());
+            }
+        }
+        // It can't be asked (no input, or tasks without ids): only the run's stop ends them.
+        if asked.len() < shells.len() {
+            tracing::warn!(
+                module = "runs",
+                "run={} stopping the run to end its background shells",
+                run.id
+            );
+            self.stop(run, false);
+            return Ok(asked);
+        }
+        let me = self.this();
+        let rid = run.id.clone();
+        let waiting = asked.clone();
+        self.arm(&run.id, Timer::Shells, async move {
+            tokio::time::sleep(BACKGROUND_STOP_GRACE).await;
+            let left = me
+                .background
+                .tasks(&rid)
+                .into_iter()
+                .any(|t| t.id.as_ref().is_some_and(|i| waiting.contains(i)));
+            let Some(now) = me.row(&rid).filter(Run::is_live) else {
+                return;
+            };
+            if !left {
+                return;
+            }
+            tracing::warn!(
+                module = "runs",
+                "run={rid} the agent didn't stop its background tasks; stopping the run"
+            );
+            me.stop(&now, false);
+        });
+        Ok(asked)
+    }
+
+    /// A `control_response` to a `stop_task`: a refusal stops the run. Whether it was one.
+    pub fn on_stop_response(&self, run: &Run, request_id: Option<&str>, ok: bool) -> bool {
+        if !request_id.is_some_and(|r| r.starts_with(BACKGROUND_STOP)) {
+            return false;
+        }
+        if !ok {
+            tracing::warn!(
+                module = "runs",
+                "run={} the agent refused to stop a background task; stopping the run",
+                run.id
+            );
+            self.stop(run, false);
+        }
+        true
     }
 
     /// The input is left open for a turn Claude Code may take; if none has started after `grace`, and the agent wrote

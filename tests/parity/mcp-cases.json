@@ -893,6 +893,18 @@
       }
     },
     {
+      "name": "background_wait, no background task going",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "background_wait", "arguments": { "task_id": " b1 " } }
+    },
+    {
+      "name": "background_wait, a bad argument",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "background_wait", "arguments": { "task_id": "b1", "waiting": "no" } }
+    },
+    {
       "name": "an error on an event stream",
       "runs": ["thread"],
       "servers": ["huntaway"],
