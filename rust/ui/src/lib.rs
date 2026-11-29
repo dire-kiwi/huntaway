@@ -20,6 +20,8 @@ use huntaway_client::storage::Store;
 
 pub mod app;
 pub mod board;
+pub mod changes;
+pub mod code;
 // G3.4: the composer under a task's thread.
 pub mod composer;
 pub mod data;

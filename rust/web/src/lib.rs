@@ -16,7 +16,9 @@
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
 //! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
-//!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
+//!   `task::page`, G3.1), until the board's shell opens tasks from its cards. `&tab=changes|code` opens it on that
+//!   tab; the Changes tab takes `&layout=split`, `&file=<path>` (the file picked), `&scroll=<px>` and
+//!   `&comment=<path>:<line>:<note>` (a comment added on the line), the Code tab `&open=<path>` (G4.1, G4.2).
 //! - `page=thread&task=<id or key>[&still=1][&scrollbars=0]`: a task's thread on `server` (huntaway-ui's `ThreadView`),
 //!   the page `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2); `scrollbars=0` as headless
 //!   Chromium draws the React page, without them.
@@ -100,6 +102,24 @@ pub fn start() {
         Some("task") => {
             let Some(url) = server else { return };
             let attach = param("attach"); // G3.4 hook
+            // G4.1/G4.2 hook (HE-141): `&tab=changes|code`, the tab the task opens on; the Changes tab's
+            // `&layout`, `&file`, `&scroll` and `&comment`, the Code tab's `&open`.
+            huntaway_ui::task::slots::ask_tab(param("tab"));
+            let comment = param("comment").and_then(|c| {
+                let mut parts = c.splitn(3, ':');
+                let path = parts.next()?.to_string();
+                let line = parts.next()?.parse().ok()?;
+                Some((path, line, parts.next().unwrap_or("").to_string()))
+            });
+            huntaway_ui::changes::ask(huntaway_ui::changes::Asked {
+                split: param("layout").map(|l| l == "split"),
+                scroll: param("scroll").and_then(|s| s.parse().ok()),
+                comment,
+                file: param("file"),
+            });
+            if let Some(path) = param("open") {
+                huntaway_ui::code::ask_open(path);
+            }
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {
