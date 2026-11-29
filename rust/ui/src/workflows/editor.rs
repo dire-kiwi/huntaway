@@ -37,6 +37,21 @@ use super::text::{kind_style, node_title};
 
 type Callback = Rc<dyn Fn(&mut App)>;
 
+/// A field's look, and what its accessibility node has besides its text (`type="number"`, an `aria-label`).
+pub struct FieldStyle {
+    pub input: InputStyle,
+    pub attrs: Vec<(SharedString, SharedString)>,
+}
+
+impl From<InputStyle> for FieldStyle {
+    fn from(input: InputStyle) -> Self {
+        Self {
+            input,
+            attrs: Vec::new(),
+        }
+    }
+}
+
 /// Most nodes a workflow has.
 const MAX_NODES: usize = 80;
 /// The canvas's height (`h-[460px]`).
@@ -97,6 +112,16 @@ pub struct WorkflowEditor {
     /// The canvas as last laid out.
     pub(super) viewport: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub(super) focus: FocusHandle,
+    /// The project's skills and MCP servers, for an agent step to pick from (`agentTools.project`).
+    pub(super) tools: huntaway_client::query::Query,
+    /// The inspector's scroll.
+    pub(super) inspector_scroll: gpui::ScrollHandle,
+    /// What the accessibility mirror scrolled the canvas by (a check bringing a node into view, as a browser scrolls
+    /// React's clipped canvas): taken as a pan as it's drawn. No element tracks it.
+    pub(super) canvas_scroll: gpui::ScrollHandle,
+    _tools_watch: gpui::Task<()>,
+    /// The `{{…}}` values the selected node's templates complete (set as it renders).
+    pub(super) template_values: Rc<std::cell::RefCell<Vec<(String, String)>>>,
     on_saved: Callback,
     on_close: Callback,
 }
@@ -111,6 +136,22 @@ impl WorkflowEditor {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let tools = client.query(
+            &project.host_id,
+            "agentTools.project",
+            json!({"project_id": project.id}),
+            huntaway_client::query::QueryOptions::default(),
+        );
+        let changes = tools.state.changes();
+        let tools_watch = cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            let mut changes = changes;
+            while changes.next().await.is_some() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        });
         let sel = opened
             .graph
             .nodes
@@ -133,6 +174,11 @@ impl WorkflowEditor {
             inputs: HashMap::new(),
             viewport: Rc::new(Cell::new(None)),
             focus: cx.focus_handle(),
+            tools,
+            inspector_scroll: gpui::ScrollHandle::new(),
+            canvas_scroll: gpui::ScrollHandle::new(),
+            _tools_watch: tools_watch,
+            template_values: Rc::default(),
             on_saved,
             on_close,
         }
@@ -415,7 +461,11 @@ impl WorkflowEditor {
     }
 
     /// Delete, Backspace or X removes what's selected, as in Blender.
-    fn on_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn on_key(&mut self, e: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
+        // Not while typing in a field: only with the canvas's own focus.
+        if !self.focus.is_focused(window) {
+            return;
+        }
         let k = e.keystroke.key.as_str();
         let m = &e.keystroke.modifiers;
         if !matches!(k, "delete" | "backspace" | "x" | "X") || m.control || m.platform || m.alt {
@@ -536,7 +586,7 @@ impl WorkflowEditor {
         key: &str,
         value: &str,
         placeholder: &str,
-        style: InputStyle,
+        style: impl Into<FieldStyle>,
         area: bool,
         set: impl Fn(&mut Self, String) + 'static,
         window: &mut Window,
@@ -546,6 +596,10 @@ impl WorkflowEditor {
             return e.clone();
         }
         let (value, placeholder) = (value.to_string(), placeholder.to_string());
+        let FieldStyle {
+            input: style,
+            attrs,
+        } = style.into();
         let e = cx.new(|cx| {
             let base = if area {
                 TextArea::new(window, cx)
@@ -556,6 +610,9 @@ impl WorkflowEditor {
                 .with_style(style)
                 .with_text(&value)
                 .with_placeholder(placeholder);
+            for (k, v) in attrs {
+                input = input.with_a11y_attr(k, v);
+            }
             input.select(huntaway_editor::Selection::caret(0), cx);
             input
         });
@@ -637,13 +694,18 @@ impl Render for WorkflowEditor {
         }
         let on = {
             let this = cx.entity().downgrade();
-            Toggle::new("workflow-enabled", self.enabled, "On").on_change(move |v, _, cx| {
-                let _ = this.update(cx, |e, cx| {
-                    e.enabled = v;
-                    cx.notify();
-                });
-            })
+            Toggle::new("workflow-enabled", self.enabled, huntaway_a11y::text("On")).on_change(
+                move |v, _, cx| {
+                    let _ = this.update(cx, |e, cx| {
+                        e.enabled = v;
+                        cx.notify();
+                    });
+                },
+            )
         };
+        if let Sel::Node(id) = &self.sel {
+            *self.template_values.borrow_mut() = super::tools::template_values(&self.graph, id);
+        }
         let canvas = self.canvas_view(window, cx);
         let inspector = self.inspector_view(window, cx);
         let footer = div()
@@ -713,18 +775,22 @@ impl Render for WorkflowEditor {
                     .p(px(8.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
             }))
             .child(footer);
         let dirty = self.dirty();
         let (close, submit) = (cx.entity().downgrade(), cx.entity().downgrade());
         div()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|e, ev: &KeyDownEvent, _, cx| e.on_key(ev, cx)))
+            .on_key_down(cx.listener(|e, ev: &KeyDownEvent, window, cx| e.on_key(ev, window, cx)))
             .child(
-                Modal::new("workflow-editor", title, move |_, cx| {
-                    let _ = close.update(cx, |e, cx| e.close(cx));
-                })
+                Modal::new(
+                    "workflow-editor",
+                    huntaway_a11y::text(title),
+                    move |_, cx| {
+                        let _ = close.update(cx, |e, cx| e.close(cx));
+                    },
+                )
                 .max_width(1400.)
                 .keep_on_backdrop(dirty)
                 .on_submit(move |_, cx| {

@@ -40,6 +40,7 @@ mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
 mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
+mod panes; // HE-62: the desktop app's own browser panes
 mod push; // R7.11: notifications and Web Push
 mod router;
 mod storage;
@@ -234,7 +235,6 @@ pub fn start() {
         .with_assets(Assets)
         .run(move |cx| {
             install_frames(cx);
-            mermaid::install(); // G4.3
             huntaway_ui::push::set_host(cx, push::host(&store)); // R7.11 hook
             huntaway_ui::restart::set_reload(cx, || {
                 if let Some(w) = web_sys::window() {
@@ -448,6 +448,15 @@ fn thread_page(
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
 fn install_frames(cx: &mut gpui::App) {
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
+    // G4.3: Mermaid by the page's mermaid.js, wherever frames are (a guide's and a document's diagrams).
+    mermaid::install();
+    huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
+    // What the React page asks with `window.confirm` (the assistant's Defaults), the browser's own.
+    huntaway_ui::assistant::rules::set_confirm(|q| {
+        web_sys::window()
+            .and_then(|w| w.confirm_with_message(q).ok())
+            .unwrap_or(false)
+    });
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

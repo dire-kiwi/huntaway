@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, Submit, TextArea, TextInput};
 use huntaway_protocol::contracts::{GuideComment, GuideFileRef, GuideMessageBy};
@@ -60,6 +61,7 @@ pub(crate) fn icon_button(
         .tooltip(huntaway_widgets::tooltip::text(title))
         .on_click(on_click)
         .child(icon(i, size, theme::muted()).group_hover(group, |s| s.text_color(theme::fg())))
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title))
         .into_any_element()
 }
 
@@ -89,7 +91,7 @@ pub(crate) fn quote_el(quote: &str, place: Option<String>) -> Option<AnyElement>
                 d.child(
                     div()
                         .when(in_file, |d| d.font_family(theme::MONO).text_px(11.5))
-                        .child(brief(quote, 140)),
+                        .child(huntaway_a11y::text(brief(quote, 140))),
                 )
             })
             .into_any_element(),
@@ -321,6 +323,10 @@ impl Render for AskBox {
                     let _ = t2.update(cx, |b, cx| b.cancel(cx));
                 },
             ))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("data-testid", "guide-ask"),
+            )
     }
 }
 
@@ -480,7 +486,12 @@ impl Render for CommentThread {
                         .font_family(theme::MONO)
                         .child(huntaway_a11y::text(format!("C{}", c.number))),
                 )
-                .child(div().truncate().child(brief(&first, 100)))
+                .child(
+                    div()
+                        .truncate()
+                        .child(huntaway_a11y::text(brief(&first, 100))),
+                )
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button))
                 .into_any_element();
         }
         let now = (self.now)(cx);
@@ -589,6 +600,10 @@ impl Render for CommentThread {
                                     .text_color(theme::faint())
                                     .child(huntaway_a11y::text(format!("Answered {ago}"))),
                             ),
+                        )
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                .attr("data-testid", "guide-answer"),
                         )
                         .into_any_element()
                 }
@@ -702,6 +717,10 @@ impl Render for CommentThread {
                     .child(e)
             }))
             .children(reply)
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .name(format!("Question C{}", c.number)),
+            )
             .into_any_element()
     }
 }

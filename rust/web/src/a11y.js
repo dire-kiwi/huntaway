@@ -20,7 +20,11 @@ const STYLE = `
   cursor: inherit; caret-color: transparent; outline: none; -webkit-text-fill-color: transparent; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
 /* A scroller's element scrolls its content (its descendants, placed in it), as big as GPUI's. */
-#huntaway-a11y [data-a11y-scroll] { scrollbar-width: none; }
+#huntaway-a11y [data-a11y-scroll] { scrollbar-width: none; overflow-anchor: none; }
+/* An image (a diagram's, with its src) is the canvas's to draw. */
+#huntaway-a11y img { opacity: 0; }
+/* A link over the text round it (a paragraph's spans have the paragraph's box): a press there is the link's. */
+#huntaway-a11y a { z-index: 1; }
 #huntaway-a11y [data-a11y-scroll]::after { content: ""; position: absolute; left: 0; top: 0; width: var(--sw); height: var(--sh);
   pointer-events: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
@@ -249,7 +253,10 @@ export function make_mirror(pull, request, draw) {
     // that shows, so it can't stand over what does; one that doesn't show for another reason takes none.
     const hidden = n.hid ? (r.mask ? ";z-index:-1" : ";pointer-events:none") : ""
     const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
-    let css = `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px${own ? `;${own}` : ""}${hidden}`
+    // A run of text in its parent's (a paragraph's span) flows inline, unplaced, so the parent's innerText reads as
+    // its text does.
+    const box = n.il ? "position:static;display:inline" : `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px`
+    let css = `${box}${own ? `;${own}` : ""}${hidden}`
     if (r.scroll) css += `;overflow:auto;--sw:${r.scroll[2]}px;--sh:${r.scroll[3]}px`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
@@ -257,7 +264,8 @@ export function make_mirror(pull, request, draw) {
     }
     const wanted = new Map()
     if (n.ro) wanted.set("role", n.ro)
-    if (n.n != null) wanted.set("aria-label", n.n)
+    // An <img>'s name is its alt text.
+    if (n.n != null) wanted.set(n.t === "img" ? "alt" : "aria-label", n.n)
     if (n.ti != null) wanted.set("title", n.ti)
     if (n.ph != null) wanted.set("placeholder", n.ph)
     const state = (attr, v) => v != null && wanted.set(attr, String(v))
@@ -286,10 +294,20 @@ export function make_mirror(pull, request, draw) {
     }
     if (r.field && n.v !== r.value) {
       r.value = n.v
+      // A text area's text is its value too, as a React one's is (its default value, the text it was put in the page
+      // with), which getByText reads: what's put in it while it doesn't have the keyboard, not what's typed there.
+      if (n.t === "textarea" && !n.f && r.el.defaultValue !== (n.v ?? "")) {
+        const focused = doc.activeElement === r.el
+        const [start, end] = [r.el.selectionStart, r.el.selectionEnd]
+        r.el.defaultValue = n.v ?? ""
+        // (Its caret where setting its value would leave it: at the end, else where it was.)
+        if (focused) r.el.setSelectionRange(start, end)
+        else r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+      }
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
         r.el.value = n.v ?? ""
-        if (focused && !n.sl) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        if (focused && !n.sl && r.el.selectionStart !== null) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
         r.gsel = null
       }
     }
@@ -297,12 +315,38 @@ export function make_mirror(pull, request, draw) {
     if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
       r.gsel = n.sl
       r.sel = n.sl
-      if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
+      // (A number field has no selection to set: `selectionStart` is null.)
+      if (r.el.selectionStart !== null && (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1])) r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
     if (!r.field) setText(r, n.s ?? null)
     if (r.scroll) syncScrollTop(r)
     r.focused = !!n.f
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
+  }
+
+  // Passages a node marks in its text (`data-highlight`: `name:start-end;…`) are the page's CSS highlights of those
+  // names, as the React page marks them (a guide's passages asked about).
+  let highlighted = new Set()
+  function highlight(placed) {
+    if (typeof Highlight === "undefined" || !CSS.highlights) return
+    const byName = new Map()
+    for (const r of placed) {
+      const spec = r.attrs.get("data-highlight")
+      if (!spec || !r.text) continue
+      for (const part of spec.split(";")) {
+        const m = /^(.+):(\d+)-(\d+)$/.exec(part)
+        if (!m) continue
+        const range = doc.createRange()
+        const len = r.text.data.length
+        range.setStart(r.text, Math.min(Number(m[2]), len))
+        range.setEnd(r.text, Math.min(Number(m[3]), len))
+        if (!byName.has(m[1])) byName.set(m[1], [])
+        byName.get(m[1]).push(range)
+      }
+    }
+    for (const name of highlighted) if (!byName.has(name)) CSS.highlights.delete(name)
+    for (const [name, ranges] of byName) CSS.highlights.set(name, new Highlight(...ranges))
+    highlighted = new Set(byName.keys())
   }
 
   // A script's `scrollTop = …` on a scroller is GPUI's scroll at once: asked and drawn before the script's next line
@@ -470,6 +514,7 @@ export function make_mirror(pull, request, draw) {
       // An instant scroll is there already: a script's scroll before its event comes is the page's own.
       if (!glide) r.target = null
     }
+    highlight(placed)
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
@@ -502,7 +547,9 @@ export function make_mirror(pull, request, draw) {
       }
     }
     const a = doc.activeElement
-    if (owner && owner.focused && a !== owner.el) {
+    // A frame took the keyboard (a page in it focused itself, or was clicked): it keeps it, as on the React page.
+    if (a instanceof HTMLIFrameElement) owner = null
+    else if (owner && owner.focused && a !== owner.el) {
       refocusing = true
       owner.el.focus({ preventScroll: true })
       refocusing = false
@@ -658,6 +705,21 @@ export function make_mirror(pull, request, draw) {
     root.addEventListener(type, f, options)
     over.addEventListener(type, f, options)
   }
+  // What a script's pointer event with no point was made with, to make it at the element's centre.
+  const pointerInit = (e) => ({
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    pointerId: e.pointerId || 1,
+    pointerType: e.pointerType || "mouse",
+    isPrimary: true,
+    button: e.button,
+    buttons: e.type === "pointerdown" ? ([1, 4, 2][e.button] ?? 1) : e.buttons,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+  })
   // A press on a field's label (not on a control in it) gives the field the keyboard once it's released, as a click
   // on a <label> does (the click itself lands on the canvas, which captures the pointer).
   let labelled = null
@@ -680,6 +742,16 @@ export function make_mirror(pull, request, draw) {
         if (dx || dy) layerScrolled(dx, dy)
         const r = recOf(t)
         if (r?.hid && r.mask && reveal(r, e)) return
+      }
+      // A script's event with no point (`locator.dispatchEvent("pointerdown")`) lands at the element's centre.
+      if (!e.isTrusted && e.clientX === 0 && e.clientY === 0) {
+        const r = recOf(e.target)
+        const c = canvas()
+        if (!r || !c) return
+        const box = r.el.getBoundingClientRect()
+        const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+        c.dispatchEvent(new e.constructor(e.type, { ...pointerInit(e), ...at }))
+        return
       }
       send(e)
     })
@@ -711,6 +783,16 @@ export function make_mirror(pull, request, draw) {
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))
   })
   listen("mousedown", (e) => e.preventDefault())
+  // Text the page selected in a node's own text (a check's Range, then a mouseup) is selected in GPUI's too.
+  root.addEventListener("mouseup", () => {
+    const sel = doc.getSelection()
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return
+    const range = sel.getRangeAt(0)
+    const r = recOf(range.startContainer)
+    if (!r || range.startContainer !== r.text || range.endContainer !== r.text) return
+    ask(r, "select", "", range.startOffset, range.endOffset)
+    settle()
+  })
   listen("click", (e) => {
     const t = e.target
     const toggles = t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")
@@ -862,6 +944,16 @@ export function make_mirror(pull, request, draw) {
       if (!task) send(e)
       else if (type === "drop") dragTask(task, e)
     })
+  // A key passed on to gpui_web's IME textarea; false when gpui_web cancelled it. On a touch screen (gpui_web's
+  // `pointer: coarse`) it leaves Enter to the textarea, for the keyboard's sake, and takes the textarea's
+  // `beforeinput` as the key: an Enter not cancelled is followed by the one the browser would make of it there.
+  const touch = matchMedia("(pointer: coarse)").matches
+  const toIme = (target, e) => {
+    if (!target.dispatchEvent(new KeyboardEvent(e.type, e))) return false
+    if (!touch || e.type !== "keydown" || e.key !== "Enter" || e.ctrlKey || e.metaKey || e.altKey) return true
+    const inputType = e.shiftKey ? "insertLineBreak" : "insertParagraph"
+    return target.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }))
+  }
   const keys = (e) => {
     const r = recOf(e.target)
     if (r?.field && e.type === "keydown" && editsText(e)) return
@@ -869,11 +961,19 @@ export function make_mirror(pull, request, draw) {
     if (!r?.field && e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return
     const target = ime()
     if (!target) return
-    const handled = !target.dispatchEvent(new KeyboardEvent(e.type, e))
+    const handled = !toIme(target, e)
     if (handled || r?.field) e.preventDefault()
   }
   listen("keydown", keys)
   listen("keyup", keys)
+  // A key sent to the window itself (a script's `dispatchEvent(window, …)`, which a React page's window listeners
+  // hear) goes to GPUI as one at the canvas does.
+  for (const type of ["keydown", "keyup"])
+    window.addEventListener(type, (e) => {
+      if (e.target !== window) return
+      const target = ime()
+      if (target && !target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
+    })
   // With nothing focused (the IME textarea out of the page), the page's keys go to GPUI as they would through it.
   for (const type of ["keydown", "keyup"])
     doc.addEventListener(
@@ -882,7 +982,7 @@ export function make_mirror(pull, request, draw) {
         if (e.target !== doc.body && e.target !== doc.documentElement) return
         const target = ime()
         if (!target || target.isConnected) return
-        if (!target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
+        if (!toIme(target, e)) e.preventDefault()
       },
       true,
     )

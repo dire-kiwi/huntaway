@@ -25,7 +25,7 @@ use gpui::{
     MouseButton, ParentElement, Pixels, Render, SharedString, Styled, Window, div,
     linear_color_stop, linear_gradient, prelude::*, px,
 };
-use huntaway_a11y::A11yExt as _;
+use huntaway_a11y::A11yExt;
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
@@ -87,12 +87,19 @@ pub fn thread_view(
             ),
         ]
     };
-    // The task's thread (G3.2); while it has nothing to show (never started), the notice, as Thread.tsx's `empty`.
-    let thread = Some({
-        let client = client.clone();
+    // The task's thread (G3.2), read whether or not an agent has worked on it (a thread can have requests and no
+    // items, an assistant's its routines' reports before its own agent has run); while it has nothing to show, the
+    // notice, as Thread.tsx's `empty`.
+    let thread = {
+        let (client, router, host) = (client.clone(), router.clone(), host.to_owned());
         let id = task.id.clone();
-        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
-    });
+        Some(cx.new(|cx| {
+            let mut v = crate::thread::ThreadView::new(client, &id, cx);
+            v.router = router;
+            v.set_fetched(&host, std::sync::Arc::new(task.clone()), cx);
+            v
+        }))
+    };
     let summaries = cx.new(|cx| {
         crate::review::summary::SummaryBar::new(
             client.clone(),
@@ -115,6 +122,94 @@ pub fn thread_view(
         }
     })
     .into()
+}
+
+/// The thread's subagents in the column beside it (SubagentsSection.tsx): each shows its own thread. None while it has
+/// none.
+fn subagents_section(thread: &Entity<crate::thread::ThreadView>, cx: &App) -> Option<AnyElement> {
+    let list = thread.read(cx).subagent_list();
+    if list.is_empty() {
+        return None;
+    }
+    let running = list
+        .iter()
+        .filter(|s| s.status == crate::thread::model::SubagentStatus::Running)
+        .count();
+    let settled = list.len() - running;
+    let counts = [
+        (running > 0).then(|| format!("{running} running")),
+        (settled > 0).then(|| format!("{settled} done")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ");
+    let mut rows = div().flex().flex_col();
+    for s in list {
+        let meta = [
+            s.agent_type.clone(),
+            s.model.clone(),
+            s.activity
+                .clone()
+                .filter(|_| s.status == crate::thread::model::SubagentStatus::Running),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ");
+        let (t, id) = (thread.clone(), s.id.clone());
+        rows = rows.child(
+            div()
+                .id(SharedString::from(format!("subagent-{}", s.id)))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(6.))
+                .px(px(8.))
+                .py(px(6.))
+                .cursor_pointer()
+                .hover(|d| d.bg(white(0.05)))
+                .on_click(move |_, _, cx| {
+                    t.update(cx, |v, cx| v.show_subagent(Some(id.clone()), cx));
+                })
+                .child(icon(Icon::Bot, 13., theme::muted()))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_px(12.5)
+                                .line_height(px(18.75))
+                                .text_color(theme::fg())
+                                .child(huntaway_a11y::text(s.title())),
+                        )
+                        .when(!meta.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .truncate()
+                                    .text_px(11.)
+                                    .line_height(px(16.5))
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(meta)),
+                            )
+                        }),
+                )
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button)),
+        );
+    }
+    let right = div()
+        .text_px(11.5)
+        .text_color(theme::faint())
+        .child(huntaway_a11y::text(counts))
+        .into_any_element();
+    Some(
+        section::section("Subagents", Some(right), Some(rows.into_any_element()))
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-subagents", ""))
+            .into_any_element(),
+    )
 }
 
 /// The composer under a tab (the thread's, kept under every other tab): what is typed in it goes to the task's agent.
@@ -193,6 +288,9 @@ pub struct TaskView {
     terminals: Vec<(String, Entity<terminal::TerminalPane>)>,
     open_tools: Vec<(String, String)>,
     browser_stream: Option<(String, Entity<crate::browser::BrowserStream>)>,
+    /// HE-62: the desktop app's own browser of a task on its host, by `<host>:<task>`: kept, closed and off-screen,
+    /// once it was opened (`keptFor`), so its page stays for the agent.
+    browser_webview: Option<(String, Entity<crate::webview::BrowserWebview>)>,
     desktop_pane: Option<(String, Entity<crate::desktop::DesktopPane>)>,
     desktop_status: Option<(String, huntaway_client::query::Query, gpui::Task<()>)>,
     activate: bool,
@@ -281,6 +379,7 @@ impl TaskView {
             terminals: vec![],
             open_tools: vec![],
             browser_stream: None,
+            browser_webview: None,
             desktop_pane: None,
             desktop_status: None,
             activate: false,
@@ -487,6 +586,60 @@ impl TaskView {
             Mode::Modal => r.close_task_modal(false),
             _ => r.close_task(false),
         }
+    }
+
+    /// The header's crumb (TaskView.tsx' `toProject`): to the task's group, profile, assistant, Learn page or board,
+    /// with the task still open over it where it's in a dialog or the side panel.
+    fn to_project(&self, host: &str, task: &Task) {
+        use huntaway_client::route::{self as r, Route};
+        let Some(router) = &self.router else { return };
+        let board = self.client.board().get();
+        let project = model::project_of(&board, host, task);
+        let profile = board
+            .profiles
+            .iter()
+            .find(|p| *p.host_id == *host && p.id == task.profile_id)
+            .map(|p| p.name.clone());
+        let fx = facts(task);
+        let page = self.mode == Mode::Page;
+        let with_task = |route: Route| {
+            if page {
+                r::href(&route)
+            } else {
+                format!("{}?task={}", r::href(&route), r::encode_component(&task.id))
+            }
+        };
+        let url = if model::is_group_task(task) {
+            with_task(Route::Group {
+                host_id: host.to_owned(),
+                group: task.group_name.clone().unwrap_or_default(),
+            })
+        } else if let (true, Some(p)) = (fx.learning_thread, project) {
+            r::href(&Route::Learn {
+                project_id: p.id.clone(),
+                subject: None,
+                guide: None,
+            })
+        } else if let (true, Some(p)) = (fx.learning_thread, &profile) {
+            r::href(&Route::ProfileLearn {
+                profile: p.clone(),
+                subject: None,
+                guide: None,
+            })
+        } else if let (true, Some(p)) = (fx.scratch && task.project_id.is_none(), &profile) {
+            with_task(Route::Profile { profile: p.clone() })
+        } else if let (true, Some(p)) = (fx.assistant, &profile) {
+            r::href(&Route::Profile { profile: p.clone() })
+        } else if let (true, Some(p)) = (model::is_routine(task), &profile) {
+            r::href(&Route::Assistant { profile: p.clone() })
+        } else if let Some(p) = project {
+            with_task(Route::Board {
+                project_id: p.id.clone(),
+            })
+        } else {
+            return;
+        };
+        router.navigate(&url, false);
     }
 
     // The header's title.
@@ -884,21 +1037,30 @@ impl TaskView {
             .px(px(12.))
             .children(back)
             .when(!narrow, |d| {
+                let label = where_label.unwrap_or_default();
+                let (crumb_host, crumb_task) = (task.host_id.to_string(), (**task).clone());
+                let this = this.clone();
                 d.child(
                     div()
+                        .id("where")
                         .flex_none()
                         .when(!page, |d| d.pl(px(4.)))
                         .text_px(12.5)
                         .line_height(px(18.75))
                         .text_color(theme::muted())
                         .hover(|s| s.text_color(theme::fg()))
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            this.read(cx).to_project(&crumb_host, &crumb_task)
+                        })
                         .child(sized_text(
                             window,
-                            where_label.unwrap_or_default(),
+                            label.clone(),
                             theme::SANS,
                             12.5,
                             FontWeight::NORMAL,
-                        )),
+                        ))
+                        .a11y(huntaway_a11y::button(label)),
                 )
                 .child(icon(Icon::ChevronRight, 12., theme::faint()))
             })
@@ -1351,6 +1513,14 @@ impl TaskView {
                     14.,
                     if browser { theme::fg() } else { theme::muted() },
                 ))
+                .a11y(pane_node(
+                    if browser {
+                        "Close the browser"
+                    } else {
+                        "The task's browser, beside the thread"
+                    },
+                    browser,
+                ))
                 .into_any_element()
         });
         // G3.6: the desktop view's button, on a host whose agents may use its desktop.
@@ -1366,6 +1536,14 @@ impl TaskView {
                         "What the agent sees on the host's desktop"
                     }))
                     .on_click(move |_, _, cx| d.update(cx, |v, cx| v.toggle_desktop(cx)))
+                    .a11y(pane_node(
+                        if desktop {
+                            "Close the desktop view"
+                        } else {
+                            "What the agent sees on the host's desktop"
+                        },
+                        desktop,
+                    ))
                     .into_any_element()
             });
         }
@@ -1415,6 +1593,12 @@ impl TaskView {
                 let is_open = open.contains(&t.id);
                 let this = this.clone();
                 let tool = t.clone();
+                let title: SharedString = if is_open {
+                    format!("{} (open)", t.command)
+                } else {
+                    format!("Open {} in a terminal", t.command)
+                }
+                .into();
                 group = group.child(
                     div()
                         .id(SharedString::from(format!("tool-{}", t.id)))
@@ -1442,15 +1626,12 @@ impl TaskView {
                             )
                         })
                         .child(huntaway_a11y::text(t.name.clone()))
-                        .tooltip(huntaway_widgets::tooltip::text(if is_open {
-                            format!("{} (open)", t.command)
-                        } else {
-                            format!("Open {} in a terminal", t.command)
-                        }))
+                        .tooltip(huntaway_widgets::tooltip::text(title.clone()))
                         .on_click(move |_, _, cx| {
                             let tool = tool.clone();
                             this.update(cx, |v, cx| v.show_tool(tool, cx))
-                        }),
+                        })
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title)),
                 );
             }
             group.into_any_element()
@@ -1693,12 +1874,41 @@ impl TaskView {
                         }),
                 );
             }
-            // G3.6: the host's page, streamed (made when the pane opens, gone when it closes).
             let stream_key = format!("{}:{}", task.host_id, task.id);
-            if self
-                .browser_stream
-                .as_ref()
-                .is_none_or(|(k, _)| *k != stream_key)
+            // HE-62: in the desktop app, for a task on its host, the app's own browser.
+            let local = crate::webview::local(cx, &self.client, &task.host_id);
+            if local
+                && self
+                    .browser_webview
+                    .as_ref()
+                    .is_none_or(|(k, _)| *k != stream_key)
+            {
+                let closer = cx.entity().downgrade();
+                let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                    let _ = closer.update(cx, |v, cx| {
+                        v.browser = false;
+                        cx.notify();
+                    });
+                });
+                let (client, store) = (self.client.clone(), self.store.clone());
+                let (host, id, preview) = (
+                    task.host_id.to_string(),
+                    task.id.clone(),
+                    task.preview_url.clone(),
+                );
+                let pane = cx.new(|cx| {
+                    crate::webview::BrowserWebview::new(
+                        client, store, &host, &id, preview, on_close, window, cx,
+                    )
+                });
+                self.browser_webview = Some((stream_key.clone(), pane));
+            }
+            // G3.6: the host's page, streamed (made when the pane opens, gone when it closes).
+            if !local
+                && self
+                    .browser_stream
+                    .as_ref()
+                    .is_none_or(|(k, _)| *k != stream_key)
             {
                 let closer = cx.entity().downgrade();
                 let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
@@ -1719,13 +1929,24 @@ impl TaskView {
                         client, store, &host, &id, preview, on_close, window, cx,
                     )
                 });
-                self.browser_stream = Some((stream_key, stream));
+                self.browser_stream = Some((stream_key.clone(), stream));
             }
-            let pane = self
-                .browser_stream
-                .as_ref()
-                .map(|(_, s)| s.clone().into_any_element())
-                .unwrap_or_else(|| div().into_any_element());
+            let proxy = f
+                .board
+                .host_settings
+                .get(&*task.host_id)
+                .and_then(|s| s.socks_proxy.clone().flatten());
+            let pane = match (&self.browser_webview, &self.browser_stream) {
+                (Some((k, w)), _) if local && *k == stream_key => {
+                    w.update(cx, |w, cx| {
+                        w.set_proxy(proxy);
+                        w.show(cx)
+                    });
+                    w.clone().into_any_element()
+                }
+                (_, Some((_, s))) if !local => s.clone().into_any_element(),
+                _ => div().into_any_element(),
+            };
             body = body.child(
                 div()
                     .min_w_0()
@@ -1736,6 +1957,13 @@ impl TaskView {
                     .when(!f.wide, |d| d.flex_1())
                     .child(pane),
             );
+        } else if let Some((k, w)) = &self.browser_webview {
+            // Closed, the desktop app's page is kept off-screen for its task (another task's view has none).
+            if *k == format!("{}:{}", task.host_id, task.id) {
+                w.update(cx, |w, _| w.hide());
+            } else {
+                self.browser_webview = None;
+            }
         }
         if side {
             // `<aside>`: beside the Details tab the rest of the details, else the key items (`data-key-items`).
@@ -1746,15 +1974,30 @@ impl TaskView {
             let col = if f.shown == "details" {
                 self.details_side(task, &f.board, window, cx)
             } else if let Some(aside) = self.aside.clone() {
-                // The agent's todo list first, as the key items have it.
+                // The agent's todo list and subagents first, as the key items have them.
+                let thread = self
+                    .thread
+                    .as_ref()
+                    .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
+                    .and_then(|p| p.read(cx).thread.clone());
                 div()
                     .flex()
                     .flex_col()
                     .children(details::todos_section(task))
+                    .children(thread.and_then(|t| subagents_section(&t, cx)))
                     .child(aside)
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary)
+                            .attr("data-key-items", ""),
+                    )
                     .into_any_element()
             } else {
                 self.key_items(task, &f.board, window, cx)
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary)
+                            .attr("data-key-items", ""),
+                    )
+                    .into_any_element()
             };
             body = body.child(
                 section::scroll_column("side", window, cx, col)
@@ -1985,6 +2228,13 @@ impl OrEmpty for Option<AnyView> {
 
 /// BrowserButton and DesktopButton: an IconButton (28px, its border inside) with `border border-line bg-panel`, raised
 /// while its pane is open.
+/// BrowserButton's and DesktopButton's `<button title aria-pressed>`.
+fn pane_node(title: &'static str, open: bool) -> huntaway_a11y::Node {
+    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .title(title)
+        .pressed(open)
+}
+
 fn pane_button(
     id: &'static str,
     glyph: Icon,

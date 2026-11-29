@@ -7,6 +7,8 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
+use huntaway_client::storage::Store;
 use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
@@ -27,6 +29,49 @@ const QUIZ_DONT_KNOW: &str = "I don't know";
 
 fn meta(r: &Value) -> &Value {
     field(r, "metadata").unwrap_or(&Value::Null)
+}
+
+/// Where what's typed or picked on a quiz question is kept until it's answered (state/drafts.ts' `quizDraftAtom`): by
+/// the question, so the card opened again with a hint, or drawn again, starts from it.
+fn draft_key(question: &str) -> String {
+    format!("ia.quiz.draft.{question}")
+}
+
+fn read_draft(store: Option<&Store>, question: &str) -> Option<String> {
+    let raw = store?.raw(&draft_key(question))?;
+    serde_json::from_str::<Option<String>>(&raw).ok().flatten()
+}
+
+fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {
+    let Some(store) = store else { return };
+    let want = serde_json::to_string(&draft).unwrap_or_else(|_| "null".into());
+    if store.raw(&draft_key(question)).as_deref() != Some(want.as_str()) {
+        store.set_raw(&draft_key(question), Some(&want));
+    }
+}
+
+/// A mark as the card says it, and its tone (`MARK_SAID`, `MarkPill`): `None` tone is "partly", amber.
+/// Where a quiz card is (see `ThreadView::quiz_state`).
+struct QuizState {
+    /// `pending`, `answered`, `hinted`, `replied`, `unanswered`, `replaced` or `expired`.
+    status: String,
+    /// What was answered: the choices picked and what was typed.
+    answer: Option<(Vec<String>, Option<String>)>,
+    moved_on: bool,
+    pending: bool,
+    asked_hint: bool,
+    /// The subject's record of it, once marked.
+    marked: Option<Value>,
+}
+
+fn mark_said(mark: &str, hinted: bool) -> (String, Option<Tone>) {
+    match mark {
+        "correct" if hinted => ("correct, with a hint".into(), Some(Tone::Good)),
+        "correct" => ("correct".into(), Some(Tone::Good)),
+        "partly" => ("partly right".into(), None),
+        "wrong" => ("wrong".into(), Some(Tone::Bad)),
+        _ => ("not answered".into(), Some(Tone::Plain)),
+    }
 }
 
 /// A board question as its card reads it (itemModel.ts' `QuestionData`).
@@ -688,11 +733,30 @@ impl ThreadView {
     ) {
         let hint = choices.iter().any(|c| c == QUIZ_HINT);
         let k = key.to_owned();
+        // The question and its starter: an answer ends the draft, and the box shows the starter again.
+        let card = self.model.items.iter().find_map(|r| match &**r {
+            super::super::model::Row::Quiz {
+                key: rk, request, ..
+            } if rk == key => field(meta(request), "quiz").cloned(),
+            _ => None,
+        });
+        let question = card
+            .as_ref()
+            .and_then(|c| str_of(c, "question_id"))
+            .unwrap_or("")
+            .to_owned();
+        let starter = card
+            .as_ref()
+            .and_then(|c| str_of(c, "starter"))
+            .unwrap_or("")
+            .to_owned();
         self.answer_question(key, "answer", id_, choices, text, cx, move |v, cx| {
             if !hint {
                 v.cards.picks.remove(&k);
+                write_draft(crate::app::page_store(cx).as_ref(), &question, None);
+                v.cards.drafted.insert(format!("{k}/quiz"), starter.clone());
                 if let Some(input) = v.cards.inputs.get(&format!("{k}/quiz")).cloned() {
-                    input.update(cx, |i, cx| i.set_text("", cx));
+                    input.update(cx, |i, cx| i.set_text(&starter, cx));
                 }
             }
         });
@@ -720,6 +784,40 @@ impl ThreadView {
         }
     }
 
+    /// The question `question` of subject `subject` as its record has it (`learning.subject`, read once per subject
+    /// and followed), once it's read.
+    fn quiz_record(
+        &mut self,
+        subject: &str,
+        question: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Value> {
+        if !self.cards.records.contains_key(subject) {
+            let q = self.client.query(
+                &self.host,
+                "learning.subject",
+                json!({ "id": subject }),
+                huntaway_client::query::QueryOptions::default(),
+            );
+            let state = q.state.clone();
+            self.cards._follows.push(cx.spawn(async move |this, cx| {
+                use futures::StreamExt;
+                let mut changes = state.changes();
+                while changes.next().await.is_some() {
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            }));
+            self.cards.records.insert(subject.to_owned(), q);
+        }
+        let value = self.cards.records.get(subject)?.state.get().value?.ok()?;
+        list_of(field(&value, "questions"))
+            .iter()
+            .find(|q| str_of(q, "id") == Some(question))
+            .cloned()
+    }
+
     /// Ctrl+Enter in a quiz's answer.
     pub(super) fn quiz_enter(&mut self, key: &str, cx: &mut Context<Self>) {
         let found = self.model.items.iter().find_map(|r| match &**r {
@@ -737,55 +835,15 @@ impl ThreadView {
 
     /// `QuizCard`: a quiz question in a learning thread, its options as chips, or a text or code box; Answer, Hint and
     /// I don't know. The mark the agent gives it later (`learning.subject`) isn't shown yet.
-    pub(super) fn render_quiz(
+    /// Where a quiz card is: answered or not and how, and the agent's mark once it has given one.
+    fn quiz_state(
         &mut self,
-        key: &str,
         id_: i64,
         request: &Value,
-        window: &mut Window,
+        subject_id: &str,
+        question_id: &str,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
-        let number = shown(field(&card, "number"));
-        let kind = match str_of(&card, "kind").unwrap_or("") {
-            "pick" => "Pick",
-            "find" => "Find",
-            "read" => "Read",
-            "explain" => "Explain",
-            "predict" => "Predict",
-            "fix" => "Fix",
-            "write" => "Write",
-            other => other,
-        }
-        .to_owned();
-        let objectives: Vec<String> = list_of(field(&card, "objectives"))
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect();
-        let is_final = field(&card, "final").and_then(Value::as_bool) == Some(true);
-        let hint = str_of(&card, "hint").map(str::to_owned);
-        let options: Vec<String> = list_of(field(&card, "options"))
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect();
-        let starter = str_of(&card, "starter").map(str::to_owned);
-        let code = is_code(&card);
-        // The prompt without the hint the server writes under it.
-        let text = list_of(field(request, "questions"))
-            .first()
-            .map(|q| shown(field(q, "question")))
-            .unwrap_or_default();
-        let hint_tail = hint
-            .as_ref()
-            .map(|h| format!("\n\n**Hint:** {h}"))
-            .unwrap_or_default();
-        let prompt = if !hint_tail.is_empty() && text.ends_with(&hint_tail) {
-            text[..text.len() - hint_tail.len()].to_owned()
-        } else {
-            text
-        };
+    ) -> QuizState {
         let res = field(request, "resolution").filter(|v| !v.is_null());
         let labels: Vec<String> = list_of(field(request, "questions"))
             .first()
@@ -835,24 +893,156 @@ impl ThreadView {
         };
         let moved_on = self.moved_on(id_);
         let pending = status == "pending" && !moved_on;
-        let busy = self.busy(key).is_some();
         let asked_hint = answer
             .as_ref()
             .is_some_and(|(c, _)| c.iter().any(|c| c == QUIZ_HINT));
-        let pill = match status.as_str() {
-            "answered" => Some(outcome(
-                Tone::Plain,
-                if asked_hint {
-                    "hint asked for"
-                } else {
-                    "waiting for the mark"
-                },
-            )),
-            "hinted" => Some(outcome(Tone::Plain, "hint given below")),
-            "replied" => Some(outcome(Tone::Plain, "answered in the thread")),
-            "unanswered" | "replaced" | "expired" => Some(outcome(Tone::Plain, "not answered")),
-            "pending" if moved_on => Some(outcome(Tone::Plain, "not answered")),
-            _ => None,
+        // Once the agent has marked it, the record gives the mark, the feedback and the answer it expected; the
+        // hinted card's mark is the card opened again under it.
+        let settled = status == "hinted" || asked_hint;
+        let marked = (!pending && !settled && !subject_id.is_empty())
+            .then(|| self.quiz_record(subject_id, question_id, cx))
+            .flatten()
+            .filter(|q| str_of(q, "mark").is_some_and(|m| m != "unanswered"));
+        QuizState {
+            status,
+            answer,
+            moved_on,
+            pending,
+            asked_hint,
+            marked,
+        }
+    }
+
+    /// A quiz card as the mirror has it while the thread's list doesn't draw it (scrolled out): the group it is
+    /// (`Question N`) and what its pill says, as the drawn card's.
+    pub(in crate::thread) fn quiz_summary(
+        &mut self,
+        id_: i64,
+        request: &Value,
+        cx: &mut Context<Self>,
+    ) -> (String, Option<String>) {
+        let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
+        let number = shown(field(&card, "number"));
+        let question_id = str_of(&card, "question_id").unwrap_or("").to_owned();
+        let subject_id = str_of(&card, "subject_id").unwrap_or("").to_owned();
+        let s = self.quiz_state(id_, request, &subject_id, &question_id, cx);
+        let said = match &s.marked {
+            Some(q) => Some(
+                mark_said(
+                    str_of(q, "mark").unwrap_or(""),
+                    field(q, "hinted").and_then(Value::as_bool) == Some(true),
+                )
+                .0,
+            ),
+            None => match s.status.as_str() {
+                "answered" if s.asked_hint => Some("hint asked for".to_owned()),
+                "answered" => Some("waiting for the mark".to_owned()),
+                "hinted" => Some("hint given below".to_owned()),
+                "replied" => Some("answered in the thread".to_owned()),
+                "unanswered" | "replaced" | "expired" => Some("not answered".to_owned()),
+                "pending" if s.moved_on => Some("not answered".to_owned()),
+                _ => None,
+            },
+        };
+        (format!("Question {number}"), said)
+    }
+
+    pub(super) fn render_quiz(
+        &mut self,
+        key: &str,
+        id_: i64,
+        request: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
+        let number = shown(field(&card, "number"));
+        let kind = match str_of(&card, "kind").unwrap_or("") {
+            "pick" => "Pick",
+            "find" => "Find",
+            "read" => "Read",
+            "explain" => "Explain",
+            "predict" => "Predict",
+            "fix" => "Fix",
+            "write" => "Write",
+            other => other,
+        }
+        .to_owned();
+        let objectives: Vec<String> = list_of(field(&card, "objectives"))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let is_final = field(&card, "final").and_then(Value::as_bool) == Some(true);
+        let hint = str_of(&card, "hint").map(str::to_owned);
+        let options: Vec<String> = list_of(field(&card, "options"))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let starter = str_of(&card, "starter").map(str::to_owned);
+        let code = is_code(&card);
+        let question_id = str_of(&card, "question_id").unwrap_or("").to_owned();
+        let subject_id = str_of(&card, "subject_id").unwrap_or("").to_owned();
+        let store = crate::app::page_store(cx);
+        // The prompt without the hint the server writes under it.
+        let text = list_of(field(request, "questions"))
+            .first()
+            .map(|q| shown(field(q, "question")))
+            .unwrap_or_default();
+        let hint_tail = hint
+            .as_ref()
+            .map(|h| format!("\n\n**Hint:** {h}"))
+            .unwrap_or_default();
+        let prompt = if !hint_tail.is_empty() && text.ends_with(&hint_tail) {
+            text[..text.len() - hint_tail.len()].to_owned()
+        } else {
+            text
+        };
+        let QuizState {
+            status,
+            answer,
+            moved_on,
+            pending,
+            asked_hint,
+            marked,
+        } = self.quiz_state(id_, request, &subject_id, &question_id, cx);
+        let busy = self.busy(key).is_some();
+        let mark_pill = marked.as_ref().map(|q| {
+            let hinted = field(q, "hinted").and_then(Value::as_bool) == Some(true);
+            let (said, tone) = mark_said(str_of(q, "mark").unwrap_or(""), hinted);
+            match tone {
+                Some(tone) => outcome(tone, said),
+                None => t(11., 16.5)
+                    .ml_auto()
+                    .flex_none()
+                    .rounded(px(4.))
+                    .px(px(6.))
+                    .py(px(2.))
+                    .bg(alpha(tw::amber_500(), 0.1))
+                    .text_color(tw::amber_300())
+                    .child(huntaway_a11y::text(said))
+                    .into_any_element(),
+            }
+        });
+        let pill = if mark_pill.is_some() {
+            mark_pill
+        } else {
+            match status.as_str() {
+                "answered" => Some(outcome(
+                    Tone::Plain,
+                    if asked_hint {
+                        "hint asked for"
+                    } else {
+                        "waiting for the mark"
+                    },
+                )),
+                "hinted" => Some(outcome(Tone::Plain, "hint given below")),
+                "replied" => Some(outcome(Tone::Plain, "answered in the thread")),
+                "unanswered" | "replaced" | "expired" => Some(outcome(Tone::Plain, "not answered")),
+                "pending" if moved_on => Some(outcome(Tone::Plain, "not answered")),
+                _ => None,
+            }
         };
         let head = header(Icon::GraduationCap, pending)
             .mb(px(6.))
@@ -884,15 +1074,45 @@ impl ThreadView {
                 }
             })
             .children(pill);
-        let prompt_md = self.markdown(&format!("{key}/prompt"), &prompt, cx);
+        let prompt_md = self.markdown_code(&format!("{key}/prompt"), &prompt, cx);
         let hint_md = hint
             .as_ref()
-            .map(|h| self.markdown(&format!("{key}/hint"), h, cx));
+            .map(|h| self.markdown_code(&format!("{key}/hint"), h, cx));
+        let feedback_md = marked.as_ref().and_then(|q| {
+            str_of(q, "feedback")
+                .filter(|f| !f.is_empty())
+                .map(|f| self.markdown_code(&format!("{key}/feedback"), f, cx))
+        });
+        let expected_md = marked.as_ref().and_then(|q| {
+            str_of(q, "expected").filter(|e| !e.is_empty()).map(|e| {
+                let text = if code && !e.contains("```") {
+                    let lang = str_of(q, "language").unwrap_or("");
+                    format!("```{lang}\n{e}\n```")
+                } else {
+                    e.to_owned()
+                };
+                self.markdown_code(&format!("{key}/expected"), &text, cx)
+            })
+        });
+        // What's picked: this card's, else the question's draft.
+        if pending
+            && !options.is_empty()
+            && !self.cards.picks.contains_key(key)
+            && let Some(d) =
+                read_draft(store.as_ref(), &question_id).filter(|d| options.contains(d))
+        {
+            self.cards.picks.insert(key.to_owned(), vec![d]);
+        }
         let picked = self.cards.picks.get(key).and_then(|p| p.first()).cloned();
         let answer_box = pending.then(|| {
             let field_el = if options.is_empty() {
                 let rows = if code { 6 } else { 3 };
-                let starter_c = starter.clone().unwrap_or_default();
+                let starter_c = read_draft(store.as_ref(), &question_id)
+                    .unwrap_or_else(|| starter.clone().unwrap_or_default());
+                self.cards
+                    .drafted
+                    .entry(format!("{key}/quiz"))
+                    .or_insert_with(|| starter_c.clone());
                 let input = self.card_input(format!("{key}/quiz"), window, cx, move |w, cx| {
                     let style = if code {
                         InputStyle {
@@ -915,6 +1135,7 @@ impl ThreadView {
                             ..huntaway_editor::Keys::area()
                         })
                         .with_placeholder(if code { "Your code" } else { "Your answer" })
+                        .with_aria_label(if code { "Your code" } else { "Your answer" })
                         // A code box: Tab indents, Shift+Tab takes an indent off (QuizCard.tsx's `indented`).
                         .with_tab_indent(code)
                         .with_text(&starter_c)
@@ -924,7 +1145,7 @@ impl ThreadView {
                 let mut chips = div().flex().flex_wrap().gap(px(6.));
                 for (i, o) in options.iter().enumerate() {
                     let on = picked.as_deref() == Some(o.as_str());
-                    let (k, label) = (key.to_owned(), o.clone());
+                    let (k, label, q) = (key.to_owned(), o.clone(), question_id.clone());
                     chips = chips.child(
                         t(13., 19.5)
                             .id(id(format!("{key}:chip{i}")))
@@ -955,16 +1176,44 @@ impl ThreadView {
                                         } else {
                                             *p = vec![label.clone()];
                                         }
+                                        let draft = p.first().cloned();
+                                        write_draft(
+                                            crate::app::page_store(cx).as_ref(),
+                                            &q,
+                                            draft.as_deref(),
+                                        );
                                         cx.notify();
                                     },
                                 ))
                             })
-                            .child(huntaway_a11y::text(o.clone())),
+                            .child(o.clone())
+                            .a11y(
+                                huntaway_a11y::button(o.clone())
+                                    .attr("role", "radio")
+                                    .checked(on)
+                                    .disabled(busy),
+                            ),
                     );
                 }
-                chips.into_any_element()
+                chips
+                    .a11y(
+                        Node::new(Role::Group)
+                            .attr("role", "radiogroup")
+                            .name(format!("Q{number}'s options")),
+                    )
+                    .into_any_element()
             };
             let typed = self.input_text(&format!("{key}/quiz"), cx);
+            // What's typed is kept as the question's draft (none while it's the starter).
+            if options.is_empty() && !busy {
+                let field_key = format!("{key}/quiz");
+                if self.cards.drafted.get(&field_key) != Some(&typed) {
+                    self.cards.drafted.insert(field_key, typed.clone());
+                    let draft =
+                        (typed != starter.clone().unwrap_or_default()).then_some(typed.as_str());
+                    write_draft(store.as_ref(), &question_id, draft);
+                }
+            }
             let typed = if code { typed } else { typed.trim().to_owned() };
             let can_answer = !busy
                 && if options.is_empty() {
@@ -1055,6 +1304,42 @@ impl ThreadView {
                         .into_any_element()
                 })
             });
+        let marked_box = marked.as_ref().map(|_| {
+            let open_key = format!("{key}:expected");
+            let open = self.cards.opened.contains(&open_key);
+            div()
+                .mt(px(10.))
+                .pt(px(10.))
+                .border_t_1()
+                .border_color(theme::line())
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .children(feedback_md.map(|f| t(13., 19.5).child(f)))
+                .children(expected_md.map(|e| {
+                    t(12.5, 18.75)
+                        .child(
+                            div()
+                                .id(id(format!("{key}:expected-toggle")))
+                                .cursor_pointer()
+                                .text_color(theme::faint())
+                                .hover(|s| s.text_color(theme::muted()))
+                                .on_click(cx.listener(move |v, _, _, cx| {
+                                    if !v.cards.opened.remove(&open_key) {
+                                        v.cards.opened.insert(open_key.clone());
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(huntaway_a11y::text(if open {
+                                    "\u{25be} The answer it expected"
+                                } else {
+                                    "\u{25b8} The answer it expected"
+                                })),
+                        )
+                        .when(open, |d| d.child(div().mt(px(6.)).child(e)))
+                }))
+                .a11y(Node::new(Role::Generic).attr("data-testid", "quiz-marked"))
+        });
         frame(pending)
             .label(format!("Question {number}"))
             .child(head)
@@ -1076,11 +1361,13 @@ impl ThreadView {
                             14.,
                             tw::amber_300(),
                         )))
-                        .child(div().min_w_0().flex_1().child(h)),
+                        .child(div().min_w_0().flex_1().child(h))
+                        .a11y(Node::new(Role::Generic).attr("data-testid", "quiz-hint")),
                 )
             })
             .children(answer_box)
             .children(given_answer)
+            .children(marked_box)
             .children(
                 self.cards
                     .errors

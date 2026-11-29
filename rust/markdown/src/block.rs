@@ -60,14 +60,40 @@ pub enum Node {
         index: usize,
         /// Laid out on one line per hard break however wide (code).
         nowrap: bool,
-        /// A heading's level (`<h1>`…), for the accessibility tree.
-        heading: Option<u8>,
+        /// What it is to the accessibility tree.
+        role: TextRole,
     },
     Table {
         margin: (f32, f32),
         rows: Vec<Row>,
     },
 }
+
+/// What a paragraph of the document is, as the React page's element: a `<p>`, a heading, a code block's `<pre>`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum TextRole {
+    #[default]
+    Paragraph,
+    Heading(u8),
+    /// A code block, in its fence's language.
+    Code(Option<String>),
+}
+
+/// A passage marked in the text (a guide's passage asked about): its block, its bytes, its colour, and the name of the
+/// page's CSS highlight it is in the accessibility mirror (`guide-asked`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PassageMark {
+    pub block: usize,
+    pub range: Range<usize>,
+    pub color: Hsla,
+    pub name: gpui::SharedString,
+}
+
+/// [`Document::on_select`].
+pub type OnA11ySelect = Rc<dyn Fn(usize, Range<usize>, &mut Window, &mut App)>;
+
+/// The attributes each link's element has on the React page (`href`, `target`…), by the link's index.
+pub type LinkAttrs = Rc<Vec<Vec<(gpui::SharedString, gpui::SharedString)>>>;
 
 #[derive(Debug, Clone)]
 pub struct Row {
@@ -310,6 +336,7 @@ pub struct Paint<'a> {
     pub geometry: &'a Geometry,
     pub selections: &'a [Option<Range<usize>>],
     pub selection_color: Hsla,
+    pub marks: &'a [PassageMark],
 }
 
 fn paint_node(
@@ -452,6 +479,9 @@ fn paint_text(
             layout: l.clone(),
         });
     }
+    for m in p.marks.iter().filter(|m| m.block == index) {
+        inline::paint_range(l, o, &m.range, m.color, window);
+    }
     let sel = p.selections.get(index).and_then(|s| s.as_ref());
     inline::paint(l, o, sel, p.selection_color, window, cx);
 }
@@ -483,90 +513,43 @@ fn paint_marker(m: &Marker, origin: Point<f32>, baseline: f32, window: &mut Wind
     }
 }
 
-/// The links' boxes in a laid-out node, at `origin`.
-/// Each paragraph and table cell as a text node of the accessibility tree, at its box.
-fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
-    let leaf_as = |role: huntaway_a11y::Role, text: &str, at: Point<f32>, w: f32, h: f32| {
-        huntaway_a11y::leaf(
-            huntaway_a11y::Node::new(role).text(text.to_string()),
-            Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h))),
-            window,
-        )
-    };
-    let leaf = |text: &str, at: Point<f32>, w: f32, h: f32| {
-        leaf_as(huntaway_a11y::Role::Paragraph, text, at, w, h)
-    };
+/// Each paragraph and table cell as a node of the accessibility tree, at its box: a paragraph, heading or code block
+/// with its text, or with its links (`<a>` at their boxes, with `links`' attributes) and the text between them as
+/// spans.
+fn a11y_text(
+    node: &Node,
+    laid: &Laid,
+    origin: Point<f32>,
+    links: &LinkAttrs,
+    on_select: Option<&OnA11ySelect>,
+    marks: &[PassageMark],
+    window: &Window,
+) {
     match (node, &laid.kind) {
-        (Node::Text { para, heading, .. }, LaidKind::Text(l)) => {
-            let role = heading.map_or(huntaway_a11y::Role::Paragraph, huntaway_a11y::Role::Heading);
-            // Its links as links (`<a>`), between runs of its other text, as the DOM has them.
-            let mut links: Vec<(usize, std::ops::Range<usize>, Bounds<Pixels>)> = Vec::new();
-            for line in &l.lines {
-                for fr in &line.frags {
-                    let link = match &fr.kind {
-                        inline::FragKind::Text { style, .. }
-                        | inline::FragKind::Icon { style, .. } => style.link,
-                        _ => None,
-                    };
-                    let Some(link) = link else { continue };
-                    let b = Bounds::new(
-                        point(px(origin.x + fr.x), px(origin.y + line.top)),
-                        size(px(fr.width), px(l.line_height)),
-                    );
-                    match links.last_mut() {
-                        Some((at, range, _)) if *at == link && range.end <= fr.range.start + 1 => {
-                            range.end = fr.range.end;
-                        }
-                        _ => links.push((link, fr.range.clone(), b)),
-                    }
-                }
-            }
-            if links.is_empty() {
-                leaf_as(role, &para.text, origin, laid.width, laid.height);
-                return;
-            }
-            let all = Bounds::new(
+        (
+            Node::Text {
+                para, role, index, ..
+            },
+            LaidKind::Text(l),
+        ) => {
+            let select = on_select.map(|f| (f.clone(), *index));
+            // Its marked passages, as the page's CSS highlights: `name:start-end` in UTF-16, `;` between.
+            let utf16 = |b: usize| para.text[..b.min(para.text.len())].encode_utf16().count();
+            let hl: Vec<String> = marks
+                .iter()
+                .filter(|m| m.block == *index)
+                .map(|m| format!("{}:{}-{}", m.name, utf16(m.range.start), utf16(m.range.end)))
+                .collect();
+            let extras = ParaA11y {
+                links,
+                select,
+                highlights: (!hl.is_empty()).then(|| hl.join(";")),
+            };
+            let whole = Bounds::new(
                 point(px(origin.x), px(origin.y)),
                 size(px(laid.width), px(laid.height)),
             );
-            let p = huntaway_a11y::begin(huntaway_a11y::Node::new(role), all, window);
-            // A run of text at the box of its fragments (not over the links, which a click must reach).
-            let text = |range: std::ops::Range<usize>| {
-                let t = para.text.get(range.clone()).unwrap_or_default();
-                if t.is_empty() {
-                    return;
-                }
-                let mut b: Option<Bounds<Pixels>> = None;
-                for line in &l.lines {
-                    for fr in &line.frags {
-                        if fr.range.start < range.end && fr.range.end > range.start {
-                            let f = Bounds::new(
-                                point(px(origin.x + fr.x), px(origin.y + line.top)),
-                                size(px(fr.width), px(l.line_height)),
-                            );
-                            b = Some(b.map_or(f, |b| b.union(&f)));
-                        }
-                    }
-                }
-                huntaway_a11y::leaf(
-                    huntaway_a11y::text_node(t.to_string()).attr("data-a11y-inline", ""),
-                    b.unwrap_or(all),
-                    window,
-                );
-            };
-            let mut at = 0;
-            for (_, range, b) in links {
-                text(at..range.start);
-                huntaway_a11y::leaf(
-                    huntaway_a11y::Node::new(huntaway_a11y::Role::Link)
-                        .text(para.text.get(range.clone()).unwrap_or_default().to_string()),
-                    b,
-                    window,
-                );
-                at = range.end;
-            }
-            text(at..para.text.len());
-            huntaway_a11y::end(p);
+            a11y_para(para, Some(l), role, whole, extras, window)
         }
         (
             Node::Box {
@@ -575,19 +558,34 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
             LaidKind::Box { children, .. },
         ) => {
             for (node, (at, child)) in nodes.iter().zip(children) {
-                a11y_text(node, child, point(origin.x + at.x, origin.y + at.y), window);
+                a11y_text(
+                    node,
+                    child,
+                    point(origin.x + at.x, origin.y + at.y),
+                    links,
+                    on_select,
+                    marks,
+                    window,
+                );
             }
         }
         (Node::Table { rows, .. }, LaidKind::Table { rows: laid_rows }) => {
             for (row, laid_row) in rows.iter().zip(laid_rows) {
                 for (cell, laid_cell) in row.cells.iter().zip(&laid_row.cells) {
                     if let Some((para, _)) = &cell.text {
-                        leaf(
-                            &para.text,
-                            point(origin.x + laid_cell.x, origin.y + laid_row.top),
-                            laid_cell.width,
-                            laid_row.height,
+                        let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
+                        let size = (laid_cell.width, laid_row.height);
+                        let l = laid_cell.text.as_deref();
+                        let whole = Bounds::new(
+                            point(px(at.x), px(at.y)),
+                            gpui::size(px(size.0), px(size.1)),
                         );
+                        let extras = ParaA11y {
+                            links,
+                            select: None,
+                            highlights: None,
+                        };
+                        a11y_para(para, l, &TextRole::Paragraph, whole, extras, window);
                     }
                 }
             }
@@ -596,6 +594,114 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
     }
 }
 
+/// [`a11y_text`]'s node for one paragraph, laid out as `layout` at `at`.
+/// What a paragraph's node has besides its text: its links' attributes, what a selection in it does (with its block),
+/// and its marked passages (`data-highlight`).
+struct ParaA11y<'a> {
+    links: &'a LinkAttrs,
+    select: Option<(OnA11ySelect, usize)>,
+    highlights: Option<String>,
+}
+
+fn a11y_para(
+    para: &Paragraph,
+    layout: Option<&inline::Layout>,
+    role: &TextRole,
+    whole: Bounds<Pixels>,
+    extras: ParaA11y,
+    window: &Window,
+) {
+    use huntaway_a11y::{Node as A, Request, Role};
+    let ParaA11y {
+        links,
+        select,
+        highlights,
+    } = extras;
+    let at = point(f32::from(whole.origin.x), f32::from(whole.origin.y));
+    let node = match role {
+        TextRole::Paragraph => A::new(Role::Paragraph),
+        TextRole::Heading(level) => A::new(Role::Heading(*level)),
+        TextRole::Code(Some(lang)) => A::new(Role::Pre).attr("data-lang", lang.clone()),
+        TextRole::Code(None) => A::new(Role::Pre),
+    };
+    let node = match highlights {
+        Some(h) => node.attr("data-highlight", h),
+        None => node,
+    };
+    // Highlighted code: its runs as spans of their colours (HighlightedCode's `<span style="color: …">`).
+    if matches!(role, TextRole::Code(Some(_))) {
+        let open = huntaway_a11y::begin(node, whole, window);
+        for (color, text) in para.color_runs() {
+            let c = gpui::Rgba::from(color);
+            let hex = format!(
+                "color:#{:02x}{:02x}{:02x}",
+                (c.r * 255.).round() as u8,
+                (c.g * 255.).round() as u8,
+                (c.b * 255.).round() as u8
+            );
+            let span = A::new(Role::Text)
+                .text(text.to_owned())
+                .inline()
+                .attr("style", hex);
+            huntaway_a11y::leaf(span, whole, window);
+        }
+        huntaway_a11y::end(open);
+        return;
+    }
+    let segments = para.segments();
+    if segments.iter().all(|(link, _)| link.is_none()) {
+        let mut node = node.text(para.text.clone());
+        if let Some((f, block)) = select {
+            let text = para.text.clone();
+            node = node.handler(move |request, window, cx| {
+                if let Request::Select { selection } = request {
+                    let at = |u: usize| byte_of_utf16(&text, u);
+                    f(block, at(selection.start)..at(selection.end), window, cx);
+                }
+            });
+        }
+        huntaway_a11y::leaf(node, whole, window);
+        return;
+    }
+    let boxes = layout.map(inline::link_boxes).unwrap_or_default();
+    let open = huntaway_a11y::begin(node, whole, window);
+    for (link, text) in segments {
+        let Some(link) = link else {
+            // Bare text in the paragraph, as the DOM has it round a link (so a text match finds the paragraph).
+            let run = huntaway_a11y::text_node(text.to_owned()).attr("data-a11y-inline", "");
+            huntaway_a11y::leaf(run, whole, window);
+            continue;
+        };
+        let mut a = A::new(Role::Link).text(text.to_owned());
+        for (k, v) in links.get(link).into_iter().flatten() {
+            a = a.attr(k.clone(), v.clone());
+        }
+        let b = boxes
+            .iter()
+            .filter(|(_, i)| *i == link)
+            .map(|(b, _)| *b)
+            .reduce(|a, b| a.union(&b))
+            .map_or(whole, |b| {
+                Bounds::new(point(b.origin.x + px(at.x), b.origin.y + px(at.y)), b.size)
+            });
+        huntaway_a11y::leaf(a, b, window);
+    }
+    huntaway_a11y::end(open);
+}
+
+/// The byte offset in `text` of UTF-16 offset `u` (as the DOM counts).
+fn byte_of_utf16(text: &str, u: usize) -> usize {
+    let mut n = 0;
+    for (i, c) in text.char_indices() {
+        if n >= u {
+            return i;
+        }
+        n += c.len_utf16();
+    }
+    text.len()
+}
+
+/// The links' boxes in a laid-out node, at `origin`.
 fn link_boxes(node: &Node, laid: &Laid, origin: Point<f32>, out: &mut Vec<Bounds<Pixels>>) {
     let mut add = |l: &inline::Layout, at: Point<f32>| {
         for (b, _) in inline::link_boxes(l) {
@@ -646,6 +752,12 @@ pub struct Document {
     pub geometry: Geometry,
     pub selections: Rc<Vec<Option<Range<usize>>>>,
     pub selection_color: Hsla,
+    /// Its links' attributes on the React page, for the accessibility tree.
+    pub links: LinkAttrs,
+    /// What a paragraph's text selected in the accessibility tree's mirror selects: `(block, UTF-16 range)`.
+    pub on_select: Option<OnA11ySelect>,
+    /// The passages marked in its text.
+    pub marks: Rc<Vec<PassageMark>>,
 }
 
 pub struct Prepainted {
@@ -717,14 +829,15 @@ impl Element for Document {
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         link_boxes(&self.root, &laid, o, &mut boxes);
         if huntaway_a11y::enabled() {
-            // `<div className="prose-chat">` round the document, as MarkdownView's.
-            let doc = huntaway_a11y::begin(
-                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("class", "prose-chat"),
-                bounds,
+            a11y_text(
+                &self.root,
+                &laid,
+                o,
+                &self.links,
+                self.on_select.as_ref(),
+                &self.marks,
                 window,
             );
-            a11y_text(&self.root, &laid, o, window);
-            huntaway_a11y::end(doc);
         }
         let links = boxes
             .into_iter()
@@ -756,6 +869,7 @@ impl Element for Document {
             geometry: &self.geometry,
             selections: &self.selections,
             selection_color: self.selection_color,
+            marks: &self.marks,
         };
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         let laid = prepainted.laid.clone();

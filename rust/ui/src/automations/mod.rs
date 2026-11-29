@@ -538,11 +538,11 @@ impl SettingsPage {
                     }));
             }
             None => {
-                line = line.child(div().child(if webhook {
+                line = line.child(div().child(huntaway_a11y::text(if webhook {
                     "No deliveries yet"
                 } else {
                     "Hasn't run yet"
-                }))
+                })))
             }
         }
         if a.enabled
@@ -687,14 +687,14 @@ impl SettingsPage {
                                     .w(px(64.))
                                     .flex_none()
                                     .text_color(theme::faint())
-                                    .child(time_ago(&r.created_at)),
+                                    .child(huntaway_a11y::text(time_ago(&r.created_at))),
                             )
                             .child(
                                 div()
                                     .w(px(64.))
                                     .flex_none()
                                     .text_color(theme::faint())
-                                    .child(source_label(r.source)),
+                                    .child(huntaway_a11y::text(source_label(r.source))),
                             )
                             .child(
                                 div()
@@ -707,7 +707,7 @@ impl SettingsPage {
                                     .flex_none()
                                     .font_family(theme::MONO)
                                     .text_color(theme::faint())
-                                    .child(e)
+                                    .child(huntaway_a11y::text(e))
                             }))
                             .when(r.count > 1, |d| {
                                 d.child(
@@ -723,7 +723,7 @@ impl SettingsPage {
                                     .ml_auto()
                                     .flex_none()
                                     .text_color(theme::faint())
-                                    .child(text::usd(c))
+                                    .child(huntaway_a11y::text(text::usd(c)))
                             })),
                     )
                     .children(

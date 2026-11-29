@@ -112,6 +112,11 @@ fn view_box(svg: &str) -> Option<(f32, f32)> {
 
 /// The diagram of `source` as a PNG at the screen's scale, with its size in CSS pixels.
 async fn render(source: String) -> Result<(Vec<u8>, f32, f32), String> {
+    raster(svg(source).await?).await
+}
+
+/// The diagram of `source` as Mermaid draws it (`renderMermaid`): its SVG, written out as XML.
+async fn svg(source: String) -> Result<String, String> {
     let mermaid = library().await?;
     let n = RENDERS.with(|r| {
         *r.borrow_mut() += 1;
@@ -142,9 +147,19 @@ async fn render(source: String) -> Result<(Vec<u8>, f32, f32), String> {
         .ok()
         .and_then(|s| s.as_string())
         .ok_or("Mermaid gave no SVG")?;
-    let svg = as_xml(&svg);
+    Ok(as_xml(&svg))
+}
+
+/// An SVG drawn as an image (so it can't run anything) onto a canvas at the screen's scale: its PNG, and its size in CSS
+/// pixels.
+async fn raster(svg: String) -> Result<(Vec<u8>, f32, f32), String> {
     let (w, h) = view_box(&svg).ok_or("the diagram has no size")?;
     let window = web_sys::window().ok_or("no window")?;
+    // After the next frame: what the SVG alone gives (the diagram's place, the page's image of it) is drawn first.
+    let frame = Promise::new(&mut |resolve, _| {
+        let _ = window.request_animation_frame(&resolve);
+    });
+    let _ = JsFuture::from(frame).await;
     let scale = window.device_pixel_ratio().max(1.) as f32;
     // Drawn as an image (so it can't run anything), onto a canvas.
     let image = web_sys::HtmlImageElement::new().map_err(js_err)?;
@@ -186,9 +201,71 @@ async fn render(source: String) -> Result<(Vec<u8>, f32, f32), String> {
     Ok((png, w, h))
 }
 
+/// A plan with its diagrams baked in (`withPlanDiagrams`), for its download: each `<ia-diagram>`'s Mermaid as an image,
+/// or its error with its source, so it reads without the board or a network connection.
+async fn bake(html: String) -> Result<String, String> {
+    let parsed = web_sys::DomParser::new()
+        .map_err(js_err)?
+        .parse_from_string(&html, web_sys::SupportedType::TextHtml)
+        .map_err(js_err)?;
+    let pres = parsed
+        .query_selector_all("ia-diagram > pre")
+        .map_err(js_err)?;
+    for i in 0..pres.length() {
+        let Some(pre) = pres
+            .get(i)
+            .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+        else {
+            continue;
+        };
+        let Some(host) = pre.parent_element() else {
+            continue;
+        };
+        match svg(pre.text_content().unwrap_or_default()).await {
+            Ok(svg) => {
+                let img = parsed.create_element("img").map_err(js_err)?;
+                let alt = host
+                    .get_attribute("title")
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| "Diagram".into());
+                let _ = img.set_attribute("alt", &alt);
+                let _ = img.set_attribute("src", &diagram_image(&svg));
+                let mut style = "width: 100%;".to_owned();
+                if let Some((w, _)) = view_box(&svg) {
+                    style.push_str(&format!(" max-width: {w}px;"));
+                }
+                let _ = img.set_attribute("style", &style);
+                host.replace_children_with_node_1(&img);
+            }
+            Err(e) => {
+                let error = parsed.create_element("div").map_err(js_err)?;
+                error.set_class_name("ia-diagram-error");
+                error.set_text_content(Some(&format!("Mermaid: {e}")));
+                let _ = pre.replace_with_with_node_1(&error);
+                let _ = error.append_child(&pre);
+            }
+        }
+    }
+    let root = parsed.document_element().ok_or("no document")?;
+    Ok(format!("<!doctype html>\n{}", root.outer_html()))
+}
+
+/// An SVG as an image's address (`diagramImage`).
+fn diagram_image(svg: &str) -> String {
+    format!(
+        "data:image/svg+xml;charset=utf-8,{}",
+        String::from(js_sys::encode_uri_component(svg))
+    )
+}
+
 /// Has huntaway-ui draw Mermaid diagrams with the page's mermaid.js.
 pub fn install() {
     huntaway_ui::learning::set_mermaid(Rc::new(|source| {
         render(source).map_err(|e| e.to_string()).boxed_local()
     }));
+    huntaway_ui::documents::set_mermaid(huntaway_ui::documents::Mermaid {
+        svg: Rc::new(|source| svg(source).boxed_local()),
+        raster: Rc::new(|svg| raster(svg).boxed_local()),
+        bake: Rc::new(|html| bake(html).boxed_local()),
+    });
 }

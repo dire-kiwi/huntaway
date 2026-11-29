@@ -75,6 +75,11 @@ pub(in crate::thread) struct Cards {
     pub a2ui: A2ui,
     /// The thread's HTML pages.
     pub pages: Pages,
+    /// A quiz's subject's record (`learning.subject`), by the subject: the marks its cards show.
+    records: HashMap<String, huntaway_client::query::Query>,
+    /// What each quiz card's box held when its draft was last kept (`ia.quiz.draft.<question>`).
+    drafted: HashMap<String, String>,
+    _follows: Vec<gpui::Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -99,6 +104,9 @@ impl Cards {
                 move_ask: None,
                 a2ui: A2ui::default(),
                 pages: Pages::default(),
+                records: HashMap::new(),
+                drafted: HashMap::new(),
+                _follows: Vec::new(),
                 _subscriptions: Vec::new(),
             },
             events,

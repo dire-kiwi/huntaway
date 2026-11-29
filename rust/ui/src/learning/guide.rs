@@ -17,6 +17,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, ImageSource, IntoElement, ParentElement, Pixels,
     Point, Render, SharedString, Styled, Task, Window, div, img, prelude::*, px, relative,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::query::{Query, QueryOptions};
 use huntaway_markdown::parse::{TopBlock, top_blocks};
@@ -128,6 +129,8 @@ pub struct GuideView {
     draft: Option<Draft>,
     active: Option<String>,
     pick: Option<Pick>,
+    /// The open page's top-level blocks, as last drawn (for a selection made from the accessibility mirror).
+    blocks: Vec<Block>,
     /// The Markdown views of the page's runs, by page and source.
     mds: HashMap<String, Entity<Markdown>>,
     editors: HashMap<String, Entity<EditorBlock>>,
@@ -179,6 +182,7 @@ impl GuideView {
             draft: None,
             active: None,
             pick: None,
+            blocks: Vec::new(),
             mds: HashMap::new(),
             editors: HashMap::new(),
             threads: HashMap::new(),
@@ -236,6 +240,7 @@ impl GuideView {
             return m.clone();
         }
         let src = SharedString::from(source.to_owned());
+        let guide = cx.entity().downgrade();
         let md = cx.new(|cx| {
             let mut m = Markdown::new(
                 src,
@@ -250,6 +255,23 @@ impl GuideView {
                 if let huntaway_markdown::LinkTarget::Url(u) = target {
                     cx.open_url(u)
                 }
+            });
+            // Text selected from the accessibility mirror offers to ask about it, as a mouse's selection does, under
+            // the paragraph it's in.
+            let (me, guide) = (cx.entity().downgrade(), guide.clone());
+            m.on_select(move |_, cx| {
+                let at = me
+                    .upgrade()
+                    .and_then(|m| {
+                        let m = m.read(cx);
+                        let (a, _) = m.selection_range()?;
+                        m.block(a.block).map(|(b, _)| b.bottom_left())
+                    })
+                    .unwrap_or_default();
+                let _ = guide.update(cx, |g, cx| {
+                    let blocks = g.blocks.clone();
+                    g.read_selection(at, &blocks, cx);
+                });
             });
             m
         });
@@ -354,7 +376,7 @@ impl GuideView {
                             .font_family(theme::MONO)
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child((i + 1).to_string()),
+                            .child(huntaway_a11y::text((i + 1).to_string())),
                     )
                     .child(
                         div()
@@ -371,11 +393,20 @@ impl GuideView {
                                 .rounded_full()
                                 .bg(theme::accent()),
                         )
+                    })
+                    .a11y({
+                        let n = Node::new(Role::Button);
+                        if here {
+                            n.attr("aria-current", "page")
+                        } else {
+                            n
+                        }
                     }),
             );
         }
         let _ = cx;
-        nav.into_any_element()
+        nav.a11y(Node::new(Role::Navigation).name("The guide's pages"))
+            .into_any_element()
     }
 
     /// The answer fence, folded until it's opened.
@@ -438,7 +469,15 @@ impl GuideView {
                         "The answer"
                     } else {
                         "Show the answer"
-                    }),
+                    })
+                    .a11y(
+                        huntaway_a11y::button(if open {
+                            "The answer"
+                        } else {
+                            "Show the answer"
+                        })
+                        .expanded(open),
+                    ),
             )
             .children(md.map(|m| {
                 div()
@@ -689,6 +728,31 @@ impl GuideView {
                     let mb = margins_of(&page.content[last.range.clone()], last.fence.is_some()).1;
                     let key = format!("{}:{}:{source}", page.path, r.start);
                     let md = self.md(key, &source, cx);
+                    // The passages its open questions are about, the pointed-at one stronger (`useAskedMarks`).
+                    let active = self.active.clone();
+                    md.update(cx, |m, cx| {
+                        let marks = comments
+                            .iter()
+                            .filter(|c| !c.resolved && c.anchor.file.is_none())
+                            .filter_map(|c| {
+                                let (block, range) =
+                                    m.find_passage(&c.quote, c.anchor.before.as_deref())?;
+                                let on = active.as_deref() == Some(c.id.as_str());
+                                Some(huntaway_markdown::block::PassageMark {
+                                    block,
+                                    range,
+                                    color: alpha(theme::accent(), if on { 0.48 } else { 0.24 }),
+                                    name: if on {
+                                        "guide-asked-active"
+                                    } else {
+                                        "guide-asked"
+                                    }
+                                    .into(),
+                                })
+                            })
+                            .collect();
+                        m.set_marks(marks, cx);
+                    });
                     (mt, mb, md.into_any_element())
                 }
                 Seg::Editor { block, meta } => match parse_editor_fence(&meta) {
@@ -710,8 +774,9 @@ impl GuideView {
                             .into_any_element(),
                     ),
                     Ok(spec) => {
-                        // An editor is its file's.
-                        let key = file_ref_text(&spec.file);
+                        // An editor is its file's on this page: published again, the page keeps it; another page's is
+                        // made afresh, and reads the file as it is now.
+                        let key = format!("{}\n{}", page.path, file_ref_text(&spec.file));
                         used_editors.push(key.clone());
                         let e = match self.editors.get(&key) {
                             Some(e) => {
@@ -786,6 +851,7 @@ impl GuideView {
             }
         }
         let tops_blocks = blocks.clone();
+        self.blocks = blocks.clone();
         let now = self.app.read(cx).now();
         let written = crate::model::parse_time(&page.updated_at)
             .map(|t| huntaway_widgets::time::time_ago(t, now))
@@ -867,7 +933,8 @@ impl GuideView {
                     }
                 }))
                 .child(icon(Icon::MessageCircleQuestion, 13., theme::accent()))
-                .child(huntaway_a11y::text("Ask about this"))
+                .child("Ask about this")
+                .a11y(huntaway_a11y::button("Ask about this"))
         });
         div()
             .relative()
@@ -881,6 +948,7 @@ impl GuideView {
             .child(col)
             .child(foot)
             .children(pick)
+            .a11y(Node::new(Role::Article).attr("data-testid", "guide-page"))
             .into_any_element()
     }
 }
@@ -1145,6 +1213,7 @@ impl Render for GuideView {
             .child(self.width.measure())
             .children(side)
             .child(main)
+            .a11y(Node::new(Role::Generic).attr("data-testid", "guide"))
             .into_any_element()
     }
 }

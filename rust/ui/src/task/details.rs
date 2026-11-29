@@ -537,13 +537,12 @@ impl TaskView {
                     let router = self.router.clone();
                     md.update(cx, |md, _| {
                         md.on_link(move |target, _, cx| match target {
-                            huntaway_markdown::LinkTarget::Url(url) => cx.open_url(url),
                             huntaway_markdown::LinkTarget::Task(id) => {
                                 if let Some(r) = &router {
                                     r.open_task_modal(id);
                                 }
                             }
-                            _ => {}
+                            other => crate::app::open_markdown_link(other, cx),
                         })
                     });
                     self.details.desc_md = Some((text, md));
@@ -1030,6 +1029,16 @@ impl TaskView {
         }
         if fx.learning_thread {
             out.push(section("Learning thread", None, Some(note("A learning subject's thread: one lasting conversation in which its agent teaches you the subject and questions you on it.").into_any_element())).into_any_element());
+        }
+        // G3.7: the assistant's approval rules (`RulesSection`, collapsible).
+        if fx.assistant {
+            out.push(crate::assistant::rules::section_of(
+                task,
+                &self.client,
+                self.store.as_ref(),
+                window,
+                cx,
+            ));
         }
         // G2.3: the task a stack level lands after (`StackedOnSection`).
         if crate::stacks::stacked_below_id(task).is_some() {

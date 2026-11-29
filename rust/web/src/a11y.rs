@@ -176,6 +176,9 @@ fn frame_json(tree: &Tree) -> String {
                     set(k, b.into());
                 }
             }
+            if n.inline {
+                set("il", true.into());
+            }
             if n.disabled {
                 set("d", true.into());
             }
@@ -249,6 +252,9 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                "select" => Request::Select {
+                    selection: start as usize..end as usize,
+                },
                 // The file's name, a NUL, and its bytes as a string of chars 0-255.
                 "file" => {
                     let (name, data) = text.split_once('\0').unwrap_or((text.as_str(), ""));

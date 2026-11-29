@@ -21,7 +21,7 @@ use huntaway_widgets::theme::{self, tw};
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
-use super::editor::{Sel, WorkflowEditor};
+use super::editor::{FieldStyle, Sel, WorkflowEditor};
 use super::graph::{done_note, join_of, label_of, merge_note, node};
 use super::text::{
     TEMPLATES, check_label, data_label, kind_style, kind_title, node_title, path_share, port_label,
@@ -29,6 +29,7 @@ use super::text::{
 };
 use crate::settings::parts::select_style;
 use crate::task::model::STATUSES;
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// The labels a task can have (`LABELS`).
 const LABELS: [&str; 3] = ["plan", "artifact", "diagram"];
@@ -38,7 +39,7 @@ fn note(text: impl Into<SharedString>) -> gpui::Div {
     div()
         .text_px(11.5)
         .text_color(theme::faint())
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// A paragraph of runs: `(mono, text)`, the mono ones in the hint's `<code className="text-[11px]">`.
@@ -93,6 +94,18 @@ fn small_input(mono: bool) -> InputStyle {
     s
 }
 
+/// A number's `Input` (`type="number"`, named `name` where it has no label).
+fn number_input(name: Option<String>) -> FieldStyle {
+    let mut attrs: Vec<(SharedString, SharedString)> = vec![("type".into(), "number".into())];
+    if let Some(n) = name {
+        attrs.push(("aria-label".into(), n.into()));
+    }
+    FieldStyle {
+        input: small_input(false),
+        attrs,
+    }
+}
+
 fn number(v: &str, lo: i64, hi: i64) -> i64 {
     v.trim()
         .parse::<f64>()
@@ -130,10 +143,16 @@ impl WorkflowEditor {
             .flex_none()
             .max_h(px(super::editor::CANVAS_H))
             .overflow_y_scroll()
+            .track_scroll(&self.inspector_scroll)
             .flex()
             .flex_col()
             .gap(px(12.))
             .children(body)
+            .a11y(
+                Node::new(Role::Generic)
+                    .attr("data-testid", "workflow-inspector")
+                    .scroll_handle(&self.inspector_scroll),
+            )
             .into_any_element()
     }
 
@@ -183,12 +202,16 @@ impl WorkflowEditor {
                 .flex_col()
                 .gap(px(8.))
                 .text_px(12.5)
-                .child(div().medium().child(if e.input.is_some() {
-                    "Wire"
-                } else {
-                    "Connection"
-                }))
-                .child(div().child(StyledText::new(text).with_runs(runs)))
+                .child(
+                    div()
+                        .medium()
+                        .child(huntaway_a11y::text(if e.input.is_some() {
+                            "Wire"
+                        } else {
+                            "Connection"
+                        })),
+                )
+                .child(div().child(huntaway_a11y::styled(StyledText::new(text).with_runs(runs))))
                 .child(
                     div().flex().child(
                         Button::new("workflow-edge-remove")
@@ -214,7 +237,7 @@ impl WorkflowEditor {
         key: &str,
         value: &str,
         placeholder: &str,
-        style: InputStyle,
+        style: impl Into<FieldStyle>,
         area: bool,
         set: impl Fn(&mut Self, &str, String) + 'static,
         window: &mut Window,
@@ -266,6 +289,29 @@ impl WorkflowEditor {
         )
     }
 
+    /// A template's text field (`TemplateField`): a text field of the node's `key` that lists the `{{…}}` values it
+    /// can use as one is typed.
+    #[allow(clippy::too_many_arguments)]
+    fn template_field(
+        &mut self,
+        id: &str,
+        key: &'static str,
+        value: &str,
+        placeholder: &str,
+        style: InputStyle,
+        area: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fresh = !self.inputs.contains_key(&format!("{id}:{key}"));
+        let field = self.text_field(id, key, value, placeholder, style, area, window, cx);
+        if fresh && let Some(input) = self.inputs.get(&format!("{id}:{key}")).cloned() {
+            let source = super::tools::template_source(self.template_values.clone());
+            input.update(cx, |i, cx| i.set_completions(Some(source), cx));
+        }
+        field
+    }
+
     /// An input's own field, or, when a value is wired into it, where the value comes from and a way to unwire it.
     fn wired(
         &self,
@@ -280,6 +326,7 @@ impl WorkflowEditor {
         };
         let from = node(g, &w.from).map_or(w.from.clone(), node_title);
         let (to, input) = (id.to_string(), input.to_string());
+        let testid = input.clone();
         div()
             .flex()
             .items_center()
@@ -314,6 +361,7 @@ impl WorkflowEditor {
                         cx.notify();
                     })),
             )
+            .a11y(Node::new(Role::Generic).attr("data-testid", format!("wired-{testid}")))
             .into_any_element()
     }
 
@@ -347,7 +395,7 @@ impl WorkflowEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
-        Toggle::new(SharedString::from(key), checked, label)
+        Toggle::new(SharedString::from(key), checked, huntaway_a11y::text(label))
             .on_change(move |v, _, cx| {
                 let _ = this.update(cx, |e, cx| {
                     on(e, v);
@@ -379,13 +427,13 @@ impl WorkflowEditor {
                 .medium()
                 .text_color(tone)
                 .child(icon(glyph, 12., tone))
-                .child(div().text_color(theme::fg()).child(
+                .child(div().text_color(theme::fg()).child(huntaway_a11y::text(
                     if matches!(n, WorkflowNode::Trigger(_)) {
                         "Start".to_string()
                     } else {
                         node_title(&n)
                     },
-                ))
+                )))
                 .when(removable, |d| {
                     d.child(
                         div().ml_auto().child(
@@ -435,7 +483,9 @@ impl WorkflowEditor {
         }
         out.push(
             Field::new("Id")
-                .hint("How templates name its output, e.g. {{reviewer.text}}.")
+                .hint(huntaway_a11y::text(
+                    "How templates name its output, e.g. {{reviewer.text}}.",
+                ))
                 .child(id_input)
                 .into_any_element(),
         );
@@ -451,18 +501,18 @@ impl WorkflowEditor {
             WorkflowNode::Agent(_) => out.extend(self.agent_inspector(&n, window, cx)),
             WorkflowNode::Split(_) => out.extend(self.split_inspector(&n, window, cx)),
             WorkflowNode::SendToTask(s) => {
-                let field = self.text_field(id, "message", &s.message, "", text_area(12.5, 5), true, window, cx);
-                out.push(Field::new("Message").hint(templates_hint("Blank sends the serious issues the verdict steps found. Templates: ")).child(self.wired(id, "message", field, cx)).into_any_element());
-                let rounds = self.node_field(id, "max_rounds", &s.max_rounds.to_string(), "", small_input(false), false, |e, id, t| {
+                let field = self.template_field(id, "message", &s.message, "", text_area(12.5, 5), true, window, cx);
+                out.push(Field::new("Message").hint(huntaway_a11y::styled(templates_hint("Blank sends the serious issues the verdict steps found. Templates: "))).child(self.wired(id, "message", field, cx)).into_any_element());
+                let rounds = self.node_field(id, "max_rounds", &s.max_rounds.to_string(), "", number_input(None), false, |e, id, t| {
                     e.update(id, &[("max_rounds", Some(json!(number(&t, 1, 20))))])
                 }, window, cx);
-                out.push(Field::new("Rounds").hint("How many times in a row it sends before its out of rounds outcome runs (or, with nothing connected, the task moves to Needs attention).").child(div().w(px(96.)).child(rounds)).into_any_element());
+                out.push(Field::new("Rounds").hint(huntaway_a11y::text("How many times in a row it sends before its out of rounds outcome runs (or, with nothing connected, the task moves to Needs attention).")).child(div().w(px(96.)).child(rounds)).into_any_element());
             }
             WorkflowNode::OpenPr(p) => {
-                let title = self.text_field(id, "title", &p.title, "{{task.key}}: {{task.title}}", small_input(false), false, window, cx);
-                out.push(Field::new("Title").hint(templates_hint("Blank is the task's key and title. Templates: ")).child(self.wired(id, "title", title, cx)).into_any_element());
-                let body = self.text_field(id, "body", &p.body, "", text_area(12.5, 5), true, window, cx);
-                out.push(Field::new("Body").hint("Blank is the task's agent's last message (or else the task's description), written by the board, not an agent. An agent step before it can write one: {{<step id>.text}}, or wire its text in.").child(self.wired(id, "body", body, cx)).into_any_element());
+                let title = self.template_field(id, "title", &p.title, "{{task.key}}: {{task.title}}", small_input(false), false, window, cx);
+                out.push(Field::new("Title").hint(huntaway_a11y::styled(templates_hint("Blank is the task's key and title. Templates: "))).child(self.wired(id, "title", title, cx)).into_any_element());
+                let body = self.template_field(id, "body", &p.body, "", text_area(12.5, 5), true, window, cx);
+                out.push(Field::new("Body").hint(huntaway_a11y::text("Blank is the task's agent's last message (or else the task's description), written by the board, not an agent. An agent step before it can write one: {{<step id>.text}}, or wire its text in.")).child(self.wired(id, "body", body, cx)).into_any_element());
                 let owner = id.to_string();
                 out.push(self.toggle(format!("{id}:draft"), p.draft == Some(true), "Open it as a draft", move |e, v| e.update(&owner, &[("draft", v.then(|| json!(true)))]), cx));
                 out.push(note("The board pushes the task's branch and opens its pull request into the branch it started from, as the project's GitHub account. Had one when the task has a pull request already; failed when its branch has no commits of its own, or GitHub refused.").into_any_element());
@@ -656,7 +706,9 @@ impl WorkflowEditor {
             .collect();
         out.push(
             Field::new("Column")
-                .hint("A workflow has one step for each column.")
+                .hint(huntaway_a11y::text(
+                    "A workflow has one step for each column.",
+                ))
                 .child(self.select_field(
                     format!("{id}:status"),
                     c.status.as_str(),
@@ -695,7 +747,7 @@ impl WorkflowEditor {
                     "Sent to the task's agent when the task enters the column. Blank sends nothing, and what comes after runs at once.",
                 ),
             };
-            let field = self.text_field(
+            let field = self.template_field(
                 &id,
                 "prompt",
                 &c.prompt,
@@ -707,7 +759,7 @@ impl WorkflowEditor {
             );
             out.push(
                 Field::new(label)
-                    .hint(hint)
+                    .hint(huntaway_a11y::text(hint))
                     .child(self.wired(&id, "prompt", field, cx))
                     .into_any_element(),
             );
@@ -748,7 +800,7 @@ impl WorkflowEditor {
                 "max_rounds",
                 &c.max_rounds.map(|r| r.to_string()).unwrap_or_default(),
                 &COLUMN_ROUNDS.to_string(),
-                small_input(false),
+                number_input(None),
                 false,
                 |e, id, t| {
                     let v = if t.trim().is_empty() {
@@ -763,7 +815,7 @@ impl WorkflowEditor {
             );
             out.push(
                 Field::new("Rounds")
-                    .hint(format!("A line back into In progress gives the agent its work again. How many times in a row it can before the task moves to Needs attention instead ({COLUMN_ROUNDS} when blank)."))
+                    .hint(huntaway_a11y::text(format!("A line back into In progress gives the agent its work again. How many times in a row it can before the task moves to Needs attention instead ({COLUMN_ROUNDS} when blank).")))
                     .child(div().w(px(96.)).child(rounds))
                     .into_any_element(),
             );
@@ -784,7 +836,10 @@ impl WorkflowEditor {
                             .p(px(8.))
                             .text_px(11.5)
                             .text_color(theme::muted())
-                            .child(huntaway_a11y::text(note_text.clone())),
+                            .child(huntaway_a11y::text(note_text.clone()))
+                            .a11y(
+                                Node::new(Role::Paragraph).attr("data-testid", "column-next-value"),
+                            ),
                     )
                     .into_any_element(),
             );
@@ -815,40 +870,47 @@ impl WorkflowEditor {
                 preview = preview.child(
                     div()
                         .when(own.is_empty(), |d| {
-                            d.child(div().text_color(theme::faint()).child(if merge {
-                                "The project's merge prompt:"
-                            } else {
-                                "The project's start prompt:"
-                            }))
+                            d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                                if merge {
+                                    "The project's merge prompt:"
+                                } else {
+                                    "The project's start prompt:"
+                                },
+                            )))
                         })
                         .child(huntaway_a11y::text(s.clone())),
                 );
             } else if board_default {
-                preview =
-                    preview.child(div().italic().text_color(theme::faint()).child(if merge {
+                preview = preview.child(div().italic().text_color(theme::faint()).child(
+                    huntaway_a11y::text(if merge {
                         "The board's default merge prompt."
                     } else {
                         "The board's default start prompt."
-                    }));
+                    }),
+                ));
             }
             if merge {
-                preview = preview.child(div().text_color(theme::faint()).child(if note_text.is_empty() {
-                    "Then what to do if it can't merge, and to set the task to Done once it is."
-                } else {
-                    "Then what to do if it can't merge, and how to say it's merged:"
-                }));
+                preview = preview.child(div().text_color(theme::faint()).child(
+                    huntaway_a11y::text(if note_text.is_empty() {
+                        "Then what to do if it can't merge, and to set the task to Done once it is."
+                    } else {
+                        "Then what to do if it can't merge, and how to say it's merged:"
+                    }),
+                ));
             }
             if !note_text.is_empty() {
-                preview =
-                    preview.child(
-                        div()
-                            .when(placed, |d| {
-                                d.child(div().text_color(theme::faint()).child(
-                                    huntaway_a11y::text("What happens next, where it's wired:"),
-                                ))
-                            })
-                            .child(huntaway_a11y::text(note_text.clone())),
-                    );
+                preview = preview.child(
+                    div()
+                        .when(placed, |d| {
+                            d.child(
+                                div().text_color(theme::faint()).child(huntaway_a11y::text(
+                                    "What happens next, where it's wired:",
+                                )),
+                            )
+                        })
+                        .child(huntaway_a11y::text(note_text.clone()))
+                        .a11y(Node::new(Role::Paragraph).attr("data-testid", "column-done-note")),
+                );
             }
             out.push(
                 div()
@@ -857,6 +919,7 @@ impl WorkflowEditor {
                     .gap(px(4.))
                     .child(small_label("What the agent is sent"))
                     .child(preview)
+                    .a11y(Node::new(Role::Generic).attr("data-testid", "column-prompt-preview"))
                     .into_any_element(),
             );
         }
@@ -940,7 +1003,9 @@ impl WorkflowEditor {
         );
         out.push(
             Field::new("Tab")
-                .hint("The task panel tab its output shows in. Steps can share one.")
+                .hint(huntaway_a11y::text(
+                    "The task panel tab its output shows in. Steps can share one.",
+                ))
                 .child(tab)
                 .into_any_element(),
         );
@@ -1010,7 +1075,7 @@ impl WorkflowEditor {
                 )
                 .into_any_element(),
         );
-        let prompt = self.text_field(
+        let prompt = self.template_field(
             &id,
             "prompt",
             &a.prompt,
@@ -1022,10 +1087,22 @@ impl WorkflowEditor {
         );
         out.push(
             Field::new("Instructions")
-                .hint(templates_hint("Blank is the review instructions for a verdict, or \"report on the work\" for text. Templates: "))
+                .hint(huntaway_a11y::styled(templates_hint("Blank is the review instructions for a verdict, or \"report on the work\" for text. Templates: ")))
                 .child(self.wired(&id, "prompt", prompt, cx))
                 .into_any_element(),
         );
+        let (skills, off) = (
+            a.skills.clone().unwrap_or_default(),
+            a.disabled_mcp_servers.clone().unwrap_or_default(),
+        );
+        out.extend(self.step_tools(
+            &id,
+            a.claude_config_id.as_deref(),
+            &skills,
+            &off,
+            window,
+            cx,
+        ));
         let owner = id.clone();
         out.push(self.toggle(
             format!("{id}:input_only"),
@@ -1088,6 +1165,7 @@ impl WorkflowEditor {
             .flex_col()
             .gap(px(6.))
             .child(small_label("Paths"));
+        let mut rows: Vec<AnyElement> = Vec::new();
         for (i, w) in s.weights.iter().enumerate() {
             let path = WORKFLOW_PATHS.get(i).copied().unwrap_or("");
             let letter = path.to_uppercase();
@@ -1096,7 +1174,7 @@ impl WorkflowEditor {
                 &format!("weight{i}"),
                 &super::steps::js_number(*w),
                 "",
-                small_input(false),
+                number_input(Some(format!("Weight of path {letter}"))),
                 false,
                 move |e, id, t| {
                     let w = t
@@ -1118,7 +1196,7 @@ impl WorkflowEditor {
                 cx,
             );
             let owner = id.clone();
-            paths = paths.child(
+            rows.push(
                 div()
                     .flex()
                     .items_center()
@@ -1166,9 +1244,11 @@ impl WorkflowEditor {
                                     cx.notify();
                                 })),
                         )
-                    }),
+                    })
+                    .into_any_element(),
             );
         }
+        paths = paths.children(rows);
         if s.weights.len() < WORKFLOW_PATHS.len() {
             let owner = id.clone();
             let mut ws = s.weights.clone();
@@ -1197,7 +1277,9 @@ impl WorkflowEditor {
         }
         let owner = id.clone();
         vec![
-            paths.into_any_element(),
+            paths
+                .a11y(Node::new(Role::Generic).attr("data-testid", "split-paths"))
+                .into_any_element(),
             self.toggle(format!("{id}:each_run"), s.each_run == Some(true), "Pick again each run", move |e, v| e.update(&owner, &[("each_run", v.then(|| json!(true)))]), cx),
             note(format!(
                 "A run takes one of its paths at random, each as likely as its weight says (out of all of them), to compare two reviewers on the same kind of work, say. {} Its path value (and {{{{{id}.path}}}}) is the path it took: A, B…",
@@ -1239,21 +1321,23 @@ impl WorkflowEditor {
         );
         out.push(
             Field::new("Name")
-                .hint("What the canvas and the wires from it call it.")
+                .hint(huntaway_a11y::text(
+                    "What the canvas and the wires from it call it.",
+                ))
                 .child(name)
                 .into_any_element(),
         );
         match n {
             WorkflowNode::Text(t) => {
-                let f = self.text_field(&id, "text", &t.text, "", text_area(12.5, 6), true, window, cx);
-                out.push(Field::new("Text").hint(templates_hint("Templates: ")).child(f).into_any_element());
+                let f = self.template_field(&id, "text", &t.text, "", text_area(12.5, 6), true, window, cx);
+                out.push(Field::new("Text").hint(huntaway_a11y::styled(templates_hint("Templates: "))).child(f).into_any_element());
             }
             WorkflowNode::Task(_) => out.push(note("The task's title, description, key, branch, commit, pull request and labels, as values.").into_any_element()),
             WorkflowNode::ProjectPrompt(p) => {
                 let owner = id.clone();
                 out.push(
                     Field::new("Prompt")
-                        .hint("The project's own, from its Prompts settings, or the board's if it has none.")
+                        .hint(huntaway_a11y::text("The project's own, from its Prompts settings, or the board's if it has none."))
                         .child(self.select_field(
                             format!("{id}:which"),
                             p.which.as_str(),
@@ -1273,10 +1357,10 @@ impl WorkflowEditor {
                     font_family: theme::MONO.into(),
                     ..text_area(12., 6)
                 };
-                let f = self.text_field(&id, "template", &c.template, "", mono, true, window, cx);
+                let f = self.template_field(&id, "template", &c.template, "", mono, true, window, cx);
                 out.push(
                     Field::new("Template")
-                        .hint(with_code(
+                        .hint(huntaway_a11y::styled(with_code(
                             &[
                                 (false, "Each "),
                                 (true, "{{name}}"),
@@ -1287,20 +1371,20 @@ impl WorkflowEditor {
                                 (false, "."),
                             ],
                             theme::faint(),
-                        ))
+                        )))
                         .child(f)
                         .into_any_element(),
                 );
             }
             WorkflowNode::Join(j) => {
-                let count = self.node_field(&id, "count", &j.count.to_string(), "", small_input(false), false, |e, id, t| {
+                let count = self.node_field(&id, "count", &j.count.to_string(), "", number_input(None), false, |e, id, t| {
                     e.update(id, &[("count", Some(json!(number(&t, 1, 8))))])
                 }, window, cx);
                 out.push(Field::new("Inputs").child(div().w(px(96.)).child(count)).into_any_element());
                 let sep = self.node_field(&id, "separator", &j.separator.replace('\n', "\\n"), "", small_input(true), false, |e, id, t| {
                     e.update(id, &[("separator", Some(json!(t.replace("\\n", "\n"))))])
                 }, window, cx);
-                out.push(Field::new("Between them").hint("\\n is a new line. The inputs without text are left out.").child(sep).into_any_element());
+                out.push(Field::new("Between them").hint(huntaway_a11y::text("\\n is a new line. The inputs without text are left out.")).child(sep).into_any_element());
             }
             WorkflowNode::Switch(s) => out.extend(self.check_fields(
                 &id,
@@ -1337,7 +1421,7 @@ impl WorkflowEditor {
                                 .flex_none()
                                 .mono()
                                 .text_px(11.5)
-                                .child(data_label(k).to_string()),
+                                .child(huntaway_a11y::text(data_label(k).to_string())),
                         )
                         .child(
                             div()
