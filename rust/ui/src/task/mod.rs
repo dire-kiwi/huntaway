@@ -631,7 +631,6 @@ impl Render for TaskView {
                 workflow_tabs: crate::workflows::run::workflow_tabs(workflows.as_ref()),
                 extra: self.extra.as_ref().map(|e| e.id.as_str()),
                 aside_tab: self.aside.is_some() && !wide,
-                ..TabsOf::default()
             },
         );
         // The caller's tab while its route shows it; else the tab picked here.
