@@ -291,7 +291,9 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   (`keys`, `snapshot`, `lastSaid`, the NUL split, the failed install) beside the code. Wire: the `browser.*` cases of
   `wire-cases.json`. MCP: `mcp-cases.json` serves a `site` on 127.0.0.1 (`<site>` in a call) and drives the `browser`
   server on both hosts through navigate, snapshot, evaluate, type, click, scroll, back and two screenshots: the same
-  answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`).
+  answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`;
+  the pane's pixels are the TS host's, 0 differ). A profile the TS host wrote is the Rust host's: a page's
+  `localStorage` mark made through the TS host's pane is the one the Rust host's pane shows on a copy of its folder.
 
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
