@@ -190,7 +190,11 @@ export function make_mirror(pull, request, draw) {
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
     // React renders a text area with the text it mounts with as its content (its default value), which a check's
     // getByText finds: the mirror's does too, as it's made.
-    if (r.field && r.tag === "textarea" && r.value === undefined) r.el.textContent = n.v ?? ""
+    // Its caret at the end, as a value set (below) leaves it, which is where a focus() puts the field's typing.
+    if (r.field && r.tag === "textarea" && r.value === undefined) {
+      r.el.textContent = n.v ?? ""
+      r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+    }
     if (r.field && n.v !== r.value) {
       r.value = n.v
       if (r.el.value !== n.v) {
@@ -245,9 +249,12 @@ export function make_mirror(pull, request, draw) {
       placed.push(r)
     }
     // Before gpui_web's IME textarea, as the React page's fields come before anything after them: a check's
-    // `locator("textarea").first()` is the first field shown, not the IME's.
+    // `locator("textarea").first()` is the first field shown, not the IME's. Not while either has the keyboard, which
+    // the move would take from it.
     const t = ime()
-    if (t && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING) t.before(root)
+    const active = doc.activeElement
+    if (t && active !== t && !root.contains(active) && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)
+      t.before(root)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()

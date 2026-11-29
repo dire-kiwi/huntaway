@@ -9,6 +9,9 @@
 //! - [`model`]: what those show, worked out from the board (pure, tested).
 //! - [`live`]: a server's board followed into the page; [`data`]: a fixture's.
 
+// A test's task as JSON (notifier.rs) is more `json!` than the default limit expands.
+#![recursion_limit = "256"]
+
 use std::borrow::Cow;
 
 use gpui::{

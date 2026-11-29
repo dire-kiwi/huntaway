@@ -233,6 +233,14 @@ impl Shell {
         if step == 0 && !assistant {
             return;
         }
+        // The Changes tab's keys are its own (`data-own-keys`), whether or not it has one for this key.
+        if window
+            .context_stack()
+            .iter()
+            .any(|c| c.contains("ChangesView"))
+        {
+            return;
+        }
         let app = self.app.read(cx);
         let names = huntaway_client::page::profile_names(&app.board);
         let Some(current) = huntaway_client::page::active_for(&app.board, &app.store, &app.route())
