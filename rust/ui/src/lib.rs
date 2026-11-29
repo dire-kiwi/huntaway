@@ -18,12 +18,20 @@ use gpui::{
 use huntaway_client::route::{MemoryHistory, Router};
 use huntaway_client::storage::Store;
 
+// G5.4: the Analytics page (its tabs and charts) and the sidebar's usage panel.
+pub mod analytics;
 pub mod app;
 pub mod board;
 pub mod changes;
 pub mod code;
+// G3.4: the composer under a task's thread.
+pub mod browser;
+pub mod composer;
 pub mod data;
+pub mod desktop;
 pub mod extras;
+// G3.3: iframes over the canvas (rust/web hosts them).
+pub mod frames;
 pub mod graph;
 pub mod live;
 pub mod model;
@@ -31,6 +39,8 @@ pub mod new_task;
 pub mod parts;
 pub mod pens;
 pub mod sets;
+// G5.1/G5.2: the settings pages.
+pub mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod stacks;

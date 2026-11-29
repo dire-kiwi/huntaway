@@ -137,6 +137,14 @@ Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own 
 `rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
 the recorded listings, without Node.
 
+## Hooks
+
+`scripts/hooks-diff.mjs` runs each case of `tests/parity/hook-cases.json` (approval-hook, gh-hook, gh-run against
+packages/testing's fake gh) through the TypeScript launcher and through `target/debug/huntaway-rs <hook>` (or, with
+`--rust-bins`, the hooks' own binaries) and compares exit codes, stdout and stderr byte for byte; `--write-golden` saves
+the TypeScript's answers to `tests/parity/hooks-golden.json`, which `rust/hooks/tests/golden.rs` holds the binaries to
+without Node (gh-run's cases need Node for the fake gh, and are left out without it).
+
 ## Folder
 
 The folder is the format that matters most, because no importer stands between the two servers. `folder-swap.sh`:
@@ -150,11 +158,12 @@ The folder is the format that matters most, because no importer stands between t
 3. The reverse: stops it, starts the TypeScript server on a copy of the folder the Rust server ran on, and compares
    again. Until the Rust host writes, this checks only what its start leaves in the folder; when it writes (R2), the
    Rust server makes rows here as the TypeScript one does in step 1, and the TypeScript server reads them.
-4. Not yet, **a run across the switch**: a run started by one server under `ia-shim` (the fake agent waiting on a
-   marker), the server stopped, the other started; it re-attaches from the saved offset and applies the run's end.
-   This is the TypeScript's restart test with two servers, and comes with the Rust host's runs (R4). Until then it is
-   done by hand with `rust/runs/examples/run-swap.rs`, which re-attaches a stopped TypeScript server's runs, or starts
-   one for it to adopt ([01-crates.md](01-crates.md#as-built-in-r31-the-run-folder-and-the-shim-huntaway-runs)).
+4. **A run across the switch** is `tests/parity/runs-swap.sh` (R3.5), a script of its own as it needs agents (the
+   fake claude) where `folder-swap.sh` runs none: on a fresh `--seed --fake-claude` folder, the first host starts a task
+   whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
+   launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
+   steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
+   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1).
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -262,7 +271,8 @@ sharper check. The browser's fontconfig resolves the React page's sans-serif fal
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
 does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
 `--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
-`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `clip`, `replay`, `mask`, `threshold`,
+`outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
 over either threshold.
 
 Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
@@ -311,7 +321,10 @@ The threads are made by `scripts/thread-seed.sh` (`> $TMPDIR/thread-env`, then `
 the shapes of the recorded sessions, so the TS server's translator makes the items it makes of a real run, and five
 tasks TES-1 to TES-5: tools (thinking, a group of nine calls, a Markdown reply, the board's follow-up about the todo
 list), a subagent, a turn still running, sixty steps (308 items: the window is 300, so the page before loads when
-scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
+scrolled up) and a reply being written; and for the cards (G3.3) TES-6 to TES-11: a Bash call asked about (Claude's
+`can_use_tool`, which the stand-in waits on), AskUserQuestion with two questions, a plan (ExitPlanMode), the board's
+request_user_input and an HTML page (`html_render`, both in-process MCP calls, `mcp_message`), and a reply with an
+`<a2ui>` form. Measured on SwiftShader's WebGPU:
 
 | Screen | Measured | Threshold | Outside text, measured | Threshold |
 | --- | ---: | ---: | ---: | ---: |
@@ -324,12 +337,65 @@ scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
 | `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
 | `thread.long.middle` (3000px up) | 2.24 % | 2.6 % | 0.00 % | 0.1 % |
 | `thread.long.top` (the page before loaded) | 2.52–2.67 % | 2.9 % | 0.00–0.02 % | 0.1 % |
+| `thread.permission` | 1.32 % | 1.6 % | 0.19 % | 0.3 % |
+| `thread.question` | 2.29 % | 2.6 % | 0.26 % | 0.4 % |
+| `thread.plan` (huntaway-markdown leaves out the first list item's top margin, 4px) | 2.52 % | 2.8 % | 0.23 % | 0.4 % |
+| `thread.board-question` | 1.81 % | 2.1 % | 0.11 % | 0.2 % |
+| `thread.a2ui` | 2.63 % | 2.9 % | 1.09 % | 1.3 % |
+| `thread.html` (the page in its frame is Chromium's on both) | 0.91 % | 1.2 % | 0.00 % | 0.1 % |
 
 What's left is text drawn by two rasterizers, but for `thread.tools`, over the plan's 3 %: in Chromium's thread each of
 the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
 crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
 half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
 composer too, which the GPUI page doesn't draw.
+
+### The composer
+
+G3.4's screens are a task in progress on the plain demo board (`/profile/Default?task=DEMO-3`), reached on both pages
+by `actions` (a click in the field and typing: the GPUI field is a real one), but the file, which the React page pastes
+(`steps`) and the GPUI page attaches with `&attach=`. Each sits on the page around it, which alone is `task.thread`'s
+1.19 %:
+
+| Screen | Measured | Threshold | Outside text | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `composer.draft` (two lines typed) | 1.25 % | 1.5 % | 0.28 % | 0.42 % |
+| `composer.mode` (the permission mode's menu) | 1.49 % | 1.6 % | 0.20 % | 0.3 % |
+| `composer.completion` (the `@` list) | 1.81 % | 2.3 % | 0.18 % | 0.3 % |
+| `composer.skills` (the `/` menu) | 2.23 % | 2.9 % | 0.18 % | 0.3 % |
+| `composer.attachment` | 1.20 % | 1.5 % | 0.22 % | 0.33 % |
+| `composer.phone` (390×844) | 2.86 % | 3.5 % | 0.76 % | 1.1 % |
+
+The three over 1.5 % are rows of text over the 1.19 % page (and the phone's thread and header, `task.phone`'s);
+outside text they are under 0.2 % but the phone's. **Recording** isn't in the cases file: the React page shows the
+microphone only when the host has a speech model, and records only from a microphone, which CI's plain `--demo` server
+and browser haven't. By hand, with an empty file at `<data dir>/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf` (it
+reads as installed) and `UI_COMPARE_ARGS` with ui-compare's flags and `--use-fake-ui-for-media-stream
+--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<a silent wav>`, a screen of the actions
+`[{"click": [640, 800]}, {"click": [928, 828]}, {"wait": 300}, {"move": [640, 600]}]` (the field, then the microphone)
+measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and finish.
+### The terminal, the browser and the desktop view
+
+G3.6 added `mask` to a screen: CSS selectors on the React page whose boxes are left out of the comparison on both shots
+(drawn dark blue in diff.png, and out of the count), for what neither page draws itself: the browser pane's stream of
+the host's headless page (`["canvas"]`). Measured on a `--demo --no-agents --fake-desktop` TS server (and the terminal
+on the Rust host too):
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `task.terminal` (DEMO-3's terminal: colours, attributes, `ls --color=always /`, typed by the React page's steps) | 1.84–1.97 % (Rust host 1.93 %) | 2.2 % | 0.06–0.08 % | 0.15 % |
+| `task.browser` (the pane beside the Details tab, its stream masked) | 1.53 % | 1.9 % | 0.41 % | 0.55 % |
+| `task.desktop` (the desktop view with the fake driver's frame) | 1.12 % | 1.4 % | 0.23 % | 0.35 % |
+
+Both pages attach to the same tmux session, which draws its screen again for the second, so the terminal's content is
+the same on both whatever the machine's shell prints. `task.desktop` needs its `setup` run by hand first (computer use
+on; `desktop.check` starts the fake driver). What's left: the blurred board around the dialog (G3.1), the bold weight
+(the bundled Nerd Font Bold is 700, xterm.js draws the variable font at 650), and xterm.js's DOM rows, which drift a
+fraction of a cell after a glyph its font lacks (the prompt's `❯`), where huntaway-term places every cell on the grid.
+The cards' behaviour is checked the same way: two more tasks of each card thread, one answered on each page with the
+same `replay` clicks (`path` the React one, `query.task` the GPUI one), then both threads read with `threads.page`
+and compared all but ids, times and the tasks' own names: the run's input is what the thread shows of it (the
+stand-in's tool result, or its reply to the message).
 
 ## Tools for agents
 
@@ -341,6 +407,8 @@ composer too, which the GPUI page doesn't draw.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
+| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers |
 | `scripts/tw2gpui.mjs` | New: a `className` to GPUI style calls ([02-ui.md](02-ui.md#styling-fonts-and-icons)) |
 
 CLAUDE.md's rules are unchanged: never a fixed port, never the live board, a fresh data folder under `$TMPDIR`, agents

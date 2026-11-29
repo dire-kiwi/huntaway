@@ -38,6 +38,8 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod analytics;
+pub mod approval_rules;
 pub mod attachments;
 pub mod board;
 pub mod catalog;
@@ -47,6 +49,7 @@ pub mod github_repos;
 pub mod host;
 pub mod hub;
 pub mod pens;
+pub mod permissions;
 pub mod plugins;
 pub mod profiles;
 pub mod projects;
@@ -102,6 +105,9 @@ pub fn registry() -> Registry {
     checkpoints::register(&mut r);
     threads::register(&mut r);
     terminal::register(&mut r);
+    permissions::register(&mut r);
+    approval_rules::register(&mut r);
+    analytics::register(&mut r);
     r
 }
 
@@ -119,10 +125,17 @@ pub struct Server {
     pub areas: Arc<huntaway_board::Areas>,
     /// The git area's services, made on first use (`git()`).
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
+    /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
+    runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
     pub terminals: Arc<huntaway_machine::terminal::Terminals>,
+    /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
+    /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
+    pub permissions: Arc<huntaway_runs::permissions::Permissions>,
+    pub questions: Arc<huntaway_runs::permissions::questions::Questions>,
+    pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -342,7 +355,24 @@ impl Server {
         ));
         let threads = threads::service(db.clone(), events.clone());
         let terminals = terminals(&config, &db);
+        let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
+            db.clone(),
+        ));
+        let permissions = Arc::new(huntaway_runs::permissions::Permissions::new(
+            db.clone(),
+            threads.clone(),
+            areas.changes.clone(),
+            approval_rules.clone(),
+            huntaway_store::datadir::DataDir::at(&config.data_dir),
+        ));
+        let questions = Arc::new(huntaway_runs::permissions::questions::Questions::new(
+            db.clone(),
+            threads.clone(),
+        ));
         Server {
+            permissions,
+            questions,
+            approval_rules,
             changes: areas.changes.clone(),
             areas,
             terminals,
@@ -354,6 +384,7 @@ impl Server {
             threads,
             events,
             git: std::sync::OnceLock::new(),
+            runs: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -365,9 +396,20 @@ impl Server {
             Arc::new(crate::git_area::GitArea::new(
                 &self.config,
                 self.db.clone(),
+                self.threads.clone(),
                 self.areas.clone(),
             ))
         })
+    }
+
+    /// The runs area, if the composition root built one.
+    pub fn runs(&self) -> Option<&Arc<crate::runs_area::RunsArea>> {
+        self.runs.get()
+    }
+
+    /// Gives the server its runs area (once).
+    pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
+        let _ = self.runs.set(runs);
     }
 
     fn next_fiber(&self) -> i64 {

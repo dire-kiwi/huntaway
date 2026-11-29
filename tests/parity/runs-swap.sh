@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# A run across a switch of hosts (HE-141, R3.5; docs/plan/rust/03-testing.md, Folder): a run one host started goes on
+# under the other, on the same data folder, and is steered, stopped and ended there, with the fake claude.
+#
+#   tests/parity/runs-swap.sh [--keep]
+#
+# Four rounds, each on a fresh `test-server.sh --seed --fake-claude` folder: the first host starts TES-1, whose turn
+# goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
+# the second host (its launch file's binary swapped: `test-server.sh restart`), which re-attaches the run; then the
+# second host steers it, stops it and ends it (runs-swap.mjs finish). TS→TS is the reference; TS→Rust, Rust→TS and
+# Rust→Rust must give its task and thread (normalized).
+#
+# Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers.
+set -euo pipefail
+shopt -s inherit_errexit
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+test_server=$root/scripts/test-server.sh
+keep=""
+[[ ${1:-} == --keep ]] && keep=1
+work="$(mktemp -d -t runs-swap-XXXXXX)"
+dirs=()
+cleanup() {
+  if [[ -n $keep ]]; then
+    echo "kept: ${dirs[*]} (stop each with $test_server stop <dir>); answers in $work"
+    return
+  fi
+  for d in "${dirs[@]}"; do "$test_server" stop "$d" > /dev/null || true; done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+ts_bin=$root/apps/server/bin/huntaway
+rs_bin=$root/target/debug/huntaway-rs
+(cd "$root" && cargo build -q -p huntaway-server -p ia-shim)
+
+# round <name> <first: ts|rust> <second: ts|rust>
+round() {
+  local name=$1 first=$2 second=$3 env=$work/$1-env
+  local args=(--seed --fake-claude)
+  [[ $first == rust ]] && args+=(--rust)
+  "$test_server" "${args[@]}" > "$env"
+  local dir
+  dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
+  dirs+=("$dir")
+  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env"
+  local bin=$ts_bin
+  [[ $second == rust ]] && bin=$rs_bin
+  # The same folder, port and serve arguments, under the other host's binary.
+  sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
+  "$test_server" restart "$dir" > "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
+  echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
+}
+
+round ts-ts ts ts
+round ts-rust ts rust
+round rust-ts rust ts
+round rust-rust rust rust
+failed=0
+for r in ts-rust rust-ts rust-rust; do
+  echo "== $r against ts-ts"
+  node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/ts-ts.json" "$work/$r.json" || failed=1
+done
+exit $failed

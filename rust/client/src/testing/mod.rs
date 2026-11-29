@@ -446,6 +446,7 @@ impl Connector for FakeHost {
             }));
             Ok(Socket {
                 send: to_host,
+                binary: mpsc::unbounded().0,
                 events,
             })
         })

@@ -1,0 +1,218 @@
+[
+  {
+    "name": "approval: an ask rule",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"The user's approval rules ask them first (mcp__google__*send*)\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: a never rule",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Blocked by the user's approval rules (never: mcp__google__*delete*). Don't retry it or try another way to do the same thing: carry on without it, and tell the user what you couldn't do.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: no rule decides",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "approval: an allow rule",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Allowed by the user's approval rules (mcp__google__get*)\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: the strongest of several",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Blocked by the user's approval rules (never: MCP__GOOGLE__SEND_MAIL). Don't retry it or try another way to do the same thing: carry on without it, and tell the user what you couldn't do.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: a Bash rule",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Blocked by the user's approval rules (never: Bash). Don't retry it or try another way to do the same thing: carry on without it, and tell the user what you couldn't do.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: a board tool is the board's",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "approval: a question is the user's",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "approval: a name not ASCII",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"The user's approval rules ask them first (mcp__dé*)\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "approval: input not JSON",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: input with no tool",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: a tool name not a string",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: no input",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: rules not JSON",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: no rules",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: a rule with no decision",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: rules not a list",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.\n"
+  },
+  {
+    "name": "approval: only allow rules, input not JSON",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "approval: an empty list",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: gh in Bash",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Don't run the GitHub CLI (gh) in Bash here: use the `gh` MCP server's tools instead (mcp__gh__pr_view, pr_create, pr_checks, pr_merge, issue_view, api and the others; mcp__gh__gh runs any other gh command, with gh's arguments). They run gh outside the sandbox as the GitHub account this project uses. Run the rest of the command on its own.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: gh in a substitution",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Don't run the GitHub CLI (gh) in Bash here: use the `gh` MCP server's tools instead (mcp__gh__pr_view, pr_create, pr_checks, pr_merge, issue_view, api and the others; mcp__gh__gh runs any other gh command, with gh's arguments). They run gh outside the sandbox as the GitHub account this project uses. Run the rest of the command on its own.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: a command it can't read",
+    "status": 0,
+    "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Don't run the GitHub CLI (gh) in Bash here: use the `gh` MCP server's tools instead (mcp__gh__pr_view, pr_create, pr_checks, pr_merge, issue_view, api and the others; mcp__gh__gh runs any other gh command, with gh's arguments). They run gh outside the sandbox as the GitHub account this project uses. Run the rest of the command on its own.\"}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: git",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: another tool",
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "gh-hook: input not JSON",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The board's gh hook couldn't read this tool call, so it was refused.\n"
+  },
+  {
+    "name": "gh-hook: no input",
+    "status": 2,
+    "stdout": "",
+    "stderr": "The board's gh hook couldn't read this tool call, so it was refused.\n"
+  },
+  {
+    "name": "gh-run: as the account",
+    "status": 0,
+    "stdout": "{\n  \"title\": \"The change\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "gh-run: gh's own exit code",
+    "status": 1,
+    "stdout": "",
+    "stderr": "GraphQL: Could not resolve to a PullRequest with the number of 99. (repository.pullRequest)\n"
+  },
+  {
+    "name": "gh-run: gh auth",
+    "status": 1,
+    "stdout": "",
+    "stderr": "gh auth isn't available to agents; ask the user to run it\n"
+  },
+  {
+    "name": "gh-run: an extension",
+    "status": 1,
+    "stdout": "",
+    "stderr": "gh extension isn't available to agents; ask the user to run it\n"
+  },
+  {
+    "name": "gh-run: another host's API",
+    "status": 1,
+    "stdout": "",
+    "stderr": "this project's GitHub account is me, so the gh tools only reach github.com: not evil.example.com\n"
+  },
+  {
+    "name": "gh-run: another host's repository",
+    "status": 1,
+    "stdout": "",
+    "stderr": "this project's GitHub account is me, so the gh tools only reach github.com: not ghe.example.com\n"
+  },
+  {
+    "name": "gh-run: GH_REPO on another host",
+    "status": 1,
+    "stdout": "",
+    "stderr": "this project's GitHub account is me, so the gh tools only reach github.com: not ghe.example.com\n"
+  },
+  {
+    "name": "gh-run: no account",
+    "status": 1,
+    "stdout": "",
+    "stderr": "HUNTAWAY_GH_ACCOUNT isn't set\n"
+  },
+  {
+    "name": "gh-run: an account gh can't use",
+    "status": 1,
+    "stdout": "",
+    "stderr": "the GitHub account a/b/c isn't one gh can use\n"
+  },
+  {
+    "name": "gh-run: an account not signed in",
+    "status": 1,
+    "stdout": "",
+    "stderr": "the GitHub account nobody isn't signed in to gh on this host (no oauth token found for github.com account nobody). Sign in to it with `gh auth login`, or pick another account in the profile's or project's settings.\n"
+  }
+]

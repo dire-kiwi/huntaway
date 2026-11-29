@@ -572,6 +572,100 @@
       }
     },
     {
+      "name": "analytics.report",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.report, times with zones and fractions",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01 00:00:00.5+13:00",
+        "to": "2099-12-31T23:59:59.123456z"
+      }
+    },
+    {
+      "name": "analytics.report, from not a time",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "yesterday",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.report, no such profile",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.report, no range",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "analytics.contextStats",
+      "method": "analytics.contextStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.contextStats, to not a time",
+      "method": "analytics.contextStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "soon"
+      }
+    },
+    {
+      "name": "analytics.tokenStats",
+      "method": "analytics.tokenStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.tokenStats, no such profile",
+      "method": "analytics.tokenStats",
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.diskUsage",
+      "method": "analytics.diskUsage",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["elapsed_ms", "database", "filesystem"]
+    },
+    {
+      "name": "analytics.diskUsage, no such profile",
+      "method": "analytics.diskUsage",
+      "payload": {
+        "profile_id": "nobody"
+      }
+    },
+    {
       "name": "host.updateSettings",
       "method": "host.updateSettings",
       "payload": {
@@ -2259,6 +2353,70 @@
       "events": 1
     },
     {
+      "name": "tasks runs: tasks.send, with no agents",
+      "method": "tasks.send",
+      "payload": { "id": "$first.id", "text": "Go" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.send, queued for the turn's end, with no agents",
+      "method": "tasks.send",
+      "payload": { "id": "$first.id", "text": "Later", "queue": true },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.send, /new with no conversation",
+      "method": "tasks.send",
+      "payload": { "id": "$first.id", "text": "/new" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.send, no such task",
+      "method": "tasks.send",
+      "payload": { "id": "nope", "text": "Go" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stop, no run",
+      "method": "tasks.stop",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stop, no such task",
+      "method": "tasks.stop",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.dropQueued, nothing queued",
+      "method": "tasks.dropQueued",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.dropQueued, no such task",
+      "method": "tasks.dropQueued",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
       "name": "tasks writes: tasks.create, neither project nor profile",
       "method": "tasks.create",
       "payload": {
@@ -2837,6 +2995,251 @@
       "method": "checkpoints.cancelRewind",
       "payload": {
         "task_id": "nope"
+      }
+    },
+    {
+      "name": "permissions.pending",
+      "method": "permissions.pending",
+      "payload": {}
+    },
+    {
+      "name": "permissions.pending, a task's",
+      "method": "permissions.pending",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "permissions.pending, a profile's",
+      "method": "permissions.pending",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "permissions.pending, no payload",
+      "method": "permissions.pending"
+    },
+    {
+      "name": "permissions.approvals",
+      "method": "permissions.approvals"
+    },
+    {
+      "name": "permissions.answer, no such prompt",
+      "method": "permissions.answer",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "allow"
+        }
+      }
+    },
+    {
+      "name": "permissions.answer, a decision it doesn't take",
+      "known": "a payload whose nested value doesn't decode is worded by serde on the Rust host, not as Effect's schema words it (rpc::word knows only the top level's)",
+      "method": "permissions.answer",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "maybe"
+        }
+      }
+    },
+    {
+      "name": "permissions.answer, no token",
+      "method": "permissions.answer",
+      "token": "none",
+      "payload": {
+        "id": "nope",
+        "answer": {
+          "decision": "deny",
+          "message": "no"
+        }
+      }
+    },
+    {
+      "name": "approvalRules.get",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.get, no such profile",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "approvalRules.log",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.log, a limit",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "limit": 0
+      }
+    },
+    {
+      "name": "approvalRules.log, no such profile",
+      "method": "approvalRules.log",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "approvalRules.set, a pattern twice",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "Bash",
+              "decision": "allow"
+            },
+            {
+              "tool": " bash ",
+              "decision": "never"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, a pattern with a space",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "a b",
+              "decision": "ask"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, over a week",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "expiry_minutes": 10081
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, a decision it doesn't take",
+      "known": "a payload whose nested value doesn't decode is worded by serde on the Rust host, not as Effect's schema words it (rpc::word knows only the top level's)",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": "Bash",
+              "decision": "maybe"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, no such profile",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "nope",
+        "update": {
+          "reset": true
+        }
+      }
+    },
+    {
+      "name": "approvalRules.set, the rules",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "rules": [
+            {
+              "tool": " mcp__google__send* ",
+              "decision": "ask"
+            },
+            {
+              "tool": "",
+              "decision": "never"
+            },
+            {
+              "tool": "Bash",
+              "decision": "never"
+            },
+            {
+              "tool": "mcp__huntaway__create_task",
+              "decision": "allow"
+            }
+          ]
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "approvalRules.set, the expiry alone",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "expiry_minutes": 0
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "approvalRules.get, saved",
+      "method": "approvalRules.get",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "approvalRules.set, a reset",
+      "method": "approvalRules.set",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "update": {
+          "reset": true
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "threads.answerQuestion, no such task",
+      "method": "threads.answerQuestion",
+      "payload": {
+        "task_id": "nope",
+        "request_id": "legacy:1",
+        "choices": ["A"]
+      }
+    },
+    {
+      "name": "threads.answerQuestion, no such question",
+      "method": "threads.answerQuestion",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "request_id": "legacy:999999",
+        "choices": ["A"],
+        "text": null
       }
     }
   ]

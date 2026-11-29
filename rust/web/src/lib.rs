@@ -15,7 +15,7 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
-//! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
+//! - `page=task&task=<id or key>[&side][&tab=terminal][&browser][&desktop]` (with `server`): the board with that task open over it (huntaway-ui's
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards. `&tab=changes|code` opens it on that
 //!   tab; the Changes tab takes `&layout=split`, `&file=<path>` (the file picked), `&scroll=<px>` and
 //!   `&comment=<path>:<line>:<note>` (a comment added on the line), the Code tab `&open=<path>` (G4.1, G4.2).
@@ -33,7 +33,9 @@
 
 #![cfg(target_family = "wasm")]
 
+mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
+mod frames; // G3.3: iframes over the canvas
 mod page;
 mod router;
 mod storage;
@@ -100,6 +102,7 @@ pub fn start() {
         // task view until the board's shell opens tasks from its cards.
         Some("task") => {
             let Some(url) = server else { return };
+            let attach = param("attach"); // G3.4 hook
             // G4.1/G4.2 hook (HE-141): `&tab=changes|code`, the tab the task opens on; the Changes tab's
             // `&layout`, `&file`, `&scroll` and `&comment`, the Code tab's `&open`.
             huntaway_ui::task::slots::ask_tab(param("tab"));
@@ -118,15 +121,24 @@ pub fn start() {
             if let Some(path) = param("open") {
                 huntaway_ui::code::ask_open(path);
             }
+            // G3.6 hook: `&tab=terminal`, `&browser`, `&desktop` open the task there.
+            huntaway_ui::task::page::set_opening(huntaway_ui::task::page::Opening {
+                tab: param("tab"),
+                browser: param("browser").is_some(),
+                desktop: param("desktop").is_some(),
+            });
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {
                     if now_ms.is_some() {
                         huntaway_widgets::set_reduced_motion(true);
                     }
+                    install_frames(cx);
                     let client = huntaway_ui::live::connect(cx, url, token);
                     auth::start(&client, &store);
-                    huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
+                    composer::start(&store, cx); // G3.4 hook
+                    let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
+                    huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
                 });
             return;
         }
@@ -184,6 +196,7 @@ pub fn start() {
     gpui_platform::application_with_web_backend(backend)
         .with_assets(Assets)
         .run(move |cx| {
+            install_frames(cx);
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
             if server.is_none() {
@@ -216,6 +229,7 @@ pub fn start() {
                 return;
             };
             let client = huntaway_ui::live::connect(cx, url, token);
+            composer::start(&store, cx); // G3.4 hook
             extras::start(
                 &view,
                 Some(client.clone()),
@@ -342,6 +356,7 @@ fn thread_page(
     }
     huntaway_markdown::init(cx);
     huntaway_widgets::set_reduced_motion(still);
+    install_frames(cx);
     let Some(url) = server else {
         web_sys::console::error_1(&"?page=thread needs ?server=".into());
         return;
@@ -354,6 +369,11 @@ fn thread_page(
         view.scrollbar = scrollbar;
         view
     });
+}
+
+/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
+fn install_frames(cx: &mut gpui::App) {
+    huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

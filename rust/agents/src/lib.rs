@@ -2,8 +2,10 @@
 //!
 //! - [`claude`]: Claude Code's launch, its stream-json lines and their translation into thread events, all pure.
 //! - [`rules`]: the approval rules' Claude half (the defaults, the hooks a run is launched with).
+//! - [`prompts`]: what a run is told (`Prompts.ts`): the facts the prompt builders read, gathered from the board.
 //! - [`json`]: JSON as the TypeScript handles it (numbers as JavaScript writes them, Effect's optional keys).
 
 pub mod claude;
 pub mod json;
+pub mod prompts;
 pub mod rules;

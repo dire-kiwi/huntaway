@@ -1388,6 +1388,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cursor-icon"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2783,6 +2789,9 @@ dependencies = [
 name = "huntaway-agents"
 version = "0.1.0"
 dependencies = [
+ "huntaway-board",
+ "huntaway-git",
+ "huntaway-platform",
  "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-shared",
@@ -2790,6 +2799,7 @@ dependencies = [
  "huntaway-threads",
  "indexmap",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
 ]
@@ -2800,11 +2810,13 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "futures-util",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-shared",
  "huntaway-store",
  "regex",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2868,6 +2880,15 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "huntaway-hooks"
+version = "0.1.0"
+dependencies = [
+ "huntaway-shared",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2981,8 +3002,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "huntaway-agents",
+ "huntaway-board",
+ "huntaway-git",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
  "libc",
@@ -3006,15 +3031,19 @@ dependencies = [
  "clap",
  "futures-util",
  "httpdate",
+ "huntaway-agents",
  "huntaway-board",
  "huntaway-git",
+ "huntaway-hooks",
  "huntaway-machine",
  "huntaway-mcp",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-runs",
+ "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
+ "huntaway-update",
  "regex",
  "reqwest",
  "rusqlite",
@@ -3070,6 +3099,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-term"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "gpui",
+ "log",
+ "unicode-width",
+ "vte",
+ "web-time",
+]
+
+[[package]]
 name = "huntaway-threads"
 version = "0.1.0"
 dependencies = [
@@ -3091,23 +3133,43 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chrono",
  "futures",
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-a2ui",
  "huntaway-client",
  "huntaway-editor",
  "huntaway-markdown",
  "huntaway-protocol",
  "huntaway-shared",
+ "huntaway-term",
  "huntaway-widgets",
  "image",
  "indexmap",
  "log",
+ "regex",
  "serde",
  "serde_json",
  "ttf-parser",
  "web-time",
+]
+
+[[package]]
+name = "huntaway-update"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-store",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6943,6 +7005,19 @@ checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
 dependencies = [
  "cc",
  "libc",
+]
+
+[[package]]
+name = "vte"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd"
+dependencies = [
+ "arrayvec",
+ "bitflags",
+ "cursor-icon",
+ "log",
+ "memchr",
 ]
 
 [[package]]

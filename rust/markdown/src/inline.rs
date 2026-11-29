@@ -379,12 +379,12 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                         start = j;
                         continue;
                     }
-                    // A hyphen after a letter, before a letter or a digit: a break after it (Chromium breaks a
-                    // path's `857c-3199` there too).
+                    // A hyphen after a letter or a digit, before a letter or a digit: a break after it (Chromium
+                    // breaks a path's `857c-3199` and `81c0-5949` there too; after a space it's a minus sign).
                     if !p.pre
                         && c == b'-'
                         && j > 0
-                        && bytes[j - 1].is_ascii_alphabetic()
+                        && bytes[j - 1].is_ascii_alphanumeric()
                         && bytes.get(j + 1).is_some_and(|b| b.is_ascii_alphanumeric())
                     {
                         out.push(text_piece(i, start..j + 1, x(j + 1) - x(start), true));

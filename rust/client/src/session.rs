@@ -551,7 +551,9 @@ async fn run(session: Weak<Inner>) {
 
 /// Serves one open connection until it drops; answers why.
 async fn serve(session: &Weak<Inner>, rt: &Rt, socket: crate::runtime::Socket) -> String {
-    let crate::runtime::Socket { send, mut events } = socket;
+    let crate::runtime::Socket {
+        send, mut events, ..
+    } = socket;
     let ping = match session.upgrade() {
         Some(s) => {
             s.connected(send.clone());

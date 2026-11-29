@@ -852,3 +852,100 @@ pub fn add_steer(
     .execute(params![id, task_id, run_id, text, source, automation_run_id, hops, now])?;
     Ok(())
 }
+
+/// A message as the queue keeps it (`QueuedRow`): what `enqueue_row` writes and `take_queued` gives back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Queued {
+    pub text: String,
+    pub source: MessageSource,
+    pub automation_run_id: Option<String>,
+    pub hops: i64,
+}
+
+impl From<&QueueRow> for Queued {
+    fn from(q: &QueueRow) -> Self {
+        Queued {
+            text: q.text.clone(),
+            source: q.source,
+            automation_run_id: q.automation_run_id.clone(),
+            hops: q.hops,
+        }
+    }
+}
+
+/// Queues `row` (`TaskRepo.enqueue`).
+pub fn enqueue_row(conn: &Connection, task_id: &str, row: &Queued, now: &str) -> Result<()> {
+    enqueue(
+        conn,
+        task_id,
+        &row.text,
+        row.source,
+        row.automation_run_id.as_deref(),
+        row.hops,
+        now,
+    )
+}
+
+/// The task's queue, emptied (`TaskRepo.takeQueued`).
+pub fn take_queued(conn: &Connection, task_id: &str) -> Result<Vec<Queued>> {
+    let rows = queued(conn, task_id)?;
+    if !rows.is_empty() {
+        conn.prepare_cached("DELETE FROM task_queue WHERE task_id = ?1")?
+            .execute([task_id])?;
+    }
+    Ok(rows.iter().map(Queued::from).collect())
+}
+
+/// `rows` queued ahead of what is queued now (`TaskRepo.queueAhead`): what is queued goes back behind them.
+pub fn queue_ahead(conn: &Connection, task_id: &str, rows: &[Queued], now: &str) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let later = take_queued(conn, task_id)?;
+    for row in rows.iter().chain(later.iter()) {
+        enqueue_row(conn, task_id, row, now)?;
+    }
+    Ok(())
+}
+
+/// The task's steers for run `run` (all of them for None), in order of sending (`TaskRepo.steers`).
+pub fn steers_of(conn: &Connection, task_id: &str, run: Option<&str>) -> Result<Vec<SteerRow>> {
+    Ok(steers(conn, task_id)?
+        .into_iter()
+        .filter(|s| run.is_none_or(|r| s.run_id == r))
+        .collect())
+}
+
+/// The steer is written to its run's input (`TaskRepo.steerWritten`).
+pub fn steer_written(conn: &Connection, id: &str) -> Result<()> {
+    conn.prepare_cached("UPDATE task_steers SET written = 1 WHERE id = ?1")?
+        .execute([id])?;
+    Ok(())
+}
+
+/// The task's steer `id`, removed (`TaskRepo.takeSteer`); None when it has none by that id.
+pub fn take_steer(conn: &Connection, task_id: &str, id: &str) -> Result<Option<SteerRow>> {
+    let found = steers(conn, task_id)?.into_iter().find(|s| s.id == id);
+    if found.is_some() {
+        conn.prepare_cached("DELETE FROM task_steers WHERE id = ?1")?
+            .execute([id])?;
+    }
+    Ok(found)
+}
+
+/// The task's steers for `run` (all of them for None), removed (`TaskRepo.takeSteers`).
+pub fn take_steers(conn: &Connection, task_id: &str, run: Option<&str>) -> Result<Vec<SteerRow>> {
+    let rows = steers_of(conn, task_id, run)?;
+    for row in &rows {
+        conn.prepare_cached("DELETE FROM task_steers WHERE id = ?1")?
+            .execute([&row.id])?;
+    }
+    Ok(rows)
+}
+
+/// Whether a message counts as another agent's rather than the user's (`fromAgent`): another agent's, a routine's, and
+/// an automation's with text (one with none only starts the task it made).
+pub fn from_agent(source: MessageSource, text: &str) -> bool {
+    matches!(source, MessageSource::Agent | MessageSource::Routine)
+        || (source == MessageSource::Automation && !text.trim().is_empty())
+}

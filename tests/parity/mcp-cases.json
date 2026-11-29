@@ -285,8 +285,7 @@
       "name": "an assistant's board call",
       "runs": ["assistant"],
       "servers": ["huntaway"],
-      "call": { "name": "a2ui_rules", "arguments": {} },
-      "known": "the approval rules aren't read on the Rust host yet (R4.5): an assistant's board calls are refused, closed rather than open"
+      "call": { "name": "a2ui_rules", "arguments": {} }
     },
     {
       "name": "a board tool the Rust host doesn't run yet",

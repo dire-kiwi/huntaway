@@ -49,7 +49,7 @@ pub struct MergedWatcher {
     pub prs: Arc<PrWatch>,
     pub worktrees: Arc<Worktrees>,
     pub areas: Arc<Areas>,
-    pub is_running: IsRunning,
+    is_running: Mutex<IsRunning>,
     /// The last error of each account and host, so a read that keeps failing is logged once.
     failing: Mutex<HashMap<String, String>>,
 }
@@ -65,9 +65,23 @@ impl MergedWatcher {
             prs,
             worktrees,
             areas,
-            is_running,
+            is_running: Mutex::new(is_running),
             failing: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Whether a task's agent runs now: the runs area's, once the composition root has it.
+    pub fn set_is_running(&self, f: IsRunning) {
+        *self.is_running.lock().unwrap_or_else(|e| e.into_inner()) = f;
+    }
+
+    fn running(&self, id: &str) -> bool {
+        let f = self
+            .is_running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        f(id)
     }
 
     fn base(&self) -> &crate::task_base::TaskBase {
@@ -76,13 +90,13 @@ impl MergedWatcher {
 
     /// Whether `t`'s agent or one of its reviewers is running.
     fn busy(&self, t: &TaskRow) -> bool {
-        (self.is_running)(&t.id)
+        self.running(&t.id)
             || self
                 .base()
                 .reads
                 .review_threads(&t.id)
                 .iter()
-                .any(|r| r.running || (self.is_running)(&r.id))
+                .any(|r| r.running || self.running(&r.id))
     }
 
     /// A change of `t` the board makes if it's as it was read: whether it was made.

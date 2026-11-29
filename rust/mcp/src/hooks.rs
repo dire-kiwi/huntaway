@@ -2,11 +2,11 @@
 //! Dispatch): the run's wait (`Wait`: `call_made`, and its part of `cancelled`, R4.4), the user's answer to an approval
 //! rule that asks (`Permissions`: `ask_rule`, and its part of `cancelled`, R4.2), and the user's approval rules for the
 //! board's own tools (`ApprovalRules.decideBoardTool`, R4.5). `ToolCalls` calls these at its gates and when the agent
-//! gives up on a call. [`NoHooks`] and [`UnportedRules`] are what the Rust host has until those areas come.
+//! gives up on a call. [`PermissionHooks`] and [`ApprovalRulesOf`] are the server's (R4.2, R4.5); [`NoHooks`] and
+//! [`NoRules`] are for tests that want neither.
 
 use futures_util::future::BoxFuture;
 use huntaway_shared::approval_rules::Rule;
-use huntaway_store::rows::json::{TaskKind, TaskType};
 use huntaway_store::rows::task::TaskRow;
 use serde_json::Value;
 
@@ -77,41 +77,91 @@ pub trait Rules: Send + Sync {
     fn record_blocked(&self, task: &TaskRow, name: &str, input: &Value, rule: &Rule);
 }
 
-/// The assistant (`isAssistant`).
-fn is_assistant(task: &TaskRow) -> bool {
-    task.kind == TaskKind::Task && task.task_type == Some(TaskType::Assistant)
+/// `McpHooks.layerPermissions`: an ask rule asks the user (Don't ask denies it), through `Permissions.askRule`, and a
+/// call the agent gave up on has its prompt expire. `call_made` ends nothing yet: `Wait` (R4.4) joins its own.
+pub struct PermissionHooks {
+    pub permissions: std::sync::Arc<huntaway_runs::permissions::Permissions>,
 }
 
-/// What the Rust host does until the approval rules are ported (R4.5): a task the rules hold (the profile's assistant
-/// and the threads under it) has its board calls refused, closed rather than open; any other has no rules, as on the
-/// TypeScript server.
-pub struct UnportedRules {
-    pub db: std::sync::Arc<huntaway_platform::db::Db>,
+impl McpHooks for PermissionHooks {
+    fn call_made<'a>(&'a self, _caller: &'a Caller) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn ask_rule<'a>(
+        &'a self,
+        caller: &'a Caller,
+        name: &'a str,
+        input: &'a Value,
+        rule: Option<&'a Rule>,
+    ) -> BoxFuture<'a, Result<Value, ToolError>> {
+        Box::pin(async move {
+            let Some(run) = caller.run.clone() else {
+                return Err(refuse_ask(name, rule));
+            };
+            let asker = huntaway_runs::permissions::Asker::new(run, caller.call_id.clone());
+            match self.permissions.ask_rule(&asker, name, input, rule).await {
+                Ok(huntaway_runs::permissions::Decision::Allow { updated_input, .. }) => {
+                    Ok(updated_input)
+                }
+                Ok(huntaway_runs::permissions::Decision::Deny { message }) => {
+                    Err(ToolError::other(message))
+                }
+                Err(e) => Err(ToolError::defect(format!("{e:?}"))),
+            }
+        })
+    }
+
+    fn cancelled<'a>(&'a self, _run: &'a Run, call: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(e) =
+                self.permissions
+                    .expire_for(&huntaway_runs::permissions::ExpireScope::Call(
+                        call.to_owned(),
+                    ))
+            {
+                tracing::error!(
+                    module = "mcp",
+                    "expiring call {call}'s prompt failed: {e:?}"
+                );
+            }
+        })
+    }
 }
 
-impl Rules for UnportedRules {
+/// The user's approval rules for the board's own tools (`ApprovalRules.decideBoardTool`, `record`).
+pub struct ApprovalRulesOf {
+    pub rules: std::sync::Arc<huntaway_runs::permissions::rules::ApprovalRules>,
+}
+
+impl Rules for ApprovalRulesOf {
     fn decide_board_tool(
         &self,
         task: &TaskRow,
         tool: &str,
     ) -> Result<Option<(String, Rule)>, ToolError> {
-        let held = is_assistant(task)
-            || task.parent_id.as_deref().is_some_and(|p| {
-                self.db
-                    .read(|c| huntaway_store::rows::task::get(c, p))
-                    .ok()
-                    .flatten()
-                    .is_some_and(|parent| is_assistant(&parent))
-            });
-        if held {
-            return Err(ToolError::other(format!(
-                "The user's approval rules hold {tool} for this thread, and this host doesn't read them yet, so it wasn't run."
-            )));
-        }
-        Ok(None)
+        self.rules
+            .decide_board_tool(task.into(), tool)
+            .map_err(|e| ToolError::defect(format!("{e:?}")))
     }
 
-    fn record_blocked(&self, _task: &TaskRow, _name: &str, _input: &Value, _rule: &Rule) {}
+    fn record_blocked(&self, task: &TaskRow, name: &str, input: &Value, rule: &Rule) {
+        use huntaway_runs::permissions::rules::{Entry, Recorded};
+        let entry = Entry {
+            task: task.into(),
+            tool: name,
+            input,
+            rule: &rule.tool,
+            decision: rule.decision,
+            result: Recorded::Decided {
+                outcome: "blocked",
+                by: "rule",
+            },
+        };
+        if let Err(e) = self.rules.record(&entry) {
+            tracing::error!(module = "mcp", "logging a blocked call failed: {e:?}");
+        }
+    }
 }
 
 /// No rules for any task.
