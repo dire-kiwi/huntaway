@@ -193,6 +193,9 @@ pub struct Node {
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
     pub handler: Option<Handler>,
+    /// A scrolled box's scroll: its mirror scrolls with it, and a scroll of the mirror (a check scrolling an element
+    /// into view) scrolls it.
+    pub scroll: Option<gpui::ScrollHandle>,
 }
 
 impl std::fmt::Debug for Node {
@@ -271,6 +274,12 @@ impl Node {
         self.focus = Some(focus.clone());
         self
     }
+    /// A box that scrolls with `handle` (its `track_scroll`).
+    pub fn scroller(mut self, handle: &gpui::ScrollHandle) -> Self {
+        self.scroll = Some(handle.clone());
+        self
+    }
+
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
         self.handler = Some(Rc::new(f));
         self

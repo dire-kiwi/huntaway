@@ -268,7 +268,7 @@ impl Render for TestDelivery {
             );
         Modal::new(
             "automation-test",
-            format!("Test {}", self.automation.name),
+            huntaway_a11y::text(format!("Test {}", self.automation.name)),
             move |_, cx| close(cx),
         )
         .max_width(672.)

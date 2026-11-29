@@ -995,7 +995,7 @@ impl AutomationEditor {
         };
         out.push(
             Field::new("This host's public address")
-                .hint("For every webhook on this host. Where a tunnel or proxy reaches it from outside.")
+                .hint(huntaway_a11y::text("For every webhook on this host. Where a tunnel or proxy reaches it from outside."))
                 .child(
                     div()
                         .flex()
@@ -1070,7 +1070,7 @@ impl AutomationEditor {
         });
         out.push(
             Field::new("Secret")
-                .hint("GitHub's webhook Secret: deliveries without a matching X-Hub-Signature-256 are rejected. Copy a new one into GitHub: once this dialog closes, it isn't shown again.")
+                .hint(huntaway_a11y::text("GitHub's webhook Secret: deliveries without a matching X-Hub-Signature-256 are rejected. Copy a new one into GitHub: once this dialog closes, it isn't shown again."))
                 .child(
                     div()
                         .flex()
@@ -1282,7 +1282,7 @@ impl AutomationEditor {
                 .child(
                     div().flex_1().min_w_0().child(
                         Field::new("…deliveries with the same")
-                            .hint("A burst of deliveries in the window becomes one run, with the latest delivery's values. 0 runs each one.")
+                            .hint(huntaway_a11y::text("A burst of deliveries in the window becomes one run, with the latest delivery's values. 0 runs each one."))
                             .child(key),
                     ),
                 )
@@ -1588,14 +1588,17 @@ impl AutomationEditor {
             .collect();
         let start = {
             let this = this.clone();
-            Toggle::new("automation-start", self.d.start, "Start its agent").on_change(
-                move |v, _, cx| {
-                    let _ = this.update(cx, |e, cx| {
-                        e.d.start = v;
-                        cx.notify();
-                    });
-                },
+            Toggle::new(
+                "automation-start",
+                self.d.start,
+                huntaway_a11y::text("Start its agent"),
             )
+            .on_change(move |v, _, cx| {
+                let _ = this.update(cx, |e, cx| {
+                    e.d.start = v;
+                    cx.notify();
+                });
+            })
         };
         let status = (!self.d.start).then(|| {
             let this = this.clone();
@@ -1660,7 +1663,7 @@ impl AutomationEditor {
                 )
                 .into_any_element(),
             Field::new("Labels")
-                .hint("Documents its agent makes besides its other work, each published with docs and linked in the thread: a plan it publishes first, for you to agree on, an artifact (a designed page) or a diagram.")
+                .hint(huntaway_a11y::text("Documents its agent makes besides its other work, each published with docs and linked in the thread: a plan it publishes first, for you to agree on, an artifact (a designed page) or a diagram."))
                 .child(div().flex().flex_wrap().gap(px(4.)).children(labels))
                 .into_any_element(),
             div()
@@ -1764,7 +1767,7 @@ impl AutomationEditor {
         );
         vec![
             Field::new("Task")
-                .hint("One of this project's tasks. Messages to a task whose agent is running go to it as it works.")
+                .hint(huntaway_a11y::text("One of this project's tasks. Messages to a task whose agent is running go to it as it works."))
                 .child(
                     Select::new("automation-task", self.d.task_id.clone(), options)
                         .map(select_style)
@@ -1788,14 +1791,17 @@ impl AutomationEditor {
         let this = cx.entity().downgrade();
         let active = {
             let this = this.clone();
-            Toggle::new("automation-active", self.d.active, "Only in active hours").on_change(
-                move |v, _, cx| {
-                    let _ = this.update(cx, |e, cx| {
-                        e.d.active = v;
-                        cx.notify();
-                    });
-                },
+            Toggle::new(
+                "automation-active",
+                self.d.active,
+                huntaway_a11y::text("Only in active hours"),
             )
+            .on_change(move |v, _, cx| {
+                let _ = this.update(cx, |e, cx| {
+                    e.d.active = v;
+                    cx.notify();
+                });
+            })
         };
         let hours = if self.d.active {
             let from = self.time_input(
@@ -1894,7 +1900,7 @@ impl AutomationEditor {
             )
             .child(
                 Field::new("Budget a day (USD)")
-                    .hint(format!("Once its runs today have cost this much, it's skipped until tomorrow. {costs} Blank for no limit."))
+                    .hint(huntaway_a11y::text(format!("Once its runs today have cost this much, it's skipped until tomorrow. {costs} Blank for no limit.")))
                     .child(div().w(px(128.)).child(budget)),
             )
             .into_any_element()
@@ -1982,7 +1988,12 @@ impl Render for AutomationEditor {
         }
         let on = {
             let this = this.clone();
-            Toggle::new("automation-enabled", self.d.enabled, "On").on_change(move |v, _, cx| {
+            Toggle::new(
+                "automation-enabled",
+                self.d.enabled,
+                huntaway_a11y::text("On"),
+            )
+            .on_change(move |v, _, cx| {
                 let _ = this.update(cx, |e, cx| {
                     e.d.enabled = v;
                     cx.notify();
@@ -2131,9 +2142,13 @@ impl Render for AutomationEditor {
             && !(self.saved.is_none() && self.d.name.is_empty());
         div()
             .child(
-                Modal::new("automation-editor", title, move |_, cx| {
-                    let _ = close.update(cx, |e, cx| e.close(cx));
-                })
+                Modal::new(
+                    "automation-editor",
+                    huntaway_a11y::text(title),
+                    move |_, cx| {
+                        let _ = close.update(cx, |e, cx| e.close(cx));
+                    },
+                )
                 .max_width(672.)
                 .keep_on_backdrop(dirty)
                 .on_submit(move |_, cx| {
