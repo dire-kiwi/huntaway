@@ -314,6 +314,67 @@
       "transports": ["http"]
     },
     {
+      "name": "link.upcalls, the board token has no link",
+      "method": "link.upcalls",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "transports": ["http"]
+    },
+    { "name": "link.upcallResult, the board token has no link", "method": "link.upcallResult", "payload": { "id": 1, "outcome": { "_tag": "Ok", "value": 1 } } },
+    {
+      "name": "tools.call, the board token has no link",
+      "method": "tools.call",
+      "payload": { "profile": "default", "tool": "list_projects", "args": {}, "call_id": null, "up": false }
+    },
+    {
+      "name": "tools.call, no token",
+      "method": "tools.call",
+      "payload": { "profile": "default", "tool": "list_projects", "args": {}, "call_id": null, "up": true },
+      "token": "none"
+    },
+    { "name": "hub.hosts.sshKey, made on first use", "method": "hub.hosts.sshKey", "ignore": ["public_key"] },
+    { "name": "hub.hosts.addSsh, a target that is an option", "method": "hub.hosts.addSsh", "payload": { "target": "-oProxyCommand=touch /tmp/x@y" } },
+    { "name": "hub.hosts.addSsh, no user", "method": "hub.hosts.addSsh", "payload": { "target": "box" } },
+    { "name": "hub.hosts.addSsh, a space", "method": "hub.hosts.addSsh", "payload": { "target": "me@box; rm" } },
+    { "name": "hub.hosts.addSsh, a port out of range", "method": "hub.hosts.addSsh", "payload": { "target": "me@box", "ssh_port": 70000 } },
+    { "name": "hub.hosts.addSsh, no token", "method": "hub.hosts.addSsh", "payload": { "target": "me@box" }, "token": "none" },
+    { "name": "hub.devices.list, none", "method": "hub.devices.list" },
+    { "name": "hub.devices.stopPairing, not pairing", "method": "hub.devices.stopPairing" },
+    { "name": "hub.devices.revoke, a device it doesn't have", "method": "hub.devices.revoke", "payload": { "id": "nope" } },
+    { "name": "hub.devices.unpair, the board token isn't a device", "method": "hub.devices.unpair" },
+    { "name": "hub.devices.list, no token", "method": "hub.devices.list", "token": "none" },
+    { "name": "public.pair, not pairing", "method": "public.pair", "payload": { "pin": "000000", "name": "Phone" }, "token": "none" },
+    { "name": "public.pair, no name", "method": "public.pair", "payload": { "pin": "000000" }, "token": "none" },
+    {
+      "name": "hub.devices.startPairing",
+      "method": "hub.devices.startPairing",
+      "transports": ["http"],
+      "as": "pairing",
+      "ignore": ["pin", "expires_at"]
+    },
+    { "name": "hub.devices.list, pairing", "method": "hub.devices.list", "transports": ["http"], "ignore": ["pin", "expires_at"] },
+    {
+      "name": "public.pair, a wrong PIN",
+      "method": "public.pair",
+      "payload": { "pin": "abc", "name": "Phone" },
+      "token": "none",
+      "transports": ["http"]
+    },
+    {
+      "name": "public.pair, the PIN",
+      "method": "public.pair",
+      "payload": { "pin": "$pairing.pin", "name": "  Pixel 8 " },
+      "token": "none",
+      "transports": ["http"],
+      "as": "paired",
+      "made": { "device": "device.id" },
+      "ignore": ["token", "created_at"]
+    },
+    { "name": "public.pair, the PIN again", "method": "public.pair", "payload": { "pin": "$pairing.pin", "name": "Another" }, "token": "none" },
+    { "name": "hub.devices.list, a device paired", "method": "hub.devices.list", "ignore": ["created_at", "last_used_at"] },
+    { "name": "hub.devices.revoke", "method": "hub.devices.revoke", "payload": { "id": "$paired.device.id" }, "transports": ["http"] },
+    { "name": "hub.devices.revoke, again", "method": "hub.devices.revoke", "payload": { "id": "$paired.device.id" } },
+    { "name": "hub.devices.list, none again", "method": "hub.devices.list" },
+    {
       "name": "board.watch, the snapshot",
       "method": "board.watch",
       "payload": {},
@@ -2290,6 +2351,21 @@
         "patch": {
           "assistant_host": "elsewhere"
         }
+      }
+    },
+    {
+      "name": "assistant.get, its assistant on a host that isn't connected",
+      "method": "assistant.get",
+      "payload": {
+        "profile_id": "$work.id"
+      }
+    },
+    {
+      "name": "assistant.send, its assistant on a host that isn't connected",
+      "method": "assistant.send",
+      "payload": {
+        "profile_id": "$work.id",
+        "text": "hello"
       }
     },
     {

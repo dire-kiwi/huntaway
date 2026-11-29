@@ -417,3 +417,381 @@ async fn a_host_the_hub_dials_as_a_profiles_assistant_host_cant_be_stood_in_for_
             .any(|h| h["id"] == host_id && h["connected"] == true)
     );
 }
+
+fn entry<'a>(hosts: &'a [Value], id: &str) -> Option<&'a Value> {
+    hosts.iter().find(|h| h["id"] == id)
+}
+
+async fn ticket(c: &PeerClient, host: &str) -> Result<String, CallError> {
+    let t = c
+        .call_value("hub.hosts.openRelay", json!({ "host_id": host }))
+        .await?;
+    Ok(t["ticket"].as_str().unwrap().to_owned())
+}
+
+/// A client of `port`'s RPC over its websocket, with `token` on its requests.
+async fn client_of(port: u16, token: &str) -> PeerClient {
+    let end = dial(&format!("ws://127.0.0.1:{port}/api/rpc"), &[])
+        .await
+        .unwrap();
+    PeerClient::over(end, token)
+}
+
+// hosts-mesh.test.ts's first case: hosts linked in a chain by URL each show and reach every other, both ways; a link's
+// Mesh switch off makes it one way again.
+#[tokio::test(flavor = "multi_thread")]
+async fn hosts_linked_in_a_chain_each_show_and_reach_every_other_both_ways() {
+    let root = tempfile::tempdir().unwrap();
+    let a_s = serve(&root.path().join("a"), "a-token", None, &[], None);
+    let b_s = serve(&root.path().join("b"), "b-token", None, &[], None);
+    let c_s = serve(&root.path().join("c"), "c-token", None, &[], None);
+    let (a, b, c) = (board(&a_s).await, board(&b_s).await, board(&c_s).await);
+    let (a_id, b_id, c_id) = (
+        a_s.host_id.clone(),
+        b_s.host_id.clone(),
+        c_s.host_id.clone(),
+    );
+    // A links B, B links C: each by URL and token, one way.
+    a.call_value(
+        "hub.hosts.add",
+        json!({"url": b_s.url(), "token": b_s.token}),
+    )
+    .await
+    .unwrap();
+    b.call_value(
+        "hub.hosts.add",
+        json!({"url": c_s.url(), "token": c_s.token}),
+    )
+    .await
+    .unwrap();
+
+    // B shows A, which links it, as it does C; C shows B, and A through B; A shows C through B.
+    let on_b = until(&b, |h| has(h, &a_id, true) && has(h, &c_id, true)).await;
+    assert_eq!(entry(&on_b, &a_id).unwrap()["mode"], "reverse");
+    assert!(entry(&on_b, &a_id).unwrap().get("mesh").is_none());
+    assert_eq!(entry(&on_b, &c_id).unwrap()["mesh"], true);
+    let on_c = until(&c, |h| has(h, &a_id, true) && has(h, &b_id, true)).await;
+    assert_eq!(entry(&on_c, &b_id).unwrap()["mode"], "reverse");
+    let a_on_c = entry(&on_c, &a_id).unwrap();
+    assert_eq!(
+        (&a_on_c["mode"], &a_on_c["through"], &a_on_c["route"]),
+        (&json!("mesh"), &json!(b_id), &json!([b_id]))
+    );
+    let on_a = until(&a, |h| has(h, &c_id, true)).await;
+    let c_on_a = entry(&on_a, &c_id).unwrap();
+    assert_eq!(
+        (&c_on_a["mode"], &c_on_a["through"]),
+        (&json!("mesh"), &json!(b_id))
+    );
+    // Each host once, with no route back through itself.
+    let mut ids: Vec<String> = on_a
+        .iter()
+        .map(|h| h["id"].as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    let mut want = vec![a_id.clone(), b_id.clone(), c_id.clone()];
+    want.sort();
+    assert_eq!(ids, want);
+
+    // A client of C reaches B (which links C) and A (two hops away); a client of A reaches C.
+    let c_to_b = relayed(&c_s, &ticket(&c, &b_id).await.unwrap()).await;
+    assert_eq!(
+        c_to_b.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+        b_id
+    );
+    let c_to_a = relayed(&c_s, &ticket(&c, &a_id).await.unwrap()).await;
+    assert_eq!(
+        c_to_a.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+        a_id
+    );
+    assert!(
+        c_to_a
+            .call_value("profiles.list", Value::Null)
+            .await
+            .unwrap()
+            .is_array()
+    );
+    let a_to_c = relayed(&a_s, &ticket(&a, &c_id).await.unwrap()).await;
+    assert_eq!(
+        a_to_c.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+        c_id
+    );
+
+    // A's Mesh switch off: B and C no longer reach A; A still reaches B, and C through it.
+    a.call_value("hub.hosts.update", json!({"id": b_id, "mesh": false}))
+        .await
+        .unwrap();
+    until(&b, |h| !has(h, &a_id, true)).await;
+    until(&c, |h| entry(h, &a_id).is_none()).await;
+    until(&a, |h| has(h, &b_id, true) && has(h, &c_id, true)).await;
+    let refused = ticket(&c, &a_id).await.unwrap_err();
+    assert_eq!(refused.tag(), Some("NotFound"));
+}
+
+// hosts-devices.test.ts: a phone pairs by PIN, reaches the hub and its linked host as a device, and unpairing it cuts
+// it off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_pairs_by_pin_reaches_the_hub_and_its_host_as_a_device_and_unpairing_cuts_it_off() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = serve(&root.path().join("hub"), "hub-token-4", None, &[], None);
+    let host = serve(&root.path().join("host"), "host-token-4", None, &[], None);
+    let b = board(&hub).await;
+    b.call_value(
+        "hub.hosts.add",
+        json!({"url": host.url(), "token": host.token}),
+    )
+    .await
+    .unwrap();
+    until(&b, |h| has(h, &host.host_id, true)).await;
+
+    // The phone, with no token yet: pairing is off until the board turns it on.
+    let stranger = client_of(hub.port, "").await;
+    let health = stranger
+        .call_value("public.health", Value::Null)
+        .await
+        .unwrap();
+    assert!(
+        health["capabilities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("device_pairing"))
+    );
+    let off = stranger
+        .call_value("public.pair", json!({"pin": "000000", "name": "Phone"}))
+        .await
+        .unwrap_err();
+    assert_eq!(off.tag(), Some("Unavailable"));
+
+    let pin = b
+        .call_value("hub.devices.startPairing", Value::Null)
+        .await
+        .unwrap()["pin"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let paired = stranger
+        .call_value("public.pair", json!({"pin": pin, "name": "Pixel 8"}))
+        .await
+        .unwrap();
+    assert_eq!(paired["host_id"], hub.host_id);
+    let listed = b.call_value("hub.devices.list", Value::Null).await.unwrap();
+    assert_eq!(listed["devices"][0]["name"], "Pixel 8");
+    assert_eq!(listed["pairing"], Value::Null);
+    let token = paired["token"].as_str().unwrap().to_owned();
+
+    // On the hub: reads and operating, but not settings or admin.
+    let phone = client_of(hub.port, &token).await;
+    assert!(
+        phone
+            .call_value("hub.hosts.list", Value::Null)
+            .await
+            .unwrap()
+            .is_array()
+    );
+    assert!(
+        phone
+            .call_value("profiles.list", Value::Null)
+            .await
+            .unwrap()
+            .is_array()
+    );
+    for (tag, payload) in [
+        ("hub.devices.list", Value::Null),
+        ("profiles.create", json!({"profile": {"name": "Nope"}})),
+        ("hub.devices.startPairing", Value::Null),
+    ] {
+        let e = phone.call_value(tag, payload).await.unwrap_err();
+        assert_eq!(e.tag(), Some("Forbidden"), "{tag}");
+    }
+
+    // On the linked host, through the relay: a device's session there too.
+    let t = ticket(&phone, &host.host_id).await.unwrap();
+    let end = dial(&format!("ws://127.0.0.1:{}/api/relay/{t}", hub.port), &[])
+        .await
+        .unwrap();
+    let relayed = PeerClient::over(end, &token);
+    assert_eq!(
+        relayed.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+        host.host_id
+    );
+    let e = relayed
+        .call_value("profiles.create", json!({"profile": {"name": "Nope"}}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.tag(), Some("Forbidden"));
+    // A stream of the phone's on the hub ends with its pairing.
+    let mut watching = phone.stream("hub.hosts.watch", &Value::Null).await.unwrap();
+    assert!(watching.next().await.unwrap().is_ok());
+
+    // Unpaired: the token is refused, its stream ends, and the relayed socket ends.
+    b.call_value("hub.devices.revoke", json!({"id": paired["device"]["id"]}))
+        .await
+        .unwrap();
+    let e = phone
+        .call_value("hub.hosts.list", Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(e.tag(), Some("Unauthorized"));
+    let ended = tokio::time::timeout(PATIENCE, async {
+        loop {
+            match watching.next().await {
+                Some(Ok(_)) => continue,
+                other => return other,
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        matches!(&ended, Some(Err(e)) if e.tag() == Some("Unauthorized")),
+        "{ended:?}"
+    );
+    let after = tokio::time::timeout(
+        Duration::from_secs(10),
+        relayed.call_value("host.info", Value::Null),
+    )
+    .await;
+    assert!(
+        !matches!(after, Ok(Ok(_))),
+        "the relayed socket still answers"
+    );
+
+    // A device unpairs itself; a board session can't "unpair itself".
+    let pin = b
+        .call_value("hub.devices.startPairing", Value::Null)
+        .await
+        .unwrap()["pin"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let second = stranger
+        .call_value("public.pair", json!({"pin": pin, "name": "Tablet"}))
+        .await
+        .unwrap();
+    let tablet = client_of(hub.port, second["token"].as_str().unwrap()).await;
+    tablet
+        .call_value("hub.devices.unpair", Value::Null)
+        .await
+        .unwrap();
+    let e = tablet
+        .call_value("hub.hosts.list", Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(e.tag(), Some("Unauthorized"));
+    let e = b
+        .call_value("hub.devices.unpair", Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(e.tag(), Some("Invalid"));
+    assert_eq!(
+        b.call_value("hub.devices.list", Value::Null).await.unwrap()["devices"],
+        json!([])
+    );
+}
+
+// hosts-assistant.test.ts's case without the agent: the hub sends `assistant.get` for a profile whose assistant runs on
+// a linked host to that host's profile of the same name; asked for its own, it's the hub's; offline, it says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hub_sends_a_profiles_assistant_to_its_host() {
+    let root = tempfile::tempdir().unwrap();
+    let hub_s = serve(&root.path().join("hub"), "hub-token-5", None, &[], None);
+    let host_s = serve(&root.path().join("host"), "host-token-5", None, &[], None);
+    let (hub, host) = (board(&hub_s).await, board(&host_s).await);
+    let host_id = host_s.host_id.clone();
+    hub.call_value(
+        "hub.hosts.add",
+        json!({"url": host_s.url(), "token": host_s.token}),
+    )
+    .await
+    .unwrap();
+    hub.call_value(
+        "hub.hosts.update",
+        json!({"id": host_id, "name": "homeserver"}),
+    )
+    .await
+    .unwrap();
+    until(&hub, |h| has(h, &host_id, true)).await;
+    let personal = hub
+        .call_value("profiles.create", json!({"profile": {"name": "personal"}}))
+        .await
+        .unwrap();
+    hub.call_value(
+        "profiles.update",
+        json!({"id": personal["id"], "patch": {"assistant_host": host_id}}),
+    )
+    .await
+    .unwrap();
+
+    // The host has no personal profile yet.
+    let none = hub
+        .call_value("assistant.get", json!({"profile_id": personal["id"]}))
+        .await
+        .unwrap_err();
+    let CallError::Failed(e) = &none else {
+        panic!("{none:?}")
+    };
+    assert_eq!(e["reason"], "no_profile");
+    assert!(
+        e["detail"]
+            .as_str()
+            .unwrap()
+            .contains("homeserver has no profile named personal")
+    );
+    let there = host
+        .call_value("profiles.create", json!({"profile": {"name": "personal"}}))
+        .await
+        .unwrap();
+
+    // Its own profile's, on that host, which says so; none is made on the hub.
+    let a = hub
+        .call_value("assistant.get", json!({"profile_id": personal["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&a["host_id"], &a["task_type"], &a["profile_id"]),
+        (&json!(host_id), &json!("assistant"), &there["id"])
+    );
+    assert_eq!(
+        host.call_value("tasks.get", json!({"id": a["id"]}))
+            .await
+            .unwrap()["id"],
+        a["id"]
+    );
+
+    // Asked for the hub's own (`here`), it's the hub's.
+    let own = hub
+        .call_value(
+            "assistant.get",
+            json!({"profile_id": personal["id"], "here": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(own["host_id"], hub_s.host_id);
+
+    // Offline: says so, rather than using the hub's.
+    drop(host);
+    drop(host_s);
+    until(&hub, |h| has(h, &host_id, false)).await;
+    let e = hub
+        .call_value("assistant.get", json!({"profile_id": personal["id"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.tag(), Some("Unavailable"));
+    assert_eq!(
+        e.reason(),
+        "personal's assistant runs on homeserver, which is offline"
+    );
+    // Without the setting, it's the hub's own.
+    hub.call_value(
+        "profiles.update",
+        json!({"id": personal["id"], "patch": {"assistant_host": null}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        hub.call_value("assistant.get", json!({"profile_id": personal["id"]}))
+            .await
+            .unwrap()["id"],
+        own["id"]
+    );
+}

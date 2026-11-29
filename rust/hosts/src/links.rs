@@ -15,7 +15,7 @@ use huntaway_store::rows::link::{self as repo, LinkMode, LinkRow, NewLink};
 use tokio::sync::mpsc;
 
 use crate::connections::{Connections, LinkView, Task, Via};
-use crate::mesh::{Listed, Mesh};
+use crate::mesh::Mesh;
 use crate::ssh::check_target;
 
 /// A link made over SSH (`hub.hosts.addSsh`'s answer).
@@ -161,22 +161,22 @@ impl Links {
     }
 
     /// This host and every link, with their live state, then the hosts the mesh reaches.
-    pub fn list(&self) -> Vec<Listed> {
+    pub fn list(&self) -> Vec<Host> {
         let views = self.conns.views();
-        let mut out = vec![Listed::Host((self.local)())];
+        let mut out = vec![(self.local)()];
         out.extend(
             self.conns
                 .rows()
                 .iter()
-                .map(|row| Listed::Host(link_entry(row, views.get(&row.id)))),
+                .map(|row| link_entry(row, views.get(&row.id))),
         );
-        out.extend(self.mesh.entries().into_iter().map(Listed::Mesh));
+        out.extend(self.mesh.entries());
         out
     }
 
     /// The list now, then again on every change that makes it differ from the one before (the neighbours watching it
     /// would otherwise take each as news). Ends when the receiver goes.
-    pub fn watch(self: &Arc<Self>) -> (mpsc::Receiver<Vec<Listed>>, Task) {
+    pub fn watch(self: &Arc<Self>) -> (mpsc::Receiver<Vec<Host>>, Task) {
         let (tx, rx) = mpsc::channel(1);
         let me = self.clone();
         let task = tokio::spawn(async move {

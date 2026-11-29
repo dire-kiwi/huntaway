@@ -10,7 +10,6 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use huntaway_protocol::host::Host;
-use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::connections::{Connections, Live, Task, meshes, shared_with};
@@ -21,57 +20,6 @@ pub const MAX_HOPS: usize = 8;
 /// How long a neighbour's directory waits before it is watched again after its stream ended.
 const REWATCH: Duration = Duration::from_secs(1);
 
-/// A host the mesh reaches, as the directory shows it: the TypeScript's `meshEntries` object, in its order (`role`
-/// last).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MeshHost {
-    pub id: String,
-    pub name: String,
-    pub local: bool,
-    pub connected: bool,
-    pub mode: String,
-    pub agents: Option<bool>,
-    pub url: Option<String>,
-    pub version: Option<String>,
-    pub protocol: Option<i64>,
-    pub capabilities: Vec<String>,
-    pub commit: Option<String>,
-    pub updates_from: Option<String>,
-    pub last_seen: Option<String>,
-    pub last_message_at: Option<String>,
-    pub uplink: bool,
-    pub through: Option<String>,
-    pub route: Vec<String>,
-    pub status: String,
-    pub status_reason: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
-}
-
-/// An entry of the directory: this host or a link (`Host`), or a host the mesh reaches.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
-pub enum Listed {
-    Host(Host),
-    Mesh(MeshHost),
-}
-
-impl Listed {
-    pub fn id(&self) -> &str {
-        match self {
-            Listed::Host(h) => &h.id,
-            Listed::Mesh(m) => &m.id,
-        }
-    }
-
-    pub fn connected(&self) -> bool {
-        match self {
-            Listed::Host(h) => h.connected,
-            Listed::Mesh(m) => m.connected,
-        }
-    }
-}
-
 /// The hosts the neighbours' directories reach that this host (`me`) doesn't link itself (`linked`), each with its
 /// route (the neighbour first), by name: connected ones only, and none whose route comes back through this host.
 pub fn mesh_entries(
@@ -79,8 +27,8 @@ pub fn mesh_entries(
     linked: &HashSet<String>,
     lists: &[(String, Vec<Host>)],
     names: &HashMap<String, String>,
-) -> Vec<MeshHost> {
-    let mut best: Vec<MeshHost> = vec![];
+) -> Vec<Host> {
+    let mut best: Vec<Host> = vec![];
     for (via, hosts) in lists {
         for h in hosts {
             if h.local || !h.connected || h.id == me || linked.contains(&h.id) || h.id == *via {
@@ -93,11 +41,13 @@ pub fn mesh_entries(
             }
             let had = best.iter().position(|b| b.id == h.id);
             if let Some(i) = had
-                && best[i].route.len() <= route.len()
+                && best[i].route.as_ref().map_or(0, Vec::len) <= route.len()
             {
                 continue;
             }
-            let entry = MeshHost {
+            // As the directory shows it: in the contract's order (the TypeScript's object literal is encoded through
+            // the `Host` schema).
+            let entry = Host {
                 id: h.id.clone(),
                 name: h.name.clone(),
                 local: false,
@@ -113,11 +63,12 @@ pub fn mesh_entries(
                 last_seen: None,
                 last_message_at: h.last_message_at.clone(),
                 uplink: false,
-                through: Some(via.clone()),
-                route,
-                status: "connected".into(),
-                status_reason: names.get(via).map(|n| format!("through {n}")),
+                mesh: None,
+                through: Some(Some(via.clone())),
+                route: Some(route),
                 role: h.role.clone(),
+                status: Some("connected".into()),
+                status_reason: Some(names.get(via).map(|n| format!("through {n}"))),
             };
             match had {
                 Some(i) => best[i] = entry,
@@ -149,7 +100,7 @@ impl Mesh {
     }
 
     /// The hosts reached through a neighbour, as the directory shows them.
-    pub fn entries(&self) -> Vec<MeshHost> {
+    pub fn entries(&self) -> Vec<Host> {
         let rows = self.conns.rows();
         let linked: HashSet<String> = rows.iter().map(|r| r.id.clone()).collect();
         let names: HashMap<String, String> = rows
@@ -177,7 +128,7 @@ impl Mesh {
         self.entries()
             .into_iter()
             .find(|h| h.id == host)
-            .and_then(|h| h.through)
+            .and_then(|h| h.through.flatten())
     }
 
     fn forget(&self, id: &str) {
@@ -334,10 +285,16 @@ mod tests {
         }
     }
 
-    fn ids(hosts: &[MeshHost]) -> Vec<(String, Option<String>, Vec<String>)> {
+    fn ids(hosts: &[Host]) -> Vec<(String, Option<String>, Vec<String>)> {
         hosts
             .iter()
-            .map(|h| (h.id.clone(), h.through.clone(), h.route.clone()))
+            .map(|h| {
+                (
+                    h.id.clone(),
+                    h.through.clone().flatten(),
+                    h.route.clone().unwrap_or_default(),
+                )
+            })
             .collect()
     }
 
@@ -380,19 +337,24 @@ mod tests {
         assert_eq!(
             (
                 c.mode.as_str(),
-                c.status.as_str(),
-                c.status_reason.as_deref(),
+                c.status.as_deref(),
+                c.status_reason.clone().flatten(),
                 c.uplink
             ),
-            ("mesh", "connected", Some("through Bee"), false)
+            (
+                "mesh",
+                Some("connected"),
+                Some("through Bee".to_owned()),
+                false
+            )
         );
-        // Written in the TypeScript's order, `role` last.
-        let text = serde_json::to_string(&MeshHost {
+        // Written in the contract's order, as the TypeScript server encodes it.
+        let text = serde_json::to_string(&Host {
             role: Some("projects".into()),
             ..c.clone()
         })
         .unwrap();
-        assert!(text.contains(r#""uplink":false,"through":"b","route":["b"],"status":"connected","status_reason":"through Bee","role":"projects"}"#));
+        assert!(text.contains(r#""uplink":false,"through":"b","route":["b"],"role":"projects","status":"connected","status_reason":"through Bee"}"#), "{text}");
     }
 
     #[test]

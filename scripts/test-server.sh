@@ -24,6 +24,10 @@
 #                  its call log; nothing runs), every Space's spacesd on $HUNTAWAY_FAKE_SPACESD_PORT if set (else port 1:
 #                  none). Without it a test server has no Docker at all (HE-141): Spaces never reach this machine's
 #                  Docker
+#   --fake-ssh     run ssh as tests/parity/fake-ssh.mjs (SSH links to another test server on this machine: no sshd, no
+#                  key installed anywhere), reading its far end from <data-dir>/fake-ssh/env (FAKE_SSH_HOST, _PORT,
+#                  _DATA_DIR lines, written by the test) and logging its calls to <data-dir>/fake-ssh/log. Without it a
+#                  test server's SSH links run the machine's ssh
 #   --from=<dir>   start from a copy of another data folder (a stopped test server's, say) rather than an empty one:
 #                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
 #                  served by the TS server and by the Rust one)
@@ -81,7 +85,7 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=() docker_env=()
+  local bin serve desktop_env=() docker_env=() ssh_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
   # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
@@ -100,7 +104,7 @@ launch() {
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -214,6 +218,7 @@ build_shim() {
 
 start() {
   local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
+  local fake_ssh="" ssh_env=()
   for a in "$@"; do
     case $a in
       --from=*) from=${a#--from=} ;;
@@ -226,6 +231,7 @@ start() {
       --fake-gh) fake_gh=1 ;;
       --fake-desktop) desktop_env=(HUNTAWAY_CUA_DRIVER="$root/packages/testing/bin/fake-cua-driver" HUNTAWAY_DESKTOP_LOCKED=0) ;;
       --fake-docker) fake_docker=1 ;;
+      --fake-ssh) fake_ssh=1 ;;
       --no-agents) agents="" ;;
       *) serve+=("$a") ;;
     esac
@@ -284,9 +290,17 @@ start() {
     [[ -n ${HUNTAWAY_FAKE_SPACESD_PORT:-} ]] && echo "$HUNTAWAY_FAKE_SPACESD_PORT" > "$dir/fake-docker/spacesd-port"
     docker_env=(HUNTAWAY_DOCKER="$dir/fake-docker/docker")
   fi
+  if [[ -n $fake_ssh ]]; then
+    mkdir -p "$dir/fake-ssh"
+    touch "$dir/fake-ssh/env"
+    printf '#!/bin/sh\nFAKE_SSH_ENV=%q FAKE_SSH_LOG=%q exec %q %q "$@"\n' "$dir/fake-ssh/env" "$dir/fake-ssh/log" \
+      "${HUNTAWAY_NODE:-$(command -v node)}" "$root/tests/parity/fake-ssh.mjs" > "$dir/fake-ssh/ssh"
+    chmod +x "$dir/fake-ssh/ssh"
+    ssh_env=(HUNTAWAY_SSH_BIN="$dir/fake-ssh/ssh")
+  fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env docker_env
+    declare -p bin serve desktop_env docker_env ssh_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done

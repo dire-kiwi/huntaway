@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Links between hosts in every pairing of the two servers (HE-141, R8.1/R8.3; docs/plan/rust/03-testing.md): a hub and
+// Links between hosts in every pairing of the two servers (HE-141, R8.1-R8.3; docs/plan/rust/03-testing.md): a hub and
 // a host, each the TypeScript server or the Rust one (ts-ts, ts-rs, rs-ts, rs-rs, hub first), go through the same
 // scenario, and each pairing's answers are compared with the TypeScript pair's.
 //
@@ -13,10 +13,23 @@
 //      used once; the relay refuses this host, a path it doesn't relay and a host it doesn't link;
 //   3. settings sync both ways: a synced setting changed on the hub reaches the host, one changed on the host reaches
 //      the hub (`settingsSync.get` on each, `settings.get`);
-//   4. the link is renamed and given its uplink, `hub.hosts.join` says how to dial in, and the link is forgotten;
-//   5. a third server dials in to the hub (`--hub <url> --hub-token <its hub token>`): it shows as `inbound`, the relay
-//      reaches it, and with the link's Mesh switch turned on it registers the hub as a `hub` link;
-//   6. the `links` tables of each server, read from their databases (read-only, the test servers' own).
+//   4. board tools across hosts (R8.2): an agent on each (a run put straight into its database, calling the board's MCP
+//      server over HTTP): the hub's finds the host's task (down, `tools.call`), lists both boards' projects; the
+//      host's is refused up until the hub lets it in (`link.upcalls` held open by the hub), then only for the profile
+//      whose assistant runs there; a thread tool stays on its host; a stranger with the hub token gets `Off`;
+//   5. the link is renamed and given its uplink, `hub.hosts.join` says how to dial in;
+//   6. paired devices (R8.2): pairing off, a PIN (a wrong one first), the phone's session on the hub (`read` and
+//      `operate` only) and through the relay on the host, unpairing (its token refused, its relayed socket ended), a
+//      device unpairing itself, a board session that can't;
+//   7. the mesh (R8.2): the host links a further server by URL, which the hub shows through the host and reaches
+//      through the relay hop by hop, and which shows the hub through the host;
+//   8. the link is forgotten; the hub links the host again over SSH (`hub.hosts.sshKey`, `addSsh`, a target that is an
+//      option refused) with tests/parity/fake-ssh.mjs running the host's own `ssh-host`, and reaches it through the
+//      tunnel;
+//   9. a third server dials in to the hub (`--hub <url> --hub-token <its hub token>`): it shows as `inbound`, the relay
+//      reaches it, and with the link's Mesh switch turned on it registers the hub as a `hub` link; its agent passes its
+//      calls up on its own connection (`tools.call` with `up`) and the hub's reaches its board down the same link;
+//  10. the `links` tables of each server, read from their databases (read-only, the test servers' own).
 // What differs between two runs (ids, ports, tokens, tickets, times, boot ids, the hosts' builds) is normalised. The
 // answers are printed for each step that differs from ts-ts; the run fails if any does.
 //
@@ -24,6 +37,7 @@
 // --keep.
 
 import { execFileSync } from "node:child_process"
+import { createHmac } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -117,6 +131,7 @@ function socketClient(url) {
   const waiting = new Map()
   let next = 0
   let buffer = ""
+  let closed = false
   const opened = new Promise((resolve, reject) => {
     ws.addEventListener("open", resolve)
     ws.addEventListener("error", () => reject(new Error(`can't open ${url}`)))
@@ -131,12 +146,14 @@ function socketClient(url) {
     }
   })
   ws.addEventListener("close", () => {
+    closed = true
     for (const w of waiting.values()) w({ _tag: "Failure", cause: [{ _tag: "Die", defect: "closed" }] })
   })
   return {
     opened,
     call: async (tag, payload = null) => {
       await opened
+      if (closed) return { error: "closed" }
       const id = String(next++)
       const exit = await new Promise((resolve) => {
         waiting.set(id, resolve)
@@ -165,6 +182,88 @@ async function until(get, test, what) {
 
 const entry = (list, id) => list.value?.find((h) => h.id === id)
 
+// ---- Agents and boards ----
+
+const AT = "2026-11-12T00:00:00.000Z"
+
+/** A profile named `name` on `host` (settings sync may have brought one there already): its id. */
+async function profileNamed(host, name) {
+  const find = async () => (await call(host, "profiles.list")).value?.find((p) => p.name === name)
+  const made = await call(host, "profiles.create", { profile: { name } })
+  if (made.value) return made.value.id
+  return (await until(find, (p) => p !== undefined, `${name} on ${host.url}`)).id
+}
+
+/** A profile `name` with a project `key` holding one task, `title`, on `host`'s board: the profile's id. */
+async function boardWith(host, name, key, title) {
+  const profile = await profileNamed(host, name)
+  const folder = path.join(host.dataDir, key.toLowerCase())
+  fs.mkdirSync(folder, { recursive: true })
+  const project = await call(host, "projects.create", { project: { profile_id: profile, name: key.toLowerCase(), key, repo_path: folder } })
+  if (!project.value) throw new Error(`projects.create on ${host.url}: ${JSON.stringify(project)}`)
+  const task = await call(host, "tasks.create", { task: { project_id: project.value.id, title, use_worktree: false, start: false } })
+  if (!task.value) throw new Error(`tasks.create on ${host.url}: ${JSON.stringify(task)}`)
+  return profile
+}
+
+/** The last event's data of an event stream, or the body as it is for a JSON answer. */
+const lastData = (text) => {
+  const data = text.split("\n").findLast((l) => l.startsWith("data:") && l.trim() !== "data:")
+  return data === undefined ? text : data.slice("data:".length).trim()
+}
+
+/**
+ * An agent of `profile` on `host`: a run of a thread of its, put into the server's database (as boardTools.test.ts
+ * does), and its board tool calls over the run's MCP server: `{ text, error }`.
+ */
+function agentOn(host, profile, run) {
+  const db = new DatabaseSync(path.join(host.dataDir, "board.db"))
+  try {
+    db.exec("PRAGMA busy_timeout = 5000")
+    db.prepare(
+      `INSERT INTO tasks (id, profile_id, title, status, task_type, number, running, last_activity_at, created_at, updated_at)
+       VALUES (?, ?, 'The caller', 'in_progress', 'scratch', 1, 1, ?, ?, ?)`,
+    ).run(`${run}-task`, profile, AT, AT, AT)
+    db.prepare("INSERT INTO runs (id, task_id, kind, status, created_at) VALUES (?, ?, 'prompt', 'running', ?)").run(run, `${run}-task`, AT)
+  } finally {
+    db.close()
+  }
+  fs.mkdirSync(path.join(host.dataDir, "runs", run), { recursive: true })
+  fs.writeFileSync(
+    path.join(host.dataDir, "runs", run, "mcp-run.json"),
+    '{"cwd":"/tmp","github_account":null,"review":false,"in_process":false,"desktop":false}',
+  )
+  const authorization = `Bearer ${createHmac("sha256", host.token).update(`mcp:${run}`).digest("hex")}`
+  let id = 0
+  return async (name, args) => {
+    id += 1
+    const res = await fetch(`${host.url}/api/mcp/${run}/huntaway`, {
+      method: "POST",
+      headers: { authorization, accept: "application/json, text/event-stream", "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
+    })
+    const body = await res.text()
+    try {
+      const answer = JSON.parse(lastData(body))
+      return { text: answer.result?.content?.[0]?.text ?? JSON.stringify(answer), error: answer.result?.isError === true }
+    } catch {
+      return { text: body, error: true }
+    }
+  }
+}
+
+/** A tool's answer as a step records it: its JSON parsed where it is JSON, and whether it was an error. */
+const told = (answer) => {
+  try {
+    return { error: answer.error, value: JSON.parse(answer.text) }
+  } catch {
+    return { error: answer.error, text: answer.text }
+  }
+}
+
+/** `call` on `host` with another bearer token (a paired device's, the hub token). */
+const callAs = (host, token, tag, payload = null) => call({ ...host, token }, tag, payload)
+
 /** The `global/default_model` entry of a `settingsSync.get` answer. */
 const entryOf = (status) => status.value?.entries?.find((e) => e.name === "global/default_model")
 
@@ -192,10 +291,13 @@ function normaliser(names) {
     return out
       .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\b/g, "<time>")
       .replace(/\b[0-9a-f]{64}\b/g, "<hex64>")
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "<uuid>")
       .replace(/127\.0\.0\.1:\d+/g, "127.0.0.1:<port>")
+      .replace(/:\d{4,5}:127\.0\.0\.1:/g, ":<port>:127.0.0.1:")
+      .replace(/ssh-ed25519 \S+/g, "ssh-ed25519 <key>")
   }
   const walk = (v, key) => {
-    if (["commit", "version", "build_id", "data_dir", "hostname", "home", "agent_clis", "boot_id"].includes(key)) return "…"
+    if (["commit", "version", "build_id", "data_dir", "hostname", "home", "agent_clis", "boot_id", "pin", "token"].includes(key)) return "…"
     if (typeof v === "string") return text(v)
     if (Array.isArray(v)) return v.map((x) => walk(x))
     // A version vector is keyed by host ids, in their order: renamed, then sorted again.
@@ -215,7 +317,7 @@ function normaliser(names) {
 
 async function scenario(hubKind, hostKind) {
   const steps = []
-  const hub = start(hubKind)
+  const hub = start(hubKind, ["--fake-ssh"])
   const host = start(hostKind)
   const hubInfo = (await call(hub, "host.info")).value
   const hostInfo = (await call(host, "host.info")).value
@@ -303,18 +405,143 @@ async function scenario(hubKind, hostKind) {
       record("the host's entry for default_model", { value: entryOf(await call(host, "settingsSync.get")) })
     }
 
-    // 4. Renaming, the uplink, joining, forgetting.
+    // 4. Board tools across hosts.
+    const hubProfile = await boardWith(hub, "personal", "HUB", "On the hub")
+    const hostProfile = await boardWith(host, "personal", "LAP", "On the host")
+    const hubAgent = agentOn(hub, hubProfile, "hub-run")
+    record("the hub's agent finds the host's task", told(await hubAgent("get_task", { task_id: "LAP-1" })))
+    const listed = told(await hubAgent("list_projects", {}))
+    record("the hub's agent lists both boards' projects", { error: listed.error, keys: listed.value?.map?.((p) => p.key) ?? listed })
+    const hostAgent = agentOn(host, hostProfile, "host-run")
+    // The hub holds `link.upcalls` open on its connection once it is up: a call before that finds no hub at all.
+    const off = await until(
+      () => hostAgent("get_task", { task_id: "HUB-1" }),
+      (a) => a.text.includes("doesn't let this host's agents use its board"),
+      "the host's call up refused",
+    )
+    record("the host's agent refused up until the hub lets it in", told(off))
+    await call(hub, "hub.hosts.update", { id: hostInfo.host_id, uplink: true })
+    record("the host's agent with the uplink on, not its assistant's profile", told(await hostAgent("get_task", { task_id: "HUB-1" })))
+    await call(hub, "profiles.update", { id: hubProfile, patch: { assistant_host: hostInfo.host_id } })
+    record("the host's agent with its profile's assistant there", told(await hostAgent("get_task", { task_id: "HUB-1" })))
+    record("a thread tool stays on its host", told(await hostAgent("wait", { reason: "r", tasks: ["HUB-1"] })))
+    const hubHubToken = (await call(hub, "hub.hosts.join", { url: hub.url })).value.hub_token
+    record(
+      "a stranger with the hub token, up",
+      await callAs(hub, hubHubToken, "tools.call", { profile: "personal", tool: "list_projects", args: {}, call_id: "x", up: true }),
+    )
+    record(
+      "a stranger with the hub token, down",
+      await callAs(hub, hubHubToken, "tools.call", { profile: "personal", tool: "list_projects", args: {}, call_id: null, up: false }),
+    )
+    await call(hub, "profiles.update", { id: hubProfile, patch: { assistant_host: null } })
+
+    // 5. Renaming, the uplink, joining.
     record("update", await call(hub, "hub.hosts.update", { id: hostInfo.host_id, name: "renamed", uplink: true }))
     record("the renamed link", { value: entry(await call(hub, "hub.hosts.list"), hostInfo.host_id) })
     record("join", await call(hub, "hub.hosts.join", { url: `${hub.url}/` }))
     record("update a link it doesn't have", await call(hub, "hub.hosts.update", { id: "f".repeat(64), name: "x" }))
     record("tables, linked", { hub: linkRows(hub), host: linkRows(host) })
+
+    // 6. Paired devices.
+    record("pair while the board isn't pairing", await call({ ...hub, token: "" }, "public.pair", { pin: "000000", name: "Phone" }))
+    const pairing = await call(hub, "hub.devices.startPairing")
+    record("startPairing", pairing)
+    const wrongPin = pairing.value.pin === "000000" ? "111111" : "000000"
+    record("pair with a wrong PIN", await call({ ...hub, token: "" }, "public.pair", { pin: wrongPin, name: "Phone" }))
+    const paired = await call({ ...hub, token: "" }, "public.pair", { pin: `${pairing.value.pin.slice(0, 3)} ${pairing.value.pin.slice(3)}`, name: "  Pixel 8 " })
+    record("pair", paired)
+    const phoneToken = paired.value.token
+    names.push([paired.value.device.id, "<device-1>"])
+    norm = normaliser(names)
+    record("the board's devices", await call(hub, "hub.devices.list"))
+    record("the phone's hub.hosts.list", { length: (await callAs(hub, phoneToken, "hub.hosts.list")).value?.length })
+    record("the phone's hub.devices.list", await callAs(hub, phoneToken, "hub.devices.list"))
+    record("the phone's profiles.create", await callAs(hub, phoneToken, "profiles.create", { profile: { name: "Nope" } }))
+    record("the phone's hub.devices.startPairing", await callAs(hub, phoneToken, "hub.devices.startPairing"))
+    const phoneTicket = await callAs(hub, phoneToken, "hub.hosts.openRelay", { host_id: hostInfo.host_id })
+    record("the phone's openRelay to the host", phoneTicket)
+    const phoneRelayed = socketClient(`${hub.url.replace(/^http/, "ws")}/api/relay/${phoneTicket.value.ticket}`)
+    record("the phone's relayed host.info", { host_id: (await phoneRelayed.call("host.info")).value?.host_id })
+    record("the phone's relayed profiles.create", await phoneRelayed.call("profiles.create", { profile: { name: "Nope" } }))
+    record("revoke", await call(hub, "hub.devices.revoke", { id: paired.value.device.id }))
+    record("the phone's hub.hosts.list once unpaired", await callAs(hub, phoneToken, "hub.hosts.list"))
+    const after = await Promise.race([phoneRelayed.call("host.info"), new Promise((r) => setTimeout(() => r({ value: "still answers" }), 10_000))])
+    record("the phone's relayed socket once unpaired", { ended: after.value === undefined })
+    phoneRelayed.close()
+    record("revoke again", await call(hub, "hub.devices.revoke", { id: paired.value.device.id }))
+    const second = await call({ ...hub, token: "" }, "public.pair", { pin: (await call(hub, "hub.devices.startPairing")).value.pin, name: "Tablet" })
+    record("a device unpairs itself", await callAs(hub, second.value.token, "hub.devices.unpair"))
+    record("its token once unpaired", await callAs(hub, second.value.token, "hub.hosts.list"))
+    record("a board session can't unpair itself", await call(hub, "hub.devices.unpair"))
+    await call(hub, "hub.devices.stopPairing")
+    record("the board's devices at the end", await call(hub, "hub.devices.list"))
+
+    // 7. The mesh: the host links a further server, which the hub reaches through it.
+    const far = start(hostKind)
+    const farInfo = (await call(far, "host.info")).value
+    names.push([farInfo.host_id, "<far-id>"], [far.url, "<far-url>"], [far.token, "<far-token>"])
+    norm = normaliser(names)
+    await call(host, "hub.hosts.add", { url: far.url, token: far.token })
+    const meshed = await until(
+      () => call(hub, "hub.hosts.list"),
+      (l) => entry(l, farInfo.host_id)?.connected,
+      "the hub reaching the far host through the host",
+    )
+    record("the hub's entry for the far host", { value: entry(meshed, farInfo.host_id) })
+    const farTicket = await call(hub, "hub.hosts.openRelay", { host_id: farInfo.host_id })
+    record("openRelay to the far host", farTicket)
+    const toFar = socketClient(`${hub.url.replace(/^http/, "ws")}/api/relay/${farTicket.value.ticket}`)
+    record("relayed host.info of the far host", { host_id: (await toFar.call("host.info")).value?.host_id })
+    record("relayed profiles.list of the far host", { array: Array.isArray((await toFar.call("profiles.list")).value) })
+    toFar.close()
+    const farSees = await until(
+      () => call(far, "hub.hosts.list"),
+      (l) => entry(l, hubInfo.host_id)?.connected,
+      "the far host showing the hub",
+    )
+    record("the far host's entry for the hub", { value: entry(farSees, hubInfo.host_id) })
+    stop(far)
+    await until(
+      () => call(hub, "hub.hosts.list"),
+      (l) => entry(l, farInfo.host_id) === undefined,
+      "the far host gone from the hub",
+    )
+
+    // 8. Forgetting, then linking over SSH.
     record("remove", await call(hub, "hub.hosts.remove", { id: hostInfo.host_id }))
     record("the hub's list once forgotten", await call(hub, "hub.hosts.list"))
     record("openRelay once forgotten", await call(hub, "hub.hosts.openRelay", { host_id: hostInfo.host_id }))
+    const sshHost = hostKind === "rs" ? path.join(root, "target/debug/huntaway-rs") : path.join(root, "apps/server/bin/huntaway")
+    fs.writeFileSync(
+      path.join(hub.dataDir, "fake-ssh/env"),
+      `FAKE_SSH_HOST=${sshHost}\nFAKE_SSH_PORT=${new URL(host.url).port}\nFAKE_SSH_DATA_DIR=${host.dataDir}\n`,
+    )
+    record("addSsh with a target that is an option", await call(hub, "hub.hosts.addSsh", { target: "-oProxyCommand=evil" }))
+    record("ssh never ran for it", { ran: fs.existsSync(path.join(hub.dataDir, "fake-ssh/log")) })
+    record("sshKey", await call(hub, "hub.hosts.sshKey"))
+    record("addSsh", await call(hub, "hub.hosts.addSsh", { target: "me@there", ssh_port: 2222, remote_port: Number(new URL(host.url).port) }))
+    const overSsh = await until(
+      () => call(hub, "hub.hosts.list"),
+      (l) => entry(l, hostInfo.host_id)?.connected,
+      "the SSH link connected",
+    )
+    record("the hub's entry for the SSH link", { value: entry(overSsh, hostInfo.host_id) })
+    const sshTicket = await call(hub, "hub.hosts.openRelay", { host_id: hostInfo.host_id })
+    const throughSsh = socketClient(`${hub.url.replace(/^http/, "ws")}/api/relay/${sshTicket.value.ticket}`)
+    record("relayed host.info through the tunnel", { host_id: (await throughSsh.call("host.info")).value?.host_id })
+    throughSsh.close()
+    const sshCalls = fs
+      .readFileSync(path.join(hub.dataDir, "fake-ssh/log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).map((a) => a.replace(hub.dataDir, "<hub-data>")))
+    record("ssh's arguments", { first: sshCalls[0], tunnel: sshCalls.find((c) => c.includes("-N")) })
+    record("tables, over SSH", { hub: linkRows(hub).map(({ ssh, ...r }) => ({ ...r, ssh: ssh?.replace(/"remote_port":\d+/, '"remote_port":<port>') })) })
+    record("remove the SSH link", await call(hub, "hub.hosts.remove", { id: hostInfo.host_id }))
     stop(host)
 
-    // 5. A host that dials in.
+    // 9. A host that dials in.
     const join = (await call(hub, "hub.hosts.join", { url: hub.url })).value
     const dialler = start(hostKind, ["--hub", hub.url, "--hub-token", join.hub_token])
     const diallerInfo = (await call(dialler, "host.info")).value
@@ -340,6 +567,27 @@ async function scenario(hubKind, hostKind) {
     )
     record("the dialler's list, the hub as its `hub` link", viaHub)
     record("tables, dialled in", { hub: linkRows(hub), dialler: linkRows(dialler) })
+
+    // Its agent's calls up its own connection, and the hub's down the same link.
+    const diallerProfile = await boardWith(dialler, "personal", "DIA", "On the dialler")
+    await call(hub, "hub.hosts.update", { id: diallerInfo.host_id, uplink: true })
+    await call(hub, "profiles.update", { id: hubProfile, patch: { assistant_host: diallerInfo.host_id } })
+    const diallerAgent = agentOn(dialler, diallerProfile, "dialler-run")
+    record(
+      "the dialler's agent finds the hub's task",
+      told(
+        await until(
+          () => diallerAgent("get_task", { task_id: "HUB-1" }),
+          (a) => !a.error,
+          "the dialler's call up taken",
+        ),
+      ),
+    )
+    const made = told(await diallerAgent("create_task", { project_id: "HUB", title: "From the dialler", start: false }))
+    record("the dialler's agent creates a task on the hub", { error: made.error, title: made.value?.title ?? made.text })
+    const hubTasks = told(await diallerAgent("list_tasks", { project_id: "HUB" }))
+    record("the dialler's agent lists the hub's tasks", { error: hubTasks.error, titles: hubTasks.value?.map?.((t) => t.title)?.toSorted() ?? hubTasks })
+    record("the hub's agent finds the dialler's task", told(await hubAgent("get_task", { task_id: "DIA-1" })))
     if (!o.keep) stop(dialler)
   } catch (e) {
     record("FAILED", { error: String(e.stack ?? e) })
@@ -372,7 +620,14 @@ for (const [name, steps] of Object.entries(results)) {
   if (name === "ts-ts" || !base) continue
   for (const s of steps) {
     const b = base.find((x) => x.step === s.step)
-    if (b && isDeepStrictEqual(b.answer, s.answer)) continue
+    // The same values, and their fields in the same order (the wire's bytes, as wire-diff compares them).
+    if (b && JSON.stringify(b.answer) === JSON.stringify(s.answer)) continue
+    if (b && isDeepStrictEqual(b.answer, s.answer)) {
+      differ += 1
+      console.log(`\n${name} differs from ts-ts at "${s.step}" only in the order of its fields`)
+      if (!o.quiet) console.log(`  ts-ts: ${JSON.stringify(b?.answer)}\n  ${name}: ${JSON.stringify(s.answer)}`)
+      continue
+    }
     differ += 1
     console.log(`\n${name} differs from ts-ts at "${s.step}":`)
     if (!o.quiet) {
