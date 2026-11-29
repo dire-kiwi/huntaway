@@ -140,6 +140,8 @@ pub struct AcpAgent {
     /// The watchdog's pipe: never written; closed at the end (or by the kernel however this process ends).
     watchdog: Option<OwnedFd>,
     readers: Vec<JoinHandle<()>>,
+    /// True once its stderr has ended.
+    stderr_ended: watch::Receiver<bool>,
 }
 
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
@@ -286,9 +288,13 @@ impl AcpAgent {
                 // `offer` drops here: `next` gives None once all are taken.
             }));
         }
-        if let Some(err) = stderr {
-            readers.push(tokio::spawn(each_line(err, move |l| stderr_line(&l))));
-        }
+        let (ended, stderr_ended) = watch::channel(false);
+        readers.push(tokio::spawn(async move {
+            if let Some(err) = stderr {
+                each_line(err, move |l| stderr_line(&l)).await;
+            }
+            let _ = ended.send(true);
+        }));
         let (exited, exit) = watch::channel(None);
         tokio::spawn(async move {
             use std::os::unix::process::ExitStatusExt;
@@ -312,6 +318,7 @@ impl AcpAgent {
             pid,
             watchdog: Some(write),
             readers,
+            stderr_ended,
         })
     }
 
@@ -373,6 +380,12 @@ impl AcpAgent {
     pub fn stderr_tail(&self) -> String {
         let t = self.tail.lock().expect("the tail");
         t.iter().cloned().collect::<Vec<_>>().join("\n")
+    }
+
+    /// Waits until its stderr has ended (what it said last is in the tail then).
+    pub async fn stderr_ended(&self) {
+        let mut ended = self.stderr_ended.clone();
+        let _ = ended.wait_for(|e| *e).await;
     }
 
     /// Waits until it has exited, and says how.

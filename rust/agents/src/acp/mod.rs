@@ -39,7 +39,7 @@ pub async fn acp_run(args: &[String], io: AdapterIo) -> i32 {
         return 1;
     };
     if listing {
-        return match models::list_models(spec_path, &io).await {
+        return match models::list_models(spec_path, io).await {
             Ok(()) => 0,
             Err(f) => {
                 said(&f.reason());

@@ -56,6 +56,8 @@ pub async fn exited_reason(agent: &AcpAgent, what: &str) -> String {
     let status = tokio::time::timeout(Duration::from_secs(1), agent.exited())
         .await
         .ok();
+    // Its last words may still be on their way from its stderr (what it started can hold that open: not for long).
+    let _ = tokio::time::timeout(Duration::from_millis(500), agent.stderr_ended()).await;
     let tail = agent.stderr_tail();
     let tail = js_trim(&tail);
     format!(

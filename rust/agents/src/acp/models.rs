@@ -12,7 +12,7 @@ use super::run::{AdapterIo, agent_env, read_spec};
 use super::session::model_list;
 use super::setup::{Failure, initialize, new_session};
 
-pub async fn list_models(spec_path: &str, io: &AdapterIo) -> Result<(), Failure> {
+pub async fn list_models(spec_path: &str, io: AdapterIo) -> Result<(), Failure> {
     let spec = read_spec(
         spec_path,
         spec_path,
