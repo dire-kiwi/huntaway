@@ -9,10 +9,14 @@
 #    host's settings. Then it restarts, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its
 #    answers to the cases (default tests/parity/folder-cases.json).
 # 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same.
-# 3. It stops, and a TypeScript server starts on a copy of the folder the Rust one ran on: the same again.
+# 3. The Rust server makes rows through its RPCs (R2.2 to R2.4): a project from a new folder, renamed (a former key),
+#    tasks in it (one depending on another, in a pen, labelled, one merging into another and then deleted), a scratch
+#    task, a pen, a change to a task the TypeScript host made. It restarts, and wire-diff.mjs saves its answers to both
+#    cases files (the second, tests/parity/folder-cases-rust.json, reads what it made).
+# 4. It stops, and a TypeScript server starts on a copy of the folder the Rust one wrote: its answers must be the Rust
+#    host's, to both files.
 #
-# Not yet: the Rust host writes nothing, so "the Rust server writes, the TypeScript reads" is only step 3 (what the Rust
-# host's start leaves in the folder); nor a run across the switch (the Rust host runs no agents yet).
+# Not yet: a run across the switch (the Rust host runs no agents yet).
 #
 # Exits 1 when an answer differs (wire-diff.mjs prints where). --keep leaves the three folders (their servers stopped;
 # `test-server.sh restart <dir>` starts one again) and the saved answers for a look. Servers are stopped by PID; the
@@ -23,6 +27,7 @@ shopt -s inherit_errexit
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 test_server=$root/scripts/test-server.sh
 cases=$root/tests/parity/folder-cases.json
+rust_cases=$root/tests/parity/folder-cases-rust.json
 keep=""
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -107,11 +112,29 @@ halt ts
 echo "2. the Rust host opens it"
 start rust --rust --no-agents --from="$(var ts HUNTAWAY_TEST_DATA_DIR)"
 compare rust --expect "$work/ts.json"
+
+echo "3. the Rust host writes"
+shop="$(rpc rust projects.create "{\"project\":{\"profile_id\":\"$profile\",\"name\":\"Rust shop\",\"key\":\"RS\",\"repo_path\":\"$(var rust HUNTAWAY_TEST_DATA_DIR)/rs-shop\"}}")"
+shop="$(field "$shop" id)"
+made="$(created rust "{\"task\":{\"project_id\":\"$shop\",\"title\":\"Made by the Rust host\",\"description\":\"Read back by the TypeScript one.\",\"labels\":[\"diagram\"]}}")"
+after="$(created rust "{\"task\":{\"project_id\":\"$shop\",\"title\":\"After the Rust host's first\",\"depends_on\":[\"$made\"],\"pen\":\"Rust pen\",\"status\":\"backlog\"}}")"
+into="$(created rust "{\"task\":{\"project_id\":\"$shop\",\"title\":\"Merges into the first\",\"merges_into\":\"$made\"}}")"
+created rust "{\"task\":{\"profile_id\":\"$profile\",\"title\":\"The Rust host's scratch task\",\"status\":\"done\"}}" > /dev/null
+rpc rust tasks.update "{\"id\":\"$made\",\"patch\":{\"status\":\"in_review\",\"starred\":true,\"title\":\"Made by the Rust host, renamed\"}}" > /dev/null
+rpc rust tasks.update "{\"id\":\"$after\",\"patch\":{\"position\":0.25,\"reminder\":\"Look again\",\"remind_at\":\"2030-01-01T09:00:00.000Z\"}}" > /dev/null
+rpc rust tasks.update "{\"id\":\"$first\",\"patch\":{\"status\":\"todo\",\"title\":\"Made by the TypeScript host, renamed by the Rust one\",\"pen\":\"Rust pen\"}}" > /dev/null
+rpc rust tasks.delete "{\"id\":\"$into\"}" > /dev/null
+rpc rust pens.create "{\"pen\":{\"profile_id\":\"$profile\",\"name\":\"Rust tab\",\"color\":\"teal\",\"active\":false}}" > /dev/null
+rpc rust projects.update "{\"id\":\"$shop\",\"patch\":{\"name\":\"Rust shop, renamed\",\"key\":\"RSX\"}}" > /dev/null
+"$test_server" restart "$(var rust HUNTAWAY_TEST_DATA_DIR)" > "$work/rust-env"
+compare rust --save "$work/rust.json"
+compare rust --cases "$rust_cases" --save "$work/rust-writes.json"
 halt rust
 
-echo "3. the TypeScript host opens it after the Rust host"
+echo "4. the TypeScript host opens it after the Rust host wrote"
 start ts2 --no-agents --from="$(var rust HUNTAWAY_TEST_DATA_DIR)"
-compare ts2 --expect "$work/ts.json"
+compare ts2 --expect "$work/rust.json"
+compare ts2 --cases "$rust_cases" --expect "$work/rust-writes.json"
 halt ts2
 
 echo "the same answers from all three"
