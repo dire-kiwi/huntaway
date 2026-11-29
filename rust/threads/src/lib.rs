@@ -184,7 +184,11 @@ pub trait TaskChanged: Send + Sync + 'static {
 pub struct NoTaskEvents;
 
 impl TaskChanged for NoTaskEvents {
-    fn changed(&self, _tx: &mut huntaway_platform::db::Tx<'_>, _task: &str) -> rusqlite::Result<()> {
+    fn changed(
+        &self,
+        _tx: &mut huntaway_platform::db::Tx<'_>,
+        _task: &str,
+    ) -> rusqlite::Result<()> {
         Ok(())
     }
 }
