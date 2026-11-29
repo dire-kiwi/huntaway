@@ -17,8 +17,8 @@ use super::super::ThreadView;
 use super::super::model::{PromptData, QUESTION_TOOLS, field, list_of, number_of, shown, str_of};
 use super::super::tools::{tool_input, tool_meta};
 use super::{
-    Asked, OnPick, Pick, Tone, attention, choice, error_line, frame, given, header, id, other_style,
-    outcome, t, tinted,
+    Asked, OnPick, Pick, Tone, attention, choice, error_line, frame, given, header, id,
+    other_style, outcome, t, tinted,
 };
 
 /// What the user said when dismissing Claude's questions.
@@ -1016,7 +1016,16 @@ impl ThreadView {
                         .text_color(theme::faint())
                         .child("and continue in")
                         .child(
+                            // `h-7 rounded-md border border-line bg-raised px-1.5 text-[12px] text-fg`.
                             Select::new(id(format!("{key}:mode")), mode.clone(), options)
+                                .h(px(28.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(theme::line())
+                                .bg(theme::raised())
+                                .px(px(6.))
+                                .text_px(12.)
+                                .text_color(theme::fg())
                                 .disabled(busy)
                                 .aria_label("Mode to continue in")
                                 .on_change({
@@ -1835,11 +1844,7 @@ fn block(text: String, to: bool) -> AnyElement {
         .bg(rgb(0x0c0c10))
         .p(px(8.))
         .mono()
-        .text_color(if to {
-            rgb(0xc9c9d6)
-        } else {
-            theme::faint()
-        })
+        .text_color(if to { rgb(0xc9c9d6) } else { theme::faint() })
         .map(|d| {
             if text.is_empty() {
                 d.text_color(theme::faint()).child("(empty)")

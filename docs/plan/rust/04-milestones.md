@@ -310,6 +310,12 @@ screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, ov
 link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
 are the model's unit tests and the screens so far).
 
+G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
+`rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
+(`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
+under 3 %), and answered the same as on the React page. Left of its row: mail drafts (the drafts experiment), a quiz's
+mark, and what 02-ui.md lists as not done.
+
 ## G4: code
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

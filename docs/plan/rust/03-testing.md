@@ -296,7 +296,10 @@ The threads are made by `scripts/thread-seed.sh` (`> $TMPDIR/thread-env`, then `
 the shapes of the recorded sessions, so the TS server's translator makes the items it makes of a real run, and five
 tasks TES-1 to TES-5: tools (thinking, a group of nine calls, a Markdown reply, the board's follow-up about the todo
 list), a subagent, a turn still running, sixty steps (308 items: the window is 300, so the page before loads when
-scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
+scrolled up) and a reply being written; and for the cards (G3.3) TES-6 to TES-11: a Bash call asked about (Claude's
+`can_use_tool`, which the stand-in waits on), AskUserQuestion with two questions, a plan (ExitPlanMode), the board's
+request_user_input and an HTML page (`html_render`, both in-process MCP calls, `mcp_message`), and a reply with an
+`<a2ui>` form. Measured on SwiftShader's WebGPU:
 
 | Screen | Measured | Threshold | Outside text, measured | Threshold |
 | --- | ---: | ---: | ---: | ---: |
@@ -309,12 +312,23 @@ scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
 | `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
 | `thread.long.middle` (3000px up) | 2.24 % | 2.6 % | 0.00 % | 0.1 % |
 | `thread.long.top` (the page before loaded) | 2.52–2.67 % | 2.9 % | 0.00–0.02 % | 0.1 % |
+| `thread.permission` | 1.32 % | 1.6 % | 0.19 % | 0.3 % |
+| `thread.question` | 2.29 % | 2.6 % | 0.26 % | 0.4 % |
+| `thread.plan` (huntaway-markdown leaves out the first list item's top margin, 4px) | 2.52 % | 2.8 % | 0.23 % | 0.4 % |
+| `thread.board-question` | 1.81 % | 2.1 % | 0.11 % | 0.2 % |
+| `thread.a2ui` | 2.63 % | 2.9 % | 1.09 % | 1.3 % |
+| `thread.html` (the page in its frame is Chromium's on both) | 0.91 % | 1.2 % | 0.00 % | 0.1 % |
 
 What's left is text drawn by two rasterizers, but for `thread.tools`, over the plan's 3 %: in Chromium's thread each of
 the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
 crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
 half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
 composer too, which the GPUI page doesn't draw.
+
+The cards' behaviour is checked the same way: two more tasks of each card thread, one answered on each page with the
+same `replay` clicks (`path` the React one, `query.task` the GPUI one), then both threads read with `threads.page`
+and compared all but ids, times and the tasks' own names: the run's input is what the thread shows of it (the
+stand-in's tool result, or its reply to the message).
 
 ## Tools for agents
 

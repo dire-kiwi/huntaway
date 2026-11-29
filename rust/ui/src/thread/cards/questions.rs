@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 use super::super::ThreadView;
 use super::super::model::{field, list_of, shown, str_of};
 use super::{
-    Asked, OnPick, Pick, Tone, choice, error_line, frame, given, header, id, other_style, outcome, t,
+    Asked, OnPick, Pick, Tone, choice, error_line, frame, given, header, id, other_style, outcome,
+    t,
 };
 
 /// The answer that asks a quiz's agent for a hint, and the one that says the user doesn't know (contracts' learning.ts).

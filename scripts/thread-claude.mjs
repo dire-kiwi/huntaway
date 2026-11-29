@@ -119,11 +119,11 @@ async function ask(request) {
 }
 
 /** A tool of the board's own server, called in process as Claude Code calls it (`mcp_message`): its answer's text. */
-async function boardTool(name, args, tool) {
+async function boardTool(name, given, callId) {
   const r = await ask({
     subtype: "mcp_message",
     server_name: "huntaway",
-    message: { jsonrpc: "2.0", id: asked + 1, method: "tools/call", params: { name, arguments: args, _meta: { "claudecode/toolUseId": tool } } },
+    message: { jsonrpc: "2.0", id: asked + 1, method: "tools/call", params: { name, arguments: given, _meta: { "claudecode/toolUseId": callId } } },
   })
   const content = r.mcp_response?.result?.content ?? []
   return { text: content.map((c) => c?.text ?? "").join("\n"), isError: r.mcp_response?.result?.isError === true }
@@ -329,26 +329,26 @@ function longThread() {
 }
 
 /** A tool call the board is asked about (Claude's can_use_tool): its answer. */
-const permission = (tool, name, input) =>
+const permission = (callId, name, input) =>
   ask({
     subtype: "can_use_tool",
     tool_name: name,
     display_name: name,
     input,
-    tool_use_id: tool,
+    tool_use_id: callId,
     permission_suggestions: [{ type: "addRules", rules: [{ toolName: name }], behavior: "allow", destination: "localSettings" }],
   })
 
 async function permissionThread() {
   text("I'll run the database migrations against the test database first.")
   const input = { command: "pnpm db:migrate --env test", description: "Run the database migrations" }
-  const tool = call("Bash", input)
-  const r = await permission(tool, "Bash", input)
+  const callId = call("Bash", input)
+  const r = await permission(callId, "Bash", input)
   if (r.behavior === "allow") {
-    result(tool, "Migrated 3 tables: tasks, threads, runs.")
+    result(callId, "Migrated 3 tables: tasks, threads, runs.")
     text("The migrations ran: the three tables are up to date.")
   } else {
-    result(tool, r.message || "The user doesn't want to proceed with this tool use.", null, true)
+    result(callId, r.message || "The user doesn't want to proceed with this tool use.", null, true)
     text("I won't run the migrations, then.")
   }
   end(3_400, 2, 0.0123)
@@ -375,14 +375,14 @@ const QUESTIONS = [
 async function questionThread() {
   text("Before I start on the cache, two questions.")
   const input = { questions: QUESTIONS }
-  const tool = call("AskUserQuestion", input)
-  const r = await permission(tool, "AskUserQuestion", input)
+  const callId = call("AskUserQuestion", input)
+  const r = await permission(callId, "AskUserQuestion", input)
   if (r.behavior === "allow") {
     const answers = Object.entries(r.updatedInput?.answers ?? {}).map(([q, a]) => `"${q}"="${a}"`)
-    result(tool, `User has answered your questions: ${answers.join(", ")}. You can now continue with the user's answers in mind.`)
+    result(callId, `User has answered your questions: ${answers.join(", ")}. You can now continue with the user's answers in mind.`)
     text("Thanks: I'll build it that way.")
   } else {
-    result(tool, r.message || "The user dismissed these questions.", null, true)
+    result(callId, r.message || "The user dismissed these questions.", null, true)
     text("I'll pick sensible defaults, then.")
   }
   end(2_100, 2, 0.0089)
@@ -399,13 +399,13 @@ The phone layout has no headers, so it's left as it is.`
 async function planThread() {
   text("I've read how the board loads; here's what I'd do.")
   const input = { plan: PLAN }
-  const tool = call("ExitPlanMode", input)
-  const r = await permission(tool, "ExitPlanMode", input)
+  const callId = call("ExitPlanMode", input)
+  const r = await permission(callId, "ExitPlanMode", input)
   if (r.behavior === "allow") {
-    result(tool, "User has approved your plan. You can now start coding.")
+    result(callId, "User has approved your plan. You can now start coding.")
     text("Starting on it.")
   } else {
-    result(tool, r.message || "The user doesn't want to proceed with this plan.", null, true)
+    result(callId, r.message || "The user doesn't want to proceed with this plan.", null, true)
     text("I'll rework the plan.")
   }
   end(1_800, 2, 0.0071)
@@ -413,13 +413,13 @@ async function planThread() {
 
 async function boardQuestionThread() {
   text("One thing before I go on.")
-  const args = {
+  const given = {
     question: "Should the export include archived tasks?",
     options: [{ label: "Yes, all of them", description: "The export is the whole board" }, { label: "No, only open ones" }],
   }
-  const tool = call("mcp__huntaway__request_user_input", args)
-  const said = await boardTool("request_user_input", args, tool)
-  result(tool, said.text, null, said.isError)
+  const callId = call("mcp__huntaway__request_user_input", given)
+  const said = await boardTool("request_user_input", given, callId)
+  result(callId, said.text, null, said.isError)
   text("I'll wait for your answer.")
   end(1_200, 2, 0.0042)
 }
@@ -466,10 +466,10 @@ const PAGE = `<style>
 
 async function htmlThread() {
   text("I'll chart the board's columns.")
-  const args = { title: "Tasks by column", html: PAGE, height: 220 }
-  const tool = call("mcp__huntaway__html_render", args)
-  const said = await boardTool("html_render", args, tool)
-  result(tool, said.text, null, said.isError)
+  const given = { title: "Tasks by column", html: PAGE, height: 220 }
+  const callId = call("mcp__huntaway__html_render", given)
+  const said = await boardTool("html_render", given, callId)
+  result(callId, said.text, null, said.isError)
   text("In progress holds the most tasks.")
   end(2_900, 2, 0.0201)
 }
