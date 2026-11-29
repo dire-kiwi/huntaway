@@ -919,6 +919,52 @@
       }
     },
     {
+      "name": "a call pinned to this host by its name, in another case",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "host": "TEST"
+        }
+      }
+    },
+    {
+      "name": "a list pinned to this host lists only its own",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "list_projects",
+        "arguments": {
+          "host": "test"
+        }
+      }
+    },
+    {
+      "name": "what isn't found on the host a call is pinned to",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "NOPE-9",
+          "host": "test"
+        }
+      }
+    },
+    {
+      "name": "what isn't found here, with no linked hosts",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "NOPE-9"
+        }
+      }
+    },
+    {
       "name": "a2ui_rules",
       "runs": ["thread"],
       "servers": ["huntaway"],

@@ -217,6 +217,11 @@ jobs:
             --dump-dom about:blank > /dev/null 2> "$RUNNER_TEMP/chromium.log" || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
           echo "$("$CHROMIUM" --version) started in ${SECONDS}s"
 
+      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
+      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      - name: Rust toolchain
+        run: rustup toolchain install
+
       - name: pnpm test
         run: pnpm test
 
@@ -235,6 +240,11 @@ jobs:
 
       - uses: *setup-vp
         with: *setup-vp-with
+
+      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
+      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      - name: Rust toolchain
+        run: rustup toolchain install
 
       - name: pnpm test:e2e
         run: pnpm test:e2e
@@ -267,6 +277,11 @@ jobs:
           pnpm exec playwright-core install --with-deps chromium && exit 0
           echo "::warning::installing Chromium's system packages failed; installing the browser alone"
           pnpm exec playwright-core install chromium
+
+      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
+      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      - name: Rust toolchain
+        run: rustup toolchain install
 
       - name: pnpm test:ui
         run: pnpm test:ui --shard=${{ matrix.shard }}/3

@@ -1,8 +1,8 @@
 //! `assistant.*` and `tasks.removeTracked` (apps/server/src/rpc/assistant.ts), and the connection cards'
 //! `threads.checkConnection` and `threads.skipConnection` and the suggestions cards' `threads.actOnSuggestion`
 //! (apps/server/src/rpc/threads.ts), on `huntaway-assistant`
-//! (`Server::assistant`, R7.5). A profile whose assistant runs on a linked host is answered as the TypeScript answers
-//! it with no hub here (`AssistantHost`, R8.2): `get` and `send` are this host's, refused unless it has one or `here`.
+//! (`Server::assistant`, R7.5). A profile whose assistant runs on a linked host has `get` and `send` go to that host
+//! (`crate::assistant_host`, R8.2) unless asked for this host's own (`here`).
 
 use huntaway_board::Fail;
 use huntaway_board::tasks::columns::TaskColumns;
@@ -34,23 +34,32 @@ fn with_host(task: Task, host: &str) -> Reply {
 
 pub fn register(r: &mut Registry) {
     r.method::<a::AssistantGet, _, _>(|call, p| async move {
-        let area = call.server.assistant();
-        match area
-            .assistant
-            .get(&p.profile_id, p.here.unwrap_or(false))
-            .await
+        let here = p.here.unwrap_or(false);
+        if let Some(r) = crate::assistant_host::there(&call.server, &p.profile_id, None, here).await
         {
+            return match r {
+                Ok(v) => super::success(v),
+                Err(e) => super::fail(e),
+            };
+        }
+        let area = call.server.assistant();
+        match area.assistant.get(&p.profile_id, true).await {
             Ok(task) => with_host(task, &call.server.identity.host_id),
             Err(e) => reply::<()>(Err(e)),
         }
     });
     r.method::<a::AssistantSend, _, _>(|call, p| async move {
-        let area = call.server.assistant();
-        match area
-            .assistant
-            .send(&p.profile_id, &p.text, p.here.unwrap_or(false))
-            .await
+        let here = p.here.unwrap_or(false);
+        if let Some(r) =
+            crate::assistant_host::there(&call.server, &p.profile_id, Some(&p.text), here).await
         {
+            return match r {
+                Ok(v) => super::success(v),
+                Err(e) => super::fail(e),
+            };
+        }
+        let area = call.server.assistant();
+        match area.assistant.send(&p.profile_id, &p.text, true).await {
             Ok(task) => with_host(task, &call.server.identity.host_id),
             Err(e) => reply::<()>(Err(e)),
         }

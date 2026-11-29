@@ -504,6 +504,17 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
     // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
     let _hosts = server.hosts.start(&server.config, &server.identity, port);
+    // R8.2: board tool calls across hosts: the other hosts this host's agents' calls go to, the calls other hosts'
+    // agents make here (`tools.call`, and `link.upcalls` held open on each host this one dials).
+    server.set_tool_calls(mcp.calls.clone());
+    mcp.calls
+        .set_other_hosts(Arc::new(huntaway_server::host_tools::LinkedHosts {
+            conns: server.hosts.conns.clone(),
+            hubs: server.hosts.hubs.clone(),
+            uplink: server.hosts.uplink.clone(),
+        }));
+    tools.set_across(mcp.calls.across());
+    let _served = huntaway_server::host_tools::spawn_served(&server);
     server.telemetry.set_port(port);
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
     // runs it starts again are served their servers.

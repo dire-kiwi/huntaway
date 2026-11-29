@@ -4,8 +4,8 @@
 //! kept as its SHA-256 only (`device_tokens`); the hashes are in memory too, so a call with a device's token reads no
 //! row. A device's session has `read` and `operate`.
 //!
-//! A device's relayed socket ends when it is unpaired (`revoked`). Not here yet: a device's own open streams on this
-//! host (a `board.watch`) don't end when it is unpaired; its next call is refused.
+//! A device's relayed socket ends when it is unpaired (`revoked`), and so do its own calls and streams on this host
+//! (`rpc::Server::dispatch_on`, R8.2): with `Unauthorized`, as AuthLive's race has it.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

@@ -1,7 +1,7 @@
 //! The assistant's tracked work tools (mcp/tools/tracking.ts, with assistant/trackedList.ts' rules;
 //! docs/plan/inventory/03-mcp.md 2.5): `track_work`, `untrack_work` and `list_tracked_work`, on the assistant task's
-//! `tracked` list, each change one read and write in `Tasks.change`. A task on another host (`acrossHosts`, R8.2) is
-//! not looked for: one not here is not found.
+//! `tracked` list, each change one read and write in `Tasks.change`. A task that isn't here is looked for on the other
+//! hosts (`get_task` there, through the dispatcher's [`crate::across::Across`], R8.2), and shown as that host gives it.
 
 use std::sync::Arc;
 
@@ -57,6 +57,21 @@ pub struct Linked {
     pub resolution: Value,
     pub merged: Option<bool>,
     pub pr_url: Value,
+}
+
+/// A task on another host as its `get_task` gives it (`OtherTask`).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct OtherTask {
+    pub id: String,
+    pub key: String,
+    pub title: String,
+    pub status: Status,
+    #[serde(default)]
+    pub resolution: Option<String>,
+    #[serde(default)]
+    pub pr_url: Option<String>,
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 /// What an item shows: done once the task it follows is done, unless it failed; waiting on the user once that task
@@ -213,14 +228,54 @@ impl Board {
         Ok(self.task_now(id)?.map(|t| t.tracked).unwrap_or_default())
     }
 
-    /// A tracked item's task as it is now, if the caller can still read it here.
-    fn linked_task(
+    /// `get_task` of `r` on the other hosts (what isn't on this one): the task as that host gives it.
+    async fn elsewhere(
+        &self,
+        caller: &crate::tool::Caller,
+        r: &str,
+        here: ToolError,
+    ) -> Result<OtherTask, ToolError> {
+        let Some(across) = self.across.get() else {
+            return Err(ToolError::not_found(format!("not found: {}", here.message)));
+        };
+        let mut args = Map::new();
+        args.insert("task_id".into(), json!(r));
+        let up_id = uuid::Uuid::new_v4().to_string();
+        let v = across
+            .run(
+                caller,
+                "get_task",
+                args,
+                |_| {
+                    let here = here.clone();
+                    async move { Err(here) }
+                },
+                None,
+                &up_id,
+            )
+            .await?;
+        serde_json::from_value(v).map_err(|_| ToolError::other(format!("task {r}: not a task")))
+    }
+
+    /// A tracked item's task as it is now, if the caller can still read it: on a board it can use here, else on a
+    /// linked host (or a hub) that has it.
+    async fn linked_task(
         &self,
         caller: &crate::tool::Caller,
         id: &str,
     ) -> Result<Option<Linked>, ToolError> {
         let Some(t) = self.task_now(id)? else {
-            return Ok(None);
+            let there = self
+                .elsewhere(caller, id, ToolError::not_found(format!("task {id}")))
+                .await;
+            return Ok(there.ok().map(|v| Linked {
+                key: v.key,
+                title: v.title,
+                status: v.status,
+                resolution: v.resolution.map(Value::String).unwrap_or(Value::Null),
+                merged: None,
+                pr_url: v.pr_url.map(Value::String).unwrap_or(Value::Null),
+            }));
         };
         if !self
             .reach
@@ -241,7 +296,7 @@ impl Board {
     }
 
     /// Tracked items as the tools give them.
-    fn tracked_json(
+    async fn tracked_json(
         &self,
         caller: &crate::tool::Caller,
         items: &[TrackedItem],
@@ -250,7 +305,7 @@ impl Board {
         for i in items {
             let linked = match &i.task_id {
                 None => None,
-                Some(id) => self.linked_task(caller, id)?,
+                Some(id) => self.linked_task(caller, id).await?,
             };
             let status = effective_status(i.status, linked.as_ref().map(|l| l.status));
             let mut o = match serde_json::to_value(i) {
@@ -350,12 +405,20 @@ pub fn tools(board: &Arc<Board>) -> Vec<RegisteredTool> {
                             task_key: key,
                         }))
                     }
-                    // Not here, it is looked for on linked hosts (none yet), which say so as the dispatcher does.
+                    // Not here: a linked host's (or a hub's) task, as get_task finds it there.
                     Err(e) if e.not_found => {
-                        return Err(ToolError::other(format!(
-                            "task {r}: not found: {}",
-                            e.message
-                        )));
+                        let t = b
+                            .elsewhere(&caller, r, e)
+                            .await
+                            .map_err(|e| ToolError::other(format!("task {r}: {}", e.message)))?;
+                        let key = match &t.profile {
+                            Some(p) if *p != caller.profile.name => format!("{p}:{}", t.key),
+                            _ => t.key.clone(),
+                        };
+                        Some(Some(Link {
+                            task_id: t.id,
+                            task_key: key,
+                        }))
                     }
                     Err(e) => return Err(ToolError::other(format!("task {r}: {}", e.message))),
                 },
@@ -374,7 +437,7 @@ pub fn tools(board: &Arc<Board>) -> Vec<RegisteredTool> {
                     track(list, &targs, link, &new_id, &at).map(|(l, i)| (Some(l), i))
                 })
                 .await?;
-            let shown = b.tracked_json(&caller, &[item])?.remove(0);
+            let shown = b.tracked_json(&caller, &[item]).await?.remove(0);
             Ok(json!({
                 "item": shown,
                 "note": "The board shows it in the assistant's details. Keep it up to date with track_work and its id.",
@@ -391,7 +454,7 @@ pub fn tools(board: &Arc<Board>) -> Vec<RegisteredTool> {
                 ));
             }
             if done {
-                for i in b.tracked_json(&caller, &b.list_of(&assistant)?)? {
+                for i in b.tracked_json(&caller, &b.list_of(&assistant)?).await? {
                     if i.get("status") == Some(&json!("done")) {
                         ids.push(i.get("id").and_then(Value::as_str).unwrap_or("").to_owned());
                     }
@@ -412,7 +475,7 @@ pub fn tools(board: &Arc<Board>) -> Vec<RegisteredTool> {
             |b, _args, caller| async move {
                 let (_, task) = b.own_thread(&caller, "list_tracked_work")?;
                 let assistant = b.tracked_owner(&task)?;
-                Ok(json!({ "items": b.tracked_json(&caller, &b.list_of(&assistant)?)? }))
+                Ok(json!({ "items": b.tracked_json(&caller, &b.list_of(&assistant)?).await? }))
             },
         ),
     ]

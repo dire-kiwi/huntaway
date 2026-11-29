@@ -788,8 +788,9 @@ subcommand (the ACP adapter's, R3.x/R9.3).
   `tools/list` keeps the order. The desktop's, Spaces' and browser's servers are gated off for launches (`serves`).
 - **`ToolCalls`**: a call is a task in the dispatcher's `JoinSet` with a `watch` its other deliveries wait on;
   `shutdown()` aborts them (a server stopping: the rows stay `executing`), and a new `ToolCalls` over the same `Parts`
-  is a restart. The gates, texts and order are the TypeScript's. Across hosts is the no-links case only (R8.2): `host`
-  naming this host or none runs here, any other is "no linked host named …"; `remote`/`upCall` aren't ported.
+  is a restart. The gates, texts and order are the TypeScript's. Across hosts came with R8.2
+  ([below](#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)): `huntaway_mcp::across`, `remote`,
+  `up_call`.
 - **Hooks**: `McpHooks` (`call_made`, `ask_rule`, `cancelled`) is `NoHooks` until R4.2/R4.4 (an ask is refused, as
   `layerNone`); `Rules` (`decideBoardTool`, R4.5) is `UnportedRules`, which **refuses the board calls of a task the
   rules hold** (the assistant and the threads under it), closed rather than open, until the rules are read.
@@ -803,7 +804,7 @@ subcommand (the ACP adapter's, R3.x/R9.3).
 - **JSON as JavaScript writes it** (`js::stringify`, `js::pretty`): numbers as `JSON.stringify` writes them and integer
   keys first, for every answer, row and line (a tool's result is `JSON.stringify(v, null, 2)`).
 
-Checked: the cases of `ToolCalls.test.ts` (but the up-call's, R8.2), `transport/http.test.ts` (but the plugin
+Checked: the cases of `ToolCalls.test.ts` (the up-call's with R8.2, `rust/mcp/tests/across.rs`), `transport/http.test.ts` (but the plugin
 server's), `transport/control.test.ts` (but the answer-before-done case, which needs a run folder that watches its
 writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter), in `rust/mcp/tests`; `tools/list` for
 every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
@@ -849,9 +850,9 @@ Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve an
   `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
   project's approvals) is the permissions' (R4.2).
 - **Not ported**: (a new `repo_path` for a project is `Relocation.check`ed before asking and `Relocation.update`d
-  once approved since R7.14); `request_connection` checks its caller and reason, then
-  says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
-  R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
+  once approved since R7.14; tasks and tracked items on other hosts are looked for there since R8.2);
+  `request_connection` checks its caller and reason, then says it isn't available (Google's OAuth, the assistant
+  area); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
   case-insensitive compare, not ICU's `localeCompare`.
 - **Checked**: `rust/mcp/tests/board_tools.rs` (28 cases of resolve, approvals, tasks, starting, hops, pens,
   tracking, questions, wait and Wait tests, with a `Links` whose user answers when the test says); the rules' own cases
@@ -1306,8 +1307,8 @@ array, where Effect wants an object.
   user's, `Runs::send` as the board's for a card settled). `request_connection` replaces its stub with
   `huntaway_mcp::board::connections::register`.
 - **RPCs**: `rpc/assistant.rs`, every `assistant.*`, `tasks.removeTracked` (on huntaway-mcp's `untrack`) and
-  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host is answered as the
-  TypeScript answers with no hub (`AssistantHost` is R8.2's).
+  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host has
+  `get` and `send` go to that host (`crate::assistant_host`, R8.2).
 - **Not ported yet**: the brief's document (`Brief.document`, `Brief.keep`: `brief.html`/`brief.json` kept as the
   `brief` and `brief_items` documents a version a day: R7.2's `docs` is beside it now, but the brief isn't on it yet) and so the brief's items
   (`briefText.items`); push's `noteMove` before a suggestion's move (R7.11); the Google consent flow
@@ -1512,11 +1513,66 @@ scripts give titles and pin them).
   cases on whole Rust servers in process; `rust/client/tests/huntaway_rs.rs` follows a linked host's board through a
   huntaway-rs hub's relay with huntaway-client; `tests/parity/wire-cases.json` has 17 `hub.hosts.*`/`link.*` cases, the
   same on both hosts.
-- **Not yet (R8.2)**: `addSsh`, `sshKey` and SSH links (an `ssh` row is shown offline, "SSH links aren't available on the
-  Rust host yet"), `link.upcalls`/`upcallResult` (`Uplink`, `HostTools`), the mesh's directory (`Mesh`: no `mesh`
-  entries, and `openRelay` to a host only a neighbour links is `NotFound`), paired devices (`hub.devices.*`, a device's
-  session and its relays ending when it is unpaired). `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust
-  host fails with its `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+- **R8.2** brought what was left ([below](#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)).
+  `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust host fails with its
+  `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+
+#### As built in R8.2: dial-in, SSH, devices, the mesh, tools across hosts
+
+- **Devices** are `rust/server/src/devices.rs` (`Devices.ts`, `DeviceRepo.ts`), `rpc/devices.rs` and `public.pair`,
+  built for the phone app with R9.3 at the same time: R8.2 adds that `dispatch_on` races a device's own call with its
+  unpairing (`Unauthorized`, as AuthLive's `raceFirst`), its streams too (`device_stream`: the stream ends with
+  `Unauthorized`), and that the relay ends a socket on unpairing only for a device's own session here
+  (`Opened::device_id` is the ticket's `device`, set only for a session of kind `device` with no `via_link`, as
+  Relay.ts's `device`): a socket relayed for a device of another board's through a mesh hop or a dial-in's ticket no
+  longer ends at once.
+- **`huntaway-hosts::mesh`** is `Mesh.ts`: `mesh_entries` (the path vector, `MAX_HOPS`, the shorter route, sorted by
+  name in UTF-16 order) as `huntaway_protocol::host::Host` values, so they go out in the contract's field order as the
+  TS server's schema encodes them (`role` before `status`); `Mesh` watches each connected neighbour that meshes and is
+  shared with (`hub.hosts.watch`, a list like the one held is no change, watched again a second after its stream
+  ends), and `Links::list`/`watch` add its entries after the links. `Relay::open` reaches a host only a neighbour links
+  through it: the neighbour's ticket (`hub.hosts.openRelay` with `as` on this host's connection to it), then its
+  `/api/relay/<ticket>`. A paired device's own ticket ends its relay when it is unpaired.
+- **`huntaway-hosts::ssh`** is `Ssh.ts`: `check_target`, `ssh_args` (the specification), the hub's key made with
+  `ssh-keygen` in `<data>/ssh`, `details` (the forced command's last JSON line; ssh's group killed once it exits, since
+  the watchdog holds its pipes) and `tunnel` (a free local port, `-N -o ExitOnForwardFailure=yes -L`, up once the host's
+  `/api/health` answers through it, raced with ssh's exit). Every ssh runs under `huntaway_platform::proc::WATCHDOG` in
+  a process group of its own, killed when dropped. `Connections::over_ssh` dials an `ssh` link through its tunnel (its
+  token updated from the forced command's), `Links::add_ssh`/`ssh_key`, `rpc/hub.rs`. **`huntaway-rs ssh-host`**
+  (`rust/server/src/cli/ssh_host.rs`, R9.x's CLI) is `cli/sshHost.ts`.
+- **Tools across hosts**: `huntaway_mcp::across` is `acrossHosts.ts` rule for rule (`Across::run`, over an
+  `OtherHosts` the composition root gives once the hosts area is built: `ToolCalls::set_other_hosts`;
+  `Board::set_across` for `track_work`'s tasks on another host). `ToolCalls::remote` (a call down: here only, as the
+  profile of the caller's name) and `ToolCalls::up_call` (recorded as `up:<host>:<call id>`, run here and on this host's
+  other links, never back down nor up; where it came from is kept beside the call while it is delivered, `up_from`,
+  rather than in `CallInput`). `huntaway-hosts::uplink` is `Uplink.ts` (`offer`, `answer`, `call_on`, `via_client`,
+  `CALL_TIMEOUT`). `rust/server/src/host_tools.rs` is `HostTools.ts` and `Uplink.otherHosts` (`LinkedHosts`, `take_up`,
+  `call`, `spawn_served`: `link.upcalls` held open on each dialled connection); `rpc/tools.rs` (`tools.call`),
+  `rpc/link.rs` (`link.upcalls`, `link.upcallResult`). The links a call is asked of go in the order of the `links`
+  rows (the TS's map keeps the order they connected in).
+- **`AssistantHost`** is `rust/server/src/assistant_host.rs`: `assistant.get`/`send` for a profile whose assistant runs
+  on a linked host go to that host's profile of the same name, with `here`; offline, needing an update, no profile of
+  the name there, or an error reaching it, answered as the TS answers them.
+- **Checked**: `scripts/hosts-pairs.mjs` now runs 78 steps in every pairing (ts-ts, ts-rs, rs-ts, rs-rs), all the
+  same, field order included: board tools across the link both ways (`tools.call` down, `link.upcalls` up, refused
+  until the uplink switch and the assistant host say so, a thread tool kept on its host, a stranger with the hub
+  token), and from a host that dialled in (up on its own connection, a task made on the hub once); paired devices
+  (pairing off, a wrong PIN, the phone's scopes on the hub and through the relay, unpairing ending its token and its
+  relayed socket, a device unpairing itself); the mesh (a further server the host links, shown and relayed to through
+  the host, and showing the hub); an SSH link over `scripts/fake-ssh.mjs` (`scripts/test-server.sh --fake-ssh`)
+  running the host's own `ssh-host`, and with `--real-sshd` over this machine's ssh and an sshd of the script's own
+  on a free port (as this user, its keys and config in a temp folder; nothing under `~/.ssh`). Ported cases:
+  `Mesh.test.ts`, `Ssh.test.ts`, `Uplink.test.ts` (unit tests),
+  `acrossHosts.test.ts` and HostTools.test.ts's dispatcher cases (`rust/mcp/tests/across.rs`), and on whole Rust servers
+  in process (`rust/server/tests/hosts.rs`) hosts-mesh.test.ts's chain, hosts-devices.test.ts, hosts-assistant.test.ts
+  without its agent, hosts.test.ts's SSH case and the `ssh-host` cases. Wire: 27 `hub.devices.*`, `public.pair`,
+  `hub.hosts.sshKey`/`addSsh`, `link.upcalls`/`upcallResult` and `tools.call` cases in `wire-cases.json`, the same on
+  both hosts; mcp-diff: four calls with `host` (this host by name in another case, a list pinned here, what isn't found
+  where a call is pinned, and with no links).
+- **Not ported**: HostTools.test.ts's cases with two boards in one process (hops across a link, HE-26; a hub's agents
+  with a host that refuses) are covered by hosts-pairs on whole servers instead; hosts-assistant.test.ts's message to
+  the assistant (`assistant.send` running the host's agent) is checked only as far as the routing (`get` in process,
+  `send` through the same code). Discovery's `Neighbours` (R8.3) still lists the links' `hub.hosts.list` itself.
 
 #### As built in R7.13: the plugin host
 

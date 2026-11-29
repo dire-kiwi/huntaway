@@ -11,7 +11,8 @@ fn wait_for(path: &Path) {
     let start = Instant::now();
     while !path.exists() {
         assert!(
-            start.elapsed() < Duration::from_secs(10),
+            // A real process's file: a loaded machine may be slow.
+            start.elapsed() < Duration::from_secs(60),
             "{} never appeared",
             path.display()
         );

@@ -10,6 +10,7 @@ answers, files and pixels with the reference directly.
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
 | MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
+| Hosts | `scripts/hosts-pairs.mjs` (`--real-sshd`: this machine's ssh and an sshd of its own; else `scripts/fake-ssh.mjs`, `test-server.sh --fake-ssh`) | Node, a hub, a host and the servers they link, in each pairing of the two servers | Links, the relay, settings sync, board tools across hosts, paired devices, the mesh, SSH and dial-in give the same answers and tables in ts-ts, ts-rs, rs-ts and rs-rs, field order included |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
@@ -25,6 +26,16 @@ The rules of [10-testing.md](../10-testing.md#tiers) hold for the Rust tests too
 wall-clock assertions in the unit and service tiers; wait for what the code produces (a `oneshot`, an event, the end
 of a task) and move time with tokio's paused clock; a dependency is replaced through its trait, never by an
 environment variable read by the code under test.
+
+Tests pass alone and under load (the whole root `cargo test`, several agents building at once):
+
+- A fake program a test writes and runs (a fake gh, claude, codex, docker, a git hook) is written with
+  `huntaway_platform::proc::write_executable`, never `fs::write` and a chmod: a file this process writes is open in
+  every child another test's thread forks meanwhile, and running it then fails with "Text file busy".
+- Where a real process (Chrome, tailcat, a fake's script) is waited for in real time, the wait has a deadline of about
+  a minute, spent only when it doesn't come, and says what it was waiting for.
+- `tokio::select!` picks among ready branches at random: where two outcomes can be ready together (the desktop pane
+  takes a tab and closes its headless page), the branch decides which one it reports.
 
 ## Wire
 
