@@ -192,7 +192,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 
 | Task | Title | Does | Size | Needs | Read | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
-| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing |
+| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
