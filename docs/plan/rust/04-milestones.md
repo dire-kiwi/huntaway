@@ -255,6 +255,12 @@ mirror, the frames layer, notifications or the file input ([02-ui.md](02-ui.md#a
 | G2.3 | Stacks, pens, sets, graph | `StackCard`, `stacks`, `StackedOn`, `MergesInto`, `MergeWork`, `Pens`, `penModel`, `Sets`, `Fanout`, `GraphView` | 3,200 | G2.2 | a stack open, the pens tab, the graph view (2 %) | Their `tests/ui` files |
 | G2.4 | New task | `newTask/`, `NewTaskModal`, attachments by picker, paste and drop | 2,200 | G1.2, G2.1 | empty; filled with an attachment; the phone sheet (1.5 %) | Its `tests/ui` files |
 
+In HE-141, G2.3 and G2.4 are built in part, apart from the board's own files ([02-ui.md](02-ui.md#as-built-stacks-pens-the-graph-and-the-new-task-dialog-g23-g24)):
+the pens' tabs, gathered stacks and their cards, the graph view, the set and fanout badges, and the new task dialog
+with its tokens, completions, attachments and `tasks.create`. Their screens are in `tests/parity/ui-cases.json` with
+the mismatch measured, over the thresholds above while the board behind them (G2.1, G2.2) and the dialog's blurred
+backdrop differ; what's left of each row is listed there.
+
 ## G3: a task
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

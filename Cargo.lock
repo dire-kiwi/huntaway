@@ -3017,6 +3017,7 @@ name = "huntaway-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "futures",
  "gpui",
  "gpui_platform",
@@ -3025,8 +3026,10 @@ dependencies = [
  "huntaway-editor",
  "huntaway-markdown",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-widgets",
  "image",
+ "indexmap",
  "log",
  "serde",
  "serde_json",
@@ -3039,6 +3042,7 @@ name = "huntaway-web"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "gpui",
  "gpui_platform",
  "huntaway-client",
@@ -3048,7 +3052,9 @@ dependencies = [
  "huntaway-widgets",
  "js-sys",
  "log",
+ "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

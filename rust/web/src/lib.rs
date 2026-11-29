@@ -28,6 +28,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod extras; // G2.3/G2.4 hook
 mod page;
 mod router;
 mod storage;
@@ -160,8 +161,31 @@ pub fn start() {
                     view.set_fixture(fixture, cx);
                 }
             });
-            let Some(url) = server else { return };
+            let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
+            let Some(url) = server else {
+                let demo: Option<serde_json::Value> =
+                    serde_json::from_str(huntaway_ui::DEMO_FIXTURE).ok(); // G2.3/G2.4 hook
+                extras::start(
+                    &view,
+                    None,
+                    demo.map(|d| d["snapshot"].clone()),
+                    now_ms,
+                    switches,
+                    mark_drawn,
+                    cx,
+                ); // G2.3/G2.4 hook
+                return;
+            };
             let client = huntaway_ui::live::connect(cx, url, token);
+            extras::start(
+                &view,
+                Some(client.clone()),
+                None,
+                now_ms,
+                switches,
+                mark_drawn,
+                cx,
+            ); // G2.3/G2.4 hook
             auth::start(&client, &store);
             {
                 let (c, s) = (client.clone(), store.clone());

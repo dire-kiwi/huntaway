@@ -992,7 +992,12 @@ impl TextInput {
         let at = point(
             layout.point_for(start).x,
             // Chrome's list lands on the whole pixel above.
-            (layout.caret_bottom(start, self.style.font_size) + px(2.)).floor(),
+            (if menu.completions.below_line {
+                layout.line_bottom(start)
+            } else {
+                layout.caret_bottom(start, self.style.font_size)
+            } + px(2.))
+            .floor(),
         );
         let anchor = layout.bounds.origin - layout.scroll + at;
         let shadow = MenuColors::shadow();
@@ -1112,7 +1117,8 @@ impl TextInput {
                     .snap_to_window_with_margin(px(8.))
                     .child(list),
             )
-            .with_priority(1),
+            // Over a dialog (huntaway-widgets' Modal is drawn at 10): the new task dialog's description lists here.
+            .with_priority(20),
         )
     }
 }

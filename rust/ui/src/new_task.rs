@@ -1,0 +1,1862 @@
+//! The new task dialog (layout/NewTaskModal.tsx and newTask/): its description, whose tokens set its options
+//! ([`crate::tokens`]: `/plan`, `in:IA`, `!opus`, `^high`, `#IA-2`, `from:`, `into:`, `/output-style`), with their
+//! completion list and the `@` list of projects and tasks; the "Reads as" row of what it makes of them; the legend of
+//! the prefixes; the toggles; the files attached (picked, pasted or dropped, uploaded to the host as they come); and
+//! Create, which calls `tasks.create` as the React dialog does, a task for each model named.
+//!
+//! Not here yet (docs/plan/rust/04-milestones.md, G2.4): the Asana picker, dictation, a set across repositories
+//! ("Also in other projects"), the group task, a Codex or ACP config's own models, and the options and drafts the
+//! React dialog keeps in localStorage between dialogs.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Context, Entity, FontWeight, HighlightStyle, IntoElement, ParentElement,
+    Render, SharedString, Styled, StyledText, WeakEntity, Window, div, prelude::*, px,
+};
+use huntaway_client::board::{Board, HostItem};
+use huntaway_editor::completion::{CompletionItem, Completions, ref_pick, ref_typed};
+use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
+use huntaway_protocol::domain::{Agent, Project, Status as WireStatus, TaskKind, TaskType};
+use huntaway_widgets::controls::{Button, Toggle, submit_keys};
+use huntaway_widgets::modal::Modal;
+use huntaway_widgets::status::icon_path;
+use huntaway_widgets::text::TextStyles;
+use huntaway_widgets::theme::{self, white};
+use huntaway_widgets::{Icon, Status, icon};
+use serde_json::{Map, Value, json};
+
+use crate::extras::{Extras, task_projects};
+use crate::stacks::{T, is_merged, status_of};
+use crate::tokens::{
+    self, STYLE_PREFIX, STYLE_WORD, Token, all_values, completion_at, find_tokens,
+    insert_completion, last_value, resolve_tokens, strip_tokens, style_text,
+};
+
+/// Claude's model aliases (`MODEL_ALIASES`), offered by `!` for a Claude config.
+const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
+/// The board's efforts (`EFFORTS`).
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// The labels, which `/` names too.
+const LABELS: [(&str, &str, Icon, &str); 3] = [
+    (
+        "plan",
+        "Plan",
+        Icon::ClipboardList,
+        "A plan its agent publishes with docs, and you iterate on together",
+    ),
+    (
+        "artifact",
+        "Artifact",
+        Icon::Sparkles,
+        "A designed page published with docs: a document, explainer, dashboard or prototype",
+    ),
+    (
+        "diagram",
+        "Diagram",
+        Icon::Workflow,
+        "A diagram published with docs",
+    ),
+];
+const DEFAULT_WORD: &str = "default";
+const NONE_WORD: &str = "none";
+
+/// The token prefixes, in the order the legend and the placeholder give them: `(prefix, what, asks)`.
+const TOKEN_HELP: [(&str, &str, &str); 8] = [
+    ("/", "type or label", "a type or label"),
+    ("in:", "where", "where it goes"),
+    ("!", "model", "a model (or several, for a task each)"),
+    ("^", "effort", "effort"),
+    ("#", "waits for", "a task to wait for"),
+    ("from:", "starts from", "what its worktree starts from"),
+    ("into:", "merges into", "a task it merges into"),
+    (
+        STYLE_PREFIX,
+        "output style",
+        "how its agent writes its replies",
+    ),
+];
+
+/// A value offered for a token as it's typed.
+#[derive(Clone, Debug)]
+pub struct Suggestion {
+    pub value: String,
+    pub label: String,
+}
+
+/// A file attached: uploaded to the host (`AttachmentRef`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+/// A file given to the dialog: picked, pasted or dropped.
+#[derive(Clone, Debug)]
+pub struct PickedFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// What's called back with the files picked.
+type Picked = Box<dyn FnOnce(Vec<PickedFile>)>;
+/// The platform's picker: opens it, and calls back with what's picked.
+type Picker = Rc<dyn Fn(Picked)>;
+
+thread_local! {
+    /// How the platform lets the user pick files (rust/web's hidden `<input type=file>`): it calls back with them.
+    static PICKER: RefCell<Option<Picker>> = const { RefCell::new(None) };
+}
+
+/// Sets how files are picked: `pick` opens the platform's picker and calls back with what's picked.
+pub fn set_file_picker(pick: impl Fn(Box<dyn FnOnce(Vec<PickedFile>)>) + 'static) {
+    PICKER.with(|p| *p.borrow_mut() = Some(Rc::new(pick)));
+}
+
+/// Files pasted or dropped on the page (rust/web): attached to the new task dialog, if one is open.
+pub fn attach_to_open(extras: &Entity<Extras>, files: Vec<PickedFile>, cx: &mut App) {
+    if let Some(d) = extras.read(cx).new_task.clone() {
+        d.update(cx, |d, cx| d.attach(files, cx));
+    }
+}
+
+/// `text` with the attachments listed after it (`withAttachments`).
+pub fn with_attachments(text: &str, files: &[Attached]) -> String {
+    if files.is_empty() {
+        return text.to_string();
+    }
+    let list = format!(
+        "Attached files:\n{}",
+        files
+            .iter()
+            .map(|f| format!("- {}", f.path))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    if text.trim().is_empty() {
+        list
+    } else {
+        format!("{}\n\n{list}", text.trim_end())
+    }
+}
+
+/// What the description and where it goes make of the task (`useWhere`, `useAgentChoice`, `useTokens`).
+pub struct Facts {
+    /// Where it goes, and the projects `in:` can name (with their words).
+    pub project: Option<HostItem<Project>>,
+    pub place_names: Vec<String>,
+    pub projects: Vec<HostItem<Project>>,
+    /// A scratch task in no project.
+    pub no_project: bool,
+    pub scratch_profile: Option<String>,
+    pub at_vocab: Vec<String>,
+    /// The types it can be: `None` code, `Some("scratch")`.
+    pub type_tabs: Vec<Option<&'static str>>,
+    pub task_type: Option<&'static str>,
+    pub labels: Vec<String>,
+    pub tokens: Vec<Token>,
+    pub text: String,
+    pub deps: bool,
+    pub dep_tasks: Vec<T>,
+    pub dep_key: String,
+    pub depends_on: Vec<String>,
+    pub from_tasks: Vec<T>,
+    pub start_from: Option<String>,
+    pub from_task: Option<T>,
+    pub into_tasks: Vec<T>,
+    pub into_key: Option<String>,
+    pub merges_into: Option<T>,
+    pub code_task: bool,
+    pub noun: String,
+    /// The config it runs with, and whether there are several to pick from.
+    pub config_id: Option<String>,
+    pub pick_config: bool,
+    pub claude: bool,
+    pub model_vocab: Vec<String>,
+    pub named: Vec<String>,
+    pub inherited: Option<String>,
+    pub effort: Option<String>,
+    pub default_effort: Option<String>,
+    pub style_ok: bool,
+    pub output_style: Option<String>,
+    pub host_agents: bool,
+    pub linking: bool,
+    pub host_id: String,
+    pub profile_id: String,
+}
+
+fn str_of<S: serde::Serialize>(v: &S) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// The profile a scratch task in no project goes to (`scratchHost`): on the board's own host if it runs agents,
+/// else on the first connected host that does.
+fn scratch_profile(board: &Board, profile: &str) -> Option<(String, String)> {
+    let can = |h: &huntaway_protocol::host::Host| h.connected && h.agents != Some(false);
+    let mut hosts: Vec<&str> = board
+        .hosts
+        .iter()
+        .filter(|h| h.local && can(h))
+        .map(|h| h.id.as_str())
+        .collect();
+    hosts.extend(board.hosts.iter().filter(|h| can(h)).map(|h| h.id.as_str()));
+    hosts.iter().find_map(|h| {
+        board
+            .profiles
+            .iter()
+            .find(|p| &*p.host_id == *h && p.name == profile)
+            .map(|p| (p.host_id.to_string(), p.id.clone()))
+    })
+}
+
+impl Facts {
+    pub fn new(
+        board: &Board,
+        profile: &str,
+        base: Option<&HostItem<Project>>,
+        text: &str,
+    ) -> Facts {
+        let all_projects = task_projects(board, profile);
+        let scratch = scratch_profile(board, profile);
+        // `in:` names the profile's projects when there's a choice (TaskBoard's `projects`).
+        let projects: Vec<HostItem<Project>> = if all_projects.len() > 1 || scratch.is_some() {
+            all_projects.clone()
+        } else {
+            vec![]
+        };
+        let host_name = |h: &str| {
+            board
+                .hosts
+                .iter()
+                .find(|x| x.id == h)
+                .map_or(h.to_string(), |x| x.name.clone())
+        };
+        let place_names = tokens::place_words(
+            &projects
+                .iter()
+                .map(|p| tokens::Place {
+                    key: p.key.clone(),
+                    host: host_name(&p.host_id),
+                    profile: profile.to_string(),
+                })
+                .collect::<Vec<_>>(),
+            &["group", NONE_WORD],
+        );
+        let mut at_vocab = place_names.clone();
+        if scratch.is_some() {
+            at_vocab.push(NONE_WORD.into());
+        }
+        let found = find_tokens(text);
+        let resolve = |vocab: &dyn Fn(&str) -> Option<Vec<String>>| resolve_tokens(&found, vocab);
+        let at = last_value(&resolve(&|p| (p == "in:").then(|| at_vocab.clone())), "in:");
+        let at_project = at
+            .as_ref()
+            .and_then(|a| place_names.iter().position(|w| w == a))
+            .map(|i| projects[i].clone());
+        let base = base.cloned().or_else(|| all_projects.first().cloned());
+        let project = at_project.or(base);
+        let type_tabs: Vec<Option<&'static str>> = project
+            .iter()
+            .map(|_| None)
+            .chain((scratch.is_some() || project.is_some()).then_some(Some("scratch")))
+            .collect();
+        let type_words: Vec<String> = type_tabs
+            .iter()
+            .map(|t| t.unwrap_or("task").to_string())
+            .collect();
+        let type_asked = last_value(&resolve(&|p| (p == "/").then(|| type_words.clone())), "/");
+        let mut no_project = at.as_deref() == Some(NONE_WORD);
+        if at.is_none()
+            && type_asked.as_deref() == Some("scratch")
+            && scratch.is_some()
+            && project.is_none()
+        {
+            no_project = true;
+        }
+        let no_project = scratch.is_some() && (no_project || project.is_none());
+        let in_project = if no_project { None } else { project.clone() };
+        let offered: Vec<Option<&'static str>> = if no_project {
+            vec![Some("scratch")]
+        } else {
+            vec![None, Some("scratch")]
+        };
+        let offered_words: Vec<String> = offered
+            .iter()
+            .map(|t| t.unwrap_or("task").to_string())
+            .collect();
+        let pre = resolve(&|p| (p == "/").then(|| offered_words.clone()));
+        let task_type = last_value(&pre, "/")
+            .and_then(|w| offered.iter().find(|t| t.unwrap_or("task") == w).copied())
+            .unwrap_or(offered[0]);
+        let (host_id, profile_id) = match (&in_project, &scratch) {
+            (Some(p), _) => (p.host_id.to_string(), p.profile_id.clone()),
+            (None, Some((h, p))) => (h.clone(), p.clone()),
+            (None, None) => (String::new(), String::new()),
+        };
+        let deps = in_project.is_some() && task_type != Some("scratch");
+        let dep_key = in_project.as_ref().map_or(String::new(), |p| p.key.clone());
+        let key_of = |t: &T| format!("{dep_key}-{}", t.number);
+        let mut dep_tasks: Vec<T> = match (&in_project, deps) {
+            (Some(p), true) => board
+                .tasks
+                .values()
+                .filter(|t| {
+                    t.kind == TaskKind::Task
+                        && t.parent_id.is_none()
+                        && t.task_type != Some(TaskType::Learning)
+                        && t.project_id.as_deref() == Some(p.id.as_str())
+                        && *t.host_id == *p.host_id
+                        && !is_merged(t)
+                })
+                .cloned()
+                .collect(),
+            _ => vec![],
+        };
+        dep_tasks.sort_by_key(|t| std::cmp::Reverse(t.number));
+        let code_like = |t: &T| {
+            (t.use_worktree || t.branch.is_some()) && t.task_type != Some(TaskType::Scratch)
+        };
+        let from_tasks: Vec<T> = dep_tasks.iter().filter(|t| code_like(t)).cloned().collect();
+        let into_tasks: Vec<T> = from_tasks
+            .iter()
+            .filter(|t| t.status != WireStatus::Done)
+            .cloned()
+            .collect();
+        let key_like = |w: &str| {
+            w.to_lowercase()
+                .starts_with(&format!("{}-", dep_key.to_lowercase()))
+                && w[dep_key.len() + 1..].chars().all(|c| c.is_ascii_digit())
+        };
+        let from_words: Vec<String> = if deps {
+            from_tasks
+                .iter()
+                .map(key_of)
+                .chain(
+                    found
+                        .iter()
+                        .filter(|t| t.prefix == "from:" && !key_like(&t.word))
+                        .map(|t| t.word.clone()),
+                )
+                .collect()
+        } else {
+            vec![]
+        };
+        // The config: the project's own, else the profile's, the first unless there are several.
+        let profile_obj = board
+            .profiles
+            .iter()
+            .find(|p| *p.host_id == *host_id && p.id == profile_id);
+        let ids: Vec<String> = in_project
+            .as_ref()
+            .and_then(|p| p.claude_config_ids.clone().filter(|ids| !ids.is_empty()))
+            .or_else(|| profile_obj.map(|p| p.claude_config_ids.clone()))
+            .unwrap_or_default();
+        let configs: Vec<_> = ids
+            .iter()
+            .filter_map(|id| {
+                board
+                    .claude_configs
+                    .iter()
+                    .find(|c| *c.host_id == *host_id && &c.id == id)
+            })
+            .collect();
+        let config = configs.first();
+        let claude = config.is_none_or(|c| c.agent == Agent::Claude);
+        let host = board.hosts.iter().find(|h| h.id == host_id);
+        let settings = board.host_settings.get(&host_id);
+        let inherited = in_project
+            .as_ref()
+            .and_then(|p| p.model.clone())
+            .or_else(|| profile_obj.and_then(|p| p.default_model.clone()))
+            .or_else(|| settings.and_then(|s| s.default_model.clone()))
+            .filter(|m| !m.trim().is_empty() && claude);
+        let mut model_vocab = vec![DEFAULT_WORD.to_string()];
+        if claude {
+            model_vocab.extend(MODEL_ALIASES.iter().map(|m| m.to_string()));
+        }
+        let style_ok = claude;
+        let mut style_words: Vec<String> = if style_ok {
+            huntaway_shared::output_styles::BUILT_IN_OUTPUT_STYLES
+                .iter()
+                .map(|s| s.name.to_string())
+                .collect()
+        } else {
+            vec![]
+        };
+        if style_ok {
+            style_words = tokens::style_vocab(&found, &style_words);
+        }
+        let mut slash = offered_words.clone();
+        slash.extend(LABELS.iter().map(|l| l.0.to_string()));
+        let dep_keys: Vec<String> = dep_tasks.iter().map(key_of).collect();
+        let into_keys: Vec<String> = into_tasks.iter().map(key_of).collect();
+        let efforts: Vec<String> = std::iter::once(DEFAULT_WORD)
+            .chain(EFFORTS)
+            .map(str::to_string)
+            .collect();
+        let vocab = |p: &str| -> Option<Vec<String>> {
+            match p {
+                "in:" => Some(at_vocab.clone()),
+                "/" => Some(slash.clone()),
+                "!" => Some(model_vocab.clone()),
+                "^" => Some(efforts.clone()),
+                "#" if deps => Some(dep_keys.clone()),
+                "from:" if deps => Some(from_words.clone()),
+                "into:" if deps => Some(into_keys.clone()),
+                STYLE_PREFIX if style_ok => Some(style_words.clone()),
+                _ => None,
+            }
+        };
+        let tokens = resolve(&vocab);
+        let named: Vec<String> = all_values(&tokens, "!")
+            .into_iter()
+            .filter(|m| m != DEFAULT_WORD)
+            .collect();
+        let effort = last_value(&tokens, "^").filter(|e| e != DEFAULT_WORD);
+        let mut depends_on: Vec<String> = Vec::new();
+        for k in all_values(&tokens, "#") {
+            depends_on.extend(
+                dep_tasks
+                    .iter()
+                    .filter(|t| key_of(t) == k)
+                    .map(|t| t.id.clone()),
+            );
+        }
+        let start_from = last_value(&tokens, "from:");
+        let from_task = start_from
+            .as_ref()
+            .and_then(|s| from_tasks.iter().find(|t| &key_of(t) == s).cloned());
+        let into_key = last_value(&tokens, "into:");
+        let into_task = into_key
+            .as_ref()
+            .and_then(|k| into_tasks.iter().find(|t| &key_of(t) == k).cloned());
+        let labels: Vec<String> = LABELS
+            .iter()
+            .map(|l| l.0.to_string())
+            .filter(|l| all_values(&tokens, "/").contains(l))
+            .collect();
+        let code_task = task_type.is_none();
+        let noun = if task_type == Some("scratch") {
+            "scratch task"
+        } else {
+            "task"
+        }
+        .to_string();
+        let text = strip_tokens(text, &tokens);
+        let output_style = last_value(&tokens, STYLE_PREFIX);
+        Facts {
+            project: in_project.clone(),
+            place_names,
+            projects,
+            no_project,
+            scratch_profile: scratch.map(|_| profile.to_string()),
+            at_vocab,
+            type_tabs,
+            task_type,
+            labels,
+            tokens,
+            text,
+            deps,
+            dep_tasks,
+            dep_key,
+            depends_on,
+            from_tasks,
+            start_from,
+            from_task,
+            into_tasks,
+            into_key,
+            merges_into: if code_task { into_task } else { None },
+            code_task,
+            noun,
+            config_id: config.map(|c| c.id.clone()),
+            pick_config: configs.len() > 1,
+            claude,
+            model_vocab,
+            named,
+            inherited,
+            effort,
+            default_effort: settings.and_then(|s| s.default_effort.as_ref().map(str_of)),
+            style_ok,
+            output_style,
+            host_agents: host.is_some_and(|h| h.connected && h.agents != Some(false)),
+            linking: profile_obj.is_none_or(|p| p.asana_enabled),
+            host_id,
+            profile_id,
+        }
+    }
+
+    fn key(&self, t: &T) -> String {
+        format!("{}-{}", self.dep_key, t.number)
+    }
+
+    /// What `prefix` offers as it's typed (`useCompletion`'s `suggestions`).
+    pub fn suggestions(&self, prefix: &str) -> Vec<Suggestion> {
+        let s = |value: &str, label: &str| Suggestion {
+            value: value.into(),
+            label: label.into(),
+        };
+        match prefix {
+            "/" => {
+                let mut out: Vec<Suggestion> = self
+                    .type_tabs
+                    .iter()
+                    .map(|t| match t {
+                        None => s("task", "Task"),
+                        Some(_) => s("scratch", "Scratch"),
+                    })
+                    .collect();
+                out.extend(LABELS.iter().map(|l| s(l.0, &format!("{} label", l.1))));
+                if self.style_ok {
+                    out.push(s(STYLE_WORD, "Output style"));
+                }
+                out
+            }
+            "in:" => {
+                let mut out: Vec<Suggestion> = self
+                    .projects
+                    .iter()
+                    .zip(&self.place_names)
+                    .map(|(p, w)| s(w, &p.name))
+                    .collect();
+                if let Some(name) = &self.scratch_profile {
+                    out.push(s(NONE_WORD, &format!("No project ({name})")));
+                }
+                out
+            }
+            "!" => self
+                .model_vocab
+                .iter()
+                .map(|w| {
+                    if w == DEFAULT_WORD {
+                        s(
+                            w,
+                            &match &self.inherited {
+                                Some(m) => format!("Default model ({m})"),
+                                None => "Default model".into(),
+                            },
+                        )
+                    } else {
+                        let mut label = w.clone();
+                        label[..1].make_ascii_uppercase();
+                        s(w, &label)
+                    }
+                })
+                .collect(),
+            "^" => std::iter::once(s(
+                DEFAULT_WORD,
+                &match &self.default_effort {
+                    Some(e) => format!("Default effort ({e})"),
+                    None => "Default effort".into(),
+                },
+            ))
+            .chain(EFFORTS.iter().map(|e| s(e, &format!("{e} effort"))))
+            .collect(),
+            "#" => self
+                .dep_tasks
+                .iter()
+                .map(|t| s(&self.key(t), &t.title))
+                .collect(),
+            "from:" if self.deps => self
+                .from_tasks
+                .iter()
+                .map(|t| s(&self.key(t), &t.title))
+                .collect(),
+            "into:" if self.deps => self
+                .into_tasks
+                .iter()
+                .map(|t| s(&self.key(t), &t.title))
+                .collect(),
+            STYLE_PREFIX if self.style_ok => huntaway_shared::output_styles::BUILT_IN_OUTPUT_STYLES
+                .iter()
+                .map(|st| s(st.name, st.description))
+                .collect(),
+            _ => vec![],
+        }
+    }
+
+    /// The prefixes that can set something here, with an example of each (`useCompletion`'s `example`).
+    pub fn examples(&self) -> Vec<(&'static str, &'static str, &'static str, String)> {
+        let ex = |prefix: &str| -> Option<String> {
+            match prefix {
+                "/" => Some("plan".into()),
+                "in:" if !self.at_vocab.is_empty() => Some(
+                    self.projects
+                        .iter()
+                        .position(|p| Some(&p.id) != self.project.as_ref().map(|x| &x.id))
+                        .and_then(|i| self.place_names.get(i).cloned())
+                        .unwrap_or_else(|| self.at_vocab[0].clone()),
+                ),
+                "!" => Some(
+                    if self.claude {
+                        MODEL_ALIASES[0]
+                    } else {
+                        DEFAULT_WORD
+                    }
+                    .into(),
+                ),
+                "^" => Some("high".into()),
+                "#" if self.deps => Some(
+                    self.dep_tasks
+                        .first()
+                        .map_or(format!("{}-1", self.dep_key), |t| self.key(t)),
+                ),
+                "from:" if self.deps => Some(
+                    self.from_tasks
+                        .first()
+                        .map_or("feature-x".into(), |t| self.key(t)),
+                ),
+                "into:" if self.deps && !self.into_tasks.is_empty() => {
+                    Some(self.key(&self.into_tasks[0]))
+                }
+                STYLE_PREFIX if self.style_ok => Some("Explanatory".into()),
+                _ => None,
+            }
+        };
+        TOKEN_HELP
+            .iter()
+            .filter_map(|&(p, what, asks)| ex(p).map(|e| (p, what, asks, e)))
+            .collect()
+    }
+
+    /// The description's placeholder, with how to type each prefix.
+    pub fn placeholder(&self) -> String {
+        let base = if self.no_project {
+            "Ask anything, or describe what to try out or look into (markdown). Its agent works in its own folder, with no repository, and can use the board."
+        } else if self.task_type == Some("scratch") {
+            "Ask anything about the project, or describe what to look into or try out (markdown). Its agent works in its own folder, reads the repository and can use the board."
+        } else {
+            "Describe the task. This becomes the agent's instructions (markdown), and a title is written from it."
+        };
+        let help = self.examples();
+        let n = help.len();
+        let hint = help
+            .iter()
+            .enumerate()
+            .map(|(i, (p, _, asks, _))| {
+                format!(
+                    "{}{} for {asks}",
+                    if i == n - 1 && i > 0 { "or " } else { "" },
+                    p.trim()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{base} Type {hint}.")
+    }
+
+    /// The `tasks.create` payload for a task with model `model` ("" for the default), as the React dialog's `make`.
+    pub fn payload(
+        &self,
+        opts: &Options,
+        model: &str,
+        files: &[Attached],
+        fanout: Option<&str>,
+    ) -> Value {
+        let mut task = Map::new();
+        if !self.labels.is_empty() {
+            task.insert("labels".into(), json!(self.labels));
+        }
+        task.insert(
+            "description".into(),
+            json!(with_attachments(&self.text, files)),
+        );
+        task.insert("start".into(), json!(opts.start && self.host_agents));
+        task.insert("status".into(), json!(opts.status.id()));
+        if !model.is_empty() {
+            task.insert("model".into(), json!(model));
+        }
+        if let Some(e) = &self.effort {
+            task.insert("effort".into(), json!(e));
+        }
+        if let Some(st) = self.output_style.as_ref().filter(|_| self.claude) {
+            task.insert("output_style".into(), json!(st));
+        }
+        if self.pick_config
+            && let Some(c) = &self.config_id
+        {
+            task.insert("claude_config_id".into(), json!(c));
+        }
+        if let Some(f) = fanout {
+            task.insert("fanout_id".into(), json!(f));
+        }
+        match &self.project {
+            None => {
+                task.insert("profile_id".into(), json!(self.profile_id));
+            }
+            Some(p) => {
+                task.insert("project_id".into(), json!(p.id));
+                task.insert("use_worktree".into(), json!(self.worktree(opts)));
+                if let Some(t) = self.task_type {
+                    task.insert("task_type".into(), json!(t));
+                }
+                if self.deps && !self.depends_on.is_empty() {
+                    task.insert("depends_on".into(), json!(self.depends_on));
+                }
+                if let Some(from) = self.start_from.as_ref().filter(|_| self.code_task) {
+                    let v = match &self.from_task {
+                        Some(t) => format!("task:{}", t.id),
+                        None => from.clone(),
+                    };
+                    task.insert("start_from".into(), json!(v));
+                }
+                if let Some(into) = &self.merges_into {
+                    task.insert("merges_into".into(), json!(into.id));
+                }
+            }
+        }
+        json!({ "task": task })
+    }
+
+    /// Whether it gets its own worktree: as the project has it unless changed, and always for one of several from a
+    /// prompt, one that starts from somewhere or merges into a task.
+    pub fn worktree(&self, opts: &Options) -> bool {
+        let Some(p) = &self.project else { return false };
+        let pref = opts.worktree.unwrap_or(p.use_worktrees && p.is_git);
+        self.code_task
+            && (pref
+                || self.named.len() > 1
+                || self.start_from.is_some()
+                || self.merges_into.is_some())
+    }
+}
+
+/// The dialog's toggles.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub status: Status,
+    pub worktree: Option<bool>,
+    pub start: bool,
+    pub add_another: bool,
+}
+
+/// What completion offers at the caret, from the facts as last worked out: the token's values, or `@`'s projects and
+/// tasks.
+struct Offer {
+    facts: Option<Rc<Facts>>,
+    refs: Vec<RefItem>,
+}
+
+/// A project or task `@` can put the key of (`RefItem`, on the profile's own board).
+#[derive(Clone)]
+struct RefItem {
+    project: bool,
+    value: String,
+    title: String,
+    status: Option<Status>,
+    detail: String,
+    done: bool,
+    updated: String,
+}
+
+fn ref_items(board: &Board, profile: &str) -> Vec<RefItem> {
+    let ids = crate::pens::profile_ids(board, profile);
+    let mut out = Vec::new();
+    for p in board.projects.iter() {
+        if ids.contains(&format!("{}:{}", p.host_id, p.profile_id)) {
+            out.push(RefItem {
+                project: true,
+                value: p.key.clone(),
+                title: p.name.clone(),
+                status: None,
+                detail: "project".into(),
+                done: false,
+                updated: String::new(),
+            });
+        }
+    }
+    for t in board.tasks.values() {
+        if !ids.contains(&format!("{}:{}", t.host_id, t.profile_id)) || t.kind != TaskKind::Task {
+            continue;
+        }
+        let project = t.project_id.as_deref().and_then(|id| {
+            board
+                .projects
+                .iter()
+                .find(|p| p.host_id == t.host_id && p.id == id)
+        });
+        if t.project_id.is_some() && project.is_none() {
+            continue;
+        }
+        let st = status_of(t);
+        out.push(RefItem {
+            project: false,
+            value: t.key.clone(),
+            title: t.title.clone(),
+            status: Some(st),
+            detail: [
+                Some(st.label().to_string()),
+                project.map(|p| p.name.clone()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
+            done: t.status == WireStatus::Done,
+            updated: t.updated_at.clone(),
+        });
+    }
+    out
+}
+
+/// The items matching what's typed after the `@`, best first (`refMatches`).
+fn ref_matches(items: &[RefItem], query: &str) -> Vec<RefItem> {
+    let q = query.to_lowercase();
+    let tier = |i: &RefItem| -> Option<u8> {
+        if q.is_empty() {
+            return Some(1);
+        }
+        let key = i.value.to_lowercase();
+        if key == q {
+            return Some(0);
+        }
+        let texts = [key, i.title.to_lowercase()];
+        if texts.iter().any(|s| {
+            s.starts_with(&q)
+                || s.split(|c: char| c.is_whitespace() || "/._:-".contains(c))
+                    .any(|w| w.starts_with(&q))
+        }) {
+            return Some(1);
+        }
+        texts.iter().any(|s| s.contains(&q)).then_some(2)
+    };
+    let rank = |i: &RefItem| {
+        if i.project {
+            0
+        } else if i.done {
+            2
+        } else {
+            1
+        }
+    };
+    let mut m: Vec<(u8, &RefItem)> = items
+        .iter()
+        .filter_map(|i| tier(i).map(|t| (t, i)))
+        .collect();
+    m.sort_by(|(ta, a), (tb, b)| {
+        ta.cmp(tb)
+            .then(rank(a).cmp(&rank(b)))
+            .then_with(|| b.updated.cmp(&a.updated))
+            .then_with(|| a.value.cmp(&b.value))
+    });
+    m.into_iter().take(30).map(|(_, i)| i.clone()).collect()
+}
+
+fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
+    if let Some((range, query)) = ref_typed(text, caret) {
+        let items: Vec<CompletionItem> = ref_matches(&o.refs, &query)
+            .into_iter()
+            .map(|i| {
+                let (insert, _) = ref_pick(text, &range, &i.value);
+                let item = CompletionItem::new(i.value.clone(), i.title.clone(), insert)
+                    .detail(i.detail.clone());
+                match i.status {
+                    Some(st) => item.icon(icon_path(st, 12), theme::status(st)),
+                    None => item.icon(Icon::FolderGit2.path(), theme::faint()),
+                }
+            })
+            .collect();
+        return (!items.is_empty()).then(|| Completions {
+            range,
+            items,
+            title: None,
+            width: px(416.),
+            caret: None,
+            below_line: true,
+        });
+    }
+    let facts = o.facts.as_ref()?;
+    let c = completion_at(text, caret)?;
+    let q = c.query.to_lowercase();
+    let all = facts.suggestions(c.prefix);
+    let mut matches: Vec<&Suggestion> =
+        all.iter().filter(|s| s.value.to_lowercase() == q).collect();
+    matches.extend(
+        all.iter()
+            .filter(|s| s.value.to_lowercase() != q && s.value.to_lowercase().starts_with(&q)),
+    );
+    if !q.is_empty() && c.prefix != STYLE_PREFIX {
+        matches.extend(all.iter().filter(|s| {
+            !s.value.to_lowercase().starts_with(&q) && s.label.to_lowercase().contains(&q)
+        }));
+    }
+    matches.truncate(8);
+    if matches.is_empty() {
+        return None;
+    }
+    let title = match c.prefix {
+        "/" => "Type, label or command",
+        "in:" => "Where it goes",
+        "!" => "Model",
+        "^" => "Effort",
+        "#" => "Depends on",
+        "from:" => "Starts from",
+        "into:" => "Merges into",
+        _ => "Output style",
+    };
+    let items = matches
+        .into_iter()
+        .map(|s| {
+            let (next, caret_at) = insert_completion(text, c.start, c.end, c.prefix, &s.value);
+            // What replaces the word: the token and the space after it, as insertCompletion puts them.
+            let inserted = next[c.start..caret_at.min(next.len())].to_string();
+            let shown = if c.prefix == STYLE_PREFIX {
+                style_text(&s.value)
+            } else {
+                s.value.clone()
+            };
+            CompletionItem::new(format!("{}{shown}", c.prefix), s.label.clone(), inserted)
+        })
+        .collect();
+    Some(Completions {
+        range: c.start..c.end,
+        items,
+        title: Some(title.to_uppercase().into()),
+        width: px(if c.prefix == STYLE_PREFIX { 416. } else { 288. }),
+        caret: None,
+        below_line: false,
+    })
+}
+
+/// The new task dialog.
+pub struct NewTask {
+    extras: WeakEntity<Extras>,
+    input: Entity<TextInput>,
+    offer: Rc<RefCell<Offer>>,
+    /// Where it starts: the project the board's new task goes in.
+    base: Option<HostItem<Project>>,
+    opts: Options,
+    files: Vec<Attached>,
+    /// Names of the files still uploading.
+    uploading: Vec<String>,
+    attach_err: Option<String>,
+    err: Option<String>,
+    busy: bool,
+    created: Option<(String, String)>,
+    /// The description's placeholder as last set.
+    placeholder: String,
+    /// The description has been given the keyboard.
+    focused: bool,
+    _subs: Vec<gpui::Subscription>,
+}
+
+impl NewTask {
+    pub fn new(
+        extras: WeakEntity<Extras>,
+        status: Status,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let shared = Rc::new(RefCell::new(Offer {
+            facts: None,
+            refs: vec![],
+        }));
+        let source = shared.clone();
+        let input = cx.new(|cx| {
+            TextArea::new(window, cx)
+                .with_style(InputStyle::description())
+                .with_completions(Box::new(move |text, caret| {
+                    offer(&source.borrow(), text, caret)
+                }))
+        });
+        input.update(cx, |i, cx| i.focus(window, cx));
+        let mut subs = vec![cx.subscribe(&input, |_, _, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Changed) {
+                cx.notify();
+            }
+        })];
+        if let Some(e) = extras.upgrade() {
+            subs.push(cx.observe(&e, |_, _, cx| cx.notify()));
+        }
+        let base = extras.upgrade().and_then(|e| {
+            let e = e.read(cx);
+            let profile = e.profile_name()?;
+            task_projects(&e.board, &profile).into_iter().next()
+        });
+        Self {
+            extras,
+            input,
+            offer: shared,
+            base,
+            opts: Options {
+                status,
+                worktree: None,
+                start: false,
+                add_another: false,
+            },
+            files: vec![],
+            uploading: vec![],
+            attach_err: None,
+            err: None,
+            busy: false,
+            created: None,
+            placeholder: String::new(),
+            focused: false,
+            _subs: subs,
+        }
+    }
+
+    pub fn input(&self) -> &Entity<TextInput> {
+        &self.input
+    }
+
+    /// The files attached, and how many are still uploading.
+    pub fn files(&self) -> (&[Attached], usize) {
+        (&self.files, self.uploading.len())
+    }
+
+    /// Sets the description (and the caret at its end), as a test or a page switch does.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        // What completion offers, ready for the text's token.
+        if let Some(e) = self.extras.upgrade() {
+            let e = e.read(cx);
+            if let Some(profile) = e.profile_name() {
+                let facts = Facts::new(&e.board, &profile, self.base.as_ref(), text);
+                let mut o = self.offer.borrow_mut();
+                o.facts = Some(Rc::new(facts));
+                o.refs = ref_items(&e.board, &profile);
+            }
+        }
+        self.input.update(cx, |i, cx| i.set_text(text, cx));
+        cx.notify();
+    }
+
+    fn facts(&self, cx: &App) -> Option<Facts> {
+        let e = self.extras.upgrade()?;
+        let e = e.read(cx);
+        let profile = e.profile_name()?;
+        let text = self.input.read(cx).text();
+        Some(Facts::new(&e.board, &profile, self.base.as_ref(), &text))
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        if let Some(e) = self.extras.upgrade() {
+            e.update(cx, |e, cx| {
+                e.new_task = None;
+                cx.notify();
+            });
+        }
+    }
+
+    /// Uploads files to the host the task goes on (`attachments.upload`), each as it comes.
+    pub fn attach(&mut self, files: Vec<PickedFile>, cx: &mut Context<Self>) {
+        let Some(facts) = self.facts(cx) else { return };
+        let Some(client) = self
+            .extras
+            .upgrade()
+            .and_then(|e| e.read(cx).client.clone())
+        else {
+            self.attach_err = Some("Not connected to a server".into());
+            cx.notify();
+            return;
+        };
+        self.attach_err = None;
+        for f in files {
+            if f.data.len() > 10 << 20 {
+                self.attach_err = Some(format!("{} is larger than 10 MB", f.name));
+                continue;
+            }
+            use base64::Engine as _;
+            let data = base64::engine::general_purpose::STANDARD.encode(&f.data);
+            let name = if f.name.is_empty() {
+                "pasted file".to_string()
+            } else {
+                f.name.clone()
+            };
+            self.uploading.push(name.clone());
+            let (client, host) = (client.clone(), facts.host_id.clone());
+            cx.spawn(async move |this, cx| {
+                let r = client
+                    .mutate(
+                        &host,
+                        "attachments.upload",
+                        json!({"name": name, "data": data}),
+                    )
+                    .await;
+                let _ = this.update(cx, |d, cx| {
+                    if let Some(i) = d.uploading.iter().position(|n| *n == name) {
+                        d.uploading.remove(i);
+                    }
+                    match r.map(serde_json::from_value::<Value>) {
+                        Ok(Ok(v)) => d.files.push(Attached {
+                            id: v["id"].as_str().unwrap_or_default().into(),
+                            name: v["name"].as_str().unwrap_or_default().into(),
+                            path: v["path"].as_str().unwrap_or_default().into(),
+                        }),
+                        Ok(Err(e)) => d.attach_err = Some(e.to_string()),
+                        Err(e) => d.attach_err = Some(e.to_string()),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    fn pick_files(&mut self, cx: &mut Context<Self>) {
+        let Some(pick) = PICKER.with(|p| p.borrow().clone()) else {
+            return;
+        };
+        let this = cx.entity().downgrade();
+        let async_cx = cx.to_async();
+        pick(Box::new(move |files| {
+            let _ = this.update(&mut async_cx.clone(), |d, cx| d.attach(files, cx));
+        }));
+    }
+
+    /// Creates the task, or a task for each model named (each waits for the one before, so a failure leaves the rest).
+    pub fn submit(&mut self, cx: &mut Context<Self>) {
+        let Some(facts) = self.facts(cx) else { return };
+        let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
+        if !has_content || self.busy || !self.uploading.is_empty() {
+            return;
+        }
+        let Some(client) = self
+            .extras
+            .upgrade()
+            .and_then(|e| e.read(cx).client.clone())
+        else {
+            self.err = Some("Not connected to a server".into());
+            cx.notify();
+            return;
+        };
+        if facts.project.is_none() && facts.profile_id.is_empty() {
+            self.err = Some("Pick a project for it".into());
+            cx.notify();
+            return;
+        }
+        let runs: Vec<String> = if facts.named.is_empty() {
+            vec![String::new()]
+        } else {
+            facts.named.clone()
+        };
+        let fanout = (runs.len() > 1).then(new_fanout_id);
+        let payloads: Vec<Value> = runs
+            .iter()
+            .map(|m| facts.payload(&self.opts, m, &self.files, fanout.as_deref()))
+            .collect();
+        let host = facts.host_id.clone();
+        let kept = facts
+            .tokens
+            .iter()
+            .filter(|t| t.value.is_some())
+            .map(|t| self.input.read(cx).text()[t.start..t.end].to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        self.busy = true;
+        self.err = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let mut made: Vec<Value> = Vec::new();
+            let mut failed = None;
+            for p in payloads {
+                match client.mutate(&host, "tasks.create", p).await {
+                    Ok(t) => made.push(t),
+                    Err(e) => {
+                        failed = Some(e.to_string());
+                        break;
+                    }
+                }
+            }
+            let _ = this.update(cx, |d, cx| {
+                d.busy = false;
+                if let Some(err) = failed {
+                    d.err = Some(if made.is_empty() {
+                        err
+                    } else {
+                        format!("Made {}, but not the rest: {err}", keys(&made))
+                    });
+                    cx.notify();
+                    return;
+                }
+                if !d.opts.add_another {
+                    d.close(cx);
+                    return;
+                }
+                d.created = Some((
+                    keys(&made),
+                    made[0]["title"].as_str().unwrap_or_default().into(),
+                ));
+                d.files.clear();
+                let next = if kept.is_empty() {
+                    String::new()
+                } else {
+                    format!("{kept} ")
+                };
+                d.input.update(cx, |i, cx| i.set_text(&next, cx));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+fn keys(made: &[Value]) -> String {
+    made.iter()
+        .filter_map(|t| t["key"].as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// An id for the tasks made from one prompt (`newFanoutId`): the time in base 36 and eight random base-36 chars.
+fn new_fanout_id() -> String {
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let to36 = |mut n: u64| {
+        let mut s = String::new();
+        loop {
+            s.insert(0, std::char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+            n /= 36;
+            if n == 0 {
+                return s;
+            }
+        }
+    };
+    let random = now
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407)
+        ^ (now >> 7);
+    let tail: String = to36(random).chars().take(8).collect();
+    format!("{}-{tail}", to36(now))
+}
+
+/// A value of the "Reads as" row (`ReadsChip`): one a token set; a dashed one is the default.
+fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(4.))
+        .h(px(24.))
+        .max_w(px(256.))
+        .px(px(6.))
+        .rounded(px(6.))
+        .border_1()
+        .text_px(12.)
+        .line_height(px(18.))
+        .when(dashed, |d| {
+            d.border_dashed()
+                .border_color(theme::line_strong())
+                .pr(px(8.))
+                .text_color(theme::faint())
+        })
+        .when(!dashed, |d| {
+            d.border_color(theme::line())
+                .bg(theme::panel_2())
+                .text_color(theme::fg())
+        })
+        .children(icon_of.map(|i| icon(i, 12., theme::accent())))
+        // As wide as Chromium makes it (GPUI rounds a text's width up).
+        .child(
+            huntaway_widgets::text::sized_text(window, label, theme::SANS, 12., FontWeight::NORMAL)
+                .flex_shrink(1.)
+                .min_w_0()
+                .truncate(),
+        )
+}
+
+impl Render for NewTask {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(facts) = self.facts(cx) else {
+            return div().into_any_element();
+        };
+        let facts = Rc::new(facts);
+        {
+            let refs = self.extras.upgrade().map_or(vec![], |e| {
+                let e = e.read(cx);
+                e.profile_name().map_or(vec![], |p| ref_items(&e.board, &p))
+            });
+            let mut o = self.offer.borrow_mut();
+            let first = o.facts.is_none();
+            o.facts = Some(facts.clone());
+            o.refs = refs;
+            drop(o);
+            // The board came in after the text (a page switch's): what's offered at the caret is asked again.
+            if first {
+                let source = self.offer.clone();
+                self.input.update(cx, |i, cx| {
+                    i.set_completions(
+                        Some(Box::new(move |text, caret| {
+                            offer(&source.borrow(), text, caret)
+                        })),
+                        cx,
+                    )
+                });
+            }
+        }
+        // The description has the keyboard as the dialog opens (`autoFocus`): once it's drawn, after the dialog has
+        // taken the focus for itself (which it does when nothing in it had it as it was first drawn).
+        if !self.focused {
+            self.focused = true;
+            let input = self.input.clone();
+            window.on_next_frame(move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
+        }
+        let placeholder = facts.placeholder();
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder.clone();
+            self.input
+                .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+        }
+        let narrow = huntaway_widgets::narrow(window);
+        let where_ = if facts.no_project {
+            facts.scratch_profile.clone().unwrap_or_default()
+        } else {
+            facts
+                .project
+                .as_ref()
+                .map_or(String::new(), |p| p.name.clone())
+        };
+        let head = format!("New {}", facts.noun);
+        let title_text = format!("{head} in {where_}");
+        let title = StyledText::new(title_text.clone()).with_highlights([(
+            head.len()..title_text.len(),
+            HighlightStyle {
+                font_weight: Some(FontWeight::NORMAL),
+                color: Some(theme::muted().into()),
+                ..Default::default()
+            },
+        )]);
+        let this = cx.entity().downgrade();
+        let on = |f: fn(&mut NewTask, &mut Context<NewTask>)| {
+            let this = this.clone();
+            move |_: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, f);
+            }
+        };
+        let close = on(|d, cx| d.close(cx));
+        let submit = on(|d, cx| d.submit(cx));
+        let worktree = facts.worktree(&self.opts);
+        let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
+
+        // Reads as.
+        let mut reads: Vec<AnyElement> =
+            vec![div().mr(px(2.)).child("Reads as").into_any_element()];
+        if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
+            reads.push(
+                chip(
+                    window,
+                    Some(if t.is_some() {
+                        Icon::NotebookPen
+                    } else {
+                        Icon::FolderGit2
+                    }),
+                    if t.is_some() { "Scratch" } else { "Task" }.into(),
+                    false,
+                )
+                .into_any_element(),
+            );
+        }
+        for l in &facts.labels {
+            if let Some(info) = LABELS.iter().find(|x| x.0 == l) {
+                reads.push(chip(window, Some(info.2), info.1.into(), false).into_any_element());
+            }
+        }
+        reads.push(
+            chip(
+                window,
+                Some(if facts.no_project {
+                    Icon::NotebookPen
+                } else {
+                    Icon::FolderGit2
+                }),
+                if facts.no_project {
+                    format!("No project ({where_})")
+                } else {
+                    where_.clone()
+                },
+                false,
+            )
+            .into_any_element(),
+        );
+        if facts.named.is_empty() {
+            reads.push(
+                chip(
+                    window,
+                    None,
+                    match &facts.inherited {
+                        Some(m) => format!("default model ({m})"),
+                        None => "default model".into(),
+                    },
+                    true,
+                )
+                .into_any_element(),
+            );
+        } else {
+            for m in &facts.named {
+                let mut label = m.clone();
+                label[..1].make_ascii_uppercase();
+                reads.push(chip(window, Some(Icon::Cpu), label, false).into_any_element());
+            }
+        }
+        reads.push(match &facts.effort {
+            Some(e) => {
+                chip(window, Some(Icon::Gauge), format!("{e} effort"), false).into_any_element()
+            }
+            None => chip(
+                window,
+                None,
+                match &facts.default_effort {
+                    Some(e) => format!("default effort ({e})"),
+                    None => "default effort".into(),
+                },
+                true,
+            )
+            .into_any_element(),
+        });
+        if let Some(st) = &facts.output_style {
+            reads.push(
+                chip(window, Some(Icon::Feather), format!("{st} style"), false).into_any_element(),
+            );
+        }
+        if let Some(from) = facts.start_from.as_ref().filter(|_| facts.code_task) {
+            reads.push(
+                chip(window, Some(Icon::GitBranch), format!("from {from}"), false)
+                    .into_any_element(),
+            );
+        }
+        if let (Some(_), Some(k)) = (&facts.merges_into, &facts.into_key) {
+            reads.push(
+                chip(window, Some(Icon::GitMerge), format!("into {k}"), false).into_any_element(),
+            );
+        }
+        for id in &facts.depends_on {
+            if let Some(t) = facts.dep_tasks.iter().find(|t| &t.id == id) {
+                reads.push(
+                    chip(
+                        window,
+                        Some(Icon::Link2),
+                        format!("after {}", facts.key(t)),
+                        false,
+                    )
+                    .into_any_element(),
+                );
+            }
+        }
+
+        // The legend: a click types the prefix at the caret.
+        let legend_item = |id: String, code: String, what: String, prefix: String| {
+            let this = this.clone();
+            // As wide as Chromium makes "<code> <what>": GPUI rounds each text's width up, which wraps the row sooner.
+            let w = huntaway_widgets::text::text_width(
+                window,
+                &code,
+                theme::MONO,
+                11.5,
+                FontWeight::NORMAL,
+            ) + huntaway_widgets::text::text_width(
+                window,
+                &format!(" {what}"),
+                theme::SANS,
+                11.5,
+                FontWeight::NORMAL,
+            );
+            let text = format!("{code} {what}");
+            let run = |len: usize, family: &'static str, color: gpui::Rgba| gpui::TextRun {
+                len,
+                font: gpui::font(family),
+                color: color.into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let runs = vec![
+                run(code.len(), theme::MONO, theme::muted()),
+                run(what.len() + 1, theme::SANS, theme::faint()),
+            ];
+            div()
+                .id(SharedString::from(id))
+                .flex_none()
+                .w(w + px(0.001))
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .child(StyledText::new(text).with_runs(runs))
+                .on_click(move |_, window, cx| {
+                    let _ = this.update(cx, |d, cx| {
+                        d.input.update(cx, |i, cx| {
+                            let text = i.text();
+                            let caret = i.selection().head.min(text.len());
+                            let space =
+                                if caret > 0 && !text[..caret].ends_with(char::is_whitespace) {
+                                    " "
+                                } else {
+                                    ""
+                                };
+                            i.replace(caret..caret, &format!("{space}{prefix}"), cx);
+                            i.focus(window, cx);
+                        });
+                    });
+                })
+        };
+        let mut legend: Vec<AnyElement> = facts
+            .examples()
+            .into_iter()
+            .map(|(p, what, _, ex)| {
+                legend_item(
+                    format!("legend-{}", p.trim()),
+                    format!("{p}{ex}"),
+                    what.into(),
+                    p.into(),
+                )
+                .into_any_element()
+            })
+            .collect();
+        legend.push(
+            legend_item(
+                "legend-at".into(),
+                "@".into(),
+                "mentions a task".into(),
+                "@".into(),
+            )
+            .into_any_element(),
+        );
+
+        let toggle =
+            |id: &'static str, checked: bool, label: &'static str, set: fn(&mut NewTask, bool)| {
+                let this = this.clone();
+                Toggle::new(id, checked, label).on_change(move |v, _, cx| {
+                    let _ = this.update(cx, |d, cx| {
+                        set(d, v);
+                        cx.notify();
+                    });
+                })
+            };
+        let show_worktree = facts.project.is_some()
+            && facts.code_task
+            && facts.named.len() < 2
+            && facts.start_from.is_none()
+            && facts.merges_into.is_none();
+        let ghost = |id: &'static str, ic: Icon, label: &'static str| {
+            div()
+                .id(id)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .h(px(28.))
+                .px(px(8.))
+                .rounded(px(6.))
+                .text_px(12.)
+                .line_height(px(18.))
+                .text_color(theme::faint())
+                .cursor_pointer()
+                .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
+                .child(match ic {
+                    Icon::Mic => icon(ic, 14., theme::faint()).into_any_element(),
+                    Icon::Paperclip => icon(ic, 14., theme::faint()).into_any_element(),
+                    _ => huntaway_widgets::agent::asana_mark(13.).into_any_element(),
+                })
+                .when(!label.is_empty(), |d| d.child(label))
+        };
+        let attach_click = {
+            let this = this.clone();
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |d, cx| d.pick_files(cx));
+            }
+        };
+        let label = if facts.named.len() > 1 {
+            if self.opts.start && facts.host_agents {
+                format!("Create & start {}", facts.named.len())
+            } else {
+                format!("Create {} {}s", facts.named.len(), facts.noun)
+            }
+        } else if self.opts.start && facts.host_agents {
+            if facts.deps && !facts.depends_on.is_empty() {
+                "Create & queue".into()
+            } else {
+                "Create & start".into()
+            }
+        } else {
+            format!("Create {}", facts.noun)
+        };
+        let busy = self.busy || !self.uploading.is_empty();
+        let submit_click = submit.clone();
+        let cancel = close.clone();
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(self.input.clone())
+            .when(!self.files.is_empty() || !self.uploading.is_empty() || self.attach_err.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div().flex().flex_wrap().gap(px(8.)).children(
+                                self.files
+                                    .iter()
+                                    .map(|f| (f.name.clone(), false))
+                                    .chain(self.uploading.iter().map(|n| (n.clone(), true)))
+                                    .map(|(name, pending)| {
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(6.))
+                                            .h(px(32.))
+                                            .max_w(px(220.))
+                                            .px(px(8.))
+                                            .rounded(px(6.))
+                                            .border_1()
+                                            .border_color(theme::line())
+                                            .bg(theme::panel())
+                                            .text_px(12.)
+                                            .line_height(px(18.))
+                                            .text_color(theme::muted())
+                                            .child(icon(
+                                                if pending { Icon::Loader2 } else { Icon::FileText },
+                                                13.,
+                                                theme::muted(),
+                                            ))
+                                            .child(div().truncate().child(name))
+                                    }),
+                            ),
+                        )
+                        .when_some(self.attach_err.clone(), |d, e| {
+                            d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
+                        }),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_px(12.)
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .children(reads),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(px(14.))
+                    .gap_y(px(4.))
+                    .text_px(11.5)
+                    // The mono's taller line in Chromium's line box: 19px rows, not 17.25.
+                    .line_height(px(19.))
+                    .text_color(theme::faint())
+                    .children(legend),
+            )
+            .when(facts.task_type == Some("scratch") && facts.project.is_some(), |d| {
+                d.child(div().text_px(12.).line_height(px(18.)).text_color(theme::muted()).child(
+                    "Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge.",
+                ))
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(20.))
+                    .gap_y(px(12.))
+                    .pt(px(4.))
+                    .when(show_worktree, |d| {
+                        d.child(toggle("own-worktree", worktree, "Own git worktree", |d, v| d.opts.worktree = Some(v)))
+                    })
+                    .when(facts.host_agents, |d| {
+                        d.child(toggle("start-now", self.opts.start, "Start agent now", |d, v| d.opts.start = v))
+                    })
+                    .child(
+                        div()
+                            .my(px(-4.))
+                            .ml_auto()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .when(facts.linking, |d| d.child(ghost("link-asana", Icon::X, "Link Asana task")))
+                            .child(ghost("dictate", Icon::Mic, "").w(px(28.)).px(px(0.)))
+                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click)),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(-12.))
+                    .mx(px(if narrow { -12. } else { -16. }))
+                    .mb(px(if narrow { -12. } else { -16. }))
+                    .px(px(if narrow { 12. } else { 16. }))
+                    .pt(px(12.))
+                    .pb(px(if narrow { 12. } else { 16. }))
+                    .bg(theme::panel())
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .when_some(self.err.clone(), |d, e| {
+                        d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
+                    })
+                    .child(
+                        div()
+                            .mx(px(-16.))
+                            .px(px(16.))
+                            .pt(px(16.))
+                            .border_t_1()
+                            .border_color(theme::line())
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .mr_auto()
+                                    .flex()
+                                    .min_w_0()
+                                    .items_center()
+                                    .gap(px(12.))
+                                    .child(toggle("add-another", self.opts.add_another, "Add another", |d, v| {
+                                        d.opts.add_another = v
+                                    }))
+                                    .when_some(self.created.clone(), |d, (key, title)| {
+                                        d.child(
+                                            div()
+                                                .truncate()
+                                                .text_tw_xs()
+                                                .text_color(theme::muted())
+                                                .id("created")
+                                                .tooltip(huntaway_widgets::tooltip::text(title))
+                                                .child(format!("Created {key}")),
+                                        )
+                                    }),
+                            )
+                            .child(Button::new("cancel").ghost().label("Cancel").on_click(move |_, w, cx| cancel(w, cx)))
+                            .child(
+                                Button::new("create")
+                                    .primary()
+                                    .disabled(busy || !has_content)
+                                    // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
+                                    .child(
+                                        huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
+                                            .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_px(11.)
+                                            .line_height(px(16.5))
+                                            .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
+                                            .child(submit_keys()),
+                                    )
+                                    .on_click(move |_, w, cx| submit_click(w, cx)),
+                            ),
+                    ),
+            );
+
+        // Chromium's line of 14px text, which places it in the header's row.
+        let title = div().line_height(px(21.)).child(title);
+        Modal::new("new-task", title, close)
+            .max_width(576.)
+            .keep_on_backdrop(has_content)
+            .on_submit(submit)
+            .child(body)
+            .into_any_element()
+    }
+}
+
+/// The ids of the profile's board's tasks a new task's `#` can name, for tests.
+pub fn dep_keys(board: &Board, profile: &str) -> HashSet<String> {
+    let f = Facts::new(board, profile, None, "");
+    f.dep_tasks.iter().map(|t| f.key(t)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extras::Extras;
+
+    fn demo() -> Board {
+        let demo: Value = serde_json::from_str(crate::DEMO_FIXTURE).unwrap();
+        Extras::board_of_snapshot(&demo["snapshot"])
+    }
+
+    #[test]
+    fn a_plain_task_is_created_as_the_react_dialog_creates_it() {
+        let board = demo();
+        let f = Facts::new(&board, "Default", None, "Fix the login page");
+        let opts = Options {
+            status: Status::Todo,
+            worktree: None,
+            start: false,
+            add_another: false,
+        };
+        let p = f.payload(&opts, "", &[], None);
+        let project = f.project.as_ref().unwrap();
+        assert_eq!(
+            p,
+            json!({"task": {
+                "description": "Fix the login page",
+                "start": false,
+                "status": "todo",
+                "project_id": project.id,
+                "use_worktree": project.use_worktrees && project.is_git,
+            }})
+        );
+        assert_eq!(f.noun, "task");
+    }
+
+    #[test]
+    fn tokens_set_options_and_leave_the_text() {
+        let board = demo();
+        let any = dep_keys(&board, "Default").into_iter().next().unwrap();
+        let f = Facts::new(
+            &board,
+            "Default",
+            None,
+            &format!("/plan Fix it !opus ^high #{any}"),
+        );
+        assert_eq!(f.text, "Fix it");
+        assert_eq!(f.labels, ["plan"]);
+        assert_eq!(f.named, ["opus"]);
+        assert_eq!(f.effort.as_deref(), Some("high"));
+        assert_eq!(f.depends_on.len(), 1);
+        let p = f.payload(
+            &Options {
+                status: Status::Backlog,
+                worktree: Some(true),
+                start: false,
+                add_another: false,
+            },
+            "opus",
+            &[Attached {
+                id: "a".into(),
+                name: "n.txt".into(),
+                path: "/d/attachments/a/n.txt".into(),
+            }],
+            None,
+        );
+        assert_eq!(p["task"]["labels"], json!(["plan"]));
+        assert_eq!(
+            p["task"]["description"],
+            json!("Fix it\n\nAttached files:\n- /d/attachments/a/n.txt")
+        );
+        assert_eq!(p["task"]["model"], json!("opus"));
+        assert_eq!(p["task"]["effort"], json!("high"));
+        assert_eq!(p["task"]["status"], json!("backlog"));
+        assert_eq!(p["task"]["depends_on"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn offers_the_tokens_values_and_the_at_list() {
+        let board = demo();
+        let o = Offer {
+            facts: Some(Rc::new(Facts::new(&board, "Default", None, "/"))),
+            refs: ref_items(&board, "Default"),
+        };
+        assert!(offer(&o, "Fix it /", 8).is_some());
+        let c = offer(&o, "/", 1).unwrap();
+        assert_eq!(c.title.as_deref(), Some("TYPE, LABEL OR COMMAND"));
+        assert_eq!(c.items[0].code.as_ref(), "/task");
+        assert_eq!(c.items[0].insert, "/task ");
+        let at = offer(&o, "see @DEM", 8).unwrap();
+        assert_eq!(at.range, 4..8);
+        assert!(at.items.iter().any(|i| i.code.as_ref() == "DEMO"));
+    }
+}

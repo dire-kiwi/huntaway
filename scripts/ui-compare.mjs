@@ -42,7 +42,7 @@ import os from "node:os"
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { defaultChromium, launchOptions, readEnv } from "./ui-check.mjs"
+import { defaultChromium, launchOptions, open, readEnv } from "./ui-check.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 
@@ -317,11 +317,14 @@ async function compareScreen(o, env, served, screen) {
         [env.token, new URL(env.url).origin],
       )
 
-    const a = await context.newPage()
+    // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
+    const ui = screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, browser, log: () => {} }) : null
+    const a = ui ? ui.page : await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
     if (screen.scale !== 1) await fitWindow(a, width, height)
-    await a.goto(aUrl)
+    if (ui) await ui.run([`goto ${screen.path}`, ...screen.steps])
+    else await a.goto(aUrl)
     await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
       await a.waitForLoadState("networkidle").catch(() => {})
       await a.evaluate(() => document.fonts.ready)

@@ -24,6 +24,8 @@ pub struct BoardView {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// The time the relative times are worked out from: now, unless a page asks for a fixed one.
     now_ms: Option<i64>,
+    /// The pens' tabs, stacks, the graph view and the new task dialog (extras.rs). // G2.3/G2.4 hook
+    pub extras: Option<gpui::Entity<crate::extras::Extras>>,
 }
 
 impl BoardView {
@@ -33,6 +35,7 @@ impl BoardView {
             error: None,
             on_drawn: None,
             now_ms,
+            extras: None, // G2.3/G2.4 hook
         }
     }
 
@@ -227,8 +230,9 @@ impl<'a> Columns<'a> {
 }
 
 impl Render for BoardView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = self.now_ms.unwrap_or_else(now_ms);
+        let ext = self.extras.clone(); // G2.3/G2.4 hook
         let Some(fixture) = &self.fixture else {
             // As the web UI's BoardLoading, or why it couldn't load.
             return div()
@@ -263,7 +267,16 @@ impl Render for BoardView {
             .iter()
             .filter(|t| !t.off_board() && Some(t.profile_id.as_str()) == profile_id)
             .collect();
-        let columns = Columns::new(tasks.iter().copied(), now);
+        // The pen tab picked. // G2.3/G2.4 hook
+        let shown: Vec<&Task> = tasks
+            .iter()
+            .copied()
+            .filter(|t| {
+                ext.as_ref()
+                    .is_none_or(|e| e.read(cx).shows_in_columns(&t.id))
+            })
+            .collect();
+        let columns = Columns::new(shown.iter().copied(), now); // G2.3/G2.4 hook
 
         div()
             .flex()
@@ -284,10 +297,31 @@ impl Render for BoardView {
                         profile.map_or("", |p| p.name.as_str()),
                         snap.projects.len(),
                         &columns,
+                        ext.as_ref(), // G2.3/G2.4 hook
+                        window,
+                        cx,
                     ))
-                    .child(tabs(columns.total()))
-                    .child(kanban(&columns, &projects, fixture, now)),
+                    .child(match &ext {
+                        // G2.3/G2.4 hook
+                        Some(e) => crate::pens::tab_bar(e, window, cx),
+                        None => tabs(columns.total()).into_any_element(),
+                    })
+                    .child(
+                        ext.as_ref() // G2.3/G2.4 hook
+                            .and_then(|e| {
+                                crate::extras::graph(e, window.viewport_size().width - px(240.), cx)
+                            })
+                            .unwrap_or_else(|| {
+                                kanban(&columns, &projects, fixture, now, ext.as_ref(), window, cx)
+                                    .into_any_element()
+                            }),
+                    ),
             )
+            .children(
+                ext.as_ref()
+                    .map(|e| crate::extras::overlays(e, cx))
+                    .unwrap_or_default(),
+            ) // G2.3/G2.4 hook
     }
 }
 
@@ -511,7 +545,14 @@ fn header_button(icon: Svg, label: Option<&str>, count: Option<usize>) -> Div {
 }
 
 /// The profile board's header: its name and number of projects, then the board's controls (Board.tsx, BoardControls.tsx).
-fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
+fn header(
+    name: &str,
+    projects: usize,
+    columns: &Columns,
+    ext: Option<&gpui::Entity<crate::extras::Extras>>, // G2.3/G2.4 hook
+    window: &Window,
+    cx: &gpui::App,
+) -> impl IntoElement {
     let merging = columns.count(Status::ReadyForMerge);
     div()
         .flex()
@@ -581,9 +622,21 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
                     Some("Sort"),
                     None,
                 ))
-                .child(view_toggle())
+                .children(ext.and_then(|e| crate::stacks::stacks_switch(e, window, cx))) // G2.3/G2.4 hook
+                .child(view_toggle(ext, cx)) // G2.3/G2.4 hook
                 .child(
                     div()
+                        .id("new-task") // G2.3/G2.4 hook
+                        .when_some(ext.cloned(), |d, e| {
+                            d.on_click(move |_, window, cx| {
+                                crate::extras::open_new_task(
+                                    &e,
+                                    crate::data::Status::Todo,
+                                    window,
+                                    cx,
+                                )
+                            })
+                        }) // G2.3/G2.4 hook
                         .ml(px(4.))
                         .flex()
                         .items_center()
@@ -602,7 +655,33 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
 }
 
 /// Board, list, inbox and graph (taskBoard/ViewToggle.tsx), with Board picked.
-fn view_toggle() -> impl IntoElement {
+fn view_toggle(
+    ext: Option<&gpui::Entity<crate::extras::Extras>>,
+    cx: &gpui::App,
+) -> impl IntoElement {
+    // The graph view picked, and the switch between it and the board. // G2.3/G2.4 hook
+    let graph = ext.is_some_and(|e| e.read(cx).view == crate::extras::View::Graph);
+    let pick = |view: crate::extras::View| {
+        let e = ext.cloned();
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+            if let Some(e) = &e {
+                e.update(cx, |e, cx| e.set_view(view, cx));
+            }
+        }
+    };
+    let picked = |d: Div, name: &str, label: &str| {
+        d.flex()
+            .items_center()
+            .gap(px(4.))
+            .h(px(24.))
+            .px(px(8.))
+            .rounded(px(4.))
+            .bg(theme::raised())
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .child(icon(name, 13., theme::fg()))
+            .child(label.to_string())
+    };
     let other = |name: &str| {
         div()
             .flex()
@@ -611,6 +690,24 @@ fn view_toggle() -> impl IntoElement {
             .px(px(6.))
             .child(icon(name, 13., theme::muted()))
     };
+    if graph {
+        return div()
+            .flex()
+            .items_center()
+            .h(px(30.))
+            .p(px(2.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme::line())
+            .child(
+                other("kanban")
+                    .id("view-board")
+                    .on_click(pick(crate::extras::View::Board)),
+            )
+            .child(other("list"))
+            .child(other("inbox"))
+            .child(picked(div(), "network", "Graph"));
+    }
     div()
         .flex()
         .items_center()
@@ -635,7 +732,11 @@ fn view_toggle() -> impl IntoElement {
         )
         .child(other("list"))
         .child(other("inbox"))
-        .child(other("network"))
+        .child(
+            other("network")
+                .id("view-graph")
+                .on_click(pick(crate::extras::View::Graph)),
+        ) // G2.3/G2.4 hook
 }
 
 /// The pens' tabs under the header: All, with how many tasks, and the pens thread (board/Pens.tsx).
@@ -707,6 +808,9 @@ fn kanban(
     projects: &HashMap<&str, &Project>,
     fixture: &Fixture,
     now: i64,
+    ext: Option<&gpui::Entity<crate::extras::Extras>>, // G2.3/G2.4 hook
+    window: &Window,
+    cx: &gpui::App,
 ) -> impl IntoElement {
     div()
         .id("kanban")
@@ -724,7 +828,8 @@ fn kanban(
                     if s == Status::Backlog {
                         backlog_strip(columns.count(s)).into_any_element()
                     } else {
-                        column(s, columns, projects, fixture, now).into_any_element()
+                        column(s, columns, projects, fixture, now, ext, window, cx)
+                            .into_any_element() // G2.3/G2.4 hook
                     }
                 })),
         )
@@ -762,12 +867,16 @@ fn vertical_text(word: &str) -> impl IntoElement {
         .text_color(theme::muted())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn column(
     s: Status,
     columns: &Columns,
     projects: &HashMap<&str, &Project>,
     fixture: &Fixture,
     now: i64,
+    ext: Option<&gpui::Entity<crate::extras::Extras>>, // G2.3/G2.4 hook
+    window: &Window,
+    cx: &gpui::App,
 ) -> impl IntoElement {
     let tasks = columns.by_status.get(&s).cloned().unwrap_or_default();
     let can_add = matches!(s, Status::Todo);
@@ -798,7 +907,13 @@ fn column(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(icon("plus", 14., theme::muted())),
+                            .child(icon("plus", 14., theme::muted()))
+                            .id(SharedString::from(format!("add-{}", s.id()))) // G2.3/G2.4 hook
+                            .when_some(ext.cloned(), |d, e| {
+                                d.on_click(move |_, window, cx| {
+                                    crate::extras::open_new_task(&e, s, window, cx)
+                                })
+                            }),
                     )
                 }),
         )
@@ -814,13 +929,61 @@ fn column(
                 .px(px(8.))
                 .pt(px(1.))
                 .pb(px(12.))
-                .children(tasks.into_iter().map(|t| {
-                    let project = t
-                        .project_id
-                        .as_deref()
-                        .and_then(|id| projects.get(id).copied());
-                    card(t, project, fixture, now)
-                }))
+                .children(match ext {
+                    // G2.3/G2.4 hook
+                    None => tasks
+                        .into_iter()
+                        .map(|t| {
+                            let project = t
+                                .project_id
+                                .as_deref()
+                                .and_then(|id| projects.get(id).copied());
+                            card(t, project, fixture, now, vec![]).into_any_element() // G2.3/G2.4 hook
+                        })
+                        .collect::<Vec<_>>(),
+                    Some(e) => crate::extras::column_entries(
+                        e,
+                        s,
+                        tasks,
+                        |t: &Task| (t.id.as_str(), t.position, t.created_at.as_str()),
+                        cx,
+                    )
+                    .into_iter()
+                    .map(|entry| match entry {
+                        crate::extras::Entry::Stack(stack) => {
+                            crate::stacks::stack_card(e, &stack, window, cx)
+                        }
+                        crate::extras::Entry::Card(t) => {
+                            let project = t
+                                .project_id
+                                .as_deref()
+                                .and_then(|id| projects.get(id).copied());
+                            let tab = crate::stacks::stack_tab(e, &t.id, cx);
+                            let label = if e.read(cx).pen_tab.is_empty() {
+                                crate::pens::card_label(e, &t.id, cx)
+                            } else {
+                                None
+                            };
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_none()
+                                .relative()
+                                .when(tab.is_some(), |d| d.pt(px(10.)))
+                                .children(label)
+                                .child(card(
+                                    t,
+                                    project,
+                                    fixture,
+                                    now,
+                                    crate::sets::card_badges(e, &t.id, cx),
+                                )) // G2.3/G2.4 hook
+                                .children(tab)
+                                .into_any_element()
+                        }
+                    })
+                    .collect(),
+                })
                 .when(s == Status::Done && !columns.archived.is_empty(), |d| {
                     d.child(
                         div()
@@ -860,7 +1023,13 @@ fn type_badges(task: &Task) -> Vec<AnyElement> {
 }
 
 /// A task's card (board/TaskCard.tsx).
-fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> impl IntoElement {
+fn card(
+    task: &Task,
+    project: Option<&Project>,
+    fixture: &Fixture,
+    now: i64,
+    badges: Vec<AnyElement>, // G2.3/G2.4 hook
+) -> impl IntoElement {
     let border = match task.status {
         Status::NeedsAttention => alpha(theme::status(Status::NeedsAttention), 0.35),
         _ => theme::line().into(),
@@ -933,7 +1102,8 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
                         .items_center()
                         .gap(px(8.))
                         .overflow_hidden()
-                        .children(type_badges(task)),
+                        .children(type_badges(task))
+                        .children(badges), // G2.3/G2.4 hook
                 )
                 .child(
                     div()
