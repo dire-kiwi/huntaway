@@ -23,6 +23,7 @@ pub mod project;
 pub mod run;
 pub mod settings;
 pub mod sign_in;
+pub mod space_teleport;
 pub mod task;
 pub mod thread;
 

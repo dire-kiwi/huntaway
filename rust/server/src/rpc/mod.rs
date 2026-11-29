@@ -59,6 +59,7 @@ pub mod projects;
 pub mod public;
 pub mod speech;
 pub mod tasks;
+pub mod teleport;
 pub mod terminal;
 pub mod threads;
 
@@ -114,6 +115,7 @@ pub fn registry() -> Registry {
     browser::register(&mut r);
     desktop::register(&mut r);
     spaces::register(&mut r);
+    teleport::register(&mut r);
     r
 }
 
@@ -145,6 +147,8 @@ pub struct Server {
     /// and the `spaces` tools.
     pub spaces: Arc<huntaway_machine::spaces::Spaces>,
     pub sign_ins: Arc<huntaway_machine::spaces::sign_ins::SignIns>,
+    /// R7.9: teleport (`huntaway-machine`): `teleport.*`, over the Spaces (`teleport::NoSpaces` until they're ported).
+    pub teleport: Arc<huntaway_machine::spaces::teleport::Teleport>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
@@ -376,6 +380,12 @@ impl Server {
             db.clone(),
             spaces.clone(),
         ));
+        let teleport = Arc::new(huntaway_machine::spaces::teleport::Teleport::new(
+            spaces.clone(),
+            db.clone(),
+            &config.home,
+            &config.config_home,
+        ));
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -401,6 +411,7 @@ impl Server {
             desktop,
             spaces,
             sign_ins,
+            teleport,
             config,
             identity,
             about,

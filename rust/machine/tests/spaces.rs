@@ -4,9 +4,7 @@
 //! answers to the tools that ask for themselves come from a scripted `McpHooks` (the prompts are `Permissions`' own,
 //! tested in huntaway-runs).
 
-mod support {
-    pub mod fakes;
-}
+mod support;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -29,7 +27,8 @@ use huntaway_runs::dir::RunDir;
 use huntaway_runs::repo::RunRepo;
 use huntaway_runs::{NewRun, RunKind, RunPhase};
 use serde_json::{Value, json};
-use support::fakes::{FakeDocker, FakeSpacesd};
+use support::docker::FakeDocker;
+use support::spacesd::FakeSpacesd;
 
 const AT: &str = "2026-11-12T00:00:00.000Z";
 
@@ -543,7 +542,7 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
     )
     .await;
     assert_ne!(b.spacesd.calls().last().unwrap().session, Some(session));
-    b.spacesd.state.lock().unwrap().sessions.clear();
+    b.spacesd.state.lock().unwrap().mcp.sessions.clear();
     let again = b
         .call(
             &agent,
@@ -553,7 +552,7 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
         .await;
     assert!(!again.error, "{}", again.text);
     let reopened = b.spacesd.calls().last().unwrap().session.clone().unwrap();
-    assert!(b.spacesd.state.lock().unwrap().sessions.contains(&reopened));
+    assert!(b.spacesd.state.lock().unwrap().mcp.sessions.contains(&reopened));
     let hidden = b
         .call(
             &agent,
@@ -835,7 +834,7 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
     }
 
     // The board's own sign-in opens the sign-in page that was saved, not the site's root.
-    b.spacesd.state.lock().unwrap().browser.url = "about:blank".into();
+    b.spacesd.state.lock().unwrap().mcp.browser.url = "about:blank".into();
     let board = b
         .sign_ins
         .sign_in(&id, "board", &saved.id, None, SignInTab::default())

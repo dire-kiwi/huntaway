@@ -340,6 +340,47 @@ with the gate `serve_when("desktop", …)`: computer use on and a driver found),
   alternates two colours, one a capture, so when the two pages' last frames fall on different captures the frame's
   pixels differ (21% on both hosts, in about one run of three).
 
+#### As built in R7.9: Spaces
+
+Teleport (`huntaway-machine::spaces::teleport`, apps/server/src/spaces/Teleport.ts and teleport/):
+
+- **One module per TypeScript file**: `browsers` (the catalog in the dialog's order, `roots_of`, `Local State` and
+  `profiles.ini`), `crypto` (chromiumCrypto.ts on RustCrypto: PBKDF2-HMAC-SHA1 over `saltysalt`, one round, AES-128-CBC
+  with 16 spaces as the IV and PKCS#7; `v20` skipped; the host_key's SHA-256 stripped, and required from Cookies
+  version 24), `storage` (chromiumStorage.ts), `leveldb`, `snappy` (both by hand, as the TS), `sites`, `bundle` (the
+  ustar and the manifest), `wire` (the protobuf and gRPC-Web framing of `cua.env.v1.TeleportService`, by hand) and
+  `request` (what `space_request_sign_ins` checks and asks: `check_sites`, `pick_profile`, `ask_input` (a Serialize
+  `AskInput` in the TS's key order), `approved_sites`, `REQUEST_TOOL`). `service::Teleport` is Teleport.ts: `sources`,
+  `sites`, `bring`, `imports`, `remove`, over `Arc<dyn SpaceAccess>` (the Spaces' `find`, `endpoint`, `bash`), the Db
+  (`huntaway_store::rows::space_teleport`, TeleportRepo.ts) and `config.home`/`config.config_home`. Its failures are
+  `teleport::Fail` (the contract's errors, `Unavailable { what: "teleport" }`, or a database defect).
+- **Sites by the `psl` crate** where the TS has `tldts` (ICANN and private sections): `site_of`, `is_public_suffix` and
+  the identity providers' "name before the suffix" give the TS's answers on every case of its tests (`amazon.com.mx`,
+  `someone.github.io`, `mybucket.s3.amazonaws.com`, `localhost`, IPs, `foo.local`, `google.co.nz`). The two lists are
+  snapshots of different dates: a suffix added in between may still be read differently.
+- **The same bytes to spacesd**: bundle entries are written with `huntaway_mcp::js::stringify`, so a Chromium expiry
+  (microseconds since 1601, read as text) goes as the double JavaScript reads it and writes it
+  (`13410000000000000`), and object keys keep the TS's order. Cookie databases are read through a private copy (with
+  their `-wal`/`-shm`) with rusqlite; a row of the wrong shape leaves none, as the TS's decode of the rows does.
+  `secret-tool` is behind a `Keyring` trait (`SecretTool` runs it; tests give theirs). gRPC-Web calls refuse
+  redirects (reqwest's policy errors, so a redirect reads as "spacesd isn't answering", as `redirect: "error"` does).
+- **Until `Spaces` is on the host**, `rpc::teleport::NoSpaces` is the server's `SpaceAccess`: every Space is
+  `NotFound { what: "space" }`, so `bring` and `remove` of an import whose Space is gone answer as the TS does with no
+  such Space.
+- **Not ported**: nothing of the area's behaviour. Profile ids sort by a plain case-insensitive compare where the TS
+  uses `localeCompare` (the same for profile folder names).
+- **Tests**: teleport/plain.test.ts and crypto.test.ts beside the code (plus Chromium's known `v10` key);
+  Teleport.test.ts in `rust/machine/tests/teleport.rs` (a schema-17 Firefox under the config folder: millisecond
+  expiry, unset SameSite, `localhost`, `com` refused, no partitioned or container cookie, no nested bucket), with a
+  Chromium profile (`v10`, `v11` through the fake keyring, `v20` counted, CHIPS left out, localStorage, wipe-after), a
+  wrong `v11` key counted and not sent, the refusals (no browser, no profile, no Space, a browser that didn't close, a
+  refused manifest) and removing (wiped, wiped already, refused). Over a fake `SpaceAccess` and `FakeSpacesd`
+  (`rust/machine/tests/support/spacesd.rs`: health, a viewer ticket, the teleport service as fakeSpacesd.ts has it,
+  `refuse(rpc, status, message)`). No test reads this machine's browsers or keyring. Wire:
+  `tests/parity/wire-cases-teleport.json` (unknown browser, missing profiles, no token, imports, remove and bring of
+  what isn't there): 20 same, 2 known (a bad `wipe_after` is worded by serde). `teleport.sources` and `sites` of a real
+  profile aren't wire cases: on a test server they read the real home's browsers.
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
