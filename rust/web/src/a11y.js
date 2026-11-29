@@ -164,7 +164,8 @@ export function make_mirror(pull, request, draw) {
     }
     const wanted = new Map()
     if (n.ro) wanted.set("role", n.ro)
-    if (n.n != null) wanted.set("aria-label", n.n)
+    // An <img>'s name is its alt text.
+    if (n.n != null) wanted.set(n.t === "img" ? "alt" : "aria-label", n.n)
     if (n.ti != null) wanted.set("title", n.ti)
     if (n.ph != null) wanted.set("placeholder", n.ph)
     const state = (attr, v) => v != null && wanted.set(attr, String(v))
