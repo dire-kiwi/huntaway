@@ -30,7 +30,7 @@ function editsText(e) {
   return e.key.length === 1 || ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
 }
 
-export function make_mirror(pull, request) {
+export function make_mirror(pull, request, draw) {
   const doc = document
   const style = doc.createElement("style")
   style.textContent = STYLE
@@ -197,6 +197,17 @@ export function make_mirror(pull, request) {
       if (!r || (r.field && !r.focused && frame > r.asked)) focusIme()
     }
   }
+
+  // After an input GPUI may draw something else where the mirror still shows what was there (a menu closed, rows
+  // moved), and a script's next step would find what was. Once the input has been handled (these listeners are on
+  // the document and run after gpui_web's), GPUI draws the frame now rather than at the next animation frame, and the
+  // mirror takes it in.
+  const settle = () => {
+    if (!draw()) return
+    const json = pull(frame)
+    if (json) update(json)
+  }
+  for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
 
   function tick() {
     while (pending.length) {

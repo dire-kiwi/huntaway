@@ -78,9 +78,7 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
                     .bg(theme::status(s))
                     .child(crate::a11y::text(n.to_string()))
                     .a11y(
-                        Node::new(Role::Text)
-                            .text(n.to_string())
-                            .attr("data-status", s.id()),
+                        Node::new(Role::Text).attr("data-status", s.id()),
                     )
             }))
             .child(crate::a11y::close()),

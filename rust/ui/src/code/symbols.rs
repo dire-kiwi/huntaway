@@ -248,7 +248,9 @@ fn hit_text(hit: &GitSymbolHit, name: &str, color: Hsla) -> impl IntoElement {
     .into_iter()
     .filter(|r| r.len > 0)
     .collect();
-    base.child(gpui::StyledText::new(text.to_string()).with_runs(runs))
+    base.child(huntaway_a11y::styled(
+        gpui::StyledText::new(text.to_string()).with_runs(runs),
+    ))
 }
 
 /// `OutlinePanel`: the names the file defines, indented as they are in it, filtered by `filter`'s text.

@@ -543,7 +543,7 @@ impl AutomationEditor {
     }
 
     /// The template hint under a template's field.
-    fn template_hint(&self) -> gpui::StyledText {
+    fn template_hint(&self) -> huntaway_a11y::Semantic {
         let webhook = self.d.when == "webhook";
         let mut vars: Vec<&str> = if webhook {
             vec![

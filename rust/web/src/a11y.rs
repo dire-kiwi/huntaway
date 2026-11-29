@@ -13,7 +13,11 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(module = "/src/a11y.js")]
 extern "C" {
-    fn make_mirror(pull: &Closure<dyn FnMut(f64) -> JsValue>, request: &Closure<dyn FnMut(String, String, String, u32, u32) -> bool>);
+    fn make_mirror(
+        pull: &Closure<dyn FnMut(f64) -> JsValue>,
+        request: &Closure<dyn FnMut(String, String, String, u32, u32) -> bool>,
+        draw: &Closure<dyn FnMut() -> bool>,
+    );
 }
 
 /// Where each node of the last frame is in the tree, by the path a11y.js keeps its element by.
@@ -141,6 +145,18 @@ pub fn install(cx: &mut App) {
             }
         })
     });
+    // Draws the window's next frame now (after an input, so the mirror has it before a script's next step): false while
+    // the app is busy.
+    let draw = Closure::<dyn FnMut() -> bool>::new({
+        let app = app.clone();
+        move || {
+            let Ok(mut app) = app.try_borrow_mut() else {
+                return false;
+            };
+            app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .is_ok()
+        }
+    });
     let request = Closure::<dyn FnMut(String, String, String, u32, u32) -> bool>::new(
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
@@ -153,9 +169,10 @@ pub fn install(cx: &mut App) {
             deliver(&app, window, &path, &request)
         },
     );
-    make_mirror(&pull, &request);
+    make_mirror(&pull, &request, &draw);
     pull.forget();
     request.forget();
+    draw.forget();
 }
 
 /// Gives `request` to the handler of the node at `path` in the last frame. False while the app is busy (a11y.js asks

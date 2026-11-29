@@ -671,7 +671,7 @@ fn no_page(children: Option<AnyElement>) -> AnyElement {
                         strikethrough: None,
                     })
                     .collect();
-                gpui::StyledText::new(text).with_runs(runs)
+                huntaway_a11y::styled(gpui::StyledText::new(text).with_runs(runs))
             };
             div()
                 .child(runs(&[

@@ -144,9 +144,9 @@ impl Sidebar {
             })
             .on_select(toggle(storage::pinned_projects, !pinned, false)),
             MenuItem::new(if hidden {
-                "Show in the sidebar"
+                "Show in sidebar"
             } else {
-                "Hide from the sidebar"
+                "Hide from sidebar"
             })
             .on_select(toggle(storage::hidden_projects, !hidden, false)),
         ];
@@ -306,7 +306,11 @@ impl Sidebar {
                     12.,
                     theme::faint(),
                 ))
-                .child(div().flex_1().child(label.to_uppercase()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(label.to_uppercase().a11y(huntaway_a11y::text_node(label.to_string()))),
+                )
                 .children(right)
                 .on_click(cx.listener(move |s, _, _, cx| s.toggle_section(key, cx)))
                 .into_any_element()
@@ -326,7 +330,7 @@ impl Sidebar {
                     .flex()
                     .flex_col()
                     .child(heading("starred", "Starred", open, None, cx))
-                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Starred")))
                     .into_any_element(),
             );
         }
@@ -364,7 +368,7 @@ impl Sidebar {
                     .flex()
                     .flex_col()
                     .child(head)
-                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Reminders")))
                     .into_any_element(),
             );
         }
@@ -648,9 +652,9 @@ impl Render for Sidebar {
                         .semibold()
                         .text_color(theme::faint())
                         .child(icon("star", 11., theme::faint()))
-                        .child(huntaway_a11y::text("FAVORITES")),
+                        .child("FAVORITES".a11y(huntaway_a11y::text_node("Favorites"))),
                 )
-                .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Favorites")))
         });
 
         // The projects by host, their groups and hidden ones (`HostProjects`).
@@ -1086,7 +1090,7 @@ impl Render for Sidebar {
                     .line_height(px(16.5))
                     .semibold()
                     .text_color(theme::faint())
-                    .child(huntaway_a11y::text("PROJECTS"))
+                    .child("PROJECTS".a11y(huntaway_a11y::text_node("Projects")))
                     .when_some(active.clone().filter(|_| several), |d, a| {
                         d.child(
                             div()

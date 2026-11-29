@@ -505,6 +505,7 @@ pub trait A11yExt: IntoElement + Sized {
         Semantic {
             node: Some(node),
             child: Some(self.into_any_element()),
+            layout: None,
         }
     }
 }
@@ -517,10 +518,30 @@ pub fn text(text: impl Into<SharedString>) -> Semantic {
     text.clone().a11y(text_node(text))
 }
 
+/// A `StyledText` that is also a [`Role::Text`] node of its text (read from its layout once it's laid out).
+pub fn styled(text: gpui::StyledText) -> Semantic {
+    let layout = text.layout().clone();
+    Semantic {
+        node: Some(text_node(SharedString::default())),
+        child: Some(text.into_any_element()),
+        layout: None,
+    }
+    .text_from(layout)
+}
+
 /// [`A11yExt::a11y`]'s element: lays its child out as it is, recording its node.
 pub struct Semantic {
     node: Option<Node>,
     child: Option<AnyElement>,
+    /// Where its node's text is read from as it's laid out ([`styled`]).
+    layout: Option<gpui::TextLayout>,
+}
+
+impl Semantic {
+    fn text_from(mut self, layout: gpui::TextLayout) -> Self {
+        self.layout = Some(layout);
+        self
+    }
 }
 
 impl Element for Semantic {
@@ -556,7 +577,12 @@ impl Element for Semantic {
         cx: &mut App,
     ) {
         let node = self.node.take().filter(|_| enabled());
-        let at = node.map(|node| push(node, bounds, window));
+        let at = node.map(|mut node| {
+            if let Some(l) = &self.layout {
+                node.text = Some(l.text().into());
+            }
+            push(node, bounds, window)
+        });
         child.prepaint(window, cx);
         if let Some(at) = at {
             pop_to(at);

@@ -859,7 +859,7 @@ impl DiskUsage {
             .text_size(px(11.5))
             .line_height(px(11.5 * 1.625))
             .text_color(theme::faint())
-            .child(StyledText::new(text_all).with_runs(runs))
+            .child(huntaway_a11y::styled(StyledText::new(text_all).with_runs(runs)))
             .children(lines.into_iter().map(|l| div().child(huntaway_a11y::text(l))))
             .into_any_element()
     }

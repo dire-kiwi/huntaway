@@ -1476,7 +1476,7 @@ impl Render for NewTask {
                 .w(w + px(0.001))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .child(StyledText::new(text).with_runs(runs))
+                .child(huntaway_a11y::styled(StyledText::new(text).with_runs(runs)))
                 .on_click(move |_, window, cx| {
                     let _ = this.update(cx, |d, cx| {
                         d.input.update(cx, |i, cx| {
@@ -1751,7 +1751,9 @@ impl Render for NewTask {
             );
 
         // Chromium's line of 14px text, which places it in the header's row.
-        let title = div().line_height(px(21.)).child(title);
+        let title = div()
+            .line_height(px(21.))
+            .child(huntaway_a11y::styled(title));
         Modal::new("new-task", title, close)
             .max_width(576.)
             .keep_on_backdrop(has_content)

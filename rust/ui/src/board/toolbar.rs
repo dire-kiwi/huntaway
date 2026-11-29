@@ -660,7 +660,7 @@ fn bin_popover(
 }
 
 /// `s` with the search's words marked (`<mark>`: the accent behind them, in the text's colour).
-fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> StyledText {
+fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> huntaway_a11y::Semantic {
     let runs = model::highlighted(s, words);
     let text: String = runs.iter().map(|(t, _)| t.as_str()).collect();
     let styles = runs
@@ -674,7 +674,7 @@ fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> Sty
             strikethrough: None,
         })
         .collect::<Vec<_>>();
-    StyledText::new(text).with_runs(styles)
+    huntaway_a11y::styled(StyledText::new(text).with_runs(styles))
 }
 
 /// The search's list of the tasks it finds, under the field (`SearchBox`'s listbox).

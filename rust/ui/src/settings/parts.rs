@@ -297,8 +297,8 @@ impl Rich {
         self.push(text, theme::MONO, color.into())
     }
 
-    pub fn build(self) -> StyledText {
-        StyledText::new(self.text).with_runs(self.runs)
+    pub fn build(self) -> huntaway_a11y::Semantic {
+        huntaway_a11y::styled(StyledText::new(self.text).with_runs(self.runs))
     }
 }
 
