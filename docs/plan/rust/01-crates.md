@@ -332,6 +332,32 @@ them). `huntaway_board::git` is the little of the system git the projects area a
 - **Not ported**: nothing of the three services. Not the same: a rewind's "stopped part way" text quotes Rust's I/O
   error, not Node's; a grep hit or label cut through a surrogate pair has U+FFFD where JavaScript keeps the lone half.
 
+#### As built in R7.11 (analytics) and R3.6 (`profiles/usage`): `huntaway-update`, `huntaway-board::usage`
+
+- **`huntaway-update`** (`rust/update`) has `analytics` so far (the updater comes with R8): `Analytics` (`report`,
+  `context_stats`, `token_stats`, over `Db::read`), `analytics::repo` (AnalyticsRepo.ts's statements, word for word,
+  so SQLite breaks ties the same way, and `ThreadStore.userMessagesBetween`'s, as the threads area has no rows yet) and
+  `analytics::disk::Disk` (Disk.ts: the walk on a blocking thread, paths compared as strings as Node's `path` normalises
+  them, `df -Pk` through `Proc`). `analytics::parse_ts` is `parseTs` as V8 reads a time (a day past its month's end
+  rolls over, hour 24 is the next day's midnight), checked against what the TypeScript gives. Errors are
+  `analytics::Fail` (the contract's, or a defect). `rpc/analytics.rs` makes the services per call: they keep nothing.
+- **`huntaway-board::usage::Usages`** is `profiles/Usage.ts` and `usage/limits.ts`: what each config's usage is,
+  fetched from Anthropic's endpoint with the config's login or through a proxy's management API, kept in memory; the
+  rate limit events, Codex's refusals, `out_until` and `session_reset` that runs (R3.x) will call. The network is
+  `usage::http::Http` (`Network` is reqwest over rustls; tests answer with a fake), the clock a function. The server's
+  `Board` holds one (`board.usage`): `host.usage` lists and fetches, the snapshot has what's known. Not ported: macOS's
+  keychain (`claudeLogin.ts`: logins are read from the folder's `.credentials.json`, as on Linux), and a Codex config's
+  limits, which the agents area reads from `codex app-server` and registers with `provide_codex` (until then, as in
+  the TypeScript before its agents area is up, "Codex's usage can't be read here"). A transport failure's words are
+  reqwest's, not Effect's `HttpClient`'s.
+- **Checked**: the cases of `Analytics.test.ts`, `Disk.test.ts` and `Usage.test.ts`; on the wire, the plain demo
+  board's cases in `wire-cases.json`, and `tests/parity/analytics-wire.sh` (the demo board with
+  `tests/parity/analytics-seed.sh`'s twelve days of prompts, runs, tokens, calls, contexts and reviews, and configs
+  whose folders have no usable login): 40 cases over both transports, the same bytes. The disk report was also
+  compared on a seeded board with a task's worktree, a stray worktree, a folder that isn't one and a hard link, each
+  host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
+  original's).
+
 ## The toolchain and Cranelift
 
 ```toml
