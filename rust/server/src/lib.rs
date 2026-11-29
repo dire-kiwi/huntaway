@@ -16,6 +16,7 @@
 
 pub mod about;
 pub mod board;
+pub mod flow_area;
 pub mod git_area;
 pub mod http;
 pub mod lifecycle;

@@ -17,6 +17,7 @@ huntaway-machine = { path = "../machine" }
 huntaway-board = { path = "../board" }
 huntaway-git = { path = "../git" }
 huntaway-runs = { path = "../runs" }
+huntaway-flow = { path = "../flow" }
 huntaway-mcp = { path = "../mcp" }
 huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }

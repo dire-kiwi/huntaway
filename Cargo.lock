@@ -2861,6 +2861,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-flow"
+version = "0.1.0"
+dependencies = [
+ "huntaway-agents",
+ "huntaway-board",
+ "huntaway-git",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-shared",
+ "huntaway-store",
+ "huntaway-threads",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-git"
 version = "0.1.0"
 dependencies = [
@@ -3033,6 +3057,7 @@ dependencies = [
  "httpdate",
  "huntaway-agents",
  "huntaway-board",
+ "huntaway-flow",
  "huntaway-git",
  "huntaway-hooks",
  "huntaway-machine",

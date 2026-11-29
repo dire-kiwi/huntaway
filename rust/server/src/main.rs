@@ -276,6 +276,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         let runs = runs.runs.clone();
         move |id: &str| runs.is_running(id)
     }));
+    // R5.4, R5.5: reviews, summaries, merges and stacks, over the runs and git areas.
+    let flow = huntaway_server::flow_area::build(&server, &runs);
+    server.set_flow(flow.clone());
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -306,6 +309,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         git: Some(server.git().clone()),
         terminals: Some(server.terminals.clone()),
         permissions: Some(server.permissions.clone()),
+        flow: Some(flow.clone()),
     });
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();

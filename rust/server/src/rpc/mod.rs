@@ -127,6 +127,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// The flow area (reviews, summaries, merges, stacks: `huntaway-flow`), once the composition root has built it.
+    flow: std::sync::OnceLock<Arc<crate::flow_area::FlowArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -385,6 +387,7 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            flow: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -410,6 +413,16 @@ impl Server {
     /// Gives the server its runs area (once).
     pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
         let _ = self.runs.set(runs);
+    }
+
+    /// The flow area, if the composition root built one.
+    pub fn flow(&self) -> Option<&Arc<crate::flow_area::FlowArea>> {
+        self.flow.get()
+    }
+
+    /// Gives the server its flow area (once).
+    pub fn set_flow(&self, flow: Arc<crate::flow_area::FlowArea>) {
+        let _ = self.flow.set(flow);
     }
 
     fn next_fiber(&self) -> i64 {

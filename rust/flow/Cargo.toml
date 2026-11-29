@@ -1,0 +1,29 @@
+[package]
+name = "huntaway-flow"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's flow (apps/server/src/review, merge): reviews and summaries, the merge queue and its gate, merge targets, stacks"
+
+[dependencies]
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-protocol = { path = "../protocol" }
+huntaway-threads = { path = "../threads" }
+huntaway-agents = { path = "../agents" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+huntaway-runs = { path = "../runs" }
+huntaway-prompts = { path = "../prompts" }
+huntaway-shared = { path = "../shared" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

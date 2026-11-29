@@ -23,6 +23,7 @@ use huntaway_runs::ends::RunExited;
 use huntaway_threads::threads::Threads;
 use tokio::task::JoinHandle;
 
+use crate::flow_area::FlowArea;
 use crate::git_area::GitArea;
 use crate::runs_area::RunsArea;
 
@@ -37,6 +38,8 @@ pub struct Reactor {
     pub terminals: Option<Arc<Terminals>>,
     /// R4.2: the permission prompts a change settles.
     pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
+    /// R5.4, R5.5: reviews, summaries, merges and stacks.
+    pub flow: Option<Arc<FlowArea>>,
 }
 
 impl Reactor {
@@ -49,6 +52,7 @@ impl Reactor {
             git: None,
             terminals: None,
             permissions: None,
+            flow: None,
         }
     }
 }
