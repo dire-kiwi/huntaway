@@ -203,8 +203,7 @@ impl Reviews {
     /// The task's review is over: on to In review from In progress, where it was reviewed, unless it moved on, its
     /// agent is working (or waiting) again, or another review is running.
     async fn leave(&self, id: &str) {
-        let runs = self.runs.clone();
-        let _ = change_task(&self.areas, id, |_, task| {
+        let _ = change_task(&self.areas, id, |tx, task| {
             if task.kind != TaskKind::Task
                 || task.status != Status::InProgress
                 || task.running
@@ -213,8 +212,9 @@ impl Reviews {
             {
                 return Ok(None);
             }
+            // Its runs as this transaction sees them (`Runs::is_running` reads them on a connection of its own).
             if task.review.as_ref().map(|r| r.state) == Some(ReviewState::Running)
-                || runs.is_running(id)
+                || run_rows::has_active(tx, id)?
             {
                 return Ok(None);
             }
@@ -528,9 +528,10 @@ impl Reviews {
         // The agent may have started again while git was read: `supersede` found no review to stop then, so this one
         // would review work that's changing, or has changed since it was read if that run has ended too. Once this is
         // recorded, a run that starts has it to stop.
-        let runs = self.runs.clone();
         let recorded = change_task(areas, &task.id, |tx, _| {
-            if repo::later_run(tx, &task.id, last_run.as_deref())? || runs.is_running(&task.id) {
+            if repo::later_run(tx, &task.id, last_run.as_deref())?
+                || run_rows::has_active(tx, &task.id)?
+            {
                 return Ok(None);
             }
             Ok(Some(TaskColumns {
@@ -807,7 +808,6 @@ impl Reviews {
 
     /// Give a task out of rounds of fixes as many again (at least one): its agent is sent the issues once more.
     pub async fn extend(&self, id: &str) -> R<Task> {
-        let runs = self.runs.clone();
         let extended = change_task_with(&self.areas, id, |tx, task| {
             let project = match (&task.project_id, task.kind) {
                 (Some(p), TaskKind::Task) => huntaway_store::rows::project::get(tx, p)?,
@@ -816,7 +816,7 @@ impl Reviews {
             let Some(project) = project else {
                 return Err(FlowError::conflict("only tasks in a project are reviewed"));
             };
-            let running = task.running || runs.is_running(&task.id);
+            let running = task.running || run_rows::has_active(tx, &task.id)?;
             let (review, more) =
                 decide_extend(task, running, project.review_rounds).map_err(FlowError::conflict)?;
             Ok(Some((

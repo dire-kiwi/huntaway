@@ -349,9 +349,11 @@ impl Summaries {
             .await?;
         }
         // The agent may have started again meanwhile (and found no summary to stop): recorded only if it hasn't.
-        let runs = self.runs.clone();
+        // Its runs as this transaction sees them (`Runs::is_running` reads on a connection of its own).
         let recorded = change_task(areas, &task.id, |tx, _| {
-            if repo::later_run(tx, &task.id, last_run.as_deref())? || runs.is_running(&task.id) {
+            if repo::later_run(tx, &task.id, last_run.as_deref())?
+                || run_rows::has_active(tx, &task.id)?
+            {
                 return Ok(None);
             }
             Ok(Some(TaskColumns {

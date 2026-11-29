@@ -587,3 +587,7 @@ pub fn stop_summaries(
         running,
     ))
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;
