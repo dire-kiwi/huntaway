@@ -217,8 +217,7 @@ impl Named {
 
     /// Adds the projects and tasks of a host's report on a profile.
     pub fn add(&mut self, target: &Target, projects: &[AnalyticsProject], tasks: &[AnalyticsTask]) {
-        let mut slot = self.projects.len() - 1;
-        for p in projects {
+        for (slot, p) in (self.projects.len() - 1..).zip(projects) {
             // Colour follows the project, in the order projects were created, whatever is shown.
             self.projects.insert(
                 p.id.clone(),
@@ -230,7 +229,6 @@ impl Named {
                     color: PALETTE.get(slot).copied().unwrap_or(NEUTRAL),
                 },
             );
-            slot += 1;
         }
         for t in tasks {
             let project_id = t.project_id.clone().unwrap_or_else(|| SCRATCH.into());

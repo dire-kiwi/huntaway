@@ -19,6 +19,38 @@ pub fn hex(s: &str) -> Rgba {
     rgb(u32::from_str_radix(s.trim_start_matches('#'), 16).unwrap_or(0x6b6b7b))
 }
 
+/// Text on one line in a box as wide as Chromium makes it (`huntaway_widgets::text::sized_text`), measured as it's
+/// drawn: for a row of labels, which GPUI would otherwise push a pixel right each.
+#[derive(gpui::IntoElement)]
+pub struct Label {
+    text: SharedString,
+    size: f32,
+    weight: gpui::FontWeight,
+}
+
+/// `text` at `size` px in the sans, its width Chromium's.
+pub fn label(text: impl Into<SharedString>, size: f32) -> Label {
+    Label {
+        text: text.into(),
+        size,
+        weight: gpui::FontWeight::NORMAL,
+    }
+}
+
+impl Label {
+    pub fn bold(mut self) -> Self {
+        self.weight = gpui::FontWeight::BOLD;
+        self
+    }
+}
+
+impl gpui::RenderOnce for Label {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        huntaway_widgets::text::sized_text(window, self.text, theme::SANS, self.size, self.weight)
+            .font_weight(self.weight)
+    }
+}
+
 // ---- dates and times (en-US) -------------------------------------------------------------------------------------
 
 const MONTHS: [&str; 12] = [
@@ -234,6 +266,8 @@ pub fn tile(
 ) -> Div {
     div()
         .flex_1()
+        // 98.5px in Chromium: its bottom edge snaps a half down the page.
+        .h(px(99.))
         .min_w_0()
         .rounded(px(8.))
         .border_1()

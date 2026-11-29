@@ -160,7 +160,7 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
                         .hover(|s| s.text_color(theme::fg()))
                 })
                 .on_click(move |_, w, cx| f(&value, w, cx))
-                .child(label)
+                .child(chart::label(label, 12.))
         }))
 }
 
@@ -522,14 +522,16 @@ impl Analytics {
             .px(px(if narrow { 12. } else { 20. }))
             .border_b_1()
             .border_color(theme::line())
-            .child(huntaway_widgets::controls::MenuButton::new(
-                move |_, _, cx| {
-                    app.update(cx, |a, cx| {
-                        a.drawer_open = true;
-                        cx.notify();
-                    })
-                },
-            ))
+            .when(narrow, |d| {
+                d.child(huntaway_widgets::controls::MenuButton::new(
+                    move |_, _, cx| {
+                        app.update(cx, |a, cx| {
+                            a.drawer_open = true;
+                            cx.notify();
+                        })
+                    },
+                ))
+            })
             .child(text(14., 21.).flex_none().semibold().child("Analytics"))
             .child(segmented(
                 "analytics-tab",
@@ -931,7 +933,6 @@ impl Render for Analytics {
         }
         self.ensure_read(false, cx);
         let range = self.range(cx);
-        let narrow = huntaway_widgets::narrow(window);
         let root = div()
             .flex()
             .flex_col()
@@ -968,7 +969,7 @@ impl Render for Analytics {
                             .flex()
                             .flex_col()
                             .gap(px(24.))
-                            .p(px(if narrow { 24. } else { 24. }))
+                            .p(px(24.))
                             .children(body),
                     ),
             )

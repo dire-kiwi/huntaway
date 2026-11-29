@@ -209,7 +209,10 @@ pub struct LimitRow {
 
 pub fn limit_rows(turns: &[CTurn], compactions: &[CCompaction], limits: &[i64]) -> Vec<LimitRow> {
     let total = turns.len();
-    let total_cost: f64 = turns.iter().map(|t| t.cost.unwrap_or(0.)).sum();
+    let total_cost: f64 = turns
+        .iter()
+        .map(|t| t.cost.unwrap_or(0.))
+        .fold(0., |a, b| a + b);
     limits
         .iter()
         .map(|&limit| {
@@ -218,7 +221,7 @@ pub fn limit_rows(turns: &[CTurn], compactions: &[CCompaction], limits: &[i64]) 
                 .iter()
                 .filter(|t| t.start_tokens.unwrap_or(0) > limit)
                 .map(|t| t.cost.unwrap_or(0.))
-                .sum();
+                .fold(0., |a, b| a + b);
             let tasks: std::collections::HashSet<&str> =
                 past.iter().map(|t| t.task_id.as_str()).collect();
             LimitRow {
@@ -289,7 +292,7 @@ pub fn by_task(turns: &[CTurn], compactions: &[CCompaction]) -> Vec<TaskContext>
         r.peak = r.peak.max(c.tokens.unwrap_or(0));
     }
     let mut out: Vec<TaskContext> = m.into_values().collect();
-    out.sort_by(|a, b| b.peak.cmp(&a.peak));
+    out.sort_by_key(|a| std::cmp::Reverse(a.peak));
     out
 }
 
