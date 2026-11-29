@@ -93,20 +93,20 @@ impl Features for Served {
         let fut = l.hover(&self.uri, position_of(text, offset));
         cx.spawn(async move |cx| {
             let md = fut.await?;
+            let width = hover_width(&md);
             let r: Option<AnyView> = cx.update(|cx| {
-                let v: AnyView = cx
-                    .new(|cx| {
-                        huntaway_markdown::Markdown::new(
-                            md,
-                            huntaway_markdown::Options {
-                                highlight_code: true,
-                                task_refs: false,
-                                ..Default::default()
-                            },
-                            cx,
-                        )
-                    })
-                    .into();
+                let md = cx.new(|cx| {
+                    huntaway_markdown::Markdown::new(
+                        md,
+                        huntaway_markdown::Options {
+                            highlight_code: true,
+                            task_refs: false,
+                            ..Default::default()
+                        },
+                        cx,
+                    )
+                });
+                let v: AnyView = cx.new(|_| HoverBox { md, width }).into();
                 Some(v)
             });
             r
@@ -161,6 +161,30 @@ impl Features for Served {
             })
             .detach();
     }
+}
+
+/// A hover's Markdown as wide as its longest line wants (Monaco's hover is as wide as its content, up to 500px): a
+/// Markdown view has no width of its own.
+struct HoverBox {
+    md: Entity<huntaway_markdown::Markdown>,
+    width: f32,
+}
+
+impl Render for HoverBox {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(self.width)).child(self.md.clone())
+    }
+}
+
+/// How wide a hover's text is, roughly: its longest line, without Markdown's marks, in the editor's mono.
+fn hover_width(md: &str) -> f32 {
+    let longest = md
+        .lines()
+        .filter(|l| !l.starts_with("```") && l.trim() != "---")
+        .map(|l| l.trim_start_matches(['#', ' ', '-', '*', '>']).replace(['`', '*', '_'], "").chars().count())
+        .max()
+        .unwrap_or(0);
+    (longest as f32 * 7.6 + 4.).clamp(120., 484.)
 }
 
 /// An `editor` fence: an editor on its file, once it's read.

@@ -400,7 +400,11 @@ pub fn enter(text: &str, sel: (usize, usize), lang: &str, indent: Indent) -> Edi
     let trimmed = before.trim_end();
     let last = trimmed.chars().next_back();
     let first_after = after.trim_start().chars().next();
-    if c_like(lang) {
+    // Monaco's TypeScript and JavaScript carry a doc comment on (their `onEnterRules`); its C and the rest don't.
+    if matches!(
+        lang,
+        "typescript" | "typescriptreact" | "javascript" | "javascriptreact" | "tsx" | "jsx"
+    ) {
         let t = before.trim_start();
         // A doc comment begun: ` * ` on the next line, and its end after it when the caret was before ` */`.
         if t.starts_with("/**") && !t[3..].contains("*/") {
@@ -668,9 +672,10 @@ mod tests {
         let text = "a\n  ";
         let e = enter(text, (4, 4), "c", TWO);
         assert_eq!(apply(text, &e), "a\n\n  ");
-        // A doc comment goes on.
+        // A doc comment goes on in TypeScript, not in C.
         let text = "/**";
-        assert_eq!(apply(text, &enter(text, (3, 3), "c", TWO)), "/**\n * ");
+        assert_eq!(apply(text, &enter(text, (3, 3), "typescript", TWO)), "/**\n * ");
+        assert_eq!(apply(text, &enter(text, (3, 3), "c", TWO)), "/**\n");
     }
 
     #[test]
