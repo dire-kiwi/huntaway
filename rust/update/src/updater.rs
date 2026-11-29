@@ -781,6 +781,10 @@ fn up_to_date() -> UpdateResult {
     }
 }
 
+#[cfg(test)]
+#[path = "updater_tests.rs"]
+mod tests;
+
 fn with_commit(commit: &str) -> UpdateResult {
     UpdateResult {
         ok: lit::True,

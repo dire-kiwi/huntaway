@@ -1107,7 +1107,8 @@ array, where Effect wants an object.
 
 #### As built in R7.11 (analytics) and R3.6 (`profiles/usage`): `huntaway-update`, `huntaway-board::usage`
 
-- **`huntaway-update`** (`rust/update`) has `analytics` so far (the updater comes with R8): `Analytics` (`report`,
+- **`huntaway-update`** (`rust/update`) has, since R9.1, `supervisor`, `restarts`, `updater`, `releases` (with
+  `releases::rules`, the pure rules) and `service` (04-milestones.md, R9 as built); and `analytics`: `Analytics` (`report`,
   `context_stats`, `token_stats`, over `Db::read`), `analytics::repo` (AnalyticsRepo.ts's statements, word for word,
   so SQLite breaks ties the same way, and `ThreadStore.userMessagesBetween`'s, as the threads area has no rows yet) and
   `analytics::disk::Disk` (Disk.ts: the walk on a blocking thread, paths compared as strings as Node's `path` normalises

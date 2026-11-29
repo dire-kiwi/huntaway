@@ -340,6 +340,57 @@ tab), built with G5.2, and Settings → Notifications' permission and push with 
 | R9.4 | Rehearsal folders | `ReadOnlyMain`, `ImportGuard`, the read-only spawner, `AuthReadOnly` | 850 | R9.1 | ../06 A read-only server | `rehearsal.test.ts` in `e2e-rust` |
 | R9.5 | The host switch | Every e2e file, wire scenario and folder round trip green; `fake-claude`, `fake-gh` and the fakes ported to `huntaway-testing`; the React+Rust pairing whole; the switch on each host (the user's); the TypeScript server kept one release as the way back, then removed | 5,500 (`packages/testing`) | R9.2, R9.3, R9.4, R7, R6 | 03 | The React+Rust pairing passes the whole suite |
 
+R9.1, R9.3 and R9.4 are done in HE-141, with R9.2's `Releases` and `Service` (which R9.1's `admin.*` needs), and the
+phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2 had not brought):
+
+- **`HUNTAWAY_IMPL=rust`** in `apps/server/bin/huntaway`: every subcommand and hook execs `huntaway-rs`
+  (`$HUNTAWAY_RS_BIN`, else a Rust release's `huntaway-rs` beside the launcher, else the checkout's
+  `target/debug/huntaway-rs`); `serve` runs it in node's place under the launcher's loop, so restarts, crashes and an
+  Update's exec go as they do for node. A TypeScript release package (`server/` beside the launcher) runs its own
+  server whatever the variable says, so a Rust host updates onto a TypeScript release and rolls back to itself.
+  `scripts/test-server.sh` keeps the variable, builds `huntaway-rs` for it, and seeds a Rust host over its RPC.
+- **R9.3, the command line** (`huntaway-server::cli`): effect/cli's lexer, parser, values, help and refusals
+  (`cli::parse`, `cli::help`) over `bin.ts`'s commands, so `huntaway-rs` takes and refuses the same command lines with
+  the same words and exit codes; `serve`, `token`, `rpc` (`--list` is `CliRpcs`; a payload is checked as the server
+  decodes it, now with where in it, `Expected string\n  at ["id"]`, on the server too), `ssh-host`, `install-service`
+  (the unit's text, never installed by a test), `telemetry`, `google-auth` (the loopback PKCE flow, against a fake
+  token endpoint in its tests) and `import-legacy`, which says it isn't ported (05, Q9). `methods` and `seed` are
+  the Rust server's own, unlisted. Not ported: `--wizard` and `--completions`' scripts (they say so). Checked by
+  `scripts/cli-diff.mjs`: 89 cases the same on both launchers (help of every command, refusals, versions, `rpc`
+  against a dead, far, live-port and real test server, `ssh-host`, `token`), 3 known (`import-legacy`, `--wizard`,
+  `--completions zsh`); `google-auth`'s stdout isn't compared (the TypeScript also prints a stack trace there).
+- **R9.1, restarts and updates** (`huntaway-update`): `supervisor` (the restart file, exit 75, `started`, the
+  launcher's going), `restarts` (the one job, `restart` and `restart_log` events), `updater` (`admin.status` with the
+  checkout's, the deployment's, the release's and the service's fields; Rebuild & restart, which builds the web UI,
+  then `cargo build -p huntaway-server -p ia-shim`, then execs `bin/huntaway`; `--update-from`; a hub's bundle or
+  commit; `body_for`), `releases` (GitHub's list from `HUNTAWAY_RELEASE_API`, the download with `release_download`
+  progress, sha256, the tarball's rules, the smoke test, staging, Update, Roll back, `settle`, `exec_installed` at
+  startup) and `service` (the unit, status, install, the hand-over, behind a `Systemd` trait). `HostUpdates` (a hub's
+  push to a linked host) waits for R8's links: `body_for` is ready for it. Checked by the cases of Supervisor.test.ts,
+  Restarts', Service.test.ts, releases/rules.test.ts and Updater.test.ts (but `buildsShim`, which a cargo rebuild has no
+  use for), wire cases (`admin.*`'s refusals) and `launcher.test.ts`, `releases.test.ts` and `server.test.ts` with
+  `HUNTAWAY_IMPL=rust` (below).
+- **R9.4, rehearsal folders** (`rpc::readonly`, `serve_read_only` in `main.rs`): `AuthReadOnly`, every change and
+  every RPC of a group without reads refused by its route, `public.*`, `hub.hosts.*`, `hub.devices.*`, `speech.*` and
+  the guide's read-only answers, 127.0.0.1 unless `--host`, the RPC, health and UI routes only, and none of the
+  board's loops. Checked by `tests/parity/rehearsal-check.mjs` (an imported folder from `@huntaway/testing`, served by
+  each host through the launcher: every read and change of the contract, the tokens, `host.info`, and the
+  repository and old folder byte for byte as they were after; 244 of 250 outcomes the same, the others reads the Rust
+  host doesn't serve yet: `board.previewStatus`, `tasks.fanout`, `projects.systemPrompt`, `workflows.*`), the route
+  and session cases of ReadOnlyMain.test.ts, and `rehearsal.test.ts` with `HUNTAWAY_IMPL=rust`.
+- **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
+  `huntaway-server::devices`. `tests/parity/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
+  finds the demo board's tasks in its Tasks tab. Not done: a device through a hub's relay, and its open streams ended
+  on unpairing (R8).
+
+`pnpm test:e2e` with `HUNTAWAY_IMPL=rust` (each server, its restarts included, `huntaway-rs` under the launcher): 30
+of 50 pass (17 of 25 files whole: `releases`, `rehearsal`, `restart`, `server`, `runs`, `board`,
+`threads`, `permissions`, `mcp`, `boardTools`, `flow`, `hooks`, `automations`, `learning`, `guide`, `codex`, `acp`; and 3 of `launcher`'s 5).
+The 20 that fail: the 16 of `hosts*.test.ts` (links, the relay, SSH, mesh, sync and a device through a hub: R8, not on
+the Rust host yet), `docs.test.ts`'s 2 (the docs plugin's MCP server and its page: R7.13's plugins), and
+`launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
+which `HUNTAWAY_IMPL=rust` gives `huntaway-rs` instead; they pass on the TypeScript server).
+
 ## G0: the UI's foundation
 
 G0.1 is R0.4, the skeleton. In HE-141, G0.2 is built (`rust/client`, with the GPUI board following a TS server's board
