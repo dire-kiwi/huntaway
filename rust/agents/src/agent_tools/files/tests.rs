@@ -357,7 +357,7 @@ fn lists_a_claude_tasks_skills() {
     .map(|s| s.to_string())
     .collect();
     let got: Vec<(String, String)> =
-        claude_skills(&config, &[repo.clone()], Some(&main), &last_run)
+        claude_skills(&config, std::slice::from_ref(&repo), Some(&main), &last_run)
             .into_iter()
             .map(|s| (s.name, s.description))
             .collect();

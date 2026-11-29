@@ -29,6 +29,7 @@ pub mod browser;
 pub mod composer;
 pub mod data;
 pub mod desktop;
+pub mod documents;
 pub mod extras;
 pub mod graph;
 pub mod live;

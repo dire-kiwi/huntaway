@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 
-use huntaway_agents::claude::access::RunTools;
 use huntaway_agents::claude::launch::{
     BoardMcp, ClaudeLaunchInput, LaunchSpec, LaunchTask, claude_launch, recorded_effort,
 };
@@ -664,7 +663,7 @@ impl LaunchFacts {
                 .agent_tools
                 .get()
                 .map(|t| t.for_run(&task))
-                .unwrap_or_else(RunTools::default),
+                .unwrap_or_default(),
             served,
             github_account: non_blank(project.as_ref().and_then(|p| p.github_account.as_deref()))
                 .or_else(|| non_blank(profile.as_ref().and_then(|p| p.github_account.as_deref()))),

@@ -1009,7 +1009,7 @@ impl AgentTools {
             let git_ref = check_ref(git_ref)?;
             let subdir = check_subdir(subdir)?;
             let _busy = self.busy.lock().await;
-            let all = self.db.read(|c| Self::sources(c))?;
+            let all = self.db.read(Self::sources)?;
             if all
                 .iter()
                 .any(|o| o.url == url && o.r#ref == git_ref && o.subdir == subdir)
@@ -1145,7 +1145,7 @@ impl AgentTools {
     /// Settings sync's sources (HE-46): those it added, which have no clone yet, are cloned (one that fails says why
     /// on the source, and is tried again next time), and the clones of sources it removed are deleted.
     pub async fn catch_up(&self) {
-        let Ok(sources) = self.db.read(|c| Self::sources(c)) else {
+        let Ok(sources) = self.db.read(Self::sources) else {
             return;
         };
         for s in sources {
@@ -1153,7 +1153,7 @@ impl AgentTools {
                 self.changed();
             }
         }
-        let Ok(sources) = self.db.read(|c| Self::sources(c)) else {
+        let Ok(sources) = self.db.read(Self::sources) else {
             return;
         };
         let root = self.sources_root();
@@ -1207,8 +1207,7 @@ impl AgentTools {
                 mut servers,
             } = effective(&inv, &[]);
             let mut o = Overrides::default();
-            let root: PathBuf;
-            match scope {
+            let root: PathBuf = match scope {
                 Scope::Project {
                     project,
                     thread,
@@ -1232,12 +1231,12 @@ impl AgentTools {
                         servers.retain(|s| !off.contains(&s.name));
                         o.disabled_mcp_servers.extend(off);
                     }
-                    root = match thread {
+                    match thread {
                         Some(t) if !extra.is_empty() => {
                             self.thread_skills_root(&ThreadSkillsOwner::Project(project.clone()), t)
                         }
                         _ => self.data.project_dir(project).join("agent"),
-                    };
+                    }
                 }
                 Scope::Profile {
                     profile,
@@ -1245,13 +1244,10 @@ impl AgentTools {
                 } => {
                     skills = effective(&inv, &learning_skills()).skills;
                     servers.retain(|s| s.name != GOOGLE_SERVER);
-                    root = self
-                        .thread_skills_root(&ThreadSkillsOwner::Profile(profile.clone()), thread);
+                    self.thread_skills_root(&ThreadSkillsOwner::Profile(profile.clone()), thread)
                 }
-                Scope::Profile { profile, .. } => {
-                    root = self.data.profile_dir(profile).join("agent");
-                }
-            }
+                Scope::Profile { profile, .. } => self.data.profile_dir(profile).join("agent"),
+            };
             Ok((skills, servers, o, root))
         })?;
         let root = root.display().to_string();

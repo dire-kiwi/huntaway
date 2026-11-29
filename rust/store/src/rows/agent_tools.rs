@@ -313,9 +313,12 @@ pub fn switches(conn: &Connection, scope: &str, scope_id: &str) -> Result<Vec<(S
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Item ids and whether each is on, in the database's order.
+pub type SwitchList = Vec<(String, bool)>;
+
 /// Every profile (in their order) with its switches.
-pub fn profile_switches(conn: &Connection) -> Result<Vec<(String, Vec<(String, bool)>)>> {
-    let mut out: Vec<(String, Vec<(String, bool)>)> = Vec::new();
+pub fn profile_switches(conn: &Connection) -> Result<Vec<(String, SwitchList)>> {
+    let mut out: Vec<(String, SwitchList)> = Vec::new();
     {
         let mut st = conn.prepare_cached("SELECT id FROM profiles ORDER BY created_at, rowid")?;
         for id in st.query_map([], |r| r.get::<_, String>(0))? {
