@@ -81,9 +81,17 @@ export function useBoardTasks({
         ...list.filter((t) => t.project_id && byId.has(`${t.host_id}:${t.project_id}`) && t.kind === "task" && !t.parent_id && !isLearningThread(t)),
         ...(group && hostId ? groupTasks(list, hostId, group) : []),
         // Not the profile's assistant, which the sidebar opens, nor its routines' threads, nor its pens thread, which the
-        // pens' tab bar does.
+        // pens' tab bar does, nor the thread of a learning subject of no project (HE-135), which the profile's Learn page does.
         ...(profiles
-          ? list.filter((t) => !t.project_id && t.kind === "task" && !isAssistants(t) && !isPenThreads(t) && profiles.has(`${t.host_id}:${t.profile_id}`))
+          ? list.filter(
+              (t) =>
+                !t.project_id &&
+                t.kind === "task" &&
+                !isAssistants(t) &&
+                !isPenThreads(t) &&
+                !isLearningThread(t) &&
+                profiles.has(`${t.host_id}:${t.profile_id}`),
+            )
           : []),
       ]
       const kept = only ? picked.filter(only) : picked

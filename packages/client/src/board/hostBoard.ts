@@ -339,7 +339,8 @@ function applyEvent(board: HostBoard, message: Exclude<BoardEvent, { readonly ty
     // HE-127
     case "learning": {
       const learning = new Map(board.learning)
-      for (const key of [message.subject_id, message.project_id, message.profile_id]) learning.set(key, message.seq)
+      // A subject of no project (HE-135) is its profile's alone.
+      for (const key of [message.subject_id, message.project_id, message.profile_id]) if (key !== null) learning.set(key, message.seq)
       return { ...next, learning }
     }
     // 6.8: for push; the board has nothing of them.

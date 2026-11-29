@@ -2,9 +2,10 @@ import { Option, Schema } from "effect"
 import { ObjectiveId, ProfileId, ProjectId, QuestionId, SubjectId, TaskId } from "./ids.ts"
 import { Timestamp } from "./time.ts"
 
-// Learning (HE-125, docs/plan/16-learning.md): a project's subjects, each learnt on its own in its own thread, with its
-// objectives and the record of every question asked on it. The level of each objective, and whether the subject is
-// known, are worked out by the server from the questions (`learning/decide.ts`), never stored or set by hand.
+// Learning (HE-125, docs/plan/16-learning.md): a profile's subjects, each learnt on its own in its own thread, with its
+// objectives and the record of every question asked on it. A subject is a part of one of the profile's projects, or of
+// no project (HE-135: "rocket engines"). The level of each objective, and whether the subject is known, are worked out
+// by the server from the questions (`learning/decide.ts`), never stored or set by hand.
 
 /** The kinds of question, easiest first, as the `learning-quiz` skill orders them. */
 export const QuestionKind = Schema.Literals(["pick", "find", "read", "explain", "predict", "fix", "write"])
@@ -47,8 +48,9 @@ export interface LevelCounts extends Schema.Schema.Type<typeof LevelCounts> {}
 export const LearningSubject = Schema.Struct({
   id: SubjectId,
   profile_id: ProfileId,
-  project_id: ProjectId,
-  /** "Roadbook: the language". Unique among the profile's subjects of the project. */
+  /** The project it's a part of; null for a subject of no project (HE-135), which is its profile's alone. */
+  project_id: Schema.NullOr(ProjectId),
+  /** "Roadbook: the language". Unique among the profile's subjects of the project, or among its subjects of no project. */
   name: Schema.String,
   /** What it covers and what for, in the user's words. */
   scope: Schema.String,
@@ -56,7 +58,7 @@ export const LearningSubject = Schema.Struct({
   guide: Schema.NullOr(Schema.String),
   /** Its thread (`task_type` `learning`); null once that's gone. */
   task_id: Schema.NullOr(TaskId),
-  /** The commit its questions were last checked against. */
+  /** The commit its questions were last checked against (a subject of a project's). */
   commit: Schema.NullOr(Schema.String),
   status: SubjectStatus,
   /** When it was last marked known. */
@@ -80,7 +82,10 @@ export const LearningObjective = Schema.Struct({
   text: Schema.String,
   /** A core objective has to be solid for the subject to be known; an extra one doesn't. */
   core: Schema.Boolean,
-  /** Where it is in the code: files, symbols, lines, as text (`crates/ir/src/hash.rs:40`, `` `Machine::hash` ``). */
+  /**
+   * Where it is in the code: files, symbols, lines, as text (`crates/ir/src/hash.rs:40`, `` `Machine::hash` ``). For a
+   * subject of no project, where it is in its sources: the guide's page, a link.
+   */
   refs: Schema.Array(Schema.String),
   /** The kinds of question that can test it. */
   kinds: Schema.Array(QuestionKind),
@@ -144,9 +149,14 @@ export const LearningSubjectDetail = Schema.Struct({
 })
 export interface LearningSubjectDetail extends Schema.Schema.Type<typeof LearningSubjectDetail> {}
 
-/** What `learning.create` takes: the subject, which its thread starts on. */
+/**
+ * What `learning.create` takes: the subject, which its thread starts on. Of a project (`project_id`), or of no project
+ * (HE-135): then `profile_id` says whose it is.
+ */
 export const NewSubject = Schema.Struct({
-  project_id: ProjectId,
+  project_id: Schema.optional(Schema.NullOr(ProjectId)),
+  /** The profile of a subject of no project. With a project, the project's own (any other is refused). */
+  profile_id: Schema.optional(ProfileId),
   name: Schema.String,
   /** What it should cover and what for. Default "". */
   scope: Schema.optional(Schema.String),

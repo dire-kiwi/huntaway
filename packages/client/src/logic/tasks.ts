@@ -1,7 +1,7 @@
 import { DateTime } from "effect"
 import type { BackgroundItem, BackgroundWork, PermissionMode, PrChecks, Project, Status, Task, TaskServer, Todo, TrackedItem } from "@huntaway/contracts"
 import { isAssistants } from "./assistant.ts"
-import { isPenThreads } from "./pens.ts"
+import { isLearningThread, isPenThreads } from "./pens.ts"
 
 // The task predicates and constants of the old packages/client's tasks.ts, kept by name. A task from the contract has
 // every field, so the old fallbacks for hosts that left one out are gone.
@@ -154,11 +154,11 @@ export const isScratch = (t: Pick<Task, "kind" | "task_type">): boolean => t.kin
 export const isGroupTask = (t: Pick<Task, "kind" | "project_id" | "group_name">): boolean => t.kind === "task" && !t.project_id && !!t.group_name
 
 /**
- * What goes before a task's number: its project's key, `G` for a group task, `S` for a scratch task and the pens' threads,
- * `A` for its profile's assistant and its routines' threads.
+ * What goes before a task's number: its project's key, `G` for a group task, `S` for a scratch task, the pens' threads
+ * and a learning thread in no project, `A` for its profile's assistant and its routines' threads.
  */
 export const keyPrefix = (t: Pick<Task, "kind" | "task_type" | "project_id" | "group_name">, project?: Pick<Project, "key">): string =>
-  project?.key ?? (t.project_id ? "T" : t.group_name ? "G" : isScratch(t) || isPenThreads(t) ? "S" : isAssistants(t) ? "A" : "T")
+  project?.key ?? (t.project_id ? "T" : t.group_name ? "G" : isScratch(t) || isPenThreads(t) || isLearningThread(t) ? "S" : isAssistants(t) ? "A" : "T")
 
 /** The task's key (`HE-2`): the server works it out, so no client derives it. */
 export const taskKey = (t: Pick<Task, "key">): string => t.key

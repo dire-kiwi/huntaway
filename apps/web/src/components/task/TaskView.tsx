@@ -281,7 +281,8 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
   // The profile's pens thread, and each pen's own: conversations in no repository, like the assistant. HE-105: a stack's
   // own thread is a conversation too, with no changes of its own.
   const pensThread = isPenThreads(task) || isStackThread(task)
-  // HE-130: a learning subject's thread is a conversation too, in its own folder, reached from its project's Learn page.
+  // HE-130: a learning subject's thread is a conversation too, in its own folder, reached from its project's Learn page,
+  // or (HE-135: a subject of no project) its profile's.
   const learning = isLearningThread(task)
   // One in no project is on its profile's board (a scratch task can be in a project).
   const profileScratch = scratch && !task.project_id
@@ -336,6 +337,7 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
     else if (assistant && profileName) navigate({ name: "profile", profile: profileName })
     else if (routine && profileName) navigate({ name: "assistant", profile: profileName })
     else if (learning && project) navigate({ name: "learn", projectId: project.id })
+    else if (learning && profileName) navigate({ name: "profileLearn", profile: profileName })
     else if (project) navigate(mode === "page" ? href({ name: "board", projectId: project.id }) : boardTaskUrl(project.id, task.id))
   }
 
@@ -477,9 +479,11 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
       ? navigate(learning ? { name: "learn", projectId: project.id } : { name: "board", projectId: project.id })
       : group !== undefined
         ? navigate({ name: "group", hostId: task.host_id, group })
-        : (profileScratch || assistant) && profileName
-          ? navigate({ name: "profile", profile: profileName })
-          : history.back()
+        : learning && profileName
+          ? navigate({ name: "profileLearn", profile: profileName })
+          : (profileScratch || assistant) && profileName
+            ? navigate({ name: "profile", profile: profileName })
+            : history.back()
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
@@ -506,7 +510,9 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
             ) : routine ? (
               <span title="A routine's run of the profile's assistant: back to the assistant">{profileName}'s assistant</span>
             ) : learning ? (
-              <span title="A learning subject's thread: back to the project's Learn page">{project?.name} · Learn</span>
+              <span title={`A learning subject's thread: back to the ${project ? "project" : "profile"}'s Learn page`}>
+                {project?.name ?? profileName} · Learn
+              </span>
             ) : (
               project?.name
             )}

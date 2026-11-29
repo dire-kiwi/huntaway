@@ -150,6 +150,14 @@ const cases: ReadonlyArray<Case> = [
     key: "HE",
   },
   {
+    name: "the thread of a learning subject of no project, in none, keyed with the scratch tasks (HE-135)",
+    fields: { project_id: null, task_type: "learning", learning_subject_id: subject, use_worktree: false },
+    kind: { _tag: "Learning", project_id: null, subject },
+    onBoard: false,
+    status: true,
+    key: "S",
+  },
+  {
     name: "a learning thread without its subject (none is made so) works as a scratch task",
     fields: { task_type: "learning", use_worktree: false },
     kind: { _tag: "Scratch", project_id: project },
@@ -230,6 +238,10 @@ describe("threadKindOf", () => {
     const learning = threadKindOf(row({ task_type: "learning", learning_subject_id: subject, use_worktree: false }))
     for (const status of blocked) expect(canMoveTo(learning, status)).toBe(false)
     expect(canMoveTo(learning, "in_progress")).toBe(true)
+    // HE-135: and one in no project.
+    const alone = threadKindOf(row({ project_id: null, task_type: "learning", learning_subject_id: subject, use_worktree: false }))
+    for (const status of blocked) expect(canMoveTo(alone, status)).toBe(false)
+    expect(canMoveTo(alone, "needs_attention")).toBe(true)
     expect(canMoveTo(threadKindOf(row({})), "ready_for_merge")).toBe(true)
     expect(canMoveTo(threadKindOf(row({ kind: "review", parent_id: parent })), "todo")).toBe(false)
   })

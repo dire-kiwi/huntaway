@@ -6,11 +6,14 @@ export interface StartFacts {
   readonly scope: string
   /** Its guide's slug, if it has one already. */
   readonly guide: string | null
+  /** Whether it's a part of a project. One that isn't (HE-135) is learnt from sources the agent finds, not a repository. */
+  readonly project: boolean
 }
 
 export const startMessage = (s: StartFacts): string =>
   `Start the subject "${s.name}".` +
   (s.scope === "" ? "" : `\n\nWhat it should cover, and what for: ${s.scope}`) +
+  (s.project ? "" : "\n\nIt isn't a part of a project: there is no repository for it. Teach it from sources you find and read.") +
   (s.guide === null
     ? "\n\nIt has no guide yet: propose its outline and objectives, then write one."
     : `\n\nIts guide is the Docs document \`${s.guide}\`: read it, then go on to the quiz.`)

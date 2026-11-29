@@ -11,7 +11,7 @@ import { Auth, RequiredScope } from "../session.ts"
  * marked.
  */
 export class LearningRpcs extends RpcGroup.make(
-  /** A project's subjects, or a profile's (every project's): exactly one of the two. Oldest first. */
+  /** A project's subjects, or a profile's (every project's, and those of no project): exactly one of the two. Oldest first. */
   Rpc.make("learning.subjects", {
     payload: { project_id: Schema.optional(ProjectId), profile_id: Schema.optional(ProfileId) },
     success: Schema.Array(LearningSubject),
@@ -22,7 +22,10 @@ export class LearningRpcs extends RpcGroup.make(
     RequiredScope,
     "read",
   ),
-  /** Makes a subject and its thread (a `task` event), and starts the thread. `Conflict` (`duplicate_name`) for a name the project has. */
+  /**
+   * Makes a subject and its thread (a `task` event), and starts the thread. Of a project, or of a profile alone
+   * (HE-135). `Conflict` (`duplicate_name`) for a name the project (or the profile, of its subjects of no project) has.
+   */
   Rpc.make("learning.create", {
     payload: { subject: NewSubject },
     success: LearningSubject,
@@ -34,6 +37,6 @@ export class LearningRpcs extends RpcGroup.make(
     success: LearningSubject,
     error: Schema.Union([NotFound, Invalid, Conflict, Unavailable]),
   }).annotate(RequiredScope, "operate"),
-  /** Deletes a subject, its objectives and questions, and its thread (its agent stopped). Its project's other subjects are left. */
+  /** Deletes a subject, its objectives and questions, and its thread (its agent stopped). The other subjects are left. */
   Rpc.make("learning.remove", { payload: { id: SubjectId }, error: Schema.Union([NotFound, Unavailable]) }).annotate(RequiredScope, "operate"),
 ).middleware(Auth) {}

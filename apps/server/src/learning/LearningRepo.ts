@@ -20,7 +20,8 @@ const Time = Schema.NullOr(Timestamp)
 const SubjectRow = Schema.Struct({
   id: SubjectId,
   profile_id: ProfileId,
-  project_id: ProjectId,
+  /** HE-135: null for a subject of no project. */
+  project_id: Schema.NullOr(ProjectId),
   name: Schema.String,
   scope: Schema.String,
   guide: Text,
@@ -91,7 +92,7 @@ FROM learning_questions`
 export interface NewSubjectRow {
   readonly id: SubjectId
   readonly profile_id: ProfileId
-  readonly project_id: ProjectId
+  readonly project_id: ProjectId | null
   readonly name: string
   readonly scope: string
   readonly guide: string | null
@@ -124,11 +125,13 @@ export type NewQuestionRow = Omit<QuizQuestion, "number" | "asked_at" | "answer"
 export type QuestionColumns = Partial<Pick<QuizQuestion, "answer" | "answered_at" | "mark" | "hinted" | "feedback" | "marked_at" | "expected" | "request_id">>
 
 export interface LearningRepoShape {
-  /** A project's subjects, or a profile's, oldest first. */
-  readonly subjects: (of: { readonly project: ProjectId } | { readonly profile: ProfileId }) => Effect.Effect<ReadonlyArray<StoredSubject>>
+  /** A project's subjects, a profile's (its projects' and those of no project), or only a profile's of no project (`alone`), oldest first. */
+  readonly subjects: (
+    of: { readonly project: ProjectId } | { readonly profile: ProfileId; readonly alone?: boolean | undefined },
+  ) => Effect.Effect<ReadonlyArray<StoredSubject>>
   readonly subject: (id: SubjectId) => Effect.Effect<StoredSubject | null>
-  /** A profile's subject of a project by its name, in any case. */
-  readonly byName: (profile: ProfileId, project: ProjectId, name: string) => Effect.Effect<StoredSubject | null>
+  /** A profile's subject of a project by its name, in any case; with no project, its subject of none by that name. */
+  readonly byName: (profile: ProfileId, project: ProjectId | null, name: string) => Effect.Effect<StoredSubject | null>
   /** The subject whose thread `task` is. */
   readonly ofThread: (task: TaskId) => Effect.Effect<StoredSubject | null>
   readonly insertSubject: (row: NewSubjectRow, now: Timestamp) => Effect.Effect<void>
@@ -168,7 +171,9 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         subjectRows(
           "project" in of
             ? sql`${subject} WHERE s.project_id = ${of.project} ORDER BY s.created_at, s.rowid`
-            : sql`${subject} WHERE s.profile_id = ${of.profile} ORDER BY s.created_at, s.rowid`,
+            : of.alone === true
+              ? sql`${subject} WHERE s.profile_id = ${of.profile} AND s.project_id IS NULL ORDER BY s.created_at, s.rowid`
+              : sql`${subject} WHERE s.profile_id = ${of.profile} ORDER BY s.created_at, s.rowid`,
         )
 
       const insertSubject: LearningRepoShape["insertSubject"] = (row, now) =>
@@ -263,7 +268,7 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         subjects,
         subject: (id) => first(subjectRows(sql`${subject} WHERE s.id = ${id}`)),
         byName: (profile, project, name) =>
-          first(subjectRows(sql`${subject} WHERE s.profile_id = ${profile} AND s.project_id = ${project} AND s.name = ${name.trim()} COLLATE NOCASE`)),
+          first(subjectRows(sql`${subject} WHERE s.profile_id = ${profile} AND s.project_id IS ${project} AND s.name = ${name.trim()} COLLATE NOCASE`)),
         ofThread: (task) => first(subjectRows(sql`${subject} WHERE s.task_id = ${task}`)),
         insertSubject,
         updateSubject,

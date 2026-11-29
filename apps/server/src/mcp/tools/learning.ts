@@ -8,8 +8,9 @@ import { threadTool } from "./common.ts"
 
 // The board's learning tools (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get`, `quiz_ask`,
 // `quiz_hint`, `quiz_mark` and `learning_finish`, offered only to learning threads (`LearningOnly`) and acting on that thread's
-// subject; and `learning_set`, which any task of a subject's project may call, naming the subject, so a guide written in
-// an ordinary task registers its objectives. What each does is `learning/Quiz.ts`'s.
+// subject; and `learning_set`, which any task of a subject's project may call (or, for a subject of no project, any of
+// its profile's tasks in none: HE-135), naming the subject, so a guide written in an ordinary task registers its
+// objectives. What each does is `learning/Quiz.ts`'s.
 
 const ObjectiveRef = Schema.String.annotate({ description: "An objective's id: O1, O2…" })
 
@@ -21,7 +22,11 @@ const Objective = Schema.Struct({
   core: Schema.optionalKey(
     Schema.Boolean.annotate({ description: "Core (true, the default) or extra: the subject is known when every core objective is solid" }),
   ),
-  refs: Schema.optionalKey(Schema.Array(Schema.String).annotate({ description: "Where it is in the code: files, symbols, path:line" })),
+  refs: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Where it is in the code: files, symbols, path:line. For a subject of no project, where it is in its sources: the guide's page, a link",
+    }),
+  ),
   kinds: Schema.optionalKey(
     Schema.Array(QuestionKind).annotate({ description: "The kinds of question that can test it (two at least, an applied one where something can check it)" }),
   ),
@@ -45,13 +50,14 @@ export const LearningGet = Tool.make("learning_get", {
 export const LearningSet = Tool.make("learning_set", {
   description:
     "Register or change a learning subject's objectives, its guide (a Docs document's slug) and the commit they were read at. In the " +
-    "subject's own thread it's that subject; from any other task of the project, name it (as on the project's Learn page). An objective " +
+    "subject's own thread it's that subject; from any other task of the project, name it (as on the project's Learn page), and from a " +
+    "task in no project, a subject of no project (as on the profile's Learn page). An objective " +
     "given with an id that exists is changed (only the fields given); one without, or with a new id, is added. Objectives aren't deleted: " +
     "retire one. Only while the learning experiment is on.",
   parameters: Schema.Struct({
     subject: Schema.optionalKey(Schema.String.annotate({ description: "The subject's name; defaults to the thread's own subject" })),
     guide: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The guide's Docs document (its slug)" })),
-    commit: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The commit the objectives were read at" })),
+    commit: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The commit the objectives were read at (a subject of a project's)" })),
     objectives: Schema.optionalKey(Schema.Array(Objective).annotate({ description: "Objectives to add or change" })),
   }),
   success: Schema.Unknown,
@@ -60,7 +66,8 @@ export const LearningSet = Tool.make("learning_set", {
 export const QuizAsk = Tool.make("quiz_ask", {
   description:
     "For a learning subject's thread: ask the user one question, shown as a question card in the thread, and record it. Establish the " +
-    "answer from the repository first (read the code or run the command in this turn) and give it as expected: the user never sees it " +
+    "answer first, from the repository (read the code or run the command in this turn) or, for a subject of no project, from a source " +
+    "you read in this turn, and give it as expected: the user never sees it " +
     "until the question is marked. After calling it, end your turn without the answer or a hint to it; the user's answer comes as their " +
     "next message (an option, their text or code, 'I don't know', or a request for a hint: give one with quiz_hint, and their answer " +
     `then counts as hinted). A Pick question has 2 to ${MAX_PICK_OPTIONS} options. Refused while a question is open: mark it first.`,
@@ -104,7 +111,9 @@ export const QuizMark = Tool.make("quiz_mark", {
   parameters: Schema.Struct({
     question: Schema.optionalKey(Schema.String.annotate({ description: "The question (Q7); defaults to the open one" })),
     mark: Mark,
-    feedback: Schema.optionalKey(Schema.String.annotate({ description: "What was right, what was missing, and where it is (path:line)" })),
+    feedback: Schema.optionalKey(
+      Schema.String.annotate({ description: "What was right, what was missing, and where it is (path:line, or the guide's page and the source)" }),
+    ),
     hinted: Schema.optionalKey(Schema.Boolean.annotate({ description: "They had a hint before answering (the board knows of a hint asked on the card)" })),
     answer: Schema.optionalKey(Schema.String.annotate({ description: "What they answered, if it came as a message rather than on the card" })),
     contested: Schema.optionalKey(Schema.Boolean.annotate({ description: "Change the mark of a question marked already" })),
