@@ -661,9 +661,14 @@ impl Composer {
                 edit_review(&key, |r| r.remove_comments(&ids));
             }
         };
-        self.draft.update(cx, |d, cx| {
-            d.send(&client, body, text, files, queue, on_sent, cx)
-        });
+        let out = draft::Outgoing {
+            body,
+            sent: text,
+            files,
+            queue,
+        };
+        self.draft
+            .update(cx, |d, cx| d.send(&client, out, on_sent, cx));
     }
 
     /// The task's comments on its diff (the Changes tab's, kept in the page's storage), which go with the next message.

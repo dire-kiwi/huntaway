@@ -23,6 +23,15 @@ thread_local! {
     static IMAGES: RefCell<HashMap<(String, String), Arc<Image>>> = RefCell::default();
 }
 
+/// A message to send: what goes to the agent (`body`, the text with its comments and files), the text as typed and the
+/// files, which come off the draft once it has gone, and whether it waits for the agent's turn to end (`queue`).
+pub struct Outgoing {
+    pub body: String,
+    pub sent: String,
+    pub files: Vec<AttachmentRef>,
+    pub queue: bool,
+}
+
 /// A file being uploaded: its key and name.
 #[derive(Clone, Debug)]
 pub struct Pending {
@@ -130,7 +139,8 @@ impl Draft {
     fn save(&self) {
         let d = model::stored(ComposerDraft {
             text: self.text.clone(),
-            files: (!self.files.is_empty()).then(|| self.files.clone()),
+            // As the React app writes it: the files always, `[]` for none.
+            files: Some(self.files.clone()),
         });
         let key = composer_draft(&self.host, &self.task_id);
         match d {
@@ -200,7 +210,7 @@ impl Draft {
                         return;
                     };
                     d.pending.remove(at);
-                    match r.map(|v| serde_json::from_value::<AttachmentRef>(v)) {
+                    match r.map(serde_json::from_value::<AttachmentRef>) {
                         Ok(Ok(a)) => {
                             keep_image(&d.host, &a.id, &a.name, bytes);
                             d.files.push(a);
@@ -230,13 +240,16 @@ impl Draft {
     pub fn send(
         &mut self,
         client: &Client,
-        body: String,
-        sent: String,
-        files: Vec<AttachmentRef>,
-        queue: bool,
+        out: Outgoing,
         on_sent: impl FnOnce(&mut App) + 'static,
         cx: &mut Context<Self>,
     ) {
+        let Outgoing {
+            body,
+            sent,
+            files,
+            queue,
+        } = out;
         self.sending += 1;
         self.send_err = None;
         let mut payload = json!({ "id": self.task_id, "text": body });

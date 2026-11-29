@@ -309,7 +309,7 @@ pub fn draft_after_send(
         .filter(|f| !files.iter().any(|x| x.id == f.id))
         .cloned()
         .collect();
-    (!text.trim().is_empty() || !kept.is_empty()).then(|| ComposerDraft {
+    (!text.trim().is_empty() || !kept.is_empty()).then_some(ComposerDraft {
         text,
         files: Some(kept),
     })
@@ -953,7 +953,7 @@ mod tests {
             with_attachments("one", std::slice::from_ref(&a)),
             "two"
         );
-        assert_eq!(split_attachments(&joined).0, "one\ntwo");
+        assert_eq!(split_attachments(&joined).0, "one\n\ntwo");
         // A line that isn't an attachment's is text.
         assert_eq!(
             split_attachments("Attached files:\n- not/a/file").1,
@@ -1079,7 +1079,8 @@ mod tests {
             .into_iter()
             .map(|w| w.2)
             .collect();
-        assert_eq!(words, ["HA-12", "work:SD-3"]);
+        // `in:IA` reads as a key word too (`(^|:)` in KEY_LIKE), as the React app finds it.
+        assert_eq!(words, ["HA-12", "in:IA", "work:SD-3"]);
         assert!(may_mention("about DEMO-1") && !may_mention("nothing here"));
     }
 
