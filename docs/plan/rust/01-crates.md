@@ -852,6 +852,42 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
   TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
   (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+#### As built in R7.2: agent tools and task documents
+
+- **`huntaway-agents::agent_tools`** (`rust/agents/src/agent_tools/`) is `AgentTools.ts`, `agentTools/*`,
+  `BuiltinSkills.ts` and `configEnv.ts`: `validation` (the frontmatter as Claude Code reads it, the checks and their
+  messages, what to clone), `effective` (what is on where, `with_board_skills`, `merge_seen`, `forget_skill`),
+  `source_plan`, `files` (`discover`, `copy_skill`, `sync_skills`, on `std::fs`, links never followed), `task_skills`
+  (`claude_skills`, `installed_plugins`), `output_styles`, `builtin` (`BuiltinSkills::read`: `config.skills_dir`, else
+  the checkout's `skills/`), `config_env`, and `service::AgentTools`, built once in `rpc::Server::new` and held as
+  `server.agent_tools`. Reads are `Db::read`, writes `Db::tx`; a source's clone runs git through `huntaway_git::Git`
+  (`GIT_ALLOW_PROTOCOL`, ssh in batch mode, 180 s) under a `tokio::sync::Mutex`. A change to the host's global ones
+  publishes `agent_tools_changed`; `spawn_catching_up` (main.rs) clones settings sync's new sources at the start and on
+  each such event. Errors are `ToolError` with `to_rpc()`, rpc/agentTools.ts' mapping. Its rows are
+  `huntaway_store::rows::agent_tools` (AgentToolsRepo.ts's SQL word for word, so rows come back in the same order; JSON
+  columns read leniently, a server's config as `JsonColumn(McpServerConfig, {})`).
+- **The runs** take them where the TypeScript does, each given once by `runs_area.rs` (a `set_agent_tools`, so no
+  constructor changed): `LaunchFacts` passes `for_run(&task)` as the launch's `tools` (the skills folder written, the
+  servers, `--allowedTools`, `--disallowedTools`), `Prompts` reads `preview` for `ghTools`/`docsTools`,
+  `ClaudeOutput` records a `system/init` line's skills and servers (`record_seen`, in the line's transaction) and the
+  `initialize` answer's output styles (in memory, as the TypeScript), and `/output-style` (`Runs`) lists them from
+  `task_skills`. A deleted task's documents folder and its threads' skills folders go on its `task_deleted` event
+  (`runs_area::spawn_folder_cleanup`; the thread's profile isn't on the event, so every profile's folder is tried), a
+  deleted project's tasks' documents by a sweep on `project_deleted`.
+- **`huntaway-assistant`** (`rust/assistant`, new) has `docs::TaskDocuments` (`docs/TaskDocuments.ts`): `get` for
+  `tasks.document`, `keep_file` (the assistant's brief, R7.5), `follow`/`turn_ended` (which nothing on a run calls
+  since HE-122, as in the TypeScript), `removed`, `sweep`. `huntaway_store::rows::document` gained its reads.
+- **RPCs**: `rpc/agent_tools.rs` (every `agentTools.*`, and `tasks.skills`), `rpc/task_documents.rs`
+  (`tasks.document`; the `brief` label is `Unavailable` until the assistant, R7.5). No MCP tool reads agent tools or
+  documents, so `huntaway-mcp` is unchanged.
+- **Not ported**: Codex's own skill listing (`CodexQueries.skills`: a Codex task's `/` menu has the board's skills
+  only, until R6.1), and a source clone's rename error, which quotes Rust's I/O error rather than Node's.
+- **Checked**: the cases of `validation.test.ts`, `effective.test.ts`, `files.test.ts`, `outputStyles.test.ts`,
+  `BuiltinSkills.test.ts`, `AgentTools.test.ts` and `AgentTools.sources.test.ts` (on local git repositories; a task's
+  deletion is the folder's removal) in `rust/agents`, and `TaskDocuments.test.ts` in `rust/assistant` (but the HE-122
+  case, which is the runs area's). On the wire, 72 cases in `wire-cases.json` (`agent tools: …`: the reads, every
+  write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
+  with the demo config pointed at an empty folder first), the same bytes over both transports.
 
 ## The toolchain and Cranelift
 

@@ -38,6 +38,7 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
@@ -59,6 +60,7 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod speech;
+pub mod task_documents;
 pub mod tasks;
 pub mod terminal;
 pub mod threads;
@@ -116,6 +118,8 @@ pub fn registry() -> Registry {
     automations::register(&mut r);
     learning::register(&mut r);
     learning_guide::register(&mut r);
+    agent_tools::register(&mut r);
+    task_documents::register(&mut r);
     r
 }
 
@@ -150,6 +154,10 @@ pub struct Server {
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
     /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
     pub learning: Arc<huntaway_assistant::learning::Learning>,
+    /// R7.2: skills and MCP servers for agents (`agentTools.*`, `tasks.skills`, a run's tools).
+    pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
+    /// R7.2: a task's documents (`tasks.document`).
+    pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -391,8 +399,25 @@ impl Server {
                 config.agent_env(),
             )),
         ));
+        let agent_tools = Arc::new(huntaway_agents::agent_tools::AgentTools::new(
+            db.clone(),
+            config.data_dir.clone(),
+            &config.home,
+            huntaway_git::git::Git::new(config.agent_env()),
+            huntaway_agents::agent_tools::builtin::BuiltinSkills::read(
+                config.skills_dir.as_deref(),
+                config.release,
+            ),
+        ));
+        let documents = Arc::new(huntaway_assistant::docs::TaskDocuments::new(
+            db.clone(),
+            threads.clone(),
+            config.data_dir.clone(),
+        ));
         Server {
             learning,
+            agent_tools,
+            documents,
             permissions,
             questions,
             approval_rules,

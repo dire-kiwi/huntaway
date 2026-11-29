@@ -2,9 +2,8 @@
 //! (`agentTools.get`), each switched on or off by default per profile (`agentTools.setSwitch`), the skills from git
 //! repositories by source (Update, Remove), the board's built-in skills, a server's Allow all tools, and Delete.
 //!
-//! Not ported yet: the skill and MCP server editors (SkillsSection.tsx's `SkillEditor`, McpSection.tsx's `McpEditor`)
-//! and adding a source (SkillSources.tsx's `SourceAdder`), so New skill, Add MCP server, Add from git and Edit do
-//! nothing yet; and the host picker of a board with several hosts that run agents (the first is shown).
+//! New skill, Add MCP server, Add from git and Edit open tool_editors.rs' dialogs (R7.2). Not ported yet: the host
+//! picker of a board with several hosts that run agents (the first is shown).
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
@@ -23,6 +22,7 @@ use super::SettingsPage;
 use super::parts::{
     can_run_agents, card, error_line, help_code, help_text, panel_heading, time_ago,
 };
+use super::tool_editors::ToolDialog;
 
 /// What a skill or server says of itself in its row (`describe`, `serverSummary`).
 pub fn describe(item: &Value) -> String {
@@ -197,7 +197,17 @@ impl SettingsPage {
                             )
                         })
                         .when(editable, |d| {
-                            d.child(Button::new(SharedString::from(format!("edit-{id}"))).small().ghost().label("Edit"))
+                            let (this, host, item) = (this.clone(), host.clone(), item.clone());
+                            d.child(Button::new(SharedString::from(format!("edit-{id}"))).small().ghost().label("Edit").on_click(
+                                move |_, window, cx| {
+                                    let which = if skill {
+                                        ToolDialog::Skill(Some(item.clone()))
+                                    } else {
+                                        ToolDialog::Server(Some(item.clone()))
+                                    };
+                                    let _ = this.update(cx, |p, cx| p.open_tool_dialog(host.clone(), which, window, cx));
+                                },
+                            ))
                                 .child(
                                     Button::new(SharedString::from(format!("delete-{id}")))
                                         .small()
@@ -494,11 +504,34 @@ impl SettingsPage {
                     ]),
                 ]),
                 false,
-                vec![
-                    Button::new("add-source").small().icon(Icon::GitBranch, 13.).label("Add from git").into_any_element(),
-                    Button::new("new-skill").small().icon(Icon::Plus, 13.).label("New skill").into_any_element(),
-                    Button::new("add-server").small().icon(Icon::Plus, 13.).label("Add MCP server").into_any_element(),
-                ],
+                {
+                    let open = |which: fn() -> ToolDialog| {
+                        let (this, host) = (this.clone(), host.clone());
+                        move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
+                            let _ = this.update(cx, |p, cx| p.open_tool_dialog(host.clone(), which(), window, cx));
+                        }
+                    };
+                    vec![
+                        Button::new("add-source")
+                            .small()
+                            .icon(Icon::GitBranch, 13.)
+                            .label("Add from git")
+                            .on_click(open(|| ToolDialog::Source))
+                            .into_any_element(),
+                        Button::new("new-skill")
+                            .small()
+                            .icon(Icon::Plus, 13.)
+                            .label("New skill")
+                            .on_click(open(|| ToolDialog::Skill(None)))
+                            .into_any_element(),
+                        Button::new("add-server")
+                            .small()
+                            .icon(Icon::Plus, 13.)
+                            .label("Add MCP server")
+                            .on_click(open(|| ToolDialog::Server(None)))
+                            .into_any_element(),
+                    ]
+                },
             ))
             .child(div().mt(px(20.)).flex().flex_col().gap(px(12.)).children(body))
             .children(err.map(|e| error_line(e).mt(px(8.))))

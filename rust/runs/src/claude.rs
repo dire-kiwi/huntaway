@@ -194,9 +194,16 @@ pub struct ClaudeOutput {
     /// HE-59: the model each followed task's session fell back to, None for none: read once, then kept as this handler
     /// commits.
     fallbacks: Mutex<HashMap<String, Option<String>>>,
+    /// R7.2: what a run's `init` lists and the output styles its `initialize` answer has go to the agent tools.
+    agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
 }
 
 impl ClaudeOutput {
+    /// Gives the output the agent tools (once), which record what each run had.
+    pub fn set_agent_tools(&self, tools: Arc<huntaway_agents::agent_tools::AgentTools>) {
+        let _ = self.agent_tools.set(tools);
+    }
+
     pub fn new(
         db: Arc<Db>,
         dir: Arc<RunDir>,
@@ -212,6 +219,7 @@ impl ClaudeOutput {
             hooks,
             kept: Mutex::default(),
             fallbacks: Mutex::default(),
+            agent_tools: std::sync::OnceLock::new(),
         }
     }
 
@@ -609,6 +617,19 @@ impl ClaudeOutput {
         if let ClaudeLine::ControlResponse(r) = line {
             self.init_answered(tx, run, r)?;
         }
+        // 6.4: what the run's agent had (skills, MCP servers), for its project's settings.
+        if let ClaudeLine::Init(init) = line
+            && init.subtype == "init"
+            && let Some(tools) = self.agent_tools.get()
+        {
+            let seen = huntaway_agents::agent_tools::effective::InitTools {
+                skills: init.skills.clone(),
+                mcp_servers: init.mcp_servers.clone(),
+            };
+            if let Err(e) = tools.record_seen(tx, &run.task_id, &seen) {
+                tracing::error!(module = "runs", "run={} what it had: {e:?}", run.id);
+            }
+        }
         let columns = agent_at.map(|a| RunColumns {
             agent_at: Some(Some(a)),
             ..RunColumns::default()
@@ -628,8 +649,8 @@ impl ClaudeOutput {
         }))
     }
 
-    /// Claude Code's answer to the `initialize` that gives it the board's tools: refused, the agent goes on without
-    /// them. (Taken, it lists the output styles the task's menu offers: `AgentTools.recordOutputStyles`, R7.2.)
+    /// Claude Code's answer to the `initialize` that gives it the board's tools: taken, it lists the output styles the
+    /// task's `/output-style` menu offers (HE-102); refused, the agent goes on without them.
     fn init_answered(
         &self,
         tx: &mut Tx<'_>,
@@ -639,9 +660,19 @@ impl ClaudeOutput {
         let Some(id) = &line.response.request_id else {
             return Ok(());
         };
-        if !id.starts_with(huntaway_agents::claude::launch::INIT_PREFIX)
-            || line.response.subtype == "success"
-        {
+        if !id.starts_with(huntaway_agents::claude::launch::INIT_PREFIX) {
+            return Ok(());
+        }
+        if line.response.subtype == "success" {
+            if let (Some(tools), Some(styles)) = (
+                self.agent_tools.get(),
+                line.response
+                    .response
+                    .as_ref()
+                    .and_then(huntaway_agents::agent_tools::output_styles::reported_styles),
+            ) {
+                tools.record_output_styles(&run.task_id, styles);
+            }
             return Ok(());
         }
         let why = match &line.response.error {

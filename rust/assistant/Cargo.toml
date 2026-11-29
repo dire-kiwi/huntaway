@@ -3,7 +3,7 @@ name = "huntaway-assistant"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Huntaway's assistant area (HE-141): docs, the assistant, language servers (lsp) and learning"
+description = "Huntaway's assistant area (HE-141): task documents (docs), the assistant, language servers (lsp) and learning"
 
 [dependencies]
 huntaway-protocol = { path = "../protocol" }

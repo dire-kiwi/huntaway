@@ -277,6 +277,11 @@ Independent of each other unless said; all need R4, and those touching git need 
 R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.
+R7.2 is built ([01-crates.md](01-crates.md#as-built-in-r72-agent-tools-and-task-documents)): `huntaway-agents::agent_tools`,
+`huntaway-assistant::docs`, every `agentTools.*`, `tasks.skills` and `tasks.document` (but the assistant's `brief`,
+R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the same. With it G3.5's documents
+([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
+and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
