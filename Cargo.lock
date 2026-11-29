@@ -2839,6 +2839,8 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "huntaway-platform",
+ "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "libc",
  "rusqlite",
@@ -2848,6 +2850,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2954,6 +2957,7 @@ dependencies = [
  "futures-util",
  "httpdate",
  "huntaway-board",
+ "huntaway-git",
  "huntaway-machine",
  "huntaway-platform",
  "huntaway-protocol",

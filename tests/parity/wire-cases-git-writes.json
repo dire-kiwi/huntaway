@@ -1,0 +1,103 @@
+{
+  "about": "R5.2's writes, which change the fixture's worktree: each host runs them on its own fresh copy of the fixture (wire-diff --host --save on one, --host --expect on the other, the fixture's folder restored between), not both on one, as in wire-cases-git.json. See docs/plan/rust/03-testing.md.",
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles", "transports": ["http"] },
+    {
+      "name": "projects.list, test",
+      "method": "projects.list",
+      "payload": { "profile_id": "$profiles[name=test].id" },
+      "as": "projects",
+      "transports": ["http"]
+    },
+    {
+      "name": "tasks.list, Test",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=TES].id" } },
+      "as": "tasks",
+      "transports": ["http"]
+    },
+    { "name": "checkpoints.turns", "method": "checkpoints.turns", "payload": { "task_id": "$tasks[key=TES-1].id" }, "as": "turns", "transports": ["http"] },
+    { "name": "git.status", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "as": "status", "transports": ["http"] },
+    {
+      "name": "git.diff, unstaged",
+      "method": "git.diff",
+      "payload": { "id": "$tasks[key=TES-1].id", "path": "src/main.ts" },
+      "as": "main",
+      "transports": ["http"]
+    },
+    {
+      "name": "git.apply, a file's patch to the index",
+      "method": "git.apply",
+      "payload": { "id": "$tasks[key=TES-1].id", "patch": "$main.patch", "cached": true },
+      "transports": ["http"]
+    },
+    { "name": "git.status, staged by patch", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    {
+      "name": "git.apply, the patch reversed",
+      "method": "git.apply",
+      "payload": { "id": "$tasks[key=TES-1].id", "patch": "$main.patch", "cached": true, "reverse": true },
+      "transports": ["http"]
+    },
+    { "name": "git.stage, everything", "method": "git.stage", "payload": { "id": "$tasks[key=TES-1].id", "paths": [] }, "transports": ["http"] },
+    { "name": "git.status, all staged", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    { "name": "git.unstage, everything", "method": "git.unstage", "payload": { "id": "$tasks[key=TES-1].id", "paths": [] }, "transports": ["http"] },
+    {
+      "name": "git.stash, push the unstaged",
+      "method": "git.stash",
+      "payload": { "id": "$tasks[key=TES-1].id", "action": "push", "mode": "unstaged", "message": "mine" },
+      "transports": ["http"]
+    },
+    {
+      "name": "git.status, stashed",
+      "method": "git.status",
+      "payload": { "id": "$tasks[key=TES-1].id" },
+      "as": "stashed",
+      "ignore": ["sha", "time"],
+      "transports": ["http"]
+    },
+    {
+      "name": "git.stash, pop it",
+      "method": "git.stash",
+      "payload": { "id": "$tasks[key=TES-1].id", "action": "pop", "index": 0, "sha": "$stashed.stashes[0].sha" },
+      "transports": ["http"]
+    },
+    {
+      "name": "git.discard, a file",
+      "method": "git.discard",
+      "payload": { "id": "$tasks[key=TES-1].id", "paths": ["src/main.ts", "untracked.txt"] },
+      "transports": ["http"]
+    },
+    { "name": "git.status, discarded", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    {
+      "name": "checkpoints.rewind, to before turn 2, the files",
+      "method": "checkpoints.rewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id", "message_id": "$turns.turns[1].message_id" },
+      "transports": ["http"]
+    },
+    { "name": "git.status, rewound", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    { "name": "checkpoints.turns, rewound", "method": "checkpoints.turns", "payload": { "task_id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    {
+      "name": "checkpoints.rewind, again",
+      "method": "checkpoints.rewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id", "message_id": "$turns.turns[1].message_id" },
+      "transports": ["http"]
+    },
+    {
+      "name": "checkpoints.rewind, to before turn 1, branch and conversation",
+      "method": "checkpoints.rewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id", "message_id": "$turns.turns[0].message_id", "conversation": true, "branch": true },
+      "ignore": ["updated_at"],
+      "transports": ["http"]
+    },
+    { "name": "git.status, back at the start", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
+    {
+      "name": "checkpoints.cancelRewind",
+      "method": "checkpoints.cancelRewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id" },
+      "ignore": ["updated_at"],
+      "transports": ["http"]
+    },
+    { "name": "git.commit, nothing staged", "method": "git.commit", "payload": { "id": "$tasks[key=TES-1].id", "message": "nothing" }, "transports": ["http"] }
+  ]
+}

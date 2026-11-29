@@ -41,6 +41,8 @@ pub mod admin;
 pub mod attachments;
 pub mod board;
 pub mod catalog;
+pub mod checkpoints;
+pub mod git;
 pub mod host;
 pub mod hub;
 pub mod pens;
@@ -92,6 +94,8 @@ pub fn registry() -> Registry {
     hub::register(&mut r);
     admin::register(&mut r);
     speech::register(&mut r);
+    git::register(&mut r);
+    checkpoints::register(&mut r);
     r
 }
 
@@ -107,6 +111,8 @@ pub struct Server {
     pub changes: Arc<Changes<Change>>,
     /// The board's writes (`huntaway-board`).
     pub areas: Arc<huntaway_board::Areas>,
+    /// The git area's services, made on first use (`git()`).
+    git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -333,9 +339,16 @@ impl Server {
             db,
             board,
             events,
+            git: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
+    }
+
+    /// The git area (`huntaway-git`'s services and the board they write through).
+    pub fn git(&self) -> &Arc<crate::git_area::GitArea> {
+        self.git
+            .get_or_init(|| Arc::new(crate::git_area::GitArea::new(&self.config, self.db.clone())))
     }
 
     fn next_fiber(&self) -> i64 {

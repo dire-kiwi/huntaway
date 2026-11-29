@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use huntaway_platform::db::Db;
-use huntaway_store::rows::json::{StartFrom, TaskKind, WorktreeState};
+use huntaway_store::rows::json::{Context, Rewind, StartFrom, TaskKind, WorktreeState};
 use huntaway_store::rows::profile::{self, ProfileRow};
 use huntaway_store::rows::project::{self, ProjectRow};
 use huntaway_store::rows::task::{self, TaskRow};
@@ -45,6 +45,10 @@ pub struct TaskColumns {
     pub branch: Option<Option<String>>,
     pub base_branch: Option<Option<String>>,
     pub start_from: Option<Option<StartFrom>>,
+    /// Checkpoints' (R5.2): a rewind's conversation rollback, or a new conversation.
+    pub session_id: Option<Option<String>>,
+    pub rewind: Option<Option<Rewind>>,
+    pub context: Option<Option<Context>>,
 }
 
 impl TaskColumns {
@@ -67,6 +71,15 @@ impl TaskColumns {
         }
         if let Some(v) = &self.start_from {
             row.start_from = v.clone();
+        }
+        if let Some(v) = &self.session_id {
+            row.session_id = v.clone();
+        }
+        if let Some(v) = &self.rewind {
+            row.rewind = v.clone();
+        }
+        if let Some(v) = &self.context {
+            row.context = v.clone();
         }
     }
 }
@@ -118,7 +131,8 @@ pub trait Board: Send + Sync {
         Box::pin(async { Ok(()) })
     }
 
-    /// `Checkpoints.forget` (4.3, R5.2): drop the task's checkpoints from `repo`.
+    /// `Checkpoints.forget` (4.3, R5.2): drop the task's checkpoints from `repo`. The composition root calls
+    /// [`crate::checkpoints::Checkpoints::forget`].
     fn forget_checkpoints<'a>(&'a self, _task: &'a str, _repo: &'a str) -> BoxFut<'a, ()> {
         Box::pin(async {})
     }
