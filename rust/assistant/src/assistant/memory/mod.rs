@@ -176,6 +176,14 @@ fn rev(r: &str) -> Result<String, Fail> {
 }
 
 /// The time now, in epoch milliseconds (a test gives its own).
+/// The lock of a workspace's git work: by its folder's real path, so two spellings of one folder share it.
+fn workspace_key(dir: &str) -> LockKey {
+    let real = std::fs::canonicalize(dir)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| dir.to_owned());
+    LockKey::Workspace(real)
+}
+
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 pub fn system_clock() -> Clock {
@@ -295,7 +303,7 @@ impl Memory {
                 format!("{dir}.git isn't a folder of its own, so the workspace has no history"),
             ));
         }
-        let _held = self.locks.lock(LockKey::Workspace(dir.to_owned())).await;
+        let _held = self.locks.lock(workspace_key(dir)).await;
         if workspace::is_repo(dir) {
             return Ok(());
         }
@@ -464,7 +472,7 @@ impl Memory {
         if !workspace::is_repo(dir) {
             return Ok(None);
         }
-        let _held = self.locks.lock(LockKey::Workspace(dir.to_owned())).await;
+        let _held = self.locks.lock(workspace_key(dir)).await;
         self.git.commit_all_locked(dir, Who::Assistant, None).await
     }
 
@@ -579,7 +587,7 @@ impl Memory {
         force: bool,
         message: &str,
     ) -> Result<Option<String>, Fail> {
-        let _held = self.locks.lock(LockKey::Workspace(dir.to_owned())).await;
+        let _held = self.locks.lock(workspace_key(dir)).await;
         let now = match workspace::lstat(path) {
             Some(_) => Some(workspace::read_text(path, rel)?),
             None => None,
@@ -713,7 +721,7 @@ impl Memory {
         edit: impl FnOnce(&str) -> String,
     ) -> Result<(String, Option<String>), Fail> {
         let path = workspace::resolve(dir, rel)?;
-        let _held = self.locks.lock(LockKey::Workspace(dir.to_owned())).await;
+        let _held = self.locks.lock(workspace_key(dir)).await;
         let now = match workspace::lstat(&path) {
             Some(_) => Some(workspace::read_text(&path, rel)?),
             None => None,
