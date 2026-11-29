@@ -304,6 +304,12 @@ backdrop differ; what's left of each row is listed there.
 | G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
 | G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
 
+G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
+screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
+`Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's
+link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
+are the model's unit tests and the screens so far).
+
 ## G4: code
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

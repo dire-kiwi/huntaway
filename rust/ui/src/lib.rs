@@ -34,6 +34,7 @@ pub mod sidebar;
 pub mod stacks;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;
+pub mod thread;
 pub mod token;
 pub mod tokens;
 mod vertical;
@@ -44,6 +45,7 @@ mod tests;
 pub use app::AppState;
 pub use huntaway_widgets::theme;
 pub use shell::Shell;
+pub use thread::ThreadView;
 pub use token::TokenScreen;
 
 /// The demo board (`scripts/test-server.sh --demo`): `board.watch`'s snapshot and `plugins.list`.
