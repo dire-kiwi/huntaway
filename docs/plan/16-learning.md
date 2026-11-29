@@ -356,7 +356,8 @@ own `HostSettings.experiments` as its board has them, which an older build never
   over a query for each host): what has come while the rest is read, a host's failure under its name, and "No subjects
   yet" once, when every host answered with none. Under it, a line names the hosts left out and why ("Not shown:
   <profile>'s subjects on <host>, which hasn't Learning…");
-- New subject from the profile's page offers only the projects on hosts that have it;
+- New subject from the profile's page offers only the projects on hosts that have it, and (HE-135) "No project" only
+  on those hosts;
 - a project's Learn page on a host without it says so in place of its subjects, with no New subject, and the sidebar
   shows no Learn button beside such a project.
 
@@ -367,7 +368,7 @@ own `HostSettings.experiments` as its board has them, which an older build never
 | `/p/<project>/learn`               | The project's Learn page (`learning/LearnPage.tsx` `ProjectLearnPage`): its subjects, New subject         |
 | `/profile/<name>/learn`            | The profile's (`ProfileLearnPage`): every subject of its projects, on each host it's on, each with its project, and (HE-135) its subjects of no project ("No project") |
 | `/p/<project>/learn/<subject>`     | The subject's page (`learning/SubjectPage.tsx`)                                                           |
-| `/profile/<name>/learn/<subject>`  | HE-135: the page of a subject of no project (the same component). Its host is the one its thread is on, else the first its profile is on |
+| `/profile/<name>/learn/<subject>`  | HE-135: the page of a subject of no project (the same component). Its host is the one its thread is on, else the first its profile is on that has Learning |
 
 `router.ts` has them as `learn` (`projectId`, `subject?`) and `profileLearn` (`profile`, `subject?`). A learning thread's
 own link (`/t/<id>`) moves on to its subject's page (`App.tsx`, as other threads move on to their boards), its
