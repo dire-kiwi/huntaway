@@ -10,6 +10,8 @@ use gpui::{
 };
 
 pub mod board;
+pub mod changes;
+pub mod code;
 pub mod data;
 pub mod extras;
 pub mod graph;
