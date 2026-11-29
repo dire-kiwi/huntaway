@@ -7,8 +7,8 @@
 #   scripts/package-rust.sh <out dir> [<node binary>]
 #
 #   <out dir>/huntaway          apps/server/bin/huntaway, the launcher, which runs huntaway-rs beside it: the package's
-#                               copy takes HUNTAWAY_IMPL=rust as its default, as no server/ is beside it, and points the
-#                               Rust server at the plugin host and Node below (see the lines it adds)
+#                               copy sets HUNTAWAY_IMPL=rust whatever the environment says (no server/ is beside it),
+#                               and points the Rust server at the plugin host and Node below (see the lines it adds)
 #   <out dir>/huntaway-rs       target/release/huntaway-rs (cargo build --release --locked: LLVM, the release profile)
 #   <out dir>/ia-shim           target/release/ia-shim
 #   <out dir>/approval-hook, gh-hook, gh-run
@@ -86,8 +86,8 @@ trap 'rm -rf "$scratch"' EXIT
 # them: it runs huntaway-rs (HUNTAWAY_IMPL=rust, which it keeps in the environment, so the hooks and restarts it runs
 # are Rust too), and huntaway-rs finds the plugin host and its Node here.
 preamble='# scripts/package-rust.sh: a Rust release. huntaway-rs beside this script is the server, whatever HUNTAWAY_RS_BIN
-# says (as a TypeScript release runs its own); the plugin host is in plugin-host/, on node/bin/node when there is one.
-HUNTAWAY_IMPL=${HUNTAWAY_IMPL:-rust}
+# or HUNTAWAY_IMPL say (as a TypeScript release runs its own); the plugin host is in plugin-host/, on node/bin/node when there is one.
+HUNTAWAY_IMPL=rust
 export HUNTAWAY_IMPL
 unset HUNTAWAY_RS_BIN
 if [ -z "${HUNTAWAY_PLUGIN_HOST:-}" ] && [ -f "$here/plugin-host/src/main.js" ]; then
