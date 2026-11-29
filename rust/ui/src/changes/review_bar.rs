@@ -120,7 +120,7 @@ impl ChangesView {
                                         } else {
                                             theme::fg()
                                         })
-                                        .child(if draft {
+                                        .child(huntaway_a11y::text(if draft {
                                             if c.note.trim().is_empty() {
                                                 "(being written)".to_string()
                                             } else {
@@ -128,7 +128,7 @@ impl ChangesView {
                                             }
                                         } else {
                                             c.note.clone()
-                                        }),
+                                        })),
                                 ),
                         )
                         .child(
@@ -219,14 +219,14 @@ impl ChangesView {
                                     theme::muted(),
                                 ))
                                 .child(icon(Icon::MessageSquare, 12., theme::accent()))
-                                .child(if n > 0 {
+                                .child(huntaway_a11y::text(if n > 0 {
                                     format!(
                                         "{n} comment{} for the agent",
                                         if n == 1 { "" } else { "s" }
                                     )
                                 } else {
                                     "No comments added yet".into()
-                                })
+                                }))
                                 .when(!unfinished.is_empty(), |d| {
                                     d.child(div().text_color(tw::amber_300()).child(
                                         huntaway_a11y::text(format!(

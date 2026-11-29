@@ -9,6 +9,7 @@ use gpui::{
     AnyElement, App, Context, Entity, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
     Render, SharedString, Styled, Window, div, prelude::*, px, uniform_list,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_editor::{InputEvent, InputStyle, Keys, TextInput};
 use huntaway_protocol::rpc::git::GitFile;
 use huntaway_widgets::controls::IconButton;
@@ -251,6 +252,14 @@ fn tree_row(
     } else {
         r.path.clone()
     };
+    let mut node = Node::new(Role::Generic)
+        .attr("role", "treeitem")
+        .name(r.name.clone())
+        .title(title.clone())
+        .selected(selected);
+    if r.folder {
+        node = node.expanded(r.open);
+    }
     let (folder, path) = (r.folder, r.path.clone());
     let name_color: Hsla = mark.map_or_else(
         || {
@@ -346,6 +355,7 @@ fn tree_row(
                 ),
             )
         })
+        .a11y(node)
         .into_any_element()
 }
 
@@ -590,6 +600,9 @@ impl Render for FileTree {
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .on_mouse_down(MouseButton::Left, |_, _, _| {})
+                    .child(huntaway_a11y::open(
+                        Node::new(Role::Generic).attr("role", "tree").name("Files"),
+                    ))
                     .child(body)
                     .when(truncated, |d| {
                         d.child(

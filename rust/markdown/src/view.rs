@@ -648,7 +648,11 @@ impl Build<'_> {
                     ix.bold_color = None;
                 }
                 let atoms = self.atoms(content, &ix);
-                self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?
+                let mut node = self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?;
+                if let Node::Text { heading, .. } = &mut node {
+                    *heading = Some(*level);
+                }
+                node
             }
             Block::Quote(blocks) => {
                 let inner = Cx {
@@ -768,6 +772,7 @@ impl Build<'_> {
             para: Rc::new(para),
             index,
             nowrap,
+            heading: None,
         }
     }
 

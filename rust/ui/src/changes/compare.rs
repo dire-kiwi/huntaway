@@ -1822,46 +1822,50 @@ fn pick_dialog(
             })
             .ok();
         };
-        return Modal::new("picked", format!("Picked {name}"), close)
-            .max_width(512.)
-            .footer(
-                div()
-                    .flex()
-                    .justify_end()
-                    .child(Button::new("done").primary().label("Done").on_click(done)),
-                12.,
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .text_px(13.)
-                    .children(results.iter().map(|o| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(div().text_color(theme::fg()).child(runs_text(&[
-                                (o.key.clone(), theme::faint().into()),
-                                (format!(" {}", outcome_text(o)), theme::fg().into()),
-                            ])))
-                            .children(o.notes.iter().map(|n| {
-                                div()
-                                    .flex()
-                                    .gap(px(6.))
-                                    .text_px(12.)
-                                    .text_color(tw::amber_300())
-                                    .child(div().mt(px(2.)).flex_none().child(icon(
-                                        Icon::AlertTriangle,
-                                        12.,
-                                        tw::amber_300(),
-                                    )))
-                                    .child(div().child(huntaway_a11y::text(n.clone())))
-                            }))
-                    })),
-            )
-            .into_any_element();
+        return Modal::new(
+            "picked",
+            huntaway_a11y::text(format!("Picked {name}")),
+            close,
+        )
+        .max_width(512.)
+        .footer(
+            div()
+                .flex()
+                .justify_end()
+                .child(Button::new("done").primary().label("Done").on_click(done)),
+            12.,
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .text_px(13.)
+                .children(results.iter().map(|o| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(div().text_color(theme::fg()).child(runs_text(&[
+                            (o.key.clone(), theme::faint().into()),
+                            (format!(" {}", outcome_text(o)), theme::fg().into()),
+                        ])))
+                        .children(o.notes.iter().map(|n| {
+                            div()
+                                .flex()
+                                .gap(px(6.))
+                                .text_px(12.)
+                                .text_color(tw::amber_300())
+                                .child(div().mt(px(2.)).flex_none().child(icon(
+                                    Icon::AlertTriangle,
+                                    12.,
+                                    tw::amber_300(),
+                                )))
+                                .child(div().child(huntaway_a11y::text(n.clone())))
+                        }))
+                })),
+        )
+        .into_any_element();
     }
     let fresh = (!p.read.waiting()).then(|| p.read.value()).flatten();
     let load_err = match p.read.loaded() {
@@ -2125,7 +2129,7 @@ fn pick_dialog(
                     w1.update(cx, |v, cx| v.pick(&h, cx)).ok();
                 }),
         );
-    Modal::new("pick", format!("Pick {name}?"), close)
+    Modal::new("pick", huntaway_a11y::text(format!("Pick {name}?")), close)
         .max_width(512.)
         .on_submit(move |_, cx| {
             let h = h2.clone();

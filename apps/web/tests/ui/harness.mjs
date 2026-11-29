@@ -6,7 +6,7 @@
 // methods the web app does, over `POST /api/rpc` (newline-delimited JSON, as `huntaway rpc` does). The old checks ran on
 // the demo board (`--demo`); these make the board they need with `seedBoard`, so they say what they start from.
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -200,6 +200,15 @@ export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) 
       )
     )
       e.message += `\nthe page at the time: ${shot} (${ui.page.url()})`
+    // The GPUI page's accessibility mirror at the time, which the steps looked in.
+    if (UI === "gpui") {
+      const html = await ui.page.evaluate(() => document.querySelector("#huntaway-a11y")?.outerHTML ?? "").catch(() => "")
+      if (html) {
+        const file = shot.replace(/\.png$/, ".html")
+        writeFileSync(file, html)
+        e.message += `\nthe mirror at the time: ${file}`
+      }
+    }
     throw e
   } finally {
     await ui.close()

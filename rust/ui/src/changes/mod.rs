@@ -29,6 +29,7 @@ use gpui::{
     KeyDownEvent, ListAlignment, ListState, MouseButton, ParentElement, Render, Styled, Window,
     div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::storage::Store;
 use huntaway_editor::{InputEvent, InputStyle, Keys, TextArea, TextInput};
@@ -952,7 +953,12 @@ impl Render for ChangesView {
                             .mono()
                             .text_px(12.)
                             .text_color(theme::fg())
-                            .child(huntaway_a11y::text(path.clone())),
+                            .child(path.clone())
+                            .a11y(
+                                huntaway_a11y::text_node(path.clone())
+                                    .title(path.clone())
+                                    .attr("data-testid", "changes-path"),
+                            ),
                     )
                     .when_some(file.as_ref(), |d, f| {
                         d.child(
@@ -995,7 +1001,7 @@ impl Render for ChangesView {
                         .truncate()
                         .text_px(12.)
                         .text_color(theme::muted())
-                        .child(match &parsed {
+                        .child(huntaway_a11y::text(match &parsed {
                             Some(p) if p.diff.available => {
                                 let n = p.listing.files.len();
                                 format!(
@@ -1010,8 +1016,8 @@ impl Render for ChangesView {
                                         .unwrap_or_default()
                                 )
                             }
-                            _ => "Changes".into(),
-                        }),
+                            _ => "Changes".to_string(),
+                        })),
                 ),
             })
             .child(self.layout_toggle(cx));
@@ -1101,6 +1107,10 @@ impl Render for ChangesView {
                 )
             })
             .children(self.confirm.clone())
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("data-testid", "changes-view"),
+            )
             .into_any_element()
     }
 }

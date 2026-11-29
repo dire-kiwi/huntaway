@@ -17,7 +17,7 @@ const STYLE = `
 #huntaway-a11y { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 0; pointer-events: none; }
 #huntaway-a11y * { all: unset; position: absolute; display: block; box-sizing: border-box; pointer-events: auto;
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
-  cursor: inherit; caret-color: transparent; outline: none; }
+  cursor: inherit; caret-color: transparent; outline: none; -webkit-text-fill-color: transparent; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
@@ -119,7 +119,9 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px`
+    // A node's own `style` (a highlighted run's colour, which a check reads) after where it is.
+    const own = n.a?.find(([k]) => k === "style")?.[1]
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${own ? `;${own}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -140,10 +142,13 @@ export function make_mirror(pull, request, draw) {
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
     if (n.t === "a") wanted.set("href", "#")
-    for (const [k, v] of n.a ?? []) wanted.set(k, v)
+    for (const [k, v] of n.a ?? []) if (k !== "style") wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
+    // React renders a text area with the text it mounts with as its content (its default value), which a check's
+    // getByText finds: the mirror's does too, as it's made.
+    if (r.field && r.tag === "textarea" && r.value === undefined) r.el.textContent = n.v ?? ""
     if (r.field && n.v !== r.value) {
       r.value = n.v
       if (r.el.value !== n.v) {
@@ -197,6 +202,10 @@ export function make_mirror(pull, request, draw) {
       cursor.set(parent.el, r.el)
       placed.push(r)
     }
+    // Before gpui_web's IME textarea, as the React page's fields come before anything after them: a check's
+    // `locator("textarea").first()` is the first field shown, not the IME's.
+    const t = ime()
+    if (t && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING) t.before(root)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()

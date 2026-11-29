@@ -12,6 +12,7 @@
 pub mod file_tree;
 pub mod file_view;
 pub mod held;
+pub mod spans;
 pub mod state;
 pub mod symbols;
 pub mod tree;
@@ -23,6 +24,7 @@ use gpui::{
     KeyDownEvent, MouseButton, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::query::QueryOptions;
 use huntaway_client::storage::{CODE_IGNORED, Store};
@@ -183,12 +185,15 @@ impl CodeView {
                 cx.notify();
             }
         });
+        // Keys go to the view as it opens (Code.tsx's own keys), as the Changes tab's do.
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         Self {
             client,
             store,
             host,
             task_id,
-            focus: cx.focus_handle(),
+            focus,
             root: Measured::default(),
             tree,
             // Narrow, it opens on the file when there's one to go to (one opened from the Changes tab).
@@ -364,6 +369,11 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                     .into_any_element()
             }
         }))
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                .title(path.to_string())
+                .attr("data-testid", "code-path"),
+        )
 }
 
 fn note(text: String) -> AnyElement {

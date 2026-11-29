@@ -60,6 +60,8 @@ pub enum Node {
         index: usize,
         /// Laid out on one line per hard break however wide (code).
         nowrap: bool,
+        /// A heading's level (`<h1>`…), for the accessibility tree.
+        heading: Option<u8>,
     },
     Table {
         margin: (f32, f32),
@@ -484,17 +486,24 @@ fn paint_marker(m: &Marker, origin: Point<f32>, baseline: f32, window: &mut Wind
 /// The links' boxes in a laid-out node, at `origin`.
 /// Each paragraph and table cell as a text node of the accessibility tree, at its box.
 fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
-    let leaf = |text: &str, at: Point<f32>, w: f32, h: f32| {
+    let leaf_as = |role: huntaway_a11y::Role, text: &str, at: Point<f32>, w: f32, h: f32| {
         huntaway_a11y::leaf(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(text.to_string()),
+            huntaway_a11y::Node::new(role).text(text.to_string()),
             Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h))),
             window,
         )
     };
+    let leaf = |text: &str, at: Point<f32>, w: f32, h: f32| {
+        leaf_as(huntaway_a11y::Role::Paragraph, text, at, w, h)
+    };
     match (node, &laid.kind) {
-        (Node::Text { para, .. }, LaidKind::Text(_)) => {
-            leaf(&para.text, origin, laid.width, laid.height)
-        }
+        (Node::Text { para, heading, .. }, LaidKind::Text(_)) => leaf_as(
+            heading.map_or(huntaway_a11y::Role::Paragraph, huntaway_a11y::Role::Heading),
+            &para.text,
+            origin,
+            laid.width,
+            laid.height,
+        ),
         (
             Node::Box {
                 children: nodes, ..
