@@ -238,7 +238,11 @@ impl AgentRequests {
     /// Answer Codex's request `id` on the run's input (`codex_response`): `answer` is `{result}` or `{error}`. False
     /// when the agent takes no input any more.
     pub fn respond_codex(&self, run: &str, id: &Value, answer: &Map<String, Value>) -> bool {
-        let sent = match self.dir.folder(run).append_input(&codex_response(id, answer)) {
+        let sent = match self
+            .dir
+            .folder(run)
+            .append_input(&codex_response(id, answer))
+        {
             Ok(sent) => sent,
             Err(e) => {
                 tracing::warn!(module = "runs", "run={run} answering Codex: {e}");

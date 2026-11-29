@@ -486,7 +486,9 @@ impl CodexOutput {
                     .tx(|tx| run_rows::save_offset(tx, &run.id, end, None))?;
                 return Ok(());
             }
-            CodexLine::Notification { .. } | CodexLine::Echo { .. } | CodexLine::BoardTools { .. } => {}
+            CodexLine::Notification { .. }
+            | CodexLine::Echo { .. }
+            | CodexLine::BoardTools { .. } => {}
         }
         match self.db.tx(|tx| self.record_in(tx, run, &line, end)) {
             Ok(Some(after)) => {
@@ -558,7 +560,11 @@ pub struct AgentOutput {
 }
 
 impl AgentOutput {
-    pub fn new(claude: Arc<dyn RunOutput>, codex: Arc<CodexOutput>, dir: Arc<RunDir>) -> AgentOutput {
+    pub fn new(
+        claude: Arc<dyn RunOutput>,
+        codex: Arc<CodexOutput>,
+        dir: Arc<RunDir>,
+    ) -> AgentOutput {
         AgentOutput {
             claude,
             codex,

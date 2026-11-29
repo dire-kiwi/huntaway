@@ -153,8 +153,7 @@ impl AppServer {
         let (status_tx, status) = watch::channel(None);
         let writer = tokio::spawn(async move {
             while let Some(line) = to_write.recv().await {
-                if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err()
-                {
+                if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
                     return;
                 }
             }

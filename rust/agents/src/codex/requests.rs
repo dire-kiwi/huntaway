@@ -96,7 +96,11 @@ fn unsupported(method: &str) -> Map<String, Value> {
 pub fn tool_answer(result: &Value) -> Value {
     let text: Vec<&str> = field(result, "content")
         .as_array()
-        .map(|c| c.iter().map(|c| str_field(c, "text").unwrap_or("")).collect())
+        .map(|c| {
+            c.iter()
+                .map(|c| str_field(c, "text").unwrap_or(""))
+                .collect()
+        })
         .unwrap_or_default();
     json!({
         "contentItems": [{ "type": "inputText", "text": text.join("\n") }],
@@ -259,7 +263,10 @@ pub fn classify(r: &CodexRequest) -> Classified {
 
 /// An MCP server's elicitation. Only forms that need nothing filled in can be accepted. The board's own server needs
 /// no approval but for a `wait` that Codex's reviewer didn't take (`review_waits`), asked about as the command it runs.
-fn elicitation(p: &Value, prompt: &impl Fn(&str, Value, Option<&Value>) -> Classified) -> Classified {
+fn elicitation(
+    p: &Value,
+    prompt: &impl Fn(&str, Value, Option<&Value>) -> Classified,
+) -> Classified {
     let fields = field(field(p, "requestedSchema"), "properties")
         .as_object()
         .map_or(0, Map::len);

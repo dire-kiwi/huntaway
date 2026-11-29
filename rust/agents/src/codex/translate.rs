@@ -91,7 +91,10 @@ pub enum CodexEffect {
         summary: Option<String>,
     },
     /// A warning for the thread (`Threads.notice`, level `warning`).
-    Notice { text: String, detail: Option<String> },
+    Notice {
+        text: String,
+        detail: Option<String>,
+    },
     /// The account's rate limits (`account/rateLimits/updated`'s `rateLimits`).
     RateLimits { rate_limits: Value },
     /// The thread's token usage (`thread/tokenUsage/updated`'s params), for the context meter.
@@ -122,12 +125,16 @@ impl CodexEffect {
             CodexEffect::SessionStarted { session_id } => {
                 json!({"_tag": "SessionStarted", "sessionId": session_id})
             }
-            CodexEffect::TurnStarted { turn_id } => json!({"_tag": "TurnStarted", "turnId": turn_id}),
+            CodexEffect::TurnStarted { turn_id } => {
+                json!({"_tag": "TurnStarted", "turnId": turn_id})
+            }
             CodexEffect::TurnEnded {
                 error,
                 interrupted,
                 usage_limit,
-            } => json!({"_tag": "TurnEnded", "error": error, "interrupted": interrupted, "usageLimit": usage_limit}),
+            } => {
+                json!({"_tag": "TurnEnded", "error": error, "interrupted": interrupted, "usageLimit": usage_limit})
+            }
             CodexEffect::PreviewReset => json!({"_tag": "PreviewReset"}),
             CodexEffect::PreviewText { text } => json!({"_tag": "PreviewText", "text": text}),
             CodexEffect::Working => json!({"_tag": "Working"}),
@@ -135,7 +142,9 @@ impl CodexEffect {
                 id,
                 status,
                 summary,
-            } => json!({"_tag": "SubagentEnded", "id": id, "status": status_text(*status), "summary": summary}),
+            } => {
+                json!({"_tag": "SubagentEnded", "id": id, "status": status_text(*status), "summary": summary})
+            }
             CodexEffect::Notice { text, detail } => {
                 json!({"_tag": "Notice", "text": text, "detail": detail})
             }
@@ -300,7 +309,10 @@ impl Out<'_> {
     fn add_call_json(&mut self, call: Map<String, Value>) {
         match serde_json::from_value::<Item>(Value::Object(call)) {
             Ok(item) => self.add(item),
-            Err(e) => tracing::warn!(module = "runs", "a Codex tool call didn't make an item: {e}"),
+            Err(e) => tracing::warn!(
+                module = "runs",
+                "a Codex tool call didn't make an item: {e}"
+            ),
         }
     }
 
@@ -427,7 +439,8 @@ fn notification(out: &mut Out<'_>, method: &str, p: &Value, emitted_at_ms: Optio
         }
         "item/agentMessage/delta" => {
             if own && let Some(t) = str_field(p, "delta") {
-                out.effects.push(CodexEffect::PreviewText { text: t.to_owned() });
+                out.effects
+                    .push(CodexEffect::PreviewText { text: t.to_owned() });
             }
             return;
         }
@@ -490,7 +503,8 @@ fn notification(out: &mut Out<'_>, method: &str, p: &Value, emitted_at_ms: Optio
             return;
         }
         "thread/tokenUsage/updated" => {
-            out.effects.push(CodexEffect::TokenUsage { params: p.clone() });
+            out.effects
+                .push(CodexEffect::TokenUsage { params: p.clone() });
             return;
         }
         _ => {}
@@ -545,8 +559,8 @@ fn map(out: &mut Out<'_>, method: &str, p: &Value, emitted_at_ms: Option<f64>) {
             // v2 says subAgent; older notifications subagent.
             let src = field(thread, "source");
             let spawn = field(sub_agent_of(src), "thread_spawn");
-            let sender =
-                str_field(thread, "parentThreadId").or_else(|| str_field(spawn, "parent_thread_id"));
+            let sender = str_field(thread, "parentThreadId")
+                .or_else(|| str_field(spawn, "parent_thread_id"));
             if let Some(sender) = sender {
                 let role = str_field(thread, "agentRole")
                     .or_else(|| str_field(spawn, "agent_role"))
@@ -620,7 +634,14 @@ fn map(out: &mut Out<'_>, method: &str, p: &Value, emitted_at_ms: Option<f64>) {
                 let mut extra = Map::new();
                 extra.insert("status".into(), "completed".into());
                 extra.insert("result".into(), json!({ "content": "" }));
-                add_call(out, &id, "TodoWrite", &input, parent.as_deref(), Some(extra));
+                add_call(
+                    out,
+                    &id,
+                    "TodoWrite",
+                    &input,
+                    parent.as_deref(),
+                    Some(extra),
+                );
             }
         }
         "turn/completed" => {
@@ -689,7 +710,10 @@ fn fields_json(name: &str, input: &Value) -> Map<String, Value> {
         _ => {}
     }
     if let Some(c) = &f.changes {
-        o.insert("changes".into(), serde_json::to_value(c).unwrap_or(json!([])));
+        o.insert(
+            "changes".into(),
+            serde_json::to_value(c).unwrap_or(json!([])),
+        );
     }
     if let Some(t) = &f.todos {
         o.insert("todos".into(), serde_json::to_value(t).unwrap_or(json!([])));
@@ -723,7 +747,11 @@ fn add_call(
 
 /// An item that's written once, when it's complete: added, or (read again) left as it is.
 fn put(out: &mut Out<'_>, item: Value) {
-    let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    let id = item
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     if out.has(&id) {
         return;
     }
@@ -751,14 +779,20 @@ fn completed(out: &mut Out<'_>, p: &Value, parent: Option<&str>) {
         {
             put(
                 out,
-                under(json!({ "id": id, "type": "assistant_message", "text": text, "created_at": at })),
+                under(
+                    json!({ "id": id, "type": "assistant_message", "text": text, "created_at": at }),
+                ),
             );
         }
     } else if kind == "reasoning" {
         let parts = |k: &str| -> Vec<String> {
             field(item, k)
                 .as_array()
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect()
+                })
                 .unwrap_or_default()
         };
         let mut text = parts("summary");
@@ -1069,7 +1103,8 @@ fn finish_turn(out: &mut Out<'_>, turn: &Value) {
                 .unwrap_or_else(|| format!("the turn ended as {other}")),
         ),
     };
-    let usage_limit = str_field(field(turn, "error"), "codexErrorInfo") == Some("usageLimitExceeded");
+    let usage_limit =
+        str_field(field(turn, "error"), "codexErrorInfo") == Some("usageLimitExceeded");
     let interrupted = ctx.stopping && error.is_some();
     out.effects.push(CodexEffect::TurnEnded {
         error: error.clone(),
@@ -1077,7 +1112,11 @@ fn finish_turn(out: &mut Out<'_>, turn: &Value) {
         usage_limit,
     });
     let ok = error.is_none();
-    let subtype = if ok { "success" } else { "error_during_execution" };
+    let subtype = if ok {
+        "success"
+    } else {
+        "error_during_execution"
+    };
     let text = error.clone().filter(|e| !e.is_empty());
     let duration = integer(field(turn, "durationMs")).filter(|d| *d >= 0);
     let id = format!("legacy:{}", ctx.write_no);

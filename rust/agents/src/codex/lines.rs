@@ -43,16 +43,22 @@ pub enum CodexLine {
     },
     Request(CodexRequest),
     /// The app-server no longer wants request `request_id` answered.
-    Resolved { request_id: Option<Value> },
+    Resolved {
+        request_id: Option<Value>,
+    },
     /// The adapter's: the model a thread runs on, for the board's token counts.
     Model {
         thread_id: Option<String>,
         model: String,
     },
     /// The adapter's: whether a new thread took the board's tools as dynamic tools.
-    BoardTools { dynamic: Option<bool> },
+    BoardTools {
+        dynamic: Option<bool>,
+    },
     /// The adapter's echo of a message the model has taken in.
-    Echo { uuid: Option<String> },
+    Echo {
+        uuid: Option<String>,
+    },
 }
 
 /// Why a line is skipped.
@@ -83,7 +89,9 @@ fn opt<'a, T>(
 ) -> Result<Option<T>, String> {
     match v.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(x) => ok(x).map(Some).ok_or_else(|| format!("{key} is of the wrong type")),
+        Some(x) => ok(x)
+            .map(Some)
+            .ok_or_else(|| format!("{key} is of the wrong type")),
     }
 }
 
@@ -152,7 +160,8 @@ pub fn decode_value(value: &Value) -> Result<CodexLine, LineProblem> {
             method: method.into(),
         });
     }
-    let emitted_at_ms = opt(value, "emittedAtMs", Value::as_f64).map_err(|e| malformed(method, &e))?;
+    let emitted_at_ms =
+        opt(value, "emittedAtMs", Value::as_f64).map_err(|e| malformed(method, &e))?;
     Ok(CodexLine::Notification {
         method: method.to_owned(),
         params: params.cloned().unwrap_or(Value::Null),

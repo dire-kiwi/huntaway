@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 
+use huntaway_agents::acp::launch::{AcpLaunchInput, AcpTask, acp_launch};
 use huntaway_agents::claude::access::RunTools;
 use huntaway_agents::claude::launch::{
     BoardMcp, ClaudeLaunchInput, LaunchSpec, LaunchTask, claude_launch, recorded_effort,
 };
-use huntaway_agents::acp::launch::{AcpLaunchInput, AcpTask, acp_launch};
 use huntaway_agents::codex::launch::{CodexLaunchInput, CodexTask, codex_launch};
 use huntaway_agents::codex::queries::CodexQueries;
 use huntaway_agents::prompts::{Prompts, RunTold};
@@ -616,10 +616,11 @@ impl LaunchFacts {
         if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
             let _ = pipe.write_all(text.as_bytes()).await;
         }
-        let out = tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
-            .await
-            .ok()?
-            .ok()?;
+        let out =
+            tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
+                .await
+                .ok()?
+                .ok()?;
         out.status
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
@@ -632,7 +633,14 @@ impl LaunchFacts {
         let root = self.expand(cwd);
         let Some(listed) = Self::git(
             &root,
-            &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+            &[
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+                "-z",
+            ],
             None,
         )
         .await

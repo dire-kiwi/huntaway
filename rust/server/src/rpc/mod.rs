@@ -760,7 +760,11 @@ mod tests {
             .map(|(m, _)| m.tag)
             .collect();
         assert_eq!(served.len(), r.tags().count());
-        assert!(listing.iter().any(|(m, s)| m.tag == "agentTools.project" && !s));
+        assert!(
+            listing
+                .iter()
+                .any(|(m, s)| m.tag == "agentTools.project" && !s)
+        );
     }
 
     fn server() -> Arc<Server> {
@@ -867,7 +871,10 @@ mod tests {
         // agentTools.project: a read method of the contract this server doesn't serve.
         let reply = s
             .dispatch(
-                &request("agentTools.project", serde_json::json!({ "project_id": "p" })),
+                &request(
+                    "agentTools.project",
+                    serde_json::json!({ "project_id": "p" }),
+                ),
                 board.clone(),
             )
             .await;
@@ -890,7 +897,10 @@ mod tests {
         );
         let none = s
             .dispatch(
-                &request("agentTools.project", serde_json::json!({ "project_id": "p" })),
+                &request(
+                    "agentTools.project",
+                    serde_json::json!({ "project_id": "p" }),
+                ),
                 vec![],
             )
             .await;

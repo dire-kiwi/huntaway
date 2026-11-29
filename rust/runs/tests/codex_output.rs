@@ -11,6 +11,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{AT, BOOT, TestRuns};
+use huntaway_agents::claude::lines::ControlRequestLine;
 use huntaway_agents::prompts::Prompts;
 use huntaway_board::Fail;
 use huntaway_protocol::contracts::{PermissionAnswer, Task};
@@ -23,7 +24,6 @@ use huntaway_runs::output::{BoxFuture, RunOutput};
 use huntaway_runs::permissions::codex::{CodexPrompts, codex_answer};
 use huntaway_runs::permissions::rules::ApprovalRules;
 use huntaway_runs::permissions::{Decision, Permissions, RunLink};
-use huntaway_agents::claude::lines::ControlRequestLine;
 use huntaway_runs::requests::{AgentRequestHandler, AgentRequests, CodexKind};
 use huntaway_runs::run_hooks::RunHooks;
 use huntaway_runs::{NewRun, Run, RunKind, RunPhase};
@@ -67,7 +67,11 @@ struct Cancels {
 }
 
 impl AgentRequestHandler for Cancels {
-    fn handle(&self, _run: Run, _request: ControlRequestLine) -> huntaway_runs::requests::BoxFuture {
+    fn handle(
+        &self,
+        _run: Run,
+        _request: ControlRequestLine,
+    ) -> huntaway_runs::requests::BoxFuture {
         Box::pin(async {})
     }
 
@@ -229,7 +233,9 @@ fn started() -> Value {
 }
 
 fn turn(lines: Vec<Value>, status: &str) -> Vec<Value> {
-    let mut all = vec![json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } })];
+    let mut all = vec![
+        json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+    ];
     all.extend(lines);
     all.push(json!({ "method": "turn/completed", "params": { "threadId": "th1", "turn": { "id": "turn1", "status": status } } }));
     all
@@ -240,18 +246,18 @@ fn said(id: &str, text: &str) -> Value {
 }
 
 #[tokio::test]
-async fn its_session_and_turn_go_on_the_task_and_run_its_items_in_the_thread_and_its_turns_end_closes_the_input() {
+async fn its_session_and_turn_go_on_the_task_and_run_its_items_in_the_thread_and_its_turns_end_closes_the_input()
+ {
     let b = Board::new();
     let run = b.codex_agent();
     let mut lines = vec![started()];
     lines.extend(turn(vec![said("m1", "Built.")], "completed"));
     b.feed(&run, &lines).await;
-    let task = b
-        .t
-        .db
-        .read(|c| huntaway_store::rows::task::get(c, &run.task_id))
-        .unwrap()
-        .unwrap();
+    let task =
+        b.t.db
+            .read(|c| huntaway_store::rows::task::get(c, &run.task_id))
+            .unwrap()
+            .unwrap();
     let row = b.row(&run.id);
     assert_eq!(
         (
@@ -277,7 +283,10 @@ async fn its_session_and_turn_go_on_the_task_and_run_its_items_in_the_thread_and
     // What the readers say it said last (the old restart case's).
     let readers = ThreadReaders::new(b.t.db.clone());
     assert_eq!(
-        readers.last_assistant_text(&run.task_id).unwrap().as_deref(),
+        readers
+            .last_assistant_text(&run.task_id)
+            .unwrap()
+            .as_deref(),
         Some("Built.")
     );
     assert!(b.t.dir.folder(&run.id).file("input.closed").exists());
@@ -356,7 +365,9 @@ async fn codexs_questions_are_the_request_user_input_prompt_answered_by_question
     b.permissions.settled(&call).await;
     assert_eq!(
         b.input(&run),
-        [json!({ "type": "codex_response", "id": "q", "result": { "answers": { "colour": { "answers": ["Blue"] } } } })]
+        [
+            json!({ "type": "codex_response", "id": "q", "result": { "answers": { "colour": { "answers": ["Blue"] } } } })
+        ]
     );
 }
 
@@ -403,7 +414,9 @@ async fn another_namespaces_tool_is_answered_at_once_there_is_no_such_tool() {
     .await;
     assert_eq!(
         b.input(&run),
-        [json!({ "type": "codex_response", "id": 12, "result": { "contentItems": [{ "type": "inputText", "text": "There's no tool other.x." }], "success": false } })]
+        [
+            json!({ "type": "codex_response", "id": 12, "result": { "contentItems": [{ "type": "inputText", "text": "There's no tool other.x." }], "success": false } })
+        ]
     );
 }
 
@@ -423,6 +436,8 @@ async fn a_board_tool_with_no_dispatch_is_refused_at_once() {
     .await;
     assert_eq!(
         b.input(&run),
-        [json!({ "type": "codex_response", "id": 13, "error": { "code": -32601, "message": "the board doesn't handle the board's tools yet" } })]
+        [
+            json!({ "type": "codex_response", "id": 13, "error": { "code": -32601, "message": "the board doesn't handle the board's tools yet" } })
+        ]
     );
 }

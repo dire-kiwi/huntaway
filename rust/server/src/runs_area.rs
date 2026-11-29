@@ -10,14 +10,14 @@ use std::sync::atomic::AtomicU16;
 
 use huntaway_agents::claude::launch::ServedServers;
 use huntaway_agents::claude::lines::{ControlRequest, ControlRequestLine};
+use huntaway_agents::codex::queries::{CodexQueries, QueriesConfig};
+use huntaway_agents::codex::requests::{Classified, CodexRequest};
 use huntaway_agents::prompts::Prompts;
 use huntaway_mcp::Mcp;
 use huntaway_mcp::tool::Audience;
 use huntaway_mcp::transport::control::{McpControl, McpMessage};
 use huntaway_platform::config::VERSION;
 use huntaway_runs::Run;
-use huntaway_agents::codex::queries::{CodexQueries, QueriesConfig};
-use huntaway_agents::codex::requests::{Classified, CodexRequest};
 use huntaway_runs::claude::ClaudeOutput;
 use huntaway_runs::codex::{AgentOutput, CodexOutput};
 use huntaway_runs::dir::RunDir;
@@ -343,13 +343,10 @@ impl RunsArea {
             env_remove: config.agent_env().into_iter().map(|(k, _)| k).collect(),
         }));
         let reader = codex_queries.clone();
-        server
-            .board
-            .usage
-            .provide_codex(Arc::new(move |row| {
-                let reader = reader.clone();
-                Box::pin(async move { reader.rate_limits(&row).await })
-            }));
+        server.board.usage.provide_codex(Arc::new(move |row| {
+            let reader = reader.clone();
+            Box::pin(async move { reader.rate_limits(&row).await })
+        }));
         let codex = Arc::new(CodexOutput::new(
             db.clone(),
             server.threads.clone(),
@@ -388,30 +385,30 @@ impl RunsArea {
         ));
         let facts = Arc::new(
             LaunchFacts::new(
-            db.clone(),
-            dir.clone(),
-            server.threads.clone(),
-            prompts,
-            requests.clone(),
-            background.clone(),
-            Some(git.worktrees.clone()),
-            Some(git.checkpoints.clone()),
-            Arc::new(RulesOf {
-                rules: server.approval_rules.clone(),
-            }),
-            LaunchConfig {
-                claude_bin: config.claude_bin.clone(),
-                codex_bin: config.codex_bin.clone(),
-                exe,
-                home: config.home.clone(),
-                data_root: config.data_dir.clone(),
-                tmp_dir: config.tmp_dir.clone(),
-                task_tmp_root: config.task_tmp_root.clone(),
-                port: port.clone(),
-                token: server.identity.token.clone(),
-                host_name: server.identity.host_name.clone(),
-            },
-        )
+                db.clone(),
+                dir.clone(),
+                server.threads.clone(),
+                prompts,
+                requests.clone(),
+                background.clone(),
+                Some(git.worktrees.clone()),
+                Some(git.checkpoints.clone()),
+                Arc::new(RulesOf {
+                    rules: server.approval_rules.clone(),
+                }),
+                LaunchConfig {
+                    claude_bin: config.claude_bin.clone(),
+                    codex_bin: config.codex_bin.clone(),
+                    exe,
+                    home: config.home.clone(),
+                    data_root: config.data_dir.clone(),
+                    tmp_dir: config.tmp_dir.clone(),
+                    task_tmp_root: config.task_tmp_root.clone(),
+                    port: port.clone(),
+                    token: server.identity.token.clone(),
+                    host_name: server.identity.host_name.clone(),
+                },
+            )
             .with_codex(codex_queries.clone()),
         );
         let runs = Runs::new(RunsParts {

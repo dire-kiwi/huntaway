@@ -118,7 +118,8 @@ pub fn codex_launch(input: &CodexLaunchInput) -> Result<CodexLaunch, LaunchRefus
     let tools = &input.tools;
     let Some(exe) = &input.exe else {
         return Err(LaunchRefused(
-            "this server wasn't started by its launcher (bin/huntaway), so it can't run Codex".into(),
+            "this server wasn't started by its launcher (bin/huntaway), so it can't run Codex"
+                .into(),
         ));
     };
     let review = task.kind == "review";
@@ -211,7 +212,10 @@ pub fn codex_launch(input: &CodexLaunchInput) -> Result<CodexLaunch, LaunchRefus
         input: takes_input,
         writable_roots: writable,
         filesystem,
-        skills_dir: tools.skills_dir.as_ref().map(|d| format!("{d}/.claude/skills")),
+        skills_dir: tools
+            .skills_dir
+            .as_ref()
+            .map(|d| format!("{d}/.claude/skills")),
         approved_mcp_servers: approved,
         disabled_mcp_tools: disabled,
         // Codex's reviewer reviews the board's waits on its MCP server; a dynamic tool's call is the board's to ask.
@@ -220,7 +224,8 @@ pub fn codex_launch(input: &CodexLaunchInput) -> Result<CodexLaunch, LaunchRefus
         board_tools: given.clone(),
         revert_before_turn: input.revert_before_turn.clone(),
         approval_rules: rules,
-        config_overrides: (!input.config_overrides.is_empty()).then(|| input.config_overrides.clone()),
+        config_overrides: (!input.config_overrides.is_empty())
+            .then(|| input.config_overrides.clone()),
     };
     // The board's server is left in `mcp.json` but for a session that has its tools as dynamic tools.
     let in_process = dynamic && given.is_none();

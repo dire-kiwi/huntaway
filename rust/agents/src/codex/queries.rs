@@ -41,7 +41,9 @@ pub fn parse_models(reply: &Value) -> Vec<CodexModel> {
             if field(m, "hidden") == &Value::Bool(true) {
                 return None;
             }
-            let id = str_field(m, "model").or_else(|| str_field(m, "id")).unwrap_or("");
+            let id = str_field(m, "model")
+                .or_else(|| str_field(m, "id"))
+                .unwrap_or("");
             if id.is_empty() {
                 return None;
             }
@@ -74,7 +76,12 @@ pub fn parse_skills(reply: &Value) -> Vec<CodexSkill> {
         return vec![];
     };
     data.iter()
-        .flat_map(|entry| field(entry, "skills").as_array().cloned().unwrap_or_default())
+        .flat_map(|entry| {
+            field(entry, "skills")
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
         .filter_map(|s| {
             if field(&s, "enabled") == &Value::Bool(false) {
                 return None;
@@ -209,7 +216,12 @@ impl CodexQueries {
     }
 
     /// `work` against a short-lived app-server for `cfg`, its handshake done, given up after 20 seconds.
-    async fn query(&self, cfg: &AgentConfigRow, method: &str, params: Value) -> Result<Value, String> {
+    async fn query(
+        &self,
+        cfg: &AgentConfigRow,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, String> {
         let options = AppServerOptions {
             program: self.config.program.clone(),
             cwd: self.config.tmp_dir.display().to_string(),
@@ -256,7 +268,11 @@ impl CodexQueries {
     }
 
     /// The skills config `cfg` has in folder `cwd` (None: its own).
-    pub async fn skills(&self, cfg: &AgentConfigRow, cwd: Option<&str>) -> Result<Vec<CodexSkill>, String> {
+    pub async fn skills(
+        &self,
+        cfg: &AgentConfigRow,
+        cwd: Option<&str>,
+    ) -> Result<Vec<CodexSkill>, String> {
         if self.scripted.is_some() {
             return Ok(vec![]);
         }
@@ -271,7 +287,9 @@ impl CodexQueries {
             return Ok(list.clone());
         }
         let cwds: Vec<&str> = cwd.into_iter().collect();
-        let reply = self.query(cfg, "skills/list", json!({ "cwds": cwds })).await?;
+        let reply = self
+            .query(cfg, "skills/list", json!({ "cwds": cwds }))
+            .await?;
         let list = parse_skills(&reply);
         self.skills
             .lock()
@@ -281,7 +299,10 @@ impl CodexQueries {
     }
 
     /// The config's account's plan and rate limits.
-    pub async fn rate_limits(&self, cfg: &AgentConfigRow) -> Result<(Option<String>, Vec<UsageLimit>), String> {
+    pub async fn rate_limits(
+        &self,
+        cfg: &AgentConfigRow,
+    ) -> Result<(Option<String>, Vec<UsageLimit>), String> {
         if self.scripted.is_some() {
             return Err("no Codex in tests".into());
         }

@@ -18,6 +18,7 @@ mod common;
 use std::collections::HashMap;
 
 use common::{Folded, fixture};
+use huntaway_agents::claude::launch::mcp_run_json;
 use huntaway_agents::codex::launch::{CodexLaunchInput, codex_launch};
 use huntaway_agents::codex::lines::{CodexLine, LineProblem, decode_line, decode_value};
 use huntaway_agents::codex::requests::{
@@ -33,7 +34,6 @@ use huntaway_agents::codex::spec::{
 use huntaway_agents::codex::translate::{
     CodexState, LineContext, numbered, observe, state_from_items, translate,
 };
-use huntaway_agents::claude::launch::mcp_run_json;
 use huntaway_protocol::thread::Item;
 use huntaway_shared::approval_rules::Rules;
 use huntaway_threads::NewEvent;
@@ -80,7 +80,9 @@ fn line_json(l: &CodexLine) -> Value {
             method,
             params,
             emitted_at_ms,
-        } => json!({"_tag": "Notification", "method": method, "params": params, "emittedAtMs": emitted_at_ms.map(huntaway_agents::json::js_value)}),
+        } => {
+            json!({"_tag": "Notification", "method": method, "params": params, "emittedAtMs": emitted_at_ms.map(huntaway_agents::json::js_value)})
+        }
         CodexLine::Request(r) => {
             let mut req = Map::new();
             req.insert("id".into(), r.id.clone());
@@ -106,8 +108,12 @@ fn decoded_json(r: Result<CodexLine, LineProblem>) -> Value {
     match r {
         Ok(l) => json!({ "ok": line_json(&l) }),
         Err(LineProblem::NotJson) => json!({ "err": {"_tag": "NotJson"} }),
-        Err(LineProblem::Ignored { method }) => json!({ "err": {"_tag": "Ignored", "method": method} }),
-        Err(LineProblem::Unknown { method }) => json!({ "err": {"_tag": "Unknown", "method": method} }),
+        Err(LineProblem::Ignored { method }) => {
+            json!({ "err": {"_tag": "Ignored", "method": method} })
+        }
+        Err(LineProblem::Unknown { method }) => {
+            json!({ "err": {"_tag": "Unknown", "method": method} })
+        }
         Err(LineProblem::Malformed { method, .. }) => {
             json!({ "err": {"_tag": "Malformed", "method": method} })
         }
@@ -151,7 +157,9 @@ fn classified_json(c: &Classified) -> Value {
             input,
             tool_use_id,
             ask,
-        } => json!({"_tag": "Prompt", "tool_name": tool_name, "input": input, "tool_use_id": tool_use_id, "ask": ask}),
+        } => {
+            json!({"_tag": "Prompt", "tool_name": tool_name, "input": input, "tool_use_id": tool_use_id, "ask": ask})
+        }
         Classified::Tool { tool, args } => json!({"_tag": "Tool", "tool": tool, "args": args}),
         Classified::Answer(a) => json!({"_tag": "Answer", "answer": a}),
     }
@@ -226,17 +234,34 @@ impl Replay {
                 if self.rebuild {
                     let rebuilt = state_from_items(self.thread.items());
                     let again = translate(&rebuilt, &line, &ctx);
-                    let events: Vec<Value> = again.events.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
-                    assert_eq!(json!(events), out["events"], "{what}: events from a rebuilt state");
-                    let metas: Vec<Value> = again.metas.iter().map(|(k, m)| json!([k, m])).collect();
-                    assert_eq!(json!(metas), out["metas"], "{what}: metas from a rebuilt state");
+                    let events: Vec<Value> = again
+                        .events
+                        .iter()
+                        .map(|e| serde_json::to_value(e).unwrap())
+                        .collect();
+                    assert_eq!(
+                        json!(events),
+                        out["events"],
+                        "{what}: events from a rebuilt state"
+                    );
+                    let metas: Vec<Value> =
+                        again.metas.iter().map(|(k, m)| json!([k, m])).collect();
+                    assert_eq!(
+                        json!(metas),
+                        out["metas"],
+                        "{what}: metas from a rebuilt state"
+                    );
                 }
                 let t = translate(&state, &line, &ctx);
                 same_text(&json!(t.events), &out["events"], &format!("{what}: events"));
                 let metas: Vec<Value> = t.metas.iter().map(|(k, m)| json!([k, m])).collect();
                 same_text(&json!(metas), &out["metas"], &format!("{what}: metas"));
                 let effects: Vec<Value> = t.effects.iter().map(|e| e.to_json()).collect();
-                same_text(&json!(effects), &out["effects"], &format!("{what}: effects"));
+                same_text(
+                    &json!(effects),
+                    &out["effects"],
+                    &format!("{what}: effects"),
+                );
                 assert!(t.warnings.is_empty(), "{what}: warnings");
                 self.thread.append(&t.events);
                 self.states.insert(out["state"].as_i64().unwrap(), t.state);
@@ -245,17 +270,23 @@ impl Replay {
                 let state = self.state(&args[0]);
                 let events: Vec<NewEvent> = serde_json::from_value(args[1].clone()).unwrap();
                 self.thread.append(&events);
-                self.states.insert(out.as_i64().unwrap(), observe(&state, &events));
+                self.states
+                    .insert(out.as_i64().unwrap(), observe(&state, &events));
             }
             "translate.stateFromItems" => {
                 let items: Vec<Item> = serde_json::from_value(args[0].clone()).unwrap();
-                self.states.insert(out.as_i64().unwrap(), state_from_items(&items));
+                self.states
+                    .insert(out.as_i64().unwrap(), state_from_items(&items));
             }
             "translate.numbered" => {
                 assert_eq!(json!(numbered(&line_of(&args[0]))), *out, "{what}");
             }
             "lines.decodeValue" => {
-                same_text(&decoded_json(decode_value(&args[0])), &without_issue(out), &what);
+                same_text(
+                    &decoded_json(decode_value(&args[0])),
+                    &without_issue(out),
+                    &what,
+                );
             }
             "lines.decodeLine" => {
                 same_text(
@@ -265,7 +296,11 @@ impl Replay {
                 );
             }
             "requests.classify" => {
-                same_text(&classified_json(&classify(&request_of(&args[0]))), out, &what);
+                same_text(
+                    &classified_json(&classify(&request_of(&args[0]))),
+                    out,
+                    &what,
+                );
             }
             "requests.promptAnswer" => {
                 let d = &args[1];
@@ -274,7 +309,10 @@ impl Replay {
             }
             "requests.boardTools" => same_text(&board_tools(&args[0]), out, &what),
             "requests.fitted" => same_text(
-                &json!(fitted(args[0].as_str().unwrap(), args[1].as_u64().unwrap() as usize)),
+                &json!(fitted(
+                    args[0].as_str().unwrap(),
+                    args[1].as_u64().unwrap() as usize
+                )),
                 out,
                 &what,
             ),
@@ -282,7 +320,11 @@ impl Replay {
             "requests.requestId" => same_text(&json!({ "ok": request_id(&args[0]) }), out, &what),
             "requests.codexResponse" => {
                 let answer = args[1].as_object().unwrap();
-                same_text(&json!({ "ok": codex_response(&args[0], answer) }), out, &what);
+                same_text(
+                    &json!({ "ok": codex_response(&args[0], answer) }),
+                    out,
+                    &what,
+                );
             }
             "servers.mcpServerConfig" => {
                 let disabled: Vec<String> = serde_json::from_value(args[3].clone()).unwrap();
@@ -326,12 +368,19 @@ impl Replay {
                 same_text(&json!(needs_user_reviewer(&rules_of(&args[0]))), out, &what);
             }
             "spec.policy" => same_text(
-                &policy_json(&policy(args[0].as_str().unwrap(), args[1].as_bool().unwrap())),
+                &policy_json(&policy(
+                    args[0].as_str().unwrap(),
+                    args[1].as_bool().unwrap(),
+                )),
                 out,
                 &what,
             ),
             "spec.isClaudeModel" => {
-                same_text(&json!(is_claude_model(args[0].as_str().unwrap())), out, &what);
+                same_text(
+                    &json!(is_claude_model(args[0].as_str().unwrap())),
+                    out,
+                    &what,
+                );
             }
             "spec.specFromJson" => {
                 // As a value: the TypeScript reads `config_overrides` before `approval_rules`, and writes them (the
@@ -345,12 +394,16 @@ impl Replay {
             }
             "spec.threadParams" => {
                 let spec = spec_from_json(&args[0]).expect("a spec");
-                let ours = thread_params(&spec, args[1].as_str().unwrap(), args[2].as_object().unwrap());
+                let ours = thread_params(
+                    &spec,
+                    args[1].as_str().unwrap(),
+                    args[2].as_object().unwrap(),
+                );
                 same_text(&Value::Object(ours), out, &what);
             }
             "launch.codexLaunch" => {
-                let input: CodexLaunchInput =
-                    serde_json::from_value(args[0].clone()).unwrap_or_else(|e| panic!("{what}: input: {e}"));
+                let input: CodexLaunchInput = serde_json::from_value(args[0].clone())
+                    .unwrap_or_else(|e| panic!("{what}: input: {e}"));
                 let ours = match codex_launch(&input) {
                     Ok(l) => json!({ "ok": {
                         "spec": launch_json(&l.spec),

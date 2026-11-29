@@ -644,7 +644,7 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   checkpointed (`Checkpoints::before_run`), the task's temp folder (`TaskTmp.ensure`, its root and folder names the
   TypeScript's), where it works, its model, effort and mode, the start prompt and system prompt (huntaway-agents'
   **`prompts::Prompts`**, `Prompts.ts`: the `PromptContext` gathered from the rows), `claude_launch`, the run's
-  `config_dir` and effort recorded. A Codex or ACP config is refused (R6.1, R6.2). Not ported: the assistant's
+  `config_dir` and effort recorded. A Codex or an ACP config has its own half (R6.1, R6.2, below). Not ported: the assistant's
   workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
   (HE-118), a learning subject's builder, telemetry's environment, the project's agent tools (R7.2), restacks and
   relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
@@ -737,6 +737,87 @@ stderr and exit codes as the TypeScript launcher's, so a run either host launche
 panic fails closed (exit 2; 1 for gh-run): it can't unwind in a Cranelift build, and an abort would let the call
 through. gh-run's own failures (gh missing) say the OS error's text where Node says its own. A hook's median start:
 1.5 ms as its own binary, 3.8 ms through the 150 MB debug `huntaway-rs`, 35 ms through the TypeScript launcher.
+#### As built in R6.1: Codex
+
+**`huntaway_agents::codex`** (`rust/agents/src/codex`) is `agents/codex/` and `codex-run.ts`, as the TypeScript splits
+it: `spec` (`CodexSpec`, `codex.json` in the launch's key order; `spec_from_json`, lenient as serde was; `policy`,
+`thread_params`, `is_claude_model`), `servers` (`mcp_server_config`, `codex_server`, `codex_policy`), `items` (an item
+as a tool call), `requests` (`classify` → `Classified::{Prompt, Tool, Answer}`, `prompt_answer`, `codex_response`,
+`request_id`, `board_tools`, `fitted`, `acp_tool`), `lines` (`decode_line` → `CodexLine` or a `LineProblem`),
+`translate` (`translate(&CodexState, &CodexLine, &LineContext) → Translated` with `CodexEffect`s, `observe`,
+`state_from_items`; the state keeps each call as JSON in the TypeScript's insertion order, because a subagent's state
+and metadata go out again in patches as they are), `launch` (`codex_launch(&CodexLaunchInput) → CodexLaunch`; the input
+reads the TypeScript's JSON of it), `queries` (`parse_models`, `rate_limits`…, and the service `CodexQueries`: models
+cached 10 minutes per config folder, skills a minute, rate limits, each on a short-lived app-server, 20 s), `rpc`
+(`AppServer`: `codex [-c k=v] app-server` over tokio, killed on drop) and `adapter` (`run_adapter(spec, AdapterIo)`,
+the TypeScript's loop line for line over `tokio::select!`; `main` is `huntaway-rs codex-run <dir>/codex.json`, which
+`huntaway_agents::run_adapter` takes before the server parses its flags, as the hooks are). A run's process structure is
+the TypeScript's (the adapter under ia-shim, its stdout `out.jsonl`, its stdin the prompt then `input.jsonl`), so either
+host follows a run the other's adapter writes. The launcher is `HUNTAWAY_EXE`, else the server's own binary: the Rust
+host runs Codex without the TypeScript launcher (the TypeScript refuses then). Not ported: `CodexQueries.title`
+(`TitleModel` isn't on the Rust host) and telemetry's `config_overrides` (6.9, none).
+
+**`huntaway_runs::codex`**: `CodexOutput` (runs/codex/output.ts: a line decoded, translated with the thread's state and
+written with what it tells the run in one transaction with the offset; requests to `AgentRequests::handle_codex`, a
+resolution to `cancel` as `codex:<id>`; after the commit the reply being written, a config's rate limits and a
+usage-limit refusal on `Usages`, the turn hooks and the end of a turn closing the input, through `CodexHooks`, which
+`RunHooks` implements) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
+or `acp.json` goes to `CodexOutput`, the others to `ClaudeOutput`. `AgentRequests` has `register_codex(CodexKind, …)`,
+`handle_codex` and `respond_codex`; `permissions::codex::{CodexPrompts, codex_answer}` ask Codex's approvals and
+questions through `Permissions::on_codex` and answer them as Codex takes them (`RunLink::respond_codex`, and `is_acp`
+from the run's folder); the MCP area's `transport::codex::handle` takes the board's tools as dynamic tools.
+`LaunchFacts` launches by the config's agent: Codex's half gathers the model (the task's, else the first of its
+project's, profile's and host's that isn't Claude's), the effort as the model takes it (`CodexQueries::models`), the git
+directory and package caches as writable roots, a reviewer's read-only sandbox (`git ls-files`/`check-ignore`), the
+session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and records `config_dir`, `effort` and
+`board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
+turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
+config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
+through `CodexQueries`. Not here, with their areas: the context meter (R3.6) and the wait a turn's or a subagent's end
+settles (`RunWaits`, R4.4).
+
+Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
+sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
+stand-in `@effect/vitest`, recording every call they make of the modules they test (3,161 calls), and
+`tests/codex_golden.rs` makes each again of the Rust module, the answers the same as JSON text, key order included (but
+a refused line's issue, and `spec_from_json`'s keys, compared as values); and before every translated line of the
+sessions, a state rebuilt from the thread as it is then makes the same events. `tests/codex_adapter.rs`: adapter.test.ts's
+cases in-process against the old test's fake app-server and packages/testing's fake-codex (Node; skipped without it);
+`rust/runs/tests/codex_output.rs`: output.test.ts's cases on the board's services. On both hosts:
+`tests/parity/runs-flow.sh codex` (the flow of runs-flow.mjs with the fake codex: a run from its start to its end,
+resumed, `/new`, steered, queued and stopped, moved to In progress, an approval allowed and one denied, a board tool
+called as a dynamic tool) gives the same tasks and threads but the TypeScript's context meter; `tests/parity/runs-swap.sh
+--agent codex` the same all four ways; `wire-cases-models.json` (with `tests/parity/models-setup.sh`) 21 the same.
+
+#### As built in R6.2: ACP agents
+
+**`huntaway_agents::acp`** (`rust/agents/src/acp`) is `agents/acp/`, `acp-run.ts` and `AcpQueries`: `spec` (`AcpSpec`,
+in the TypeScript's key order; `command_line`; `spec_from_json`), `launch` (`acp_launch` → a `LaunchSpec` whose `acp`
+is `acp.json`), `protocol` (ACP's answers and updates, read leniently with serde, null as absent), `map` (an ACP
+session's messages as Codex-shaped lines, over `&mut AcpState`, lines built in the TypeScript's insertion order and
+written by `acp::js::stringify`, a copy of `huntaway_mcp::js`), `session` (model, effort and mode choices;
+`ModelList`), `diff`, `rpc` (`AcpAgent`: `sh -c LAUNCH` in its own process group with the fd-3 watchdog pipe, JSON-RPC
+in order, the stderr tail; `close` ends its input, gives it 3 s, then SIGTERM and SIGKILL), `setup` (initialize,
+new/resume/load, the settings, `Redactor`, `agent_servers` through `huntaway-rs mcp-stdio`), `run` (the adapter's loop
+over `tokio::select!`: agent messages, input lines, the 10 s cancel grace), `models` (`--list-models`) and `queries`
+(`AcpQueries`: `acp-run --list-models` in a fresh temp folder, 30 s, cached 10 minutes per config). The entry is
+`acp::main` (`huntaway-rs acp-run`, handed over by `run_adapter` before the server's flags); `acp_run(args, AdapterIo)`
+is the same in-process, which is how the tests drive it (`AdapterIo.cancel_grace` and `agent_env` are the tests'
+knobs). The launcher for `mcp-stdio` is `HUNTAWAY_EXE`, else the adapter's own binary. `LaunchFacts`' ACP half: the
+task's own model and effort, the non-Claude prompts (`acp: true`), no compaction (refused before any work), no rewind
+of the conversation. To the rest of the board an ACP run is a Codex run (`AgentOutput`, `Permissions::on_codex` with
+the card's `agent: "acp"`, `ToolCalls`).
+
+Checked against what the TypeScript makes, as JSON text (`node rust/agents/scripts/record-acp.mjs` records
+tests/fixtures/acp/): 21 runs of the mapping (242 steps: map.test.ts's and more), session.ts over 17 sessions, the
+helpers' tables, and 13 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
+adapter.test.ts's cases against fake-acp (`tests/acp_adapter.rs`, skipped without node); AcpQueriesLive.test.ts's
+against a stand-in launcher; by hand, `huntaway-rs acp-run` against `node acp-run.ts` on seven specs, the same stdout
+(ids aside) and stderr; and `tests/parity/runs-flow.sh acp` (the fake ACP agent; its board call through `huntaway-rs
+mcp-stdio`) the same on both hosts. Where it differs: the "skipping a session/update" warning is redacted too; an
+agent's exit waits up to 500 ms for its stderr to end, so its last lines are in the reason; serde reads a struct from an
+array, where Effect wants an object.
+
 #### As built in R7.11 (analytics) and R3.6 (`profiles/usage`): `huntaway-update`, `huntaway-board::usage`
 
 - **`huntaway-update`** (`rust/update`) has `analytics` so far (the updater comes with R8): `Analytics` (`report`,

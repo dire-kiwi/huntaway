@@ -208,7 +208,10 @@ fn with_log(program: String, var: &'static str) -> impl FnOnce(&Path) -> String 
         let log = dir.join("sent.jsonl");
         std::fs::write(
             &wrapper,
-            format!("#!/bin/sh\n{var}='{}' exec '{program}' \"$@\"\n", log.display()),
+            format!(
+                "#!/bin/sh\n{var}='{}' exec '{program}' \"$@\"\n",
+                log.display()
+            ),
         )
         .unwrap();
         let mut perm = std::fs::metadata(&wrapper).unwrap().permissions();
@@ -231,7 +234,11 @@ async fn old_fake(fields: Value, answer: fn(&Value) -> Value, no_dynamic_tools: 
             format!(
                 "#!/bin/sh\nFAKE_LOG='{}' {} exec node '{}' \"$@\"\n",
                 dir.join("sent.jsonl").display(),
-                if no_dynamic_tools { "FAKE_NO_DYNAMIC_TOOLS=1" } else { "" },
+                if no_dynamic_tools {
+                    "FAKE_NO_DYNAMIC_TOOLS=1"
+                } else {
+                    ""
+                },
                 f.display()
             ),
         )
@@ -289,7 +296,11 @@ async fn requests_go_to_the_output_and_their_answers_come_back_on_the_input() {
     // The board's tools, on the new thread, and not its MCP server.
     let start = by_method(&ran.sent, Some("thread/start"))[0];
     assert_eq!(start["params"]["dynamicTools"], json!([tools()]));
-    assert!(start["params"]["config"]["mcp_servers"].get("huntaway").is_none());
+    assert!(
+        start["params"]["config"]["mcp_servers"]
+            .get("huntaway")
+            .is_none()
+    );
     assert!(by_method(&ran.out, Some(BOARD_TOOLS_METHOD)).is_empty());
     // Each request on the output, an approval with the item it's about.
     let requests: Vec<&Value> = ran.out.iter().filter(|v| is_request(v)).collect();
@@ -348,7 +359,11 @@ async fn a_resumed_thread_gets_no_dynamic_tools() {
     let start = by_method(&ran.sent, Some("thread/start"))[0];
     assert!(start["params"].get("dynamicTools").is_none());
     // The board's MCP server instead.
-    assert!(start["params"]["config"]["mcp_servers"].get("huntaway").is_some());
+    assert!(
+        start["params"]["config"]["mcp_servers"]
+            .get("huntaway")
+            .is_some()
+    );
 }
 
 #[tokio::test]
@@ -365,7 +380,11 @@ async fn a_codex_that_wont_take_dynamic_tools_gets_the_boards_mcp_server_and_say
     let starts = by_method(&ran.sent, Some("thread/start"));
     assert_eq!(starts.len(), 2);
     assert_eq!(starts[0]["params"]["dynamicTools"], json!([tools()]));
-    assert!(starts[0]["params"]["config"]["mcp_servers"].get("huntaway").is_none());
+    assert!(
+        starts[0]["params"]["config"]["mcp_servers"]
+            .get("huntaway")
+            .is_none()
+    );
     // Started again without them, with the board's server.
     assert!(starts[1]["params"].get("dynamicTools").is_none());
     assert_eq!(
@@ -463,7 +482,9 @@ async fn a_message_during_a_turn_is_steered_into_it_and_echoed_once_the_model_ha
     let call = ran
         .out
         .iter()
-        .position(|v| v["method"] == "item/started" && v["params"]["item"]["type"] == "dynamicToolCall")
+        .position(|v| {
+            v["method"] == "item/started" && v["params"]["item"]["type"] == "dynamicToolCall"
+        })
         .unwrap();
     assert!(call > 0 && echo == call - 1, "echo {echo}, call {call}");
     assert_eq!(

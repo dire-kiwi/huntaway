@@ -99,7 +99,9 @@ fn input_of(line: &str) -> Option<Input> {
             id: str_field(&v, "uuid").unwrap_or("").to_owned(),
             text: user_text(field(field(&v, "message"), "content")),
         }),
-        Some("control_request") if str_field(field(&v, "request"), "subtype") == Some("interrupt") => {
+        Some("control_request")
+            if str_field(field(&v, "request"), "subtype") == Some("interrupt") =>
+        {
             Some(Input::Interrupt)
         }
         Some("codex_response") if o.contains_key("id") => Some(Input::Response {
@@ -184,7 +186,13 @@ impl Requests {
     }
 
     /// The board's answer to request `id`, passed on unless it answers none still open.
-    fn answered(&mut self, server: &AppServer, id: &Value, result: Option<Value>, error: Option<Value>) {
+    fn answered(
+        &mut self,
+        server: &AppServer,
+        id: &Value,
+        result: Option<Value>,
+        error: Option<Value>,
+    ) {
         if self.open.remove(&id.to_string()).is_none() {
             return;
         }
@@ -528,7 +536,16 @@ async fn drive(
             p.insert("excludeTurns".into(), true.into());
             server.request("thread/resume", Value::Object(p)).await?
         }
-        None => start_thread(server, &params, spec.board_tools.as_ref(), board.as_ref(), emit).await?,
+        None => {
+            start_thread(
+                server,
+                &params,
+                spec.board_tools.as_ref(),
+                board.as_ref(),
+                emit,
+            )
+            .await?
+        }
     };
     let Some(thread_id) = str_field(field(&started, "thread"), "id").map(str::to_owned) else {
         return fail("no thread id");
@@ -556,7 +573,10 @@ async fn drive(
     }
     // So the session is known even if `thread/started` is missed.
     if fresh {
-        emit(&json!({ "method": "thread/started", "params": { "thread": { "id": thread_id } } }).to_string());
+        emit(
+            &json!({ "method": "thread/started", "params": { "thread": { "id": thread_id } } })
+                .to_string(),
+        );
     }
 
     // Items seen so far, for approvals that only name theirs.
@@ -567,30 +587,31 @@ async fn drive(
     });
     // A notification or request from the app-server: requests go to the board, the notifications worth keeping to
     // stdout. True for requests.
-    let mut on_incoming = |msg: &Value, requests: &mut Requests, children: &mut Option<ChildThreads>| -> bool {
-        if let Some(kids) = children {
-            kids.observe(msg);
-        }
-        let method = str_field(msg, "method").unwrap_or("");
-        let p = field(msg, "params");
-        if msg.get("id").is_some() {
-            let item = str_field(p, "itemId").and_then(|i| items.get(i)).cloned();
-            requests.asked(server, emit, msg, item.as_ref());
-            return true;
-        }
-        if method == "item/started" {
-            let item = field(p, "item");
-            if let Some(id) = str_field(item, "id") {
-                items.insert(id.to_owned(), item.clone());
+    let mut on_incoming =
+        |msg: &Value, requests: &mut Requests, children: &mut Option<ChildThreads>| -> bool {
+            if let Some(kids) = children {
+                kids.observe(msg);
             }
-        }
-        if method == "serverRequest/resolved" {
-            requests.resolved(emit, msg);
-        } else if KEPT_METHODS.contains(&method) {
-            emit(&msg.to_string());
-        }
-        false
-    };
+            let method = str_field(msg, "method").unwrap_or("");
+            let p = field(msg, "params");
+            if msg.get("id").is_some() {
+                let item = str_field(p, "itemId").and_then(|i| items.get(i)).cloned();
+                requests.asked(server, emit, msg, item.as_ref());
+                return true;
+            }
+            if method == "item/started" {
+                let item = field(p, "item");
+                if let Some(id) = str_field(item, "id") {
+                    items.insert(id.to_owned(), item.clone());
+                }
+            }
+            if method == "serverRequest/resolved" {
+                requests.resolved(emit, msg);
+            } else if KEPT_METHODS.contains(&method) {
+                emit(&msg.to_string());
+            }
+            false
+        };
 
     if spec.compact {
         server
@@ -616,15 +637,27 @@ async fn drive(
         .or_else(|| str_field(&started, "model").map(str::to_owned));
     // For the board's count of the tokens each model used.
     if let Some(m) = &model {
-        emit(&json!({ "method": MODEL_METHOD, "params": { "threadId": thread_id, "model": m } }).to_string());
+        emit(
+            &json!({ "method": MODEL_METHOD, "params": { "threadId": thread_id, "model": m } })
+                .to_string(),
+        );
     }
     // Echo a message back once the model has taken it in, shaped like Claude Code's `--replay-user-messages`.
     let replay = |id: &str, text: &str| {
         emit(&json!({ "type": "user", "isReplay": true, "uuid": id, "message": { "role": "user", "content": text } }).to_string());
     };
 
-    let mut turn_id: Option<String> =
-        Some(start_turn(server, &thread_id, spec, model.as_deref(), read_only, &prompt).await?);
+    let mut turn_id: Option<String> = Some(
+        start_turn(
+            server,
+            &thread_id,
+            spec,
+            model.as_deref(),
+            read_only,
+            &prompt,
+        )
+        .await?,
+    );
     // Steered into the turn, but the model hasn't acted since: (uuid, text).
     let mut steered: Vec<(String, String)> = vec![];
     let mut input_open = spec.input;
@@ -671,8 +704,15 @@ async fn drive(
                         let taken = std::mem::take(&mut steered);
                         let text: Vec<&str> = taken.iter().map(|(_, t)| t.as_str()).collect();
                         turn_id = Some(
-                            start_turn(server, &thread_id, spec, model.as_deref(), read_only, &text.join("\n\n"))
-                                .await?,
+                            start_turn(
+                                server,
+                                &thread_id,
+                                spec,
+                                model.as_deref(),
+                                read_only,
+                                &text.join("\n\n"),
+                            )
+                            .await?,
                         );
                         for (id, text) in &taken {
                             replay(id, text);
@@ -711,7 +751,8 @@ async fn drive(
                     steered.push((id, text));
                 } else {
                     turn_id = Some(
-                        start_turn(server, &thread_id, spec, model.as_deref(), read_only, &text).await?,
+                        start_turn(server, &thread_id, spec, model.as_deref(), read_only, &text)
+                            .await?,
                     );
                     replay(&id, &text);
                 }
@@ -725,10 +766,7 @@ async fn drive(
                         )
                         .await
                 {
-                    (io.warn)(&format!(
-                        "interrupting the turn failed: {}",
-                        error_text(&e)
-                    ));
+                    (io.warn)(&format!("interrupting the turn failed: {}", error_text(&e)));
                 }
             }
         }
