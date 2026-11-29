@@ -511,13 +511,16 @@ impl Connections {
     pub fn stop(&self, id: &str) {
         let (lp, live) = {
             let mut s = self.state();
-            (s.loops.remove(id), s.lives.remove(id))
+            (s.loops.remove(id), s.lives.get(id).cloned())
         };
         if let Some(lp) = lp {
             lp.abort();
         }
         if let Some(live) = live {
             Connections::drop_live(&live, "removed from the hub");
+            // Its connection ends here: when it was last heard from is written, as when it ends by itself (the TS
+            // server's dropped stream unregisters it).
+            self.unregister(&live);
         }
         self.state().views.remove(id);
         self.bump();
