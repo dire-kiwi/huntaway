@@ -76,7 +76,7 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
                     .semibold()
                     .text_color(theme::on_status())
                     .bg(theme::status(s))
-                    .child(n.to_string())
+                    .child(crate::a11y::text(n.to_string()))
                     .a11y(
                         Node::new(Role::Text)
                             .text(n.to_string())

@@ -531,6 +531,7 @@ impl SettingsPage {
                     .id(SharedString::from(format!("settings-tab-{}", t.id())))
                     .role(gpui::Role::Tab)
                     .aria_selected(active)
+                    .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active)))
                     .relative()
                     .size_full()
                     .rounded(px(6.))
@@ -627,6 +628,7 @@ impl SettingsPage {
                             div()
                                 .id("settings-tab-panel")
                                 .role(gpui::Role::TabPanel)
+                                .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)))
                                 .min_w_0()
                                 .flex_1()
                                 .child(panel),

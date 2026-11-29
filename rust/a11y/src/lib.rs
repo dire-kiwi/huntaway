@@ -349,13 +349,15 @@ fn begin_frame() {
     });
 }
 
-/// Whether `inner` lies in `outer` (to a pixel).
+/// Whether `inner` starts in `outer` (to a pixel): what's laid out in an element starts in it, though its text may run
+/// past its end; what comes after the element starts at or past its end.
 fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
     let slack = gpui::px(1.);
+    let half = gpui::px(0.5);
     inner.origin.x >= outer.origin.x - slack
         && inner.origin.y >= outer.origin.y - slack
-        && inner.origin.x + inner.size.width <= outer.origin.x + outer.size.width + slack
-        && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height + slack
+        && inner.origin.x < outer.origin.x + outer.size.width - half
+        && inner.origin.y < outer.origin.y + outer.size.height - half
 }
 
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
@@ -400,6 +402,15 @@ fn pop_to(index: usize) {
             }
         }
     });
+}
+
+/// Records `node` at `bounds` with no children, from an element's prepaint (one that lays its own parts out, as a
+/// Markdown document does its paragraphs).
+pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
+    if enabled() {
+        let at = push(node, bounds, window);
+        pop_to(at);
+    }
 }
 
 /// The first child of an element (a `div` whose type its builder keeps, say) that makes the element a node: `open`
@@ -683,6 +694,65 @@ mod tests {
             assert_eq!(tree.nodes[2].bounds.origin.y, px(40.));
             assert_eq!(tree.nodes[2].bounds.size.width, px(80.));
             assert_eq!(tree.nodes[1].node.text.as_deref(), Some("To do"));
+        });
+    }
+
+    /// Rows made buttons by `open` (with no `close`): a row's text is its button's, the next row isn't.
+    struct Rows;
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |name: &'static str| {
+                div()
+                    .relative()
+                    .h(px(30.))
+                    .child(open(Node::new(Role::Button)))
+                    .child(text(name))
+            };
+            root(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(row("First"))
+                    .child(row("Second"))
+                    .child(
+                        div()
+                            .h(px(20.))
+                            .child(open(Node::new(Role::Region)))
+                            .child(text("Third"))
+                            .child(close()),
+                    ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn an_open_node_takes_what_is_inside_it(cx: &mut TestAppContext) {
+        set_enabled(true);
+        let window = cx.add_window(|_, _| Rows);
+        cx.run_until_parked();
+        let _ = window.update(cx, |_, window, _| window.refresh());
+        cx.run_until_parked();
+        with_tree(|tree| {
+            let shape: Vec<_> = tree
+                .nodes
+                .iter()
+                .map(|n| (n.node.role, n.parent, n.node.text.clone()))
+                .collect();
+            assert_eq!(
+                shape,
+                [
+                    (Role::Button, None, None),
+                    (Role::Text, Some(0), Some("First".into())),
+                    (Role::Button, None, None),
+                    (Role::Text, Some(2), Some("Second".into())),
+                    (Role::Region, None, None),
+                    (Role::Text, Some(4), Some("Third".into())),
+                ]
+            );
+            assert_eq!(tree.nodes[2].bounds.origin.y, px(30.));
+            assert_eq!(tree.nodes[2].bounds.size.height, px(30.));
         });
     }
 }

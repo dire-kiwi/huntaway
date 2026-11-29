@@ -364,6 +364,9 @@ impl RenderOnce for Select {
             );
         if open {
             node = node.attr("aria-controls", list_id.clone());
+            if active >= 0 {
+                node = node.attr("aria-activedescendant", format!("{list_id}-{active}"));
+            }
         }
         if let Some(l) = &self.aria_label {
             node = node.name(l.clone());
@@ -397,7 +400,7 @@ impl RenderOnce for Select {
                     .children(
                         options
                             .iter()
-                            .map(|o| div().h_0().overflow_hidden().child(o.label.clone())),
+                            .map(|o| div().h_0().overflow_hidden().child(crate::a11y::text(o.label.clone()))),
                     ),
             )
             .child(icon(Icon::ChevronDown, 13., theme::alpha(chevron, 0.6)));

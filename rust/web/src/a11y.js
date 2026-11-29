@@ -46,6 +46,11 @@ export function make_mirror(pull, request) {
   const byEl = new WeakMap() // element -> rec
   let frame = 0
   const pending = [] // requests GPUI was too busy to take
+  // The field whose mirror the page focused (a script's focus(), Playwright's fill): it keeps the keyboard while its
+  // field has GPUI's, though gpui_web takes it for its IME textarea as the field is focused. A press anywhere ends it.
+  let owner = null
+  let refocusing = false
+  doc.addEventListener("pointerdown", () => (owner = null), true)
 
   const recOf = (t) => {
     for (let el = t; el && el !== root; el = el.parentNode) {
@@ -56,7 +61,10 @@ export function make_mirror(pull, request) {
   }
   const ask = (r, kind, text = "", start = 0, end = 0) => {
     r.asked = frame
-    if (!request(r.path, kind, text, start, end)) pending.push([r.path, kind, text, start, end])
+    const done = request(r.path, kind, text, start, end)
+    // `window.huntawayA11yDebug = true` logs what the mirror asks of GPUI.
+    if (window.huntawayA11yDebug) console.log("a11y", kind, r.path, JSON.stringify(text), done)
+    if (!done) pending.push([r.path, kind, text, start, end])
   }
 
   function make(n) {
@@ -65,7 +73,11 @@ export function make_mirror(pull, request) {
     if (n.ty) el.type = n.ty
     if (n.t === "button") el.type = "button"
     if (r.field) {
-      el.addEventListener("focus", () => ask(r, "focus"))
+      el.addEventListener("focus", () => {
+        if (refocusing) return
+        owner = r
+        ask(r, "focus")
+      })
       el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
     }
     byEl.set(el, r)
@@ -132,6 +144,7 @@ export function make_mirror(pull, request) {
       } else if (r.text.data !== text) r.text.data = text
     }
     r.focused = !!n.f
+    if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
   }
 
   function update(json) {
@@ -172,8 +185,13 @@ export function make_mirror(pull, request) {
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
+    if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
     const a = doc.activeElement
-    if (!a || a === doc.body) focusIme()
+    if (owner && owner.focused && a !== owner.el) {
+      refocusing = true
+      owner.el.focus({ preventScroll: true })
+      refocusing = false
+    } else if (!a || a === doc.body) focusIme()
     else if (root.contains(a)) {
       const r = recOf(a)
       if (!r || (r.field && !r.focused && frame > r.asked)) focusIme()

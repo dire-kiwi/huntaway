@@ -189,6 +189,7 @@ impl RenderOnce for Help {
                     div()
                         .id("help-panel")
                         .role(gpui::Role::Tooltip)
+                        .child(crate::a11y::open(crate::a11y::Node::new(crate::a11y::Role::Tooltip)))
                         .occlude()
                         .on_hover(move |hovered, _, cx| {
                             on_help.update(cx, |s, cx| {

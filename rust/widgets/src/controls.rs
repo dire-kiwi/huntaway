@@ -675,7 +675,7 @@ pub fn open_link_bar(
                 .truncate()
                 .mono()
                 .text_px(11.5)
-                .child(url),
+                .child(crate::a11y::text(url)),
         )
         .child(
             Button::new("open-link")

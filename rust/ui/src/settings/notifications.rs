@@ -384,6 +384,7 @@ impl SettingsPage {
                 div()
                     .id(SharedString::from(format!("notify-{id}")))
                     .role(gpui::Role::RadioButton)
+                    .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Radio).checked(on)))
                     .rounded(px(6.))
                     .px(px(10.))
                     .py(px(4.))

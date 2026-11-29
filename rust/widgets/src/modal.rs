@@ -366,7 +366,7 @@ impl Render for ConfirmModal {
                         .flex_col()
                         .gap(px(12.))
                         .text_color(theme::muted())
-                        .children(self.body.iter().map(|p| div().child(p.clone()))),
+                        .children(self.body.iter().map(|p| div().child(crate::a11y::text(p.clone())))),
                 )
                 .child(
                     modal_footer()
