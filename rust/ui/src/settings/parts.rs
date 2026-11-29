@@ -35,6 +35,9 @@ pub struct Local {
     pub google: std::collections::HashMap<String, serde_json::Value>,
     /// Assistant: the cards whose "How to connect" was opened or closed by hand.
     pub google_how: std::collections::HashSet<String>,
+    /// A host's telemetry form as typed, and what its last Test gave.
+    pub telemetry: Option<super::telemetry::TelemetryForm>,
+    pub telemetry_tested: Option<serde_json::Value>,
     /// A host's agent defaults: a specific model is being typed.
     pub typing_model: bool,
     /// A host's terminal tools as edited, before they're saved: (id, name, command).
@@ -43,8 +46,34 @@ pub struct Local {
     pub tools_open: Option<String>,
     /// A project's Remove merged worktrees: what it did with each done task's worktree.
     pub merged_results: Option<Vec<serde_json::Value>>,
+    /// A project's Prompts: the system prompt's options, and the last preview read.
+    pub system_prompt: SystemPromptOptions,
+    pub system_prompt_shown: Option<serde_json::Value>,
     /// A project's settings: what its forms hold before they're saved.
     pub project: super::project::Draft,
+}
+
+/// The options a project's system prompt is shown for (`SystemPromptOptions`): its type, labels, and the worktree,
+/// agent and plan mode picked (None: the project's).
+#[derive(Clone, Debug)]
+pub struct SystemPromptOptions {
+    pub kind: String,
+    pub labels: Vec<String>,
+    pub worktree: Option<bool>,
+    pub runtime: Option<String>,
+    pub plan: Option<bool>,
+}
+
+impl Default for SystemPromptOptions {
+    fn default() -> Self {
+        Self {
+            kind: "task".into(),
+            labels: vec![],
+            worktree: None,
+            runtime: None,
+            plan: None,
+        }
+    }
 }
 
 /// Whether a host can run agents (`canRunAgents`).

@@ -19,7 +19,8 @@
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
 //! - `page=settings[&tab=<tab>]`, `page=settings&host=<id>`, `page=settings&project=<id>[&tab=<tab>]` (with
 //!   `server`): the settings page, a host's page or a project's settings beside the board's sidebar (huntaway-ui's
-//!   `settings::page`, G5.1/G5.2), until the shell opens them from its routes.
+//!   `settings::page`, G5.1/G5.2), until the shell opens them from its routes; `&open=profile|config` opens the
+//!   first profile's or agent config's form over it.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -115,6 +116,7 @@ pub fn start() {
         Some("settings") => {
             let Some(url) = server else { return };
             let http = param("server");
+            let dialog = param("open");
             let view = match (param("host"), param("project")) {
                 (Some(host_id), _) => huntaway_ui::settings::View::Host { host_id },
                 (None, Some(project_id)) => huntaway_ui::settings::View::Project {
@@ -138,6 +140,7 @@ pub fn start() {
                         Some(store),
                         view,
                         http,
+                        dialog,
                         mark_drawn,
                     );
                 });

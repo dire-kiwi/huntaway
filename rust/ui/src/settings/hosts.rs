@@ -96,7 +96,6 @@ pub fn host_version(board: &Board, host: &Host) -> Option<AnyElement> {
         div()
             .mt(px(2.))
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(px(8.))
             .text_px(11.5)
@@ -110,7 +109,7 @@ pub fn host_version(board: &Board, host: &Host) -> Option<AnyElement> {
                 if let Some(c) = short(host.commit.as_deref()) {
                     s.push_str(&format!(" · {c}"));
                 }
-                div().mono().child(s)
+                div().h(px(17.)).mono().child(s)
             }))
             .when(outdated, |d| {
                 d.child(

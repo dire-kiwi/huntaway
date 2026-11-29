@@ -3,7 +3,7 @@
 //! (hosts/TerminalTools.tsx), SOCKS proxy (hosts/SocksProxy.tsx), this host's server, and taking a linked host off the
 //! board.
 //!
-//! Not ported yet: its telemetry (Telemetry.tsx, G5.4's), a linked host's server and the systemd service
+//! Not ported yet: a linked host's server and the systemd service
 //! (server/RemoteServer.tsx), computer use (HostDesktop.tsx) and spaces (HostSpaces.tsx, G5.5's).
 
 use gpui::{
@@ -272,6 +272,9 @@ impl SettingsPage {
             if let Some(row) = self.socks_proxy(&board, &host, window, cx) {
                 sections.push(row);
             }
+            if let Some(t) = self.host_telemetry(&host.id, window, cx) {
+                sections.push(t);
+            }
             if host.local {
                 sections.push(self.render_server(&board, true, window, cx));
             }
@@ -385,8 +388,6 @@ impl SettingsPage {
             let input = self.input(&key, window, cx, |i| {
                 let mut style = InputStyle::field();
                 style.font_family = theme::MONO.into();
-                style.font_size = px(12.);
-                style.line_height = px(18.);
                 i.with_style(style)
                     .with_text(&model)
                     .with_placeholder("model id, e.g. claude-opus-5-5")
@@ -817,8 +818,6 @@ impl SettingsPage {
             let mut style = InputStyle::field();
             if mono {
                 style.font_family = theme::MONO.into();
-                style.font_size = px(12.);
-                style.line_height = px(18.);
             }
             i.with_style(style)
                 .with_text(text)
@@ -880,8 +879,6 @@ impl SettingsPage {
         let input = self.input(&key, window, cx, |i| {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
-            style.font_size = px(12.);
-            style.line_height = px(18.);
             i.with_style(style)
                 .with_text(&saved)
                 .with_placeholder("socks5://127.0.0.1:1080")

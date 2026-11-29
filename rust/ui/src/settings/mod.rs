@@ -47,6 +47,7 @@ mod profiles;
 mod project;
 mod server;
 mod shortcuts;
+mod telemetry;
 mod tools;
 mod voice;
 
@@ -231,6 +232,9 @@ pub struct SettingsPage {
     pub local: parts::Local,
     /// The page's own focus: a shortcut's new key is pressed with it.
     pub focus: gpui::FocusHandle,
+    /// A dialog to open once the board has loaded (rust/web's `open=profile|config`, for screenshots): the first
+    /// profile's or agent config's form.
+    pub open_on_load: Option<String>,
     _follow: Task<()>,
 }
 
@@ -280,6 +284,7 @@ impl SettingsPage {
             on_drawn: None,
             local: parts::Local::default(),
             focus: cx.focus_handle(),
+            open_on_load: None,
             _follow: follow,
         }
     }
@@ -398,7 +403,12 @@ impl SettingsPage {
         if let Some(e) = self.inputs.get(key) {
             return e.clone();
         }
-        let e = cx.new(|cx| make(TextInput::new(window, cx)));
+        let e = cx.new(|cx| {
+            let mut input = make(TextInput::new(window, cx));
+            // A field shows its value from the start, as a browser's does.
+            input.select(huntaway_editor::Selection::caret(0), cx);
+            input
+        });
         cx.observe(&e, |_, _, cx| cx.notify()).detach();
         self.inputs.insert(key.to_string(), e.clone());
         e
@@ -682,6 +692,62 @@ impl Render for SettingsPage {
         self.frame += 1;
         self.pending = 0;
         let board = self.client.board().get();
+        // rust/web's `host=local` and `project=first` (ids differ between servers): this board's own host, and its first
+        // profile's first project.
+        if board.loaded {
+            match &mut self.view {
+                View::Host { host_id } if host_id == "local" => {
+                    if let Some(id) = board.local_host_id.clone() {
+                        *host_id = id;
+                        cx.notify();
+                    }
+                }
+                View::Project { project_id, .. } if project_id == "first" => {
+                    let profile = board
+                        .profiles
+                        .first()
+                        .map(|p| (p.host_id.clone(), p.id.clone()));
+                    if let Some(p) = board.projects.iter().find(|p| {
+                        profile
+                            .as_ref()
+                            .is_some_and(|(h, id)| *h == p.host_id && *id == p.profile_id)
+                    }) {
+                        *project_id = p.id.clone();
+                        cx.notify();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if board.loaded
+            && let Some(what) = self.open_on_load.take()
+        {
+            match what.as_str() {
+                "profile" => {
+                    if let Some(p) = board.profiles.first() {
+                        self.open_profile_form(
+                            p.host_id.to_string(),
+                            Some((*p.item).clone()),
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                }
+                "config" => {
+                    if let Some(c) = board.claude_configs.first() {
+                        self.open_config_form(
+                            c.host_id.to_string(),
+                            Some((*c.item).clone()),
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
         let body = self.render_view(window, cx);
         // The reads no panel asked for in this frame are let go.
         let frame = self.frame;

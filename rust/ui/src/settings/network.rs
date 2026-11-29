@@ -73,8 +73,6 @@ impl SettingsPage {
         let input = self.input("network-url", window, cx, |i| {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
-            style.font_size = px(11.5);
-            style.line_height = px(17.25);
             i.with_style(style).with_read_only(true)
         });
         input.update(cx, |i, cx| {

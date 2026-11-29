@@ -376,8 +376,6 @@ fn input(
         let mut style = InputStyle::field();
         if mono {
             style.font_family = theme::MONO.into();
-            style.font_size = px(12.);
-            style.line_height = px(18.);
         }
         TextInput::new(window, cx)
             .with_style(style)
@@ -771,11 +769,13 @@ impl Render for ProfileForm {
                                     .border_color(theme::line())
                                     .bg(theme::panel())
                                     .p(px(2.))
-                                    .child(div().size_full().rounded(px(2.)).bg(
+                                    // Chromium's swatch inside a colour input: 2px in from the sides, 5px from the top
+                                    // and bottom; the board's default tint (`DEFAULT_TINT`) while it has none.
+                                    .child(div().size_full().px(px(2.)).py(px(5.)).child(div().size_full().bg(
                                         tint.as_deref()
                                             .and_then(|t| u32::from_str_radix(t.trim_start_matches('#'), 16).ok())
-                                            .map_or(rgb(0x6366f1), rgb),
-                                    )),
+                                            .map_or(rgb(0x7c7cf8), rgb),
+                                    ))),
                             )
                             .child(
                                 div()
@@ -841,7 +841,8 @@ impl Render for ProfileForm {
                         ". Review threads keep Claude Code's. Blank follows Claude Code's settings. Codex has no output styles.",
                     ),
                 ])))
-                .child(self.output_style.clone())
+                // Its `<datalist>` after it: `space-y-1.5` puts 6px under the input.
+                .child(div().pb(px(6.)).child(self.output_style.clone()))
                 .into_any_element(),
         );
         if pick && !own.is_empty() {
@@ -1195,8 +1196,9 @@ impl Render for ProfileForm {
                     ])),
                     review_group,
                 ))
-                .child(group("Access", None, access_group))
-                .child(
+                .child(group("Access", None, access_group)),
+        )
+        .footer(
                     modal_footer().children(self.error.clone().map(error_box)).child(
                         div()
                             .flex()
@@ -1216,7 +1218,7 @@ impl Render for ProfileForm {
                                     }),
                             ),
                     ),
-                ),
+            20.,
         )
     }
 }

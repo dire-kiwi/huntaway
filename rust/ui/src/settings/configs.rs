@@ -560,8 +560,6 @@ fn field_input(
         let mut style = InputStyle::field();
         if mono {
             style.font_family = theme::MONO.into();
-            style.font_size = px(12.);
-            style.line_height = px(18.);
         }
         TextInput::new(window, cx)
             .with_style(style)
@@ -978,8 +976,9 @@ impl Render for ConfigForm {
                             ])))
                             .child(self.management_key.clone()),
                     )
-                })
-                .child(
+                }),
+        )
+        .footer(
                     modal_footer().children(self.error.clone().map(error_box)).child(
                         div()
                             .flex()
@@ -1002,7 +1001,7 @@ impl Render for ConfigForm {
                                     }),
                             ),
                     ),
-                ),
+            12.,
         )
     }
 }

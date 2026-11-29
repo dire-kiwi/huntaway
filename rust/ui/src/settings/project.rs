@@ -255,8 +255,6 @@ impl SettingsPage {
                 };
                 if mono {
                     style.font_family = theme::MONO.into();
-                    style.font_size = px(12.);
-                    style.line_height = px(18.);
                 }
                 if rows > 0 {
                     style.min_lines = rows;
@@ -267,9 +265,13 @@ impl SettingsPage {
                 } else {
                     TextInput::new(window, cx)
                 };
-                base.with_style(style)
+                let mut input = base
+                    .with_style(style)
                     .with_text(value)
-                    .with_placeholder(placeholder.clone())
+                    .with_placeholder(placeholder.clone());
+                // A field shows its value from the start, as a browser's does.
+                input.select(huntaway_editor::Selection::caret(0), cx);
+                input
             });
             cx.observe(&e, |_, _, cx| cx.notify()).detach();
             self.inputs.insert(key, e.clone());
@@ -777,7 +779,8 @@ impl SettingsPage {
                 .help(Help::new("help-group", "Group").children(help_text(&[
                     "Projects in a group are together on the sidebar, and the group has a board of all their tasks.",
                 ])))
-                .child(group_input)
+                // Its `<datalist>` after it: `space-y-1.5` puts 6px under the input.
+                .child(div().pb(px(6.)).child(group_input))
                 .into_any_element(),
             group(
                 "Folders",
@@ -1161,7 +1164,7 @@ impl SettingsPage {
                     (true, "/output-style"),
                     (false, ". Review threads keep Claude Code's. Blank follows the profile."),
                 ])))
-                .child(style)
+                .child(div().pb(px(6.)).child(style))
                 .into_any_element(),
             Field::new("Permission mode")
                 .help(Help::new("help-project-mode", "Permission mode").children(help_text(&[
@@ -1314,7 +1317,7 @@ impl SettingsPage {
                                         (true, ".worktreeinclude"),
                                         (false, " in the repository is read too."),
                                     ])))
-                                    .child(copy),
+                                    .child(under_textarea(copy)),
                             ),
                         )
                         .child(
@@ -1323,7 +1326,7 @@ impl SettingsPage {
                                     .help(Help::new("help-link", "Folders to link").children(help_text(&[
                                         "Git-ignored folders linked into each new worktree instead of copied, one path per line. Changes made through a link change the original.",
                                     ])))
-                                    .child(link),
+                                    .child(under_textarea(link)),
                             ),
                         )
                         .into_any_element(),
@@ -1343,7 +1346,7 @@ impl SettingsPage {
                             (true, "$IA_PROJECT_KEY"),
                             (false, "."),
                         ])))
-                        .child(setup)
+                        .child(under_textarea(setup))
                         .into_any_element(),
                 ],
             )
@@ -1356,7 +1359,7 @@ impl SettingsPage {
                         .help(Help::new("help-teardown", "Teardown script").children(help_text(&[
                             "Runs in a worktree before it's removed, e.g. to stop dev servers or drop a database.",
                         ])))
-                        .child(teardown)
+                        .child(under_textarea(teardown))
                         .into_any_element(),
                     div()
                         .flex()
@@ -1517,24 +1520,178 @@ impl SettingsPage {
                                 })
                                 .into_any_element(),
                         )
-                        .child(input)
+                        .child(under_textarea(input))
                         .into_any_element(),
                 );
             }
         }
-        // The system prompt a new task's thread gets, for the project's saved settings.
+        // The system prompt a new thread in the project gets, for the options picked here (`SystemPromptPreview`).
+        let sp = self.local.system_prompt.clone();
+        let saved_worktrees =
+            form["use_worktrees"].as_bool() == Some(true) && form["is_git"].as_bool() == Some(true);
+        let worktrees = sp.worktree.unwrap_or(saved_worktrees);
+        let mut options = serde_json::Map::new();
+        options.insert("type".into(), sp.kind.clone().into());
+        options.insert("labels".into(), json!(sp.labels));
+        if sp.kind == "task" {
+            options.insert("worktree".into(), worktrees.into());
+        }
+        if let Some(r) = &sp.runtime {
+            options.insert("runtime".into(), r.clone().into());
+        }
+        if let Some(plan) = sp.plan {
+            options.insert(
+                "permission_mode".into(),
+                if plan { "plan" } else { "default" }.into(),
+            );
+        }
         let preview = self.query(
             host,
             "projects.systemPrompt",
-            json!({"id": project_id, "options": {"type": "task", "labels": [], "worktree": form["use_worktrees"].as_bool() == Some(true) && form["is_git"].as_bool() == Some(true)}}),
+            json!({"id": project_id, "options": options}),
             QueryOptions::default(),
             cx,
         );
-        let text = preview
+        let preview_err = preview
             .value
             .clone()
-            .and_then(Result::ok)
+            .and_then(|r| r.err())
+            .map(|e| e.to_string());
+        // The last preview stays while other options are read.
+        if let Some(v) = preview.value.clone().and_then(Result::ok) {
+            self.local.system_prompt_shown = Some(v);
+        }
+        let shown = self.local.system_prompt_shown.clone();
+        let text = shown
+            .as_ref()
             .and_then(|v| v["text"].as_str().map(String::from));
+        let runtime = sp
+            .runtime
+            .clone()
+            .or_else(|| {
+                shown
+                    .as_ref()
+                    .and_then(|v| v["runtime"].as_str().map(String::from))
+            })
+            .unwrap_or_else(|| "claude".into());
+        let set = {
+            let this = this.clone();
+            move |f: Box<dyn Fn(&mut super::parts::SystemPromptOptions)>, cx: &mut gpui::App| {
+                let _ = this.update(cx, |p, cx| {
+                    f(&mut p.local.system_prompt);
+                    cx.notify();
+                });
+            }
+        };
+        let (s1, s2, s3, s4) = (set.clone(), set.clone(), set.clone(), set.clone());
+        const LABELS: [&str; 3] = ["plan", "artifact", "diagram"];
+        let plan_on = sp.plan.unwrap_or_else(|| {
+            shown
+                .as_ref()
+                .is_some_and(|v| v["permission_mode"] == "plan")
+        });
+        let picks = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(16.))
+            .gap_y(px(8.))
+            .child(
+                Select::new(
+                    "sp-type",
+                    sp.kind.clone(),
+                    vec![
+                        SelectOption::new("task", "Task"),
+                        SelectOption::new("scratch", "Scratch task"),
+                    ],
+                )
+                .aria_label("Type")
+                .map(super::parts::small_select_style)
+                .on_change(move |v, _, cx| {
+                    let v = if v.as_ref() == "scratch" {
+                        "scratch"
+                    } else {
+                        "task"
+                    };
+                    s1(Box::new(move |o| o.kind = v.into()), cx)
+                }),
+            )
+            .child(
+                Select::new(
+                    "sp-agent",
+                    runtime.clone(),
+                    super::configs::AGENTS
+                        .iter()
+                        .map(|a| SelectOption::new(a.wire, a.label))
+                        .collect(),
+                )
+                .aria_label("Agent")
+                .map(super::parts::small_select_style)
+                .on_change(move |v, _, cx| {
+                    let v = v.to_string();
+                    s2(Box::new(move |o| o.runtime = Some(v.clone())), cx)
+                }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .children(LABELS.iter().map(|l| {
+                        let on = sp.labels.iter().any(|x| x == l);
+                        let set = set.clone();
+                        div()
+                            .id(SharedString::from(format!("sp-label-{l}")))
+                            .rounded(px(6.))
+                            .border_1()
+                            .px(px(8.))
+                            .py(px(2.))
+                            .text_px(12.)
+                            .map(|d| {
+                                if on {
+                                    d.border_color(theme::alpha(theme::accent(), 0.5))
+                                        .bg(theme::alpha(theme::accent(), 0.15))
+                                        .text_color(theme::accent())
+                                } else {
+                                    d.border_color(theme::line())
+                                        .text_color(theme::muted())
+                                        .hover(|s| s.text_color(theme::fg()))
+                                }
+                            })
+                            .child(*l)
+                            .on_click(move |_, _, cx| {
+                                set(
+                                    Box::new(move |o| {
+                                        let mut next: Vec<String> = o.labels.clone();
+                                        if on {
+                                            next.retain(|x| x != l);
+                                        } else {
+                                            next.push(l.to_string());
+                                        }
+                                        // In the labels' order.
+                                        o.labels = LABELS
+                                            .iter()
+                                            .filter(|x| next.iter().any(|n| n == *x))
+                                            .map(|x| x.to_string())
+                                            .collect();
+                                    }),
+                                    cx,
+                                )
+                            })
+                    })),
+            )
+            .when(sp.kind == "task", |d| {
+                d.child(
+                    Toggle::new("sp-worktree", worktrees, "Own worktree")
+                        .on_change(move |v, _, cx| s3(Box::new(move |o| o.worktree = Some(v)), cx)),
+                )
+            })
+            .when(runtime != "claude", |d| {
+                d.child(
+                    Toggle::new("sp-plan", plan_on, "Plan mode")
+                        .on_change(move |v, _, cx| s4(Box::new(move |o| o.plan = Some(v)), cx)),
+                )
+            });
         vec![
             div().flex().flex_col().gap(px(20.)).children(list).into_any_element(),
             group(
@@ -1543,20 +1700,24 @@ impl SettingsPage {
                     "What the board adds to the agent's own system prompt for a new thread in this project, with the options picked here and the project's saved settings. It's for the project's next task number, with a placeholder title and id, and isn't editable.",
                 ])),
                 vec![
-                    div()
-                        .id("system-prompt")
-                        .max_h(px(384.))
-                        .overflow_y_scroll()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme::line())
-                        .bg(theme::panel())
-                        .px(px(10.))
-                        .py(px(8.))
-                        .text_px(12.5)
-                        .text_color(if text.is_some() { theme::fg() } else { theme::faint() })
-                        .child(text.unwrap_or_else(|| "Loading…".into()))
-                        .into_any_element(),
+                    picks.into_any_element(),
+                    match preview_err {
+                        Some(e) => error_line(format!("Couldn't load the system prompt: {e}")).into_any_element(),
+                        None => div()
+                            .id("system-prompt")
+                            .max_h(px(384.))
+                            .overflow_y_scroll()
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(theme::line())
+                            .bg(theme::panel())
+                            .px(px(10.))
+                            .py(px(8.))
+                            .text_px(12.5)
+                            .text_color(if text.is_some() { theme::fg() } else { theme::faint() })
+                            .child(text.unwrap_or_else(|| "Loading…".into()))
+                            .into_any_element(),
+                    },
                 ],
             )
             .into_any_element(),
@@ -1578,10 +1739,8 @@ impl SettingsPage {
         }
         let e = cx.new(|cx| {
             let mut style = InputStyle::textarea();
-            style.font_size = px(12.5);
-            style.line_height = px(18.75);
             style.min_lines = 4;
-            style.max_height = Some(px(18.75 * 4. + 18.));
+            style.max_height = Some(px(19.5 * 4. + 18.));
             TextArea::new(window, cx).with_style(style).with_text(text)
         });
         cx.observe(&e, |_, _, cx| cx.notify()).detach();
@@ -1989,7 +2148,7 @@ impl SettingsPage {
                         "Runs on every move, before the column's own script.",
                     ])),
                 )
-                .child(any)
+                .child(under_textarea(any))
                 .into_any_element(),
         ];
         for (id, label) in STATUSES {
@@ -2005,10 +2164,8 @@ impl SettingsPage {
                 let e = cx.new(|cx| {
                     let mut style = InputStyle::textarea();
                     style.font_family = theme::MONO.into();
-                    style.font_size = px(12.);
-                    style.line_height = px(18.);
                     style.min_lines = 2;
-                    style.max_height = Some(px(18. * 2. + 18.));
+                    style.max_height = Some(px(19.5 * 2. + 18.));
                     TextArea::new(window, cx)
                         .with_style(style)
                         .with_text(&value)
@@ -2043,14 +2200,16 @@ impl SettingsPage {
                 self.inputs.insert(key, e.clone());
                 e
             };
-            out.push(Field::new(label).child(input).into_any_element());
+            out.push(
+                Field::new(label)
+                    .child(under_textarea(input))
+                    .into_any_element(),
+            );
         }
+        // Each field 16 + 6 + 57 + 5.65px tall, 16px apart, from three quarters of a pixel down: placed where Chromium
+        // snaps them.
         vec![
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(16.))
-                .children(out)
+            super::parts::stack(0.75, 16., out.into_iter().map(|f| (84.65, f)).collect())
                 .into_any_element(),
         ]
     }
@@ -2076,4 +2235,10 @@ mod tests {
         assert!(same_value(&json!(""), &Value::Null));
         assert!(!same_value(&json!("a"), &Value::Null));
     }
+}
+
+/// A text area in a field: a textarea is inline-block, and the line it's on in a block box puts the strut's descent
+/// (5.65px of the body's 14px text on 1.5) under it.
+fn under_textarea(input: Entity<TextInput>) -> gpui::Div {
+    div().pb(px(5.65)).child(input)
 }

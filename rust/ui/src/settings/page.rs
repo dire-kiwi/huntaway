@@ -263,6 +263,7 @@ pub fn open(
     store: Option<Store>,
     view: View,
     server_url: Option<String>,
+    open_dialog: Option<String>,
     on_drawn: impl FnOnce() + 'static,
 ) -> Entity<SettingsDevPage> {
     huntaway_editor::bind_keys(cx);
@@ -285,6 +286,7 @@ pub fn open(
     page.update(cx, |p, cx| {
         p.page.update(cx, |s, _| {
             s.server_url = server_url;
+            s.open_on_load = open_dialog;
             s.on_drawn(one);
         });
         p.board.update(cx, |b, _| b.on_drawn(other));
