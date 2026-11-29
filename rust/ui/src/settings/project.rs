@@ -2215,6 +2215,12 @@ impl SettingsPage {
     }
 }
 
+/// A text area in a field: a textarea is inline-block, and the line it's on in a block box puts the strut's descent
+/// (5.65px of the body's 14px text on 1.5) under it.
+fn under_textarea(input: Entity<TextInput>) -> gpui::Div {
+    div().pb(px(5.65)).child(input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2235,10 +2241,4 @@ mod tests {
         assert!(same_value(&json!(""), &Value::Null));
         assert!(!same_value(&json!("a"), &Value::Null));
     }
-}
-
-/// A text area in a field: a textarea is inline-block, and the line it's on in a block box puts the strut's descent
-/// (5.65px of the body's 14px text on 1.5) under it.
-fn under_textarea(input: Entity<TextInput>) -> gpui::Div {
-    div().pb(px(5.65)).child(input)
 }

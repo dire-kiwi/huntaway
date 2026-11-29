@@ -256,6 +256,7 @@ impl Render for SettingsDevPage {
 
 /// Opens the settings page's window over `client` and `router` at `view`; `server_url` the address the page reaches
 /// the server at; `on_drawn` once the board and the page have drawn.
+#[allow(clippy::too_many_arguments)]
 pub fn open(
     cx: &mut App,
     client: Client,

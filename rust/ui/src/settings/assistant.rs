@@ -531,12 +531,14 @@ mod tests {
 
     #[test]
     fn the_assistant_is_where_the_local_profile_says() {
-        let mut board = Board::default();
-        board.hosts = Arc::new(vec![
-            host("a", true, true),
-            host("b", false, true),
-            host("c", false, false),
-        ]);
+        let mut board = Board {
+            hosts: Arc::new(vec![
+                host("a", true, true),
+                host("b", false, true),
+                host("c", false, false),
+            ]),
+            ..Default::default()
+        };
         board.profiles = Arc::new(vec![
             profile("a", "pa", "Work", None),
             profile("b", "pb", "Work", None),

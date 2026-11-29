@@ -86,6 +86,7 @@ fn in_time(iso: &str) -> String {
 }
 
 impl SettingsPage {
+    #[allow(clippy::too_many_arguments)]
     fn telemetry_input(
         &mut self,
         host: &str,

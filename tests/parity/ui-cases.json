@@ -233,6 +233,312 @@
         ]
       ],
       "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
+    },
+    {
+      "name": "settings.hosts",
+      "path": "/settings/hosts",
+      "query": {
+        "page": "settings",
+        "tab": "hosts"
+      },
+      "threshold": 1.4,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts: the host row (link state, version, what it is for), Nearby hosts. On an unseeded `--demo` server. Measured 0.92%, 0.30% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.profiles",
+      "path": "/settings/profiles",
+      "query": {
+        "page": "settings",
+        "tab": "profiles"
+      },
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles: the profiles by name, each host's row. On an unseeded `--demo` server. Measured 0.47%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.archived",
+      "path": "/settings/archived",
+      "query": {
+        "page": "settings",
+        "tab": "archived"
+      },
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Archived projects, empty. On an unseeded `--demo` server. Measured 0.50%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.plugins",
+      "path": "/settings/plugins",
+      "query": {
+        "page": "settings",
+        "tab": "plugins"
+      },
+      "threshold": 2.2,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.98%, 0.99% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.assistant",
+      "path": "/settings/assistant",
+      "query": {
+        "page": "settings",
+        "tab": "assistant"
+      },
+      "threshold": 1.05,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Assistant: the profile's Google card (assistant.google). On an unseeded `--demo` server. Measured 0.69%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.notifications",
+      "path": "/settings/notifications",
+      "query": {
+        "page": "settings",
+        "tab": "notifications"
+      },
+      "threshold": 1.05,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: Settings → Notifications: this browser's settings. On an unseeded `--demo` server. Measured 0.68%, 0.11% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.shortcuts",
+      "path": "/settings/shortcuts",
+      "query": {
+        "page": "settings",
+        "tab": "shortcuts"
+      },
+      "threshold": 1.4,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Keyboard shortcuts. On an unseeded `--demo` server. Measured 0.91%, 0.10% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.voice",
+      "path": "/settings/voice",
+      "query": {
+        "page": "settings",
+        "tab": "voice"
+      },
+      "threshold": 1.35,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Voice input: the speech models (speech.status). On an unseeded `--demo` server. Measured 0.89%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.server",
+      "path": "/settings/server",
+      "query": {
+        "page": "settings",
+        "tab": "server"
+      },
+      "threshold": 1.5,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: Settings → Server (admin.status, host.info). On an unseeded `--demo` server. Measured 1.01%, 0.11% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.network",
+      "path": "/settings/network",
+      "query": {
+        "page": "settings",
+        "tab": "network"
+      },
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Network access: the board's URL, Phones (hub.devices.list). On an unseeded `--demo` server. Measured 0.48%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.experiments",
+      "path": "/settings/experiments",
+      "query": {
+        "page": "settings",
+        "tab": "experiments"
+      },
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.44%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "settings.host",
+      "path": "/settings/hosts",
+      "steps": ["click Configure", "wait Terminal tools"],
+      "query": {
+        "page": "settings",
+        "host": "local"
+      },
+      "threshold": 2.7,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: A host's page (Configure on the React page, host=local on the GPUI one): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.41%, 0.13% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.general",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "general"
+      },
+      "threshold": 1.45,
+      "outside": 0.3,
+      "why": "G5.1/G5.2: A project's settings, General (the sidebar's project, then Project settings; project=first on the GPUI page). On an unseeded `--demo` server. Measured 0.96%, 0.18% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.agents",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Agents/]", "wait Permission mode"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "agents"
+      },
+      "threshold": 0.85,
+      "outside": 0.1,
+      "why": "G5.1/G5.2: A project's settings, Agents. On an unseeded `--demo` server. Measured 0.54%, 0.05% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.worktrees",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Worktrees/]", "wait Teardown script"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "worktrees"
+      },
+      "threshold": 1.4,
+      "outside": 0.55,
+      "why": "G5.1/G5.2: A project's settings, Worktrees. On an unseeded `--demo` server. Measured 0.92%, 0.34% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.prompts",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Prompts/]", "wait Merge prompt"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "prompts"
+      },
+      "threshold": 3.0,
+      "outside": 1.95,
+      "why": "G5.1/G5.2: A project's settings, Prompts: the prompts (host.defaultPrompts) and the system prompt (projects.systemPrompt). On an unseeded `--demo` server. Measured 2.65%, 1.27% outside text and icons: over the settings' 1.5% because the prompts' text areas wrap a word sooner than Chromium's textareas (huntaway-editor's wrap), which moves the lines under it. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.review",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Review/]", "wait Fix rounds"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "review"
+      },
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G5.1/G5.2: A project's settings, Review. On an unseeded `--demo` server. Measured 0.97%, 0.17% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.pull-requests",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Pull requests/]", "wait Approve merges"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "pull-requests"
+      },
+      "threshold": 1.5,
+      "outside": 0.4,
+      "why": "G5.1/G5.2: A project's settings, Pull requests. On an unseeded `--demo` server. Measured 1.00%, 0.24% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "project.scripts",
+      "path": "/",
+      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Status scripts/]", "wait Any column"],
+      "query": {
+        "page": "settings",
+        "project": "first",
+        "tab": "scripts"
+      },
+      "threshold": 1.5,
+      "outside": 1.55,
+      "why": "G5.1/G5.2: A project's settings, Status scripts. On an unseeded `--demo` server. Measured 1.44%, 1.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.configs",
+      "path": "/settings/configs",
+      "query": {
+        "page": "settings",
+        "tab": "configs"
+      },
+      "threshold": 0.85,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Agent configs, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.56%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.tools",
+      "path": "/settings/tools",
+      "query": {
+        "page": "settings",
+        "tab": "tools"
+      },
+      "threshold": 1.1,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Skills and MCP: the built-in skills (agentTools.get). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.73%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.profiles",
+      "path": "/settings/profiles",
+      "query": {
+        "page": "settings",
+        "tab": "profiles"
+      },
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.49%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.hosts",
+      "path": "/settings/hosts",
+      "query": {
+        "page": "settings",
+        "tab": "hosts"
+      },
+      "threshold": 1.4,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.91%, 0.30% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.host",
+      "path": "/settings/hosts",
+      "steps": ["click Configure", "wait Terminal tools"],
+      "query": {
+        "page": "settings",
+        "host": "local"
+      },
+      "threshold": 2.9,
+      "outside": 0.85,
+      "why": "G5.1/G5.2: A host's page on a host that runs agents: agent defaults, its configs and profiles. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 2.57%, 0.56% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs, and the agent defaults' paragraph wrapping a word sooner. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.profile-form",
+      "path": "/settings/profiles",
+      "steps": ["click Edit", "wait Theme tint"],
+      "query": {
+        "page": "settings",
+        "tab": "profiles",
+        "open": "profile"
+      },
+      "threshold": 1.1,
+      "outside": 0.1,
+      "why": "G5.1/G5.2: The Default profile's form (Edit; open=profile on the GPUI page), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.73%, 0.05% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+    },
+    {
+      "name": "agents.config-form",
+      "path": "/settings/configs",
+      "steps": ["click Edit", "wait Config directory"],
+      "query": {
+        "page": "settings",
+        "tab": "configs",
+        "open": "config"
+      },
+      "threshold": 0.9,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: The Default agent config's form (Edit; open=config on the GPUI page). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.60%, 0.03% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
     }
   ]
 }

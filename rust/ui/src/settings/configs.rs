@@ -23,6 +23,9 @@ use super::{Dialog, SettingsPage};
 
 pub const ACP_DEFAULT_COMMAND: &str = "agy acp";
 
+/// What a row's checkbox calls with its new state.
+type OnCheck = Box<dyn Fn(bool, &mut Window, &mut App)>;
+
 /// An agent as the pickers name it (`AgentInfo`): id, label, short, default folder, variable.
 pub struct AgentInfo {
     pub id: Agent,
@@ -402,7 +405,7 @@ impl SettingsPage {
                      text: &'static str,
                      title: String,
                      color: gpui::Rgba,
-                     f: Box<dyn Fn(bool, &mut Window, &mut App)>| {
+                     f: OnCheck| {
             div()
                 .id(SharedString::from(format!("{id}-label")))
                 .flex()
