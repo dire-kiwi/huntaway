@@ -2183,6 +2183,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-rustls"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8f2f12607f92c69b12ed746fabf9ca4f5c482cba46679c1a75b874ed7c26adb"
+dependencies = [
+ "futures-io",
+ "rustls",
+ "rustls-pki-types",
+]
+
+[[package]]
 name = "futures-sink"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3028,6 +3039,7 @@ dependencies = [
  "axum",
  "clap",
  "futures",
+ "futures-rustls",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-server",
@@ -3041,6 +3053,27 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "huntaway-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "gpui",
+ "gpui_platform",
+ "gpui_wgpu",
+ "huntaway-client",
+ "huntaway-markdown",
+ "huntaway-protocol",
+ "huntaway-ui",
+ "huntaway-widgets",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -6094,6 +6127,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",

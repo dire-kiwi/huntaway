@@ -402,6 +402,25 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   repository and old folder byte for byte as they were after; 245 of 250 outcomes the same, the others reads the Rust
   host doesn't serve yet: `board.previewStatus`, `projects.systemPrompt`, `workflows.*`), the route
   and session cases of ReadOnlyMain.test.ts, and `rehearsal.test.ts` with `HUNTAWAY_IMPL=rust`.
+- **R9.2, the Rust release** (`scripts/package-rust.sh`, checked by `scripts/package-rust-check.sh`; the release
+  workflow's `rust` job): the TypeScript package's layout and rules (one top folder, files and folders only, no links,
+  `huntaway`, `ia-shim` and `ui/index.html`, `build.json` with the version and commit, a `.sha256`), with
+  `huntaway-rs` (release profile, LLVM), the hook programs (`approval-hook`, `gh-hook`, `gh-run`), the speech worker
+  (transcribe.cpp's library isn't packaged: `TRANSCRIBE_LIBRARY` names it, else voice input says there's none), `ui/`
+  (the React build, which the Rust server serves at `/`), `web/` (the GPUI web build, wasm-opt'd where binaryen is
+  installed), `skills/`, and the plugin host (`plugin-host/`: apps/plugin-host and `@huntaway/plugin` compiled to .js,
+  its production node_modules) with the Node it runs on (`node/`, optional: without it, a host's Node 24 on the PATH,
+  else no plugins). The package's `huntaway` is the launcher with a preamble: `HUNTAWAY_IMPL=rust` whatever the environment says, its own
+  `huntaway-rs` whatever `HUNTAWAY_RS_BIN` says, and `HUNTAWAY_PLUGIN_HOST`/`HUNTAWAY_NODE` at its plugin host and
+  Node (the launcher itself takes a Rust release only with `HUNTAWAY_IMPL=rust`; a later change can make it take
+  `huntaway-rs` beside it with no `server/` as Rust, and the preamble goes). The workflow attaches it as
+  `huntaway-rs-server-<v>-<os>-<arch>.tar.gz`, which no host updates from until the switch (R9.5) gives it the
+  `huntaway-server` name. Checked: the package built here (`--version` with no `HUNTAWAY_IMPL`, served on a free port
+  and a fresh folder, `/api/health`'s version and commit, the UI, the docs plugin started from `plugin-host/`, the
+  approval hook through `huntaway` and on its own), a TypeScript host and a Rust host each updated onto it from a fake GitHub (checked, downloaded, smoke-tested,
+  staged, Update exec'd it as the same process and it settled as current, Roll back went back), and `releases.test.ts` with
+  `HUNTAWAY_IMPL=rust`. The workflow's YAML is not run here. The desktop app isn't in it yet (`HUNTAWAY_PACKAGE_DESKTOP=1`
+  adds it; the release keeps the Electron app until G6.2's gaps close, 02-ui.md).
 - **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
   `huntaway-server::devices`. `scripts/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
   finds the demo board's tasks in its Tasks tab. Through a hub's relay (R8.1) too, its socket ended on
@@ -552,7 +571,11 @@ blur).
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
 | G6.1 | Phone layout | Every screen at 390×844 with touch; long press, touch scrolling | — | G5 | every screen's phone state | The phone screens under threshold |
-| G6.2 | Desktop app | `huntaway-desktop` in place of Electron (open question) | 3,300 (`apps/desktop`) | G5, R9.2 | the progress page | `Servers`' cases; a window on a started server |
+| G6.2 | Desktop app | `huntaway-desktop` in place of Electron (05, Q7: decided as proposed) | 3,300 (`apps/desktop`) | G5, R9.2 | the progress page | `Servers`' cases; a window on a started server |
+
+G6.2 is built in HE-141 ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)): the progress page 0.23 % from Electron's,
+`Servers`' cases, and a window on a `huntaway-rs` it started; not yet the tray, menu, badge, notifications, deep links or
+its own package's updates.
 | G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
 
 ## Order at a glance
