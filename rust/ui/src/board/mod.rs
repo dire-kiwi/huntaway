@@ -1164,6 +1164,9 @@ impl TaskBoard {
 /// dialog.
 fn new_task_button(narrow: bool, window: &Window) -> gpui::Stateful<gpui::Div> {
     div()
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name("New task"),
+        ))
         .id("new-task")
         .flex()
         .flex_none()

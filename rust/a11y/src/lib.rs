@@ -313,6 +313,8 @@ pub struct Tree {
     pub frame: u64,
     pub nodes: Vec<Placed>,
     stack: Vec<usize>,
+    /// The nodes [`open`] began that [`close`] hasn't ended.
+    opened: Vec<usize>,
 }
 
 thread_local! {
@@ -341,14 +343,34 @@ fn begin_frame() {
         t.frame += 1;
         t.nodes.clear();
         t.stack.clear();
+        t.opened.clear();
     });
 }
 
-fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) {
+/// Whether `inner` lies in `outer` (to a pixel).
+fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
+    let slack = gpui::px(1.);
+    inner.origin.x >= outer.origin.x - slack
+        && inner.origin.y >= outer.origin.y - slack
+        && inner.origin.x + inner.size.width <= outer.origin.x + outer.size.width + slack
+        && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height + slack
+}
+
+/// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
+/// isn't inside is closed first: its parent element ended without a [`close`].
+fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let clip = bounds.intersect(&window.content_mask().bounds);
     let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     TREE.with(|t| {
         let mut t = t.borrow_mut();
+        while let Some(&top) = t.stack.last() {
+            if t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds) {
+                t.stack.pop();
+                t.opened.pop();
+            } else {
+                break;
+            }
+        }
         let parent = t.stack.last().copied();
         let index = t.nodes.len();
         t.nodes.push(Placed {
@@ -359,13 +381,108 @@ fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) {
             focused,
         });
         t.stack.push(index);
+        index
+    })
+}
+
+/// Closes node `index` (and the [`open`] ones inside it).
+fn pop_to(index: usize) {
+    TREE.with(|t| {
+        let mut t = t.borrow_mut();
+        while let Some(top) = t.stack.pop() {
+            if t.opened.last() == Some(&top) {
+                t.opened.pop();
+            }
+            if top == index {
+                break;
+            }
+        }
     });
 }
 
-fn pop() {
-    TREE.with(|t| {
-        t.borrow_mut().stack.pop();
-    });
+/// The first child of an element (a `div` whose type its builder keeps, say) that makes the element a node: `open`
+/// fills its parent (`absolute`, `inset-0`), so its bounds are the parent's, and the children laid out after it,
+/// until [`close`], are the node's: `div().child(open(button("Go")))…​.child("Go").child(close())`. Without a
+/// [`close`], the first node laid out after it that isn't inside its bounds ends it.
+pub fn open(node: Node) -> Marker {
+    Marker { node: Some(node) }
+}
+
+/// Ends the node of the [`open`] before it (the parent's last child).
+pub fn close() -> Marker {
+    Marker { node: None }
+}
+
+/// [`open`]'s and [`close`]'s element: lays out as nothing over its parent.
+pub struct Marker {
+    node: Option<Node>,
+}
+
+impl Element for Marker {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = gpui::Style {
+            position: gpui::Position::Absolute,
+            ..Default::default()
+        };
+        if self.node.is_some() {
+            style.inset = gpui::Edges::all(gpui::px(0.).into());
+        }
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        if !enabled() {
+            return;
+        }
+        match self.node.take() {
+            Some(node) => {
+                let at = push(node, bounds, window);
+                TREE.with(|t| t.borrow_mut().opened.push(at));
+            }
+            None => {
+                if let Some(at) = TREE.with(|t| t.borrow().opened.last().copied()) {
+                    pop_to(at);
+                }
+            }
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
 }
 
 /// Wraps an element to say what it is: `div()…​.a11y(Node::new(Role::Region).name("To do"))`. Call it last: the
@@ -426,13 +543,10 @@ impl Element for Semantic {
         cx: &mut App,
     ) {
         let node = self.node.take().filter(|_| enabled());
-        let recorded = node.is_some();
-        if let Some(node) = node {
-            push(node, bounds, window);
-        }
+        let at = node.map(|node| push(node, bounds, window));
         child.prepaint(window, cx);
-        if recorded {
-            pop();
+        if let Some(at) = at {
+            pop_to(at);
         }
     }
 
@@ -499,6 +613,12 @@ impl Element for Root {
             begin_frame();
         }
         child.prepaint(window, cx);
+        // What's laid out after it (deferred popovers) is at the top.
+        TREE.with(|t| {
+            let mut t = t.borrow_mut();
+            t.stack.clear();
+            t.opened.clear();
+        });
     }
 
     fn paint(

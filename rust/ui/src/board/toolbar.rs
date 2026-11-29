@@ -16,6 +16,7 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{BinShown, TaskBoard};
 use crate::model::{self, BoardQuery, BoardTasks, FLAGS, KINDS, SortKey, VIEWS, View, ws};
 use crate::parts::{icon, text};
+use huntaway_a11y::A11yExt as _;
 
 /// A control's words (`text-xs`), as wide as Chromium makes them.
 pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
@@ -25,6 +26,9 @@ pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
 /// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open.
 fn button(id: &'static str, lit: bool, narrow: bool) -> gpui::Stateful<Div> {
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Button,
+        )))
         .id(id)
         .relative()
         .flex()
@@ -261,7 +265,7 @@ fn view_toggle(
         .border_1()
         .border_color(theme::line())
         .p(px(2.))
-        .children(VIEWS.iter().map(|&(v, id, label, _)| {
+        .children(VIEWS.iter().map(|&(v, id, label, title)| {
             let on = v == current;
             let labelled = (roomy || (wide && on)) && !narrow;
             let icon_name = match v {
@@ -291,6 +295,12 @@ fn view_toggle(
                 ))
                 .when(labelled, |d| d.child(self::label(window, label)))
                 .on_click(cx.listener(move |b, _, _, cx| b.set_view(v, cx)))
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                        .name(format!("{label} view"))
+                        .title(title)
+                        .pressed(on),
+                )
         }))
 }
 
@@ -310,7 +320,14 @@ fn bin_label(
     window: &Window,
 ) -> gpui::Stateful<Div> {
     let open = shown != BinShown::Closed;
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open);
+    let node = if id == "merge-bin" {
+        node.attr("data-status", "ready_for_merge")
+    } else {
+        node
+    };
     div()
+        .child(huntaway_a11y::open(node))
         .id(id)
         .relative()
         .flex()

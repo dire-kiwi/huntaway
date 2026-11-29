@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use huntaway_a11y::A11yExt as _;
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render,
     SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
@@ -205,7 +206,7 @@ impl Sidebar {
                 .line_height(px(14.25))
                 .semibold()
                 .text_color(theme::muted())
-                .child(p.key.chars().take(3).collect::<String>()),
+                .child(huntaway_a11y::text(p.key.chars().take(3).collect::<String>())),
             p.name.clone(),
             active_project == Some(p.id.as_str()),
             false,
@@ -520,6 +521,9 @@ impl Render for Sidebar {
         // The profiles, Analytics and the Guide (`ProfileNav`).
         let several = names.len() > 1;
         let profiles = div()
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Navigation).name("Profiles"),
+            ))
             .flex()
             .flex_col()
             .flex_none()
@@ -577,7 +581,8 @@ impl Render for Sidebar {
                     None,
                 )
                 .on_click(cx.listener(|s, _, _, cx| s.go(Route::Guide { page: None }, cx))),
-            );
+            )
+            .child(huntaway_a11y::close());
 
         // The plugins' pages (`PluginEntries`); none leaves no gap.
         let plugin_rows = (!plugins.is_empty()).then(|| {
@@ -1104,11 +1109,15 @@ impl Render for Sidebar {
                     .cursor_pointer()
                     .hover(|s| s.bg(white(0.05)))
                     .tooltip(huntaway_widgets::tooltip::text("Add project"))
-                    .child(icon("plus", 14., theme::muted())),
+                    .child(icon("plus", 14., theme::muted()))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name("Add project").title("Add project")),
             );
 
         let menu = self.menu.clone();
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Complementary,
+            )))
             .flex()
             .flex_col()
             .flex_none()
@@ -1164,6 +1173,7 @@ impl Render for Sidebar {
                         ),
                     ),
             )
+            .child(huntaway_a11y::close())
             .children(
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),

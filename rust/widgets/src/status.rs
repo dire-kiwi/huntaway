@@ -9,6 +9,7 @@ use gpui::{
     prelude::*, px,
 };
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::text::{TextStyles, sized_text};
 use crate::theme::{self, tw};
 use crate::{Icon, Status, asset_icon, icon};
@@ -57,7 +58,12 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
             .overflow_hidden()
             .rounded(px(6.))
             .role(gpui::Role::Image)
-            .aria_label(SharedString::from(summary))
+            .aria_label(SharedString::from(summary.clone()))
+            .child(crate::a11y::open(
+                Node::new(Role::Image)
+                    .name(summary.clone())
+                    .title(summary),
+            ))
             .children(shown.into_iter().map(|(s, n, _)| {
                 div()
                     .flex()
@@ -71,7 +77,13 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
                     .text_color(theme::on_status())
                     .bg(theme::status(s))
                     .child(n.to_string())
-            })),
+                    .a11y(
+                        Node::new(Role::Text)
+                            .text(n.to_string())
+                            .attr("data-status", s.id()),
+                    )
+            }))
+            .child(crate::a11y::close()),
     )
 }
 
