@@ -57,6 +57,8 @@ pub struct Button {
     label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     tooltip: Option<SharedString>,
+    /// Attributes of the page's `<button>` the accessibility mirror's has too (`type="submit"`).
+    attrs: Vec<(SharedString, SharedString)>,
 }
 
 impl Button {
@@ -72,6 +74,7 @@ impl Button {
             label: None,
             on_click: None,
             tooltip: None,
+            attrs: Vec::new(),
         }
     }
 
@@ -120,6 +123,12 @@ impl Button {
     }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
+        self
+    }
+
+    /// An attribute of the page's `<button>` (`type="submit"`), for the accessibility mirror.
+    pub fn a11y_attr(mut self, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+        self.attrs.push((name.into(), value.into()));
         self
     }
 
@@ -195,10 +204,13 @@ impl RenderOnce for Button {
         };
         // The label is the button's own text, as a `<button>Done</button>`'s is (a check's `button:text-is('Done')`
         // matches the element whose own text it is, not one round a `<span>` of it).
-        let node = match &self.label {
+        let mut node = match &self.label {
             Some(l) => node.text(l.clone()),
             None => node,
         };
+        for (k, v) in &self.attrs {
+            node = node.attr(k.clone(), v.clone());
+        }
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))
             .when_some(self.icon, |d, (i, size)| {
                 d.child(

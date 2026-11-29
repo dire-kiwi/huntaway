@@ -491,7 +491,13 @@ impl TaskBoard {
     /// Opens New task's dialog for a task in column `s` (G2.3/G2.4 hook).
     pub fn new_task_in(&self, s: Status, window: &mut Window, cx: &mut App) {
         if let Some(e) = self.app.read(cx).extras.clone() {
-            crate::extras::open_new_task(&e, model::ws(s), window, cx);
+            // On a project's board, the dialog starts in that project (HE-141).
+            let project = match &self.kind {
+                BoardKind::Project { project_id, .. } => Some(project_id.clone()),
+                _ => None,
+            };
+            let store = Some(self.app.read(cx).store.clone());
+            crate::extras::open_new_task_in(&e, model::ws(s), project, store, window, cx);
         }
     }
 

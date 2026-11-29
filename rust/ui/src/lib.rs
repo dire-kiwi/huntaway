@@ -39,6 +39,8 @@ pub mod extras;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+// HE-141: the harnesses a new task's `!` names.
+pub mod harnesses;
 pub mod learning;
 pub mod live;
 pub mod model;

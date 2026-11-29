@@ -1266,14 +1266,14 @@ impl TextInput {
                             .font_family(MONO)
                             .text_size(px(12.))
                             .text_color(MenuColors::code())
-                            .child(item.code.clone()),
+                            .child(huntaway_a11y::text(item.code.clone())),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(item.label.clone()),
+                            .child(huntaway_a11y::text(item.label.clone())),
                     )
                     .when_some(item.detail.clone(), |d, detail| {
                         d.child(
@@ -1281,7 +1281,7 @@ impl TextInput {
                                 .flex_shrink_0()
                                 .text_size(px(11.))
                                 .text_color(MenuColors::faint())
-                                .child(detail),
+                                .child(huntaway_a11y::text(detail)),
                         )
                     })
             }));
