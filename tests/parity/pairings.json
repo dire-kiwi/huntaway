@@ -253,11 +253,65 @@
   "gpui-ts": {
     "ui": "gpui",
     "host": "ts",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "assistant.test.mjs",
+      "assistantHost.test.mjs",
+      "automations.test.mjs",
+      "board.test.mjs",
+      "brief.test.mjs",
+      "browser.test.mjs",
+      "checkIns.test.mjs",
+      "desktop.test.mjs",
+      "docLinks.test.mjs",
+      "docsEditor.test.mjs",
+      "docsOnLinkedHost.test.mjs",
+      "documentCsp.test.mjs",
+      "driver.test.mjs",
+      "hideProjects.test.mjs",
+      "liveUpdates.test.mjs",
+      "markdownImages.test.mjs",
+      "plan.test.mjs",
+      "planDiagrams.test.mjs",
+      "planTheme.test.mjs",
+      "profileBoard.test.mjs",
+      "routines.test.mjs",
+      "select.test.mjs",
+      "terminal.test.mjs",
+      "workflowPresets.test.mjs",
+      "workflows.test.mjs",
+      "workflowWires.test.mjs"
+    ]
   },
   "gpui-rust": {
     "ui": "gpui",
     "host": "rust",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "assistant.test.mjs",
+      "assistantHost.test.mjs",
+      "automations.test.mjs",
+      "board.test.mjs",
+      "brief.test.mjs",
+      "browser.test.mjs",
+      "checkIns.test.mjs",
+      "desktop.test.mjs",
+      "docLinks.test.mjs",
+      "docsEditor.test.mjs",
+      "docsOnLinkedHost.test.mjs",
+      "documentCsp.test.mjs",
+      "driver.test.mjs",
+      "hideProjects.test.mjs",
+      "liveUpdates.test.mjs",
+      "markdownImages.test.mjs",
+      "plan.test.mjs",
+      "planDiagrams.test.mjs",
+      "planTheme.test.mjs",
+      "profileBoard.test.mjs",
+      "routines.test.mjs",
+      "select.test.mjs",
+      "terminal.test.mjs",
+      "workflowPresets.test.mjs",
+      "workflows.test.mjs",
+      "workflowWires.test.mjs"
+    ]
   }
 }
