@@ -361,7 +361,7 @@ impl Server {
             Call::HostInfo => answer(
                 self.db
                     .host_settings()
-                    .map(|s| self.about.info(s.role.as_deref())),
+                    .map(|s| self.about.info(s.role.map(|r| r.as_str()))),
             ),
             Call::HostSettings => answer(self.db.host_settings()),
             Call::HostUsage => answer(self.db.usage()),
@@ -377,11 +377,11 @@ impl Server {
             Call::HubHostsList => answer(
                 self.db
                     .host_settings()
-                    .map(|s| vec![self.about.host_entry(s.role.as_deref())]),
+                    .map(|s| vec![self.about.host_entry(s.role.map(|r| r.as_str()))]),
             ),
             Call::HubHostsWatch => {
                 let hosts = match self.db.host_settings() {
-                    Ok(s) => vec![self.about.host_entry(s.role.as_deref())],
+                    Ok(s) => vec![self.about.host_entry(s.role.map(|r| r.as_str()))],
                     Err(Fail::Error(e)) => return fail(e),
                     Err(Fail::Defect(d)) => return die(d),
                 };

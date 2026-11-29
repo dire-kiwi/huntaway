@@ -1,0 +1,5378 @@
+[
+ {
+  "name": "agentConfig.AgentConfig",
+  "module": "agentConfig",
+  "export": "AgentConfig"
+ },
+ {
+  "name": "agentConfig.AgentModel",
+  "module": "agentConfig",
+  "export": "AgentModel"
+ },
+ {
+  "name": "agentConfig.NewAgentConfig",
+  "module": "agentConfig",
+  "export": "NewAgentConfig"
+ },
+ {
+  "name": "agentConfig.AgentConfigPatch",
+  "module": "agentConfig",
+  "export": "AgentConfigPatch"
+ },
+ {
+  "name": "agentTools.SkillId",
+  "module": "agentTools",
+  "export": "SkillId"
+ },
+ {
+  "name": "agentTools.McpServerId",
+  "module": "agentTools",
+  "export": "McpServerId"
+ },
+ {
+  "name": "agentTools.SkillSourceId",
+  "module": "agentTools",
+  "export": "SkillSourceId"
+ },
+ {
+  "name": "agentTools.Skill",
+  "module": "agentTools",
+  "export": "Skill"
+ },
+ {
+  "name": "agentTools.McpServerConfig",
+  "module": "agentTools",
+  "export": "McpServerConfig"
+ },
+ {
+  "name": "agentTools.McpServer",
+  "module": "agentTools",
+  "export": "McpServer"
+ },
+ {
+  "name": "agentTools.SkillSource",
+  "module": "agentTools",
+  "export": "SkillSource"
+ },
+ {
+  "name": "agentTools.SeenSkill",
+  "module": "agentTools",
+  "export": "SeenSkill"
+ },
+ {
+  "name": "agentTools.SeenServer",
+  "module": "agentTools",
+  "export": "SeenServer"
+ },
+ {
+  "name": "agentTools.SeenTools",
+  "module": "agentTools",
+  "export": "SeenTools"
+ },
+ {
+  "name": "agentTools.Switches",
+  "module": "agentTools",
+  "export": "Switches"
+ },
+ {
+  "name": "agentTools.ProjectAgentTools",
+  "module": "agentTools",
+  "export": "ProjectAgentTools"
+ },
+ {
+  "name": "agentTools.GlobalAgentTools",
+  "module": "agentTools",
+  "export": "GlobalAgentTools"
+ },
+ {
+  "name": "agentTools.SkillSourceSynced",
+  "module": "agentTools",
+  "export": "SkillSourceSynced"
+ },
+ {
+  "name": "agentTools.SwitchScope",
+  "module": "agentTools",
+  "export": "SwitchScope"
+ },
+ {
+  "name": "agentTools.AgentToolSwitch",
+  "module": "agentTools",
+  "export": "AgentToolSwitch"
+ },
+ {
+  "name": "agentTools.SkillInput",
+  "module": "agentTools",
+  "export": "SkillInput"
+ },
+ {
+  "name": "agentTools.McpServerInput",
+  "module": "agentTools",
+  "export": "McpServerInput"
+ },
+ {
+  "name": "agentTools.ProjectAgentToolsPatch",
+  "module": "agentTools",
+  "export": "ProjectAgentToolsPatch"
+ },
+ {
+  "name": "agentTools.TaskSkill",
+  "module": "agentTools",
+  "export": "TaskSkill"
+ },
+ {
+  "name": "agentTools.TaskSkills",
+  "module": "agentTools",
+  "export": "TaskSkills"
+ },
+ {
+  "name": "agentTools.ToolOwner",
+  "module": "agentTools",
+  "export": "ToolOwner"
+ },
+ {
+  "name": "approval.ProjectChange",
+  "module": "approval",
+  "export": "ProjectChange"
+ },
+ {
+  "name": "approval.ProjectCreation",
+  "module": "approval",
+  "export": "ProjectCreation"
+ },
+ {
+  "name": "approval.TaskDeletion",
+  "module": "approval",
+  "export": "TaskDeletion"
+ },
+ {
+  "name": "approval.AutomationView",
+  "module": "approval",
+  "export": "AutomationView"
+ },
+ {
+  "name": "approval.ChangeOp",
+  "module": "approval",
+  "export": "ChangeOp"
+ },
+ {
+  "name": "approval.AutomationChange",
+  "module": "approval",
+  "export": "AutomationChange"
+ },
+ {
+  "name": "approval.WorkflowView",
+  "module": "approval",
+  "export": "WorkflowView"
+ },
+ {
+  "name": "approval.WorkflowChange",
+  "module": "approval",
+  "export": "WorkflowChange"
+ },
+ {
+  "name": "approval.ApprovalStatus",
+  "module": "approval",
+  "export": "ApprovalStatus"
+ },
+ {
+  "name": "approval.Approval",
+  "module": "approval",
+  "export": "Approval"
+ },
+ {
+  "name": "approval.RuleDecision",
+  "module": "approval",
+  "export": "RuleDecision"
+ },
+ {
+  "name": "approval.ApprovalRule",
+  "module": "approval",
+  "export": "ApprovalRule"
+ },
+ {
+  "name": "approval.ApprovalRuleSet",
+  "module": "approval",
+  "export": "ApprovalRuleSet"
+ },
+ {
+  "name": "approval.ApprovalRulesView",
+  "module": "approval",
+  "export": "ApprovalRulesView"
+ },
+ {
+  "name": "approval.ApprovalRulesUpdate",
+  "module": "approval",
+  "export": "ApprovalRulesUpdate"
+ },
+ {
+  "name": "approval.ActionOutcome",
+  "module": "approval",
+  "export": "ActionOutcome"
+ },
+ {
+  "name": "approval.AnsweredBy",
+  "module": "approval",
+  "export": "AnsweredBy"
+ },
+ {
+  "name": "approval.ApprovalAction",
+  "module": "approval",
+  "export": "ApprovalAction"
+ },
+ {
+  "name": "approval.PendingPermission",
+  "module": "approval",
+  "export": "PendingPermission"
+ },
+ {
+  "name": "approval.PermissionDecision",
+  "module": "approval",
+  "export": "PermissionDecision"
+ },
+ {
+  "name": "approval.PermissionAnswer",
+  "module": "approval",
+  "export": "PermissionAnswer"
+ },
+ {
+  "name": "approval.PermissionAnswered",
+  "module": "approval",
+  "export": "PermissionAnswered"
+ },
+ {
+  "name": "assistant.MemoryFileKind",
+  "module": "assistant",
+  "export": "MemoryFileKind"
+ },
+ {
+  "name": "assistant.MemoryFileInfo",
+  "module": "assistant",
+  "export": "MemoryFileInfo"
+ },
+ {
+  "name": "assistant.MemoryOverview",
+  "module": "assistant",
+  "export": "MemoryOverview"
+ },
+ {
+  "name": "assistant.MemoryFileContent",
+  "module": "assistant",
+  "export": "MemoryFileContent"
+ },
+ {
+  "name": "assistant.MemoryWrite",
+  "module": "assistant",
+  "export": "MemoryWrite"
+ },
+ {
+  "name": "assistant.MemoryCommit",
+  "module": "assistant",
+  "export": "MemoryCommit"
+ },
+ {
+  "name": "assistant.MemoryHistory",
+  "module": "assistant",
+  "export": "MemoryHistory"
+ },
+ {
+  "name": "assistant.MemoryDiff",
+  "module": "assistant",
+  "export": "MemoryDiff"
+ },
+ {
+  "name": "assistant.GoogleFile",
+  "module": "assistant",
+  "export": "GoogleFile"
+ },
+ {
+  "name": "assistant.GoogleAccount",
+  "module": "assistant",
+  "export": "GoogleAccount"
+ },
+ {
+  "name": "assistant.GoogleServer",
+  "module": "assistant",
+  "export": "GoogleServer"
+ },
+ {
+  "name": "assistant.GoogleStatus",
+  "module": "assistant",
+  "export": "GoogleStatus"
+ },
+ {
+  "name": "assistant.ConnectionState",
+  "module": "assistant",
+  "export": "ConnectionState"
+ },
+ {
+  "name": "assistant.BriefRating",
+  "module": "assistant",
+  "export": "BriefRating"
+ },
+ {
+  "name": "assistant.BriefKind",
+  "module": "assistant",
+  "export": "BriefKind"
+ },
+ {
+  "name": "assistant.BriefItem",
+  "module": "assistant",
+  "export": "BriefItem"
+ },
+ {
+  "name": "assistant.BriefFeedback",
+  "module": "assistant",
+  "export": "BriefFeedback"
+ },
+ {
+  "name": "assistant.SuggestionAction",
+  "module": "assistant",
+  "export": "SuggestionAction"
+ },
+ {
+  "name": "assistant.SuggestionChoice",
+  "module": "assistant",
+  "export": "SuggestionChoice"
+ },
+ {
+  "name": "assistant.SuggestionOutcome",
+  "module": "assistant",
+  "export": "SuggestionOutcome"
+ },
+ {
+  "name": "assistant.TaskSuggestion",
+  "module": "assistant",
+  "export": "TaskSuggestion"
+ },
+ {
+  "name": "assistant.TaskSuggestions",
+  "module": "assistant",
+  "export": "TaskSuggestions"
+ },
+ {
+  "name": "attachment.Attachment",
+  "module": "attachment",
+  "export": "Attachment"
+ },
+ {
+  "name": "attachment.AttachmentData",
+  "module": "attachment",
+  "export": "AttachmentData"
+ },
+ {
+  "name": "automation.Weekday",
+  "module": "automation",
+  "export": "Weekday"
+ },
+ {
+  "name": "automation.FilterOp",
+  "module": "automation",
+  "export": "FilterOp"
+ },
+ {
+  "name": "automation.Filter",
+  "module": "automation",
+  "export": "Filter"
+ },
+ {
+  "name": "automation.Trigger",
+  "module": "automation",
+  "export": "Trigger"
+ },
+ {
+  "name": "automation.AssistantMode",
+  "module": "automation",
+  "export": "AssistantMode"
+ },
+ {
+  "name": "automation.Action",
+  "module": "automation",
+  "export": "Action"
+ },
+ {
+  "name": "automation.ActiveHours",
+  "module": "automation",
+  "export": "ActiveHours"
+ },
+ {
+  "name": "automation.TriggerInput",
+  "module": "automation",
+  "export": "TriggerInput"
+ },
+ {
+  "name": "automation.ActionInput",
+  "module": "automation",
+  "export": "ActionInput"
+ },
+ {
+  "name": "automation.ActiveHoursInput",
+  "module": "automation",
+  "export": "ActiveHoursInput"
+ },
+ {
+  "name": "automation.NewAutomation",
+  "module": "automation",
+  "export": "NewAutomation"
+ },
+ {
+  "name": "automation.AutomationPatch",
+  "module": "automation",
+  "export": "AutomationPatch"
+ },
+ {
+  "name": "automation.RunSource",
+  "module": "automation",
+  "export": "RunSource"
+ },
+ {
+  "name": "automation.AutomationRunStatus",
+  "module": "automation",
+  "export": "AutomationRunStatus"
+ },
+ {
+  "name": "automation.RunOutcome",
+  "module": "automation",
+  "export": "RunOutcome"
+ },
+ {
+  "name": "automation.AutomationRun",
+  "module": "automation",
+  "export": "AutomationRun"
+ },
+ {
+  "name": "automation.Automation",
+  "module": "automation",
+  "export": "Automation"
+ },
+ {
+  "name": "automation.HostTimeZone",
+  "module": "automation",
+  "export": "HostTimeZone"
+ },
+ {
+  "name": "automation.AutomationList",
+  "module": "automation",
+  "export": "AutomationList"
+ },
+ {
+  "name": "automation.AutomationRuns",
+  "module": "automation",
+  "export": "AutomationRuns"
+ },
+ {
+  "name": "desktop.DesktopInstall",
+  "module": "desktop",
+  "export": "DesktopInstall"
+ },
+ {
+  "name": "desktop.DesktopDriverStatus",
+  "module": "desktop",
+  "export": "DesktopDriverStatus"
+ },
+ {
+  "name": "desktop.DesktopStatus",
+  "module": "desktop",
+  "export": "DesktopStatus"
+ },
+ {
+  "name": "desktop.DesktopCheck",
+  "module": "desktop",
+  "export": "DesktopCheck"
+ },
+ {
+  "name": "desktop.DesktopFrame",
+  "module": "desktop",
+  "export": "DesktopFrame"
+ },
+ {
+  "name": "desktop.DesktopFrameResult",
+  "module": "desktop",
+  "export": "DesktopFrameResult"
+ },
+ {
+  "name": "desktop.DesktopOpStatus",
+  "module": "desktop",
+  "export": "DesktopOpStatus"
+ },
+ {
+  "name": "desktop.DesktopOp",
+  "module": "desktop",
+  "export": "DesktopOp"
+ },
+ {
+  "name": "desktop.DesktopTarget",
+  "module": "desktop",
+  "export": "DesktopTarget"
+ },
+ {
+  "name": "desktop.TaskDesktop",
+  "module": "desktop",
+  "export": "TaskDesktop"
+ },
+ {
+  "name": "device.Device",
+  "module": "device",
+  "export": "Device"
+ },
+ {
+  "name": "device.Pairing",
+  "module": "device",
+  "export": "Pairing"
+ },
+ {
+  "name": "device.DeviceList",
+  "module": "device",
+  "export": "DeviceList"
+ },
+ {
+  "name": "device.Paired",
+  "module": "device",
+  "export": "Paired"
+ },
+ {
+  "name": "dirs.DirEntry",
+  "module": "dirs",
+  "export": "DirEntry"
+ },
+ {
+  "name": "dirs.DirListing",
+  "module": "dirs",
+  "export": "DirListing"
+ },
+ {
+  "name": "errors.ConflictReason",
+  "module": "errors",
+  "export": "ConflictReason"
+ },
+ {
+  "name": "events.Hello",
+  "module": "events",
+  "export": "Hello"
+ },
+ {
+  "name": "events.Resync",
+  "module": "events",
+  "export": "Resync"
+ },
+ {
+  "name": "events.TaskChanged",
+  "module": "events",
+  "export": "TaskChanged"
+ },
+ {
+  "name": "events.TaskDeleted",
+  "module": "events",
+  "export": "TaskDeleted"
+ },
+ {
+  "name": "events.ProjectChanged",
+  "module": "events",
+  "export": "ProjectChanged"
+ },
+ {
+  "name": "events.ProjectDeleted",
+  "module": "events",
+  "export": "ProjectDeleted"
+ },
+ {
+  "name": "events.ProfilesChanged",
+  "module": "events",
+  "export": "ProfilesChanged"
+ },
+ {
+  "name": "events.SettingsChanged",
+  "module": "events",
+  "export": "SettingsChanged"
+ },
+ {
+  "name": "events.AgentToolsChanged",
+  "module": "events",
+  "export": "AgentToolsChanged"
+ },
+ {
+  "name": "events.PensChanged",
+  "module": "events",
+  "export": "PensChanged"
+ },
+ {
+  "name": "events.UsageChanged",
+  "module": "events",
+  "export": "UsageChanged"
+ },
+ {
+  "name": "events.ApprovalRulesChanged",
+  "module": "events",
+  "export": "ApprovalRulesChanged"
+ },
+ {
+  "name": "events.ApprovalLogChanged",
+  "module": "events",
+  "export": "ApprovalLogChanged"
+ },
+ {
+  "name": "events.ApprovalChanged",
+  "module": "events",
+  "export": "ApprovalChanged"
+ },
+ {
+  "name": "events.RestartChanged",
+  "module": "events",
+  "export": "RestartChanged"
+ },
+ {
+  "name": "events.RestartLog",
+  "module": "events",
+  "export": "RestartLog"
+ },
+ {
+  "name": "events.ReleaseChecked",
+  "module": "events",
+  "export": "ReleaseChecked"
+ },
+ {
+  "name": "events.ReleaseDownloadChanged",
+  "module": "events",
+  "export": "ReleaseDownloadChanged"
+ },
+ {
+  "name": "events.CheckpointsChanged",
+  "module": "events",
+  "export": "CheckpointsChanged"
+ },
+ {
+  "name": "events.AssistantReplied",
+  "module": "events",
+  "export": "AssistantReplied"
+ },
+ {
+  "name": "events.RoutineReported",
+  "module": "events",
+  "export": "RoutineReported"
+ },
+ {
+  "name": "events.AutomationsChanged",
+  "module": "events",
+  "export": "AutomationsChanged"
+ },
+ {
+  "name": "events.DocsChanged",
+  "module": "events",
+  "export": "DocsChanged"
+ },
+ {
+  "name": "events.DocCommentsChanged",
+  "module": "events",
+  "export": "DocCommentsChanged"
+ },
+ {
+  "name": "events.DocsSiteChanged",
+  "module": "events",
+  "export": "DocsSiteChanged"
+ },
+ {
+  "name": "events.WorkflowsChanged",
+  "module": "events",
+  "export": "WorkflowsChanged"
+ },
+ {
+  "name": "events.WorkflowRunsChanged",
+  "module": "events",
+  "export": "WorkflowRunsChanged"
+ },
+ {
+  "name": "events.PluginEventChanged",
+  "module": "events",
+  "export": "PluginEventChanged"
+ },
+ {
+  "name": "events.LearningChanged",
+  "module": "events",
+  "export": "LearningChanged"
+ },
+ {
+  "name": "events.BoardEvent",
+  "module": "events",
+  "export": "BoardEvent"
+ },
+ {
+  "name": "events.BoardSnapshot",
+  "module": "events",
+  "export": "BoardSnapshot"
+ },
+ {
+  "name": "events.BoardMessage",
+  "module": "events",
+  "export": "BoardMessage"
+ },
+ {
+  "name": "experiments.ExperimentId",
+  "module": "experiments",
+  "export": "ExperimentId"
+ },
+ {
+  "name": "host.HostEffort",
+  "module": "host",
+  "export": "HostEffort"
+ },
+ {
+  "name": "host.HostRole",
+  "module": "host",
+  "export": "HostRole"
+ },
+ {
+  "name": "host.TerminalTool",
+  "module": "host",
+  "export": "TerminalTool"
+ },
+ {
+  "name": "host.HostSettings",
+  "module": "host",
+  "export": "HostSettings"
+ },
+ {
+  "name": "host.HostSettingsPatch",
+  "module": "host",
+  "export": "HostSettingsPatch"
+ },
+ {
+  "name": "host.UpdatesFrom",
+  "module": "host",
+  "export": "UpdatesFrom"
+ },
+ {
+  "name": "host.Health",
+  "module": "host",
+  "export": "Health"
+ },
+ {
+  "name": "host.HostInfo",
+  "module": "host",
+  "export": "HostInfo"
+ },
+ {
+  "name": "host.Host",
+  "module": "host",
+  "export": "Host"
+ },
+ {
+  "name": "ids.HostId",
+  "module": "ids",
+  "export": "HostId"
+ },
+ {
+  "name": "ids.ProfileId",
+  "module": "ids",
+  "export": "ProfileId"
+ },
+ {
+  "name": "ids.ProjectId",
+  "module": "ids",
+  "export": "ProjectId"
+ },
+ {
+  "name": "ids.TaskId",
+  "module": "ids",
+  "export": "TaskId"
+ },
+ {
+  "name": "ids.RunId",
+  "module": "ids",
+  "export": "RunId"
+ },
+ {
+  "name": "ids.AgentConfigId",
+  "module": "ids",
+  "export": "AgentConfigId"
+ },
+ {
+  "name": "ids.PenId",
+  "module": "ids",
+  "export": "PenId"
+ },
+ {
+  "name": "ids.AutomationId",
+  "module": "ids",
+  "export": "AutomationId"
+ },
+ {
+  "name": "ids.WorkflowId",
+  "module": "ids",
+  "export": "WorkflowId"
+ },
+ {
+  "name": "ids.WorkflowRunId",
+  "module": "ids",
+  "export": "WorkflowRunId"
+ },
+ {
+  "name": "ids.DocId",
+  "module": "ids",
+  "export": "DocId"
+ },
+ {
+  "name": "ids.LinkId",
+  "module": "ids",
+  "export": "LinkId"
+ },
+ {
+  "name": "ids.DeviceId",
+  "module": "ids",
+  "export": "DeviceId"
+ },
+ {
+  "name": "ids.RequestId",
+  "module": "ids",
+  "export": "RequestId"
+ },
+ {
+  "name": "ids.CallId",
+  "module": "ids",
+  "export": "CallId"
+ },
+ {
+  "name": "ids.AttachmentId",
+  "module": "ids",
+  "export": "AttachmentId"
+ },
+ {
+  "name": "ids.SubjectId",
+  "module": "ids",
+  "export": "SubjectId"
+ },
+ {
+  "name": "ids.ObjectiveId",
+  "module": "ids",
+  "export": "ObjectiveId"
+ },
+ {
+  "name": "ids.QuestionId",
+  "module": "ids",
+  "export": "QuestionId"
+ },
+ {
+  "name": "ids.GuideCommentId",
+  "module": "ids",
+  "export": "GuideCommentId"
+ },
+ {
+  "name": "learning.QuestionKind",
+  "module": "learning",
+  "export": "QuestionKind"
+ },
+ {
+  "name": "learning.Level",
+  "module": "learning",
+  "export": "Level"
+ },
+ {
+  "name": "learning.SubjectStatus",
+  "module": "learning",
+  "export": "SubjectStatus"
+ },
+ {
+  "name": "learning.Mark",
+  "module": "learning",
+  "export": "Mark"
+ },
+ {
+  "name": "learning.ObjectiveNeeds",
+  "module": "learning",
+  "export": "ObjectiveNeeds"
+ },
+ {
+  "name": "learning.LevelCounts",
+  "module": "learning",
+  "export": "LevelCounts"
+ },
+ {
+  "name": "learning.LearningSubject",
+  "module": "learning",
+  "export": "LearningSubject"
+ },
+ {
+  "name": "learning.LearningObjective",
+  "module": "learning",
+  "export": "LearningObjective"
+ },
+ {
+  "name": "learning.QuizQuestion",
+  "module": "learning",
+  "export": "QuizQuestion"
+ },
+ {
+  "name": "learning.LearningSubjectDetail",
+  "module": "learning",
+  "export": "LearningSubjectDetail"
+ },
+ {
+  "name": "learning.NewSubject",
+  "module": "learning",
+  "export": "NewSubject"
+ },
+ {
+  "name": "learning.SubjectPatch",
+  "module": "learning",
+  "export": "SubjectPatch"
+ },
+ {
+  "name": "learning.QuizCard",
+  "module": "learning",
+  "export": "QuizCard"
+ },
+ {
+  "name": "learningGuide.GuideRoot",
+  "module": "learningGuide",
+  "export": "GuideRoot"
+ },
+ {
+  "name": "learningGuide.GuideFileRef",
+  "module": "learningGuide",
+  "export": "GuideFileRef"
+ },
+ {
+  "name": "learningGuide.GuideFile",
+  "module": "learningGuide",
+  "export": "GuideFile"
+ },
+ {
+  "name": "learningGuide.GuidePage",
+  "module": "learningGuide",
+  "export": "GuidePage"
+ },
+ {
+  "name": "learningGuide.GuideMessage",
+  "module": "learningGuide",
+  "export": "GuideMessage"
+ },
+ {
+  "name": "learningGuide.GuideAnchor",
+  "module": "learningGuide",
+  "export": "GuideAnchor"
+ },
+ {
+  "name": "learningGuide.GuideComment",
+  "module": "learningGuide",
+  "export": "GuideComment"
+ },
+ {
+  "name": "learningGuide.LearningGuide",
+  "module": "learningGuide",
+  "export": "LearningGuide"
+ },
+ {
+  "name": "learningGuide.NewGuideQuestion",
+  "module": "learningGuide",
+  "export": "NewGuideQuestion"
+ },
+ {
+  "name": "learningGuide.LanguageServerTicket",
+  "module": "learningGuide",
+  "export": "LanguageServerTicket"
+ },
+ {
+  "name": "link.AssertedSession",
+  "module": "link",
+  "export": "AssertedSession"
+ },
+ {
+  "name": "link.LinkHello",
+  "module": "link",
+  "export": "LinkHello"
+ },
+ {
+  "name": "link.LinkStatus",
+  "module": "link",
+  "export": "LinkStatus"
+ },
+ {
+  "name": "link.OpenStream",
+  "module": "link",
+  "export": "OpenStream"
+ },
+ {
+  "name": "pen.PenColor",
+  "module": "pen",
+  "export": "PenColor"
+ },
+ {
+  "name": "pen.Pen",
+  "module": "pen",
+  "export": "Pen"
+ },
+ {
+  "name": "pen.NewPen",
+  "module": "pen",
+  "export": "NewPen"
+ },
+ {
+  "name": "pen.PenPatch",
+  "module": "pen",
+  "export": "PenPatch"
+ },
+ {
+  "name": "plugin.PluginId",
+  "module": "plugin",
+  "export": "PluginId"
+ },
+ {
+  "name": "plugin.PluginSlot",
+  "module": "plugin",
+  "export": "PluginSlot"
+ },
+ {
+  "name": "plugin.PluginInfo",
+  "module": "plugin",
+  "export": "PluginInfo"
+ },
+ {
+  "name": "plugin.PluginPageRequest",
+  "module": "plugin",
+  "export": "PluginPageRequest"
+ },
+ {
+  "name": "plugin.PluginPage",
+  "module": "plugin",
+  "export": "PluginPage"
+ },
+ {
+  "name": "profile.Profile",
+  "module": "profile",
+  "export": "Profile"
+ },
+ {
+  "name": "profile.NewProfile",
+  "module": "profile",
+  "export": "NewProfile"
+ },
+ {
+  "name": "profile.ProfilePatch",
+  "module": "profile",
+  "export": "ProfilePatch"
+ },
+ {
+  "name": "project.WatchPullRequests",
+  "module": "project",
+  "export": "WatchPullRequests"
+ },
+ {
+  "name": "project.Reviewer",
+  "module": "project",
+  "export": "Reviewer"
+ },
+ {
+  "name": "project.StatusScripts",
+  "module": "project",
+  "export": "StatusScripts"
+ },
+ {
+  "name": "project.Project",
+  "module": "project",
+  "export": "Project"
+ },
+ {
+  "name": "project.NewProject",
+  "module": "project",
+  "export": "NewProject"
+ },
+ {
+  "name": "project.ProjectPatch",
+  "module": "project",
+  "export": "ProjectPatch"
+ },
+ {
+  "name": "project.DefaultPrompts",
+  "module": "project",
+  "export": "DefaultPrompts"
+ },
+ {
+  "name": "project.SystemPromptOptions",
+  "module": "project",
+  "export": "SystemPromptOptions"
+ },
+ {
+  "name": "project.SystemPromptPreview",
+  "module": "project",
+  "export": "SystemPromptPreview"
+ },
+ {
+  "name": "push.PushSubscriptionId",
+  "module": "push",
+  "export": "PushSubscriptionId"
+ },
+ {
+  "name": "push.PushPrompts",
+  "module": "push",
+  "export": "PushPrompts"
+ },
+ {
+  "name": "push.PushEvents",
+  "module": "push",
+  "export": "PushEvents"
+ },
+ {
+  "name": "push.PushEventsPatch",
+  "module": "push",
+  "export": "PushEventsPatch"
+ },
+ {
+  "name": "push.PushKind",
+  "module": "push",
+  "export": "PushKind"
+ },
+ {
+  "name": "push.PushDevice",
+  "module": "push",
+  "export": "PushDevice"
+ },
+ {
+  "name": "push.PushInfo",
+  "module": "push",
+  "export": "PushInfo"
+ },
+ {
+  "name": "push.PushKeys",
+  "module": "push",
+  "export": "PushKeys"
+ },
+ {
+  "name": "rpc/analytics.AnalyticsTask",
+  "module": "rpc/analytics",
+  "export": "AnalyticsTask"
+ },
+ {
+  "name": "rpc/analytics.AnalyticsProject",
+  "module": "rpc/analytics",
+  "export": "AnalyticsProject"
+ },
+ {
+  "name": "rpc/analytics.AnalyticsEvent",
+  "module": "rpc/analytics",
+  "export": "AnalyticsEvent"
+ },
+ {
+  "name": "rpc/analytics.AnalyticsRun",
+  "module": "rpc/analytics",
+  "export": "AnalyticsRun"
+ },
+ {
+  "name": "rpc/analytics.AnalyticsReport",
+  "module": "rpc/analytics",
+  "export": "AnalyticsReport"
+ },
+ {
+  "name": "rpc/analytics.ContextStat",
+  "module": "rpc/analytics",
+  "export": "ContextStat"
+ },
+ {
+  "name": "rpc/analytics.ContextReport",
+  "module": "rpc/analytics",
+  "export": "ContextReport"
+ },
+ {
+  "name": "rpc/analytics.UsageRow",
+  "module": "rpc/analytics",
+  "export": "UsageRow"
+ },
+ {
+  "name": "rpc/analytics.ReviewRow",
+  "module": "rpc/analytics",
+  "export": "ReviewRow"
+ },
+ {
+  "name": "rpc/analytics.RoundRow",
+  "module": "rpc/analytics",
+  "export": "RoundRow"
+ },
+ {
+  "name": "rpc/analytics.FollowUp",
+  "module": "rpc/analytics",
+  "export": "FollowUp"
+ },
+ {
+  "name": "rpc/analytics.UsageTask",
+  "module": "rpc/analytics",
+  "export": "UsageTask"
+ },
+ {
+  "name": "rpc/analytics.TokenReport",
+  "module": "rpc/analytics",
+  "export": "TokenReport"
+ },
+ {
+  "name": "rpc/analytics.DiskSize",
+  "module": "rpc/analytics",
+  "export": "DiskSize"
+ },
+ {
+  "name": "rpc/analytics.DiskWorktree",
+  "module": "rpc/analytics",
+  "export": "DiskWorktree"
+ },
+ {
+  "name": "rpc/analytics.DiskProject",
+  "module": "rpc/analytics",
+  "export": "DiskProject"
+ },
+ {
+  "name": "rpc/analytics.DiskReport",
+  "module": "rpc/analytics",
+  "export": "DiskReport"
+ },
+ {
+  "name": "rpc/asana.AsanaTask",
+  "module": "rpc/asana",
+  "export": "AsanaTask"
+ },
+ {
+  "name": "rpc/assistant.AssistantTask",
+  "module": "rpc/assistant",
+  "export": "AssistantTask"
+ },
+ {
+  "name": "rpc/board.PreviewStatus",
+  "module": "rpc/board",
+  "export": "PreviewStatus"
+ },
+ {
+  "name": "rpc/browser.BrowserRole",
+  "module": "rpc/browser",
+  "export": "BrowserRole"
+ },
+ {
+  "name": "rpc/browser.BrowserTicket",
+  "module": "rpc/browser",
+  "export": "BrowserTicket"
+ },
+ {
+  "name": "rpc/browser.BrowserPage",
+  "module": "rpc/browser",
+  "export": "BrowserPage"
+ },
+ {
+  "name": "rpc/browser.BrowserServerFrame",
+  "module": "rpc/browser",
+  "export": "BrowserServerFrame"
+ },
+ {
+  "name": "rpc/browser.MouseButton",
+  "module": "rpc/browser",
+  "export": "MouseButton"
+ },
+ {
+  "name": "rpc/browser.BrowserClientFrame",
+  "module": "rpc/browser",
+  "export": "BrowserClientFrame"
+ },
+ {
+  "name": "rpc/checkpoints.TurnStats",
+  "module": "rpc/checkpoints",
+  "export": "TurnStats"
+ },
+ {
+  "name": "rpc/checkpoints.TurnConversation",
+  "module": "rpc/checkpoints",
+  "export": "TurnConversation"
+ },
+ {
+  "name": "rpc/checkpoints.TurnRewind",
+  "module": "rpc/checkpoints",
+  "export": "TurnRewind"
+ },
+ {
+  "name": "rpc/checkpoints.Turn",
+  "module": "rpc/checkpoints",
+  "export": "Turn"
+ },
+ {
+  "name": "rpc/checkpoints.Turns",
+  "module": "rpc/checkpoints",
+  "export": "Turns"
+ },
+ {
+  "name": "rpc/checkpoints.TurnDiff",
+  "module": "rpc/checkpoints",
+  "export": "TurnDiff"
+ },
+ {
+  "name": "rpc/checkpoints.RewindResult",
+  "module": "rpc/checkpoints",
+  "export": "RewindResult"
+ },
+ {
+  "name": "rpc/configArchives.ConfigArchive",
+  "module": "rpc/configArchives",
+  "export": "ConfigArchive"
+ },
+ {
+  "name": "rpc/fanout.FanoutFacts",
+  "module": "rpc/fanout",
+  "export": "FanoutFacts"
+ },
+ {
+  "name": "rpc/fanout.PickOutcome",
+  "module": "rpc/fanout",
+  "export": "PickOutcome"
+ },
+ {
+  "name": "rpc/fanout.PickFanout",
+  "module": "rpc/fanout",
+  "export": "PickFanout"
+ },
+ {
+  "name": "rpc/git.DiffResult",
+  "module": "rpc/git",
+  "export": "DiffResult"
+ },
+ {
+  "name": "rpc/git.MergeWork",
+  "module": "rpc/git",
+  "export": "MergeWork"
+ },
+ {
+  "name": "rpc/git.GitFile",
+  "module": "rpc/git",
+  "export": "GitFile"
+ },
+ {
+  "name": "rpc/git.GitCommit",
+  "module": "rpc/git",
+  "export": "GitCommit"
+ },
+ {
+  "name": "rpc/git.GitStash",
+  "module": "rpc/git",
+  "export": "GitStash"
+ },
+ {
+  "name": "rpc/git.RepoState",
+  "module": "rpc/git",
+  "export": "RepoState"
+ },
+ {
+  "name": "rpc/git.GitStatus",
+  "module": "rpc/git",
+  "export": "GitStatus"
+ },
+ {
+  "name": "rpc/git.GitFileDiff",
+  "module": "rpc/git",
+  "export": "GitFileDiff"
+ },
+ {
+  "name": "rpc/git.GitShown",
+  "module": "rpc/git",
+  "export": "GitShown"
+ },
+ {
+  "name": "rpc/git.GitTree",
+  "module": "rpc/git",
+  "export": "GitTree"
+ },
+ {
+  "name": "rpc/git.GitFileContent",
+  "module": "rpc/git",
+  "export": "GitFileContent"
+ },
+ {
+  "name": "rpc/git.GitSymbolHit",
+  "module": "rpc/git",
+  "export": "GitSymbolHit"
+ },
+ {
+  "name": "rpc/git.GitSymbol",
+  "module": "rpc/git",
+  "export": "GitSymbol"
+ },
+ {
+  "name": "rpc/git.GitStashAction",
+  "module": "rpc/git",
+  "export": "GitStashAction"
+ },
+ {
+  "name": "rpc/git.GitStashMode",
+  "module": "rpc/git",
+  "export": "GitStashMode"
+ },
+ {
+  "name": "rpc/git.GitResetMode",
+  "module": "rpc/git",
+  "export": "GitResetMode"
+ },
+ {
+  "name": "rpc/githubRepos.GithubRepo",
+  "module": "rpc/githubRepos",
+  "export": "GithubRepo"
+ },
+ {
+  "name": "rpc/githubRepos.GithubRepoList",
+  "module": "rpc/githubRepos",
+  "export": "GithubRepoList"
+ },
+ {
+  "name": "rpc/githubRepos.GithubAccount",
+  "module": "rpc/githubRepos",
+  "export": "GithubAccount"
+ },
+ {
+  "name": "rpc/githubRepos.GithubAccounts",
+  "module": "rpc/githubRepos",
+  "export": "GithubAccounts"
+ },
+ {
+  "name": "rpc/githubRepos.CreatedRepo",
+  "module": "rpc/githubRepos",
+  "export": "CreatedRepo"
+ },
+ {
+  "name": "rpc/githubRepos.CloneProject",
+  "module": "rpc/githubRepos",
+  "export": "CloneProject"
+ },
+ {
+  "name": "rpc/githubRepos.NewGithubProject",
+  "module": "rpc/githubRepos",
+  "export": "NewGithubProject"
+ },
+ {
+  "name": "rpc/hub.AddHost",
+  "module": "rpc/hub",
+  "export": "AddHost"
+ },
+ {
+  "name": "rpc/hub.AddSshHost",
+  "module": "rpc/hub",
+  "export": "AddSshHost"
+ },
+ {
+  "name": "rpc/hub.JoinInfo",
+  "module": "rpc/hub",
+  "export": "JoinInfo"
+ },
+ {
+  "name": "rpc/hub.FoundHost",
+  "module": "rpc/hub",
+  "export": "FoundHost"
+ },
+ {
+  "name": "rpc/hub.CopyConfig",
+  "module": "rpc/hub",
+  "export": "CopyConfig"
+ },
+ {
+  "name": "rpc/link.UpCall",
+  "module": "rpc/link",
+  "export": "UpCall"
+ },
+ {
+  "name": "rpc/link.UpCallResult",
+  "module": "rpc/link",
+  "export": "UpCallResult"
+ },
+ {
+  "name": "rpc/projects.Branch",
+  "module": "rpc/projects",
+  "export": "Branch"
+ },
+ {
+  "name": "rpc/projects.MergedWorktreeResult",
+  "module": "rpc/projects",
+  "export": "MergedWorktreeResult"
+ },
+ {
+  "name": "rpc/taskDocuments.DocumentVersion",
+  "module": "rpc/taskDocuments",
+  "export": "DocumentVersion"
+ },
+ {
+  "name": "rpc/taskDocuments.TaskDocumentLabel",
+  "module": "rpc/taskDocuments",
+  "export": "TaskDocumentLabel"
+ },
+ {
+  "name": "rpc/taskDocuments.TaskDocument",
+  "module": "rpc/taskDocuments",
+  "export": "TaskDocument"
+ },
+ {
+  "name": "rpc/telemetry.TelemetryLogs",
+  "module": "rpc/telemetry",
+  "export": "TelemetryLogs"
+ },
+ {
+  "name": "rpc/telemetry.TelemetryState",
+  "module": "rpc/telemetry",
+  "export": "TelemetryState"
+ },
+ {
+  "name": "rpc/telemetry.TelemetryStatus",
+  "module": "rpc/telemetry",
+  "export": "TelemetryStatus"
+ },
+ {
+  "name": "rpc/telemetry.TelemetryPatch",
+  "module": "rpc/telemetry",
+  "export": "TelemetryPatch"
+ },
+ {
+  "name": "rpc/telemetry.TelemetryTestResult",
+  "module": "rpc/telemetry",
+  "export": "TelemetryTestResult"
+ },
+ {
+  "name": "rpc/telemetry.EventLoopStall",
+  "module": "rpc/telemetry",
+  "export": "EventLoopStall"
+ },
+ {
+  "name": "rpc/telemetry.EventLoopReport",
+  "module": "rpc/telemetry",
+  "export": "EventLoopReport"
+ },
+ {
+  "name": "rpc/terminal.TerminalStatus",
+  "module": "rpc/terminal",
+  "export": "TerminalStatus"
+ },
+ {
+  "name": "rpc/terminal.TerminalTicket",
+  "module": "rpc/terminal",
+  "export": "TerminalTicket"
+ },
+ {
+  "name": "rpc/terminal.TerminalServerFrame",
+  "module": "rpc/terminal",
+  "export": "TerminalServerFrame"
+ },
+ {
+  "name": "rpc/terminal.TerminalClientFrame",
+  "module": "rpc/terminal",
+  "export": "TerminalClientFrame"
+ },
+ {
+  "name": "rpc/tools.ToolOutcome",
+  "module": "rpc/tools",
+  "export": "ToolOutcome"
+ },
+ {
+  "name": "rpc/tools.RemoteToolCall",
+  "module": "rpc/tools",
+  "export": "RemoteToolCall"
+ },
+ {
+  "name": "session.Scope",
+  "module": "session",
+  "export": "Scope"
+ },
+ {
+  "name": "settingsSync.SyncLost",
+  "module": "settingsSync",
+  "export": "SyncLost"
+ },
+ {
+  "name": "settingsSync.SyncEntry",
+  "module": "settingsSync",
+  "export": "SyncEntry"
+ },
+ {
+  "name": "settingsSync.SettingsSyncStatus",
+  "module": "settingsSync",
+  "export": "SettingsSyncStatus"
+ },
+ {
+  "name": "space.SpaceState",
+  "module": "space",
+  "export": "SpaceState"
+ },
+ {
+  "name": "space.Space",
+  "module": "space",
+  "export": "Space"
+ },
+ {
+  "name": "space.SpacesStatus",
+  "module": "space",
+  "export": "SpacesStatus"
+ },
+ {
+  "name": "space.NewSpace",
+  "module": "space",
+  "export": "NewSpace"
+ },
+ {
+  "name": "space.SpaceView",
+  "module": "space",
+  "export": "SpaceView"
+ },
+ {
+  "name": "space.SignIn",
+  "module": "space",
+  "export": "SignIn"
+ },
+ {
+  "name": "space.Password",
+  "module": "space",
+  "export": "Password"
+ },
+ {
+  "name": "space.NewSignIn",
+  "module": "space",
+  "export": "NewSignIn"
+ },
+ {
+  "name": "space.SignInChange",
+  "module": "space",
+  "export": "SignInChange"
+ },
+ {
+  "name": "space.SignedIn",
+  "module": "space",
+  "export": "SignedIn"
+ },
+ {
+  "name": "speech.SpeechModel",
+  "module": "speech",
+  "export": "SpeechModel"
+ },
+ {
+  "name": "speech.SpeechDownload",
+  "module": "speech",
+  "export": "SpeechDownload"
+ },
+ {
+  "name": "speech.SpeechStatus",
+  "module": "speech",
+  "export": "SpeechStatus"
+ },
+ {
+  "name": "speech.SpeechTranscript",
+  "module": "speech",
+  "export": "SpeechTranscript"
+ },
+ {
+  "name": "task.Status",
+  "module": "task",
+  "export": "Status"
+ },
+ {
+  "name": "task.Resolution",
+  "module": "task",
+  "export": "Resolution"
+ },
+ {
+  "name": "task.TaskKind",
+  "module": "task",
+  "export": "TaskKind"
+ },
+ {
+  "name": "task.TaskType",
+  "module": "task",
+  "export": "TaskType"
+ },
+ {
+  "name": "task.DocumentLabel",
+  "module": "task",
+  "export": "DocumentLabel"
+ },
+ {
+  "name": "task.PermissionMode",
+  "module": "task",
+  "export": "PermissionMode"
+ },
+ {
+  "name": "task.Effort",
+  "module": "task",
+  "export": "Effort"
+ },
+ {
+  "name": "task.Agent",
+  "module": "task",
+  "export": "Agent"
+ },
+ {
+  "name": "task.WorktreeState",
+  "module": "task",
+  "export": "WorktreeState"
+ },
+ {
+  "name": "task.StartFrom",
+  "module": "task",
+  "export": "StartFrom"
+ },
+ {
+  "name": "task.Carries",
+  "module": "task",
+  "export": "Carries"
+ },
+ {
+  "name": "task.ExternalLink",
+  "module": "task",
+  "export": "ExternalLink"
+ },
+ {
+  "name": "task.FailedCheck",
+  "module": "task",
+  "export": "FailedCheck"
+ },
+ {
+  "name": "task.PrChecks",
+  "module": "task",
+  "export": "PrChecks"
+ },
+ {
+  "name": "task.Context",
+  "module": "task",
+  "export": "Context"
+ },
+ {
+  "name": "task.Todo",
+  "module": "task",
+  "export": "Todo"
+ },
+ {
+  "name": "task.TrackedItem",
+  "module": "task",
+  "export": "TrackedItem"
+ },
+ {
+  "name": "task.WaitTask",
+  "module": "task",
+  "export": "WaitTask"
+ },
+ {
+  "name": "task.WaitPr",
+  "module": "task",
+  "export": "WaitPr"
+ },
+ {
+  "name": "task.ModelFallback",
+  "module": "task",
+  "export": "ModelFallback"
+ },
+ {
+  "name": "task.AgentWait",
+  "module": "task",
+  "export": "AgentWait"
+ },
+ {
+  "name": "task.BackgroundItem",
+  "module": "task",
+  "export": "BackgroundItem"
+ },
+ {
+  "name": "task.BackgroundWork",
+  "module": "task",
+  "export": "BackgroundWork"
+ },
+ {
+  "name": "task.TaskServer",
+  "module": "task",
+  "export": "TaskServer"
+ },
+ {
+  "name": "task.PortForward",
+  "module": "task",
+  "export": "PortForward"
+ },
+ {
+  "name": "task.Steer",
+  "module": "task",
+  "export": "Steer"
+ },
+ {
+  "name": "task.ReviewState",
+  "module": "task",
+  "export": "ReviewState"
+ },
+ {
+  "name": "task.ReviewerRun",
+  "module": "task",
+  "export": "ReviewerRun"
+ },
+ {
+  "name": "task.Review",
+  "module": "task",
+  "export": "Review"
+ },
+ {
+  "name": "task.SummaryState",
+  "module": "task",
+  "export": "SummaryState"
+ },
+ {
+  "name": "task.ChangeSummary",
+  "module": "task",
+  "export": "ChangeSummary"
+ },
+ {
+  "name": "task.Rewind",
+  "module": "task",
+  "export": "Rewind"
+ },
+ {
+  "name": "task.Task",
+  "module": "task",
+  "export": "Task"
+ },
+ {
+  "name": "task.StartFromInput",
+  "module": "task",
+  "export": "StartFromInput"
+ },
+ {
+  "name": "task.TaskPatch",
+  "module": "task",
+  "export": "TaskPatch"
+ },
+ {
+  "name": "task.NewTask",
+  "module": "task",
+  "export": "NewTask"
+ },
+ {
+  "name": "task.TaskFilter",
+  "module": "task",
+  "export": "TaskFilter"
+ },
+ {
+  "name": "teleport.BrowserKind",
+  "module": "teleport",
+  "export": "BrowserKind"
+ },
+ {
+  "name": "teleport.BrowserProfile",
+  "module": "teleport",
+  "export": "BrowserProfile"
+ },
+ {
+  "name": "teleport.BrowserSource",
+  "module": "teleport",
+  "export": "BrowserSource"
+ },
+ {
+  "name": "teleport.TeleportSite",
+  "module": "teleport",
+  "export": "TeleportSite"
+ },
+ {
+  "name": "teleport.TeleportSites",
+  "module": "teleport",
+  "export": "TeleportSites"
+ },
+ {
+  "name": "teleport.WipeAfter",
+  "module": "teleport",
+  "export": "WipeAfter"
+ },
+ {
+  "name": "teleport.BringSignIns",
+  "module": "teleport",
+  "export": "BringSignIns"
+ },
+ {
+  "name": "teleport.TeleportImport",
+  "module": "teleport",
+  "export": "TeleportImport"
+ },
+ {
+  "name": "teleport.BringResult",
+  "module": "teleport",
+  "export": "BringResult"
+ },
+ {
+  "name": "thread/Command.SendCommand",
+  "module": "thread/Command",
+  "export": "SendCommand"
+ },
+ {
+  "name": "thread/Command.InterruptCommand",
+  "module": "thread/Command",
+  "export": "InterruptCommand"
+ },
+ {
+  "name": "thread/Command.RespondCommand",
+  "module": "thread/Command",
+  "export": "RespondCommand"
+ },
+ {
+  "name": "thread/Command.SetOptionsCommand",
+  "module": "thread/Command",
+  "export": "SetOptionsCommand"
+ },
+ {
+  "name": "thread/Command.RewindCommand",
+  "module": "thread/Command",
+  "export": "RewindCommand"
+ },
+ {
+  "name": "thread/Command.NewSessionCommand",
+  "module": "thread/Command",
+  "export": "NewSessionCommand"
+ },
+ {
+  "name": "thread/Command.CompactCommand",
+  "module": "thread/Command",
+  "export": "CompactCommand"
+ },
+ {
+  "name": "thread/Command.Command",
+  "module": "thread/Command",
+  "export": "Command"
+ },
+ {
+  "name": "thread/Event.ItemAdded",
+  "module": "thread/Event",
+  "export": "ItemAdded"
+ },
+ {
+  "name": "thread/Event.ItemUpdated",
+  "module": "thread/Event",
+  "export": "ItemUpdated"
+ },
+ {
+  "name": "thread/Event.RequestOpened",
+  "module": "thread/Event",
+  "export": "RequestOpened"
+ },
+ {
+  "name": "thread/Event.RequestResolved",
+  "module": "thread/Event",
+  "export": "RequestResolved"
+ },
+ {
+  "name": "thread/Event.Delta",
+  "module": "thread/Event",
+  "export": "Delta"
+ },
+ {
+  "name": "thread/Event.ThreadEvent",
+  "module": "thread/Event",
+  "export": "ThreadEvent"
+ },
+ {
+  "name": "thread/Event.SavedEvent",
+  "module": "thread/Event",
+  "export": "SavedEvent"
+ },
+ {
+  "name": "thread/Event.UnknownEvent",
+  "module": "thread/Event",
+  "export": "UnknownEvent"
+ },
+ {
+  "name": "thread/Item.ThreadMetadata",
+  "module": "thread/Item",
+  "export": "ThreadMetadata"
+ },
+ {
+  "name": "thread/Item.UserMessage",
+  "module": "thread/Item",
+  "export": "UserMessage"
+ },
+ {
+  "name": "thread/Item.AssistantMessage",
+  "module": "thread/Item",
+  "export": "AssistantMessage"
+ },
+ {
+  "name": "thread/Item.Reasoning",
+  "module": "thread/Item",
+  "export": "Reasoning"
+ },
+ {
+  "name": "thread/Item.ToolKind",
+  "module": "thread/Item",
+  "export": "ToolKind"
+ },
+ {
+  "name": "thread/Item.ToolStatus",
+  "module": "thread/Item",
+  "export": "ToolStatus"
+ },
+ {
+  "name": "thread/Item.ToolResult",
+  "module": "thread/Item",
+  "export": "ToolResult"
+ },
+ {
+  "name": "thread/Item.FileChange",
+  "module": "thread/Item",
+  "export": "FileChange"
+ },
+ {
+  "name": "thread/Item.SubagentStatus",
+  "module": "thread/Item",
+  "export": "SubagentStatus"
+ },
+ {
+  "name": "thread/Item.SubagentState",
+  "module": "thread/Item",
+  "export": "SubagentState"
+ },
+ {
+  "name": "thread/Item.ToolCall",
+  "module": "thread/Item",
+  "export": "ToolCall"
+ },
+ {
+  "name": "thread/Item.Compaction",
+  "module": "thread/Item",
+  "export": "Compaction"
+ },
+ {
+  "name": "thread/Item.Notice",
+  "module": "thread/Item",
+  "export": "Notice"
+ },
+ {
+  "name": "thread/Item.TurnResult",
+  "module": "thread/Item",
+  "export": "TurnResult"
+ },
+ {
+  "name": "thread/Item.Item",
+  "module": "thread/Item",
+  "export": "Item"
+ },
+ {
+  "name": "thread/Request.RequestResolution",
+  "module": "thread/Request",
+  "export": "RequestResolution"
+ },
+ {
+  "name": "thread/Request.PermissionRequest",
+  "module": "thread/Request",
+  "export": "PermissionRequest"
+ },
+ {
+  "name": "thread/Request.QuestionOption",
+  "module": "thread/Request",
+  "export": "QuestionOption"
+ },
+ {
+  "name": "thread/Request.Question",
+  "module": "thread/Request",
+  "export": "Question"
+ },
+ {
+  "name": "thread/Request.QuestionRequest",
+  "module": "thread/Request",
+  "export": "QuestionRequest"
+ },
+ {
+  "name": "thread/Request.PlanRequest",
+  "module": "thread/Request",
+  "export": "PlanRequest"
+ },
+ {
+  "name": "thread/Request.ThreadRequest",
+  "module": "thread/Request",
+  "export": "ThreadRequest"
+ },
+ {
+  "name": "thread/Snapshot.Snapshot",
+  "module": "thread/Snapshot",
+  "export": "Snapshot"
+ },
+ {
+  "name": "thread/Snapshot.ItemPage",
+  "module": "thread/Snapshot",
+  "export": "ItemPage"
+ },
+ {
+  "name": "thread/Snapshot.Preview",
+  "module": "thread/Snapshot",
+  "export": "Preview"
+ },
+ {
+  "name": "thread/Snapshot.ThreadPreview",
+  "module": "thread/Snapshot",
+  "export": "ThreadPreview"
+ },
+ {
+  "name": "thread/Snapshot.ThreadSnapshot",
+  "module": "thread/Snapshot",
+  "export": "ThreadSnapshot"
+ },
+ {
+  "name": "thread/Snapshot.ThreadMessage",
+  "module": "thread/Snapshot",
+  "export": "ThreadMessage"
+ },
+ {
+  "name": "thread/Thread.ThreadStatus",
+  "module": "thread/Thread",
+  "export": "ThreadStatus"
+ },
+ {
+  "name": "thread/Thread.ThreadPermissionMode",
+  "module": "thread/Thread",
+  "export": "ThreadPermissionMode"
+ },
+ {
+  "name": "thread/Thread.Thread",
+  "module": "thread/Thread",
+  "export": "Thread"
+ },
+ {
+  "name": "time.Timestamp",
+  "module": "time",
+  "export": "Timestamp"
+ },
+ {
+  "name": "update.RestartPhase",
+  "module": "update",
+  "export": "RestartPhase"
+ },
+ {
+  "name": "update.RestartJob",
+  "module": "update",
+  "export": "RestartJob"
+ },
+ {
+  "name": "update.StartupStep",
+  "module": "update",
+  "export": "StartupStep"
+ },
+ {
+  "name": "update.Deployed",
+  "module": "update",
+  "export": "Deployed"
+ },
+ {
+  "name": "update.ReleaseAsset",
+  "module": "update",
+  "export": "ReleaseAsset"
+ },
+ {
+  "name": "update.ReleaseLatest",
+  "module": "update",
+  "export": "ReleaseLatest"
+ },
+ {
+  "name": "update.DesktopShell",
+  "module": "update",
+  "export": "DesktopShell"
+ },
+ {
+  "name": "update.ReleaseDownload",
+  "module": "update",
+  "export": "ReleaseDownload"
+ },
+ {
+  "name": "update.ReleaseStatus",
+  "module": "update",
+  "export": "ReleaseStatus"
+ },
+ {
+  "name": "update.ServiceStatus",
+  "module": "update",
+  "export": "ServiceStatus"
+ },
+ {
+  "name": "update.ServerStatus",
+  "module": "update",
+  "export": "ServerStatus"
+ },
+ {
+  "name": "update.UpdateRequest",
+  "module": "update",
+  "export": "UpdateRequest"
+ },
+ {
+  "name": "update.UpdateResult",
+  "module": "update",
+  "export": "UpdateResult"
+ },
+ {
+  "name": "usage.UsageLimit",
+  "module": "usage",
+  "export": "UsageLimit"
+ },
+ {
+  "name": "usage.UsageAccount",
+  "module": "usage",
+  "export": "UsageAccount"
+ },
+ {
+  "name": "usage.Usage",
+  "module": "usage",
+  "export": "Usage"
+ },
+ {
+  "name": "workflow.WorkflowJoin",
+  "module": "workflow",
+  "export": "WorkflowJoin"
+ },
+ {
+  "name": "workflow.WorkflowDoneWhen",
+  "module": "workflow",
+  "export": "WorkflowDoneWhen"
+ },
+ {
+  "name": "workflow.WorkflowCheck",
+  "module": "workflow",
+  "export": "WorkflowCheck"
+ },
+ {
+  "name": "workflow.WorkflowOutput",
+  "module": "workflow",
+  "export": "WorkflowOutput"
+ },
+ {
+  "name": "workflow.TriggerNode",
+  "module": "workflow",
+  "export": "TriggerNode"
+ },
+ {
+  "name": "workflow.ColumnNode",
+  "module": "workflow",
+  "export": "ColumnNode"
+ },
+ {
+  "name": "workflow.ConditionNode",
+  "module": "workflow",
+  "export": "ConditionNode"
+ },
+ {
+  "name": "workflow.AgentNode",
+  "module": "workflow",
+  "export": "AgentNode"
+ },
+ {
+  "name": "workflow.SplitNode",
+  "module": "workflow",
+  "export": "SplitNode"
+ },
+ {
+  "name": "workflow.SendNode",
+  "module": "workflow",
+  "export": "SendNode"
+ },
+ {
+  "name": "workflow.OpenPrNode",
+  "module": "workflow",
+  "export": "OpenPrNode"
+ },
+ {
+  "name": "workflow.TextNode",
+  "module": "workflow",
+  "export": "TextNode"
+ },
+ {
+  "name": "workflow.TaskDataNode",
+  "module": "workflow",
+  "export": "TaskDataNode"
+ },
+ {
+  "name": "workflow.ProjectPromptNode",
+  "module": "workflow",
+  "export": "ProjectPromptNode"
+ },
+ {
+  "name": "workflow.ComposeNode",
+  "module": "workflow",
+  "export": "ComposeNode"
+ },
+ {
+  "name": "workflow.JoinNode",
+  "module": "workflow",
+  "export": "JoinNode"
+ },
+ {
+  "name": "workflow.SwitchNode",
+  "module": "workflow",
+  "export": "SwitchNode"
+ },
+ {
+  "name": "workflow.WorkflowNode",
+  "module": "workflow",
+  "export": "WorkflowNode"
+ },
+ {
+  "name": "workflow.WorkflowEdge",
+  "module": "workflow",
+  "export": "WorkflowEdge"
+ },
+ {
+  "name": "workflow.WorkflowGraph",
+  "module": "workflow",
+  "export": "WorkflowGraph"
+ },
+ {
+  "name": "workflow.Workflow",
+  "module": "workflow",
+  "export": "Workflow"
+ },
+ {
+  "name": "workflow.NewWorkflow",
+  "module": "workflow",
+  "export": "NewWorkflow"
+ },
+ {
+  "name": "workflow.WorkflowPatch",
+  "module": "workflow",
+  "export": "WorkflowPatch"
+ },
+ {
+  "name": "workflow.WorkflowNodeState",
+  "module": "workflow",
+  "export": "WorkflowNodeState"
+ },
+ {
+  "name": "workflow.WorkflowNodeRun",
+  "module": "workflow",
+  "export": "WorkflowNodeRun"
+ },
+ {
+  "name": "workflow.WorkflowRunSource",
+  "module": "workflow",
+  "export": "WorkflowRunSource"
+ },
+ {
+  "name": "workflow.WorkflowRunState",
+  "module": "workflow",
+  "export": "WorkflowRunState"
+ },
+ {
+  "name": "workflow.WorkflowRun",
+  "module": "workflow",
+  "export": "WorkflowRun"
+ },
+ {
+  "name": "workflow.TaskWorkflowRuns",
+  "module": "workflow",
+  "export": "TaskWorkflowRuns"
+ },
+ {
+  "name": "errors.NotFound",
+  "module": "errors",
+  "export": "NotFound"
+ },
+ {
+  "name": "errors.Invalid",
+  "module": "errors",
+  "export": "Invalid"
+ },
+ {
+  "name": "errors.Conflict",
+  "module": "errors",
+  "export": "Conflict"
+ },
+ {
+  "name": "errors.Forbidden",
+  "module": "errors",
+  "export": "Forbidden"
+ },
+ {
+  "name": "errors.Unauthorized",
+  "module": "errors",
+  "export": "Unauthorized"
+ },
+ {
+  "name": "errors.HostOffline",
+  "module": "errors",
+  "export": "HostOffline"
+ },
+ {
+  "name": "errors.HostRefused",
+  "module": "errors",
+  "export": "HostRefused"
+ },
+ {
+  "name": "errors.Unavailable",
+  "module": "errors",
+  "export": "Unavailable"
+ },
+ {
+  "name": "errors.External",
+  "module": "errors",
+  "export": "External"
+ },
+ {
+  "name": "link.LinkRefused",
+  "module": "link",
+  "export": "LinkRefused"
+ },
+ {
+  "name": "plugin.PluginFailed",
+  "module": "plugin",
+  "export": "PluginFailed"
+ },
+ {
+  "name": "admin.status#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.status",
+  "side": "payload"
+ },
+ {
+  "name": "admin.status#success",
+  "module": "rpc/admin",
+  "rpc": "admin.status",
+  "side": "success"
+ },
+ {
+  "name": "admin.restart#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.restart",
+  "side": "payload"
+ },
+ {
+  "name": "admin.restart#success",
+  "module": "rpc/admin",
+  "rpc": "admin.restart",
+  "side": "success"
+ },
+ {
+  "name": "admin.update#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.update",
+  "side": "payload"
+ },
+ {
+  "name": "admin.update#success",
+  "module": "rpc/admin",
+  "rpc": "admin.update",
+  "side": "success"
+ },
+ {
+  "name": "admin.checkRelease#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.checkRelease",
+  "side": "payload"
+ },
+ {
+  "name": "admin.checkRelease#success",
+  "module": "rpc/admin",
+  "rpc": "admin.checkRelease",
+  "side": "success"
+ },
+ {
+  "name": "admin.updateRelease#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.updateRelease",
+  "side": "payload"
+ },
+ {
+  "name": "admin.updateRelease#success",
+  "module": "rpc/admin",
+  "rpc": "admin.updateRelease",
+  "side": "success"
+ },
+ {
+  "name": "admin.rollback#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.rollback",
+  "side": "payload"
+ },
+ {
+  "name": "admin.rollback#success",
+  "module": "rpc/admin",
+  "rpc": "admin.rollback",
+  "side": "success"
+ },
+ {
+  "name": "admin.installService#payload",
+  "module": "rpc/admin",
+  "rpc": "admin.installService",
+  "side": "payload"
+ },
+ {
+  "name": "admin.installService#success",
+  "module": "rpc/admin",
+  "rpc": "admin.installService",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.get#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.get",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.get#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.get",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.project#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.project",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.project#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.project",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.updateProject#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateProject",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.updateProject#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateProject",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.setSwitch#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.setSwitch",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.setSwitch#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.setSwitch",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.addSource#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addSource",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.addSource#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addSource",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.updateSource#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateSource",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.updateSource#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateSource",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.removeSource#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeSource",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.removeSource#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeSource",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.addSkill#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addSkill",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.addSkill#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addSkill",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.updateSkill#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateSkill",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.updateSkill#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateSkill",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.removeSkill#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeSkill",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.removeSkill#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeSkill",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.addServer#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addServer",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.addServer#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.addServer",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.updateServer#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateServer",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.updateServer#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.updateServer",
+  "side": "success"
+ },
+ {
+  "name": "agentTools.removeServer#payload",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeServer",
+  "side": "payload"
+ },
+ {
+  "name": "agentTools.removeServer#success",
+  "module": "rpc/agentTools",
+  "rpc": "agentTools.removeServer",
+  "side": "success"
+ },
+ {
+  "name": "analytics.report#payload",
+  "module": "rpc/analytics",
+  "rpc": "analytics.report",
+  "side": "payload"
+ },
+ {
+  "name": "analytics.report#success",
+  "module": "rpc/analytics",
+  "rpc": "analytics.report",
+  "side": "success"
+ },
+ {
+  "name": "analytics.contextStats#payload",
+  "module": "rpc/analytics",
+  "rpc": "analytics.contextStats",
+  "side": "payload"
+ },
+ {
+  "name": "analytics.contextStats#success",
+  "module": "rpc/analytics",
+  "rpc": "analytics.contextStats",
+  "side": "success"
+ },
+ {
+  "name": "analytics.tokenStats#payload",
+  "module": "rpc/analytics",
+  "rpc": "analytics.tokenStats",
+  "side": "payload"
+ },
+ {
+  "name": "analytics.tokenStats#success",
+  "module": "rpc/analytics",
+  "rpc": "analytics.tokenStats",
+  "side": "success"
+ },
+ {
+  "name": "analytics.diskUsage#payload",
+  "module": "rpc/analytics",
+  "rpc": "analytics.diskUsage",
+  "side": "payload"
+ },
+ {
+  "name": "analytics.diskUsage#success",
+  "module": "rpc/analytics",
+  "rpc": "analytics.diskUsage",
+  "side": "success"
+ },
+ {
+  "name": "approvalRules.get#payload",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.get",
+  "side": "payload"
+ },
+ {
+  "name": "approvalRules.get#success",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.get",
+  "side": "success"
+ },
+ {
+  "name": "approvalRules.set#payload",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.set",
+  "side": "payload"
+ },
+ {
+  "name": "approvalRules.set#success",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.set",
+  "side": "success"
+ },
+ {
+  "name": "approvalRules.log#payload",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.log",
+  "side": "payload"
+ },
+ {
+  "name": "approvalRules.log#success",
+  "module": "rpc/approvalRules",
+  "rpc": "approvalRules.log",
+  "side": "success"
+ },
+ {
+  "name": "profiles.asanaTasks#payload",
+  "module": "rpc/asana",
+  "rpc": "profiles.asanaTasks",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.asanaTasks#success",
+  "module": "rpc/asana",
+  "rpc": "profiles.asanaTasks",
+  "side": "success"
+ },
+ {
+  "name": "assistant.get#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.get",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.get#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.get",
+  "side": "success"
+ },
+ {
+  "name": "assistant.send#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.send",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.send#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.send",
+  "side": "success"
+ },
+ {
+  "name": "assistant.memory#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memory",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.memory#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memory",
+  "side": "success"
+ },
+ {
+  "name": "assistant.memoryFile#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryFile",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.memoryFile#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryFile",
+  "side": "success"
+ },
+ {
+  "name": "assistant.writeMemoryFile#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.writeMemoryFile",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.writeMemoryFile#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.writeMemoryFile",
+  "side": "success"
+ },
+ {
+  "name": "assistant.memoryHistory#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryHistory",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.memoryHistory#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryHistory",
+  "side": "success"
+ },
+ {
+  "name": "assistant.memoryDiff#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryDiff",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.memoryDiff#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.memoryDiff",
+  "side": "success"
+ },
+ {
+  "name": "assistant.restoreMemory#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.restoreMemory",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.restoreMemory#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.restoreMemory",
+  "side": "success"
+ },
+ {
+  "name": "assistant.importMemory#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.importMemory",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.importMemory#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.importMemory",
+  "side": "success"
+ },
+ {
+  "name": "assistant.google#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.google",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.google#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.google",
+  "side": "success"
+ },
+ {
+  "name": "assistant.setupGoogle#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.setupGoogle",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.setupGoogle#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.setupGoogle",
+  "side": "success"
+ },
+ {
+  "name": "assistant.addBrief#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.addBrief",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.addBrief#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.addBrief",
+  "side": "success"
+ },
+ {
+  "name": "assistant.addCheckIn#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.addCheckIn",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.addCheckIn#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.addCheckIn",
+  "side": "success"
+ },
+ {
+  "name": "assistant.briefFeedback#payload",
+  "module": "rpc/assistant",
+  "rpc": "assistant.briefFeedback",
+  "side": "payload"
+ },
+ {
+  "name": "assistant.briefFeedback#success",
+  "module": "rpc/assistant",
+  "rpc": "assistant.briefFeedback",
+  "side": "success"
+ },
+ {
+  "name": "tasks.removeTracked#payload",
+  "module": "rpc/assistant",
+  "rpc": "tasks.removeTracked",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.removeTracked#success",
+  "module": "rpc/assistant",
+  "rpc": "tasks.removeTracked",
+  "side": "success"
+ },
+ {
+  "name": "attachments.upload#payload",
+  "module": "rpc/attachments",
+  "rpc": "attachments.upload",
+  "side": "payload"
+ },
+ {
+  "name": "attachments.upload#success",
+  "module": "rpc/attachments",
+  "rpc": "attachments.upload",
+  "side": "success"
+ },
+ {
+  "name": "attachments.get#payload",
+  "module": "rpc/attachments",
+  "rpc": "attachments.get",
+  "side": "payload"
+ },
+ {
+  "name": "attachments.get#success",
+  "module": "rpc/attachments",
+  "rpc": "attachments.get",
+  "side": "success"
+ },
+ {
+  "name": "automations.list#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.list",
+  "side": "payload"
+ },
+ {
+  "name": "automations.list#success",
+  "module": "rpc/automations",
+  "rpc": "automations.list",
+  "side": "success"
+ },
+ {
+  "name": "automations.get#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.get",
+  "side": "payload"
+ },
+ {
+  "name": "automations.get#success",
+  "module": "rpc/automations",
+  "rpc": "automations.get",
+  "side": "success"
+ },
+ {
+  "name": "automations.create#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.create",
+  "side": "payload"
+ },
+ {
+  "name": "automations.create#success",
+  "module": "rpc/automations",
+  "rpc": "automations.create",
+  "side": "success"
+ },
+ {
+  "name": "automations.update#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.update",
+  "side": "payload"
+ },
+ {
+  "name": "automations.update#success",
+  "module": "rpc/automations",
+  "rpc": "automations.update",
+  "side": "success"
+ },
+ {
+  "name": "automations.delete#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.delete",
+  "side": "payload"
+ },
+ {
+  "name": "automations.delete#success",
+  "module": "rpc/automations",
+  "rpc": "automations.delete",
+  "side": "success"
+ },
+ {
+  "name": "automations.run#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.run",
+  "side": "payload"
+ },
+ {
+  "name": "automations.run#success",
+  "module": "rpc/automations",
+  "rpc": "automations.run",
+  "side": "success"
+ },
+ {
+  "name": "automations.runs#payload",
+  "module": "rpc/automations",
+  "rpc": "automations.runs",
+  "side": "payload"
+ },
+ {
+  "name": "automations.runs#success",
+  "module": "rpc/automations",
+  "rpc": "automations.runs",
+  "side": "success"
+ },
+ {
+  "name": "board.watch#payload",
+  "module": "rpc/board",
+  "rpc": "board.watch",
+  "side": "payload"
+ },
+ {
+  "name": "board.watch#success",
+  "module": "rpc/board",
+  "rpc": "board.watch",
+  "side": "success"
+ },
+ {
+  "name": "board.previewStatus#payload",
+  "module": "rpc/board",
+  "rpc": "board.previewStatus",
+  "side": "payload"
+ },
+ {
+  "name": "board.previewStatus#success",
+  "module": "rpc/board",
+  "rpc": "board.previewStatus",
+  "side": "success"
+ },
+ {
+  "name": "browser.open#payload",
+  "module": "rpc/browser",
+  "rpc": "browser.open",
+  "side": "payload"
+ },
+ {
+  "name": "browser.open#success",
+  "module": "rpc/browser",
+  "rpc": "browser.open",
+  "side": "success"
+ },
+ {
+  "name": "browser.pane#payload",
+  "module": "rpc/browser",
+  "rpc": "browser.pane",
+  "side": "payload"
+ },
+ {
+  "name": "browser.pane#success",
+  "module": "rpc/browser",
+  "rpc": "browser.pane",
+  "side": "success"
+ },
+ {
+  "name": "browser.status#payload",
+  "module": "rpc/browser",
+  "rpc": "browser.status",
+  "side": "payload"
+ },
+ {
+  "name": "browser.status#success",
+  "module": "rpc/browser",
+  "rpc": "browser.status",
+  "side": "success"
+ },
+ {
+  "name": "checkpoints.turns#payload",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.turns",
+  "side": "payload"
+ },
+ {
+  "name": "checkpoints.turns#success",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.turns",
+  "side": "success"
+ },
+ {
+  "name": "checkpoints.turnDiff#payload",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.turnDiff",
+  "side": "payload"
+ },
+ {
+  "name": "checkpoints.turnDiff#success",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.turnDiff",
+  "side": "success"
+ },
+ {
+  "name": "checkpoints.rewind#payload",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.rewind",
+  "side": "payload"
+ },
+ {
+  "name": "checkpoints.rewind#success",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.rewind",
+  "side": "success"
+ },
+ {
+  "name": "checkpoints.cancelRewind#payload",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.cancelRewind",
+  "side": "payload"
+ },
+ {
+  "name": "checkpoints.cancelRewind#success",
+  "module": "rpc/checkpoints",
+  "rpc": "checkpoints.cancelRewind",
+  "side": "success"
+ },
+ {
+  "name": "configs.exportArchive#payload",
+  "module": "rpc/configArchives",
+  "rpc": "configs.exportArchive",
+  "side": "payload"
+ },
+ {
+  "name": "configs.exportArchive#success",
+  "module": "rpc/configArchives",
+  "rpc": "configs.exportArchive",
+  "side": "success"
+ },
+ {
+  "name": "configs.importArchive#payload",
+  "module": "rpc/configArchives",
+  "rpc": "configs.importArchive",
+  "side": "payload"
+ },
+ {
+  "name": "configs.importArchive#success",
+  "module": "rpc/configArchives",
+  "rpc": "configs.importArchive",
+  "side": "success"
+ },
+ {
+  "name": "desktop.status#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.status",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.status#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.status",
+  "side": "success"
+ },
+ {
+  "name": "desktop.setEnabled#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.setEnabled",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.setEnabled#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.setEnabled",
+  "side": "success"
+ },
+ {
+  "name": "desktop.install#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.install",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.install#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.install",
+  "side": "success"
+ },
+ {
+  "name": "desktop.uninstall#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.uninstall",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.uninstall#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.uninstall",
+  "side": "success"
+ },
+ {
+  "name": "desktop.stop#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.stop",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.stop#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.stop",
+  "side": "success"
+ },
+ {
+  "name": "desktop.check#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.check",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.check#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.check",
+  "side": "success"
+ },
+ {
+  "name": "desktop.frame#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.frame",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.frame#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.frame",
+  "side": "success"
+ },
+ {
+  "name": "desktop.ops#payload",
+  "module": "rpc/desktop",
+  "rpc": "desktop.ops",
+  "side": "payload"
+ },
+ {
+  "name": "desktop.ops#success",
+  "module": "rpc/desktop",
+  "rpc": "desktop.ops",
+  "side": "success"
+ },
+ {
+  "name": "hub.devices.list#payload",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.list",
+  "side": "payload"
+ },
+ {
+  "name": "hub.devices.list#success",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.list",
+  "side": "success"
+ },
+ {
+  "name": "hub.devices.startPairing#payload",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.startPairing",
+  "side": "payload"
+ },
+ {
+  "name": "hub.devices.startPairing#success",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.startPairing",
+  "side": "success"
+ },
+ {
+  "name": "hub.devices.stopPairing#payload",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.stopPairing",
+  "side": "payload"
+ },
+ {
+  "name": "hub.devices.stopPairing#success",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.stopPairing",
+  "side": "success"
+ },
+ {
+  "name": "hub.devices.revoke#payload",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.revoke",
+  "side": "payload"
+ },
+ {
+  "name": "hub.devices.revoke#success",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.revoke",
+  "side": "success"
+ },
+ {
+  "name": "hub.devices.unpair#payload",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.unpair",
+  "side": "payload"
+ },
+ {
+  "name": "hub.devices.unpair#success",
+  "module": "rpc/devices",
+  "rpc": "hub.devices.unpair",
+  "side": "success"
+ },
+ {
+  "name": "tasks.fanout#payload",
+  "module": "rpc/fanout",
+  "rpc": "tasks.fanout",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.fanout#success",
+  "module": "rpc/fanout",
+  "rpc": "tasks.fanout",
+  "side": "success"
+ },
+ {
+  "name": "tasks.pickFanout#payload",
+  "module": "rpc/fanout",
+  "rpc": "tasks.pickFanout",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.pickFanout#success",
+  "module": "rpc/fanout",
+  "rpc": "tasks.pickFanout",
+  "side": "success"
+ },
+ {
+  "name": "git.setupWorktree#payload",
+  "module": "rpc/git",
+  "rpc": "git.setupWorktree",
+  "side": "payload"
+ },
+ {
+  "name": "git.setupWorktree#success",
+  "module": "rpc/git",
+  "rpc": "git.setupWorktree",
+  "side": "success"
+ },
+ {
+  "name": "git.teardownWorktree#payload",
+  "module": "rpc/git",
+  "rpc": "git.teardownWorktree",
+  "side": "payload"
+ },
+ {
+  "name": "git.teardownWorktree#success",
+  "module": "rpc/git",
+  "rpc": "git.teardownWorktree",
+  "side": "success"
+ },
+ {
+  "name": "git.taskDiff#payload",
+  "module": "rpc/git",
+  "rpc": "git.taskDiff",
+  "side": "payload"
+ },
+ {
+  "name": "git.taskDiff#success",
+  "module": "rpc/git",
+  "rpc": "git.taskDiff",
+  "side": "success"
+ },
+ {
+  "name": "git.mergeWork#payload",
+  "module": "rpc/git",
+  "rpc": "git.mergeWork",
+  "side": "payload"
+ },
+ {
+  "name": "git.mergeWork#success",
+  "module": "rpc/git",
+  "rpc": "git.mergeWork",
+  "side": "success"
+ },
+ {
+  "name": "git.status#payload",
+  "module": "rpc/git",
+  "rpc": "git.status",
+  "side": "payload"
+ },
+ {
+  "name": "git.status#success",
+  "module": "rpc/git",
+  "rpc": "git.status",
+  "side": "success"
+ },
+ {
+  "name": "git.diff#payload",
+  "module": "rpc/git",
+  "rpc": "git.diff",
+  "side": "payload"
+ },
+ {
+  "name": "git.diff#success",
+  "module": "rpc/git",
+  "rpc": "git.diff",
+  "side": "success"
+ },
+ {
+  "name": "git.show#payload",
+  "module": "rpc/git",
+  "rpc": "git.show",
+  "side": "payload"
+ },
+ {
+  "name": "git.show#success",
+  "module": "rpc/git",
+  "rpc": "git.show",
+  "side": "success"
+ },
+ {
+  "name": "git.files#payload",
+  "module": "rpc/git",
+  "rpc": "git.files",
+  "side": "payload"
+ },
+ {
+  "name": "git.files#success",
+  "module": "rpc/git",
+  "rpc": "git.files",
+  "side": "success"
+ },
+ {
+  "name": "git.readFile#payload",
+  "module": "rpc/git",
+  "rpc": "git.readFile",
+  "side": "payload"
+ },
+ {
+  "name": "git.readFile#success",
+  "module": "rpc/git",
+  "rpc": "git.readFile",
+  "side": "success"
+ },
+ {
+  "name": "git.symbol#payload",
+  "module": "rpc/git",
+  "rpc": "git.symbol",
+  "side": "payload"
+ },
+ {
+  "name": "git.symbol#success",
+  "module": "rpc/git",
+  "rpc": "git.symbol",
+  "side": "success"
+ },
+ {
+  "name": "git.stage#payload",
+  "module": "rpc/git",
+  "rpc": "git.stage",
+  "side": "payload"
+ },
+ {
+  "name": "git.stage#success",
+  "module": "rpc/git",
+  "rpc": "git.stage",
+  "side": "success"
+ },
+ {
+  "name": "git.unstage#payload",
+  "module": "rpc/git",
+  "rpc": "git.unstage",
+  "side": "payload"
+ },
+ {
+  "name": "git.unstage#success",
+  "module": "rpc/git",
+  "rpc": "git.unstage",
+  "side": "success"
+ },
+ {
+  "name": "git.discard#payload",
+  "module": "rpc/git",
+  "rpc": "git.discard",
+  "side": "payload"
+ },
+ {
+  "name": "git.discard#success",
+  "module": "rpc/git",
+  "rpc": "git.discard",
+  "side": "success"
+ },
+ {
+  "name": "git.apply#payload",
+  "module": "rpc/git",
+  "rpc": "git.apply",
+  "side": "payload"
+ },
+ {
+  "name": "git.apply#success",
+  "module": "rpc/git",
+  "rpc": "git.apply",
+  "side": "success"
+ },
+ {
+  "name": "git.commit#payload",
+  "module": "rpc/git",
+  "rpc": "git.commit",
+  "side": "payload"
+ },
+ {
+  "name": "git.commit#success",
+  "module": "rpc/git",
+  "rpc": "git.commit",
+  "side": "success"
+ },
+ {
+  "name": "git.stash#payload",
+  "module": "rpc/git",
+  "rpc": "git.stash",
+  "side": "payload"
+ },
+ {
+  "name": "git.stash#success",
+  "module": "rpc/git",
+  "rpc": "git.stash",
+  "side": "success"
+ },
+ {
+  "name": "git.reset#payload",
+  "module": "rpc/git",
+  "rpc": "git.reset",
+  "side": "payload"
+ },
+ {
+  "name": "git.reset#success",
+  "module": "rpc/git",
+  "rpc": "git.reset",
+  "side": "success"
+ },
+ {
+  "name": "profiles.githubAccounts#payload",
+  "module": "rpc/githubRepos",
+  "rpc": "profiles.githubAccounts",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.githubAccounts#success",
+  "module": "rpc/githubRepos",
+  "rpc": "profiles.githubAccounts",
+  "side": "success"
+ },
+ {
+  "name": "profiles.githubRepos#payload",
+  "module": "rpc/githubRepos",
+  "rpc": "profiles.githubRepos",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.githubRepos#success",
+  "module": "rpc/githubRepos",
+  "rpc": "profiles.githubRepos",
+  "side": "success"
+ },
+ {
+  "name": "projects.clone#payload",
+  "module": "rpc/githubRepos",
+  "rpc": "projects.clone",
+  "side": "payload"
+ },
+ {
+  "name": "projects.clone#success",
+  "module": "rpc/githubRepos",
+  "rpc": "projects.clone",
+  "side": "success"
+ },
+ {
+  "name": "projects.createOnGithub#payload",
+  "module": "rpc/githubRepos",
+  "rpc": "projects.createOnGithub",
+  "side": "payload"
+ },
+ {
+  "name": "projects.createOnGithub#success",
+  "module": "rpc/githubRepos",
+  "rpc": "projects.createOnGithub",
+  "side": "success"
+ },
+ {
+  "name": "host.info#payload",
+  "module": "rpc/host",
+  "rpc": "host.info",
+  "side": "payload"
+ },
+ {
+  "name": "host.info#success",
+  "module": "rpc/host",
+  "rpc": "host.info",
+  "side": "success"
+ },
+ {
+  "name": "host.settings#payload",
+  "module": "rpc/host",
+  "rpc": "host.settings",
+  "side": "payload"
+ },
+ {
+  "name": "host.settings#success",
+  "module": "rpc/host",
+  "rpc": "host.settings",
+  "side": "success"
+ },
+ {
+  "name": "host.updateSettings#payload",
+  "module": "rpc/host",
+  "rpc": "host.updateSettings",
+  "side": "payload"
+ },
+ {
+  "name": "host.updateSettings#success",
+  "module": "rpc/host",
+  "rpc": "host.updateSettings",
+  "side": "success"
+ },
+ {
+  "name": "host.usage#payload",
+  "module": "rpc/host",
+  "rpc": "host.usage",
+  "side": "payload"
+ },
+ {
+  "name": "host.usage#success",
+  "module": "rpc/host",
+  "rpc": "host.usage",
+  "side": "success"
+ },
+ {
+  "name": "host.listDirs#payload",
+  "module": "rpc/host",
+  "rpc": "host.listDirs",
+  "side": "payload"
+ },
+ {
+  "name": "host.listDirs#success",
+  "module": "rpc/host",
+  "rpc": "host.listDirs",
+  "side": "success"
+ },
+ {
+  "name": "host.defaultPrompts#payload",
+  "module": "rpc/host",
+  "rpc": "host.defaultPrompts",
+  "side": "payload"
+ },
+ {
+  "name": "host.defaultPrompts#success",
+  "module": "rpc/host",
+  "rpc": "host.defaultPrompts",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.watch#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.watch",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.watch#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.watch",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.list#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.list",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.list#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.list",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.add#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.add",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.add#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.add",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.addSsh#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.addSsh",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.addSsh#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.addSsh",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.sshKey#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.sshKey",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.sshKey#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.sshKey",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.join#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.join",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.join#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.join",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.discover#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.discover",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.discover#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.discover",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.update#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.update",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.update#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.update",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.remove#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.remove",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.remove#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.remove",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.copyConfig#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.copyConfig",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.copyConfig#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.copyConfig",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.pushUpdate#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.pushUpdate",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.pushUpdate#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.pushUpdate",
+  "side": "success"
+ },
+ {
+  "name": "hub.hosts.openRelay#payload",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.openRelay",
+  "side": "payload"
+ },
+ {
+  "name": "hub.hosts.openRelay#success",
+  "module": "rpc/hub",
+  "rpc": "hub.hosts.openRelay",
+  "side": "success"
+ },
+ {
+  "name": "learning.subjects#payload",
+  "module": "rpc/learning",
+  "rpc": "learning.subjects",
+  "side": "payload"
+ },
+ {
+  "name": "learning.subjects#success",
+  "module": "rpc/learning",
+  "rpc": "learning.subjects",
+  "side": "success"
+ },
+ {
+  "name": "learning.subject#payload",
+  "module": "rpc/learning",
+  "rpc": "learning.subject",
+  "side": "payload"
+ },
+ {
+  "name": "learning.subject#success",
+  "module": "rpc/learning",
+  "rpc": "learning.subject",
+  "side": "success"
+ },
+ {
+  "name": "learning.create#payload",
+  "module": "rpc/learning",
+  "rpc": "learning.create",
+  "side": "payload"
+ },
+ {
+  "name": "learning.create#success",
+  "module": "rpc/learning",
+  "rpc": "learning.create",
+  "side": "success"
+ },
+ {
+  "name": "learning.update#payload",
+  "module": "rpc/learning",
+  "rpc": "learning.update",
+  "side": "payload"
+ },
+ {
+  "name": "learning.update#success",
+  "module": "rpc/learning",
+  "rpc": "learning.update",
+  "side": "success"
+ },
+ {
+  "name": "learning.remove#payload",
+  "module": "rpc/learning",
+  "rpc": "learning.remove",
+  "side": "payload"
+ },
+ {
+  "name": "learning.remove#success",
+  "module": "rpc/learning",
+  "rpc": "learning.remove",
+  "side": "success"
+ },
+ {
+  "name": "learning.guide#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.guide",
+  "side": "payload"
+ },
+ {
+  "name": "learning.guide#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.guide",
+  "side": "success"
+ },
+ {
+  "name": "learning.ask#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.ask",
+  "side": "payload"
+ },
+ {
+  "name": "learning.ask#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.ask",
+  "side": "success"
+ },
+ {
+  "name": "learning.reply#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.reply",
+  "side": "payload"
+ },
+ {
+  "name": "learning.reply#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.reply",
+  "side": "success"
+ },
+ {
+  "name": "learning.resolve#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.resolve",
+  "side": "payload"
+ },
+ {
+  "name": "learning.resolve#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.resolve",
+  "side": "success"
+ },
+ {
+  "name": "learning.removeComment#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.removeComment",
+  "side": "payload"
+ },
+ {
+  "name": "learning.removeComment#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.removeComment",
+  "side": "success"
+ },
+ {
+  "name": "learning.file#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.file",
+  "side": "payload"
+ },
+ {
+  "name": "learning.file#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.file",
+  "side": "success"
+ },
+ {
+  "name": "learning.saveFile#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.saveFile",
+  "side": "payload"
+ },
+ {
+  "name": "learning.saveFile#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.saveFile",
+  "side": "success"
+ },
+ {
+  "name": "learning.resetFile#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.resetFile",
+  "side": "payload"
+ },
+ {
+  "name": "learning.resetFile#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.resetFile",
+  "side": "success"
+ },
+ {
+  "name": "learning.languageServer#payload",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.languageServer",
+  "side": "payload"
+ },
+ {
+  "name": "learning.languageServer#success",
+  "module": "rpc/learningGuide",
+  "rpc": "learning.languageServer",
+  "side": "success"
+ },
+ {
+  "name": "link.hello#payload",
+  "module": "rpc/link",
+  "rpc": "link.hello",
+  "side": "payload"
+ },
+ {
+  "name": "link.hello#success",
+  "module": "rpc/link",
+  "rpc": "link.hello",
+  "side": "success"
+ },
+ {
+  "name": "link.attach#payload",
+  "module": "rpc/link",
+  "rpc": "link.attach",
+  "side": "payload"
+ },
+ {
+  "name": "link.attach#success",
+  "module": "rpc/link",
+  "rpc": "link.attach",
+  "side": "success"
+ },
+ {
+  "name": "link.upcalls#payload",
+  "module": "rpc/link",
+  "rpc": "link.upcalls",
+  "side": "payload"
+ },
+ {
+  "name": "link.upcalls#success",
+  "module": "rpc/link",
+  "rpc": "link.upcalls",
+  "side": "success"
+ },
+ {
+  "name": "link.ticket#payload",
+  "module": "rpc/link",
+  "rpc": "link.ticket",
+  "side": "payload"
+ },
+ {
+  "name": "link.ticket#success",
+  "module": "rpc/link",
+  "rpc": "link.ticket",
+  "side": "success"
+ },
+ {
+  "name": "link.upcallResult#payload",
+  "module": "rpc/link",
+  "rpc": "link.upcallResult",
+  "side": "payload"
+ },
+ {
+  "name": "link.upcallResult#success",
+  "module": "rpc/link",
+  "rpc": "link.upcallResult",
+  "side": "success"
+ },
+ {
+  "name": "pens.list#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.list",
+  "side": "payload"
+ },
+ {
+  "name": "pens.list#success",
+  "module": "rpc/pens",
+  "rpc": "pens.list",
+  "side": "success"
+ },
+ {
+  "name": "pens.create#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.create",
+  "side": "payload"
+ },
+ {
+  "name": "pens.create#success",
+  "module": "rpc/pens",
+  "rpc": "pens.create",
+  "side": "success"
+ },
+ {
+  "name": "pens.update#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.update",
+  "side": "payload"
+ },
+ {
+  "name": "pens.update#success",
+  "module": "rpc/pens",
+  "rpc": "pens.update",
+  "side": "success"
+ },
+ {
+  "name": "pens.delete#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.delete",
+  "side": "payload"
+ },
+ {
+  "name": "pens.delete#success",
+  "module": "rpc/pens",
+  "rpc": "pens.delete",
+  "side": "success"
+ },
+ {
+  "name": "pens.thread#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.thread",
+  "side": "payload"
+ },
+ {
+  "name": "pens.thread#success",
+  "module": "rpc/pens",
+  "rpc": "pens.thread",
+  "side": "success"
+ },
+ {
+  "name": "pens.penThread#payload",
+  "module": "rpc/pens",
+  "rpc": "pens.penThread",
+  "side": "payload"
+ },
+ {
+  "name": "pens.penThread#success",
+  "module": "rpc/pens",
+  "rpc": "pens.penThread",
+  "side": "success"
+ },
+ {
+  "name": "permissions.pending#payload",
+  "module": "rpc/permissions",
+  "rpc": "permissions.pending",
+  "side": "payload"
+ },
+ {
+  "name": "permissions.pending#success",
+  "module": "rpc/permissions",
+  "rpc": "permissions.pending",
+  "side": "success"
+ },
+ {
+  "name": "permissions.answer#payload",
+  "module": "rpc/permissions",
+  "rpc": "permissions.answer",
+  "side": "payload"
+ },
+ {
+  "name": "permissions.answer#success",
+  "module": "rpc/permissions",
+  "rpc": "permissions.answer",
+  "side": "success"
+ },
+ {
+  "name": "permissions.approvals#payload",
+  "module": "rpc/permissions",
+  "rpc": "permissions.approvals",
+  "side": "payload"
+ },
+ {
+  "name": "permissions.approvals#success",
+  "module": "rpc/permissions",
+  "rpc": "permissions.approvals",
+  "side": "success"
+ },
+ {
+  "name": "plugins.list#payload",
+  "module": "rpc/plugins",
+  "rpc": "plugins.list",
+  "side": "payload"
+ },
+ {
+  "name": "plugins.list#success",
+  "module": "rpc/plugins",
+  "rpc": "plugins.list",
+  "side": "success"
+ },
+ {
+  "name": "plugins.page#payload",
+  "module": "rpc/plugins",
+  "rpc": "plugins.page",
+  "side": "payload"
+ },
+ {
+  "name": "plugins.page#success",
+  "module": "rpc/plugins",
+  "rpc": "plugins.page",
+  "side": "success"
+ },
+ {
+  "name": "plugins.call#payload",
+  "module": "rpc/plugins",
+  "rpc": "plugins.call",
+  "side": "payload"
+ },
+ {
+  "name": "plugins.call#success",
+  "module": "rpc/plugins",
+  "rpc": "plugins.call",
+  "side": "success"
+ },
+ {
+  "name": "profiles.list#payload",
+  "module": "rpc/profiles",
+  "rpc": "profiles.list",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.list#success",
+  "module": "rpc/profiles",
+  "rpc": "profiles.list",
+  "side": "success"
+ },
+ {
+  "name": "profiles.create#payload",
+  "module": "rpc/profiles",
+  "rpc": "profiles.create",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.create#success",
+  "module": "rpc/profiles",
+  "rpc": "profiles.create",
+  "side": "success"
+ },
+ {
+  "name": "profiles.update#payload",
+  "module": "rpc/profiles",
+  "rpc": "profiles.update",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.update#success",
+  "module": "rpc/profiles",
+  "rpc": "profiles.update",
+  "side": "success"
+ },
+ {
+  "name": "profiles.delete#payload",
+  "module": "rpc/profiles",
+  "rpc": "profiles.delete",
+  "side": "payload"
+ },
+ {
+  "name": "profiles.delete#success",
+  "module": "rpc/profiles",
+  "rpc": "profiles.delete",
+  "side": "success"
+ },
+ {
+  "name": "configs.list#payload",
+  "module": "rpc/profiles",
+  "rpc": "configs.list",
+  "side": "payload"
+ },
+ {
+  "name": "configs.list#success",
+  "module": "rpc/profiles",
+  "rpc": "configs.list",
+  "side": "success"
+ },
+ {
+  "name": "configs.create#payload",
+  "module": "rpc/profiles",
+  "rpc": "configs.create",
+  "side": "payload"
+ },
+ {
+  "name": "configs.create#success",
+  "module": "rpc/profiles",
+  "rpc": "configs.create",
+  "side": "success"
+ },
+ {
+  "name": "configs.update#payload",
+  "module": "rpc/profiles",
+  "rpc": "configs.update",
+  "side": "payload"
+ },
+ {
+  "name": "configs.update#success",
+  "module": "rpc/profiles",
+  "rpc": "configs.update",
+  "side": "success"
+ },
+ {
+  "name": "configs.delete#payload",
+  "module": "rpc/profiles",
+  "rpc": "configs.delete",
+  "side": "payload"
+ },
+ {
+  "name": "configs.delete#success",
+  "module": "rpc/profiles",
+  "rpc": "configs.delete",
+  "side": "success"
+ },
+ {
+  "name": "configs.models#payload",
+  "module": "rpc/profiles",
+  "rpc": "configs.models",
+  "side": "payload"
+ },
+ {
+  "name": "configs.models#success",
+  "module": "rpc/profiles",
+  "rpc": "configs.models",
+  "side": "success"
+ },
+ {
+  "name": "projects.list#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.list",
+  "side": "payload"
+ },
+ {
+  "name": "projects.list#success",
+  "module": "rpc/projects",
+  "rpc": "projects.list",
+  "side": "success"
+ },
+ {
+  "name": "projects.get#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.get",
+  "side": "payload"
+ },
+ {
+  "name": "projects.get#success",
+  "module": "rpc/projects",
+  "rpc": "projects.get",
+  "side": "success"
+ },
+ {
+  "name": "projects.create#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.create",
+  "side": "payload"
+ },
+ {
+  "name": "projects.create#success",
+  "module": "rpc/projects",
+  "rpc": "projects.create",
+  "side": "success"
+ },
+ {
+  "name": "projects.update#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.update",
+  "side": "payload"
+ },
+ {
+  "name": "projects.update#success",
+  "module": "rpc/projects",
+  "rpc": "projects.update",
+  "side": "success"
+ },
+ {
+  "name": "projects.delete#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.delete",
+  "side": "payload"
+ },
+ {
+  "name": "projects.delete#success",
+  "module": "rpc/projects",
+  "rpc": "projects.delete",
+  "side": "success"
+ },
+ {
+  "name": "projects.systemPrompt#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.systemPrompt",
+  "side": "payload"
+ },
+ {
+  "name": "projects.systemPrompt#success",
+  "module": "rpc/projects",
+  "rpc": "projects.systemPrompt",
+  "side": "success"
+ },
+ {
+  "name": "projects.branches#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.branches",
+  "side": "payload"
+ },
+ {
+  "name": "projects.branches#success",
+  "module": "rpc/projects",
+  "rpc": "projects.branches",
+  "side": "success"
+ },
+ {
+  "name": "projects.removeMergedWorktrees#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.removeMergedWorktrees",
+  "side": "payload"
+ },
+ {
+  "name": "projects.removeMergedWorktrees#success",
+  "module": "rpc/projects",
+  "rpc": "projects.removeMergedWorktrees",
+  "side": "success"
+ },
+ {
+  "name": "projects.setupThread#payload",
+  "module": "rpc/projects",
+  "rpc": "projects.setupThread",
+  "side": "payload"
+ },
+ {
+  "name": "projects.setupThread#success",
+  "module": "rpc/projects",
+  "rpc": "projects.setupThread",
+  "side": "success"
+ },
+ {
+  "name": "public.health#payload",
+  "module": "rpc/public",
+  "rpc": "public.health",
+  "side": "payload"
+ },
+ {
+  "name": "public.health#success",
+  "module": "rpc/public",
+  "rpc": "public.health",
+  "side": "success"
+ },
+ {
+  "name": "public.openToken#payload",
+  "module": "rpc/public",
+  "rpc": "public.openToken",
+  "side": "payload"
+ },
+ {
+  "name": "public.openToken#success",
+  "module": "rpc/public",
+  "rpc": "public.openToken",
+  "side": "success"
+ },
+ {
+  "name": "public.pair#payload",
+  "module": "rpc/public",
+  "rpc": "public.pair",
+  "side": "payload"
+ },
+ {
+  "name": "public.pair#success",
+  "module": "rpc/public",
+  "rpc": "public.pair",
+  "side": "success"
+ },
+ {
+  "name": "hub.push.info#payload",
+  "module": "rpc/push",
+  "rpc": "hub.push.info",
+  "side": "payload"
+ },
+ {
+  "name": "hub.push.info#success",
+  "module": "rpc/push",
+  "rpc": "hub.push.info",
+  "side": "success"
+ },
+ {
+  "name": "hub.push.subscribe#payload",
+  "module": "rpc/push",
+  "rpc": "hub.push.subscribe",
+  "side": "payload"
+ },
+ {
+  "name": "hub.push.subscribe#success",
+  "module": "rpc/push",
+  "rpc": "hub.push.subscribe",
+  "side": "success"
+ },
+ {
+  "name": "hub.push.update#payload",
+  "module": "rpc/push",
+  "rpc": "hub.push.update",
+  "side": "payload"
+ },
+ {
+  "name": "hub.push.update#success",
+  "module": "rpc/push",
+  "rpc": "hub.push.update",
+  "side": "success"
+ },
+ {
+  "name": "hub.push.unsubscribe#payload",
+  "module": "rpc/push",
+  "rpc": "hub.push.unsubscribe",
+  "side": "payload"
+ },
+ {
+  "name": "hub.push.unsubscribe#success",
+  "module": "rpc/push",
+  "rpc": "hub.push.unsubscribe",
+  "side": "success"
+ },
+ {
+  "name": "hub.push.test#payload",
+  "module": "rpc/push",
+  "rpc": "hub.push.test",
+  "side": "payload"
+ },
+ {
+  "name": "hub.push.test#success",
+  "module": "rpc/push",
+  "rpc": "hub.push.test",
+  "side": "success"
+ },
+ {
+  "name": "settingsSync.get#payload",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.get",
+  "side": "payload"
+ },
+ {
+  "name": "settingsSync.get#success",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.get",
+  "side": "success"
+ },
+ {
+  "name": "settingsSync.merge#payload",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.merge",
+  "side": "payload"
+ },
+ {
+  "name": "settingsSync.merge#success",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.merge",
+  "side": "success"
+ },
+ {
+  "name": "settingsSync.resolve#payload",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.resolve",
+  "side": "payload"
+ },
+ {
+  "name": "settingsSync.resolve#success",
+  "module": "rpc/settingsSync",
+  "rpc": "settingsSync.resolve",
+  "side": "success"
+ },
+ {
+  "name": "spaces.status#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.status",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.status#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.status",
+  "side": "success"
+ },
+ {
+  "name": "spaces.create#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.create",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.create#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.create",
+  "side": "success"
+ },
+ {
+  "name": "spaces.start#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.start",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.start#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.start",
+  "side": "success"
+ },
+ {
+  "name": "spaces.stop#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.stop",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.stop#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.stop",
+  "side": "success"
+ },
+ {
+  "name": "spaces.delete#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.delete",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.delete#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.delete",
+  "side": "success"
+ },
+ {
+  "name": "spaces.syncAgents#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.syncAgents",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.syncAgents#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.syncAgents",
+  "side": "success"
+ },
+ {
+  "name": "spaces.setAgentTools#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.setAgentTools",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.setAgentTools#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.setAgentTools",
+  "side": "success"
+ },
+ {
+  "name": "spaces.view#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.view",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.view#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.view",
+  "side": "success"
+ },
+ {
+  "name": "signIns.list#payload",
+  "module": "rpc/spaces",
+  "rpc": "signIns.list",
+  "side": "payload"
+ },
+ {
+  "name": "signIns.list#success",
+  "module": "rpc/spaces",
+  "rpc": "signIns.list",
+  "side": "success"
+ },
+ {
+  "name": "signIns.create#payload",
+  "module": "rpc/spaces",
+  "rpc": "signIns.create",
+  "side": "payload"
+ },
+ {
+  "name": "signIns.create#success",
+  "module": "rpc/spaces",
+  "rpc": "signIns.create",
+  "side": "success"
+ },
+ {
+  "name": "signIns.update#payload",
+  "module": "rpc/spaces",
+  "rpc": "signIns.update",
+  "side": "payload"
+ },
+ {
+  "name": "signIns.update#success",
+  "module": "rpc/spaces",
+  "rpc": "signIns.update",
+  "side": "success"
+ },
+ {
+  "name": "signIns.delete#payload",
+  "module": "rpc/spaces",
+  "rpc": "signIns.delete",
+  "side": "payload"
+ },
+ {
+  "name": "signIns.delete#success",
+  "module": "rpc/spaces",
+  "rpc": "signIns.delete",
+  "side": "success"
+ },
+ {
+  "name": "spaces.signIn#payload",
+  "module": "rpc/spaces",
+  "rpc": "spaces.signIn",
+  "side": "payload"
+ },
+ {
+  "name": "spaces.signIn#success",
+  "module": "rpc/spaces",
+  "rpc": "spaces.signIn",
+  "side": "success"
+ },
+ {
+  "name": "speech.status#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.status",
+  "side": "payload"
+ },
+ {
+  "name": "speech.status#success",
+  "module": "rpc/speech",
+  "rpc": "speech.status",
+  "side": "success"
+ },
+ {
+  "name": "speech.download#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.download",
+  "side": "payload"
+ },
+ {
+  "name": "speech.download#success",
+  "module": "rpc/speech",
+  "rpc": "speech.download",
+  "side": "success"
+ },
+ {
+  "name": "speech.cancel#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.cancel",
+  "side": "payload"
+ },
+ {
+  "name": "speech.cancel#success",
+  "module": "rpc/speech",
+  "rpc": "speech.cancel",
+  "side": "success"
+ },
+ {
+  "name": "speech.remove#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.remove",
+  "side": "payload"
+ },
+ {
+  "name": "speech.remove#success",
+  "module": "rpc/speech",
+  "rpc": "speech.remove",
+  "side": "success"
+ },
+ {
+  "name": "speech.select#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.select",
+  "side": "payload"
+ },
+ {
+  "name": "speech.select#success",
+  "module": "rpc/speech",
+  "rpc": "speech.select",
+  "side": "success"
+ },
+ {
+  "name": "speech.transcribe#payload",
+  "module": "rpc/speech",
+  "rpc": "speech.transcribe",
+  "side": "payload"
+ },
+ {
+  "name": "speech.transcribe#success",
+  "module": "rpc/speech",
+  "rpc": "speech.transcribe",
+  "side": "success"
+ },
+ {
+  "name": "tasks.document#payload",
+  "module": "rpc/taskDocuments",
+  "rpc": "tasks.document",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.document#success",
+  "module": "rpc/taskDocuments",
+  "rpc": "tasks.document",
+  "side": "success"
+ },
+ {
+  "name": "tasks.list#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.list",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.list#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.list",
+  "side": "success"
+ },
+ {
+  "name": "tasks.get#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.get",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.get#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.get",
+  "side": "success"
+ },
+ {
+  "name": "tasks.create#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.create",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.create#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.create",
+  "side": "success"
+ },
+ {
+  "name": "tasks.update#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.update",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.update#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.update",
+  "side": "success"
+ },
+ {
+  "name": "tasks.delete#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.delete",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.delete#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.delete",
+  "side": "success"
+ },
+ {
+  "name": "tasks.send#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.send",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.send#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.send",
+  "side": "success"
+ },
+ {
+  "name": "tasks.stop#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stop",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.stop#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stop",
+  "side": "success"
+ },
+ {
+  "name": "tasks.dropQueued#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.dropQueued",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.dropQueued#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.dropQueued",
+  "side": "success"
+ },
+ {
+  "name": "tasks.stopServer#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stopServer",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.stopServer#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stopServer",
+  "side": "success"
+ },
+ {
+  "name": "tasks.forwardServer#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.forwardServer",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.forwardServer#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.forwardServer",
+  "side": "success"
+ },
+ {
+  "name": "tasks.stopBackground#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stopBackground",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.stopBackground#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stopBackground",
+  "side": "success"
+ },
+ {
+  "name": "tasks.waitForLimit#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.waitForLimit",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.waitForLimit#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.waitForLimit",
+  "side": "success"
+ },
+ {
+  "name": "tasks.review#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.review",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.review#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.review",
+  "side": "success"
+ },
+ {
+  "name": "tasks.extendReview#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.extendReview",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.extendReview#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.extendReview",
+  "side": "success"
+ },
+ {
+  "name": "tasks.summarize#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.summarize",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.summarize#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.summarize",
+  "side": "success"
+ },
+ {
+  "name": "tasks.context#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.context",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.context#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.context",
+  "side": "success"
+ },
+ {
+  "name": "tasks.fixChecks#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.fixChecks",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.fixChecks#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.fixChecks",
+  "side": "success"
+ },
+ {
+  "name": "tasks.mergeTarget#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.mergeTarget",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.mergeTarget#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.mergeTarget",
+  "side": "success"
+ },
+ {
+  "name": "tasks.mergeStack#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.mergeStack",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.mergeStack#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.mergeStack",
+  "side": "success"
+ },
+ {
+  "name": "tasks.updateStack#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.updateStack",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.updateStack#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.updateStack",
+  "side": "success"
+ },
+ {
+  "name": "tasks.stackThread#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stackThread",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.stackThread#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.stackThread",
+  "side": "success"
+ },
+ {
+  "name": "tasks.unmerged#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.unmerged",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.unmerged#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.unmerged",
+  "side": "success"
+ },
+ {
+  "name": "tasks.skills#payload",
+  "module": "rpc/tasks",
+  "rpc": "tasks.skills",
+  "side": "payload"
+ },
+ {
+  "name": "tasks.skills#success",
+  "module": "rpc/tasks",
+  "rpc": "tasks.skills",
+  "side": "success"
+ },
+ {
+  "name": "admin.telemetry#payload",
+  "module": "rpc/telemetry",
+  "rpc": "admin.telemetry",
+  "side": "payload"
+ },
+ {
+  "name": "admin.telemetry#success",
+  "module": "rpc/telemetry",
+  "rpc": "admin.telemetry",
+  "side": "success"
+ },
+ {
+  "name": "admin.updateTelemetry#payload",
+  "module": "rpc/telemetry",
+  "rpc": "admin.updateTelemetry",
+  "side": "payload"
+ },
+ {
+  "name": "admin.updateTelemetry#success",
+  "module": "rpc/telemetry",
+  "rpc": "admin.updateTelemetry",
+  "side": "success"
+ },
+ {
+  "name": "admin.testTelemetry#payload",
+  "module": "rpc/telemetry",
+  "rpc": "admin.testTelemetry",
+  "side": "payload"
+ },
+ {
+  "name": "admin.testTelemetry#success",
+  "module": "rpc/telemetry",
+  "rpc": "admin.testTelemetry",
+  "side": "success"
+ },
+ {
+  "name": "admin.eventLoop#payload",
+  "module": "rpc/telemetry",
+  "rpc": "admin.eventLoop",
+  "side": "payload"
+ },
+ {
+  "name": "admin.eventLoop#success",
+  "module": "rpc/telemetry",
+  "rpc": "admin.eventLoop",
+  "side": "success"
+ },
+ {
+  "name": "teleport.sources#payload",
+  "module": "rpc/teleport",
+  "rpc": "teleport.sources",
+  "side": "payload"
+ },
+ {
+  "name": "teleport.sources#success",
+  "module": "rpc/teleport",
+  "rpc": "teleport.sources",
+  "side": "success"
+ },
+ {
+  "name": "teleport.sites#payload",
+  "module": "rpc/teleport",
+  "rpc": "teleport.sites",
+  "side": "payload"
+ },
+ {
+  "name": "teleport.sites#success",
+  "module": "rpc/teleport",
+  "rpc": "teleport.sites",
+  "side": "success"
+ },
+ {
+  "name": "teleport.bring#payload",
+  "module": "rpc/teleport",
+  "rpc": "teleport.bring",
+  "side": "payload"
+ },
+ {
+  "name": "teleport.bring#success",
+  "module": "rpc/teleport",
+  "rpc": "teleport.bring",
+  "side": "success"
+ },
+ {
+  "name": "teleport.imports#payload",
+  "module": "rpc/teleport",
+  "rpc": "teleport.imports",
+  "side": "payload"
+ },
+ {
+  "name": "teleport.imports#success",
+  "module": "rpc/teleport",
+  "rpc": "teleport.imports",
+  "side": "success"
+ },
+ {
+  "name": "teleport.remove#payload",
+  "module": "rpc/teleport",
+  "rpc": "teleport.remove",
+  "side": "payload"
+ },
+ {
+  "name": "teleport.remove#success",
+  "module": "rpc/teleport",
+  "rpc": "teleport.remove",
+  "side": "success"
+ },
+ {
+  "name": "terminal.status#payload",
+  "module": "rpc/terminal",
+  "rpc": "terminal.status",
+  "side": "payload"
+ },
+ {
+  "name": "terminal.status#success",
+  "module": "rpc/terminal",
+  "rpc": "terminal.status",
+  "side": "success"
+ },
+ {
+  "name": "terminal.open#payload",
+  "module": "rpc/terminal",
+  "rpc": "terminal.open",
+  "side": "payload"
+ },
+ {
+  "name": "terminal.open#success",
+  "module": "rpc/terminal",
+  "rpc": "terminal.open",
+  "side": "success"
+ },
+ {
+  "name": "terminal.kill#payload",
+  "module": "rpc/terminal",
+  "rpc": "terminal.kill",
+  "side": "payload"
+ },
+ {
+  "name": "terminal.kill#success",
+  "module": "rpc/terminal",
+  "rpc": "terminal.kill",
+  "side": "success"
+ },
+ {
+  "name": "terminal.keepalive#payload",
+  "module": "rpc/terminal",
+  "rpc": "terminal.keepalive",
+  "side": "payload"
+ },
+ {
+  "name": "terminal.keepalive#success",
+  "module": "rpc/terminal",
+  "rpc": "terminal.keepalive",
+  "side": "success"
+ },
+ {
+  "name": "threads.watch#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.watch",
+  "side": "payload"
+ },
+ {
+  "name": "threads.watch#success",
+  "module": "rpc/threads",
+  "rpc": "threads.watch",
+  "side": "success"
+ },
+ {
+  "name": "threads.page#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.page",
+  "side": "payload"
+ },
+ {
+  "name": "threads.page#success",
+  "module": "rpc/threads",
+  "rpc": "threads.page",
+  "side": "success"
+ },
+ {
+  "name": "threads.answerQuestion#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.answerQuestion",
+  "side": "payload"
+ },
+ {
+  "name": "threads.answerQuestion#success",
+  "module": "rpc/threads",
+  "rpc": "threads.answerQuestion",
+  "side": "success"
+ },
+ {
+  "name": "threads.checkConnection#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.checkConnection",
+  "side": "payload"
+ },
+ {
+  "name": "threads.checkConnection#success",
+  "module": "rpc/threads",
+  "rpc": "threads.checkConnection",
+  "side": "success"
+ },
+ {
+  "name": "threads.skipConnection#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.skipConnection",
+  "side": "payload"
+ },
+ {
+  "name": "threads.skipConnection#success",
+  "module": "rpc/threads",
+  "rpc": "threads.skipConnection",
+  "side": "success"
+ },
+ {
+  "name": "threads.actOnSuggestion#payload",
+  "module": "rpc/threads",
+  "rpc": "threads.actOnSuggestion",
+  "side": "payload"
+ },
+ {
+  "name": "threads.actOnSuggestion#success",
+  "module": "rpc/threads",
+  "rpc": "threads.actOnSuggestion",
+  "side": "success"
+ },
+ {
+  "name": "tools.call#payload",
+  "module": "rpc/tools",
+  "rpc": "tools.call",
+  "side": "payload"
+ },
+ {
+  "name": "tools.call#success",
+  "module": "rpc/tools",
+  "rpc": "tools.call",
+  "side": "success"
+ },
+ {
+  "name": "workflows.list#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.list",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.list#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.list",
+  "side": "success"
+ },
+ {
+  "name": "workflows.get#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.get",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.get#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.get",
+  "side": "success"
+ },
+ {
+  "name": "workflows.create#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.create",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.create#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.create",
+  "side": "success"
+ },
+ {
+  "name": "workflows.update#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.update",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.update#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.update",
+  "side": "success"
+ },
+ {
+  "name": "workflows.delete#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.delete",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.delete#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.delete",
+  "side": "success"
+ },
+ {
+  "name": "workflows.run#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.run",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.run#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.run",
+  "side": "success"
+ },
+ {
+  "name": "workflows.runsOfTask#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.runsOfTask",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.runsOfTask#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.runsOfTask",
+  "side": "success"
+ },
+ {
+  "name": "workflows.stopRun#payload",
+  "module": "rpc/workflows",
+  "rpc": "workflows.stopRun",
+  "side": "payload"
+ },
+ {
+  "name": "workflows.stopRun#success",
+  "module": "rpc/workflows",
+  "rpc": "workflows.stopRun",
+  "side": "success"
+ }
+]

@@ -3,10 +3,13 @@
 //! types of the methods the Rust server answers (`domain`, `events`, `host`). Every type encodes to the bytes Effect's
 //! `Schema` encoding gives: a struct's fields in its schema's order, an optional field left out when absent.
 
+pub mod contracts;
 pub mod domain;
 pub mod envelope;
 pub mod errors;
 pub mod events;
 pub mod host;
+pub mod json;
 pub mod ndjson;
+pub mod rpc;
 pub mod session;

@@ -13,11 +13,11 @@ use std::sync::Mutex;
 
 use huntaway_protocol::domain::approval::fits;
 use huntaway_protocol::domain::host_settings::{EXPERIMENTS, HOST_EFFORTS};
-use huntaway_protocol::domain::pen::PEN_COLORS;
 use huntaway_protocol::domain::task::{Status, key_letter};
 use huntaway_protocol::domain::{
-    AgentConfig, Approval, BoardSnapshot, HostSettings, Pen, Profile, Project, ProjectsGet,
-    ProjectsList, Steer, Task, TaskFilter, TerminalTool, Usage,
+    AgentConfig, Approval, BoardSnapshot, HostEffort, HostRole, HostSettings, Pen, PenColor,
+    Profile, Project, ProjectsGet, ProjectsList, StatusScripts, Steer, Task, TaskFilter,
+    TaskRestack, TerminalTool, Usage, WatchPullRequests,
 };
 use huntaway_protocol::errors::RpcError;
 use rusqlite::types::Value as SqlValue;
@@ -117,6 +117,7 @@ impl Db {
             }
             let configs = configs(c, self.home.as_deref())?;
             let snapshot = BoardSnapshot {
+                r#type: Default::default(),
                 seq,
                 profiles,
                 usage: usage(c)?,
@@ -368,7 +369,7 @@ fn task(row: &Row) -> Result<Task, Fail> {
             written: s.written != 0,
         })
         .collect();
-    let restack = text("restack")?.filter(|r| r == "due" || r == "conflict");
+    let restack = text("restack")?.and_then(|r| TaskRestack::parse(&r));
     Ok(Task {
         id: row.get("id")?,
         profile_id: row.get("profile_id")?,
@@ -424,7 +425,7 @@ fn task(row: &Row) -> Result<Task, Fail> {
         stack_run: text("stack_run")?,
         merging: bit(row, "merging")?,
         remerge: bit(row, "remerge")?,
-        merge_approval: text("merge_approval")?,
+        merge_approval: nullable_literal(row, "merge_approval")?,
         depends_on: json_col(text("depends_on")?, vec![]),
         waiting: bit(row, "waiting")?,
         session_id: text("session_id")?,
@@ -610,7 +611,7 @@ fn projects_of(c: &Connection, profile_id: &str) -> Result<Vec<Project>, Fail> {
 
 /// `status_scripts`: a script per status; a stored value that isn't one (a script that isn't text) reads as `{}`, and
 /// keys that aren't statuses are dropped.
-fn status_scripts(text: Option<String>) -> Map<String, Value> {
+fn status_scripts(text: Option<String>) -> StatusScripts {
     let stored: Map<String, Value> = json_col(text, Map::new());
     let mut out = Map::new();
     for (k, v) in stored {
@@ -618,21 +619,19 @@ fn status_scripts(text: Option<String>) -> Map<String, Value> {
             continue;
         }
         if !v.is_string() {
-            return Map::new();
+            out = Map::new();
+            break;
         }
         out.insert(k, v);
     }
-    out
+    serde_json::from_value(Value::Object(out)).unwrap_or_else(|_| {
+        serde_json::from_value(Value::Object(Map::new())).expect("an empty StatusScripts")
+    })
 }
 
 fn project(row: &Row) -> Result<Project, Fail> {
     let text = |col: &str| row.get::<_, Option<String>>(col);
-    let watch: String = row.get("watch_pull_requests")?;
-    if !["off", "failures", "all"].contains(&watch.as_str()) {
-        return Err(Fail::Defect(format!(
-            "watch_pull_requests: unexpected value {watch:?}"
-        )));
-    }
+    let watch: WatchPullRequests = literal(row, "watch_pull_requests")?;
     Ok(Project {
         id: row.get("id")?,
         profile_id: row.get("profile_id")?,
@@ -813,6 +812,7 @@ fn pens(c: &Connection) -> Result<Vec<Pen>, Fail> {
         &[],
         |row| {
             let color: String = row.get("color")?;
+            let color = PenColor::parse(&color).unwrap_or(PenColor::ALL[0]);
             Ok(Pen {
                 id: row.get("id")?,
                 profile_id: row.get("profile_id")?,
@@ -820,7 +820,7 @@ fn pens(c: &Connection) -> Result<Vec<Pen>, Fail> {
                 position: row.get("position")?,
                 active: bit(row, "active")?,
                 thread_id: row.get("thread_id")?,
-                color: if PEN_COLORS.contains(&color.as_str()) { color } else { PEN_COLORS[0].to_owned() },
+                color,
                 created_at: row.get("created_at")?,
                 updated_at: row.get("updated_at")?,
                 task_count: row.get("task_count")?,
@@ -838,7 +838,7 @@ fn settings(c: &Connection) -> Result<HostSettings, Fail> {
     let one_of = |key: &str, allowed: &[&str]| text(key).filter(|v| allowed.contains(&v.as_str()));
     Ok(HostSettings {
         default_model: text("default_model"),
-        default_effort: one_of("default_effort", &HOST_EFFORTS),
+        default_effort: one_of("default_effort", &HOST_EFFORTS).and_then(|e| HostEffort::parse(&e)),
         default_permission_mode: text("default_permission_mode")
             .and_then(|v| serde_json::from_value(Value::String(v)).ok()),
         scratch_host: text("scratch_host"),
@@ -855,7 +855,9 @@ fn settings(c: &Connection) -> Result<HostSettings, Fail> {
                 .collect(),
         ),
         role: Some(
-            one_of("host_role", &["projects", "access"]).unwrap_or_else(|| "projects".into()),
+            text("host_role")
+                .and_then(|r| HostRole::parse(&r))
+                .unwrap_or(HostRole::Projects),
         ),
     })
 }
@@ -878,20 +880,30 @@ fn approvals(c: &Connection) -> Result<Vec<Approval>, Fail> {
             } else {
                 kind
             };
-            Ok(Approval {
-                request_id: row.get("id")?,
-                status: row.get("status")?,
-                note: row.get("note")?,
-                task_id: row.get("task_id")?,
-                created_at: row.get("created_at")?,
-                kind: shown,
-                tool_name: row.get("tool_name")?,
-                input,
-            })
+            let mut a = Map::new();
+            a.insert("request_id".into(), Value::String(row.get("id")?));
+            a.insert("status".into(), Value::String(row.get("status")?));
+            a.insert("note".into(), row.get::<_, Option<String>>("note")?.map_or(Value::Null, Value::String));
+            a.insert("task_id".into(), Value::String(row.get("task_id")?));
+            a.insert("created_at".into(), Value::String(row.get("created_at")?));
+            a.insert("kind".into(), Value::String(shown));
+            a.insert("tool_name".into(), Value::String(row.get("tool_name")?));
+            a.insert("input".into(), input);
+            Ok(Value::Object(a))
         },
     )?;
+    // One whose kind is a tool's, whose input isn't an object or doesn't read as its kind's, is left out.
     Ok(rows
         .into_iter()
-        .filter(|a| a.kind != "tool" && a.input.is_object() && fits(&a.kind, &a.tool_name))
+        .filter(|a| {
+            a.get("kind").and_then(Value::as_str) != Some("tool")
+                && a.get("input").is_some_and(Value::is_object)
+        })
+        .filter(|a| {
+            let kind = a.get("kind").and_then(Value::as_str).unwrap_or("");
+            let tool = a.get("tool_name").and_then(Value::as_str).unwrap_or("");
+            fits(kind, tool)
+        })
+        .filter_map(|a| serde_json::from_value::<Approval>(a).ok())
         .collect())
 }
