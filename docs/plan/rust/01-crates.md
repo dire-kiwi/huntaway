@@ -92,6 +92,56 @@ The five patterns of [01-architecture.md](../01-architecture.md#the-five-pattern
 commit (one transaction), publish, reconcile; one lock per entity; what must survive a restart is in the database or
 the run folder; tasks belong to the service that started them; time, processes and the network are swappable.
 
+#### As built in R1.1: the platform an area builds on
+
+`huntaway-platform` (`rust/platform`) has what every area takes from `platform/`, `huntaway-store` the rows and files:
+
+- **`ServerConfig`** (`config.rs`): every `serve` flag with its `HUNTAWAY_*` fallback (clap, the TS descriptions;
+  `huntaway-rs serve --help` lists the TS server's 22 flags) and the rest of the environment, read once.
+  `ServerConfig::test(dir)` is `layerTest`. `agent_env()` is what a child of the server must not inherit.
+- **`Db`** (`db.rs`): one writer connection and read connections beside it. `db.tx(|tx| …)` is one `BEGIN IMMEDIATE`
+  transaction on the calling thread: `tx` derefs to a `rusqlite::Connection`, so `huntaway_store::rows::*` take it;
+  `tx.emit(kind, fields)` publishes after the commit, in commit order, never on a rollback; `tx.after_commit(f)` runs
+  anything else then (offering a `Change`); `tx.savepoint(|tx| …)` is a nested transaction. `Db::tx` inside a
+  transaction panics rather than waiting for itself. `db.read(|conn| …)` reads what was committed.
+- **`Events`** (`events.rs`, the bus `board.watch` reads), **`Changes<Change>`** (`changes.rs`: `offer` after a
+  commit, the reactor's `take`/`done`, the tests' `idle`), **`KeyedLock`** (`keyed_lock.rs`: `lock(LockKey::Task(id))
+  .await` gives a guard held across awaits; a cancelled waiter lets go), **`Proc`** (`proc.rs`: a command in a process
+  group of its own, killed with its children when its time is up or its future is dropped; output capped at 16 MiB a
+  stream), **`Secrets`**, **`Identity`**, the **import guard**, **`logging`** (the `server.log` line, from `tracing`
+  events: `tracing::info!(module = "tasks", "…")`), **`progress`** (`HUNTAWAY_PROGRESS`) and **`Lag`**.
+- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
+  with the first task that needs it.
+
+**A panic does not unwind in a debug build.** Cranelift (the dev profile's code generator) doesn't support unwinding:
+a panic aborts the process, no `Drop` runs and `catch_unwind` catches nothing. A guard released on a panic (a lock, a
+rolled-back transaction) is only exercised in a release build; tests can't rely on catching one (`#[should_panic]`
+still works).
+
+#### The shape of an RPC group
+
+`huntaway-server`'s `rpc/mod.rs` has the dispatch (unknown tag, decode, `Auth`, handler), the envelopes and the
+clients; each group is a file of its own, named for `apps/server/src/rpc/<group>.ts`, with one `register` function:
+
+```rust
+pub fn register(r: &mut Registry) {
+    r.void("profiles.list", Some(Scope::Read), |call| async move { answer(call.server.board.profiles_list()) });
+    r.unary("tasks.get", Some(Scope::Read), |call, p: TasksGet| async move { answer(call.server.board.tasks_get(&p.id)) });
+}
+```
+
+Adding a group is its file, its `mod` line and its `register` line in `rpc::registry()`. A handler gets a `Call` (the
+server, the headers, the session let in) and gives a `Reply`: an exit (`answer` for a `Result<_, Fail>`, `success`,
+`fail`, `die`) or a stream (`Reply::Stream`, fed by a task the handler spawns, ended by dropping its sender). The
+registry is keyed by tag only, so R1.3's catalog can give each method's scope and payload type.
+
+The board's reads (`board.rs`) decode the wire types from the store's rows serialized as JSON (a row's columns are the
+wire type's fields), adding what the wire adds; they move to `huntaway-board` with R1.4. The boards the server makes
+itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
+rows and publish its events, checked against folders the TS server made (`rust/server/tests/seed.rs`); they move to
+the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
+`settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
+
 ## The toolchain and Cranelift
 
 ```toml
