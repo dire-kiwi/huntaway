@@ -7,7 +7,7 @@
 //
 // Run from anywhere, after `pnpm install`: `node rust/prompts/scripts/fixtures.mjs`. The system prompts' cases are the
 // ones of agents/prompts/system.test.ts, and each is checked here against its golden (fixtures/systemPrompts.ts) first.
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -1193,6 +1193,71 @@ for (const account of [null, "octo"]) add("gh_instructions", [account], mcp.ghIn
 for (const server of ["huntaway", "gh", "desktop", "spaces", "browser", "other"]) {
   const info = mcp.SERVER_INFO[server]
   add("server_info", [server], info === undefined ? null : [info.name, info.instructions])
+}
+
+// ---------------------------------------------------------------- side calls' inputs (titles/text.test.ts and more)
+
+const titleText = await import(join(src, "agents", "titles", "text.ts"))
+const stackText = await import(join(src, "agents", "stackTitles", "text.ts"))
+// WindowPrompt.ts doesn't export its two strings: they're read from its source.
+const windowTs = readFileSync(join(src, "agents", "WindowPrompt.ts"), "utf8")
+const stringConst = (name) => JSON.parse(new RegExp(`^const ${name} = ("[^"\\n]*")$`, "m").exec(windowTs)?.[1] ?? "null")
+constant("WINDOW_SYSTEM_PROMPT", stringConst("SYSTEM_PROMPT"))
+constant("WINDOW_PROMPT", stringConst("PROMPT"))
+const steer = (text, from_agent) => ({ text, from_agent })
+const refreshTask = (o) => ({ title: " Fix login ", description: "The login page 500s", steering: [], queued_user_text: null, ...o })
+const manyReplies = Array.from({ length: titleText.MESSAGES + 5 }, (_, i) => [null, `${i}${"y".repeat(titleText.MESSAGE_CHARS)}`])
+for (const [task, replies, since, earlier] of [
+  [
+    refreshTask({ steering: [steer("and the logout page", false), steer("ok", true), steer("  ", false)], queued_user_text: "then deploy it" }),
+    [
+      [null, "Use the new API"],
+      [`${"x".repeat(titleText.AGENT_CHARS)}Should I fix the session too?`, "Yes"],
+    ],
+    "Merged. What next?",
+    0,
+  ],
+  [refreshTask({}), manyReplies, null, 0],
+  [refreshTask({}), manyReplies.slice(5), null, 5],
+  [refreshTask({ description: "", queued_user_text: "wrong browser " }), [[null, "wrong browser"]], null, 0],
+  [
+    refreshTask({ description: "d".repeat(3005) }),
+    [
+      [null, "wrong browser"],
+      [null, "wrong browser"],
+      ["   ", "Use option B"],
+      ["A: keep the index; B: replace it", "Use option B"],
+    ],
+    null,
+    2,
+  ],
+  [refreshTask({ queued_user_text: "Use option B" }), [["A", "Use option B"]], "A: keep the index; B: replace it", 0],
+])
+  add("refresh_input", [task, replies, since, earlier], titleText.refreshInput({ ...task, steering: task.steering.map((s) => ({ ...s, id: s.text, run_id: "r", written: true })) }, replies, since, earlier))
+/** A stack's levels as rows: each starts from the one it lands after (`after`, its index in `levels`), or none. */
+const stackRows = (levels) =>
+  levels.map((l, i) => ({
+    id: `t${i}`,
+    kind: "task",
+    merges_into: null,
+    start_from: l.after === undefined ? null : { type: "task", task_id: l.after === "gone" ? "gone" : `t${l.after}` },
+    title: l.title,
+    description: l.description,
+  }))
+for (const levels of [
+  [{ title: " Login API ", description: "" }],
+  [
+    { title: "Login API", description: "  The server side.\n" },
+    { title: "Login UI", description: "", after: 0 },
+    { title: "Logout", description: "d".repeat(1003), after: 0 },
+    { title: "Docs", description: "x", after: "gone" },
+  ],
+  Array.from({ length: 32 }, (_, i) => ({ title: `Level ${i}`, description: "", after: i === 0 ? undefined : i - 1 })),
+]) {
+  const rows = stackRows(levels)
+  const index = new Map(rows.map((t, i) => [t.id, i + 1]))
+  const rust = rows.map((t) => ({ title: t.title, description: t.description, lands_after: t.start_from === null ? null : (index.get(t.start_from.task_id) ?? null) }))
+  add("stack_input", [rust], stackText.stackInput(rows, rows))
 }
 
 // ---------------------------------------------------------------- the tools as `tools/list` shows them

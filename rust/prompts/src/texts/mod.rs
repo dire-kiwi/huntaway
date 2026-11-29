@@ -13,6 +13,7 @@ pub mod pull_requests;
 pub mod review;
 pub mod server_info;
 pub mod servers;
+pub mod side_calls;
 pub mod stack;
 pub mod threads;
 pub mod workflow;

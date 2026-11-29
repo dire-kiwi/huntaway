@@ -25,6 +25,7 @@ use huntaway_prompts::texts::pull_requests::*;
 use huntaway_prompts::texts::review::*;
 use huntaway_prompts::texts::server_info::*;
 use huntaway_prompts::texts::servers::*;
+use huntaway_prompts::texts::side_calls::*;
 use huntaway_prompts::texts::stack::*;
 use huntaway_prompts::texts::threads::*;
 use huntaway_prompts::texts::workflow::*;
@@ -118,6 +119,8 @@ fn constant(name: &str) -> Value {
         "DESKTOP_INSTRUCTIONS" => s(DESKTOP_INSTRUCTIONS),
         "SPACES_INSTRUCTIONS" => s(SPACES_INSTRUCTIONS),
         "BROWSER_INSTRUCTIONS" => s(BROWSER_INSTRUCTIONS),
+        "WINDOW_SYSTEM_PROMPT" => s(WINDOW_SYSTEM_PROMPT),
+        "WINDOW_PROMPT" => s(WINDOW_PROMPT),
         other => panic!("no constant {other}"),
     }
 }
@@ -296,6 +299,13 @@ fn run(func: &str, a: &Args) -> Value {
         }
         "gh_instructions" => s(gh_instructions(a.os(0).as_deref())),
         "server_info" => json!(server_info(&a.s(0))),
+        "refresh_input" => s(refresh_input(
+            &a.get(0),
+            &a.get::<Vec<(Option<String>, String)>>(1),
+            a.os(2).as_deref(),
+            a.n(3),
+        )),
+        "stack_input" => s(stack_input(&a.get::<Vec<StackInputLevel>>(0))),
         other => panic!("no function {other} in the Rust"),
     }
 }
@@ -333,7 +343,7 @@ fn every_prompt_is_the_typescripts() {
             ));
         }
     }
-    assert!(cases.len() > 500, "{} cases", cases.len());
+    assert!(cases.len() > 600, "{} cases", cases.len());
     assert!(
         failed.is_empty(),
         "{} of {} cases differ:\n{}",
@@ -341,4 +351,35 @@ fn every_prompt_is_the_typescripts() {
         cases.len(),
         failed.join("\n")
     );
+}
+
+/// system.test.ts `assertParagraphs`: a system prompt is in paragraphs, with a blank line between them; none is empty,
+/// and no line starts or ends with a space (as a sentence joined on to the one before would).
+fn in_paragraphs(text: &str) -> bool {
+    text.contains("\n\n")
+        && !text.contains("\n\n\n")
+        && text.split('\n').all(|l| l.trim() == l)
+        && text.split("\n\n").all(|p| !p.trim().is_empty())
+}
+
+#[test]
+fn every_thread_is_told_in_paragraphs() {
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("fixtures/prompts.json")).expect("the fixtures");
+    let mut told = 0;
+    for case in cases
+        .iter()
+        .filter(|c| c.func == "base_prompt" || c.func == "system_prompt")
+    {
+        let text = run(&case.func, &Args(&case.args));
+        let text = text.as_str().expect("a prompt");
+        assert!(
+            in_paragraphs(text),
+            "{} {}:\n{text}",
+            case.func,
+            case.args[2]
+        );
+        told += 1;
+    }
+    assert!(told > 100, "{told}");
 }
