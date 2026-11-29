@@ -2,7 +2,7 @@
 // level; one opened lists its questions with the answers given, the marks and the feedback. Where there's no room for
 // the column, the objectives are a tab of the thread's. Removing the subject asks first.
 import { useAtomValue } from "@effect/atom-react"
-import { experimentsAtom, mutate, query } from "@huntaway/client"
+import { experimentsAtom, hostHasExperiment, mutate, query } from "@huntaway/client"
 import { SubjectId, type LearningObjective, type LearningSubjectDetail, type QuizQuestion } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
@@ -24,11 +24,13 @@ import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID } from "./le
 export function SubjectPage({ projectId, profile, subjectId }: { projectId?: string | undefined; profile?: string | undefined; subjectId: string }) {
   const project = useProject(projectId)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
-  // A subject of no project is on the host its thread is on; with its thread gone, on the first host its profile is on.
+  // A subject of no project is on the host its thread is on; with its thread gone, on the first host its profile is on
+  // that has Learning (HE-133: the others refuse the call, or haven't it).
   const profileHost = useBoard((s) =>
     profile === undefined
       ? undefined
-      : (Object.values(s.tasks).find((t) => t.learning_subject_id === subjectId)?.host_id ?? s.profiles.find((p) => p.name === profile)?.host_id),
+      : (Object.values(s.tasks).find((t) => t.learning_subject_id === subjectId)?.host_id ??
+        s.profiles.find((p) => p.name === profile && hostHasExperiment(s, p.host_id, "learning"))?.host_id),
   )
   const host = project?.host_id ?? profileHost
   const result = useAtomValue(query("learning.subject", host ?? "", { id: SubjectId.make(subjectId) }))

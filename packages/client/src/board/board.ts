@@ -278,3 +278,11 @@ export const experimentsAtom: Atom.Atom<ReadonlyArray<ExperimentId>> = Atom.make
   const board = get(boardAtom)
   return knownExperiments(board.hostSettings[board.localHostId ?? ""]?.experiments)
 })
+
+/**
+ * Whether `host` has an experiment on, by its own settings as its board has them. `experimentsAtom` says what the page
+ * shows; this says which hosts can be asked for it (HE-133): a host that doesn't sync its settings may have it off, and
+ * one on an older build than the experiment never lists it and hasn't its RPCs ("Unknown request tag").
+ */
+export const hostHasExperiment = (board: Pick<Board, "hostSettings">, host: string, id: ExperimentId): boolean =>
+  knownExperiments(board.hostSettings[host]?.experiments).includes(id)
