@@ -301,6 +301,41 @@
       }
     },
     {
+      "name": "tasks.unmerged",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-5].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, a task in Done",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, no such task",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no pull request",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no such task",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {
