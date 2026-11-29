@@ -3196,11 +3196,17 @@ dependencies = [
 name = "huntaway-platform"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "clap",
+ "flate2",
  "huntaway-protocol",
  "huntaway-store",
+ "indexmap",
  "libc",
+ "percent-encoding",
+ "regex",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3272,6 +3278,7 @@ dependencies = [
  "huntaway-flow",
  "huntaway-git",
  "huntaway-hooks",
+ "huntaway-hosts",
  "huntaway-machine",
  "huntaway-mcp",
  "huntaway-platform",
