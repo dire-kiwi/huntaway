@@ -1069,6 +1069,7 @@ impl Render for Composer {
                 skills_loading,
                 matches!(self.skills.asked, Some(SkillAsk::Style(_))),
                 &self.skills.scroll,
+                window,
                 cx,
             ));
         }

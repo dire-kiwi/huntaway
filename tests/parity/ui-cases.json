@@ -622,6 +622,88 @@
       "threshold": 1.5,
       "outside": 0.3,
       "why": "G4.2: a file, highlighted, its folder opened in the tree. Measured 1.08%, 0.17% outside"
+    },
+    {
+      "name": "composer.draft",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        { "click": [640, 800] },
+        { "type": "Fix the login page so it remembers the last user" },
+        { "press": "Shift+Enter" },
+        { "type": "and add a test for it" }
+      ],
+      "threshold": 1.5,
+      "outside": 0.42,
+      "why": "G3.4: the composer of a task in progress (its Thread tab), focused, two lines typed (clicked and typed on both pages: GPUI has a real text field). Measured 1.25%, 0.28% outside; the page around it (task.thread) is 1.19% of that"
+    },
+    {
+      "name": "composer.mode",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [300, 828] }],
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
+    },
+    {
+      "name": "composer.completion",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [640, 800] }, { "type": "See @DEMO" }],
+      "threshold": 2.3,
+      "outside": 0.3,
+      "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
+    },
+    {
+      "name": "composer.skills",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [640, 800] }, { "type": "/" }, { "wait": 1000 }],
+      "threshold": 2.9,
+      "outside": 0.3,
+      "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
+    },
+    {
+      "name": "composer.attachment",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "wait Something being worked on",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[placeholder^=\"Add extra\"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "attach": "notes.txt"
+      },
+      "threshold": 1.5,
+      "outside": 0.33,
+      "why": "G3.4: a file attached in the composer (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 1.20%, 0.22% outside"
+    },
+    {
+      "name": "composer.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "size": "390x844",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "threshold": 3.5,
+      "outside": 1.1,
+      "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; the composer itself is within a pixel, the rest is the thread and the header above it (task.phone)"
     }
   ]
 }

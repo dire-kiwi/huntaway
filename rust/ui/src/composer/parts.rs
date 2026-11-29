@@ -272,87 +272,96 @@ pub fn skill_menu(
     loading: bool,
     styles: bool,
     scroll: &ScrollHandle,
+    window: &Window,
     cx: &mut Context<Composer>,
 ) -> impl IntoElement + use<> {
-    let rows =
-        items.iter().enumerate().map(|(n, i)| {
-            let item = i.clone();
-            let lit = n == selected;
-            // Rows of 26.75 (`py-1` round a line of 18.75), each edge on Chromium's pixel, so they don't drift.
-            let edge = |k: usize| (k as f32 * 26.75 + 0.001).round();
-            div()
-                .id(("skill", n))
-                .h(px(edge(n + 1) - edge(n)))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(8.))
-                .px(px(16.))
-                .py(px(4.))
-                .text_px(12.5)
-                .cursor_pointer()
-                // `data-selected`, which index.css also outlines for the board's lasso (2px of the accent, inside).
-                .when(lit, |d| {
-                    d.bg(white(0.05))
-                        .border_2()
-                        .border_color(theme::accent())
-                        .px(px(14.))
-                        .py(px(2.))
-                })
-                .child(icon(
-                    if i.style.is_some() {
-                        Icon::Palette
-                    } else if i.builtin {
-                        Icon::Layers
-                    } else {
-                        Icon::Sparkles
-                    },
-                    12.,
-                    theme::faint(),
-                ))
-                .child(div().flex_none().mono().text_color(theme::fg()).child(
+    let rows = items.iter().enumerate().map(|(n, i)| {
+        let item = i.clone();
+        let lit = n == selected;
+        // Rows of 26.75 (`py-1` round a line of 18.75), each edge on Chromium's pixel, so they don't drift.
+        let edge = |k: usize| (k as f32 * 26.75 + 0.001).round();
+        div()
+            .id(("skill", n))
+            .h(px(edge(n + 1) - edge(n)))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .px(px(16.))
+            .py(px(4.))
+            .text_px(12.5)
+            .cursor_pointer()
+            // `data-selected`, which index.css also outlines for the board's lasso (2px of the accent, inside).
+            .when(lit, |d| {
+                d.bg(white(0.05))
+                    .border_2()
+                    .border_color(theme::accent())
+                    .px(px(14.))
+                    .py(px(2.))
+            })
+            .child(icon(
+                if i.style.is_some() {
+                    Icon::Palette
+                } else if i.builtin {
+                    Icon::Layers
+                } else {
+                    Icon::Sparkles
+                },
+                12.,
+                theme::faint(),
+            ))
+            // Its width as Chromium has it, so the description after it starts where the React one does.
+            .child(
+                sized_text(
+                    window,
                     if i.style.is_some() {
                         i.name.clone()
                     } else {
                         format!("{}{}", i.prefix, i.name)
                     },
-                ))
-                .when(i.style == Some(true), |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .rounded(px(4.))
-                            .bg(white(0.1))
-                            .px(px(4.))
-                            .text_px(10.5)
-                            .text_color(theme::muted())
-                            .child("current"),
-                    )
-                })
-                .when(!i.description.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(theme::faint())
-                            .child(i.description.clone()),
-                    )
-                    .tooltip(tooltip::text(i.description.clone()))
-                })
-                .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                    if this.skills.selected != n {
-                        this.skills.selected = n;
-                        cx.notify();
-                    }
-                }))
-                .on_mouse_down(
-                    gpui::MouseButton::Left,
-                    cx.listener(move |this, _, window, cx| {
-                        window.prevent_default();
-                        this.pick_skill(&item, window, cx);
-                    }),
+                    theme::MONO,
+                    12.5,
+                    FontWeight::NORMAL,
                 )
-        });
+                .mono()
+                .text_color(theme::fg()),
+            )
+            .when(i.style == Some(true), |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .rounded(px(4.))
+                        .bg(white(0.1))
+                        .px(px(4.))
+                        .text_px(10.5)
+                        .text_color(theme::muted())
+                        .child("current"),
+                )
+            })
+            .when(!i.description.is_empty(), |d| {
+                d.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme::faint())
+                        .child(i.description.clone()),
+                )
+                .tooltip(tooltip::text(i.description.clone()))
+            })
+            .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                if this.skills.selected != n {
+                    this.skills.selected = n;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    window.prevent_default();
+                    this.pick_skill(&item, window, cx);
+                }),
+            )
+    });
     div()
         .id("skill-menu")
         .flex()
@@ -706,12 +715,14 @@ pub fn mode_select(
                             .child(
                                 div()
                                     .text_px(12.5)
+                                    .line_height(px(18.75))
                                     .text_color(theme::fg())
                                     .child(m.label),
                             )
                             .child(
                                 div()
                                     .text_px(11.5)
+                                    .line_height(px(17.25))
                                     .text_color(theme::faint())
                                     .child(m.description),
                             ),

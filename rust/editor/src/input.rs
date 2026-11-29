@@ -213,6 +213,22 @@ impl Focusable for TextInput {
 
 const BLINK: Duration = Duration::from_millis(530);
 
+/// How wide `code` is in the mono at 12px, unrounded.
+fn code_width(window: &Window, code: &SharedString) -> Pixels {
+    let run = gpui::TextRun {
+        len: code.len(),
+        font: gpui::font(MONO),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(code.clone(), px(12.), &[run], None)
+        .width
+}
+
 impl TextInput {
     /// A single-line field, in `ui/controls.tsx`'s `Input` style.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -1116,6 +1132,10 @@ impl TextInput {
                     .child(
                         div()
                             .flex_shrink_0()
+                            // As wide as Chromium makes it (its fraction kept), so the label after it starts where
+                            // the React list's does: GPUI rounds a text's width up to a whole pixel.
+                            .w(code_width(window, &item.code) + px(0.001))
+                            .whitespace_nowrap()
                             .font_family(MONO)
                             .text_size(px(12.))
                             .text_color(MenuColors::code())

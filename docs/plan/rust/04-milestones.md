@@ -310,6 +310,11 @@ screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, ov
 link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
 are the model's unit tests and the screens so far).
 
+G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `huntaway_ui::composer`, compared on six
+screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
+recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
+or ACP config's own models, and the composer's `tests/ui` files.
+
 ## G4: code
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

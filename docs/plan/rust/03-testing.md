@@ -316,6 +316,31 @@ crate's own dev page, where the crate matches to the 64th), 0.11px over the repl
 half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
 composer too, which the GPUI page doesn't draw.
 
+### The composer
+
+G3.4's screens are a task in progress on the plain demo board (`/profile/Default?task=DEMO-3`), reached on both pages
+by `actions` (a click in the field and typing: the GPUI field is a real one), but the file, which the React page pastes
+(`steps`) and the GPUI page attaches with `&attach=`. Each sits on the page around it, which alone is `task.thread`'s
+1.19 %:
+
+| Screen | Measured | Threshold | Outside text | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `composer.draft` (two lines typed) | 1.25 % | 1.5 % | 0.28 % | 0.42 % |
+| `composer.mode` (the permission mode's menu) | 1.49 % | 1.6 % | 0.20 % | 0.3 % |
+| `composer.completion` (the `@` list) | 1.81 % | 2.3 % | 0.18 % | 0.3 % |
+| `composer.skills` (the `/` menu) | 2.23 % | 2.9 % | 0.18 % | 0.3 % |
+| `composer.attachment` | 1.20 % | 1.5 % | 0.22 % | 0.33 % |
+| `composer.phone` (390×844) | 2.86 % | 3.5 % | 0.76 % | 1.1 % |
+
+The three over 1.5 % are rows of text over the 1.19 % page (and the phone's thread and header, `task.phone`'s);
+outside text they are under 0.2 % but the phone's. **Recording** isn't in the cases file: the React page shows the
+microphone only when the host has a speech model, and records only from a microphone, which CI's plain `--demo` server
+and browser haven't. By hand, with an empty file at `<data dir>/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf` (it
+reads as installed) and `UI_COMPARE_ARGS` with ui-compare's flags and `--use-fake-ui-for-media-stream
+--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<a silent wav>`, a screen of the actions
+`[{"click": [640, 800]}, {"click": [928, 828]}, {"wait": 300}, {"move": [640, 600]}]` (the field, then the microphone)
+measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and finish.
+
 ## Tools for agents
 
 | Tool | Change |
