@@ -458,3 +458,243 @@ pub async fn fill_sign_in(call: DriverCall<'_>, fill: &Fill) -> Result<SignedIn,
         tab_id: tab,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    // signInFill.test.ts: the sign-in sequence over a scripted Cua Driver.
+
+    /// With what a form encodes and `encodeURIComponent` doesn't: `!` `'` `(` `)` `~`.
+    const SECRET: &str = "s3cret Pa55&!'(~)";
+
+    fn login_refs() -> Vec<Value> {
+        serde_json::from_value(json!([
+            {"frame": "main", "label": null, "node": "label", "ref": "p1:0"},
+            {"frame": "main", "label": "name=email id=email type=email", "node": "input", "ref": "p1:1"},
+            {"frame": "main", "label": "name=pw id=pw type=password", "node": "input", "ref": "p1:3"},
+            {"frame": "main", "label": "type=button", "node": "button", "ref": "p1:4"},
+            {"frame": "main", "label": "type=submit", "node": "button", "ref": "p1:5"}
+        ]))
+        .unwrap()
+    }
+
+    fn ok(sc: Value) -> DriverAnswer {
+        let mut s = json!({"status": "ok"});
+        if let (Some(o), Value::Object(m)) = (s.as_object_mut(), sc) {
+            o.extend(m);
+        }
+        DriverAnswer::Result(json!({"content": [], "structuredContent": s}))
+    }
+
+    type Calls = Arc<Mutex<Vec<(String, Value)>>>;
+
+    /// A driver whose one tab is at `url`, recording the calls it gets; `type_answer` replaces `browser_type`'s answer.
+    fn scripted(
+        url: &str,
+        type_answer: Option<Value>,
+    ) -> (
+        impl Fn(String, Value) -> BoxFuture<'static, Result<DriverAnswer, RpcError>> + Send + Sync,
+        Calls,
+    ) {
+        let calls: Calls = Arc::default();
+        let tab = Arc::new(Mutex::new(url.to_owned()));
+        let log = calls.clone();
+        let call = move |tool: String, args: Value| {
+            log.lock().unwrap().push((tool.clone(), args.clone()));
+            let mut tab = tab.lock().unwrap();
+            let answer = match tool.as_str() {
+                "browser_prepare" => ok(json!({"prepared_pid": 42})),
+                "list_windows" => ok(json!({"windows": [{"pid": 42, "window_id": 7}]})),
+                "get_browser_state" if !args["pid"].is_null() => {
+                    ok(json!({"target_id": "bt-1", "tabs": [{"tab_id": "tab-1", "active": true}]}))
+                }
+                "get_browser_state" => {
+                    let refs = if tab.ends_with("/login") { login_refs() } else { vec![] };
+                    ok(json!({"url": *tab, "refs": refs}))
+                }
+                "browser_navigate" => {
+                    *tab = args["url"].as_str().unwrap_or("").to_owned();
+                    ok(json!({}))
+                }
+                "browser_type" => match &type_answer {
+                    None => ok(json!({})),
+                    Some(a) => DriverAnswer::Result(a.clone()),
+                },
+                "browser_click" => {
+                    // As a browser sends a GET form.
+                    let origin = url::Url::parse(&tab).unwrap().origin().ascii_serialization();
+                    *tab = format!("{origin}/home?pw={}#x", form_encoded(SECRET));
+                    ok(json!({}))
+                }
+                other => DriverAnswer::Error(format!("no tool {other}")),
+            };
+            Box::pin(async move { Ok(answer) }) as BoxFuture<'static, _>
+        };
+        (call, calls)
+    }
+
+    fn fill(over: impl FnOnce(&mut Fill)) -> Fill {
+        let mut f = Fill {
+            url: "https://login.example.test/login".into(),
+            origin: "https://login.example.test".into(),
+            username: "ada@example.test".into(),
+            password: SECRET.into(),
+            fresh: "huntaway-sign-in-1".into(),
+            ..Fill::default()
+        };
+        over(&mut f);
+        f
+    }
+
+    fn tools(calls: &Calls) -> Vec<String> {
+        calls.lock().unwrap().iter().map(|(t, _)| t.clone()).collect()
+    }
+
+    #[test]
+    fn reads_origins_masks_usernames_and_scrubs_a_secret_as_typed_and_as_encoded() {
+        assert_eq!(
+            origin_of("HTTPS://Login.Example.test:443/a?b").as_deref(),
+            Some("https://login.example.test")
+        );
+        assert_eq!(
+            origin_of("http://site.test:8000/x").as_deref(),
+            Some("http://site.test:8000")
+        );
+        assert_eq!(origin_of("file:///etc/passwd"), None);
+        assert_eq!(origin_of("not a url"), None);
+        assert_eq!(mask_username("ada@example.test"), "a***@example.test");
+        assert_eq!(mask_username("ada"), "a***");
+        let form = form_encoded(SECRET);
+        assert_eq!(
+            scrub(
+                &format!("a {SECRET} b {} c {form}", encode_uri_component(SECRET)),
+                SECRET
+            ),
+            "a *** b *** c ***"
+        );
+        assert_eq!(scrub("pw=Passw0rd%21", "Passw0rd!"), "pw=***");
+        assert!(carries("https://x.test/done?user=a&pw=its%28me%29%7E", "its(me)~"));
+        assert!(carries("https://x.test/done#pw=Hunter2%21", "Hunter2!"));
+        assert!(!carries("https://x.test/done?user=a", "Hunter2!"));
+        assert_eq!(
+            shown_address(&format!("https://x.test/done?pw={form}#t"), SECRET),
+            "https://x.test/done"
+        );
+    }
+
+    #[test]
+    fn picks_the_password_input_the_username_input_before_it_and_the_submit_button_after_it() {
+        assert_eq!(
+            pick_login_fields(&login_refs()),
+            Some(LoginFields {
+                username: Some(Field {
+                    r#ref: "p1:1".into(),
+                    kind: "email".into()
+                }),
+                password: Field {
+                    r#ref: "p1:3".into(),
+                    kind: "password".into()
+                },
+                submit: Some("p1:5".into()),
+            })
+        );
+        assert_eq!(pick_login_fields(&login_refs()[..2]), None);
+    }
+
+    #[tokio::test]
+    async fn opens_its_own_browser_on_the_page_types_both_fields_and_submits() {
+        let (call, calls) = scripted("about:blank", None);
+        let done = fill_sign_in(&call, &fill(|_| {})).await.unwrap();
+        assert_eq!(
+            tools(&calls)[..5],
+            ["browser_prepare", "list_windows", "get_browser_state", "browser_navigate", "get_browser_state"]
+        );
+        let all = calls.lock().unwrap().clone();
+        assert_eq!(
+            all[0].1,
+            json!({"session": "huntaway-sign-in-1", "allow_launch": true, "profile": {"mode": "isolated_new"}})
+        );
+        let typed: Vec<Value> = all
+            .iter()
+            .filter(|(t, _)| t == "browser_type")
+            .map(|(_, a)| json!([a["ref"], a["text"], a["replace"]]))
+            .collect();
+        assert_eq!(
+            typed,
+            [json!(["p1:1", "ada@example.test", false]), json!(["p1:3", SECRET, true])]
+        );
+        let click = all.iter().find(|(t, _)| t == "browser_click").unwrap();
+        assert_eq!(click.1["delivery_mode"], "foreground");
+        // The tab is taken off the address the GET form put the password in.
+        assert_eq!(
+            all.last().unwrap(),
+            &(
+                "browser_navigate".to_owned(),
+                json!({"session": "huntaway-sign-in-1", "target_id": "bt-1", "tab_id": "tab-1", "url": "https://login.example.test/home"})
+            )
+        );
+        assert_eq!(
+            serde_json::to_value(&done).unwrap(),
+            json!({
+                "origin": "https://login.example.test",
+                "username_hint": "a***@example.test",
+                "submitted": true,
+                "page_url": "https://login.example.test/home",
+                "password_in_address": true,
+                "session": "huntaway-sign-in-1",
+                "target_id": "bt-1",
+                "tab_id": "tab-1",
+            })
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fills_the_callers_tab_but_types_nothing_on_another_origin() {
+        let tab = |f: &mut Fill| {
+            f.session = Some("mine".into());
+            f.target_id = Some("bt-9".into());
+            f.tab_id = Some("tab-9".into());
+        };
+        let (own, own_calls) = scripted("https://login.example.test/login", None);
+        assert_eq!(fill_sign_in(&own, &fill(tab)).await.unwrap().tab_id, "tab-9");
+        assert!(!tools(&own_calls).contains(&"browser_prepare".to_owned()));
+
+        let (look, look_calls) = scripted("https://login.example.test.evil.test/login", None);
+        match fill_sign_in(&look, &fill(tab)).await {
+            Err(RpcError::Invalid { reason, .. }) => {
+                assert!(reason.contains("login.example.test.evil.test"), "{reason}")
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!tools(&look_calls).contains(&"browser_type".to_owned()));
+
+        let half = fill_sign_in(&own, &fill(|f| f.target_id = Some("bt-9".into()))).await;
+        assert!(matches!(half, Err(RpcError::Invalid { .. })));
+    }
+
+    #[tokio::test]
+    async fn a_driver_refusal_is_told_without_the_password() {
+        let refusal = json!({"content": [{"type": "text", "text": format!("could not type {SECRET}")}],
+            "structuredContent": {"status": "refused"}, "isError": true});
+        let (call, _) = scripted("https://login.example.test/login", Some(refusal));
+        let e = fill_sign_in(
+            &call,
+            &fill(|f| {
+                f.session = Some("s".into());
+                f.target_id = Some("bt-1".into());
+                f.tab_id = Some("tab-1".into());
+            }),
+        )
+        .await;
+        match e {
+            Err(RpcError::Unavailable { reason, .. }) => {
+                assert!(reason.contains("could not type ***"), "{reason}");
+                assert!(!reason.contains("s3cret"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}

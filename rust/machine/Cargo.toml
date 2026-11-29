@@ -44,3 +44,5 @@ tokio = { workspace = true, features = ["test-util"] }
 # R7.7: the browser's tests call its tools as a run does, through the dispatcher.
 huntaway-runs = { path = "../runs" }
 uuid = { workspace = true }
+# R7.9: the fake spacesd the Spaces' tests run on 127.0.0.1.
+axum = "0.8"
