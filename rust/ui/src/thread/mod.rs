@@ -12,12 +12,14 @@
 //! the thread grows, and keeps what's on screen where it was as older pages come in above it. Scrolled near the top, it
 //! loads the page before.
 //!
-//! What's drawn as a placeholder until G3.3: the request cards (permissions, questions, quizzes, connections), the
-//! assistant's suggestions, HTML pages, interactive (A2UI) replies. Not done: rewinding from a user message (G3.5's
+//! The cards (G3.3) are [`cards`]': the request cards (permissions, questions, plans, the board's approvals, quizzes,
+//! connections), the assistant's suggestions, interactive (A2UI) replies and HTML pages (in frames, crate::frames).
+//! Not done: rewinding from a user message (G3.5's
 //! turns), attachments under a user message, a published document's link under its call, revealing a subagent in the
 //! main thread from elsewhere, folding finished turns (the experiment; [`model::finished_turns`] is ported and drawn when
 //! `fold_turns` is set), selecting text across rows (each Markdown row selects its own).
 
+mod cards;
 pub mod model;
 mod rows;
 mod text;
@@ -103,6 +105,12 @@ pub struct ThreadView {
     client: Client,
     /// The task as asked for: its id or key.
     want: String,
+    /// Its host's id, once the board has it.
+    host: String,
+    /// Itself, for the cards' buttons.
+    entity: WeakEntity<Self>,
+    /// What the cards keep between frames (G3.3).
+    cards: cards::Cards,
     task: Option<Arc<Task>>,
     /// Where its paths are shown relative to (its worktree, or its project's repository).
     cwd: Option<String>,
@@ -169,9 +177,24 @@ impl ThreadView {
                 }
             }
         });
+        let (cards, frame_events) = cards::Cards::new(cx);
+        let frames = cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let mut events = frame_events;
+            while let Some((id, event)) = events.next().await {
+                if this
+                    .update(cx, |v, cx| v.frame_event(&id, event, cx))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
         ThreadView {
             client,
             want: task.to_owned(),
+            host: String::new(),
+            entity: cx.entity().downgrade(),
+            cards,
             task: None,
             cwd: None,
             handle: None,
@@ -195,7 +218,7 @@ impl ThreadView {
             settling: false,
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
-            _follow: vec![follow],
+            _follow: vec![follow, frames],
         }
     }
 
@@ -230,6 +253,7 @@ impl ThreadView {
         });
         let changed = self.task.as_ref().is_none_or(|t| !Arc::ptr_eq(t, &task));
         self.cwd = cwd;
+        self.host = host.clone();
         self.task = Some(task.clone());
         if self.handle.is_none()
             && let Some(handle) = self.client.thread(&host, &task.id)
@@ -291,6 +315,7 @@ impl ThreadView {
                 Some(&self.model),
             );
         }
+        self.sync_surfaces();
         let entries = self.entries_now();
         self.set_entries(entries, cx);
     }
@@ -707,38 +732,55 @@ impl Render for ThreadView {
         let viewport = f32::from(state.viewport_bounds().size.height);
         let thumb = huntaway_widgets::scroll::thumb(viewport, viewport + max, -offset)
             .filter(|_| self.scrollbar);
-        root.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(
-                    list(
-                        state,
-                        cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
-                    )
+        let scope = self.cards.frames.clone();
+        let full = self.render_full_page(window, cx);
+        root.on_key_down(cx.listener(|v, e: &gpui::KeyDownEvent, window, cx| {
+            // Keys 1-9 pick in the latest card that takes them, unless they're typed in a field.
+            let k = &e.keystroke;
+            if k.modifiers.control || k.modifiers.alt || k.modifiers.platform || e.is_held {
+                return;
+            }
+            if let Some(n) = k.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n))
+                && v.digit(n, window, cx)
+            {
+                cx.stop_propagation();
+            }
+        }))
+        .children(full)
+        .child(
+            scope.wrap(
+                div()
                     .flex_1()
-                    .h_full(),
-                )
-                .when_some(thumb, |d, (top, height)| {
-                    d.child(
-                        div()
-                            .relative()
-                            .flex_none()
-                            .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
-                            .h_full()
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top(px(top + 2.))
-                                    .left(px(2.))
-                                    .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
-                                    .h(px((height - 4.).max(8.)))
-                                    .rounded_full()
-                                    .bg(theme::scrollbar()),
-                            ),
+                    .min_h_0()
+                    .flex()
+                    .child(
+                        list(
+                            state,
+                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
+                        )
+                        .flex_1()
+                        .h_full(),
                     )
-                }),
+                    .when_some(thumb, |d, (top, height)| {
+                        d.child(
+                            div()
+                                .relative()
+                                .flex_none()
+                                .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
+                                .h_full()
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top(px(top + 2.))
+                                        .left(px(2.))
+                                        .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
+                                        .h(px((height - 4.).max(8.)))
+                                        .rounded_full()
+                                        .bg(theme::scrollbar()),
+                                ),
+                        )
+                    }),
+            ),
         )
     }
 }

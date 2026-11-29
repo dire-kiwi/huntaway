@@ -301,6 +301,92 @@
       }
     },
     {
+      "name": "profiles.githubAccounts",
+      "method": "profiles.githubAccounts"
+    },
+    {
+      "name": "profiles.githubRepos",
+      "method": "profiles.githubRepos",
+      "payload": {}
+    },
+    {
+      "name": "profiles.githubRepos, as an account",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "second"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, a search",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "hunt"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, a search in an owner's",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "acme/"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, nothing to search for",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "!!"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, an account gh isn't signed in to",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "nobody"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, not an account",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "not one!"
+      }
+    },
+    {
+      "name": "tasks.unmerged",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-5].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, a task in Done",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, no such task",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no pull request",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no such task",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {
@@ -589,6 +675,75 @@
       "method": "analytics.diskUsage",
       "payload": {
         "profile_id": "nobody"
+      }
+    },
+    {
+      "name": "browser.status, a task with no browser open",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "browser.status, no such task",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "browser.status, no task id",
+      "method": "browser.status",
+      "payload": {}
+    },
+    {
+      "name": "browser.status, no token",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      },
+      "token": "none"
+    },
+    {
+      "name": "browser.open, a viewer's ticket",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 640,
+        "height": 480
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.open, no such task",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "nope",
+        "url": "http://127.0.0.1:9/"
+      }
+    },
+    {
+      "name": "browser.open, a width that isn't an integer",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 1.5
+      },
+      "known": "a payload of the wrong type is worded as serde words it: rpc::word has Effect's words for a missing key only"
+    },
+    {
+      "name": "browser.pane, the desktop pane's ticket",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.pane, no such task",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "nope"
       }
     },
     {
@@ -2281,7 +2436,10 @@
     {
       "name": "tasks runs: tasks.send, with no agents",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "Go" },
+      "payload": {
+        "id": "$first.id",
+        "text": "Go"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2289,7 +2447,11 @@
     {
       "name": "tasks runs: tasks.send, queued for the turn's end, with no agents",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "Later", "queue": true },
+      "payload": {
+        "id": "$first.id",
+        "text": "Later",
+        "queue": true
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2297,7 +2459,10 @@
     {
       "name": "tasks runs: tasks.send, /new with no conversation",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "/new" },
+      "payload": {
+        "id": "$first.id",
+        "text": "/new"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2305,7 +2470,10 @@
     {
       "name": "tasks runs: tasks.send, no such task",
       "method": "tasks.send",
-      "payload": { "id": "nope", "text": "Go" },
+      "payload": {
+        "id": "nope",
+        "text": "Go"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2313,7 +2481,9 @@
     {
       "name": "tasks runs: tasks.stop, no run",
       "method": "tasks.stop",
-      "payload": { "id": "$first.id" },
+      "payload": {
+        "id": "$first.id"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2321,7 +2491,9 @@
     {
       "name": "tasks runs: tasks.stop, no such task",
       "method": "tasks.stop",
-      "payload": { "id": "nope" },
+      "payload": {
+        "id": "nope"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2329,7 +2501,9 @@
     {
       "name": "tasks runs: tasks.dropQueued, nothing queued",
       "method": "tasks.dropQueued",
-      "payload": { "id": "$first.id" },
+      "payload": {
+        "id": "$first.id"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2337,7 +2511,9 @@
     {
       "name": "tasks runs: tasks.dropQueued, no such task",
       "method": "tasks.dropQueued",
-      "payload": { "id": "nope" },
+      "payload": {
+        "id": "nope"
+      },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0

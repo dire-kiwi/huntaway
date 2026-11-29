@@ -35,6 +35,7 @@
 
 mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
+mod frames; // G3.3: iframes over the canvas
 mod page;
 mod router;
 mod storage;
@@ -132,6 +133,7 @@ pub fn start() {
                     if now_ms.is_some() {
                         huntaway_widgets::set_reduced_motion(true);
                     }
+                    install_frames(cx);
                     let client = huntaway_ui::live::connect(cx, url, token);
                     auth::start(&client, &store);
                     composer::start(&store, cx); // G3.4 hook
@@ -194,6 +196,7 @@ pub fn start() {
     gpui_platform::application_with_web_backend(backend)
         .with_assets(Assets)
         .run(move |cx| {
+            install_frames(cx);
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
             if server.is_none() {
@@ -353,6 +356,7 @@ fn thread_page(
     }
     huntaway_markdown::init(cx);
     huntaway_widgets::set_reduced_motion(still);
+    install_frames(cx);
     let Some(url) = server else {
         web_sys::console::error_1(&"?page=thread needs ?server=".into());
         return;
@@ -365,6 +369,11 @@ fn thread_page(
         view.scrollbar = scrollbar;
         view
     });
+}
+
+/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
+fn install_frames(cx: &mut gpui::App) {
+    huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

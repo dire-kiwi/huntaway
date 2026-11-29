@@ -8,7 +8,9 @@
 #   . $TMPDIR/thread-env   # HUNTAWAY_TEST_URL…, THREAD_TOOLS=TES-1, THREAD_SUBAGENT, THREAD_RUNNING, THREAD_LONG, THREAD_STREAMING
 #   node scripts/ui-compare.mjs --env $TMPDIR/thread-env --cases tests/parity/ui-cases.json --only '^thread'
 #
-# The keys are TES-1 to TES-5, in that order, on a fresh server. Stop it with scripts/test-server.sh stop.
+# The keys are TES-1 to TES-11, in that order, on a fresh server: then the cards' threads (G3.3), THREAD_PERMISSION
+# (TES-6), THREAD_QUESTION, THREAD_PLAN and THREAD_BOARD_QUESTION, waiting for their answers, and THREAD_A2UI and
+# THREAD_HTML (TES-11). Stop it with scripts/test-server.sh stop.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="$(mktemp)"
@@ -18,7 +20,7 @@ env_file="$(mktemp)"
 rpc() { "$root/apps/server/bin/huntaway" rpc --env "$HUNTAWAY_TEST_ENV" "$@"; }
 
 declare -A keys
-for kind in tools subagent running long streaming; do
+for kind in tools subagent running long streaming permission question plan board-question a2ui html; do
   task="$(rpc tasks.create "{\"task\":{\"profile_id\":\"$HUNTAWAY_TEST_PROFILE\",\"project_id\":\"$HUNTAWAY_TEST_PROJECT\",\"title\":\"The $kind thread\",\"description\":\"thread-$kind\",\"start\":true}}")"
   id="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).id)' "$task")"
   keys[$kind]="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).key)' "$task")"
@@ -32,6 +34,8 @@ for kind in tools subagent running long streaming; do
       running) [[ $page == *'"pnpm test --watch=false"'* ]] && break ;;
       streaming) [[ $page == *'src/a.test.ts:1'* ]] && break ;;
       tools) ((ends >= 2)) && break ;;
+      # The cards that wait for an answer: until the request is in the thread.
+      permission | question | plan) [[ $page == *'"status": "pending"'* ]] && break ;;
       *) ((ends >= 1)) && break ;;
     esac
     sleep 0.2
@@ -39,4 +43,5 @@ for kind in tools subagent running long streaming; do
 done
 cat "$env_file"
 echo "export THREAD_TOOLS=${keys[tools]} THREAD_SUBAGENT=${keys[subagent]} THREAD_RUNNING=${keys[running]} THREAD_LONG=${keys[long]} THREAD_STREAMING=${keys[streaming]}"
+echo "export THREAD_PERMISSION=${keys[permission]} THREAD_QUESTION=${keys[question]} THREAD_PLAN=${keys[plan]} THREAD_BOARD_QUESTION=${keys[board-question]} THREAD_A2UI=${keys[a2ui]} THREAD_HTML=${keys[html]}"
 rm -f "$env_file"
