@@ -31,7 +31,7 @@ impl SettingsPage {
                 Some(
                     "Features that are still being tried, each off until you switch it on, for the whole board. They \
                      may change or go away."
-                        .into_any_element(),
+                        .into(),
                 ),
                 None,
                 false,

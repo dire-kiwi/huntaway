@@ -135,7 +135,7 @@ pub fn time_ago(iso: &str) -> String {
 /// what it's for in a line under it. `small` is for a section among others on a longer page.
 pub fn panel_heading(
     title: &str,
-    description: Option<AnyElement>,
+    description: Option<SharedString>,
     help: Option<Vec<AnyElement>>,
     small: bool,
     buttons: Vec<AnyElement>,
@@ -185,13 +185,7 @@ pub fn panel_heading(
                     )
                 }),
         )
-        .children(description.map(|d| {
-            div()
-                .text_px(12.5)
-                .line_height(px(18.75))
-                .text_color(theme::faint())
-                .child(d)
-        }))
+        .children(description.map(|d| Para::new(d, theme::faint(), 12.5, 18.75)))
 }
 
 /// Help's paragraphs from plain strings.
@@ -396,4 +390,126 @@ pub fn stack_gaps(offset: f32, items: Vec<(f32, f32, AnyElement)>) -> Div {
         y += h;
     }
     out.h(px(snap(y) - base))
+}
+
+/// A paragraph laid out as Chromium lays it out: its lines `line` px apart, fractional (18.75 for 12.5px text on 1.5),
+/// where GPUI's own text rounds the line height to a whole pixel and a five-line paragraph ends a pixel and more from
+/// where Chromium's does, with everything under it. It wraps at its width, and is as tall as its lines.
+pub struct Para {
+    text: SharedString,
+    runs: Vec<TextRun>,
+    size: gpui::Pixels,
+    line: gpui::Pixels,
+}
+
+impl Para {
+    pub fn new(
+        text: impl Into<SharedString>,
+        color: impl Into<Hsla>,
+        size: f32,
+        line: f32,
+    ) -> Self {
+        Rich::new().sans(&text.into(), color).para(size, line)
+    }
+}
+
+impl Rich {
+    /// The text as a [`Para`] of `size` px on lines `line` px apart.
+    pub fn para(self, size: f32, line: f32) -> Para {
+        Para {
+            text: self.text.into(),
+            runs: self.runs,
+            size: px(size),
+            line: px(line),
+        }
+    }
+}
+
+fn wrap(
+    window: &mut gpui::Window,
+    para: (&SharedString, &[TextRun], gpui::Pixels),
+    width: Option<gpui::Pixels>,
+) -> Vec<gpui::WrappedLine> {
+    let (text, runs, size) = para;
+    window
+        .text_system()
+        .shape_text(text.clone(), size, runs, width, None)
+        .map(|l| l.into_vec())
+        .unwrap_or_default()
+}
+
+impl gpui::Element for Para {
+    type RequestLayoutState = ();
+    type PrepaintState = Vec<gpui::WrappedLine>;
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut gpui::Window,
+        _: &mut gpui::App,
+    ) -> (gpui::LayoutId, ()) {
+        let (text, runs, size, line) = (self.text.clone(), self.runs.clone(), self.size, self.line);
+        let id = window.request_measured_layout(
+            gpui::Style::default(),
+            move |known, available, window, _| {
+                let width = known.width.or(match available.width {
+                    gpui::AvailableSpace::Definite(w) => Some(w),
+                    _ => None,
+                });
+                let lines = wrap(window, (&text, &runs, size), width);
+                let rows: usize = lines.iter().map(|l| l.wrap_boundaries.len() + 1).sum();
+                let widest = lines
+                    .iter()
+                    .map(|l| l.unwrapped_layout.width)
+                    .fold(px(0.), |a, b| if b > a { b } else { a });
+                gpui::Size {
+                    width: width.unwrap_or(widest),
+                    height: line * rows.max(1) as f32,
+                }
+            },
+        );
+        (id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: gpui::Bounds<gpui::Pixels>,
+        _: &mut (),
+        window: &mut gpui::Window,
+        _: &mut gpui::App,
+    ) -> Self::PrepaintState {
+        wrap(
+            window,
+            (&self.text, &self.runs, self.size),
+            Some(bounds.size.width),
+        )
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: gpui::Bounds<gpui::Pixels>,
+        _: &mut (),
+        lines: &mut Self::PrepaintState,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) {
+        let mut origin = bounds.origin;
+        for l in lines.iter() {
+            let _ = l.paint(origin, self.line, gpui::TextAlign::Left, None, window, cx);
+            origin.y += self.line * (l.wrap_boundaries.len() + 1) as f32;
+        }
+    }
 }

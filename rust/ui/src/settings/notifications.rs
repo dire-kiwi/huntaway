@@ -215,7 +215,7 @@ impl SettingsPage {
         div()
             .child(panel_heading(
                 "Notifications",
-                Some("How this browser tells you that a task needs you. Kept in this browser.".into_any_element()),
+                Some("How this browser tells you that a task needs you. Kept in this browser.".into()),
                 Some(help_text(&[
                     "They come while the board is open in this browser. One of its tabs or windows notifies, and none \
                      do for the task open in a focused window.",

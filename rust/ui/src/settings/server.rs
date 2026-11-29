@@ -117,11 +117,16 @@ pub fn running_server(status: &Value, info: Option<&Value>) -> Vec<AnyElement> {
             theme::accent(),
         );
     }
-    let mut out = vec![div().child(first.build()).into_any_element()];
+    let mut out = vec![div().child(first.para(12.5, 18.75)).into_any_element()];
     if let Some(exe) = release["exe"].as_str() {
         out.push(
             div()
-                .child(Rich::new().sans("From ", muted).mono(exe, muted).build())
+                .child(
+                    Rich::new()
+                        .sans("From ", muted)
+                        .mono(exe, muted)
+                        .para(12.5, 18.75),
+                )
                 .into_any_element(),
         );
     }
@@ -132,7 +137,7 @@ pub fn running_server(status: &Value, info: Option<&Value>) -> Vec<AnyElement> {
                     Rich::new()
                         .sans("Data folder ", muted)
                         .mono(i["data_dir"].as_str().unwrap_or(""), muted)
-                        .build(),
+                        .para(12.5, 18.75),
                 )
                 .into_any_element(),
         );
@@ -250,7 +255,7 @@ impl SettingsPage {
                     } else {
                         r.sans(", the same as the running server", muted)
                     };
-                    lines.push(div().child(r.build()).into_any_element());
+                    lines.push(div().child(r.para(12.5, 18.75)).into_any_element());
                 } else if release.is_none() {
                     lines.push(
                         div()
@@ -286,7 +291,7 @@ impl SettingsPage {
                     } else {
                         r.sans(", not checked yet", muted)
                     };
-                    lines.push(div().child(r.build()).into_any_element());
+                    lines.push(div().child(r.para(12.5, 18.75)).into_any_element());
                 }
             }
         }
@@ -294,7 +299,7 @@ impl SettingsPage {
             .child(panel_heading(
                 "Server",
                 (!small).then(|| {
-                    "What this board's own server runs, and its restarts and updates.".into_any_element()
+                    "What this board's own server runs, and its restarts and updates.".into()
                 }),
                 (!small).then(|| {
                     help_text(&[

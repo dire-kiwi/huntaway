@@ -81,8 +81,9 @@ fn short(c: Option<&str>) -> Option<String> {
     c.map(|c| c.chars().take(7).collect())
 }
 
-/// The version line (`HostVersion`): what the host runs, and whether it needs an update.
-pub fn host_version(board: &Board, host: &Host) -> Option<AnyElement> {
+/// The version line (`HostVersion`): what the host runs, and whether it needs an update. `mt` is its `mt-0.5`, which
+/// collapses into the margin above it on a host's page (`space-y-1`, a block box).
+pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
     let outdated = host.status.as_deref() == Some("needs_update");
     if host.version.is_none() && !outdated {
         return None;
@@ -94,7 +95,7 @@ pub fn host_version(board: &Board, host: &Host) -> Option<AnyElement> {
         && host.commit != local.and_then(|l| l.commit.clone());
     Some(
         div()
-            .mt(px(2.))
+            .mt(px(mt))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -152,7 +153,7 @@ impl SettingsPage {
         div()
             .child(panel_heading(
                 "Hosts",
-                Some("The machines whose projects and agents this board shows.".into_any_element()),
+                Some("The machines whose projects and agents this board shows.".into()),
                 Some(vec![
                     div()
                         .child(
@@ -338,7 +339,7 @@ impl SettingsPage {
                     .flex_1()
                     .child(name)
                     .child(super::parts::facts(facts))
-                    .children(host_version(board, host))
+                    .children(host_version(board, host, 2.))
                     .children(
                         rename_action
                             .error

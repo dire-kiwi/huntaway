@@ -213,7 +213,7 @@ impl SettingsPage {
                 "Profiles",
                 Some(
                     "A board of its own for each kind of work (work, personal), with its own projects and agent settings."
-                        .into_any_element(),
+                        .into(),
                 ),
                 Some(help_text(&[
                     "Profiles are set up on each host and appear together by name. Each picks which of its host's agent \

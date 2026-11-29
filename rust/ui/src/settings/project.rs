@@ -199,15 +199,15 @@ pub fn patch_of(
     patch
 }
 
-/// The board's columns, for the status scripts (`STATUSES`).
+/// The board's columns, for the status scripts (`STATUSES`): Backlog last, as the client lists them.
 const STATUSES: [(&str, &str); 7] = [
-    ("backlog", "Backlog"),
     ("todo", "To do"),
     ("in_progress", "In progress"),
     ("needs_attention", "Needs attention"),
     ("in_review", "In review"),
     ("ready_for_merge", "Ready for merge"),
     ("done", "Done"),
+    ("backlog", "Backlog"),
 ];
 
 impl SettingsPage {
@@ -490,7 +490,7 @@ impl SettingsPage {
             .gap(px(24.))
             .child(panel_heading(
                 current.label,
-                Some(current.description.into_any_element()),
+                Some(current.description.into()),
                 help,
                 false,
                 vec![],

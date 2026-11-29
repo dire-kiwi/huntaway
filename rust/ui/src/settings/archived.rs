@@ -149,7 +149,7 @@ impl SettingsPage {
                 "Archived projects",
                 Some(
                     "Projects taken off the board. Their tasks, worktrees and branches are kept."
-                        .into_any_element(),
+                        .into(),
                 ),
                 None,
                 false,

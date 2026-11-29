@@ -33,7 +33,7 @@ impl SettingsPage {
         div()
             .child(panel_heading(
                 "Plugins",
-                Some("What this host's plugins add to the board.".into_any_element()),
+                Some("What this host's plugins add to the board.".into()),
                 Some(help_text(&[
                     "A plugin can add a page to the sidebar, an MCP server for agents, and a section of settings of \
                      its own, shown here. A project turns a plugin's MCP server off in its Skills and MCP settings.",
@@ -84,7 +84,7 @@ impl SettingsPage {
                                 p["description"]
                                     .as_str()
                                     .filter(|d| !d.is_empty())
-                                    .map(|d| div().child(d.to_string())),
+                                    .map(|d| super::parts::Para::new(d.to_string(), muted, 12.5, 18.75)),
                             )
                             .when(p["mcp"].is_object(), |d| {
                                 let mut r = Rich::new()
@@ -93,7 +93,7 @@ impl SettingsPage {
                                 if !tools.is_empty() {
                                     r = r.sans(&format!(": {}", tools.join(", ")), muted);
                                 }
-                                d.child(div().child(r.sans(".", muted).build()))
+                                d.child(div().child(r.sans(".", muted).para(12.5, 18.75)))
                             })
                             .children(p["error"].as_str().map(|e| {
                                 div().text_color(tw::red_400()).child(format!("It isn't running: {e}"))

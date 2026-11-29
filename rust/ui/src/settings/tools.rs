@@ -479,7 +479,7 @@ impl SettingsPage {
                 "Skills and MCP",
                 Some(
                     "Skills and MCP servers for agents, kept on the host rather than in a repository. Saved as you change them."
-                        .into_any_element(),
+                        .into(),
                 ),
                 Some(vec![
                     div()

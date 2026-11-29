@@ -212,7 +212,7 @@ impl SettingsPage {
                 Some(
                     "What each profile's assistant reaches beyond the board: its Google account (Gmail, Calendar and \
                      Drive)."
-                        .into_any_element(),
+                        .into(),
                 ),
                 None,
                 false,
@@ -449,10 +449,15 @@ impl SettingsPage {
                             .on_click(act("check")),
                     ),
             )
-            .child(div().text_color(theme::muted()).child(format!(
-                "Gmail, Calendar and Drive for the assistant and its routines, through a Google Workspace MCP server \
-                 on {st_host}. Project tasks don't get it."
-            )))
+            .child(super::parts::Para::new(
+                format!(
+                    "Gmail, Calendar and Drive for the assistant and its routines, through a Google Workspace MCP \
+                     server on {st_host}. Project tasks don't get it."
+                ),
+                theme::muted(),
+                12.5,
+                18.75,
+            ))
             .when(st["verified"].as_bool() == Some(true), |d| {
                 d.child(div().text_color(tw::emerald_400()).child("Google took its sign-in just now."))
             })

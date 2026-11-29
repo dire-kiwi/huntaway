@@ -392,7 +392,7 @@ impl SettingsPage {
         div()
             .child(panel_heading(
                 "Keyboard shortcuts",
-                Some("The keys the board takes when you're not typing in a field.".into_any_element()),
+                Some("The keys the board takes when you're not typing in a field.".into()),
                 Some(help_text(&[
                     "Click one that can change, then press its new key (Esc leaves it as it is). The changes are \
                      kept in this browser.",

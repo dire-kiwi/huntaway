@@ -22,7 +22,7 @@ use huntaway_widgets::theme;
 use serde_json::{Value, json};
 
 use super::hosts::{host_version, status_of};
-use super::parts::{Rich, can_run_agents, card, dot, error_line, time_ago};
+use super::parts::{Para, Rich, can_run_agents, card, dot, error_line, time_ago};
 use super::{SettingsPage, View, header};
 
 pub const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
@@ -47,24 +47,27 @@ fn mode_label(m: &str) -> &str {
 }
 
 /// A section of the page: its heading and the line under it (`text-[13px] font-semibold`, `mb-1`).
-fn section(title: &str, about: Option<AnyElement>, body: AnyElement) -> AnyElement {
+fn section(title: &str, about: Option<Para>, body: AnyElement) -> AnyElement {
     div()
-        .child(
-            div()
-                .mb(px(4.))
-                .text_px(13.)
-                .semibold()
-                .child(title.to_string()),
-        )
-        .children(about.map(|a| {
-            div()
-                .mb(px(12.))
-                .text_px(12.5)
-                .text_color(theme::muted())
-                .child(a)
-        }))
+        .child(section_title(title))
+        .children(about.map(|a| div().mb(px(12.)).child(a)))
         .child(body)
         .into_any_element()
+}
+
+/// A section's heading: 13px semibold on Chromium's 19.5px line, 4px over what follows.
+pub fn section_title(title: &str) -> gpui::Div {
+    div()
+        .mb(px(4.))
+        .h(px(19.5))
+        .text_px(13.)
+        .semibold()
+        .child(title.to_string())
+}
+
+/// The muted paragraph under a section's heading.
+pub fn about(text: &str) -> Para {
+    Para::new(text.to_string(), theme::muted(), 12.5, 18.75)
 }
 
 /// A synced setting's name as the user knows it (`syncLabel`).
@@ -207,10 +210,10 @@ impl SettingsPage {
                 .gap(px(4.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(div().child(info))
-                .children(host_version(&board, &host))
+                .child(div().h(px(18.75)).child(info))
+                .children(host_version(&board, &host, 0.))
                 .when(host.connected && !agents, |d| {
-                    d.child(div().child(
+                    d.child(about(
                         "Board only: this host can't run agents (no claude or ia-shim). New projects go on hosts that can.",
                     ))
                 })
@@ -228,11 +231,8 @@ impl SettingsPage {
             if agents && let Some(row) = self.agent_defaults(&board, &host, window, cx) {
                 sections.push(section(
                     "Agent defaults",
-                    Some(
-                        "For every agent on this host. A model set on a thread, project or profile, an effort set on a \
-                         thread, or a permission mode set on a thread or project, takes precedence."
-                            .into_any_element(),
-                    ),
+                    Some(about("For every agent on this host. A model set on a thread, project or profile, an effort set on a \
+                         thread, or a permission mode set on a thread or project, takes precedence.")),
                     row,
                 ));
             }
@@ -240,15 +240,12 @@ impl SettingsPage {
                 let row = self.settings_sync(&board, &host, cx);
                 sections.push(section(
                     "Settings sync",
-                    Some(
-                        "On unless switched off: the board's settings are the same on every host, whichever one you \
+                    Some(about("On unless switched off: the board's settings are the same on every host, whichever one you \
                          use. The agent defaults, terminal tools, experiments, global skills, MCP servers and skill \
                          sources, the profiles themselves with their settings, skill switches and approvals, and agent \
                          configs' options sync; profiles and configs are matched by name. A profile removed elsewhere \
                          stays on a host where it still has projects or tasks. Folders, logins, tokens, links and the \
-                         SOCKS proxy stay each host's own."
-                            .into_any_element(),
-                    ),
+                         SOCKS proxy stay each host's own.")),
                     row,
                 ));
             }
@@ -260,12 +257,9 @@ impl SettingsPage {
             if let Some(row) = self.terminal_tools(&board, &host, window, cx) {
                 sections.push(section(
                     "Terminal tools",
-                    Some(
-                        "TUI programs or scripts to open from a task, next to its Terminal tab. Each runs in its own tmux \
+                    Some(about("TUI programs or scripts to open from a task, next to its Terminal tab. Each runs in its own tmux \
                          session in the task's worktree, through your login shell, and keeps running while the board is \
-                         open; a couple of minutes after the last board showing it closes, it ends."
-                            .into_any_element(),
-                    ),
+                         open; a couple of minutes after the last board showing it closes, it ends.")),
                     row,
                 ));
             }
@@ -560,11 +554,11 @@ impl SettingsPage {
             .px(px(16.))
             .py(px(12.))
             .child(toggle)
-            .child(div().mt(px(4.)).text_px(12.).text_color(theme::faint()).child(if enabled {
+            .child(div().mt(px(4.)).child(Para::new(if enabled {
                 "A setting changed here goes to the other hosts, and theirs come here. If two hosts change the same setting while one is disconnected, the later change wins and the other value is listed below."
             } else {
                 "Off: this host keeps its own settings while the rest of the board shares theirs. Turned on again, it takes the board's values where they differ, and its own are listed here to use instead."
-            }))
+            }, theme::faint(), 12., 18.)))
             .when(enabled && !lost.is_empty(), |d| {
                 d.child(
                     div()
@@ -921,9 +915,9 @@ impl SettingsPage {
         let this = cx.entity().downgrade();
         Some(
             div()
-                .child(div().mb(px(4.)).text_px(13.).semibold().child("SOCKS proxy"))
+                .child(section_title("SOCKS proxy"))
                 .child(
-                    div().mb(px(12.)).text_px(12.5).text_color(theme::muted()).child(
+                    div().mb(px(12.)).child(
                         Rich::new()
                             .sans("For previews only reachable through a VPN or an SSH tunnel (", theme::muted())
                             .mono("ssh -D 1080 host", theme::fg())
@@ -931,7 +925,7 @@ impl SettingsPage {
                                 "): this host checks them, and its tasks' browser opens every page, through it. Pages on this machine don't go through it.",
                                 theme::muted(),
                             )
-                            .build(),
+                            .para(12.5, 18.75),
                     ),
                 )
                 .child(

@@ -230,7 +230,7 @@ impl SettingsPage {
                 "Agent configs",
                 Some(
                     "The Claude Code, Codex and ACP agent logins on each host, for profiles and projects to pick from."
-                        .into_any_element(),
+                        .into(),
                 ),
                 Some(vec![
                     div()

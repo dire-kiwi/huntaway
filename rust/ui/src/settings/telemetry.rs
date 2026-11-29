@@ -340,9 +340,9 @@ impl SettingsPage {
         };
         Some(
             div()
-                .child(div().mb(px(4.)).text_px(13.).semibold().child("Telemetry"))
+                .child(super::host_page::section_title("Telemetry"))
                 .child(
-                    div().mb(px(12.)).text_px(12.5).text_color(theme::muted()).child(
+                    div().mb(px(12.)).child(
                         Rich::new()
                             .sans(
                                 "Send this host's runs, costs, agents' events and logs to a ClickHouse of your own, to query across hosts and keep for longer. Only the profiles that say so send their tasks', and never prompts, messages, tool input or output, or diffs. Create the tables first with ",
@@ -350,7 +350,7 @@ impl SettingsPage {
                             )
                             .mono("huntaway telemetry init", theme::fg())
                             .sans(".", theme::muted())
-                            .build(),
+                            .para(12.5, 18.75),
                     ),
                 )
                 .child(

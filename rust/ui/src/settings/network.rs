@@ -89,7 +89,7 @@ impl SettingsPage {
                 Some(
                     "Open the board from another machine. The token in its URL grants full control, so share it only \
                      over a trusted network."
-                        .into_any_element(),
+                        .into(),
                 ),
                 None,
                 false,

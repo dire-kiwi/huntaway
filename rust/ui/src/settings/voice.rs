@@ -101,7 +101,7 @@ impl SettingsPage {
                      this server, with a model it downloads.",
                     dictation_keys()
                 )
-                .into_any_element(),
+                .into(),
             ),
             Some(vec![
                 div()
@@ -134,7 +134,6 @@ impl SettingsPage {
         let models = st["models"].as_array().cloned().unwrap_or_default();
         let active = st["active"].as_str().map(String::from);
         let this = cx.entity().downgrade();
-        let n = models.len();
         let rows = models.iter().enumerate().map(|(i, m)| {
             let id = m["id"].as_str().unwrap_or_default().to_string();
             let name = m["name"].as_str().unwrap_or_default().to_string();
@@ -213,7 +212,8 @@ impl SettingsPage {
                 .items_start()
                 .gap(px(12.))
                 .p(px(12.))
-                .when(i + 1 < n, |d| d.border_b_1().border_color(theme::line()))
+                .when(i > 0, |d| d.border_t_1().border_color(theme::line()))
+                .size_full()
                 .child(
                     div()
                         .min_w_0()
@@ -340,7 +340,26 @@ impl SettingsPage {
                                 )),
                         )
                     })
-                    .child(card().children(rows)),
+                    // `divide-y` rows of a 13px line and a 12.5px one in `p-3`: 64.25px (65.25 with the line
+                    // between), placed where Chromium snaps them; a download's progress makes its row taller.
+                    .child(card().map(|c| {
+                        if downloading.is_some() {
+                            c.children(rows.map(|r| r.h_auto()))
+                        } else {
+                            c.child(super::parts::stack_gaps(
+                                0.5,
+                                rows.enumerate()
+                                    .map(|(i, r)| {
+                                        (
+                                            0.,
+                                            if i == 0 { 64.25 } else { 65.25 },
+                                            r.into_any_element(),
+                                        )
+                                    })
+                                    .collect(),
+                            ))
+                        }
+                    })),
             )
             .into_any_element()
     }
