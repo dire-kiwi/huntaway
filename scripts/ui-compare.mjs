@@ -29,7 +29,10 @@
 // table of them (also <out>/table.md) and exits 1 when a screen's mismatch is over its threshold (or a page fails). The
 // file is {"screens": [screen...]}; a screen is {name, path (A's page, default /), query (more of B's query string, as
 // an object: now, backend…), size (default 1600x900), scale (default 1), threshold (the most mismatch, in percent),
-// outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at)}.
+// outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at),
+// storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), steps
+// (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
+// {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
@@ -148,7 +151,13 @@ async function serveStatic(dir) {
   if (!fs.existsSync(path.join(dir, "index.html"))) throw new Error(`${dir} has no index.html: run rust/web/build.sh first`)
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html"
-    const file = path.resolve(dir, rel)
+    let file = path.resolve(dir, rel)
+    // The board's routes are the page's (a screen's `path`): a path that's no file is the page, and a file asked for
+    // relative to such a path (`/p/x/huntaway_web.js`) is the build's.
+    if (!fs.existsSync(file)) {
+      const own = path.resolve(dir, path.basename(rel))
+      file = path.extname(rel) && fs.existsSync(own) ? own : path.resolve(dir, "index.html")
+    }
     if (!file.startsWith(path.resolve(dir)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end()
       return
@@ -158,6 +167,32 @@ async function serveStatic(dir) {
   })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
   return { url: `http://127.0.0.1:${server.address().port}/`, stop: () => new Promise((r) => server.close(r)) }
+}
+
+/**
+ * Runs a screen's steps on a page: the same on both, by position, as the GPUI page has no DOM to find things in. A step
+ * is {move: [x, y]}, {click: [x, y]}, {rclick: [x, y]}, {drag: [x1, y1, x2, y2]} (a press, a move in steps and a
+ * release), {type: "text"}, {press: "Key"} or {wait: ms}; each is given a moment to be drawn.
+ */
+async function runSteps(page, steps = []) {
+  for (const s of steps) {
+    if (s.move) await page.mouse.move(...s.move)
+    else if (s.click) await page.mouse.click(...s.click)
+    else if (s.rclick) await page.mouse.click(...s.rclick, { button: "right" })
+    else if (s.drag) {
+      const [x1, y1, x2, y2] = s.drag
+      await page.mouse.move(x1, y1)
+      await page.mouse.down()
+      await page.mouse.move(x1 + 8, y1 + 8, { steps: 4 })
+      await page.mouse.move(x2, y2, { steps: 20 })
+      await page.waitForTimeout(200)
+      await page.mouse.up()
+    } else if (s.type !== undefined) await page.keyboard.type(s.type)
+    else if (s.press) await page.keyboard.press(s.press)
+    else if (s.wait) await page.waitForTimeout(s.wait)
+    else throw new Error(`a step it doesn't know: ${JSON.stringify(s)}`)
+    await page.waitForTimeout(150)
+  }
 }
 
 /** Screenshots until two in a row are the same (the page has settled: fonts, data, the canvas's first frames). */
@@ -287,7 +322,8 @@ async function compareScreen(o, env, served, screen) {
   }
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
-  const bUrl = o.b ?? `${served.url}${query.size ? `?${query}` : ""}`
+  // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.
+  const bUrl = o.b ?? `${served.url}${screen.path.replace(/^\/+/, "")}${query.size ? `?${query}` : ""}`
 
   // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
   // canvas screenshots blank). $UI_COMPARE_ARGS (space-separated) replaces these flags.
@@ -316,6 +352,21 @@ async function compareScreen(o, env, served, screen) {
         },
         [env.token, new URL(env.url).origin],
       )
+    // A screen's own `storage` (localStorage) and `session` (sessionStorage) keys, on both pages, before they load: the
+    // preferences both apps keep under the same keys (the view, the sort, the board's filters, folded sections).
+    if (screen.storage || screen.session)
+      await context.addInitScript(
+        ([local, session]) => {
+          if (window !== window.top) return
+          try {
+            for (const [k, v] of Object.entries(local ?? {})) localStorage.setItem(k, v)
+            for (const [k, v] of Object.entries(session ?? {})) sessionStorage.setItem(k, v)
+          } catch {
+            /* no storage */
+          }
+        },
+        [screen.storage, screen.session],
+      )
 
     const a = await context.newPage()
     watchErrors(a, "A")
@@ -325,6 +376,7 @@ async function compareScreen(o, env, served, screen) {
     await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
       await a.waitForLoadState("networkidle").catch(() => {})
       await a.evaluate(() => document.fonts.ready)
+      await runSteps(a, screen.steps)
     }).catch((e) => failed.push(`A: ${e.message}`))
     // Where A draws text and icons: their pixels differ with any two rasterizers, so the mismatch is also given without
     // them (what's left is layout, boxes and colours).
@@ -357,6 +409,7 @@ async function compareScreen(o, env, served, screen) {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
       await b.waitForFunction(() => document.body.dataset.drawn === "1", null, { timeout: Math.max(1, deadline - Date.now()) })
       await b.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      await runSteps(b, screen.steps)
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 

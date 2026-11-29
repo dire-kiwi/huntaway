@@ -123,19 +123,25 @@ pub fn start() {
         return;
     }
 
+    let session = Store::new(Rc::new(storage::SessionStorage));
     gpui_platform::application_with_web_backend(backend)
         .with_assets(huntaway_ui::Assets)
         .run(move |cx| {
-            let root = huntaway_ui::open_window(cx, |_, cx| {
-                Root::new(cx.new(|_| huntaway_ui::BoardView::new(None, now_ms)))
+            let mut state =
+                huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
+            if server.is_none() {
+                state.board = fixture.board;
+                state.plugins = fixture.plugins;
+            }
+            let root = huntaway_ui::open_window(cx, |window, cx| {
+                let app = cx.new(|_| state);
+                Root::new(cx.new(|cx| {
+                    let mut shell = huntaway_ui::Shell::new(app, window, cx);
+                    shell.on_drawn(mark_drawn);
+                    shell
+                }))
             });
-            let view = root.read(cx).board.clone();
-            view.update(cx, |view, cx| {
-                view.on_drawn(mark_drawn);
-                if server.is_none() {
-                    view.set_fixture(fixture, cx);
-                }
-            });
+            let app = root.read(cx).board.read(cx).app.clone();
             let Some(url) = server else { return };
             let client = huntaway_ui::live::connect(cx, url, token);
             auth::start(&client, &store);
@@ -166,7 +172,7 @@ pub fn start() {
             let async_cx = cx.to_async();
             huntaway_ui::live::follow(
                 client,
-                view,
+                app,
                 move |board| {
                     // The token screen while the host refuses the token, else the board.
                     let refused = board.authed == Some(false);
@@ -215,13 +221,13 @@ type SignInFn = Box<dyn Fn(&str)>;
 
 /// The page's root: the board, or the token screen over it while the host refuses the token.
 struct Root {
-    board: gpui::Entity<huntaway_ui::BoardView>,
+    board: gpui::Entity<huntaway_ui::Shell>,
     token: Option<gpui::Entity<huntaway_ui::TokenScreen>>,
     on_sign_in: Option<SignInFn>,
 }
 
 impl Root {
-    fn new(board: gpui::Entity<huntaway_ui::BoardView>) -> Self {
+    fn new(board: gpui::Entity<huntaway_ui::Shell>) -> Self {
         Self {
             board,
             token: None,

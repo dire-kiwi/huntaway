@@ -1,0 +1,567 @@
+//! The page (App.tsx): the sidebar beside the page the route opens, or in the narrow layout a drawer over it; the
+//! boards, and a word in place of each page later tasks port; a task opened over a board (G3.1's view, a placeholder
+//! here); the page's shortcuts (shortcuts.ts, usePageShortcuts.ts); loading, offline and error states.
+
+use gpui::{
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent,
+    ParentElement, Render, Styled, Subscription, Window, div, prelude::*, px,
+};
+use huntaway_client::route::{self, Route};
+use huntaway_widgets::controls::IconButton;
+use huntaway_widgets::text::page;
+use huntaway_widgets::theme::{self, black};
+use huntaway_widgets::{Icon, icon};
+
+use crate::app::AppState;
+use crate::board::TaskBoard;
+use crate::model::{self, BoardKind};
+use crate::parts::{Weight, text};
+use crate::sidebar::Sidebar;
+
+/// Shortcuts that can be changed in Settings (shortcuts.ts's `SHORTCUTS`), with their default keys. The keys picked
+/// are kept in `ia.shortcuts`.
+const SHORTCUTS: [(&str, &str); 4] = [
+    ("profile.next", "p"),
+    ("profile.previous", "P"),
+    ("assistant", "a"),
+    ("search", "/"),
+];
+
+pub struct Shell {
+    pub app: Entity<AppState>,
+    sidebar: Entity<Sidebar>,
+    drawer: Entity<Sidebar>,
+    /// The board on show, by its key (`boardKey`), kept while the route stays on it.
+    board: Option<(String, Entity<TaskBoard>)>,
+    focus: FocusHandle,
+    /// Called once it has drawn a board (the web build marks the page for scripts/ui-compare.mjs).
+    on_drawn: Option<Box<dyn FnOnce()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Focusable for Shell {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Shell {
+    pub fn new(app: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let sidebar = cx.new(|cx| Sidebar::new(app.clone(), false, cx));
+        let drawer = cx.new(|cx| Sidebar::new(app.clone(), true, cx));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        // Each move of the route draws the page again (the back and forward buttons too).
+        let changes = app.read(cx).router.location.changes();
+        let store_changes = app.read(cx).store.changes.changes();
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            let mut both = futures::stream::select(changes, store_changes);
+            while both.next().await.is_some() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+        let subs = vec![cx.observe(&app, |_, _, cx| cx.notify())];
+        Self {
+            app,
+            sidebar,
+            drawer,
+            board: None,
+            focus,
+            on_drawn: None,
+            _subscriptions: subs,
+        }
+    }
+
+    pub fn on_drawn(&mut self, f: impl FnOnce() + 'static) {
+        self.on_drawn = Some(Box::new(f));
+    }
+
+    /// A shortcut's key: the one picked in this browser, or its default.
+    fn shortcut(&self, id: &str, cx: &App) -> String {
+        let saved = self
+            .app
+            .read(cx)
+            .store
+            .raw("ia.shortcuts")
+            .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok());
+        saved
+            .as_ref()
+            .and_then(|v| v.get(id))
+            .and_then(|v| v.as_str())
+            .filter(|k| k.chars().count() == 1 && !k.trim().is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                SHORTCUTS
+                    .iter()
+                    .find(|(i, _)| *i == id)
+                    .map_or(String::new(), |(_, k)| (*k).to_owned())
+            })
+    }
+
+    /// The page's keys (`usePageShortcuts`, `SearchBox`'s "/", Escape): only while no field has the keyboard.
+    fn on_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        if k.modifiers.control || k.modifiers.platform || k.modifiers.alt || e.is_held {
+            return;
+        }
+        let in_field = window.focused(cx).is_some_and(|f| {
+            f != self.focus
+                && self
+                    .board
+                    .as_ref()
+                    .is_none_or(|(_, b)| f != b.read(cx).focus_handle(cx))
+        });
+        let key = k.key_char.clone().unwrap_or_else(|| k.key.clone());
+        if k.key == "escape" {
+            let app = self.app.read(cx);
+            if app.drawer_open {
+                self.app.update(cx, |a, cx| {
+                    a.drawer_open = false;
+                    cx.notify();
+                });
+            } else if !in_field && !app.picked.is_empty() {
+                self.app.update(cx, |a, cx| a.set_picked([], cx));
+            } else if !in_field && app.router.panel().is_some() {
+                app.router.close_task(false);
+                cx.notify();
+            }
+            return;
+        }
+        if in_field {
+            return;
+        }
+        if key == self.shortcut("search", cx) {
+            if let Some((_, b)) = &self.board {
+                b.update(cx, |b, cx| b.focus_search(window, cx));
+                cx.stop_propagation();
+            }
+            return;
+        }
+        let step: i32 = if key == self.shortcut("profile.next", cx) {
+            1
+        } else if key == self.shortcut("profile.previous", cx) {
+            -1
+        } else {
+            0
+        };
+        let assistant = key == self.shortcut("assistant", cx);
+        if step == 0 && !assistant {
+            return;
+        }
+        let app = self.app.read(cx);
+        let names = huntaway_client::page::profile_names(&app.board);
+        let Some(current) = huntaway_client::page::active_for(&app.board, &app.store, &app.route())
+        else {
+            return;
+        };
+        let Some(i) = names.iter().position(|n| *n == current) else {
+            return;
+        };
+        let route = if step == 0 {
+            Route::Assistant { profile: current }
+        } else {
+            if names.len() < 2 {
+                return;
+            }
+            let n = names.len() as i32;
+            Route::Profile {
+                profile: names[((i as i32 + step + n) % n) as usize].clone(),
+            }
+        };
+        cx.stop_propagation();
+        self.app.update(cx, |a, cx| a.go(&route, cx));
+    }
+
+    /// The board the route shows, made anew when it's another board.
+    fn board_for(
+        &mut self,
+        kind: BoardKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TaskBoard> {
+        let key = kind.key();
+        if let Some((k, b)) = &self.board
+            && *k == key
+        {
+            let b = b.clone();
+            b.update(cx, |b, _| b.kind = kind);
+            return b;
+        }
+        let app = self.app.clone();
+        let b = cx.new(|cx| TaskBoard::new(app, kind, window, cx));
+        self.board = Some((key, b.clone()));
+        b
+    }
+
+    /// The page the route opens.
+    fn page(&mut self, route: &Route, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let board = self.app.read(cx).board.clone();
+        let words = |t: String| {
+            div()
+                .p(px(32.))
+                .text_color(theme::muted())
+                .child(t)
+                .into_any_element()
+        };
+        match route {
+            Route::Profile { profile } => {
+                let kind = BoardKind::profile(&board, profile);
+                if matches!(&kind, BoardKind::Profile { ids, .. } if ids.is_empty()) {
+                    self.board = None;
+                    return words(
+                        if board.loaded {
+                            "Profile not found."
+                        } else {
+                            "Loading…"
+                        }
+                        .into(),
+                    );
+                }
+                self.board_for(kind, window, cx).into_any_element()
+            }
+            Route::Board { project_id } => {
+                let Some(p) = board.projects.iter().find(|p| &p.id == project_id) else {
+                    self.board = None;
+                    if let Some(a) = board.archived.iter().find(|p| &p.id == project_id) {
+                        return words(format!(
+                            "{} is archived. Unarchive it in Settings to see its board.",
+                            a.name
+                        ));
+                    }
+                    return words("Project not found.".into());
+                };
+                let kind = BoardKind::Project {
+                    host_id: p.host_id.to_string(),
+                    project_id: p.id.clone(),
+                };
+                self.board_for(kind, window, cx).into_any_element()
+            }
+            Route::Group { host_id, group } => {
+                let has = board
+                    .projects
+                    .iter()
+                    .any(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(group))
+                    || board.tasks.values().any(|t| {
+                        &*t.host_id == host_id
+                            && model::is_group_task(t)
+                            && t.group_name.as_deref() == Some(group)
+                    });
+                if !has {
+                    self.board = None;
+                    return words("Group not found.".into());
+                }
+                let kind = BoardKind::Group {
+                    host_id: host_id.clone(),
+                    name: group.clone(),
+                };
+                self.board_for(kind, window, cx).into_any_element()
+            }
+            other => {
+                self.board = None;
+                stub_page(other, &board).into_any_element()
+            }
+        }
+    }
+
+    /// App.tsx's moves: home is the active profile's board; a task's own page moves beside its board.
+    fn settle_route(&mut self, route: &Route, cx: &mut Context<Self>) {
+        let app = self.app.read(cx);
+        let board = &app.board;
+        if !board.loaded {
+            return;
+        }
+        let to = match route {
+            Route::Home => huntaway_client::page::active_for(board, &app.store, route)
+                .map(|p| route::href(&Route::Profile { profile: p })),
+            Route::Task { task_id } => board.tasks.get(task_id).and_then(|t| {
+                let profile = model::profile_of(board, &t.host_id, &t.profile_id);
+                if model::is_assistant(t) {
+                    profile.map(|p| route::href(&Route::Assistant { profile: p }))
+                } else if model::is_assistants(t) {
+                    None
+                } else if model::is_group_task(t) {
+                    t.group_name.as_ref().map(|g| {
+                        route::panel_url(
+                            &route::href(&Route::Group {
+                                host_id: t.host_id.to_string(),
+                                group: g.clone(),
+                            }),
+                            Some(&route::Panel {
+                                task_id: t.id.clone(),
+                                expanded: true,
+                                compare: false,
+                            }),
+                        )
+                    })
+                } else if let Some(p) = &t.project_id {
+                    Some(route::board_task_url(p, &t.id))
+                } else if t.kind == huntaway_protocol::domain::TaskKind::Task {
+                    profile.map(|p| {
+                        route::panel_url(
+                            &route::href(&Route::Profile { profile: p }),
+                            Some(&route::Panel {
+                                task_id: t.id.clone(),
+                                expanded: true,
+                                compare: false,
+                            }),
+                        )
+                    })
+                } else {
+                    None
+                }
+            }),
+            _ => None,
+        };
+        if let Some(url) = to {
+            app.router.navigate(&url, true);
+            cx.notify();
+        }
+    }
+}
+
+/// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
+fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoElement {
+    let (title, task): (String, &str) = match route {
+        Route::Settings { tab } => (
+            format!("Settings{}", tab.as_ref().map(|t| format!(" · {t}")).unwrap_or_default()),
+            "G5",
+        ),
+        Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
+        Route::Analytics { .. } => ("Analytics".into(), "G5.4"),
+        Route::Guide { .. } => ("Guide".into(), "G5.5"),
+        Route::Host { .. } => ("Host".into(), "G5.1"),
+        Route::Plugin { plugin, .. } => (format!("{plugin}"), "G5.5"),
+        Route::Assistant { profile } => (format!("{profile}'s assistant"), "G3"),
+        Route::Learn { .. } | Route::ProfileLearn { .. } => ("Learn".into(), "G4.3"),
+        Route::Task { task_id } => (
+            board
+                .tasks
+                .get(task_id)
+                .map_or_else(|| "Task".to_string(), |t| format!("{} {}", t.key, t.title)),
+            "G3.1",
+        ),
+        _ => (String::new(), ""),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(px(48.))
+                .px(px(20.))
+                .border_b_1()
+                .border_color(theme::line())
+                .child(text(14., 21.).semibold().child(title)),
+        )
+        .child(
+            div()
+                .p(px(32.))
+                .text_size(px(13.))
+                .text_color(theme::muted())
+                .child(format!("This page comes with {task} of the port.")),
+        )
+}
+
+/// The task open over a board (G3.1's `TaskPanel`/`TaskModal`): until then, its key and title, and closing it.
+fn task_panel(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl IntoElement {
+    let a = app.read(cx);
+    let task = a.board.tasks.get(task_id).cloned();
+    let title = task
+        .as_ref()
+        .map_or_else(|| "Task not found".to_string(), |t| t.title.clone());
+    let key = task.as_ref().map_or_else(String::new, |t| t.key.clone());
+    let close = {
+        let app = app.clone();
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            app.read(cx).router.close_task(false);
+            app.update(cx, |_, cx| cx.notify());
+        }
+    };
+    let backdrop_close = close.clone();
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .id("task-backdrop")
+                .absolute()
+                .inset_0()
+                .bg(black(0.6))
+                .on_click(backdrop_close),
+        )
+        .child(
+            div()
+                .id("task-panel")
+                .occlude()
+                .relative()
+                .flex()
+                .flex_col()
+                .w(gpui::relative(0.8))
+                .max_w(px(1100.))
+                .h(gpui::relative(0.85))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(theme::line())
+                .bg(theme::panel())
+                .shadow(theme::shadow_2xl(0.5))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .h(px(48.))
+                        .px(px(20.))
+                        .border_b_1()
+                        .border_color(theme::line())
+                        .child(
+                            text(11.5, 17.25)
+                                .font_family(theme::MONO)
+                                .text_color(theme::faint())
+                                .child(key),
+                        )
+                        .child(text(14., 21.).semibold().truncate().child(title))
+                        .child(
+                            div().ml_auto().child(
+                                IconButton::new("close-task", Icon::X, 16.)
+                                    .title("Close")
+                                    .on_click(close),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .p(px(32.))
+                        .text_size(px(13.))
+                        .text_color(theme::muted())
+                        .child("The task view comes with G3.1 of the port."),
+                ),
+        )
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = huntaway_widgets::narrow(window);
+        if self.app.read(cx).narrow != narrow {
+            self.app.update(cx, |a, _| {
+                a.narrow = narrow;
+                if !narrow {
+                    a.drawer_open = false;
+                }
+            });
+        }
+        let route = self.app.read(cx).route();
+        self.settle_route(&route, cx);
+        let route = self.app.read(cx).route();
+        let app = self.app.read(cx);
+        let board = app.board.clone();
+        let error = app.error.clone();
+        let drawer_open = app.drawer_open;
+        let panel = app
+            .router
+            .panel()
+            .filter(|_| route::has_panel(&route))
+            .map(|p| p.task_id);
+        let root = page(div())
+            .id("shell")
+            .track_focus(&self.focus)
+            .key_context("Shell")
+            .on_key_down(cx.listener(Self::on_key))
+            .size_full()
+            .bg(theme::bg())
+            .text_color(theme::fg());
+        // While the board first loads: a word, rather than a blank page (`BoardLoading`); or why it couldn't.
+        if !board.loaded {
+            return root
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .text_size(px(13.))
+                .text_color(if error.is_some() {
+                    theme::tw::amber_300()
+                } else {
+                    theme::muted()
+                })
+                .when(error.is_none(), |d| {
+                    d.child(icon(Icon::Loader2, 14., theme::accent()))
+                })
+                .child(error.unwrap_or_else(|| "Loading the board…".into()))
+                .into_any_element();
+        }
+        if let Some(drawn) = self.on_drawn.take() {
+            window.on_next_frame(move |_, _| drawn());
+        }
+        if board.profiles.is_empty() {
+            return root
+                .child(
+                    div()
+                        .p(px(32.))
+                        .text_color(theme::muted())
+                        .child("No profiles yet: onboarding comes with G5.1 of the port."),
+                )
+                .into_any_element();
+        }
+        let page_el = self.page(&route, window, cx);
+        let app_entity = self.app.clone();
+        root.flex()
+            .flex_col()
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .when(!narrow, |d| d.child(self.sidebar.clone()))
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(div().flex().flex_col().size_full().min_w_0().child(page_el))
+                            .when_some(panel, |d, id| d.child(task_panel(&self.app, &id, cx))),
+                    )
+                    // The drawer over the page, after it so it's drawn on top.
+                    .when(narrow && drawer_open, |d| {
+                        let w = (f32::from(window.viewport_size().width) * 0.85).min(300.);
+                        let app = app_entity.clone();
+                        d.child(
+                            div()
+                                .id("drawer-backdrop")
+                                .absolute()
+                                .inset_0()
+                                .bg(black(0.6))
+                                .on_click(move |_, _, cx| {
+                                    app.update(cx, |a, cx| {
+                                        a.drawer_open = false;
+                                        cx.notify();
+                                    })
+                                }),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left_0()
+                                .w(px(w))
+                                .shadow(theme::shadow_2xl(0.5))
+                                .child(self.drawer.clone()),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+}
