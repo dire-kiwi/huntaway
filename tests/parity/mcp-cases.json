@@ -202,8 +202,83 @@
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/list"
-      },
-      "known": "the Rust host runs no plugins (R7.13): their servers are not found"
+      }
+    },
+    {
+      "name": "the docs plugin's server: initialize, its instructions for the run",
+      "runs": ["thread", "review", "assistant"],
+      "servers": ["docs"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "mcp-diff", "version": "1" } }
+      }
+    },
+    {
+      "name": "the docs plugin's server: resources, none",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "resources/list"
+      }
+    },
+    {
+      "name": "the docs plugin's server: prompts, none",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "prompts/list"
+      }
+    },
+    {
+      "name": "the docs plugin's server: a read-only call",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "call": {
+        "name": "list_labels",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "the docs plugin's server: its components",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "call": {
+        "name": "list_components",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "the docs plugin's server: a guessed argument",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "call": {
+        "name": "get_document",
+        "arguments": { "doc": "x" }
+      }
+    },
+    {
+      "name": "the docs plugin's server: a document it hasn't",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "call": {
+        "name": "get_document",
+        "arguments": { "id": "nope" }
+      }
+    },
+    {
+      "name": "the docs plugin's server: an unknown tool",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "call": {
+        "name": "no_such_tool",
+        "arguments": {}
+      }
     },
     {
       "name": "a run whose launch recorded no servers",
@@ -1778,8 +1853,7 @@
           "connection": "google",
           "reason": "To read mail"
         }
-      },
-      "known": "the assistant's connections (Google's OAuth) aren't on the Rust host: it checks the caller and reason, then says it isn't available"
+      }
     },
     {
       "name": "update_project with a blank name",

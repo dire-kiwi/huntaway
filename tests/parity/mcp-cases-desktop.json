@@ -1,0 +1,111 @@
+{
+  "fake_desktop": true,
+  "calls": [["desktop.setEnabled", { "enabled": true }]],
+  "runs": {
+    "desk": { "task": "thread", "mcp_run": { "desktop": true } },
+    "plan": { "task": "plan", "mcp_run": { "desktop": true } },
+    "review": { "task": "review", "mcp_run": { "review": true, "desktop": true } }
+  },
+  "cases": [
+    {
+      "name": "desktop tools/list",
+      "runs": ["desk", "review"],
+      "servers": ["desktop"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    { "name": "health", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "health", "arguments": {} } },
+    { "name": "apps", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "apps", "arguments": {} } },
+    {
+      "name": "windows",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "windows", "arguments": { "app": "Notes", "on_screen_only": true } }
+    },
+    {
+      "name": "read",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "read", "arguments": { "pid": 4242, "window_id": 7, "query": "Save" } }
+    },
+    {
+      "name": "read, an argument it doesn't have",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "read", "arguments": { "pid": 4242, "bogus": 1 } }
+    },
+    { "name": "screen, a window", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "screen", "arguments": { "pid": 4242, "window_id": 7 } } },
+    { "name": "screen, the whole desktop", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "screen", "arguments": {} } },
+    {
+      "name": "zoom",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "zoom", "arguments": { "pid": 4242, "x1": 0, "y1": 0, "x2": 80.5, "y2": 50 } }
+    },
+    {
+      "name": "verify",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": {
+        "name": "verify",
+        "arguments": { "pid": 4242, "expect": [{ "element": { "selector": { "label_contains": "Saved" }, "exists": true } }] }
+      }
+    },
+    {
+      "name": "act with an op_id",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": {
+        "name": "act",
+        "arguments": {
+          "pid": 4242,
+          "window_id": 7,
+          "steps": [
+            { "tool": "type_text", "args": { "element_token": "s00000001:1", "text": "hi" } },
+            { "tool": "press_key", "args": { "key": "return" } }
+          ],
+          "op_id": "a1"
+        }
+      }
+    },
+    {
+      "name": "act again with the same op_id",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "act", "arguments": { "pid": 4242, "steps": [{ "tool": "click", "args": { "x": 1, "y": 1 } }], "op_id": "a1" } }
+    },
+    { "name": "act with no steps", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "act", "arguments": { "pid": 4242, "steps": [] } } },
+    { "name": "op_status", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "op_status", "arguments": { "op_id": "a1" } } },
+    { "name": "op_status, never run", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "op_status", "arguments": { "op_id": "nope" } } },
+    {
+      "name": "launch",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "launch", "arguments": { "name": "notes", "urls": ["https://example.com/"], "op_id": "l1" } }
+    },
+    {
+      "name": "clipboard, write",
+      "runs": ["desk"],
+      "servers": ["desktop"],
+      "call": { "name": "clipboard", "arguments": { "text": "copied words", "op_id": "c1" } }
+    },
+    { "name": "clipboard, read", "runs": ["desk"], "servers": ["desktop"], "call": { "name": "clipboard", "arguments": {} } },
+    {
+      "name": "act in plan mode, and as a reviewer",
+      "runs": ["plan", "review"],
+      "servers": ["desktop"],
+      "call": { "name": "act", "arguments": { "pid": 4242, "steps": [{ "tool": "click", "args": { "x": 1, "y": 1 } }] } }
+    },
+    {
+      "name": "windows in plan mode",
+      "runs": ["plan"],
+      "servers": ["desktop"],
+      "call": { "name": "windows", "arguments": {} }
+    },
+    {
+      "name": "health once another task holds the desktop",
+      "runs": ["plan"],
+      "servers": ["desktop"],
+      "call": { "name": "health", "arguments": {} }
+    }
+  ]
+}

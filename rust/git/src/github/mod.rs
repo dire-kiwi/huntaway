@@ -8,8 +8,10 @@
 //! - [`pull_requests::PullRequests`]: finding a task's pull request, `unmerged`, approval, previews.
 //! - [`merged_watcher::MergedWatcher`]: tasks whose pull requests were merged or closed on GitHub.
 //! - [`merge_gate`]: `MergeGate.blocked`, the gh tools' say on merging, until the merge area (R5.5) has the gate.
+//! - [`stacks::GhStacks`] (R5.5): GitHub's stacked pull requests, linked, waited for, retargeted; [`stacks::GitHubAccessStacked`].
 
 pub mod access;
+pub mod clone;
 pub mod commands;
 pub mod fix_checks;
 pub mod gh;
@@ -19,3 +21,4 @@ pub mod merged_watcher;
 pub mod pr_watch;
 pub mod pull_requests;
 pub mod repos;
+pub mod stacks;

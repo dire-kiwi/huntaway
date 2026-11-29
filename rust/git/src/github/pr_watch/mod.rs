@@ -9,6 +9,7 @@
 //! (`pr_watches`); each read of an open pull request also keeps how its checks stand on the task (`pr_checks`).
 
 pub mod failed;
+pub mod in_review;
 pub mod merged;
 pub mod pr;
 pub mod seen;
@@ -99,7 +100,8 @@ pub fn gh_error(out: &GhResult) -> String {
     format!("gh failed: {err}")
 }
 
-fn read_row(c: &rusqlite::Connection, task: &str, key: &str) -> Option<WatchRow> {
+/// What `task`'s agent has been told about pull request `key`, read on the caller's connection or transaction.
+pub fn read_row(c: &rusqlite::Connection, task: &str, key: &str) -> Option<WatchRow> {
     let text = rows::get(c, task, key).ok().flatten()?;
     match serde_json::from_str(&text) {
         Ok(row) => Some(row),
@@ -113,7 +115,8 @@ fn read_row(c: &rusqlite::Connection, task: &str, key: &str) -> Option<WatchRow>
     }
 }
 
-fn write_row(
+/// Keep `row` as what `task`'s agent has been told about pull request `key`, on the caller's transaction.
+pub fn write_row(
     c: &rusqlite::Connection,
     task: &str,
     key: &str,

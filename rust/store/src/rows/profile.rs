@@ -227,6 +227,29 @@ pub fn renamed(conn: &Connection, id: &str, from: &str) -> Result<()> {
     Ok(())
 }
 
+/// The profile that was called `name` before, if it is still here (`ProfileRepo.formerly`).
+pub fn formerly(conn: &Connection, name: &str) -> Result<Option<String>> {
+    Ok(conn
+        .prepare_cached("SELECT profile_id FROM profile_former_names WHERE name = ?1")?
+        .query_row([name], |r| r.get(0))
+        .optional()?)
+}
+
+/// How many things of its the profile holds on this host (`ProfileRepo.holds`): projects, tasks, automations, pens,
+/// documents and their images, and docs site connections, all of which deleting it deletes. Settings sync removes a
+/// profile only while it holds none.
+pub fn holds(conn: &Connection, id: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT
+           (SELECT COUNT(*) FROM projects WHERE profile_id = ?1) + (SELECT COUNT(*) FROM tasks WHERE profile_id = ?1)
+           + (SELECT COUNT(*) FROM automations WHERE profile_id = ?1) + (SELECT COUNT(*) FROM pens WHERE profile_id = ?1)
+           + (SELECT COUNT(*) FROM docs WHERE profile_id = ?1) + (SELECT COUNT(*) FROM doc_images WHERE profile_id = ?1)
+           + (SELECT COUNT(*) FROM docs_site_connections WHERE profile_id = ?1)",
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
 /// How many of the profile's tasks have an agent running.
 pub fn running(conn: &Connection, id: &str) -> Result<i64> {
     Ok(conn.query_row(

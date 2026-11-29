@@ -40,8 +40,25 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
             axum::routing::get(terminal_socket),
         )
         .route("/api/browser/{ticket}", axum::routing::get(browser_socket))
+        .route(
+            "/api/spaces/v/{ticket}/",
+            axum::routing::any(crate::spaces_relay::relay),
+        )
+        .route(
+            "/api/spaces/v/{ticket}/{*rest}",
+            axum::routing::any(crate::spaces_relay::relay),
+        )
         .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
         .route("/api/lsp/{ticket}", axum::routing::get(lsp_socket))
+        .route(
+            "/api/relay/{ticket}",
+            axum::routing::get(crate::hosts_routes::relay_socket),
+        )
+        .route(
+            "/api/link/stream/{id}",
+            axum::routing::get(crate::hosts_routes::link_stream),
+        )
+        .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(otlp))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -57,6 +74,72 @@ fn json(status: StatusCode, body: String) -> Response {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
         .expect("a JSON answer")
+}
+
+/// `POST /api/otlp/<run>/v1/(logs|metrics|traces)` (http/otlp.ts): a run's agent's own OpenTelemetry, with the run's own
+/// secret as its bearer token, so a run can only send as itself. Only OTLP/JSON, at most 4 MiB gzipped or not. Metrics
+/// and traces are taken and dropped; a log request's records become `agent_events` rows of the run's task.
+async fn otlp(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path((run, signal)): axum::extract::Path<(String, String)>,
+    request: Request,
+) -> Response {
+    use huntaway_platform::telemetry::otlp::{OTLP_MAX_BODY, map_request};
+    use std::io::Read as _;
+    let error = |status: StatusCode, why: &str| json(status, format!("{{\"error\":\"{why}\"}}"));
+    if !matches!(signal.as_str(), "logs" | "metrics" | "traces") {
+        return error(StatusCode::NOT_FOUND, "not found");
+    }
+    let given = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    let authorised = given.is_some_and(|g| {
+        huntaway_platform::identity::same_secret(&server.identity.run_secret(&run), g)
+    });
+    if !authorised {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let has = |headers: &axum::http::HeaderMap, name: header::HeaderName, what: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains(what))
+    };
+    if !has(request.headers(), header::CONTENT_TYPE, "json") {
+        return error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "only OTLP/JSON is taken",
+        );
+    }
+    let gzipped = has(request.headers(), header::CONTENT_ENCODING, "gzip");
+    let Ok(raw) = axum::body::to_bytes(request.into_body(), OTLP_MAX_BODY).await else {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "over 4 MB");
+    };
+    let body = if gzipped {
+        let mut out = Vec::new();
+        let read = flate2::read::GzDecoder::new(raw.as_ref())
+            .take(OTLP_MAX_BODY as u64 + 1)
+            .read_to_end(&mut out);
+        if read.is_err() || out.len() > OTLP_MAX_BODY {
+            return error(StatusCode::PAYLOAD_TOO_LARGE, "over 4 MB");
+        }
+        out
+    } else {
+        raw.to_vec()
+    };
+    if signal != "logs" {
+        return json(StatusCode::OK, "{}".into());
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "not JSON");
+    };
+    let now = huntaway_store::columns::now_timestamp();
+    let telemetry = server.telemetry.clone();
+    let rows = map_request(&value, &now);
+    let _ = tokio::task::spawn_blocking(move || telemetry.agent_events(&run, rows)).await;
+    json(StatusCode::OK, "{}".into())
 }
 
 /// `POST /api/hooks/<id>/<token>` (http/webhooks.ts): an automation's webhook, with no board token (the token in the
@@ -104,7 +187,87 @@ async fn api_not_found(request: Request) -> Response {
     json(StatusCode::NOT_FOUND, body.to_string())
 }
 
+/// R7.13: a plugin's route, `/plugins/<id><path>` (http/plugins.ts), answered by the plugin host. A route is the
+/// board's unless it says it's public: it then needs the board token as its bearer token.
+async fn plugin_route(
+    server: &Arc<Server>,
+    plugins: &huntaway_mcp::plugins::Plugins,
+    matched: huntaway_mcp::plugins::Matched,
+    request: Request,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    if matched.route.auth != "public" {
+        let given = huntaway_protocol::session::bearer(
+            request
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok()),
+        );
+        if !given
+            .is_some_and(|t| huntaway_platform::identity::same_secret(t, &server.identity.token))
+        {
+            return json(
+                StatusCode::UNAUTHORIZED,
+                serde_json::json!({ "error": "unauthorized" }).to_string(),
+            );
+        }
+    }
+    let method = request.method().as_str().to_owned();
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("127.0.0.1")
+        .to_owned();
+    let url = format!(
+        "http://{host}{}",
+        request
+            .uri()
+            .path_and_query()
+            .map_or(path.as_str(), |p| p.as_str())
+    );
+    let headers = header_pairs(request.headers());
+    let Ok(body) = axum::body::to_bytes(request.into_body(), MAX_BODY).await else {
+        return json(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            serde_json::json!({ "error": "the body is too large" }).to_string(),
+        );
+    };
+    let reply = match plugins.route(&method, &url, headers, &body).await {
+        Ok(r) => r,
+        Err(f) => {
+            tracing::error!(
+                module = "plugins",
+                plugin = matched.plugin,
+                "{path}: {}",
+                f.message
+            );
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let mut response = Response::builder()
+        .status(StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
+    for (name, value) in reply.headers {
+        // The body is whole here: its length is axum's to give.
+        if name.eq_ignore_ascii_case("content-length")
+            || name.eq_ignore_ascii_case("transfer-encoding")
+        {
+            continue;
+        }
+        response = response.header(name, value);
+    }
+    response
+        .body(Body::from(reply.body))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
 async fn ui(State(server): State<Arc<Server>>, request: Request) -> Response {
+    if request.uri().path().starts_with("/plugins/") {
+        let plugins = server.plugins();
+        if let Some(matched) = plugins.route_for(request.method().as_str(), request.uri().path()) {
+            return plugin_route(&server, &plugins, matched, request).await;
+        }
+    }
     let url = request
         .uri()
         .path_and_query()

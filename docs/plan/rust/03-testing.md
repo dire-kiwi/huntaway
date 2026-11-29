@@ -64,7 +64,7 @@ took, so `board.watch` with `events_only` before an area's writes gives its `hel
 `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
 answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
-A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
+A case can be a `known` difference, with why (`plugins.list` was one until R7.13 ran the plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
 writes the TypeScript side's messages, one `{case, transport, sent, got, events}` a line, for fixtures under
@@ -106,6 +106,14 @@ pull request read from GitHub's answer, what is news, logs, the merged watcher's
 operations over two copies of one fake GitHub behind a recorder of every gh call's arguments and GitHub and git
 variables: the same answers, the same calls with the same environment, and the same states after.
 
+**Push** (R7.11): `wire-cases.json` subscribes a device at 127.0.0.1's port 9 (nothing listens, so no real push
+service is reached), changes it, tests it (both hosts word the failure as Effect's `HttpClient` does) and removes it;
+the board's public key is each host's own. `scripts/push-wire.mjs --ts <env> --rust <env> [--run]` (two
+`--seed --fake-claude` servers) subscribes a device of fresh keys on each host at one recording endpoint it runs, and
+compares what arrives, decrypted: a test push, and with `--run` what a fake agent's run's end pushes ("Ready to
+review", after its grace). **Telemetry**: its cases set a ClickHouse on the closed port, refuse bad URLs and names,
+test one that isn't there, and turn it off; no test reaches a real ClickHouse (the crates' tests run a fake one).
+
 A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
 answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
 takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the
@@ -113,6 +121,19 @@ contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, sh
 instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
+
+**R7.14's cases** (`tests/parity/r714-wire.sh`, over `tests/parity/wire-cases-r714.json`) need a fixture of their own:
+a TypeScript test server (`--seed --no-agents --fake-gh`, its "test" config on an empty folder) with three tasks made
+from one prompt, configs on folders of their own and two projects on repositories of their own (one moved outside the
+board). Both hosts run over the fake gh (o/r cloned from a folder of the script's) and **the fake Asana**, rust/board's
+`fake-asana` binary on a free port given as `$HUNTAWAY_ASANA_URL` (the same data and answers as
+packages/testing/bin/fake-asana.ts). The TypeScript host on the fixture saves its answers, the fixture is restored, the
+Rust host must give the same (72 answers over both transports, each write with its event count): Asana's search and
+token check, `configs.exportArchive`/`importArchive` (an archive's bytes aside: tar stages the login with the time it
+was read), `tasks.fanout`/`pickFanout`, `projects.clone`/`createOnGithub`, and relocation's refusals, a move and a
+folder followed. Then a TypeScript host on a copy of the Rust host's folder reads the projects, tasks and profile as
+the Rust host read them. `seq` is left out of its events: the TypeScript host publishes one event before the run's
+watch opens.
 
 ## MCP
 
@@ -127,13 +148,14 @@ caller (a thread, a review, a learning thread, plan mode, a run with the machine
 transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
 kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
-the docs plugin's server (no plugins on the Rust host, R7.13) and an assistant's board call (the approval rules, R4.5).
+an assistant's board call (the approval rules, R4.5); the docs plugin's server was one until R7.13 (now its
+`tools/list`, `initialize` per kind of run, `resources/list`, `prompts/list` and calls are the same).
 Since R4.3/R4.4 the cases call the board's tools too (78 of them): every read tool on the demo board, the thread tools'
 refusals, the assistant's tracked work and suggestions, `request_user_input`'s card, waits on the fake GitHub's pull
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
 refusals before anything is asked, then the changes in order (a project's prompts, tasks made and started on a host
 with no agents, a pen made, used, changed and deleted, a thread's `created_tasks`): 195 requests the same, 0 differ,
-2 known (the docs plugin, and the assistant's `request_connection`). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
+1 known (the docs plugin; the assistant's `request_connection` the same since R7.5, its card asked). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
 `<id8>` or a regular expression; a tool's JSON text is compared value by value; `--show <regex>` prints the Rust host's
 answers. What asks the user (an approval, a wait's command) is left out: the TypeScript host's call would wait for an
 answer no one gives; `rust/mcp/tests/board_tools.rs` has those cases with a user that answers.
@@ -171,7 +193,11 @@ The folder is the format that matters most, because no importer stands between t
    whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
    launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
    steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
-   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1).
+   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1). With `--review` (R5.4) the
+   run that crosses is a reviewer's: the first host starts a task with automatic reviews on and its review (the fake
+   claude sleeping 3 s before each reply, `--fake-gh` too), the second re-attaches the reviewer's run, takes its
+   `submit_review` and its end, and acts on the review; the task, its thread and the reviewer's are the same all four
+   ways.
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -421,6 +447,31 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
 
+### Learning and the code editor
+
+G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
+`tests/parity/ui-seed-learning.sh` run on it, which writes `src/add.c`, switches Learning on, makes a subject whose
+fake quiz publishes a guide of two pages (an exercise's editor; an editor on `repo:src/add.c` at lines 4-6) and asks,
+puts in a third page with a Mermaid diagram, and writes the subject's id to the env file as `HUNTAWAY_TEST_SUBJECT`.
+ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^learn\.'`).
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `learn.project` (a project's Learn page) | 0.47–0.49 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.profile` (the profile's) | 0.46–0.48 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.subject` (the thread's task view and the subject's column; the thread, `main`, masked) | 1.64–1.70 % | 2.5 % | 0.10–0.11 % | 0.4 % |
+| `learn.guide` (the first page: a folded answer, the exercise's editor) | 1.81–1.83 % | 2.7 % | 0.87 % | 1.3 % |
+| `learn.guide.editor` (an editor on a repository file at its lines, clangd's status) | 0.84–0.86 % | 1.5 % | 0.10 % | 0.3 % |
+| `learn.guide.hover` (clangd's hover open; needs clangd) | 1.07–1.09 % | 2.0 % | 0.13 % | 0.4 % |
+| `learn.guide.diagram` (a Mermaid diagram by the page's mermaid.js) | 1.18–1.20 % | 2.0 % | 0.39 % | 0.6 % |
+| `learn.new` (New subject) | 0.50–0.53 % | 1.0 % | 0.08 % | 0.2 % |
+
+Behaviour: `node rust/editor/parity/code-editor.mjs --env <that env>` types the same keys into the `src/add.c` editor
+on both pages (Enter, an `if` with its brackets and braces, a call with a string, a comment at Home, Shift+Tab, a pair
+taken back by Backspace, Tab) as a person types them (Monaco decides what a key does from tokens it works out a moment
+after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
+opens clangd's hover on `add` in both: the same text.
+
 ## Tools for agents
 
 | Tool | Change |
@@ -431,8 +482,8 @@ missing, 6 known.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
-| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
-| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
+| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
 | `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |
 | `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared: the same for each, the tasks' context included |
 | `tests/parity/models-setup.sh` | New (R6.1, R6.2): the servers for `wire-cases-models.json` (`configs.models` of a Claude, a Codex and an ACP config, with the fakes on the servers' PATH and as `--codex-bin`: never the machine's `codex` or `agy`) |

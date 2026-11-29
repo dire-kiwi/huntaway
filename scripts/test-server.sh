@@ -20,6 +20,10 @@
 #                  $HUNTAWAY_FAKE_GH_SEED's file if set, else from no accounts and no repositories
 #   --fake-desktop run the Cua Driver as packages/testing/bin/fake-cua-driver (canned windows and images, never this
 #                  machine's desktop), logging its calls to <data-dir>/fake-cua.log, with the screen said to be unlocked
+#   --fake-docker  run Docker as packages/testing/bin/fake-docker over <data-dir>/fake-docker (its images and containers,
+#                  its call log; nothing runs), every Space's spacesd on $HUNTAWAY_FAKE_SPACESD_PORT if set (else port 1:
+#                  none). Without it a test server has no Docker at all (HE-141): Spaces never reach this machine's
+#                  Docker
 #   --from=<dir>   start from a copy of another data folder (a stopped test server's, say) rather than an empty one:
 #                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
 #                  served by the TS server and by the Rust one)
@@ -77,9 +81,11 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=()
+  local bin serve desktop_env=() docker_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
+  # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
+  [[ ${#docker_env[@]} -gt 0 ]] || docker_env=(HUNTAWAY_DOCKER="$dir/no-docker-on-test-servers")
   # Nothing from an agent's or a live server's environment (hubs, tokens, profiles, its restart file) carries over:
   # every HUNTAWAY_* variable but Node's. Its temp folder goes with the data dir.
   local unset=() v
@@ -94,7 +100,7 @@ launch() {
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${chrome_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -207,18 +213,19 @@ build_shim() {
 }
 
 start() {
-  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() from="" rust=""
+  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
   for a in "$@"; do
     case $a in
       --from=*) from=${a#--from=} ;;
       --rust)
-        bin="$root/target/debug/huntaway-rs" rust=1
+        bin="${CARGO_TARGET_DIR:-$root/target}/debug/huntaway-rs" rust=1
         (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
         ;;
       --seed) do_seed=1 ;;
       --fake-claude) fake=1 ;;
       --fake-gh) fake_gh=1 ;;
       --fake-desktop) desktop_env=(HUNTAWAY_CUA_DRIVER="$root/packages/testing/bin/fake-cua-driver" HUNTAWAY_DESKTOP_LOCKED=0) ;;
+      --fake-docker) fake_docker=1 ;;
       --no-agents) agents="" ;;
       *) serve+=("$a") ;;
     esac
@@ -269,9 +276,17 @@ start() {
     export HUNTAWAY_FAKE_CLAUDE_GH="$dir/gh"
   fi
   [[ ${#desktop_env[@]} -gt 0 ]] && desktop_env+=(HUNTAWAY_FAKE_CUA_LOG="$dir/fake-cua.log")
+  if [[ -n $fake_docker ]]; then
+    # A copied folder's fake Docker (--from) keeps its containers; its script is this folder's.
+    mkdir -p "$dir/fake-docker"
+    printf '#!/bin/sh\nHUNTAWAY_FAKE_DOCKER_DIR=%q exec %q "$@"\n' "$dir/fake-docker" "$root/packages/testing/bin/fake-docker" > "$dir/fake-docker/docker"
+    chmod +x "$dir/fake-docker/docker"
+    [[ -n ${HUNTAWAY_FAKE_SPACESD_PORT:-} ]] && echo "$HUNTAWAY_FAKE_SPACESD_PORT" > "$dir/fake-docker/spacesd-port"
+    docker_env=(HUNTAWAY_DOCKER="$dir/fake-docker/docker")
+  fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env
+    declare -p bin serve desktop_env docker_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done

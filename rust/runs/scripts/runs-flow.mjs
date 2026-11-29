@@ -18,7 +18,17 @@
 //         "after the turn"; stopped, so its run ends "Stopped by user" and the queued message starts the next run.
 //   TES-3 created without `start`, then sent "" (what moving it to In progress does): its run starts on its start.
 //   TES-4, TES-5 "fake-ask-permission": the agent's permission prompt allowed, and denied with a message.
-//   TES-6 "out-of-usage": the config out of usage until its reset, then `tasks.waitForLimit`.
+// Then (R5.4, R5.5) with automatic reviews and summaries on:
+//   TES-6 "fake-commit fake-review-fixes-once": its run commits and ends In progress for its review; the reviewer finds
+//         an issue, which goes back to its agent (a round of fixes, another commit); reviewed again, it passes, its
+//         changes are summarised, and it moves to In review. Moved to Ready for merge, its agent is asked to merge. The
+//         fake doesn't merge here (with no HUNTAWAY_FAKE_CLAUDE_MERGE; with `branch`, its push is refused, as the seeded
+//         repository has main checked out): its run ends with the task still merging, in Needs attention, and the user
+//         moves it to Done. A fake that merges and says so (`update_task`) leaves it in Done itself.
+//   TES-7, TES-8 (no agents): TES-8 merges into TES-7, which is closed as not done: TES-8 is held, then sent onward
+//         (`tasks.mergeTarget`).
+// The server may be started with --fake-gh too, so nothing reaches GitHub.
+//   TES-9 "out-of-usage": the config out of usage until its reset, then `tasks.waitForLimit`.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
@@ -152,14 +162,42 @@ await until("TES-5", "ran", (t) => !t.running && items(t).some((i) => i.type ===
 
 const keys = ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5"]
 let waited = null
+let reviewed = null
+let mergedSix = null
+let onward = null
 if (agent === "claude") {
-  // TES-6: its agent runs out of usage ("out-of-usage": a rate limit event and a turn refused for the limit), so the task
-  // notes when it resets; "Carry on then" (`tasks.waitForLimit`) has it wait for the reset (R3.6).
-  const six = create("Out of usage", "out-of-usage", true).id
+  // TES-6: a review with a round of fixes, its summary, and its merge.
+  rpc("projects.update", { id: project, patch: { auto_review: true, auto_summary: true, review_rounds: 2 } })
+  const six = create("Reviewed", "fake-commit fake-review-fixes-once", true).id
   pin(six)
-  await until("TES-6", "out of usage", (t) => !t.running && t.limit_reset_at !== null && t.status === "needs_attention")
-  waited = rpc("tasks.waitForLimit", { id: six })
-  keys.push("TES-6")
+  const settled = (t) =>
+    !t.running && t.review !== null && t.review.state !== "running" && t.summaries.every((x) => x.state !== "running") && t.status !== "in_progress"
+  reviewed = await until("TES-6", "reviewed", (t) => settled(t) && t.review.state === "passed" && t.summaries.length > 0)
+  rpc("tasks.update", { id: six, patch: { status: "ready_for_merge" } })
+  const asked = (t) => items(t).some((i) => i.type === "user_message" && String(i.text).startsWith('The user moved this task to "Ready for merge".'))
+  // The fake merges and says so (HUNTAWAY_FAKE_CLAUDE_MERGE=branch), or doesn't: its run ends with the task still
+  // merging, in Needs attention, and the user moves it to Done.
+  const afterMerge = await until("TES-6", "asked to merge", (t) => !t.running && asked(t) && (t.status === "done" || t.status === "needs_attention"))
+  mergedSix = afterMerge.status === "done" ? afterMerge : rpc("tasks.update", { id: six, patch: { status: "done", resolution: "done" } })
+
+  // TES-7 and TES-8: what merges into a task closed without being merged is held, then sent onward.
+  const seven = create("Target", "Closed", false).id
+  const eight = create("Into it", "Held", false).id
+  pin(seven)
+  pin(eight)
+  rpc("tasks.update", { id: eight, patch: { merges_into: seven } })
+  rpc("tasks.update", { id: seven, patch: { status: "done", resolution: "not_done" } })
+  await until("TES-8", "held", (t) => t.status === "needs_attention")
+  onward = rpc("tasks.mergeTarget", { id: eight, to: "onward" })
+  keys.push("TES-6", "TES-7", "TES-8")
+
+  // TES-9: its agent runs out of usage ("out-of-usage": a rate limit event and a turn refused for the limit), so the task
+  // notes when it resets; "Carry on then" (`tasks.waitForLimit`) has it wait for the reset (R3.6).
+  const nine = create("Out of usage", "out-of-usage", true).id
+  pin(nine)
+  await until("TES-9", "out of usage", (t) => !t.running && t.limit_reset_at !== null && t.status === "needs_attention")
+  waited = rpc("tasks.waitForLimit", { id: nine })
+  keys.push("TES-9")
 } else {
   // TES-6 (Codex and ACP agents): a call of the board's tools (a dynamic tool's for Codex, the board's MCP server's
   // through `mcp-stdio` for the ACP agent), one both hosts serve (`a2ui_rules`).
@@ -187,6 +225,11 @@ const normal = (v) =>
             // The ACP adapter's seed for a run's item ids (`<seed>:msg:1`), and fake-acp's call ids.
             .replace(/\b[0-9a-z]{6,16}:(msg|tool|q|think|plan|turn|item|reasoning)\b/gu, "<seed>:$1")
             .replace(/\bcall_[0-9a-f]{12}\b/gu, "call_<id>")
+            // When a fake limit resets: the fake says so from its clock.
+            .replace(/resets \d{1,2}:\d\d(am|pm)/gu, "resets <clock>")
+            // Commits: each host's run makes its own.
+            .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
+            .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
         )
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
@@ -205,6 +248,13 @@ const report = {
       thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })),
     }
   }),
+  // TES-6's reviewer's and summarizer's threads.
+  threads: (reviewed === null ? [] : [...reviewed.review.reviewers.map((r) => r.thread_id), ...reviewed.summaries.map((x) => x.thread_id)]).map((id) => {
+    const t = rpc("tasks.get", { id })
+    return { task: normal(t), thread: normal(rpc("threads.page", { task_id: id, before: 1e9, limit: 200 })) }
+  }),
+  merged: mergedSix === null ? null : normal(mergedSix),
+  onward: onward === null ? null : normal(onward),
 }
 const text = `${JSON.stringify(report, null, 2)}\n`
 const out = opt("--out")
