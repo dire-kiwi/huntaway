@@ -20,6 +20,8 @@ use huntaway_client::storage::Store;
 
 pub mod app;
 pub mod board;
+pub mod changes;
+pub mod code;
 pub mod data;
 pub mod extras;
 pub mod graph;

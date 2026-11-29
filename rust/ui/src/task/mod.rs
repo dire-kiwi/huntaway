@@ -545,7 +545,7 @@ impl Render for TaskView {
         // The opening tab is picked when the task opens, or once it's found.
         if self.shown_for != (self.task_id.clone(), true) {
             self.shown_for = (self.task_id.clone(), true);
-            self.picked = model::opening_tab(Some(&task));
+            self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
@@ -1238,7 +1238,7 @@ impl TaskView {
         let content: AnyElement = if f.shown == "details" {
             self.details_tab(task, &f.board, f.wide, window, cx)
         } else {
-            slots::tab_placeholder(&f.tab)
+            slots::tab_view(self, &f.tab, task, window, cx)
         };
         let key = format!("{}:{}", task.host_id, task.id);
         if self.composer.as_ref().is_none_or(|(k, _)| *k != key) {

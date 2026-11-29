@@ -1,7 +1,8 @@
 //! What the task view shows of parts other tasks build: the thread (G3.2, `rust/ui/src/thread/`), the composer under
-//! every tab (G3.4), the Changes and Code tabs (G4.1, G4.2), the terminal and the browser (G3.6), the review (G3.5).
-//! Each is a placeholder here, behind the function the task view calls ([`super::thread_view`],
-//! [`super::composer_view`]) or the element it draws ([`tab_placeholder`], [`browser_pane`]), for its task to replace.
+//! every tab (G3.4), the Changes and Code tabs (G4.1, G4.2: [`tab_view`], rust/ui/src/changes/ and code/), the
+//! terminal and the browser (G3.6), the review (G3.5). The rest is a placeholder here, behind the function the task
+//! view calls ([`super::thread_view`], [`super::composer_view`]) or the element it draws ([`tab_placeholder`],
+//! [`browser_pane`]), for its task to replace.
 //!
 //! The composer's placeholder draws the empty composer as the React one looks with nothing typed, so the screens that
 //! show it compare; it does nothing.
@@ -10,6 +11,8 @@ use gpui::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
     Window, div, prelude::*, px,
 };
+use huntaway_client::board::HostItem;
+use huntaway_protocol::domain::Task;
 use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme::{self, white};
 use huntaway_widgets::{Icon, icon};
@@ -220,6 +223,72 @@ impl Render for ComposerPlaceholder {
                         ),
                 ),
             )
+    }
+}
+
+thread_local! {
+    /// The tab a task opens on, asked by the page (rust/web's `?page=task&tab=…`, for comparing a tab's screen).
+    static ASKED_TAB: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Opens the next task on `tab` rather than on the one it would (once).
+pub fn ask_tab(tab: Option<String>) {
+    ASKED_TAB.with(|t| *t.borrow_mut() = tab);
+}
+
+/// The tab asked for, taken.
+pub(super) fn asked_tab() -> Option<String> {
+    ASKED_TAB.with(|t| t.borrow_mut().take())
+}
+
+/// The content of a tab that isn't the thread or the details: the Changes tab (G4.1) and the Code tab (G4.2), kept
+/// while they're shown (`use_keyed_state`: left and come back to, they're made again, and where they were is kept by
+/// code::state), else [`tab_placeholder`].
+pub(super) fn tab_view(
+    view: &mut super::TaskView,
+    tab: &str,
+    task: &HostItem<Task>,
+    window: &mut Window,
+    cx: &mut Context<super::TaskView>,
+) -> AnyElement {
+    let (host, id) = (task.host_id.to_string(), task.item.id.clone());
+    let key = format!("{host}:{id}");
+    match tab {
+        "changes" => {
+            let (client, store) = (view.client.clone(), view.store.clone());
+            let me = cx.entity().downgrade();
+            let changes = window.use_keyed_state(
+                SharedString::from(format!("changes:{key}")),
+                cx,
+                move |window, cx| {
+                    // A file opened from here goes to the Code tab.
+                    let to_code = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                        me.update(cx, |v, cx| v.select_tab("code".into(), cx)).ok();
+                    });
+                    crate::changes::ChangesView::new(client, store, host, id, to_code, window, cx)
+                },
+            );
+            let facts = crate::changes::TaskFacts {
+                running: task.item.running,
+                steerable: task.item.steerable,
+                queued: task.item.queued_message.is_some(),
+            };
+            changes.update(cx, |c, _| c.set_facts(facts));
+            changes.into_any_element()
+        }
+        "code" => {
+            let (client, store) = (view.client.clone(), view.store.clone());
+            window
+                .use_keyed_state(
+                    SharedString::from(format!("code:{key}")),
+                    cx,
+                    move |window, cx| {
+                        crate::code::CodeView::new(client, store, host, id, window, cx)
+                    },
+                )
+                .into_any_element()
+        }
+        _ => tab_placeholder(tab),
     }
 }
 
