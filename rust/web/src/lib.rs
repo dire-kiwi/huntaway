@@ -15,6 +15,8 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
+//! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
+//!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -85,6 +87,22 @@ pub fn start() {
                         window.on_next_frame(|_, _| mark_drawn());
                         huntaway_widgets::gallery::Gallery::new(open, window, cx)
                     });
+                });
+            return;
+        }
+        // G3.1 hook (HE-141): `?page=task&task=<id>[&side]`, the route's task over the page, to compare with the React
+        // task view until the board's shell opens tasks from its cards.
+        Some("task") => {
+            let Some(url) = server else { return };
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(Assets)
+                .run(move |cx| {
+                    if now_ms.is_some() {
+                        huntaway_widgets::set_reduced_motion(true);
+                    }
+                    let client = huntaway_ui::live::connect(cx, url, token);
+                    auth::start(&client, &store);
+                    huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
                 });
             return;
         }
