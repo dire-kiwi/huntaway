@@ -294,6 +294,29 @@ export function make_mirror(pull, request, draw) {
   }
   requestAnimationFrame(tick)
 
+  // All a pointer event was made with, to make it again at another point.
+  const eventInit = (e) => ({
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: e.clientX,
+    clientY: e.clientY,
+    screenX: e.screenX,
+    screenY: e.screenY,
+    button: e.button,
+    buttons: e.buttons,
+    detail: e.detail,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+    pointerId: e.pointerId,
+    pointerType: e.pointerType,
+    isPrimary: e.isPrimary,
+    pressure: e.pressure,
+    width: e.width,
+    height: e.height,
+  })
   // What a pointer event was made with, to make it again at another point.
   const pointerInit = (e) => ({
     bubbles: true,
@@ -317,12 +340,47 @@ export function make_mirror(pull, request, draw) {
     for (const r of scrollers) scrolled = scrolledBy(r) || scrolled
     if (scrolled) settle()
   }
+  // How far the element a press began on moved as GPUI's latest frame came in (the mirror shows the frame before
+  // until its next animation frame, and a check aims at what it shows): the press and its moves and release go to
+  // GPUI that much further, so they land on the element as they would in a React page's synchronously updated DOM.
+  let aim = null
   const send = (e) => {
     const c = canvas()
     if (!c) return true
+    const r = e.type === "pointerdown" ? recOf(e.target) : null
+    const a = r?.el.getBoundingClientRect()
     if (e.type === "pointerdown" || e.type === "wheel" || e.type === "contextmenu") syncScroll()
-    return c.dispatchEvent(new e.constructor(e.type, e))
+    if (e.type === "pointerdown") {
+      aim = null
+      if (r) {
+        settle()
+        if (r.el.isConnected) {
+          const b = r.el.getBoundingClientRect()
+          if (Math.abs(b.left - a.left) >= 0.5 || Math.abs(b.top - a.top) >= 0.5) aim = { dx: b.left - a.left, dy: b.top - a.top }
+        }
+      }
+    }
+    const moved = aim && e.type.startsWith("pointer")
+    const copy = moved
+      ? new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy })
+      : new e.constructor(e.type, e)
+    if (e.type === "pointerup" || e.type === "pointercancel") aim = null
+    return c.dispatchEvent(copy)
   }
+  // The press's moves and release go to the canvas itself once it has captured the pointer: they're aimed the same.
+  for (const type of ["pointermove", "pointerup", "pointercancel"])
+    window.addEventListener(
+      type,
+      (e) => {
+        const c = canvas()
+        if (!aim || !e.isTrusted || !c || e.target !== c) return
+        e.stopImmediatePropagation()
+        const copy = new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy })
+        if (type !== "pointermove") aim = null
+        c.dispatchEvent(copy)
+      },
+      true,
+    )
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
       // A script's event with no point (`locator.dispatchEvent("pointerdown")`) lands at the element's centre.
