@@ -570,8 +570,8 @@
         "comment": "src/util.ts:3:Why lower case?"
       },
       "threshold": 3.1,
-      "outside": 1.6,
-      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Most of the difference is the composer's: the React one shows the comment as a chip over its field, which G3.4's composer will (it moves the review bar up 63px). Measured 2.69%, 1.24% outside"
+      "outside": 1.2,
+      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Measured 2.69%, 1.24% outside before the composer showed the comment as a chip over its field (G3.4, which moves the review bar up 63px as React's does); since, 2.19%, 0.81% outside"
     },
     {
       "name": "changes.large",
