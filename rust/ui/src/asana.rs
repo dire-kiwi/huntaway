@@ -32,12 +32,11 @@ pub fn asana_link(t: &AsanaTask) -> ExternalLink {
     .expect("an Asana link")
 }
 
+/// What removes link `i`.
+pub type OnRemove = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
 /// Links, each removable (`LinkList`): as chips (the new task dialog) or a list (the task's sidebar).
-pub fn link_list(
-    links: &[ExternalLink],
-    chips: bool,
-    on_remove: Rc<dyn Fn(usize, &mut Window, &mut App)>,
-) -> AnyElement {
+pub fn link_list(links: &[ExternalLink], chips: bool, on_remove: OnRemove) -> AnyElement {
     let mut out = div()
         .flex()
         .gap(px(6.))
@@ -154,6 +153,7 @@ pub struct AsanaPicker {
 }
 
 impl AsanaPicker {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         client: Client,
         host: String,
@@ -177,7 +177,7 @@ impl AsanaPicker {
                 .with_style(InputStyle::field())
                 .with_password(true)
                 .with_placeholder("Asana personal access token")
-                .with_keys(keys.clone())
+                .with_keys(keys)
         });
         let search = cx.new(|cx| {
             TextInput::new(window, cx)
@@ -226,7 +226,7 @@ impl AsanaPicker {
     fn is_linked(&self, t: &AsanaTask) -> bool {
         self.linked.iter().any(|l| {
             l.id == t.gid
-                && serde_json::to_value(&l.provider)
+                && serde_json::to_value(l.provider)
                     .ok()
                     .and_then(|v| v.as_str().map(str::to_owned))
                     .as_deref()
@@ -666,6 +666,7 @@ pub fn picker() -> Option<Entity<AsanaPicker>> {
 
 /// Opens the picker for a task of `profile_id` on `host`, `linked` already; `on_pick` is called with the task picked,
 /// after the picker has closed.
+#[allow(clippy::too_many_arguments)]
 pub fn open_picker(
     client: &Client,
     host: &str,

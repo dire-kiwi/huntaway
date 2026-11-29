@@ -29,6 +29,9 @@ const MAX_ROWS: usize = 6;
 const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
+/// What a change does to a row: its next value, or none to remove it.
+type RowChange = Box<dyn FnOnce(&Value) -> Option<Value>>;
+
 /// The rows' ids by list (`useRowIds`), and which rows have their options, prompt or typed model open.
 #[derive(Default)]
 struct Rows {
@@ -421,7 +424,7 @@ impl SettingsPage {
         let effort = text_of(r, "effort").unwrap_or_default();
         let change = {
             let (this, host, pid) = (this.clone(), host.to_owned(), project_id.to_owned());
-            move |f: Box<dyn FnOnce(&Value) -> Option<Value>>, cx: &mut gpui::App| {
+            move |f: RowChange, cx: &mut gpui::App| {
                 let (host, pid) = (host.clone(), pid.clone());
                 this.update(cx, |p, cx| p.change_row(&host, &pid, kind, i, f, cx))
                     .ok();

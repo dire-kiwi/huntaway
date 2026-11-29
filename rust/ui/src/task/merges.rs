@@ -622,6 +622,6 @@ fn merge_targets(board: &Board, task: &HostItem<Task>) -> Vec<HostItem<Task>> {
         })
         .cloned()
         .collect();
-    v.sort_by(|a, b| b.number.cmp(&a.number));
+    v.sort_by_key(|t| std::cmp::Reverse(t.number));
     v
 }

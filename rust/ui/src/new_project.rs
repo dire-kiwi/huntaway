@@ -166,6 +166,17 @@ pub struct RepoChoice {
     pub listed: Option<GithubRepo>,
 }
 
+/// What the GitHub picker offers: the repositories, the list as read, why it couldn't be, whether the search for
+/// what's typed has answered and why it failed, and whether anything is typed.
+type Offered = (
+    Vec<RepoChoice>,
+    Option<Rc<GithubRepoList>>,
+    Option<String>,
+    bool,
+    Option<String>,
+    bool,
+);
+
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
     Folder,
@@ -637,17 +648,7 @@ impl NewProject {
     }
 
     /// The repositories offered: one typed, then those listed that match, then what the search found.
-    fn repo_options(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> (
-        Vec<RepoChoice>,
-        Option<Rc<GithubRepoList>>,
-        Option<String>,
-        bool,
-        Option<String>,
-        bool,
-    ) {
+    fn repo_options(&mut self, cx: &mut Context<Self>) -> Offered {
         let account = self.account(cx);
         let source = format!("{}\n{}", self.host, account.clone().unwrap_or_default());
         if self.repos.as_ref().is_none_or(|(s, _)| *s != source) {
@@ -760,10 +761,10 @@ impl NewProject {
 
     fn repo_enter(&mut self, cx: &mut Context<Self>) {
         let (options, ..) = self.repo_options(cx);
-        if self.repo_active >= 0 || options.len() == 1 {
-            if let Some(c) = options.get(self.repo_active.max(0) as usize).cloned() {
-                self.pick_repo(c, cx);
-            }
+        if (self.repo_active >= 0 || options.len() == 1)
+            && let Some(c) = options.get(self.repo_active.max(0) as usize).cloned()
+        {
+            self.pick_repo(c, cx);
         }
     }
 

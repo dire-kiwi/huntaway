@@ -2602,7 +2602,7 @@ mod tests {
             start: false,
             add_another: false,
         };
-        let p = f.payload(&opts, "", &[], None);
+        let p = f.payload(&opts, &f.runs[0], &[], None, &[]);
         let project = f.project.as_ref().unwrap();
         assert_eq!(
             p,
@@ -2639,13 +2639,14 @@ mod tests {
                 start: false,
                 add_another: false,
             },
-            "opus",
+            &f.runs[0],
             &[Attached {
                 id: "a".into(),
                 name: "n.txt".into(),
                 path: "/d/attachments/a/n.txt".into(),
             }],
             None,
+            &[],
         );
         assert_eq!(p["task"]["labels"], json!(["plan"]));
         assert_eq!(
