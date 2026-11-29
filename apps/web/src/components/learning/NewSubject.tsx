@@ -3,18 +3,18 @@
 // board's). `learning.create` makes the subject and its thread and starts it; the subject's page opens on it. HE-135:
 // from a profile's Learn page it can be of no project ("rocket engines"), which is what the page offers first: a
 // project's own subjects are made from its page more often. HE-134: and its two models, the thread's own and the one
-// its guide and questions are built on.
+// its guide and questions are built on. HE-138: its thread's effort, and other projects its thread reads too (optional).
 import type { HostProfile as Profile, HostProject as Project } from "@huntaway/client"
-import { ProfileId, ProjectId } from "@huntaway/contracts"
+import { Effort, ProfileId, ProjectId, SUBJECT_PROJECTS_MAX } from "@huntaway/contracts"
 import { clsx } from "clsx"
-import { Exit } from "effect"
-import { Loader2 } from "lucide-react"
+import { Exit, Schema } from "effect"
+import { Check, Loader2 } from "lucide-react"
 import { useState } from "react"
-import { inheritedModel, modelOptions, modelPlaceholder, ownModelPick, useAgentModels } from "../../agents"
+import { effortOptions, inheritedModel, modelOptions, modelPlaceholder, ownModelPick, useAgentModels } from "../../agents"
 import { useBoard } from "../../state/board"
 import { isTagged, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
-import { useAvailableConfigs } from "../boardHelpers"
+import { useAvailableConfigs, useShallow } from "../boardHelpers"
 import { ModelPicker } from "../layout/newTask/ModelPicker"
 import { Button, ErrorBox, Field, Help, Input, Modal, ModalFooter, Select, SUBMIT_KEYS, Textarea } from "../ui"
 import { guideSlug } from "./learning"
@@ -30,6 +30,11 @@ type Place = { readonly key: string; readonly label: string; readonly host: stri
 )
 
 const NO_PROFILES: ReadonlyArray<Profile> = []
+
+const isEffort = Schema.is(Effort)
+
+const PROJECTS_HELP =
+  "Projects whose code the agent reads too: where the subject is used, or examples of it. It reads them and never changes them. None is fine: the subject's own project, if it has one, is read anyway."
 
 /**
  * `projects`: the ones it can be in (one, from a project's Learn page; the profile's, from the profile's). `profiles`:
@@ -69,6 +74,15 @@ export function NewSubjectModal({
   const hostModel = useBoard((s) => s.hostSettings[host]?.default_model)
   const [model, setModel] = useState("")
   const [buildModel, setBuildModel] = useState("")
+  const [effort, setEffort] = useState("")
+  const hostEffort = useBoard((s) => s.hostSettings[host]?.default_effort)
+  const efforts = effortOptions(config, models, model)
+  // HE-138: the other projects of its profile, on its host, it may read; none picked by default.
+  const others = useBoard(useShallow((s) => s.projects.filter((p) => p.host_id === host && p.profile_id === profileId && p.id !== project?.id)))
+  const [picked, setPicked] = useState<ReadonlyArray<string>>([])
+  const reads = others.filter((p) => picked.includes(p.id))
+  const full = reads.length >= SUBJECT_PROJECTS_MAX
+  const toggle = (id: string) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   const builds = hasBuilder(config)
   const [{ busy, error, failure }, create] = useMutation("learning.create")
   const slug = guideSlug(guide)
@@ -85,6 +99,9 @@ export function NewSubjectModal({
         // A pick left from another place's agent isn't this one's to run.
         model: (builds ? model : ownModelPick(model, models)) || null,
         build_model: (builds && buildModel) || null,
+        // One left from another agent's models isn't this one's.
+        effort: isEffort(effort) && efforts.includes(effort) ? effort : null,
+        projects: reads.map((p) => ProjectId.make(p.id)),
       },
     }).then((exit) => {
       if (!Exit.isSuccess(exit)) return
@@ -194,12 +211,55 @@ export function NewSubjectModal({
               className={MODEL_CLASS}
             />
           </Field>
+          <Field label="Thread's effort" help="How hard the thread's model thinks before it answers. Change it later beside the thread's message box.">
+            <Select value={effort} onChange={setEffort} aria-label="Thread's effort" className={MODEL_CLASS}>
+              <option value="">{hostEffort ? `Default effort (${hostEffort})` : "Default effort"}</option>
+              {efforts.map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </Select>
+          </Field>
           {builds && (
             <Field label="Guide and questions" help={BUILD_MODEL_HELP}>
               <BuildModelPicker value={buildModel} onChange={setBuildModel} className={MODEL_CLASS} />
             </Field>
           )}
         </div>
+        {others.length > 0 && (
+          <div className="space-y-2">
+            {/* Not a `Field`: a label round the buttons would press the first on a click of its text. */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-muted">{project ? "Other projects to read" : "Projects to read"}</span>
+              <span className="text-xs text-faint">optional</span>
+              <Help label="Projects to read">{PROJECTS_HELP}</Help>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Projects to read">
+              {others.map((p) => {
+                const on = picked.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!on && full}
+                    title={!on && full ? `A subject reads ${SUBJECT_PROJECTS_MAX} other projects at most` : p.repo_path}
+                    onClick={() => toggle(p.id)}
+                    className={clsx(
+                      "inline-flex h-6 max-w-56 items-center gap-1 rounded-md border px-1.5 text-[12px] disabled:opacity-40",
+                      on ? "border-accent/50 bg-accent/15 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg",
+                    )}
+                  >
+                    {on && <Check size={11} className="shrink-0 text-accent" />}
+                    <span className="shrink-0 font-mono text-[11px] text-faint">{p.key}</span>
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <ModalFooter className="space-y-3">
           {said && <ErrorBox>{said}</ErrorBox>}
           <div className="flex justify-end gap-2">

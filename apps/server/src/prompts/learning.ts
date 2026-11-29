@@ -26,6 +26,8 @@ export interface LearningFacts {
    * itself.
    */
   readonly builder?: string | null | undefined
+  /** HE-138: other projects of the board the user gave the subject, whose repositories the thread reads too. */
+  readonly reads?: ReadonlyArray<{ readonly name: string; readonly key: string; readonly id: string; readonly repo_path: string }> | undefined
 }
 
 /** HE-134: the subagent a learning thread on Claude Code has while its subject has a `build_model` (docs/plan/16-learning.md, "Two models"). */
@@ -125,6 +127,21 @@ export const learningBuilder = (model: string, inProject = true): { readonly des
  */
 export const BUILDER_KEPT_FROM: ReadonlyArray<string> = ["quiz_ask", "quiz_hint", "quiz_mark", "learning_finish", "guide_answer", "request_user_input"]
 
+/** HE-138: what a thread is told of the other projects its subject reads; nothing when there are none. */
+const otherProjects = (t: LearningFacts): string => {
+  const reads = t.reads ?? []
+  if (reads.length === 0) return ""
+  return (
+    `The user gave the subject ${reads.length === 1 ? "another project" : "other projects"} of the board to read as well, for where it is ` +
+    `used or for examples of it:\n${reads.map((p) => `- ${p.name} (key ${p.key}, id ${p.id}, repository ${p.repo_path}, which you can read)`).join("\n")}\n` +
+    "Read them as you would the subject's own sources, and name the files you draw on. Don't change them: no edits, " +
+    "commits, pushes or worktrees in their repositories. A guide's editor can't open their files in place, so copy what a " +
+    "page shows into your folder and put the copy in the editor." +
+    (hasBuilder(t) ? " Tell the builder of them when you hand it work." : "") +
+    "\n\n"
+  )
+}
+
 export const learningThread = (t: LearningFacts): string =>
   `You teach the user one subject${t.project === null ? "" : " of a project"} on the Huntaway board, a kanban board where each task is worked by its own ` +
   `Claude agent, and question them on it until they know it. This is the subject's learning thread, ${t.key} (id ${t.id}). ` +
@@ -137,6 +154,7 @@ export const learningThread = (t: LearningFacts): string =>
     : ` of project ${t.project.name} (key ${t.project.key}, id ${t.project.id}, repository ${t.project.repo_path}, which you can read)` +
       ". Your working directory is the thread's own folder, for notes and for copies of the code to run: write there " +
       "freely.\n\n") +
+  otherProjects(t) +
   "The board keeps the subject's record outside this conversation: its objectives, every question with its answer and " +
   "mark, and how well each objective is known. A new conversation or a compacted one loses nothing. So start every " +
   "sitting by calling `learning_get`, before anything else, even when this conversation seems to have it all: it gives " +

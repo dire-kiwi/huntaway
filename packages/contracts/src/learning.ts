@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import { ObjectiveId, ProfileId, ProjectId, QuestionId, SubjectId, TaskId } from "./ids.ts"
+import { Effort } from "./task.ts"
 import { Timestamp } from "./time.ts"
 
 // Learning (HE-125, docs/plan/16-learning.md): a profile's subjects, each learnt on its own in its own thread, with its
@@ -76,6 +77,11 @@ export const LearningSubject = Schema.Struct({
    * Code threads only. Absent from older servers.
    */
   build_model: Schema.optional(Schema.NullOr(Schema.String)),
+  /**
+   * HE-138: other projects of its profile whose repositories its thread reads too (a subject of no project's examples,
+   * say), in the order they were given; none by default. Absent from older servers.
+   */
+  projects: Schema.optional(Schema.Array(ProjectId)),
   created_at: Timestamp,
   updated_at: Timestamp,
   /** Worked out: its objectives' levels, and when its last question was asked. */
@@ -160,6 +166,9 @@ export const LearningSubjectDetail = Schema.Struct({
 })
 export interface LearningSubjectDetail extends Schema.Schema.Type<typeof LearningSubjectDetail> {}
 
+/** HE-138: the most other projects a subject's thread reads. */
+export const SUBJECT_PROJECTS_MAX = 8
+
 /**
  * What `learning.create` takes: the subject, which its thread starts on. Of a project (`project_id`), or of no project
  * (HE-135): then `profile_id` says whose it is.
@@ -177,6 +186,13 @@ export const NewSubject = Schema.Struct({
   model: Schema.optional(Schema.NullOr(Schema.String)),
   /** HE-134: the model its guide and questions are built on (`LearningSubject.build_model`); unset or blank is the thread's own. */
   build_model: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-138: its thread's effort; unset or null is the host's default. */
+  effort: Schema.optional(Schema.NullOr(Effort)),
+  /**
+   * HE-138: other projects of its profile its thread reads (`LearningSubject.projects`): not archived, and not its own
+   * project. Optional; at most `SUBJECT_PROJECTS_MAX`.
+   */
+  projects: Schema.optional(Schema.Array(ProjectId)),
 })
 export interface NewSubject extends Schema.Schema.Type<typeof NewSubject> {}
 

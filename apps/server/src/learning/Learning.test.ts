@@ -376,6 +376,50 @@ describe("Learning", () => {
     ),
   )
 
+  it.effect("runs its thread on the effort given, and has it read the other projects given (HE-138)", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const facts = yield* LaunchFacts
+        const projects = yield* Projects
+        const { me, project } = yield* board
+        const shop = yield* projects.create({ profile_id: me.id, name: "Shop", key: "SH", repo_path: yield* gitRepo })
+        const old = yield* projects.create({ profile_id: me.id, name: "Old", key: "OL", repo_path: yield* gitRepo })
+        const you = yield* (yield* Profiles).create({ name: "you" })
+        const theirs = yield* projects.create({ profile_id: you.id, name: "Theirs", key: "TH", repo_path: yield* gitRepo })
+        // Neither given: the thread has the host's effort, and reads no other project.
+        const plain = yield* learning.create({ project_id: project.id, name: "How a chart runs" })
+        assert.deepStrictEqual([plain.projects, (yield* (yield* Tasks).get(threadOf(plain))).effort], [[], null])
+        const alone = (yield* facts.claude((yield* fakeAgent({ task: threadOf(plain) })).run, "go")).spec
+        assert.isFalse(alone.args.includes("--effort"))
+        assert.notInclude(alone.systemPrompt, "to read as well")
+        // Given: its own project and a repeat are dropped from the list, the rest kept in their order.
+        const s = yield* learning.create({ profile_id: me.id, name: "Effect", effort: "high", projects: [old.id, shop.id, old.id] })
+        assert.deepStrictEqual(s.projects, [old.id, shop.id])
+        assert.strictEqual((yield* (yield* Tasks).get(threadOf(s))).effort, "high")
+        const own = yield* learning.create({ project_id: project.id, name: "The language", projects: [project.id, shop.id] })
+        assert.deepStrictEqual((yield* learning.subject(own.id)).subject.projects, [shop.id])
+        // Its launch has their repositories, and its prompt names them; one archived since is left out.
+        yield* projects.update(old.id, { archived: true })
+        const launched = (yield* facts.claude((yield* fakeAgent({ task: threadOf(s) })).run, "go")).spec
+        assert.strictEqual(launched.args[launched.args.indexOf("--effort") + 1], "high")
+        assert.include(launched.args, shop.repo_path)
+        assert.notInclude(launched.args, old.repo_path)
+        assert.include(
+          launched.systemPrompt,
+          `another project of the board to read as well, for where it is used or for examples of it:\n- Shop (key SH, id ${shop.id}, repository ${shop.repo_path}`,
+        )
+        // Another profile's, an archived one, or one that isn't there, is refused, as are too many.
+        assert.strictEqual(yield* tag(learning.create({ profile_id: me.id, name: "A", projects: [theirs.id] })), "Invalid")
+        assert.strictEqual(yield* tag(learning.create({ profile_id: me.id, name: "B", projects: [old.id] })), "Invalid")
+        assert.strictEqual(yield* tag(learning.create({ profile_id: me.id, name: "C", projects: [ProjectId.make("gone")] })), "ProjectNotFound")
+        const many = Array.from({ length: 9 }, (_, i) => ProjectId.make(`p${i}`))
+        assert.strictEqual(yield* tag(learning.create({ profile_id: me.id, name: "D", projects: many })), "Invalid")
+      }),
+    ),
+  )
+
   it.effect("keeps two subjects of a project apart: removing one leaves the other whole", () =>
     run(
       Effect.gen(function* () {

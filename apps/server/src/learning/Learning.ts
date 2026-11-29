@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Conflict, Invalid, SubjectId, TaskId, Unavailable } from "@huntaway/contracts"
+import { Conflict, Invalid, SUBJECT_PROJECTS_MAX, SubjectId, TaskId, Unavailable } from "@huntaway/contracts"
 import type {
   LearningObjective,
   LearningSubject,
@@ -94,7 +94,7 @@ export interface LearningShape {
   /**
    * Makes a subject and its thread in one transaction (`task` and `learning` events), then starts the thread on the
    * subject. Of a project, or (HE-135) of a profile alone, its thread in no project. HE-134: the thread runs on `model`,
-   * and the subject's guide and questions are built on `build_model`. A thread that can't start (a host without agents)
+   * and the subject's guide and questions are built on `build_model`. HE-138: and with `effort`, reading `projects` too. A thread that can't start (a host without agents)
    * is left in To do: the subject is made all the same.
    */
   readonly create: (input: NewSubject) => Effect.Effect<LearningSubject, ProjectNotFound | ProfileNotFound | Invalid | Conflict | Unavailable>
@@ -184,6 +184,16 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
         // HE-134: its thread's own model, which talks with the user, and the one its guide and questions are built on.
         const model = modelOf(input.model)
         const build_model = modelOf(input.build_model)
+        // HE-138: the other projects its thread reads, each its profile's and not archived; its own is its already.
+        const projects = [...new Set(input.projects ?? [])].filter((p) => p !== projectId)
+        if (projects.length > SUBJECT_PROJECTS_MAX)
+          return yield* new Invalid({ field: "projects", reason: `a subject reads ${SUBJECT_PROJECTS_MAX} other projects at most` })
+        for (const p of projects) {
+          const other = yield* taskRepo.project(p)
+          if (other === null) return yield* new ProjectNotFound({ id: p })
+          if (other.profile_id !== profileId) return yield* new Invalid({ field: "projects", reason: `the project "${other.name}" is another profile's` })
+          if (other.archived) return yield* new Invalid({ field: "projects", reason: `the project "${other.name}" is archived` })
+        }
         const now = yield* nowTimestamp
         const made = yield* db.tx(
           Effect.gen(function* () {
@@ -208,11 +218,12 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
                   use_worktree: false,
                   claude_config_id: configs[0] ?? null,
                   model,
+                  effort: input.effort ?? null,
                 },
               },
               now,
             )
-            yield* repo.insertSubject({ id, profile_id: profileId, project_id: projectId, name, scope, guide, task_id: threadId, build_model }, now)
+            yield* repo.insertSubject({ id, profile_id: profileId, project_id: projectId, name, scope, guide, task_id: threadId, build_model, projects }, now)
             const thread = yield* taskRepo.get(threadId)
             const stored = yield* repo.subject(id)
             if (thread === null || stored === null) return yield* Effect.die(new Error("the subject's rows are gone"))
