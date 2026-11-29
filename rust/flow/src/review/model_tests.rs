@@ -121,7 +121,11 @@ fn the_review_waits_for_every_reviewer_and_combines_their_issues() {
     assert_eq!(r.issues, vec!["(r1) the bug".to_owned()]);
     assert_eq!(
         r.reviewers.iter().map(|p| p.state).collect::<Vec<_>>(),
-        vec![ReviewState::Passed, ReviewState::Issues, ReviewState::Failed]
+        vec![
+            ReviewState::Passed,
+            ReviewState::Issues,
+            ReviewState::Failed
+        ]
     );
     assert_eq!(
         r.reviewers[2].summary.as_deref(),
@@ -134,7 +138,15 @@ fn the_review_waits_for_every_reviewer_and_combines_their_issues() {
     );
     assert_eq!(r.updated_at, LATER);
     // A reviewer that has finished has no part in progress.
-    assert!(end_part(Some(&r), &t(0), &|p| reviewer_end(&Outcome::Ok, None, p), LATER).is_none());
+    assert!(
+        end_part(
+            Some(&r),
+            &t(0),
+            &|p| reviewer_end(&Outcome::Ok, None, p),
+            LATER
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -145,7 +157,14 @@ fn a_review_passes_when_every_reviewer_passes_and_a_pass_ends_the_rounds() {
         ..reviewing(2)
     };
     for i in [0, 1] {
-        r = submit_and_end(&r, &t(i), Some(args("pass", Some(""), &[])), Outcome::Ok, None).unwrap();
+        r = submit_and_end(
+            &r,
+            &t(i),
+            Some(args("pass", Some(""), &[])),
+            Outcome::Ok,
+            None,
+        )
+        .unwrap();
     }
     assert_eq!(
         (r.state, r.issues.len(), r.fixes, r.extra_rounds),
@@ -232,7 +251,13 @@ fn a_review_from_before_several_reviewers_still_finishes() {
             after_run: None,
         }]
     );
-    let r = end_part(Some(&old), &t(7), &|p| reviewer_end(&Outcome::Ok, None, p), LATER).unwrap();
+    let r = end_part(
+        Some(&old),
+        &t(7),
+        &|p| reviewer_end(&Outcome::Ok, None, p),
+        LATER,
+    )
+    .unwrap();
     assert_eq!(
         (r.state, r.summary.as_deref()),
         (ReviewState::Passed, Some("Fine."))
@@ -300,7 +325,10 @@ fn counts_issues_as_submit_does() {
     );
     assert_eq!(
         submission(&args("needs_fixes", None, &[])).issues,
-        vec!["The reviewer asked for fixes without saying what they are; see the review thread.".to_owned()]
+        vec![
+            "The reviewer asked for fixes without saying what they are; see the review thread."
+                .to_owned()
+        ]
     );
     let minor = Submitted {
         minor_issues: Some(vec!["x".into(), "".into()]),
@@ -430,7 +458,10 @@ fn a_summary_ends_with_what_its_summarizer_wrote_since_it_was_asked() {
         end(SummaryState::Done, "## What changed\n\nA fix.")
     );
     // A run that says nothing new doesn't pass off the last summary as its own.
-    assert_eq!(summary_end(&Outcome::Ok, None, None).state, SummaryState::Failed);
+    assert_eq!(
+        summary_end(&Outcome::Ok, None, None).state,
+        SummaryState::Failed
+    );
     assert_eq!(
         summary_end(&Outcome::Cancelled, None, Some("x")),
         end(SummaryState::Stopped, "The summary was stopped.")
@@ -534,12 +565,24 @@ fn failed_edits_dont_change_code_but_failed_shell_writes_may_have() {
         Some(&failed("String to replace not found"))
     ));
     assert!(!changes_code(&call("Write", ""), None));
-    let write = call("Bash", "sed -i 's/old/new/' /src/deploy/src/main.rs && false");
+    let write = call(
+        "Bash",
+        "sed -i 's/old/new/' /src/deploy/src/main.rs && false",
+    );
     assert!(changes_code(&write, Some(&failed("(exit code 1)"))));
     assert!(changes_code(&write, None));
-    assert!(!changes_code(&write, Some(&failed("The command was declined."))));
-    assert!(!changes_code(&write, Some(&failed("The user denied this action."))));
-    assert!(!changes_code(&call("Bash", "git log -3 > /tmp/log"), Some(&ok())));
+    assert!(!changes_code(
+        &write,
+        Some(&failed("The command was declined."))
+    ));
+    assert!(!changes_code(
+        &write,
+        Some(&failed("The user denied this action."))
+    ));
+    assert!(!changes_code(
+        &call("Bash", "git log -3 > /tmp/log"),
+        Some(&ok())
+    ));
     assert!(changes_code(
         &call("Bash", "git -C '../deploy repo' commit -am x"),
         Some(&ok())

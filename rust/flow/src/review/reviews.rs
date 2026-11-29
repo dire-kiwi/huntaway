@@ -43,9 +43,9 @@ use huntaway_threads::threads::Threads;
 use serde_json::Value;
 
 use super::model::{
-    IssuesDecision, PartEnd, Submitted, decide_extend, decide_issues, end_part, found,
-    in_progress, is_reviewer, label, listed, non_blank, recovered_outcome, reviewer_end,
-    reviewers_for, same, stop_review, submission, submitted,
+    IssuesDecision, PartEnd, Submitted, decide_extend, decide_issues, end_part, found, in_progress,
+    is_reviewer, label, listed, non_blank, recovered_outcome, reviewer_end, reviewers_for, same,
+    stop_review, submission, submitted,
 };
 use super::repo::{self, NewThread};
 use super::stats::{self, Submission};
@@ -151,7 +151,12 @@ impl Reviews {
         {
             return true;
         }
-        if since.is_none() && task.pr_url.as_deref().is_some_and(|u| !js::trim(u).is_empty()) {
+        if since.is_none()
+            && task
+                .pr_url
+                .as_deref()
+                .is_some_and(|u| !js::trim(u).is_empty())
+        {
             return true;
         }
         match self.base.git.run(dir, &["status", "--porcelain"]).await {
@@ -198,8 +203,7 @@ impl Reviews {
     /// The task's review is over: on to In review from In progress, where it was reviewed, unless it moved on, its
     /// agent is working (or waiting) again, or another review is running.
     async fn leave(&self, id: &str) {
-        let runs = self.runs.clone();
-        let _ = change_task(&self.areas, id, |_, task| {
+        let _ = change_task(&self.areas, id, |tx, task| {
             if task.kind != TaskKind::Task
                 || task.status != Status::InProgress
                 || task.running
@@ -208,8 +212,9 @@ impl Reviews {
             {
                 return Ok(None);
             }
+            // Its runs as this transaction sees them (`Runs::is_running` reads them on a connection of its own).
             if task.review.as_ref().map(|r| r.state) == Some(ReviewState::Running)
-                || runs.is_running(id)
+                || run_rows::has_active(tx, id)?
             {
                 return Ok(None);
             }
@@ -241,10 +246,20 @@ impl Reviews {
         match decide_issues(task.status, running, review, rounds) {
             IssuesDecision::MovedOn => {
                 // The user (or the agent) has moved on; the findings are left for them.
-                self.notice(id, NoticeLevel::Warning, &found(review), Some(&listed(review)));
+                self.notice(
+                    id,
+                    NoticeLevel::Warning,
+                    &found(review),
+                    Some(&listed(review)),
+                );
             }
             IssuesDecision::OutOfRounds { reason } => {
-                self.notice(id, NoticeLevel::Warning, &found(review), Some(&listed(review)));
+                self.notice(
+                    id,
+                    NoticeLevel::Warning,
+                    &found(review),
+                    Some(&listed(review)),
+                );
                 write_task(
                     &self.areas,
                     id,
@@ -299,7 +314,12 @@ impl Reviews {
         match review.state {
             ReviewState::Passed => {
                 self.leave(&task.id).await;
-                self.notice(&task.id, NoticeLevel::Info, "Review passed", review.summary.as_deref());
+                self.notice(
+                    &task.id,
+                    NoticeLevel::Info,
+                    "Review passed",
+                    review.summary.as_deref(),
+                );
                 self.summaries.review_passed(&task.id).await;
             }
             ReviewState::Issues => self.send_issues(&task.id, review).await?,
@@ -320,11 +340,7 @@ impl Reviews {
     /// automatically or the commit was already reviewed, and says why when it can't. The task, or None with nothing to
     /// do.
     pub async fn start(&self, id: &str, manual: bool) -> R<Option<Task>> {
-        let _held = self
-            .areas
-            .locks
-            .lock(LockKey::Review(id.to_owned()))
-            .await;
+        let _held = self.areas.locks.lock(LockKey::Review(id.to_owned())).await;
         self.start_locked(id, manual).await
     }
 
@@ -459,7 +475,9 @@ impl Reviews {
                 .read(|c| repo::latest_run(c, &thread.id))?
                 .unwrap_or_default();
             let skills = spec.skills.clone().unwrap_or_default();
-            areas.db.tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
+            areas
+                .db
+                .tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
             let codex = cfg.as_ref().is_some_and(|c| c.agent != Agent::Claude);
             instructions.push(
                 reviewer_instructions(project.review_prompt.as_deref(), spec.prompt.as_deref())
@@ -510,9 +528,10 @@ impl Reviews {
         // The agent may have started again while git was read: `supersede` found no review to stop then, so this one
         // would review work that's changing, or has changed since it was read if that run has ended too. Once this is
         // recorded, a run that starts has it to stop.
-        let runs = self.runs.clone();
         let recorded = change_task(areas, &task.id, |tx, _| {
-            if repo::later_run(tx, &task.id, last_run.as_deref())? || runs.is_running(&task.id) {
+            if repo::later_run(tx, &task.id, last_run.as_deref())?
+                || run_rows::has_active(tx, &task.id)?
+            {
                 return Ok(None);
             }
             Ok(Some(TaskColumns {
@@ -702,7 +721,10 @@ impl Reviews {
         let Some(thread) = get(&self.areas, thread_id)? else {
             return Ok(());
         };
-        let Some(parent) = thread.parent_id.clone().filter(|_| thread.kind == TaskKind::Review)
+        let Some(parent) = thread
+            .parent_id
+            .clone()
+            .filter(|_| thread.kind == TaskKind::Review)
         else {
             return Ok(());
         };
@@ -786,7 +808,6 @@ impl Reviews {
 
     /// Give a task out of rounds of fixes as many again (at least one): its agent is sent the issues once more.
     pub async fn extend(&self, id: &str) -> R<Task> {
-        let runs = self.runs.clone();
         let extended = change_task_with(&self.areas, id, |tx, task| {
             let project = match (&task.project_id, task.kind) {
                 (Some(p), TaskKind::Task) => huntaway_store::rows::project::get(tx, p)?,
@@ -795,7 +816,7 @@ impl Reviews {
             let Some(project) = project else {
                 return Err(FlowError::conflict("only tasks in a project are reviewed"));
             };
-            let running = task.running || runs.is_running(&task.id);
+            let running = task.running || run_rows::has_active(tx, &task.id)?;
             let (review, more) =
                 decide_extend(task, running, project.review_rounds).map_err(FlowError::conflict)?;
             Ok(Some((
@@ -855,11 +876,7 @@ impl Reviews {
     /// Startup: reviews and summaries a stopped server left running whose threads have no run going end as their runs
     /// did.
     pub async fn reconcile_all(&self) {
-        let ids = self
-            .areas
-            .db
-            .read(repo::unsettled)
-            .unwrap_or_default();
+        let ids = self.areas.db.read(repo::unsettled).unwrap_or_default();
         for id in ids {
             if let Err(e) = self.reconcile_one(&id).await {
                 tracing::error!(
@@ -928,8 +945,16 @@ impl Reviews {
     pub async fn reconcile(&self, id: &str) {
         if let Err(e) = self.start(id, false).await {
             let why = e.text();
-            tracing::warn!(module = "review", "task={id} couldn't start a review: {why}");
-            self.notice(id, NoticeLevel::Warning, "Couldn't start the review", Some(&why));
+            tracing::warn!(
+                module = "review",
+                "task={id} couldn't start a review: {why}"
+            );
+            self.notice(
+                id,
+                NoticeLevel::Warning,
+                "Couldn't start the review",
+                Some(&why),
+            );
         }
     }
 

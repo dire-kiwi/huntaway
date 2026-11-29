@@ -19,10 +19,10 @@ use huntaway_protocol::contracts::{
     ChangeSummary, ReviewState, Status, SummaryState, Task, TaskKind, WorktreeState,
 };
 use huntaway_protocol::thread::NoticeLevel;
+use huntaway_runs::Outcome;
 use huntaway_runs::launch::LaunchFacts;
 use huntaway_runs::queue::Outgoing;
 use huntaway_runs::service::Runs;
-use huntaway_runs::Outcome;
 use huntaway_store::rows::json::{Agent, Reviewer};
 use huntaway_store::rows::project::ProjectRow;
 use huntaway_store::rows::{agent_config, profile, project, run as run_rows, task as task_rows};
@@ -106,7 +106,11 @@ impl Summaries {
         let _ = self.threads.notice(id, level, text, detail);
     }
 
-    fn set_summaries(&self, id: &str, summaries: Vec<ChangeSummary>) -> impl Future<Output = R<Option<Task>>> {
+    fn set_summaries(
+        &self,
+        id: &str,
+        summaries: Vec<ChangeSummary>,
+    ) -> impl Future<Output = R<Option<Task>>> {
         write_task(
             &self.areas,
             id,
@@ -120,11 +124,7 @@ impl Summaries {
     /// Summarise a task's changes. `manual` (the user asked) summarises whatever its review and column, and even a
     /// commit already summarised, and says why when it can't. The task, or None when there was nothing to do.
     pub async fn start(&self, id: &str, manual: bool) -> R<Option<Task>> {
-        let _held = self
-            .areas
-            .locks
-            .lock(LockKey::Summary(id.to_owned()))
-            .await;
+        let _held = self.areas.locks.lock(LockKey::Summary(id.to_owned())).await;
         self.start_locked(id, manual).await
     }
 
@@ -289,7 +289,9 @@ impl Summaries {
                 .unwrap_or_default();
             let skills = plan.spec.skills.clone().unwrap_or_default();
             // The board's skills it names are on in its thread, whether or not they are for the project.
-            areas.db.tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
+            areas
+                .db
+                .tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
             summaries.push(ChangeSummary {
                 thread_id: thread.id.clone(),
                 label: plan.label.clone(),
@@ -347,9 +349,11 @@ impl Summaries {
             .await?;
         }
         // The agent may have started again meanwhile (and found no summary to stop): recorded only if it hasn't.
-        let runs = self.runs.clone();
+        // Its runs as this transaction sees them (`Runs::is_running` reads on a connection of its own).
         let recorded = change_task(areas, &task.id, |tx, _| {
-            if repo::later_run(tx, &task.id, last_run.as_deref())? || runs.is_running(&task.id) {
+            if repo::later_run(tx, &task.id, last_run.as_deref())?
+                || run_rows::has_active(tx, &task.id)?
+            {
                 return Ok(None);
             }
             Ok(Some(TaskColumns {
@@ -373,7 +377,12 @@ impl Summaries {
                 review: true,
                 ..Outgoing::board(texts[i].clone())
             };
-            sent.push(self.runs.send(&thread.id, out).await.map_err(FlowError::from));
+            sent.push(
+                self.runs
+                    .send(&thread.id, out)
+                    .await
+                    .map_err(FlowError::from),
+            );
         }
         // Those that couldn't start have failed.
         let failed: HashMap<String, String> = writing
@@ -422,7 +431,10 @@ impl Summaries {
     pub async fn review_passed(&self, id: &str) {
         if let Err(e) = self.start(id, false).await {
             let why = e.text();
-            tracing::warn!(module = "review", "task={id} couldn't start a summary: {why}");
+            tracing::warn!(
+                module = "review",
+                "task={id} couldn't start a summary: {why}"
+            );
             self.notice(
                 id,
                 NoticeLevel::Warning,
@@ -433,7 +445,13 @@ impl Summaries {
     }
 
     /// A summary thread's run ended: its last message since it was asked is the summary.
-    pub async fn finished(&self, thread: &Task, run: &str, outcome: &Outcome, attention: Option<&str>) {
+    pub async fn finished(
+        &self,
+        thread: &Task,
+        run: &str,
+        outcome: &Outcome,
+        attention: Option<&str>,
+    ) {
         let Some(parent_id) = thread.parent_id.clone() else {
             return;
         };
@@ -493,9 +511,12 @@ impl Summaries {
             }
         };
         match done.state {
-            SummaryState::Done => {
-                self.notice(&parent_id, NoticeLevel::Info, &title("Changes summarised"), None)
-            }
+            SummaryState::Done => self.notice(
+                &parent_id,
+                NoticeLevel::Info,
+                &title("Changes summarised"),
+                None,
+            ),
             SummaryState::Stopped => {}
             _ => self.notice(
                 &parent_id,
@@ -515,15 +536,17 @@ impl Summaries {
             "Stopped by the user."
         };
         let stopped = change_task_with(&self.areas, id, |_, task| {
-            Ok(stop_summaries(&task.summaries, why, &now()).map(|(summaries, running)| {
-                (
-                    TaskColumns {
-                        summaries: Some(summaries),
-                        ..Default::default()
-                    },
-                    running,
-                )
-            }))
+            Ok(
+                stop_summaries(&task.summaries, why, &now()).map(|(summaries, running)| {
+                    (
+                        TaskColumns {
+                            summaries: Some(summaries),
+                            ..Default::default()
+                        },
+                        running,
+                    )
+                }),
+            )
         })
         .await;
         let running = match stopped {
@@ -552,16 +575,12 @@ impl Summaries {
             if self.runs.is_running(&s.thread_id) {
                 continue;
             }
-            let latest = self
-                .areas
-                .db
-                .read(|c| repo::latest_run(c, &s.thread_id))?;
+            let latest = self.areas.db.read(|c| repo::latest_run(c, &s.thread_id))?;
             let row = match &latest {
                 Some(l)
-                    if self
-                        .areas
-                        .db
-                        .read(|c| repo::run_after(c, &s.thread_id, l, s.after_run.as_deref()))? =>
+                    if self.areas.db.read(|c| {
+                        repo::run_after(c, &s.thread_id, l, s.after_run.as_deref())
+                    })? =>
                 {
                     self.areas.db.read(|c| run_rows::get(c, l))?
                 }
@@ -569,8 +588,13 @@ impl Summaries {
             };
             match row {
                 Some(run) => {
-                    self.finished(&thread, &run.id, &recovered_outcome(&run), run.attention.as_deref())
-                        .await
+                    self.finished(
+                        &thread,
+                        &run.id,
+                        &recovered_outcome(&run),
+                        run.attention.as_deref(),
+                    )
+                    .await
                 }
                 None => {
                     let at = now();
