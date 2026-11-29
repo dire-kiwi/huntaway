@@ -476,6 +476,15 @@ impl SkillItem {
 }
 
 const OUTPUT_STYLE: &str = "output-style";
+/// `/rewind`, the composer's own: picking it runs it (`run` in SkillMenu.tsx).
+pub const REWIND: &str = "rewind";
+
+impl SkillItem {
+    /// Picking it runs it rather than putting it in the message.
+    pub fn runs(&self) -> bool {
+        self.builtin && self.prefix == '/' && self.name == REWIND
+    }
+}
 
 /// What the menu asks of the text: `/` (or `$`) and a word at its start, or `/output-style ` and a style's name.
 #[derive(Clone, Debug, PartialEq)]
@@ -546,6 +555,19 @@ pub fn skill_items(task: &Task, data: Option<&Value>) -> Vec<SkillItem> {
         },
         "[first message]",
     ));
+    // Only a task with a worktree of its own keeps the checkpoints a rewind goes back to (G3.5). Picking it runs it.
+    if crate::review::model::has_turns(task) {
+        all.push(SkillItem::builtin(
+            REWIND,
+            if task.running {
+                "Stop the agent first: then go back to before one of your messages, to reword it"
+                    .into()
+            } else {
+                "Go back to before one of your messages, to reword it and send it again".into()
+            },
+            "",
+        ));
+    }
     if agent != Some("codex") && agent != Some("acp") {
         all.push(SkillItem::builtin(
             OUTPUT_STYLE,

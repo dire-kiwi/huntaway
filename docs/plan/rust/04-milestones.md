@@ -485,6 +485,12 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.5, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-review-rewinding-and-the-context-g35)): `huntaway_ui::review`,
+the Review tab, the summaries over the composer, the context pill, rewinding from the thread and `/rewind` (the documents
+part is R7.2's, above), compared on eleven screens on a TS host and the Rust host, all under 2.1 %
+([03-testing.md](03-testing.md#the-review-rewinding-and-the-context)); a rewind done on the GPUI page left the same
+checkpoints and thread as one on the React page. Left of its row: the review thread's own view, `ReviewVerdict`, and
+the HTML page's frame and Mermaid in a document (G0.3/G3.3, G4.3).
 G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
 `rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
 (`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all

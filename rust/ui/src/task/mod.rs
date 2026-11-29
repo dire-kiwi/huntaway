@@ -48,6 +48,7 @@ use model::{TabsOf, facts, task_key};
 /// the empty thread's notice over the composer's placeholder.
 pub fn thread_view(
     client: &Client,
+    router: Option<Router>,
     host: &str,
     task: &Task,
     window: &mut Window,
@@ -90,10 +91,21 @@ pub fn thread_view(
         let id = task.id.clone();
         cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
     });
+    let summaries = cx.new(|cx| {
+        crate::review::summary::SummaryBar::new(
+            client.clone(),
+            router,
+            host.to_owned(),
+            task.id.clone(),
+            cx,
+        )
+    });
     cx.new(|_| slots::ThreadPlaceholder {
         notice,
         composer,
         thread,
+        summaries,
+        reviews: false,
     })
     .into()
 }
@@ -189,6 +201,8 @@ pub struct TaskView {
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
     sought: Option<HostItem<Task>>,
     seeking: bool,
+    /// G3.5: the context pill of the task shown (by `<host>:<task>`).
+    context_pill: Option<(String, Entity<crate::review::context::ContextPill>)>,
     /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
@@ -267,6 +281,7 @@ impl TaskView {
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
+            context_pill: None,
             extra: None,
             aside: None,
             _follow: follow,
@@ -1109,11 +1124,31 @@ impl TaskView {
                 .title("Remind me about this later")
                 .into_any_element(),
         });
+        // G3.5: how full the agent's context is (`ContextPill`), which opens the breakdown.
+        if f.task.context.is_some() {
+            let key = format!("{}:{}", f.task.host_id, f.task.id);
+            if self.context_pill.as_ref().is_none_or(|(k, _)| *k != key) {
+                let pill = cx.new(|_| crate::review::context::ContextPill::new());
+                self.context_pill = Some((key, pill));
+            }
+            if let Some((_, pill)) = &self.context_pill {
+                let ctx = f.task.context.clone();
+                if pill.read(cx).ctx != ctx {
+                    pill.update(cx, |p, cx| {
+                        p.ctx = ctx;
+                        cx.notify();
+                    });
+                }
+                let pill = pill.clone();
+                out.push(move || pill.clone().into_any_element());
+            }
+        }
         let tabs_el = {
             let shown = f.shown.clone();
             let tabs = f.tabs.clone();
             let this = this.clone();
-            let review_dot = model::unread_in_review(&f.task);
+            // G3.5: the review's dot (`ReviewDot`).
+            let review_dot = crate::review::review_dot(&f.board, &f.task);
             let labels: Vec<(Tab, f32)> = tabs
                 .iter()
                 .map(|t| {
@@ -1162,9 +1197,10 @@ impl TaskView {
                                 d.text_color(theme::muted())
                                     .hover(|s| s.text_color(theme::fg()))
                             })
-                            .when(t == "review" && review_dot, |d| {
-                                d.child(div().size(px(6.)).rounded_full().bg(theme::accent()))
-                            })
+                            .when_some(
+                                review_dot.clone().filter(|_| t == "review"),
+                                |d, (tone, title)| d.child(crate::review::dot(tone, title)),
+                            )
                             .child(
                                 div()
                                     .flex()
@@ -1661,8 +1697,28 @@ impl TaskView {
         if f.shown == "thread" {
             let key = format!("{}:{}", task.host_id, task.id);
             if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
-                let v = thread_view(&self.client, &task.host_id, task, window, cx);
+                let v = thread_view(
+                    &self.client,
+                    self.router.clone(),
+                    &task.host_id,
+                    task,
+                    window,
+                    cx,
+                );
                 self.thread = Some((key, v));
+            }
+            // G3.5: the summaries over the composer, on a task with the board's reviews (its Review tab).
+            let reviews = f.tabs.iter().any(|t| t == "review");
+            if let Some(p) = self
+                .thread
+                .as_ref()
+                .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
+                && p.read(cx).reviews != reviews
+            {
+                p.update(cx, |p, cx| {
+                    p.reviews = reviews;
+                    cx.notify();
+                });
             }
             return self
                 .thread
