@@ -662,9 +662,10 @@ decoded, translated (with the next write number when it makes items) and written
 session and Code Mode, the turn's start, the turn's end with its cost and the task's session, `agent_at`, the model
 fallback) in one transaction with the offset after it; then the translator state kept, the `awaited` file, previews,
 and `ClaudeHooks::after_line`. A run followed afresh rebuilds the state from the thread as stored, and takes in what
-others wrote meanwhile from the log. Not yet (R3.4 onward, through `ClaudeHooks`): closing the input at a turn's end,
-steers taken in, control requests, background work, the context meter, rate limits, checkpoints, documents' hooks, the
-tools an `init` lists, and `handleChunk` (each line is a transaction of its own, the TypeScript's fallback).
+others wrote meanwhile from the log. What follows the commit is `ClaudeHooks` (R3.4 to R3.7: closing the input at a
+turn's end, steers taken in, control requests, checkpoints, documents' hooks, background work, the context meter, rate
+limits). Not yet: the tools an `init` lists (R7.2), and `handleChunk` (each line is a transaction of its own, the
+TypeScript's fallback).
 
 #### As built in R3.4 and R3.5: send, steer, stop, and the end of a run
 
@@ -680,9 +681,8 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   followed, `ended` with whether the task is idle). With none set, `NoPermissions` answers at once as the TypeScript
   `AgentRequests` does with no permissions area registered, `{subtype: "error", request_id, error: "the board doesn't
   handle \"can_use_tool\" requests"}`; any other request is answered with that error too.
-- **`hooks`**: `TurnHooks` (6.2's documents register there), and `Background`, what the runs area reads of a run's
-  background work (R3.7): `NoBackground` has none, so a turn's end closes the input (or waits for its steers) and the
-  background stops, `backgroundChanged`, `tookIn` and the dev servers' detach aren't here.
+- **`hooks`**: `TurnHooks` (6.2's documents register there), and `Background`, what the runs area reads and keeps of
+  a run's background work: R3.7's `background::BackgroundWork` (below); `NoBackground` is for tests that leave it out.
 - **`input::RunInput`** (`RunInput.ts`): steers written in order, taken in (`steered`, in the line's transaction),
   HE-113's queue for the turn's end, a turn's end closing the input (or `STEER_GRACE` for steers waiting), a stop's
   interrupt and `STOP_GRACE`, `rearm` after a restart (`BACKGROUND_GRACE` for a run between turns). Timers are tokio
@@ -705,12 +705,12 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   restart"), `start_waiting`, `start_unblocked` and the 30-second pass. Registering is one transaction; a launch is a
   tokio task per thread that a stop while it prepares gives up (a `watch` it selects on before the shim is asked to
   start, and checks after). Errors are `RunsError` (`SendRefused`'s reasons; `to_rpc` is the RPC's `sendRefused`).
-  Not ported: the usage limits but a task already waiting for its reset (R3.6), titles (R3.6: a task created with only
-  a description starts with its placeholder title), the output styles' listing (R7.2: a style is taken as named),
-  `stopBackground` and `waitForReset`.
+  The usage gate, titles, `stopBackground` and `waitForReset` came with R3.6 and R3.7 (below). Not ported: the output
+  styles' listing (R7.2: a style is taken as named).
 - **`ends::RunEnds`** (`RunEnds.ts`): the reactor's `RunExited`. **Decided**: with no reviews area (`reviews: false`,
   until R5.4), a task its project reviews goes on to In review rather than wait in In progress for a review that never
-  starts. Not ported: waits (R4.4), tokens (R3.6), dev servers (R3.7), `PullRequests.findLater` (R5.3), workflows.
+  starts. Tokens and dev servers came with R3.6 and R3.7. Not ported: waits (R4.4), `PullRequests.findLater` (R5.3),
+  workflows.
 - **`run_hooks::RunHooks`** is `ClaudeHooks` for the runs area: steers taken in (`steered`), a turn's checkpoint after
   its commit (`turn_recorded`: `Checkpoints::after_turn`), the agent's requests and their cancellations, the turn
   hooks, then the end of a turn closing the input. `ClaudeOutput` also says in the thread when Claude Code refuses the
@@ -729,9 +729,9 @@ skipped); the reactor expires a deleted task's prompts and applies a changed mod
 
 Checked: the cases of `queue.test.ts`, `finish.test.ts` and `sets.test.ts` (`rust/runs/tests/{queue,finish,sets}.rs`,
 26), and 35 of `Runs.test.ts` and `RunEnds.test.ts` on the board's services with a scripted agent
-(`rust/runs/tests/runs.rs`; left out with their areas: usage, `/output-style`'s listing, background work, the context
-meter, idle compaction, the merge lane). `rust/runs/scripts/runs-flow.mjs` on a TypeScript and a Rust `--seed --fake-claude`
-server gives the same tasks and threads (but the context the TypeScript's meter measures, R3.6);
+(`rust/runs/tests/runs.rs`; left out with their areas: `/output-style`'s listing, the merge lane; R3.6's usage, meter
+and compaction cases were added with it). `rust/runs/scripts/runs-flow.mjs` on a TypeScript and a Rust `--seed --fake-claude`
+server gives the same tasks, contexts and threads;
 `tests/parity/runs-swap.sh` gives the same for a run that one host started and the other re-attached, steered, stopped
 and ended, all four ways; `wire-cases.json` has `tasks.send`, `tasks.stop` and `tasks.dropQueued`'s refusals and no-ops
 (no agents). By hand, the React app against the Rust host: a task started, its thread filling, a message from the
@@ -888,6 +888,80 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   case, which is the runs area's). On the wire, 72 cases in `wire-cases.json` (`agent tools: …`: the reads, every
   write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
   with the demo config pointed at an empty folder first), the same bytes over both transports.
+#### As built in R3.6 and R3.7: usage, titles, tokens, background work, dev servers
+
+`huntaway-agents` (the TypeScript's `agents/`):
+
+- **`context_meter::ContextMeter`** (`ContextMeter.ts`, `ContextStatsRepo.ts`'s statements): `on_assistant`,
+  `on_result`, `record_turn`, `on_compacted`, `request_line` (`get_context_usage`, summary), `on_control_response`,
+  `clear` / `clear_in` (`/new`'s transaction), `get`. The context and breakdown are written with a `task` event in one
+  transaction (`save_in`). Codex's `onCodexUsage` waits for R6.1.
+- **`tokens`** (`tokens/count.ts`, `counts.ts`, `calls.ts`, `TokenRepo.ts`, `Tokens.ts`): `Tokens::count_pending(task)`
+  (one count at a time, off the async threads) and `run_ended(task)` (in the background); `side_calls::SideCalls`
+  (`call_usage`, one row a model sharing a call id). Telemetry's `run_usage`, `run_end` and `side_call` are R7.11's.
+- **`titles`** (`titles/text.ts`, `Titles.ts`, `TitleModel.ts`, `configEnv.ts` as `config_env`): `Titles::generate`,
+  `generate_later(task, then)`, `refresh`, `refresh_later`, saved as a compare-and-set through `Areas::tasks_change`
+  with `Actor::Board`. **The model is the `TitleModel` trait**: `ClaudeTitleModel` is the TypeScript's `claude -p
+  --model haiku --output-format json` one-shot (no tools, no MCP, no session, the input on stdin, in the data folder,
+  the config's folder and proxy, 60 s), run with the server's `claude` (a `--fake-claude` test server's fake);
+  `ScriptedTitleModel` is `TitleScript`, for tests, which never call a model. A Codex config's title (and window
+  prompt) fails with why until R6.1. **`titles::stack::StackTitles`** (`StackTitles.ts`, `StackTitleRepo.ts`,
+  `stackTitles/text.ts`): `changed` (the reactor's step, 5 s on tokio's clock, one writer), `update`
+  (`tasks.updateStack`), `resume`.
+- **`usage_window::UsageWindow`** (`UsageWindow.ts`, `WindowPrompt.ts`): the 5-hour windows a config asks to restart
+  (`restart_window`), a pass every 30 s, over `ClaudeWindowPrompt` (or `NoWindowPrompt`).
+
+`huntaway-runs`:
+
+- **`background`** (`background.ts`, `BackgroundWork.ts`): the lenient readers of the `background*` files (older
+  formats too), `work_of`, `listed`, `lost_at_end`, `left_at_end`, `may_outlive_turn` and `detachable` (HA-409, HE-95,
+  HE-106), and `BackgroundWork`, the runs area's `Background` (the trait grew the calls `RunInput`, `Runs`, `RunEnds`,
+  `LaunchFacts` and the line hooks make). `RunInput` has `background_changed`, `took_in`, `stop_background`
+  (`bgstop-` `stop_task` requests, `BACKGROUND_STOP_GRACE`), `on_stop_response`, `FOLLOW_UP_GRACE` and the HA-409
+  detach (`DETACH_AFTER`, `DETACH_RETRY`, `DETACH_FOR`; `Timer::Shells`, `Timer::Detach`).
+- **`dev_servers::DevServers`** (`DevServers.ts`, `devServers/proc.ts`): `scan` (the `servers` column, written with a
+  `task` event), `spawn_scanner` (every 4 s, Linux), `stop` (`tasks.stopServer`), `stop_left`, `notify_run_ended`, and
+  `shells_listen` for the detach. **`leftovers::Leftovers`** (`tasks/Leftovers.ts`): the pure rules, `list` from `/proc`,
+  `stop`, `stop_task`; the macOS `ps`/`lsof` path is not ported (nothing is found off Linux).
+  **`port_forwards::PortForwards`** (`PortForwards.ts`): `forward` (`tasks.forwardServer`, tailcat under the watchdog,
+  `HUNTAWAY_TAILCAT`), `reset`, `shutdown`.
+- **`run_hooks::RunHooks`** also gives each line, after its commit and in the TypeScript's order: rate limits to
+  `board.usage.on_rate_limit` (the `rate_limit_event` line, or the refusal's info), a compaction and each reply to the
+  meter, a turn's end the meter's `result` reading, its breakdown request on the input and its `context_stats` row
+  (with `ClaudeHooks::after_line`'s `LineDone`: the turn's cost, whether it started a turn), a turn refused for the
+  usage limit the task's `limit_reset_at` (`out_until`), and the background calls (`on_assistant`, `task_started`,
+  `background_tasks_changed`, a `<task-notification>` taken in, the banner's `sync`, a `stop_task`'s answer).
+- **`service::Runs`**: the usage gate (a task waiting for its reset waits on; a config out of usage moves a task that
+  hasn't started to another config of its agent with room, `limit_switch`, or waits, `limit_wait`), `wait_for_reset`
+  (`tasks.waitForLimit`), `stop_background` (`tasks.stopBackground`), the title refreshed after a prompt that
+  `worth_asking`, a described task's title written before it starts (`created`), `/new` clearing the meter,
+  `compact_idle` and `spawn_compaction` (`Compaction.ts`: at start, then every minute). **`ends::RunEnds`** counts the
+  run's tokens and tells the dev servers.
+
+The server: `runs_area` builds them all (`RunsArea`'s `background`, `meter`, `tokens`, `titles`, `stack_titles`,
+`dev_servers`, `port_forwards`, `usage_window`) and puts `background_wait` (`mcp/tools/wait.ts`' `backgroundWait`) in
+its stub's place; `rpc/tasks.rs` serves `tasks.stopServer`, `forwardServer`, `stopBackground`, `waitForLimit` and
+`updateStack`; the reactor gives `StackTitles::changed` every task change, stops what a done or deleted task's agents
+left running (`stop_left`) and refreshes an unpinned title; recovery counts pending tokens and resumes the stack titles;
+`main.rs` starts the compaction, the servers' scanner and the window loop and clears the shares a stopped board left.
+
+**Checked**: the cases of `ContextMeter.test.ts` (3), `count.test.ts` and `calls.test.ts` (11), `Tokens.test.ts` and
+`SideCalls.test.ts` (8), `titles/text.test.ts` (7), `TitleModel.test.ts` (2, on a fake `claude` script), `Titles.test.ts`
+(6), `StackTitles.test.ts` (14), `UsageWindow.test.ts` (8), `BackgroundWork.test.ts` (11, the HA-409 detach on a real
+agent process and listener), `DevServers.test.ts` (10, on real listeners), `PortForwards.test.ts` (13, on fake
+tailcats), `Leftovers.test.ts` (2 of 7: the five on `TaskTmp`'s remove and sweep wait for it), and `Runs.test.ts`'s and
+`RunEnds.test.ts`'s usage, `/new` and idle compaction cases. `runs-flow.mjs` gives the same tasks, `tasks.context` and
+threads on both hosts with fake-claude, now with a task that runs out of usage and waits for the reset (TES-6);
+`runs-swap.sh` runs four more rounds with a dev server in the background, shown by the second host, ended by the stop,
+told to the next prompt and dropped by the scan, all the same; `wire-cases.json` has the five RPCs' refusals (13 cases),
+and `mcp-cases.json` `background_wait`'s (2).
+
+**Not ported**: `TaskTmp.changed`/`deleted` (a task's temp folder removed once it's done or deleted, and the sweep; the
+reactor doesn't call them yet), telemetry's events (R7.11), Codex's usage, titles and window (R6.1), the `wait` tool's
+part in background work (R4.4). **Decided**: `Titles`' refresh reads the task, the user's replies and the queue in three
+reads, not one transaction. **Danger**: the title, stack title and window models run the server's `claude`; a test that
+creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the
+scripts give titles and pin them).
 
 ## The toolchain and Cranelift
 

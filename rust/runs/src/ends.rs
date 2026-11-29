@@ -74,6 +74,10 @@ pub struct RunEnds {
     /// The reviews area runs (`Reviews`, R5.4): a task its project reviews stays in In progress for its review. Without
     /// it, the task goes on to In review as it would with no review due, rather than wait for one that never starts.
     pub reviews: bool,
+    /// The tokens a run used, counted once it has ended (R3.6): none in tests that leave it out.
+    pub tokens: Option<Arc<huntaway_agents::tokens::Tokens>>,
+    /// The dev servers a run leaves, looked for a while longer (R3.7): none in tests that leave them out.
+    pub dev_servers: Option<Arc<crate::dev_servers::DevServers>>,
 }
 
 type R<T> = Result<T, RunsError>;
@@ -452,7 +456,7 @@ impl RunEnds {
         self.turn_hooks.turn_ended(&change.task, None).await;
         let plan_only = self.turn_checkpoints(change).await;
         // HA-409: the board ended it at its turn's end, leaving its dev servers running.
-        let detached = self.background.detached(&change.run) > 0;
+        let detached = !self.background.detached(&change.run).is_empty();
         let was_nudged = nudged(
             self.readers
                 .last_user_message(&change.task)
@@ -487,8 +491,15 @@ impl RunEnds {
             later,
             queued,
         } = first;
-        // What the run had going goes with it: its prompts expire, the reply being written ends.
+        // What the run had going goes with it: its tokens are counted, its servers looked for a while longer, its
+        // prompts expire, the reply being written ends.
+        if let Some(t) = &self.tokens {
+            t.run_ended(&run.task_id);
+        }
         self.background.run_ended(&run);
+        if let Some(d) = &self.dev_servers {
+            d.notify_run_ended(&run.task_id);
+        }
         self.requests.ended(&run, !later).await;
         self.threads.end_preview(&run.task_id);
         // 4.6: a review or summary thread's run only stops running here; its outcome is the review's.
