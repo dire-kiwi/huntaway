@@ -60,12 +60,27 @@ pub enum Node {
         index: usize,
         /// Laid out on one line per hard break however wide (code).
         nowrap: bool,
+        /// What it is to the accessibility tree.
+        role: TextRole,
     },
     Table {
         margin: (f32, f32),
         rows: Vec<Row>,
     },
 }
+
+/// What a paragraph of the document is, as the React page's element: a `<p>`, a heading, a code block's `<pre>`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum TextRole {
+    #[default]
+    Paragraph,
+    Heading(u8),
+    /// A code block, in its fence's language.
+    Code(Option<String>),
+}
+
+/// The attributes each link's element has on the React page (`href`, `target`…), by the link's index.
+pub type LinkAttrs = Rc<Vec<Vec<(gpui::SharedString, gpui::SharedString)>>>;
 
 #[derive(Debug, Clone)]
 pub struct Row {
@@ -481,20 +496,20 @@ fn paint_marker(m: &Marker, origin: Point<f32>, baseline: f32, window: &mut Wind
     }
 }
 
-/// The links' boxes in a laid-out node, at `origin`.
-/// Each paragraph and table cell as a text node of the accessibility tree, at its box.
-fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
-    let leaf = |text: &str, at: Point<f32>, w: f32, h: f32| {
-        huntaway_a11y::leaf(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(text.to_string()),
-            Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h))),
-            window,
-        )
-    };
+/// Each paragraph and table cell as a node of the accessibility tree, at its box: a paragraph, heading or code block
+/// with its text, or with its links (`<a>` at their boxes, with `links`' attributes) and the text between them as
+/// spans.
+fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, links: &LinkAttrs, window: &Window) {
     match (node, &laid.kind) {
-        (Node::Text { para, .. }, LaidKind::Text(_)) => {
-            leaf(&para.text, origin, laid.width, laid.height)
-        }
+        (Node::Text { para, role, .. }, LaidKind::Text(l)) => a11y_para(
+            para,
+            Some(l),
+            role,
+            origin,
+            (laid.width, laid.height),
+            links,
+            window,
+        ),
         (
             Node::Box {
                 children: nodes, ..
@@ -502,19 +517,23 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
             LaidKind::Box { children, .. },
         ) => {
             for (node, (at, child)) in nodes.iter().zip(children) {
-                a11y_text(node, child, point(origin.x + at.x, origin.y + at.y), window);
+                a11y_text(
+                    node,
+                    child,
+                    point(origin.x + at.x, origin.y + at.y),
+                    links,
+                    window,
+                );
             }
         }
         (Node::Table { rows, .. }, LaidKind::Table { rows: laid_rows }) => {
             for (row, laid_row) in rows.iter().zip(laid_rows) {
                 for (cell, laid_cell) in row.cells.iter().zip(&laid_row.cells) {
                     if let Some((para, _)) = &cell.text {
-                        leaf(
-                            &para.text,
-                            point(origin.x + laid_cell.x, origin.y + laid_row.top),
-                            laid_cell.width,
-                            laid_row.height,
-                        );
+                        let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
+                        let size = (laid_cell.width, laid_row.height);
+                        let l = laid_cell.text.as_deref();
+                        a11y_para(para, l, &TextRole::Paragraph, at, size, links, window);
                     }
                 }
             }
@@ -522,6 +541,55 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
         _ => {}
     }
 }
+
+/// [`a11y_text`]'s node for one paragraph, laid out as `layout` at `at`.
+fn a11y_para(
+    para: &Paragraph,
+    layout: Option<&inline::Layout>,
+    role: &TextRole,
+    at: Point<f32>,
+    (w, h): (f32, f32),
+    links: &LinkAttrs,
+    window: &Window,
+) {
+    use huntaway_a11y::{Node as A, Role};
+    let whole = Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h)));
+    let node = match role {
+        TextRole::Paragraph => A::new(Role::Paragraph),
+        TextRole::Heading(level) => A::new(Role::Heading(*level)),
+        TextRole::Code(Some(lang)) => A::new(Role::Pre).attr("data-lang", lang.clone()),
+        TextRole::Code(None) => A::new(Role::Pre),
+    };
+    let segments = para.segments();
+    if segments.iter().all(|(link, _)| link.is_none()) {
+        huntaway_a11y::leaf(node.text(para.text.clone()), whole, window);
+        return;
+    }
+    let boxes = layout.map(inline::link_boxes).unwrap_or_default();
+    let open = huntaway_a11y::begin(node, whole, window);
+    for (link, text) in segments {
+        let Some(link) = link else {
+            huntaway_a11y::leaf(A::new(Role::Text).text(text.to_owned()), whole, window);
+            continue;
+        };
+        let mut a = A::new(Role::Link).text(text.to_owned());
+        for (k, v) in links.get(link).into_iter().flatten() {
+            a = a.attr(k.clone(), v.clone());
+        }
+        let b = boxes
+            .iter()
+            .filter(|(_, i)| *i == link)
+            .map(|(b, _)| *b)
+            .reduce(|a, b| a.union(&b))
+            .map_or(whole, |b| {
+                Bounds::new(point(b.origin.x + px(at.x), b.origin.y + px(at.y)), b.size)
+            });
+        huntaway_a11y::leaf(a, b, window);
+    }
+    huntaway_a11y::end(open);
+}
+
+/// The links' boxes in a laid-out node, at `origin`.
 
 fn link_boxes(node: &Node, laid: &Laid, origin: Point<f32>, out: &mut Vec<Bounds<Pixels>>) {
     let mut add = |l: &inline::Layout, at: Point<f32>| {
@@ -573,6 +641,8 @@ pub struct Document {
     pub geometry: Geometry,
     pub selections: Rc<Vec<Option<Range<usize>>>>,
     pub selection_color: Hsla,
+    /// Its links' attributes on the React page, for the accessibility tree.
+    pub links: LinkAttrs,
 }
 
 pub struct Prepainted {
@@ -644,7 +714,7 @@ impl Element for Document {
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         link_boxes(&self.root, &laid, o, &mut boxes);
         if huntaway_a11y::enabled() {
-            a11y_text(&self.root, &laid, o, window);
+            a11y_text(&self.root, &laid, o, &self.links, window);
         }
         let links = boxes
             .into_iter()

@@ -156,6 +156,8 @@ impl Role {
 pub enum Request {
     /// Give it the keyboard (its mirror was focused).
     Focus,
+    /// Scroll its content to `top` pixels down: its mirror was scrolled (an element scrolled into view in it).
+    ScrollTo { top: f32 },
     /// A text field's text is now `text`, with the selection at `selection` (UTF-16 offsets, as the DOM counts): its
     /// mirror was typed in or filled.
     SetValue {
@@ -193,6 +195,10 @@ pub struct Node {
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
     pub handler: Option<Handler>,
+    /// A scrolling element's offset down (`scrollTop`) and its content's height (`scrollHeight`): its mirror scrolls,
+    /// with what's in it placed where it is in the content (not cut to what shows), so the page's scrolling an
+    /// element into view scrolls the GPUI element ([`Request::ScrollTo`]).
+    pub scroll: Option<(f32, f32)>,
 }
 
 impl std::fmt::Debug for Node {
@@ -273,6 +279,24 @@ impl Node {
     }
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
         self.handler = Some(Rc::new(f));
+        self
+    }
+    /// A scrolling element's node: how far `handle`'s element is scrolled down and how tall its content is, and a
+    /// handler that scrolls it to where the page asks ([`Request::ScrollTo`]). Call it after [`Node::handler`].
+    pub fn scrolls(mut self, handle: &gpui::ScrollHandle) -> Self {
+        let max = f32::from(handle.max_offset().y).max(0.);
+        let top = (-f32::from(handle.offset().y)).clamp(0., max);
+        let height = max + f32::from(handle.bounds().size.height);
+        self.scroll = Some((top, height));
+        let handle = handle.clone();
+        self.handler = Some(Rc::new(move |request, window, _| {
+            if let Request::ScrollTo { top } = request {
+                let max = f32::from(handle.max_offset().y).max(0.);
+                let o = handle.offset();
+                handle.set_offset(gpui::point(o.x, gpui::px(-top.clamp(0., max))));
+                window.refresh();
+            }
+        }));
         self
     }
     /// The name a check finds it by: its name, else its text, else its title.
@@ -409,6 +433,19 @@ fn pop_to(index: usize) {
 pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
     if enabled() {
         let at = push(node, bounds, window);
+        pop_to(at);
+    }
+}
+
+/// Records `node` at `bounds`, from an element's prepaint, and makes what's recorded until [`end`] its children (a
+/// Markdown paragraph and its links). `None` while recording is off.
+pub fn begin(node: Node, bounds: Bounds<Pixels>, window: &Window) -> Option<usize> {
+    enabled().then(|| push(node, bounds, window))
+}
+
+/// Ends [`begin`]'s node.
+pub fn end(at: Option<usize>) {
+    if let Some(at) = at {
         pop_to(at);
     }
 }

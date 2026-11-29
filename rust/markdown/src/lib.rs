@@ -39,7 +39,8 @@ pub mod style;
 mod view;
 
 pub use view::{
-    Copy, LinkTarget, Markdown, OnLink, Options, Pos, ResolveTask, SelectAll, TaskLink, init,
+    Copy, LinkAttrsOf, LinkTarget, Markdown, OnLink, Options, Pos, ResolveTask, SelectAll,
+    TaskLink, default_link_attrs, init,
 };
 
 /// assets/, embedded by build.rs: `(path, bytes)`.

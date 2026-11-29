@@ -59,16 +59,26 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
 /// The frame's nodes as a11y.js reads them.
 fn frame_json(tree: &Tree) -> String {
     let paths = paths(tree);
+    // Whether each node is inside a scrolling node's, where it's placed whole, as it is in the content.
+    let mut scrolled = vec![false; tree.nodes.len()];
+    for (i, placed) in tree.nodes.iter().enumerate() {
+        scrolled[i] = placed
+            .parent
+            .is_some_and(|p| scrolled[p] || tree.nodes[p].node.scroll.is_some());
+    }
     let nodes: Vec<Value> = tree
         .nodes
         .iter()
         .zip(&paths)
-        .map(|(placed, path)| {
+        .enumerate()
+        .map(|(i, (placed, path))| {
             let n = &placed.node;
             let (tag, role) = n.role.tag();
             let shows =
                 placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
-            let b = if shows {
+            let b = if scrolled[i] {
+                placed.bounds
+            } else if shows {
                 placed.clip
             } else {
                 gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.)))
@@ -117,6 +127,10 @@ fn frame_json(tree: &Tree) -> String {
                 if let Some(b) = val {
                     set(k, b.into());
                 }
+            }
+            if let Some((top, height)) = n.scroll {
+                set("st", top.into());
+                set("sh", height.into());
             }
             if n.disabled {
                 set("d", true.into());
@@ -171,6 +185,9 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                "scroll" => Request::ScrollTo {
+                    top: text.parse().unwrap_or(0.),
+                },
                 _ => Request::SetValue {
                     text,
                     selection: start as usize..end as usize,

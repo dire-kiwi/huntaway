@@ -19,6 +19,8 @@ const STYLE = `
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
+/* A link over the text round it (a paragraph's spans have the paragraph's box): a press there is the link's. */
+#huntaway-a11y a { z-index: 1; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
 /* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
@@ -118,8 +120,11 @@ export function make_mirror(pull, request, draw) {
 
   function apply(r, n, parent) {
     r.x = n.x
-    r.y = n.y
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px`
+    // A scrolling element's children are placed in its content, which it scrolls as GPUI's is scrolled.
+    r.y = n.st != null ? n.y - n.st : n.y
+    r.scroll = n.st != null ? { top: n.st, height: n.sh } : null
+    const css =
+      `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden" : "")
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -168,6 +173,40 @@ export function make_mirror(pull, request, draw) {
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
   }
 
+  // A scrolling element's mirror: as tall inside as its content (a spacer), scrolled as GPUI's is; scrolled by the page
+  // (an element scrolled into view in it), it asks GPUI's to scroll there.
+  const scrollers = new Set()
+  function scrollTo(r) {
+    if (!r.spacer) {
+      r.spacer = doc.createElement("div")
+      r.spacer.setAttribute("aria-hidden", "true")
+      r.el.addEventListener("scroll", syncScrolls)
+    }
+    scrollers.add(r)
+    if (r.spacer.parentNode !== r.el) r.el.append(r.spacer)
+    r.spacer.setAttribute("style", `left:0;top:0;width:1px;height:${r.scroll.height}px;pointer-events:none`)
+    // Only when GPUI's has moved: the page's own scroll waits here for GPUI's to follow it.
+    if (r.applied !== r.scroll.top) {
+      r.applied = r.scroll.top
+      r.el.scrollTop = r.scroll.top
+    }
+  }
+
+  // The scrolling elements the page scrolled (the scroll event comes at the next animation frame, after a press that
+  // follows at once): GPUI's are scrolled to match, and drawn now, so a press lands on what GPUI shows there.
+  function syncScrolls() {
+    let moved = false
+    for (const r of scrollers) {
+      if (!r.el.isConnected) scrollers.delete(r)
+      else if (Math.abs(r.el.scrollTop - r.applied) > 0.5) {
+        ask(r, "scroll", String(r.el.scrollTop))
+        r.applied = r.el.scrollTop
+        moved = true
+      }
+    }
+    if (moved) settle()
+  }
+
   function update(json) {
     const tree = JSON.parse(json)
     frame = tree.frame
@@ -197,6 +236,7 @@ export function make_mirror(pull, request, draw) {
       cursor.set(parent.el, r.el)
       placed.push(r)
     }
+    for (const r of placed) if (r.scroll) scrollTo(r)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()
@@ -251,6 +291,7 @@ export function make_mirror(pull, request, draw) {
   }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
+      syncScrolls()
       send(e)
     })
   root.addEventListener("pointerover", (e) => {

@@ -13,7 +13,10 @@ use gpui::{
     App, Context, Entity, FontWeight, IntoElement, ParentElement, Render, ScrollHandle,
     SharedString, Styled, Window, div, point, prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::route::{self, Route};
+use std::rc::Rc;
+
 use huntaway_markdown::{LinkTarget, Markdown, Options};
 use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::select::{Select, SelectOption};
@@ -195,6 +198,30 @@ pub fn guide_link(href: &str, page: &str) -> GuideLink {
     ))
 }
 
+/// `decodeURIComponent`, keeping a malformed escape as it is.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match (
+            b[i],
+            s.get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok()),
+        ) {
+            (b'%', Some(v)) => {
+                out.push(v);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_owned())
+}
+
 /// `path` relative to file `from`, both from the top of the repository.
 fn resolve(from: &str, path: &str) -> String {
     let mut parts: Vec<&str> = if path.starts_with('/') {
@@ -296,13 +323,23 @@ fn nav_rows(
                 })
                 .on_click(move |_, _, cx| open(p, None, cx))
                 .child(title)
+                .a11y({
+                    let n = Node::new(Role::Link)
+                        .text(title)
+                        .attr("href", format!("/guide/{p}"));
+                    if current {
+                        n.attr("aria-current", "page")
+                    } else {
+                        n
+                    }
+                })
                 .into_any_element(),
         ));
         if !current {
             continue;
         }
         for (i, (text, id)) in sections.iter().enumerate() {
-            let (open, id) = (go.clone(), id.clone());
+            let (open, id, id_attr) = (go.clone(), id.clone(), id.clone());
             rows.push((
                 if i == 0 { 4. } else { 0. },
                 22.,
@@ -325,7 +362,13 @@ fn nav_rows(
                             .cursor_pointer()
                             .hover(|s| s.text_color(theme::fg()))
                             .on_click(move |_, _, cx| open(p, Some(id.clone()), cx))
-                            .child(text.clone()),
+                            .child(text.clone())
+                            .a11y(
+                                Node::new(Role::Link)
+                                    .text(text.clone())
+                                    .title(text.clone())
+                                    .attr("href", format!("/guide/{p}#{id_attr}")),
+                            ),
                     )
                     .into_any_element(),
             ));
@@ -345,6 +388,9 @@ pub struct GuidePage {
     scroll: ScrollHandle,
     /// The heading to scroll to once the page is laid out (a link's `#…`).
     hash: Option<String>,
+    /// The address bar's `#…` as last seen: a new one (the page opened at a heading, Back between two headings) is
+    /// scrolled to, or the top for none.
+    seen_hash: Option<String>,
 }
 
 impl GuidePage {
@@ -355,6 +401,7 @@ impl GuidePage {
             md: None,
             scroll: ScrollHandle::new(),
             hash: None,
+            seen_hash: None,
         };
         g.set_page(page, cx);
         g
@@ -378,6 +425,10 @@ impl GuidePage {
                     linked_code(text),
                     Options {
                         task_refs: false,
+                        link_attrs: Some(Rc::new({
+                            let from = page.clone();
+                            move |target| link_attrs(target, &from)
+                        })),
                         ..Options::default()
                     },
                     cx,
@@ -456,8 +507,40 @@ impl GuidePage {
     }
 }
 
+/// A link's attributes on the guide's page (`GuideAnchor`): one in the guide is its address in the app, one out of it
+/// opens in a new tab.
+fn link_attrs(target: &LinkTarget, page: &str) -> Vec<(SharedString, SharedString)> {
+    let LinkTarget::Url(href) = target else {
+        return huntaway_markdown::default_link_attrs(target);
+    };
+    match guide_link(href, page) {
+        GuideLink::Page { page, hash } => vec![(
+            "href".into(),
+            format!(
+                "{}{}",
+                route::href(&Route::Guide { page: Some(page) }),
+                hash.map(|h| format!("#{h}")).unwrap_or_default()
+            )
+            .into(),
+        )],
+        GuideLink::External(url) => huntaway_markdown::default_link_attrs(&LinkTarget::Url(url)),
+    }
+}
+
 impl Render for GuidePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The address bar's heading, when it changes: on opening the page at one, and Back or Forward between them.
+        let hash = self.app.read(cx).router.location.with(|l| l.hash.clone());
+        if self.seen_hash.as_ref() != Some(&hash) {
+            self.seen_hash = Some(hash.clone());
+            match hash.strip_prefix('#').filter(|h| !h.is_empty()) {
+                Some(h) => self.hash = Some(percent_decode(h)),
+                None => {
+                    self.hash = None;
+                    self.scroll.set_offset(point(px(0.), px(0.)));
+                }
+            }
+        }
         if self.hash.is_some() {
             cx.on_next_frame(window, |g, _, cx| g.scroll_to_hash(cx));
         }
@@ -557,6 +640,7 @@ impl Render for GuidePage {
                     0.,
                     nav_rows(&page, &sections, &go),
                 ))
+                .a11y(Node::new(Role::Navigation).name("Guide pages"))
         });
         let body = match &self.md {
             Some(md) => div()
@@ -569,7 +653,9 @@ impl Render for GuidePage {
                 .text_px(13.)
                 .line_height(px(19.5))
                 .text_color(theme::muted())
-                .child(format!("The guide has no page \u{201c}{page}\u{201d}."))
+                .child(huntaway_a11y::text(format!(
+                    "The guide has no page \u{201c}{page}\u{201d}."
+                )))
                 .into_any_element(),
         };
         huntaway_widgets::text::page(div())
@@ -590,7 +676,8 @@ impl Render for GuidePage {
                         .track_scroll(&self.scroll)
                         .px(px(if narrow { 16. } else { 32. }))
                         .py(px(24.))
-                        .child(body),
+                        .child(body)
+                        .a11y(Node::new(Role::Main).scrolls(&self.scroll)),
                 ),
             )
     }
