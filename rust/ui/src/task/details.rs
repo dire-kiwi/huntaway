@@ -474,7 +474,7 @@ impl TaskView {
                                     .primary()
                                     // "Save", then the keys (`touch:hidden`: not on a phone).
                                     .child(sized_text(window, "Save", theme::SANS, 12., FontWeight::NORMAL))
-                                    .when(!huntaway_widgets::narrow(window), |b| {
+                                    .when(!huntaway_widgets::touch(), |b| {
                                         b.child(
                                             sized_text(
                                                 window,

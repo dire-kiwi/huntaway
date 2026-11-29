@@ -531,6 +531,32 @@ taken back by Backspace, Tab) as a person types them (Monaco decides what a key 
 after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
 opens clangd's hover on `add` in both: the same text.
 
+### The phone
+
+G6.1 (HE-141) gave `ui-compare.mjs` a screen's `touch` (and `--touch`): both pages in a context with Playwright's
+`hasTouch` and `isMobile` (`pointer: coarse` and `hover: none` match, scrollbars overlay the page; `steps` run in one
+too), and the mouse moved off the page after the actions, as no finger hovers. The `*.phone` cases are 390×844 (and
+360×780 for `board.phone.360`, `guide.hosts.phone`) with touch, on an unseeded `--demo` server but `new-task.phone`,
+`stack.board.phone`, `graph.phone` and `new-task.attachment.phone` (`ui-seed.sh`'s). Each threshold is the measure and
+a quarter again (the old `board.phone`, `board.phone.menu`, `task.phone`, `composer.phone`, `new-task.phone` kept the
+lower of theirs), its `why` the measures:
+
+| Screens | Measured | Outside text |
+| --- | ---: | ---: |
+| `board.phone`, `.menu`, `.360`, `.list`, `.filtered`, `.sort.menu`, `.backlog`, `.column`, `stack.board.phone` | 1.16 % to 1.99 % | 0.19 % to 0.88 % |
+| `board.phone.filter.menu`, `.card-menu`, `.searched` | 3.17 %, 3.67 %, 5.12 % | 0.40 %, 0.99 %, 0.40 % |
+| `task.phone`, `composer.phone`, `composer.attachment.phone` | 3.03 %, 2.11 %, 2.16 % | 0.68 %, 0.38 %, 0.39 % |
+| `settings.*.phone` (eleven tabs), `plugin.docs.phone`, `analytics.phone` | 1.20 % to 4.01 % | 0 % to 1.82 % |
+| `new-task.phone`, `new-task.attachment.phone`, `graph.phone` | 4.92 %, 2.56 %, 7.80 % | 3.02 %, 0.57 %, 3.55 % |
+| `guide.phone`, `guide.hosts.phone` (and the desktop `guide`, `guide.concepts`, `guide.agents`) | 7.99 %, 6.34 % (5.34 %, 4.79 %, 3.31 %) | 0.34 %, 0.33 % (0.03 % to 0.01 %) |
+
+Many are over their kind's threshold plus the point a phone was allowed where text wraps differently: a phone's
+screen is mostly text, and the mismatch counts glyph edges (two rasterisers), so the same layout measures two or three
+times what it does on a desktop screen with room around its text; the guide, laid out to the pixel (0.03 % outside
+text), measures 5 % to 8 % for that alone. The outside-text measure is the layout check there, and it is under the
+desktop screens' but where a `why` says what differs (a menu's missing items, a wrap a word sooner, frames a pixel
+lower).
+
 ## Tools for agents
 
 | Tool | Change |
@@ -539,6 +565,8 @@ opens clangd's hover on `add` in both: the same text.
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
 | `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation (built, G0.3) |
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
+| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation |
+| `scripts/ui-compare.mjs` | New: above. A screen's `touch` (or `--touch`) is a phone's touch screen (G6.1). `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
 | `scripts/cli-diff.mjs` | New (R9.3): `bin/huntaway <args>` and `HUNTAWAY_IMPL=rust bin/huntaway <args>` in a sandbox each (home, XDG folders, cwd), stdout, stderr and exit code compared, `rpc` against a TypeScript test server of its own too; `--only <substring>`, `--show` |

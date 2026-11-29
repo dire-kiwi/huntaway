@@ -290,7 +290,13 @@ impl SettingsPage {
                 FontWeight::NORMAL,
             ))
         };
-        let width = (616. - 2. - 32.) - 8.;
+        // The panel is 616px wide beside the tabs; on a phone, the window less `narrow:p-4`.
+        let panel = if huntaway_widgets::narrow(window) {
+            f32::from(window.viewport_size().width) - 32.
+        } else {
+            616.
+        };
+        let width = (panel - 2. - 32.) - 8.;
         let mut items: Vec<(f32, f32, AnyElement)> = Vec::new();
         for (gi, &group) in groups.iter().enumerate() {
             items.push((

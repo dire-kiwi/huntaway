@@ -28,6 +28,8 @@ pub struct MenuItem {
     pub checked: bool,
     pub divider: bool,
     pub danger: bool,
+    /// A column's icon before the label (a move's status, `<StatusIcon size={13} />`).
+    pub status: Option<crate::Status>,
     pub items: Option<Vec<MenuItem>>,
     pub on_select: Option<OnSelect>,
 }
@@ -49,6 +51,10 @@ impl MenuItem {
     }
     pub fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+    pub fn status(mut self, status: crate::Status) -> Self {
+        self.status = Some(status);
         self
     }
     pub fn submenu(mut self, items: Vec<MenuItem>) -> Self {
@@ -369,8 +375,24 @@ impl ContextMenu {
             } else {
                 Node::new(Role::MenuItemRadio).checked(item.checked)
             };
+            let label = match item.status {
+                Some(s) => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .h(px(19.5))
+                            .child(crate::status::status_icon(s, 13)),
+                    )
+                    .child(crate::a11y::text(item.label.clone()))
+                    .into_any_element(),
+                None => crate::a11y::text(item.label.clone()).into_any_element(),
+            };
             let el = match &item.items {
-                None => el.child(crate::a11y::text(item.label.clone())),
+                None => el.child(label),
                 Some(_) => el
                     .child(
                         div()

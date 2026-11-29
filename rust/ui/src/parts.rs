@@ -268,6 +268,35 @@ impl Places {
         .size_full()
     }
 
+    /// Over an element, as its child: `f` with where a touch's long press started on it, as a phone's browser fires
+    /// `contextmenu` on a long press (what a right click opens). Its part of the element that shows takes it.
+    pub fn long_press(
+        f: impl Fn(gpui::Point<Pixels>, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> impl IntoElement {
+        let f = std::rc::Rc::new(f);
+        canvas(
+            |bounds, window, _| bounds.intersect(&window.content_mask().bounds),
+            move |_, shown, window, _| {
+                let f = f.clone();
+                window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
+                    if phase.bubble()
+                        && e.phase == gpui::TouchPhase::Started
+                        && !window.default_prevented()
+                        && shown.contains(&e.start_position)
+                    {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        f(e.start_position, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
     pub fn get(&self, key: &str) -> Option<Bounds<Pixels>> {
         self.0.borrow().get(key).copied()
     }

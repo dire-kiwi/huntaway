@@ -53,7 +53,7 @@ impl SettingsPage {
     pub(super) fn render_voice(
         &mut self,
         board: &Board,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let host = board.local_host_id.clone();
@@ -345,7 +345,8 @@ impl SettingsPage {
                     // `divide-y` rows of a 13px line and a 12.5px one in `p-3`: 64.25px (65.25 with the line
                     // between), placed where Chromium snaps them; a download's progress makes its row taller.
                     .child(card().map(|c| {
-                        if downloading.is_some() {
+                        // On a phone the rows' words wrap: each is as tall as they make it.
+                        if downloading.is_some() || huntaway_widgets::narrow(window) {
                             c.children(rows.map(|r| r.h_auto()))
                         } else {
                             c.child(super::parts::stack_gaps(

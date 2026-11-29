@@ -1478,6 +1478,8 @@ impl Render for NewTask {
                 .id(SharedString::from(id))
                 .flex_none()
                 .w(w + px(0.001))
+                // The `<button>`'s line: the mono `<code>` in it makes it 18.25px, not 11.5px's 17.25.
+                .h(px(18.25))
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .child(huntaway_a11y::styled(StyledText::new(text).with_runs(runs)))
@@ -1674,7 +1676,9 @@ impl Render for NewTask {
                     })
                     .child(
                         div()
-                            .my(px(-4.))
+                            // `-my-1`; on a line of its own (a phone), Chromium gives it its whole 28px line under the toggles.
+                            .mt(px(if narrow { 0. } else { -4. }))
+                            .mb(px(if narrow { 0. } else { -4. }))
                             .ml_auto()
                             .flex()
                             .items_center()
@@ -1742,13 +1746,16 @@ impl Render for NewTask {
                                         huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
                                             .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
                                     )
-                                    .child(
-                                        div()
-                                            .text_px(11.)
-                                            .line_height(px(16.5))
-                                            .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
-                                            .child(submit_keys()),
-                                    )
+                                    // The keys, but on a touch screen (`touch:hidden`).
+                                    .when(!huntaway_widgets::touch(), |b| {
+                                        b.child(
+                                            div()
+                                                .text_px(11.)
+                                                .line_height(px(16.5))
+                                                .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
+                                                .child(submit_keys()),
+                                        )
+                                    })
                                     .on_click(move |_, w, cx| submit_click(w, cx)),
                             ),
                     ),

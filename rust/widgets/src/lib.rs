@@ -106,6 +106,20 @@ pub fn narrow(window: &Window) -> bool {
 }
 
 thread_local! {
+    static TOUCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the main pointer is a touch screen (narrow.ts's `TOUCH_QUERY`, `pointer: coarse`): the page says so as it
+/// starts (rust/web).
+pub fn touch() -> bool {
+    TOUCH.with(std::cell::Cell::get)
+}
+
+pub fn set_touch(touch: bool) {
+    TOUCH.with(|t| t.set(touch));
+}
+
+thread_local! {
     static REDUCED_MOTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 

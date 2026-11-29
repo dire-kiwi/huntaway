@@ -555,7 +555,8 @@ impl RenderOnce for Toggle {
                             .bg(rgb(0xffffff)),
                     ),
             )
-            .child(self.label)
+            // A `<button>`'s words: they wrap where the row is too narrow for them (a phone), each line centred.
+            .child(div().min_w_0().text_center().child(self.label))
             .a11y(Node::new(Role::Switch).checked(checked))
     }
 }

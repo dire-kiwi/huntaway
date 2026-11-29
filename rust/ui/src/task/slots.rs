@@ -63,7 +63,8 @@ pub struct ThreadPlaceholder {
 }
 
 impl Render for ThreadPlaceholder {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = huntaway_widgets::narrow(window);
         let task = self
             .thread
             .as_ref()
@@ -82,8 +83,8 @@ impl Render for ThreadPlaceholder {
                         .mx_auto()
                         .w_full()
                         .max_w(px(768.))
-                        .px(px(20.))
-                        .py(px(24.))
+                        .px(px(if narrow { 12. } else { 20. }))
+                        .py(px(if narrow { 16. } else { 24. }))
                         .child(empty_notice(self.notice.clone())),
                 ),
             })
