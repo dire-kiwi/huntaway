@@ -183,6 +183,8 @@ pub struct TextInput {
     drag: Option<Drag>,
     caret_shown: bool,
     blink: Option<Task<()>>,
+    /// Whether it had the keyboard when last told or drawn.
+    was_focused: bool,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -215,25 +217,14 @@ impl TextInput {
     /// A single-line field, in `ui/controls.tsx`'s `Input` style.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
+        // Focus is also checked as it renders (focus_changed): a field focused before its window's first frame
+        // isn't told by these.
         let subscriptions = vec![
             cx.on_focus(&focus, window, |this, window, cx| {
-                if this.disabled {
-                    window.blur(cx);
-                    return;
-                }
-                this.caret_shown = true;
-                this.start_blinking(cx);
-                this.refresh_completions(cx);
-                cx.emit(InputEvent::Focused);
-                cx.notify();
+                this.focus_changed(true, window, cx)
             }),
-            cx.on_blur(&focus, window, |this, _, cx| {
-                this.blink = None;
-                this.menu = None;
-                this.drag = None;
-                this.buffer.unmark();
-                cx.emit(InputEvent::Blurred);
-                cx.notify();
+            cx.on_blur(&focus, window, |this, window, cx| {
+                this.focus_changed(false, window, cx)
             }),
         ];
         Self {
@@ -257,6 +248,7 @@ impl TextInput {
             drag: None,
             caret_shown: true,
             blink: None,
+            was_focused: false,
             _subscriptions: subscriptions,
         }
     }
@@ -453,6 +445,29 @@ impl TextInput {
         self.buffer
             .marked()
             .map(|m| self.offset_to_display(m.start)..self.offset_to_display(m.end))
+    }
+
+    fn focus_changed(&mut self, focused: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if focused == self.was_focused {
+            return;
+        }
+        self.was_focused = focused;
+        if focused {
+            if self.disabled {
+                window.blur(cx);
+                return;
+            }
+            self.start_blinking(cx);
+            self.refresh_completions(cx);
+            cx.emit(InputEvent::Focused);
+        } else {
+            self.blink = None;
+            self.menu = None;
+            self.drag = None;
+            self.buffer.unmark();
+            cx.emit(InputEvent::Blurred);
+        }
+        cx.notify();
     }
 
     // What happens after a change.
@@ -985,9 +1000,13 @@ impl TextInput {
         if !self.focus.is_focused(window) {
             return None;
         }
-        let at = layout.point_for(self.offset_to_display(menu.completions.range.start));
-        let anchor =
-            layout.bounds.origin - layout.scroll + at + point(px(0.), layout.line_height + px(2.));
+        let start = self.offset_to_display(menu.completions.range.start);
+        let at = point(
+            layout.point_for(start).x,
+            // Chrome's list lands on the whole pixel above.
+            (layout.caret_bottom(start, self.style.font_size) + px(2.)).floor(),
+        );
+        let anchor = layout.bounds.origin - layout.scroll + at;
         let shadow = MenuColors::shadow();
         let list = div()
             .id("completions")
@@ -1005,14 +1024,15 @@ impl TextInput {
                 BoxShadow {
                     color: shadow,
                     offset: point(px(0.), px(20.)),
-                    blur_radius: px(25.),
+                    // GPUI's blur radius is the Gaussian's sigma, half CSS's.
+                    blur_radius: px(12.5),
                     spread_radius: px(-5.),
                     inset: false,
                 },
                 BoxShadow {
                     color: shadow,
                     offset: point(px(0.), px(8.)),
-                    blur_radius: px(10.),
+                    blur_radius: px(5.),
                     spread_radius: px(-6.),
                     inset: false,
                 },
@@ -1208,7 +1228,8 @@ impl gpui::EntityInputHandler for TextInput {
     ) -> Option<gpui::Bounds<Pixels>> {
         let layout = self.layout.as_ref()?;
         let range = self.buffer.range_from_utf16(&range_utf16);
-        let origin = element_bounds.origin - layout.scroll;
+        let _ = element_bounds;
+        let origin = layout.bounds.origin - layout.scroll;
         let start = layout.point_for(self.offset_to_display(range.start));
         let mut end = layout.point_for(self.offset_to_display(range.end));
         if end.y != start.y {
@@ -1250,6 +1271,7 @@ impl gpui::EntityInputHandler for TextInput {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.is_focused(window);
+        self.focus_changed(focused, window, cx);
         let style = &self.style;
         let multiline = self.multiline();
         let border = if focused && style.focus_border.is_some() {

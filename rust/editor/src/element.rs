@@ -69,6 +69,20 @@ impl Layout {
         )
     }
 
+    /// The bottom of the box a browser gives the caret at `offset` (its font's ascent and descent, centred in the
+    /// line), from the top of the text: where a list anchored at the caret starts.
+    pub fn caret_bottom(&self, offset: usize, font_size: Pixels) -> Pixels {
+        let Some(row) = self.rows.get(self.row_of(offset)) else {
+            return self.line_height;
+        };
+        let layout = &self.lines[row.line].wrapped.unwrapped_layout;
+        let mut content = layout.ascent + layout.descent;
+        if content <= px(0.) {
+            content = font_size * 1.15;
+        }
+        row.y + (self.line_height + content) / 2.
+    }
+
     /// The offset nearest `p` (from the top left of the text) on row `row`.
     pub fn offset_in_row(&self, row: usize, x: Pixels) -> usize {
         let Some(r) = self.rows.get(row) else {
@@ -111,7 +125,30 @@ impl Layout {
     }
 
     /// The rectangles that show `range` selected, from the top left of the text.
-    fn selection_rects(&self, range: Range<usize>, font_size: Pixels) -> Vec<Bounds<Pixels>> {
+    /// The top and height, within row `row`, of its font's ascent and descent (centred in the line): how tall Chrome
+    /// draws a single-line field's selection and caret.
+    fn content_area(&self, row: usize, font_size: Pixels) -> (Pixels, Pixels) {
+        let mut height = self
+            .rows
+            .get(row)
+            .map(|r| {
+                let l = &self.lines[r.line].wrapped.unwrapped_layout;
+                l.ascent + l.descent
+            })
+            .unwrap_or_default();
+        if height <= px(0.) {
+            height = font_size * 1.15;
+        }
+        ((self.line_height - height) / 2., height)
+    }
+
+    /// `full_line`: as tall as the line (a text area), else as the font (a single-line field).
+    fn selection_rects(
+        &self,
+        range: Range<usize>,
+        font_size: Pixels,
+        full_line: bool,
+    ) -> Vec<Bounds<Pixels>> {
         let mut out = Vec::new();
         if range.is_empty() {
             return out;
@@ -137,9 +174,14 @@ impl Layout {
                 x(range.end)
             };
             if end > start {
+                let (top, height) = if full_line {
+                    (px(0.), self.line_height)
+                } else {
+                    self.content_area(i, font_size)
+                };
                 out.push(Bounds::from_corners(
-                    point(start, r.y),
-                    point(end, r.y + self.line_height),
+                    point(start, r.y + top),
+                    point(end, r.y + top + height),
                 ));
             }
         }
@@ -251,7 +293,12 @@ impl gpui::Element for TextElement {
         let mut layout_style = Style::default();
         layout_style.size.width = relative(1.).into();
         if !input.multiline() {
-            layout_style.size.height = style.line_height.into();
+            // A field of a set height is filled, its text centred in prepaint as a browser centres it.
+            layout_style.size.height = if style.height.is_some() {
+                relative(1.).into()
+            } else {
+                style.line_height.into()
+            };
             return (window.request_layout(layout_style, [], cx), ());
         }
         // A text area is as tall as its text (at least `min_lines`), up to its greatest height.
@@ -284,7 +331,8 @@ impl gpui::Element for TextElement {
                 if let Some(most) = most {
                     height = height.min(most);
                 }
-                size(width.unwrap_or_default(), height)
+                // In whole pixels, as a browser's `scrollHeight` (and its box) is.
+                size(width.unwrap_or_default(), height.round())
             });
         (id, ())
     }
@@ -303,6 +351,17 @@ impl gpui::Element for TextElement {
         let font = font(style.font_family.clone());
         let lh = style.line_height;
         let multiline = input.multiline();
+        // A single line, centred in its field: Chrome puts it at the whole pixel at or below the centre.
+        let element = bounds;
+        let bounds = if multiline {
+            bounds
+        } else {
+            let top = ((bounds.size.height - lh) / 2.).max(px(0.)).ceil();
+            Bounds::new(
+                point(bounds.left(), bounds.top() + top),
+                size(bounds.size.width, lh),
+            )
+        };
         let wrap_width = (multiline && input.soft_wraps()).then_some(bounds.size.width);
         let text = input.display_text();
         let selection = input.display_selection();
@@ -391,21 +450,29 @@ impl gpui::Element for TextElement {
 
         let origin = bounds.origin - scroll;
         let selection_quads = layout
-            .selection_rects(selection, style.font_size)
+            .selection_rects(selection, style.font_size, multiline)
             .into_iter()
             .map(|r| fill(r + origin, style.selection))
             .collect();
+        let (caret_top, caret_height) = if multiline {
+            (px(0.), lh)
+        } else {
+            layout.content_area(0, style.font_size)
+        };
         let caret = caret_on.then(|| {
             fill(
-                Bounds::new(caret + origin, size(caret_width, lh)),
+                Bounds::new(
+                    caret + origin + point(px(0.), caret_top),
+                    size(caret_width, caret_height),
+                ),
                 style.caret,
             )
         });
         // Clipped at the padding's edge, as a browser clips a field's text.
         let pad = style.padding;
         let mask = Bounds::from_corners(
-            point(bounds.left() - pad.left, bounds.top() - pad.top),
-            point(bounds.right() + pad.right, bounds.bottom() + pad.bottom),
+            point(element.left() - pad.left, element.top() - pad.top),
+            point(element.right() + pad.right, element.bottom() + pad.bottom),
         );
         Prepainted {
             layout: Some(layout),
@@ -438,20 +505,24 @@ impl gpui::Element for TextElement {
         let Some(layout) = prepaint.layout.take() else {
             return;
         };
-        let origin = bounds.origin - layout.scroll;
+        let origin = layout.bounds.origin - layout.scroll;
+        let height = layout.bounds.size.height;
         let lh = layout.line_height;
         window.with_content_mask(
             Some(ContentMask {
                 bounds: prepaint.mask,
             }),
             |window| {
-                for quad in prepaint.selection.drain(..) {
-                    window.paint_quad(quad);
+                let over = self.input.read(cx).style().selection_over_text;
+                if !over {
+                    for quad in prepaint.selection.drain(..) {
+                        window.paint_quad(quad);
+                    }
                 }
                 let visible = |line: &Line| {
                     let top = line.y - layout.scroll.y;
-                    let height = lh * (line.wrapped.wrap_boundaries().len() + 1) as f32;
-                    top + height >= px(0.) && top <= bounds.size.height
+                    let lines = lh * (line.wrapped.wrap_boundaries().len() + 1) as f32;
+                    top + lines >= px(0.) && top <= height
                 };
                 for line in prepaint
                     .placeholder
@@ -467,6 +538,9 @@ impl gpui::Element for TextElement {
                         window,
                         cx,
                     );
+                }
+                for quad in prepaint.selection.drain(..) {
+                    window.paint_quad(quad);
                 }
                 if let Some(caret) = prepaint.caret.take() {
                     window.paint_quad(caret);

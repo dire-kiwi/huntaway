@@ -304,10 +304,10 @@ fn a_text_area_grows_to_its_greatest_height_then_scrolls(cx: &mut TestAppContext
     let height = |cx: &mut VisualTestContext| {
         area.read_with(cx, |a, _| a.layout.as_ref().unwrap().bounds.size.height)
     };
-    assert_eq!(height(cx), px(19.5));
+    assert_eq!(height(cx), px(20.)); // 19.5, in whole pixels
     cx.simulate_input("1\n2\n3");
     cx.run_until_parked();
-    assert_eq!(height(cx), px(19.5 * 3.));
+    assert_eq!(height(cx), px((19.5_f32 * 3.).round()));
     cx.simulate_input("\n4\n5\n6");
     cx.run_until_parked();
     assert_eq!(height(cx), px(19.5 * 4.));
@@ -417,4 +417,20 @@ fn the_owner_sets_and_selects(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("home");
     cx.run_until_parked();
     assert_eq!(input.read_with(cx, |i, _| i.scroll.x), px(0.));
+}
+
+#[gpui::test]
+fn the_gallery_opens_its_completion(cx: &mut TestAppContext) {
+    cx.update(crate::bind_keys);
+    let (page, cx) = cx.add_window_view(|window, cx| {
+        crate::gallery::InputsPage::new(crate::gallery::PageState::Completion, window, cx)
+    });
+    cx.run_until_parked();
+    let open = page.read_with(cx, |p, cx| {
+        p.input(3)
+            .read(cx)
+            .completions()
+            .map(|(c, _)| c.items.len())
+    });
+    assert_eq!(open, Some(4));
 }

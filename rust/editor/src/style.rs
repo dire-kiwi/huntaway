@@ -61,6 +61,9 @@ pub struct InputStyle {
     pub placeholder: Hsla,
     /// The selection's background (`::selection`).
     pub selection: Hsla,
+    /// Whether the selection is drawn over the text rather than under it: the new task dialog's description, whose
+    /// text is drawn by a mirror under its transparent text area, so its selection tints the text.
+    pub selection_over_text: bool,
     pub caret: Hsla,
     pub padding: Edges<Pixels>,
     /// A single-line field's height, its text centred in it (`h-8`).
@@ -96,6 +99,7 @@ impl InputStyle {
             placeholder: faint().into(),
             // index.css's `::selection`: the accent at 40%.
             selection: alpha(accent(), 0.4),
+            selection_over_text: false,
             caret: fg().into(),
             padding: Edges {
                 top: px(0.),
@@ -162,6 +166,7 @@ impl InputStyle {
         Self {
             line_height: px(13. * 1.6),
             selection: alpha(accent(), 0.3),
+            selection_over_text: true,
             min_lines: lines,
             // `rows={8}`, resized only by hand: past eight rows it scrolls.
             max_height: Some(px(13. * 1.6 * lines as f32 + 16. + 2.)),

@@ -14,6 +14,7 @@
 pub mod buffer;
 pub mod completion;
 mod element;
+pub mod gallery;
 mod input;
 pub mod style;
 #[cfg(test)]
