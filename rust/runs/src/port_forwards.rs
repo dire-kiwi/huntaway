@@ -456,7 +456,7 @@ async fn share(
         }
     };
     // Held open while the share lasts: the watchdog kills tailcat's group once it closes.
-    let _stdin = child.stdin.take();
+    let stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let reading = tokio::spawn(async move {
@@ -477,18 +477,30 @@ async fn share(
         kept
     });
     let mut lines = stdout.map(|s| BufReader::new(s).lines());
-    let mut address = None;
-    if let Some(lines) = &mut lines {
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(a) = listen_address_of(&line) {
-                address = Some(a);
-                break;
+    // Its address, or its exit before it printed one: the watchdog holds its stdout open after it exits, so the exit is
+    // watched for too.
+    let find = async {
+        if let Some(lines) = &mut lines {
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(a) = listen_address_of(&line) {
+                    return Some(a);
+                }
             }
         }
-    }
+        None
+    };
+    let (address, exit) = tokio::select! {
+        a = find => (a, None),
+        status = child.wait() => (None, Some(status.ok().and_then(|s| s.code()))),
+    };
     let Some(address) = address else {
-        let code = child.wait().await.ok().and_then(|s| s.code());
-        // Its exit comes before the last of its stderr may have been read, and that has its reason (HE-84).
+        let code = match exit {
+            Some(code) => code,
+            None => child.wait().await.ok().and_then(|s| s.code()),
+        };
+        // The watchdog goes with its group, and the last of tailcat's stderr, which has its reason, is read to its end
+        // (HE-84: it may come after the exit is seen).
+        drop(stdin);
         let stderr = reading.await.unwrap_or_default();
         tracing::warn!(
             module = "servers",
