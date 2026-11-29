@@ -294,7 +294,10 @@ pub async fn handle(r: &Reactor, change: Change) {
                     )
                     .await
             {
-                tracing::error!(module = "reactor", "thread={thread} a review's part ending: {e:?}");
+                tracing::error!(
+                    module = "reactor",
+                    "thread={thread} a review's part ending: {e:?}"
+                );
             }
         }
         // 4.6: a task's agent finished with a review due, the task left in In progress for it (HE-66).

@@ -3,18 +3,17 @@
 //! ending, combining the parts, what `submit_review` records, what a finished review does with its issues, stopping,
 //! extending, and the summaries' threads.
 
-use huntaway_protocol::contracts::{
-    ChangeSummary, Review, ReviewState, ReviewerRun, Status, SummaryState, Task, TaskKind,
-    TaskType,
-};
-use huntaway_store::rows::json::Reviewer;
-use huntaway_store::rows::profile::ProfileRow;
-use huntaway_store::rows::project::ProjectRow;
-use huntaway_runs::finish::outcome_of;
-use huntaway_runs::{Outcome, Run};
 use huntaway_platform::changes::RunExitStatus;
 use huntaway_prompts::js;
 use huntaway_prompts::texts::review::{review_found, review_issues};
+use huntaway_protocol::contracts::{
+    ChangeSummary, Review, ReviewState, ReviewerRun, Status, SummaryState, Task, TaskKind, TaskType,
+};
+use huntaway_runs::finish::outcome_of;
+use huntaway_runs::{Outcome, Run};
+use huntaway_store::rows::json::Reviewer;
+use huntaway_store::rows::profile::ProfileRow;
+use huntaway_store::rows::project::ProjectRow;
 
 /// Most reviewers a project can have.
 pub const MAX_REVIEWERS: usize = 6;
@@ -248,10 +247,7 @@ pub fn end_part(
 pub fn reviewer_end(outcome: &Outcome, attention: Option<&str>, part: &ReviewerRun) -> PartEnd {
     let end = |state, summary: Option<String>| PartEnd { state, summary };
     match outcome {
-        Outcome::Cancelled => end(
-            ReviewState::Stopped,
-            Some("The review was stopped.".into()),
-        ),
+        Outcome::Cancelled => end(ReviewState::Stopped, Some("The review was stopped.".into())),
         Outcome::Failed { reason } => end(
             ReviewState::Failed,
             Some(format!("The review failed: {}", first_line(reason))),
@@ -413,7 +409,12 @@ pub enum IssuesDecision {
 
 /// Send the issues back if the task still waits in In progress (where it's reviewed, HE-66), idle, with rounds of fixes
 /// left.
-pub fn decide_issues(status: Status, running: bool, review: &Review, rounds: i64) -> IssuesDecision {
+pub fn decide_issues(
+    status: Status,
+    running: bool,
+    review: &Review,
+    rounds: i64,
+) -> IssuesDecision {
     if status != Status::InProgress || running {
         return IssuesDecision::MovedOn;
     }
@@ -447,9 +448,7 @@ pub fn decide_extend(task: &Task, running: bool, rounds: i64) -> Result<(Review,
         return Err("the task hasn't used up its rounds of fixes".into());
     }
     if running {
-        return Err(
-            "the agent is working on the task; wait for it to finish or stop it".into(),
-        );
+        return Err("the agent is working on the task; wait for it to finish or stop it".into());
     }
     if task.status == Status::Done || task.merging {
         return Err("the task is done or merging; move it to another column first".into());
@@ -527,7 +526,11 @@ pub struct SummaryEnd {
 }
 
 /// How a summarizer's run ended, as its summary: stopped, failed, asked something, or what it wrote since it was asked.
-pub fn summary_end(outcome: &Outcome, attention: Option<&str>, written: Option<&str>) -> SummaryEnd {
+pub fn summary_end(
+    outcome: &Outcome,
+    attention: Option<&str>,
+    written: Option<&str>,
+) -> SummaryEnd {
     let end = |state, text: String| SummaryEnd { state, text };
     match outcome {
         Outcome::Cancelled => end(SummaryState::Stopped, "The summary was stopped.".into()),

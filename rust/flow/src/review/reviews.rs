@@ -43,9 +43,9 @@ use huntaway_threads::threads::Threads;
 use serde_json::Value;
 
 use super::model::{
-    IssuesDecision, PartEnd, Submitted, decide_extend, decide_issues, end_part, found,
-    in_progress, is_reviewer, label, listed, non_blank, recovered_outcome, reviewer_end,
-    reviewers_for, same, stop_review, submission, submitted,
+    IssuesDecision, PartEnd, Submitted, decide_extend, decide_issues, end_part, found, in_progress,
+    is_reviewer, label, listed, non_blank, recovered_outcome, reviewer_end, reviewers_for, same,
+    stop_review, submission, submitted,
 };
 use super::repo::{self, NewThread};
 use super::stats::{self, Submission};
@@ -151,7 +151,12 @@ impl Reviews {
         {
             return true;
         }
-        if since.is_none() && task.pr_url.as_deref().is_some_and(|u| !js::trim(u).is_empty()) {
+        if since.is_none()
+            && task
+                .pr_url
+                .as_deref()
+                .is_some_and(|u| !js::trim(u).is_empty())
+        {
             return true;
         }
         match self.base.git.run(dir, &["status", "--porcelain"]).await {
@@ -241,10 +246,20 @@ impl Reviews {
         match decide_issues(task.status, running, review, rounds) {
             IssuesDecision::MovedOn => {
                 // The user (or the agent) has moved on; the findings are left for them.
-                self.notice(id, NoticeLevel::Warning, &found(review), Some(&listed(review)));
+                self.notice(
+                    id,
+                    NoticeLevel::Warning,
+                    &found(review),
+                    Some(&listed(review)),
+                );
             }
             IssuesDecision::OutOfRounds { reason } => {
-                self.notice(id, NoticeLevel::Warning, &found(review), Some(&listed(review)));
+                self.notice(
+                    id,
+                    NoticeLevel::Warning,
+                    &found(review),
+                    Some(&listed(review)),
+                );
                 write_task(
                     &self.areas,
                     id,
@@ -299,7 +314,12 @@ impl Reviews {
         match review.state {
             ReviewState::Passed => {
                 self.leave(&task.id).await;
-                self.notice(&task.id, NoticeLevel::Info, "Review passed", review.summary.as_deref());
+                self.notice(
+                    &task.id,
+                    NoticeLevel::Info,
+                    "Review passed",
+                    review.summary.as_deref(),
+                );
                 self.summaries.review_passed(&task.id).await;
             }
             ReviewState::Issues => self.send_issues(&task.id, review).await?,
@@ -320,11 +340,7 @@ impl Reviews {
     /// automatically or the commit was already reviewed, and says why when it can't. The task, or None with nothing to
     /// do.
     pub async fn start(&self, id: &str, manual: bool) -> R<Option<Task>> {
-        let _held = self
-            .areas
-            .locks
-            .lock(LockKey::Review(id.to_owned()))
-            .await;
+        let _held = self.areas.locks.lock(LockKey::Review(id.to_owned())).await;
         self.start_locked(id, manual).await
     }
 
@@ -459,7 +475,9 @@ impl Reviews {
                 .read(|c| repo::latest_run(c, &thread.id))?
                 .unwrap_or_default();
             let skills = spec.skills.clone().unwrap_or_default();
-            areas.db.tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
+            areas
+                .db
+                .tx(|tx| repo::set_skills(tx, &thread.id, &skills))?;
             let codex = cfg.as_ref().is_some_and(|c| c.agent != Agent::Claude);
             instructions.push(
                 reviewer_instructions(project.review_prompt.as_deref(), spec.prompt.as_deref())
@@ -702,7 +720,10 @@ impl Reviews {
         let Some(thread) = get(&self.areas, thread_id)? else {
             return Ok(());
         };
-        let Some(parent) = thread.parent_id.clone().filter(|_| thread.kind == TaskKind::Review)
+        let Some(parent) = thread
+            .parent_id
+            .clone()
+            .filter(|_| thread.kind == TaskKind::Review)
         else {
             return Ok(());
         };
@@ -855,11 +876,7 @@ impl Reviews {
     /// Startup: reviews and summaries a stopped server left running whose threads have no run going end as their runs
     /// did.
     pub async fn reconcile_all(&self) {
-        let ids = self
-            .areas
-            .db
-            .read(repo::unsettled)
-            .unwrap_or_default();
+        let ids = self.areas.db.read(repo::unsettled).unwrap_or_default();
         for id in ids {
             if let Err(e) = self.reconcile_one(&id).await {
                 tracing::error!(
@@ -928,8 +945,16 @@ impl Reviews {
     pub async fn reconcile(&self, id: &str) {
         if let Err(e) = self.start(id, false).await {
             let why = e.text();
-            tracing::warn!(module = "review", "task={id} couldn't start a review: {why}");
-            self.notice(id, NoticeLevel::Warning, "Couldn't start the review", Some(&why));
+            tracing::warn!(
+                module = "review",
+                "task={id} couldn't start a review: {why}"
+            );
+            self.notice(
+                id,
+                NoticeLevel::Warning,
+                "Couldn't start the review",
+                Some(&why),
+            );
         }
     }
 

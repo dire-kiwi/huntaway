@@ -9,10 +9,9 @@ use huntaway_board::tasks::lanes::{
 };
 use huntaway_prompts::build::project::project_merge;
 use huntaway_prompts::texts::merge::{
-    MERGE_DONE, MERGE_MERGED_INTO, MergeCarries, MergeRequestFacts, merge_carries,
-    merge_incoming, merge_into_merged, merge_into_open, merge_listed, merge_request,
-    merge_stack_run, merge_what_into, stacked_on_merged, stacked_on_pull_request,
-    stacked_restacked,
+    MERGE_DONE, MERGE_MERGED_INTO, MergeCarries, MergeRequestFacts, merge_carries, merge_incoming,
+    merge_into_merged, merge_into_open, merge_listed, merge_request, merge_stack_run,
+    merge_what_into, stacked_on_merged, stacked_on_pull_request, stacked_restacked,
 };
 use huntaway_protocol::contracts::{StartFrom, Status, Task, TaskMergeApproval};
 
@@ -40,10 +39,14 @@ pub fn into_merge(rows: &[Task], task: &Task, base: Option<&str>) -> Result<Stri
         return Ok(merge_into_merged(them, base));
     }
     if target.status == Status::Done {
-        return Err(format!("{them}, which this task merges into, was closed without being merged: choose where it merges now"));
+        return Err(format!(
+            "{them}, which this task merges into, was closed without being merged: choose where it merges now"
+        ));
     }
     let Some(branch) = &target.branch else {
-        return Err(format!("{them}, which this task merges into, has no branch yet: start it (or set up its worktree) first"));
+        return Err(format!(
+            "{them}, which this task merges into, has no branch yet: start it (or set up its worktree) first"
+        ));
     };
     Ok(merge_into_open(
         them,
@@ -67,7 +70,9 @@ pub fn stacked_merge(rows: &[Task], task: &Task, base: Option<&str>) -> Result<S
             };
             let them = &other.key;
             if stack_waits(rows, task) {
-                return Err(format!("{them}, which this task lands after, isn't merged yet (or it's still to be restacked): it merges after that"));
+                return Err(format!(
+                    "{them}, which this task lands after, isn't merged yet (or it's still to be restacked): it merges after that"
+                ));
             }
             // Restacked by the board onto where the level below went once that was merged.
             if other.branch.as_deref() != Some(b.as_str()) {
@@ -81,7 +86,9 @@ pub fn stacked_merge(rows: &[Task], task: &Task, base: Option<&str>) -> Result<S
             if merged(other) {
                 return Ok(stacked_on_merged(them, base, b));
             }
-            Err(format!("{them}, which this task lands after, was closed without being merged: choose where it merges now"))
+            Err(format!(
+                "{them}, which this task lands after, was closed without being merged: choose where it merges now"
+            ))
         }
         Some(StartFrom::PullRequest { number, .. }) => Ok(stacked_on_pull_request(*number, b)),
         _ => Ok(String::new()),
