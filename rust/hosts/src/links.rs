@@ -1,8 +1,7 @@
 //! The directory of hosts and the links it keeps (apps/server/src/hosts/Links.ts; docs/plan/08-hosts.md; inventory 05
 //! §2.2): this host and every linked one with its live state, linking by URL and token, renaming, the uplink and Mesh
-//! switches, forgetting, and what a host needs to dial in. Nothing about a linked host is stored but its `links` row.
-//!
-//! Not yet (R8.2): linking over SSH (`addSsh`, `sshKey`), and the hosts the neighbours' directories reach (`Mesh`).
+//! switches, forgetting, linking over SSH, and what a host needs to dial in, with the hosts the neighbours' directories
+//! reach (`Mesh`) after the links. Nothing about a linked host is stored but its `links` row.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +15,16 @@ use huntaway_store::rows::link::{self as repo, LinkMode, LinkRow, NewLink};
 use tokio::sync::mpsc;
 
 use crate::connections::{Connections, LinkView, Task, Via};
+use crate::mesh::{Listed, Mesh};
+use crate::ssh::check_target;
+
+/// A link made over SSH (`hub.hosts.addSsh`'s answer).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SshAdded {
+    pub id: String,
+    pub name: String,
+    pub started: Option<bool>,
+}
 
 /// How long this host waits for a host it is asked to link to say who it is.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -128,6 +137,7 @@ pub struct Change {
 
 pub struct Links {
     pub conns: Arc<Connections>,
+    pub mesh: Arc<Mesh>,
     /// This host's own entry now.
     local: Arc<dyn Fn() -> Host + Send + Sync>,
     /// `profiles_changed` after forgetting a link some profile's assistant ran on (`AgentConfigs.emitChanged`), in
@@ -138,36 +148,40 @@ pub struct Links {
 impl Links {
     pub fn new(
         conns: Arc<Connections>,
+        mesh: Arc<Mesh>,
         local: Arc<dyn Fn() -> Host + Send + Sync>,
         profiles_changed: Arc<dyn Fn(&mut huntaway_platform::db::Tx<'_>) + Send + Sync>,
     ) -> Links {
         Links {
             conns,
+            mesh,
             local,
             profiles_changed,
         }
     }
 
-    /// This host and every link, with their live state.
-    pub fn list(&self) -> Vec<Host> {
+    /// This host and every link, with their live state, then the hosts the mesh reaches.
+    pub fn list(&self) -> Vec<Listed> {
         let views = self.conns.views();
-        let mut out = vec![(self.local)()];
+        let mut out = vec![Listed::Host((self.local)())];
         out.extend(
             self.conns
                 .rows()
                 .iter()
-                .map(|row| link_entry(row, views.get(&row.id))),
+                .map(|row| Listed::Host(link_entry(row, views.get(&row.id)))),
         );
+        out.extend(self.mesh.entries().into_iter().map(Listed::Mesh));
         out
     }
 
     /// The list now, then again on every change that makes it differ from the one before (the neighbours watching it
     /// would otherwise take each as news). Ends when the receiver goes.
-    pub fn watch(self: &Arc<Self>) -> (mpsc::Receiver<Vec<Host>>, Task) {
+    pub fn watch(self: &Arc<Self>) -> (mpsc::Receiver<Vec<Listed>>, Task) {
         let (tx, rx) = mpsc::channel(1);
         let me = self.clone();
         let task = tokio::spawn(async move {
             let mut changes = me.conns.changes();
+            let mut meshed = me.mesh.changes();
             let mut last = me.list();
             if tx.send(last.clone()).await.is_err() {
                 return;
@@ -175,6 +189,7 @@ impl Links {
             loop {
                 tokio::select! {
                     changed = changes.changed() => if changed.is_err() { return },
+                    changed = meshed.changed() => if changed.is_err() { return },
                     _ = tx.closed() => return,
                 }
                 let now = me.list();
@@ -296,6 +311,71 @@ impl Links {
             Ok(())
         });
         self.conns.touch();
+    }
+
+    /// The hub's SSH public key, for the target's `authorized_keys`.
+    pub async fn ssh_key(&self) -> Result<String, RpcError> {
+        match &self.conns.parts.ssh {
+            Some(ssh) => ssh.public_key().await,
+            None => Err(RpcError::Unavailable {
+                what: "ssh".into(),
+                reason: "this host doesn't reach hosts over SSH".into(),
+            }),
+        }
+    }
+
+    /// Links a host over SSH: its forced command says who it is and gives its token.
+    pub async fn add_ssh(
+        &self,
+        given: &str,
+        ssh_port: i64,
+        remote_port: i64,
+    ) -> Result<SshAdded, RpcError> {
+        let target = check_target(given)?;
+        let valid = |p: i64| (1..=65535).contains(&p);
+        if !valid(ssh_port) || !valid(remote_port) {
+            return Err(RpcError::invalid("ssh_port", "ports are 1 to 65535"));
+        }
+        let Some(ssh) = &self.conns.parts.ssh else {
+            return Err(RpcError::Unavailable {
+                what: "ssh".into(),
+                reason: "this host doesn't reach hosts over SSH".into(),
+            });
+        };
+        let t = huntaway_store::rows::link::SshTarget {
+            target,
+            ssh_port,
+            remote_port,
+        };
+        let details = ssh.details(&t, true).await?;
+        if details.info.host_id == self.conns.parts.host_id {
+            return Err(RpcError::invalid("target", "that's this host"));
+        }
+        let id = details.info.host_id.clone();
+        let now = now_timestamp();
+        let _ = self.conns.parts.db.tx(|tx| {
+            repo::upsert(
+                tx,
+                &NewLink {
+                    id: &id,
+                    name: &details.info.host_name,
+                    mode: LinkMode::Ssh,
+                    url: None,
+                    token: Some(&details.token),
+                    ssh: Some(&t),
+                    now: &now,
+                },
+            )
+        });
+        if let Some(row) = self.conns.row(&id) {
+            self.conns.start(row);
+        }
+        self.conns.touch();
+        Ok(SshAdded {
+            id,
+            name: details.info.host_name,
+            started: details.started,
+        })
     }
 
     /// What a host needs to dial in to this hub, which the browser reaches at `url`.

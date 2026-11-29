@@ -50,6 +50,16 @@ enum Command {
     },
     /// Print the contract's RPC methods: tag, scope, and whether this server serves it or answers Unavailable
     Methods,
+    /// The forced command for a hub's SSH key: print this machine's host and its token
+    #[command(name = "ssh-host")]
+    SshHost {
+        /// The port the host listens on here
+        #[arg(long, default_value_t = 7879)]
+        port: u16,
+        /// Its data folder (default ~/.local/share/huntaway-effect)
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+    },
     /// A stdio MCP server that is the board's MCP server at URL (for an agent that only takes stdio servers), with
     /// the headers in HUNTAWAY_MCP_HEADERS
     #[command(name = "mcp-stdio", hide = true)]
@@ -149,6 +159,10 @@ fn main() {
             }
             Ok(())
         }
+        Some(Command::SshHost { port, data_dir }) => runtime().map(|rt| {
+            let code = rt.block_on(huntaway_server::ssh_host::run(port, data_dir));
+            std::process::exit(code)
+        }),
         Some(Command::McpStdio { url }) => runtime().map(|rt| {
             let headers = huntaway_mcp::stdio::headers_from(
                 std::env::var("HUNTAWAY_MCP_HEADERS").ok().as_deref(),
@@ -442,6 +456,16 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
     // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
     let _hosts = server.hosts.start(&server.config, &server.identity, port);
+    // R8.2: board tool calls across hosts: the other hosts this host's agents' calls go to, the calls other hosts'
+    // agents make here (`tools.call`, and `link.upcalls` held open on each host this one dials).
+    server.set_tool_calls(mcp.calls.clone());
+    mcp.calls
+        .set_other_hosts(Arc::new(huntaway_server::host_tools::LinkedHosts {
+            conns: server.hosts.conns.clone(),
+            hubs: server.hosts.hubs.clone(),
+            uplink: server.hosts.uplink.clone(),
+        }));
+    let _served = huntaway_server::host_tools::spawn_served(&server);
     server.telemetry.set_port(port);
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
     // runs it starts again are served their servers.

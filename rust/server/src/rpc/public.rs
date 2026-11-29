@@ -19,6 +19,13 @@ pub fn register(r: &mut Registry) {
             fail(RpcError::not_found("route", "public.openToken"))
         }
     });
+    // A phone pairing with the PIN the board shows (HE-91): a device and its token.
+    r.method::<huntaway_protocol::rpc::public::Pair, _, _>(|call, p| async move {
+        match call.server.hosts.devices.pair(&p.pin, &p.name) {
+            Ok(paired) => success(paired),
+            Err(e) => fail(e),
+        }
+    });
 }
 
 /// `public.openToken`'s guard: a server bound to this machine only (any 127.x address, localhost or ::1) gives the

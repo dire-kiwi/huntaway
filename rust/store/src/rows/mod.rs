@@ -14,6 +14,7 @@ pub mod approval_log;
 pub mod automation;
 pub mod checkpoint;
 pub mod desktop_op;
+pub mod device;
 pub mod document;
 pub mod json;
 pub mod learning;

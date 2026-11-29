@@ -1,15 +1,20 @@
 //! The hosts area as the composition root builds it (apps/server/src/Main.ts's `HostLinksLive` and the rest of the
 //! hosts area; huntaway-hosts): the links' connections, the relay, the hubs this host dials in to, the directory and
-//! discovery, over this server's database, events and what it says of itself.
+//! discovery, the mesh's directory, SSH links, the board tool calls up a link (`Uplink`) and the paired devices, over
+//! this server's database, events and what it says of itself.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use huntaway_hosts::connections::{Connections, HostsParts, Task};
+use huntaway_hosts::devices::Devices;
 use huntaway_hosts::discovery::{Discovery, DiscoveryParts, Neighbours};
 use huntaway_hosts::hubs::Hubs;
 use huntaway_hosts::links::{Links, hello_of};
+use huntaway_hosts::mesh::Mesh;
 use huntaway_hosts::relay::Relay;
+use huntaway_hosts::ssh::Ssh;
+use huntaway_hosts::uplink::Uplink;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::{Db, Tx};
 use huntaway_platform::events::Events;
@@ -24,6 +29,10 @@ pub struct HostsArea {
     pub hubs: Arc<Hubs>,
     pub links: Arc<Links>,
     pub discovery: Discovery,
+    /// R8.2: the hosts the neighbours' directories reach, the hubs holding `link.upcalls` open, the paired devices.
+    pub mesh: Arc<Mesh>,
+    pub uplink: Arc<Uplink>,
+    pub devices: Arc<Devices>,
     hub_urls: Vec<String>,
     hub_token: Option<String>,
 }
@@ -105,7 +114,19 @@ impl HostsArea {
             token: identity.token.clone(),
             hub_token: identity.hub_token.clone(),
             hello,
+            ssh: Some(Ssh {
+                dir: huntaway_store::datadir::DataDir::at(&config.data_dir).ssh(),
+                host_name: identity.host_name.clone(),
+                ssh_bin: config.ssh_bin.clone(),
+                env: config.agent_env(),
+            }),
         });
+        let mesh = Mesh::new(conns.clone());
+        let devices = Arc::new(Devices::new(
+            db.clone(),
+            &identity.host_id,
+            &identity.host_name,
+        ));
         let local = {
             let (about, db) = (about.clone(), db.clone());
             Arc::new(move || about.host_entry(role(&db).as_deref()))
@@ -140,7 +161,12 @@ impl HostsArea {
                 );
             }
         });
-        let links = Arc::new(Links::new(conns.clone(), local, profiles_changed));
+        let links = Arc::new(Links::new(
+            conns.clone(),
+            mesh.clone(),
+            local,
+            profiles_changed,
+        ));
         let discovery = Discovery::new(DiscoveryParts {
             host_id: identity.host_id.clone(),
             port: config.port,
@@ -151,10 +177,13 @@ impl HostsArea {
             probe: None,
         });
         Arc::new(HostsArea {
-            relay: Relay::new(conns.clone()),
+            relay: Relay::new(conns.clone(), mesh.clone(), devices.clone()),
             hubs: Hubs::new(conns.clone()),
             links,
             discovery,
+            uplink: Uplink::new(&identity.host_id),
+            mesh,
+            devices,
             conns,
             hub_urls: config.hubs.clone(),
             hub_token: config.hub_token.clone(),
@@ -172,7 +201,7 @@ impl HostsArea {
             h => h.to_owned(),
         };
         let local = format!("http://{host}:{port}");
-        let mut tasks = vec![self.conns.start_all()];
+        let mut tasks = vec![self.conns.start_all(), self.mesh.spawn()];
         tasks.extend(
             self.hubs
                 .start(&local, &self.hub_urls, self.hub_token.as_deref()),

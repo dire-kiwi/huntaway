@@ -16,11 +16,13 @@
 
 pub mod about;
 pub mod assistant_area;
+pub mod assistant_host;
 pub mod board;
 pub mod board_links;
 pub mod copy_config;
 pub mod flow_area;
 pub mod git_area;
+pub mod host_tools;
 pub mod hosts_area;
 pub mod hosts_routes;
 pub mod http;
@@ -33,5 +35,6 @@ pub mod seed;
 pub mod settings;
 pub mod settings_sync;
 pub mod spaces_relay;
+pub mod ssh_host;
 pub mod telemetry_cli;
 pub mod ui;
