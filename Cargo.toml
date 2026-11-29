@@ -3,37 +3,37 @@
 # `default-members` one crate a line.
 [workspace]
 members = [
-    "rust/shim",
-    "rust/store",
-    "rust/protocol",
-    "rust/server",
-    "rust/ui",
-    "rust/web",
-    "rust/editor",
-    "rust/platform",
-    "rust/client",
-    "rust/shared",
-    "rust/widgets",
-    "rust/a2ui",
-    "rust/prompts",
-    "rust/machine",
-    "rust/speech-worker",
+  "rust/shim",
+  "rust/store",
+  "rust/protocol",
+  "rust/server",
+  "rust/ui",
+  "rust/web",
+  "rust/editor",
+  "rust/platform",
+  "rust/client",
+  "rust/shared",
+  "rust/widgets",
+  "rust/a2ui",
+  "rust/prompts",
+  "rust/machine",
+  "rust/speech-worker",
 ]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
 default-members = [
-    "rust/shim",
-    "rust/store",
-    "rust/protocol",
-    "rust/server",
-    "rust/platform",
-    "rust/client",
-    "rust/shared",
-    "rust/a2ui",
-    "rust/prompts",
-    "rust/machine",
-    "rust/speech-worker",
+  "rust/shim",
+  "rust/store",
+  "rust/protocol",
+  "rust/server",
+  "rust/platform",
+  "rust/client",
+  "rust/shared",
+  "rust/a2ui",
+  "rust/prompts",
+  "rust/machine",
+  "rust/speech-worker",
 ]
 resolver = "3"
 

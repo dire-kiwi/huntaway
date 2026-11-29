@@ -280,7 +280,7 @@ async fn downloads_one_model_at_a_time_and_a_cancel_stops_it() {
     assert_eq!(
         second,
         Fail::Error(RpcError::Conflict {
-            reason: "already_running".into(),
+            reason: huntaway_protocol::contracts::ConflictReason::AlreadyRunning,
             detail: "test/a is downloading".into()
         })
     );

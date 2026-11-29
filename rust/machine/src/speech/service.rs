@@ -28,7 +28,7 @@ use super::types::{
 pub const SETTING: &str = "speech_model";
 
 /// A method's failure: one of the contract's errors, or a defect (the database failing, as the TS's `orDie`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Fail {
     Error(RpcError),
     Defect(String),
@@ -203,7 +203,7 @@ impl Speech {
         });
         if let Some(other) = going {
             return Err(RpcError::Conflict {
-                reason: "already_running".into(),
+                reason: huntaway_protocol::contracts::ConflictReason::AlreadyRunning,
                 detail: format!("{other} is downloading"),
             }
             .into());

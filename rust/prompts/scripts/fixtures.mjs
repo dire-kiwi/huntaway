@@ -1233,7 +1233,11 @@ for (const [task, replies, since, earlier] of [
   ],
   [refreshTask({ queued_user_text: "Use option B" }), [["A", "Use option B"]], "A: keep the index; B: replace it", 0],
 ])
-  add("refresh_input", [task, replies, since, earlier], titleText.refreshInput({ ...task, steering: task.steering.map((s) => ({ ...s, id: s.text, run_id: "r", written: true })) }, replies, since, earlier))
+  add(
+    "refresh_input",
+    [task, replies, since, earlier],
+    titleText.refreshInput({ ...task, steering: task.steering.map((s) => ({ ...s, id: s.text, run_id: "r", written: true })) }, replies, since, earlier),
+  )
 /** A stack's levels as rows: each starts from the one it lands after (`after`, its index in `levels`), or none. */
 const stackRows = (levels) =>
   levels.map((l, i) => ({
@@ -1256,7 +1260,11 @@ for (const levels of [
 ]) {
   const rows = stackRows(levels)
   const index = new Map(rows.map((t, i) => [t.id, i + 1]))
-  const rust = rows.map((t) => ({ title: t.title, description: t.description, lands_after: t.start_from === null ? null : (index.get(t.start_from.task_id) ?? null) }))
+  const rust = rows.map((t) => ({
+    title: t.title,
+    description: t.description,
+    lands_after: t.start_from === null ? null : (index.get(t.start_from.task_id) ?? null),
+  }))
   add("stack_input", [rust], stackText.stackInput(rows, rows))
 }
 
