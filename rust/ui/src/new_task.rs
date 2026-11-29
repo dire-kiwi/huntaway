@@ -1550,7 +1550,7 @@ pub struct NewTask {
     /// models being read, and the description it was asked to be created with once they're in.
     links: Vec<huntaway_protocol::contracts::ExternalLink>,
     pending: Option<Pending>,
-    model_reads: Vec<(String, crate::code::held::Held<Value>)>,
+    model_reads: Vec<(String, ModelRead)>,
     when_loaded: Option<String>,
     /// What `!` and `^` offered when completion was last asked: models coming in ask it again.
     offered: String,
@@ -1563,6 +1563,9 @@ pub struct NewTask {
     set_title: Entity<TextInput>,
     _subs: Vec<gpui::Subscription>,
 }
+
+/// A config's `configs.models` read: its answer once it has come, or why it couldn't be listed.
+type ModelRead = Rc<RefCell<Option<Result<Value, String>>>>;
 
 /// How many other projects a set across repositories takes (the server's `SET_OTHERS_MAX`).
 pub const ALSO_IN_MAX: usize = 7;
@@ -1714,17 +1717,14 @@ impl NewTask {
     /// The models of the configs that list theirs, as read so far (`useConfigsModels`): while any is being read, all are.
     fn discovered(&self) -> ConfigModels {
         let mut out = ConfigModels::default();
-        let waiting = self
-            .model_reads
-            .iter()
-            .any(|(_, h)| matches!(h.loaded(), huntaway_widgets::loading::Loaded::Waiting));
+        let waiting = self.model_reads.iter().any(|(_, r)| r.borrow().is_none());
         if waiting {
             out.loading = self.model_reads.iter().map(|(id, _)| id.clone()).collect();
             return out;
         }
-        for (id, h) in &self.model_reads {
-            match h.loaded() {
-                huntaway_widgets::loading::Loaded::Done(v) => {
+        for (id, r) in &self.model_reads {
+            match &*r.borrow() {
+                Some(Ok(v)) => {
                     let models = v
                         .as_array()
                         .into_iter()
@@ -1743,14 +1743,15 @@ impl NewTask {
                         .collect();
                     out.models.insert(id.clone(), models);
                 }
-                huntaway_widgets::loading::Loaded::Failed(e) => out.failed.push((id.clone(), e)),
-                huntaway_widgets::loading::Loaded::Waiting => {}
+                Some(Err(e)) => out.failed.push((id.clone(), e.clone())),
+                None => {}
             }
         }
         out
     }
 
-    /// Reads the models of the configs that list theirs (`configs.models`), once each.
+    /// Reads the models of the configs that list theirs (`configs.models`), once each: their answer, or why they
+    /// couldn't be listed as the React dialog says it (`configModelsAtom`: the error's reason, else its tag).
     fn read_models(&mut self, facts: &Facts, cx: &mut Context<Self>) {
         let Some(client) = self
             .extras
@@ -1763,15 +1764,23 @@ impl NewTask {
             if crate::harnesses::lists_models(*agent)
                 && !self.model_reads.iter().any(|(x, _)| x == id)
             {
-                let held = crate::code::held::Held::new(
-                    &client,
-                    &facts.host_id,
-                    "configs.models",
-                    json!({ "id": id }),
-                    Default::default(),
-                    cx,
-                );
-                self.model_reads.push((id.clone(), held));
+                let read: ModelRead = Rc::default();
+                let call = client.call(&facts.host_id, "configs.models", json!({ "id": id }));
+                let into = read.clone();
+                cx.spawn(async move |this, cx| {
+                    let answer = call.await.map_err(|e| match &e {
+                        huntaway_client::CallError::Failed(v) => v
+                            .get("reason")
+                            .and_then(Value::as_str)
+                            .or_else(|| v.get("_tag").and_then(Value::as_str))
+                            .map_or_else(|| e.to_string(), str::to_owned),
+                        _ => e.to_string(),
+                    });
+                    *into.borrow_mut() = Some(answer);
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+                self.model_reads.push((id.clone(), read));
             }
         }
     }
