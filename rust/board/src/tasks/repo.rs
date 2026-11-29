@@ -42,20 +42,21 @@ pub fn load(c: &Connection, id: &str) -> Result<Task, Fail> {
 
 /// Whether the task is there, without reading it.
 pub fn exists(c: &Connection, id: &str) -> Result<bool, Fail> {
-    Ok(c
-        .prepare_cached("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?1)")?
-        .query_row([id], |r| r.get::<_, i64>(0))?
-        == 1)
+    Ok(
+        c.prepare_cached("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?1)")?
+            .query_row([id], |r| r.get::<_, i64>(0))?
+            == 1,
+    )
 }
 
 /// The tasks of these ids that are there (in no particular order, as `sql.in` gives them).
 pub fn get_many(c: &Connection, ids: &[String]) -> Result<Vec<Task>, Fail> {
     let mut rows = vec![];
     for id in ids {
-        if let Some(r) = task::get(c, id)? {
-            if !rows.iter().any(|x: &task::TaskRow| x.id == r.id) {
-                rows.push(r);
-            }
+        if let Some(r) = task::get(c, id)?
+            && !rows.iter().any(|x: &task::TaskRow| x.id == r.id)
+        {
+            rows.push(r);
         }
     }
     wire::tasks(c, rows)
