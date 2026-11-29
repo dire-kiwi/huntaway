@@ -281,6 +281,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         server.browsers.clone(),
         server.config.data_dir.clone(),
     );
+    // R7.8: the `desktop` server's tools, served while computer use is on and there's a driver.
+    huntaway_machine::desktop::tools::register(
+        &mcp.servers,
+        server.desktop.clone(),
+        &server.identity.host_name,
+    );
     let _browser_reaper = server.browsers.spawn_reaper();
     let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
     // R7.3: the automation tools in their stubs' places.
@@ -300,6 +306,38 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // its `RunLink` with the permission prompts and the questions.
     let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
     server.set_runs(runs.clone());
+    // R7.9: the `spaces` server's tools, served while the host's page has them on and Docker answers. Its links name
+    // the board by `public_url`, else this server on 127.0.0.1.
+    let board_url: Arc<dyn Fn() -> String + Send + Sync> = Arc::new({
+        let (db, runs) = (db.clone(), runs.clone());
+        move || {
+            let set = db
+                .read(huntaway_store::rows::settings::host_settings)
+                .ok()
+                .and_then(|s| s.public_url)
+                .unwrap_or_default();
+            match set.trim() {
+                "" => format!(
+                    "http://127.0.0.1:{}",
+                    runs.port.load(std::sync::atomic::Ordering::Relaxed)
+                ),
+                url => url.to_owned(),
+            }
+        }
+    });
+    huntaway_machine::spaces::tools::register(
+        &mcp.servers,
+        Arc::new(huntaway_machine::spaces::tools::SpacesTools {
+            spaces: server.spaces.clone(),
+            sign_ins: server.sign_ins.clone(),
+            hooks: Arc::new(huntaway_mcp::hooks::PermissionHooks {
+                permissions: server.permissions.clone(),
+            }),
+            host_name: server.identity.host_name.clone(),
+            board_url,
+            teleport: server.teleport.clone(),
+        }),
+    );
     // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
     let github = &server.git().github;
     huntaway_mcp::gh::register(
@@ -404,6 +442,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     });
     println!("HUNTAWAY_READY {ready}");
     let browsers = server.browsers.clone();
+    let desktop = server.desktop.clone();
     let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -422,5 +461,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
     // scope does; killed after 5 s at most.
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), browsers.shutdown()).await;
+    // The Cua Driver too: its stdin closed, killed after 5 s.
+    desktop.shutdown().await;
     ended
 }

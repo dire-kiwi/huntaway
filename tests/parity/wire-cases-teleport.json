@@ -1,0 +1,33 @@
+{
+  "ignore": ["fiberId"],
+  "cases": [
+    { "name": "teleport.sites, a browser it doesn't know", "method": "teleport.sites", "payload": { "browser": "netscape", "profile": "Default" } },
+    {
+      "name": "teleport.sites, a known browser's profile that isn't there",
+      "method": "teleport.sites",
+      "payload": { "browser": "firefox", "profile": "no-such-profile.huntaway-test" }
+    },
+    {
+      "name": "teleport.sites, a Chromium profile that isn't there",
+      "method": "teleport.sites",
+      "payload": { "browser": "vivaldi", "profile": "No Such Profile" }
+    },
+    { "name": "teleport.sites, no profile", "method": "teleport.sites", "payload": { "browser": "firefox" } },
+    { "name": "teleport.sites, no token", "method": "teleport.sites", "payload": { "browser": "netscape", "profile": "x" }, "token": "none" },
+    { "name": "teleport.imports, a Space that has none", "method": "teleport.imports", "payload": { "id": "zzzz9999" } },
+    { "name": "teleport.imports, no token", "method": "teleport.imports", "payload": { "id": "zzzz9999" }, "token": "bad" },
+    { "name": "teleport.remove, an import the board doesn't have", "method": "teleport.remove", "payload": { "import_id": "000000000000000000000000" } },
+    { "name": "teleport.remove, no import id", "method": "teleport.remove", "payload": {} },
+    {
+      "name": "teleport.bring, a Space that isn't there",
+      "method": "teleport.bring",
+      "payload": { "id": "zzzz9999", "browser": "firefox", "profile": "no-such-profile.huntaway-test", "sites": ["example.com"] }
+    },
+    {
+      "name": "teleport.bring, a wipe-after it doesn't know",
+      "method": "teleport.bring",
+      "payload": { "id": "zzzz9999", "browser": "firefox", "profile": "x", "sites": [], "wipe_after": "week" },
+      "known": "a payload of the wrong type is worded as serde words it: rpc::word has Effect's words for a missing key only"
+    }
+  ]
+}

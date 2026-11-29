@@ -342,6 +342,135 @@ writes, their statuses, kinds and marks as stored text).
   them. A question's `expected`/`check` kept out of a thread's tool calls is the threads crate's (`keyless`, already
   there).
 
+#### As built in R7.8: computer use
+
+`huntaway-machine::desktop` (`rust/machine/src/desktop`) is `apps/server/src/desktop`, `rpc/desktop.rs` its RPC group
+(`Server.desktop`, built in `Server::new` from `HUNTAWAY_CUA_DRIVER`, `HUNTAWAY_CUA_DRIVER_RELEASE`,
+`HUNTAWAY_DESKTOP_LOCKED` and `PATH`), and its tools go on the MCP servers from `main.rs` (`desktop::tools::register`,
+with the gate `serve_when("desktop", …)`: computer use on and a driver found), as the browser's do.
+
+- **The same driver, the same files**: `driver::CuaDriver` finds `HUNTAWAY_CUA_DRIVER`, else the newest
+  `<data>/cua-driver/<version>/cua-driver` (the TS host's installs are the Rust host's), else `cua-driver` on PATH, and
+  runs `<path> mcp` (`process::DriverProcess`: NDJSON JSON-RPC over its stdio, a writer task, the last 4,000
+  characters of stderr, the TS's exit words `exited (N)`, `stopped (SIGKILL)`, `couldn't start (spawn <path> ENOENT)`).
+  One start at a time (a tokio mutex); the idle stop is a task restarted by each call (10 minutes; `DesktopParts.idle`
+  in tests); a stop closes stdin and SIGKILLs after 5 s; `Desktop::shutdown` does that when the server stops. The
+  session's variables (systemd's, a `wayland-N` socket) and the lock (logind, `pgrep` of the lockers, kept 2 s) are
+  asked only where `HUNTAWAY_DESKTOP_LOCKED` isn't given, as the TS does.
+- **The journal** is `desktop_ops`, through `huntaway_store::rows::desktop_op` (`start` finds an `op_id` the task has
+  in the insert's transaction); `boot` is `Events.boot`, so a `running` row of another boot reads `interrupted`.
+  `claims::DesktopClaims` takes a `Clock` (milliseconds; tests give one at 0, as Effect's `TestClock`).
+- **`install::CuaInstall`**: reqwest, the size refused as it passes, SHA-256 over the whole archive, `tar -t` checked
+  for absolute and `..` paths before `tar -x --no-same-owner` into `.install-<v>-<pid>-<ms>/files`, renamed into place,
+  older versions removed, the driver stopped; `settled` waits on a `watch`.
+- **The tools**: the 11 of the `desktop` server with the TS's texts and argument shaping (`pick`, the task's session
+  `huntaway-<key>` where the driver's tool takes `session`, `read`'s `include_screenshot: false` first, `act`'s
+  `observe: {}`, `clipboard`'s `include_text`), the TS's order of checks (off, plan mode and reviewers, a recorded
+  `op_id`, the lock, the claim), results as `forAgent` makes them (`cua::for_agent`, the structured fields as a line of
+  `JSON.stringify`). `cua` has the pure parts of `cua.ts`.
+- **`fake-cua-driver`** is a binary of `huntaway-machine` (packages/testing/bin/fake-cua-driver.ts ported: the same
+  tools, answers, PNGs and knobs), so `cargo test` needs no node. `scripts/test-server.sh --fake-desktop` still runs
+  the TypeScript fake for both hosts, so a wire or MCP diff compares the hosts over one fake.
+- **Not ported**: nothing of the area's behaviour. The idle stop's case runs on a 300 ms idle time and waits for the
+  stop, where the TS case moves a test clock ten minutes (a paused tokio clock would fire the driver's start timeouts
+  while it waits for its pipes); `LaunchFacts`' case (a run launched while computer use is on gets the server and the
+  desktop note) is the runs area's, not here. A failed download's words are reqwest's, not `fetch`'s.
+- **Tests**: `cua.test.ts`'s and the pinned releases beside the code; `desktop.test.ts`'s and `CuaInstall.test.ts`'s
+  in `rust/machine/tests/desktop.rs` (the tools through the dispatcher on the fake driver; an archive made with `tar`
+  and served on 127.0.0.1). Wire: `tests/parity/wire-cases-desktop.json` with `wire-diff.mjs --fake-desktop` (both
+  hosts on the fake, and a driver release on an unreachable port: never GitHub's), status, on and off, check, frames,
+  ops, stop, uninstall and install: 36 same, 0 differ. MCP: `tests/parity/mcp-cases-desktop.json` (`fake_desktop` and
+  a `setup` of `desktop.setEnabled`, both new in `mcp-diff.mjs`): `tools/list`, every tool on the fake, `op_id` run
+  once, plan mode and a reviewer refused, another task holding the desktop: 23 same, 0 differ. Screens: GPUI's desktop
+  view (G3.6) against the Rust host with `--fake-desktop` (`desktop.setEnabled`, `desktop.check` first): ui-compare's
+  `task.desktop` 1.08%, 0.23% outside (1.11% on the TS host). The case is timing-bound on either host: the fake driver
+  alternates two colours, one a capture, so when the two pages' last frames fall on different captures the frame's
+  pixels differ (21% on both hosts, in about one run of three).
+
+#### As built in R7.9: Spaces
+
+`huntaway-machine::spaces` (`rust/machine/src/spaces`) is `apps/server/src/spaces`; `rpc/spaces.rs` (`spaces.*`,
+`signIns.*`) and `rpc/teleport.rs` its RPC groups, `spaces_relay.rs` the viewer's relay (`/api/spaces/v/<ticket>/…`,
+`http.rs`), and `spaces::tools::register` (from `main.rs`) the `spaces` server's eleven tools in their stubs' places.
+
+- **One module per TypeScript file**: `containers` (containers.ts: `docker run`'s arguments, the labels, `docker
+  inspect` read back with serde, the image's Dockerfile and tag), `docker` (Docker.ts: the CLI through `Proc`,
+  `HUNTAWAY_DOCKER`, the same commands, time limits and "the last lines it said"), `spacesd` (spacesd.ts: the
+  `CreateViewerTicket` protobuf by hand, and the relay's header rules, `request_headers`/`response_headers`/
+  `sandboxed_csp`), `driver_mcp` (driverMcp.ts), `agent_files` (agentFiles.ts, JSON as `JSON.stringify(v, null, 2)`
+  writes it), `service::Spaces` (Spaces.ts), `sign_ins` (SignIns.ts over `huntaway_store::rows::sign_in`, the only
+  reader of `password`), `fill` (signInFill.ts: origins, scrubbing and the form's encodings by the `url` crate, which is
+  WHATWG's URL), `tools` (SpacesTools.ts and tools.ts). `Spaces` is the `SpaceAccess` teleport is built over.
+- **The same state as the TS**: no table; a Space is its container. What is being made, started or failed before it had
+  one is in `Spaces`' pending list (a `Vec`, so a Space keeps its place as a JS `Map` keeps it), its work a tokio task
+  per Space (`FiberMap`: a new one, `stop` and `remove` abort the one going; `settled` waits on its `watch`). The health
+  check is tried 121 times a second apart; the driver's MCP sessions are kept by `<space>/<key>` and opened again once
+  on a 404 or 400; relay tickets last an hour (`open_relay`, which `view` uses and the relay's tests call).
+- **HTTP to a Space** is reqwest with no proxy and redirects refused (a policy that errors, so a redirect reads as
+  "spacesd isn't answering", as `redirect: "error"` does); the relay's own client takes none either and passes a
+  redirect back with its `location` kept under the relay. The relay's media socket is dialed with tokio-tungstenite
+  (the viewer's subprotocols asked for, the first answered to the viewer, as `ws` does) and piped frame for frame.
+- **The tools** ask the user through the server's `PermissionHooks` (`ask_rule` with no rule) for `delete_space`,
+  `space_sign_in` and `space_request_sign_ins`; `space_view`'s link names the board by `public_url`, else this server on
+  127.0.0.1 (`main.rs`'s `board_url`). `serve_when("spaces", tools_available)`: off (the default) asks Docker nothing.
+- **Fakes**: `fake-docker` is a binary of huntaway-machine (packages/testing/bin/fake-docker.ts ported, the same state
+  file and knobs), so `cargo test` needs no node; `rust/machine/tests/support/{docker,spacesd}.rs` are fakeDocker and
+  fakeSpacesd (health, the viewer ticket, `/mcp` with its tools and scripted login tab, the teleport service).
+  `scripts/test-server.sh --fake-docker` runs the TS fake on either host over `<data>/fake-docker`, every Space's
+  spacesd on `$HUNTAWAY_FAKE_SPACESD_PORT`; **without it a test server has no Docker at all** (`HUNTAWAY_DOCKER` names
+  a program that isn't there), so no test server reaches this machine's Docker. `scripts/fake-spacesd.mjs` runs
+  packages/testing's fakeSpacesd as a process for both hosts; `wire-diff.mjs --fake-docker` and mcp-diff's
+  `fake_docker: true` start one. wire-diff cases may wait for background work (`until`), and mcp-diff's `mask`
+  normalises a Space's ids, times and tickets.
+- **Not ported**: nothing of the area's behaviour. A Docker that can't be run is worded by `Proc` (`docker version: …`),
+  whose spawn failures are worded as Rust's, not Node's: the same only when Docker runs, or (as on test servers) the
+  program isn't there at all.
+- **Tests**: `rust/machine/tests/spaces.rs` has Spaces.test.ts's three cases and SpacesTools.test.ts's six over
+  `fake-docker` and the fake spacesd (the user's answers from a scripted `McpHooks`: the prompts are `Permissions`'
+  own), and RequestSignIns.test.ts's (a v10 Chrome profile in the board's home, CHIPS left out, a denial, a trimmed
+  approval, the wipe); signInFill.test.ts and plain.test.ts's cases are beside the code; http/spaces.test.ts's relay
+  cases, and its media socket, are `rust/server/tests/spaces_relay.rs`. Wire: `tests/parity/wire-cases-spaces.json`
+  with `--fake-docker` (80 same: the refusals, two Spaces made and ready, sync, views, stop and start, the sign-ins'
+  CRUD, a sign-in typed into the fake's form, deletes). MCP: `tests/parity/mcp-cases-spaces.json` (42 same, both hosts'
+  fake Dockers asked the same commands the same number of times). Not run: a real Docker, Cua's image or spacesd.
+
+Teleport (`huntaway-machine::spaces::teleport`, apps/server/src/spaces/Teleport.ts and teleport/):
+
+- **One module per TypeScript file**: `browsers` (the catalog in the dialog's order, `roots_of`, `Local State` and
+  `profiles.ini`), `crypto` (chromiumCrypto.ts on RustCrypto: PBKDF2-HMAC-SHA1 over `saltysalt`, one round, AES-128-CBC
+  with 16 spaces as the IV and PKCS#7; `v20` skipped; the host_key's SHA-256 stripped, and required from Cookies
+  version 24), `storage` (chromiumStorage.ts), `leveldb`, `snappy` (both by hand, as the TS), `sites`, `bundle` (the
+  ustar and the manifest), `wire` (the protobuf and gRPC-Web framing of `cua.env.v1.TeleportService`, by hand) and
+  `request` (what `space_request_sign_ins` checks and asks: `check_sites`, `pick_profile`, `ask_input` (a Serialize
+  `AskInput` in the TS's key order), `approved_sites`, `REQUEST_TOOL`). `service::Teleport` is Teleport.ts: `sources`,
+  `sites`, `bring`, `imports`, `remove`, over `Arc<dyn SpaceAccess>` (the Spaces' `find`, `endpoint`, `bash`), the Db
+  (`huntaway_store::rows::space_teleport`, TeleportRepo.ts) and `config.home`/`config.config_home`. Its failures are
+  `teleport::Fail` (the contract's errors, `Unavailable { what: "teleport" }`, or a database defect).
+- **Sites by the `psl` crate** where the TS has `tldts` (ICANN and private sections): `site_of`, `is_public_suffix` and
+  the identity providers' "name before the suffix" give the TS's answers on every case of its tests (`amazon.com.mx`,
+  `someone.github.io`, `mybucket.s3.amazonaws.com`, `localhost`, IPs, `foo.local`, `google.co.nz`). The two lists are
+  snapshots of different dates: a suffix added in between may still be read differently.
+- **The same bytes to spacesd**: bundle entries are written with `huntaway_mcp::js::stringify`, so a Chromium expiry
+  (microseconds since 1601, read as text) goes as the double JavaScript reads it and writes it
+  (`13410000000000000`), and object keys keep the TS's order. Cookie databases are read through a private copy (with
+  their `-wal`/`-shm`) with rusqlite; a row of the wrong shape leaves none, as the TS's decode of the rows does.
+  `secret-tool` is behind a `Keyring` trait (`SecretTool` runs it; tests give theirs). gRPC-Web calls refuse
+  redirects (reqwest's policy errors, so a redirect reads as "spacesd isn't answering", as `redirect: "error"` does).
+- **Over the server's `Spaces`** (`rpc::Server::new` gives it them as its `SpaceAccess`).
+- **Not ported**: nothing of the area's behaviour. Profile ids sort by a plain case-insensitive compare where the TS
+  uses `localeCompare` (the same for profile folder names).
+- **Tests**: teleport/plain.test.ts and crypto.test.ts beside the code (plus Chromium's known `v10` key);
+  Teleport.test.ts in `rust/machine/tests/teleport.rs` (a schema-17 Firefox under the config folder: millisecond
+  expiry, unset SameSite, `localhost`, `com` refused, no partitioned or container cookie, no nested bucket), with a
+  Chromium profile (`v10`, `v11` through the fake keyring, `v20` counted, CHIPS left out, localStorage, wipe-after), a
+  wrong `v11` key counted and not sent, the refusals (no browser, no profile, no Space, a browser that didn't close, a
+  refused manifest) and removing (wiped, wiped already, refused). Over a fake `SpaceAccess` and `FakeSpacesd`
+  (`rust/machine/tests/support/spacesd.rs`: health, a viewer ticket, the teleport service as fakeSpacesd.ts has it,
+  `refuse(rpc, status, message)`). No test reads this machine's browsers or keyring. Wire:
+  `tests/parity/wire-cases-teleport.json` (unknown browser, missing profiles, no token, imports, remove and bring of
+  what isn't there): 20 same, 2 known (a bad `wipe_after` is worded by serde). `teleport.sources` and `sites` of a real
+  profile aren't wire cases: on a test server they read the real home's browsers.
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
