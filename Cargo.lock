@@ -3296,10 +3296,12 @@ name = "huntaway-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "flate2",
  "futures-util",
+ "getrandom 0.3.4",
  "httpdate",
  "huntaway-agents",
  "huntaway-assistant",
@@ -3322,6 +3324,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "serde_path_to_error",
+ "sha2",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.27.0",
@@ -3433,13 +3437,19 @@ dependencies = [
 name = "huntaway-update"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "futures-util",
  "huntaway-platform",
  "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-store",
+ "libc",
+ "reqwest",
  "rusqlite",
+ "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tracing",
