@@ -133,7 +133,9 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
         instance.setPosition({ lineNumber: line, column: 1 })
         instance.revealLineInCenter(line)
       }
-      setElsewhere(target.path)
+      // Named as its own file is, from the same folder, where it's in it.
+      const folder = own.uri.path.endsWith(path) ? own.uri.path.slice(0, own.uri.path.length - path.length) : null
+      setElsewhere(folder !== null && target.path.startsWith(folder) ? target.path.slice(folder.length) : target.path)
       return true
     })
     // What was typed in its own file is kept a moment after the last key.

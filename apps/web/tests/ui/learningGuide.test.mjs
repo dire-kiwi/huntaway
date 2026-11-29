@@ -1,0 +1,175 @@
+// HE-137: a subject's guide on the web (docs/plan/16-learning.md, "The guide on the web"). The fake agent writes and
+// publishes a guide (`fake-guide`, packages/testing/bin/fake-quiz.ts); the Learn page links it; its pages are read on
+// the subject's Guide tab, an answer folded until opened, an `editor` fence a code editor on its file with the host's
+// language server (the fake one, put where the board looks for the project's own): what is typed is kept as the
+// user's copy and checked by the server, a name hovered is explained, Reset drops the copy. A passage selected is
+// asked about, and the agent's answer shows under it; the quiz question that was waiting is open again in the thread.
+import assert from "node:assert/strict"
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterAll, beforeAll, test } from "vite-plus/test"
+import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+
+const FAKE_LSP = fileURLToPath(new URL("../../../../packages/testing/bin/fake-lsp", import.meta.url))
+const RUN = "export const run = (events: ReadonlyArray<string>): number => {\n  return events.length\n}\n"
+const STARTER = "// fake-guide: make this return 42\nexport const answer = (): number => {\n  return 0\n}\n"
+
+/** What the agent takes, at most, for a turn. */
+const TURN = 20_000
+
+let server, board, subject
+beforeAll(async () => {
+  server = startServer("--fake-claude")
+  board = await seedAgentBoard(server)
+  const repo = board.project.repo_path
+  mkdirSync(join(repo, "src"), { recursive: true })
+  writeFileSync(join(repo, "src/run.ts"), RUN)
+  // The project's own language server, where the board looks first.
+  mkdirSync(join(repo, "node_modules/.bin"), { recursive: true })
+  symlinkSync(FAKE_LSP, join(repo, "node_modules/.bin/typescript-language-server"))
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  // Its agent writes the guide, publishes it, and asks its first question.
+  const made = await server.rpc("learning.create", {
+    subject: { project_id: board.project.id, name: "Demo: the language", scope: "fake-quiz fake-guide repo:src/run.ts" },
+  })
+  subject = await eventually(async () => {
+    const detail = await server.rpc("learning.subject", { id: made.id })
+    assert.ok(detail.subject.guide_at !== null && detail.questions.length === 1 && detail.questions[0].request_id !== null)
+    return detail.subject
+  }, TURN)
+})
+afterAll(() => server?.stop())
+
+/** An editor's text as it shows (Monaco draws a space as a no-break space). */
+const shown = async (editor) => (await editor.locator(".view-lines").innerText()).replaceAll("\u00a0", " ")
+
+/** Selects `text` in the first paragraph of the page that has it, as a drag over it does. */
+const select = (page, text) =>
+  page.evaluate((wanted) => {
+    const paragraph = [...document.querySelectorAll("[data-testid=guide-page] p")].find((p) => p.textContent.includes(wanted))
+    const node = [...paragraph.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.data.includes(wanted))
+    const range = document.createRange()
+    range.setStart(node, node.data.indexOf(wanted))
+    range.setEnd(node, node.data.indexOf(wanted) + wanted.length)
+    const selection = getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
+  }, text)
+
+test("a guide read on the subject's page: its pages, an editor with its language server, a question answered under its passage", async () => {
+  const folder = join(server.dataDir, "documents", subject.task_id)
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    // The Learn page's row links the guide; it opens on the subject's Guide tab, at its first page.
+    await ui.run([`goto /p/${board.project.id}/learn`, "wait Demo: the language"])
+    await page.getByRole("list", { name: "Subjects" }).getByRole("button", { name: "Guide" }).click()
+    await page.waitForURL(/\/learn\/[^/]+\/guide$/)
+    const guide = page.getByTestId("guide")
+    await guide.getByRole("heading", { name: "The fake subject" }).waitFor()
+    const pages = page.getByRole("navigation", { name: "The guide's pages" })
+    assert.deepEqual(await pages.getByRole("button").allInnerTexts(), ["1\nThe fake subject", "2\nHow it runs"])
+
+    // An answer is folded until it's opened.
+    assert.equal(await guide.getByText("Its first state.").count(), 0)
+    await guide.getByRole("button", { name: "Show the answer" }).click()
+    await guide.getByText("Its first state.").waitFor()
+
+    // The exercise's starter, in an editor with the language server for its language.
+    const editor = page.locator('[data-editor="work:exercises/first.ts"]')
+    await editor.locator(".monaco-editor").first().waitFor()
+    await editor.getByText("TypeScript").waitFor()
+    assert.match(await shown(editor), /make this return 42/)
+    // The lines the guide is about are marked.
+    assert.ok((await editor.locator(".guide-lines").count()) > 0)
+
+    // Typed in: the server says what's wrong with it, and it's kept as the user's copy, the file itself as it was.
+    await editor.locator(".view-line").nth(2).click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" + fake-error")
+    await editor.locator(".squiggly-error").first().waitFor()
+    await editor.getByText("your copy").waitFor()
+    const copy = join(folder, "edits/work/exercises/first.ts")
+    await eventually(() => assert.match(readFileSync(copy, "utf8"), /return 0 \+ fake-error/))
+    assert.equal(readFileSync(join(folder, "exercises/first.ts"), "utf8"), STARTER)
+
+    // A name hovered is explained by the language server.
+    const name = editor.locator(".view-line").nth(1).getByText("answer")
+    const box = await name.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2)
+    await page.locator(".monaco-hover").getByText("fake-lsp hover:").waitFor()
+    await page.mouse.move(5, 5)
+
+    // The page loaded again starts from the copy; Reset drops it.
+    await page.reload()
+    await editor.getByText("your copy").waitFor()
+    assert.match(await shown(editor), /fake-error/)
+    await editor.getByRole("button", { name: /^Reset/ }).click()
+    await eventually(async () => assert.doesNotMatch(await shown(editor), /fake-error/))
+    await eventually(() => assert.ok(!existsSync(copy)))
+    assert.equal(await editor.getByText("your copy").count(), 0)
+
+    // A passage selected is asked about: the question goes under it, and the agent's answer after.
+    await select(page, "its first state")
+    await guide.getByRole("button", { name: "Ask about this", exact: true }).click()
+    const ask = page.getByTestId("guide-ask")
+    assert.match(await ask.innerText(), /its first state/)
+    await ask.getByRole("textbox").fill("Why the first?")
+    await ask.getByRole("button", { name: "Ask", exact: true }).click()
+    const question = page.locator('[aria-label="Question C1"]')
+    await question.getByText("Why the first?").waitFor()
+    await question.getByTestId("guide-answer").getByText("fake answer for C1").waitFor({ timeout: TURN })
+    // Its passage is marked on the page.
+    assert.ok(await page.evaluate(() => (CSS.highlights.get("guide-asked")?.size ?? 0) + (CSS.highlights.get("guide-asked-active")?.size ?? 0) > 0))
+    // It's under the paragraph it's about, before the next heading.
+    assert.ok(
+      await page.evaluate(() => {
+        const thread = document.querySelector('[aria-label="Question C1"]')
+        const heading = [...document.querySelectorAll("[data-testid=guide-page] h2")].find((h) => h.textContent === "Check yourself")
+        return (thread.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      }),
+    )
+    // Resolved, it folds to a line.
+    await question.getByRole("button", { name: /^Resolve/ }).click()
+    await guide.getByRole("button", { name: /C1\s*Why the first\?/ }).waitFor()
+    assert.equal(await question.count(), 0)
+
+    // The second page: an editor on a file of the repository.
+    await pages.getByRole("button", { name: "How it runs" }).click()
+    await page.waitForURL(/\/guide\/how-it-runs$/)
+    const real = page.locator('[data-editor="repo:src/run.ts"]')
+    await real.locator(".monaco-editor").first().waitFor()
+    assert.match(await real.innerText(), /repository/)
+    assert.match(await shown(real), /export const run/)
+
+    // The thread: the quiz question that was waiting when the guide was asked about is open again, and takes its answer.
+    await page.getByRole("button", { name: "thread", exact: true }).click()
+    await page.waitForURL(/\/learn\/[^/]+$/)
+    const open = page.getByRole("group", { name: /^Question \d+$/ }).filter({ has: page.getByRole("button", { name: "Answer", exact: true }) })
+    await open.waitFor()
+    assert.match(await open.innerText(), /Q1/)
+    await open.getByRole("textbox", { name: "Your answer" }).fill("It ends in Done")
+    await open.getByRole("button", { name: "Answer", exact: true }).click()
+    await page.getByText("correct", { exact: true }).first().waitFor({ timeout: TURN })
+    // Back on the guide, at the page that was being read.
+    await page.getByRole("button", { name: "guide", exact: true }).click()
+    await page.waitForURL(/\/guide\/how-it-runs$/)
+    await real.locator(".monaco-editor").first().waitFor()
+  })
+})
+
+test("a subject without a guide says so on its Guide tab, and New subject takes a Docs document to work from", async () => {
+  const bare = await server.rpc("learning.create", { subject: { project_id: board.project.id, name: "Demo: no guide", scope: "fake-quiz" } })
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}/learn/${bare.id}/guide`, "wait No guide yet"])
+    await ui.run([`goto /p/${board.project.id}/learn`, "wait Demo: no guide"])
+    await ui.run(["click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    const dialog = page.getByRole("dialog", { name: "New subject" })
+    assert.equal(await dialog.getByRole("radio", { name: "The code alone" }).getAttribute("aria-checked"), "true")
+    await dialog.getByRole("radio", { name: "A Docs document too" }).click()
+    await dialog.getByRole("textbox", { name: "The document's link or slug" }).waitFor()
+  })
+})

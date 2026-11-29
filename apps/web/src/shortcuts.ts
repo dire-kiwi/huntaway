@@ -142,5 +142,6 @@ export const forPage = (e: KeyboardEvent) =>
   !e.ctrlKey &&
   !e.metaKey &&
   !e.altKey &&
-  !(e.target instanceof Element && e.target.closest("input, textarea, [role=combobox], [contenteditable]")) &&
+  // A code editor's (Monaco's, HE-137) takes keys in an element that is none of the others: a textbox by its role.
+  !(e.target instanceof Element && e.target.closest("input, textarea, [role=combobox], [role=textbox], [contenteditable], .monaco-editor")) &&
   !document.querySelector("[data-modal], [data-task-modal]")
