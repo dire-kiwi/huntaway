@@ -4,8 +4,9 @@
 //!
 //! The page's query string picks what it shows:
 //! - `server=<url>`: the board of a running server, live, over its websocket (`ws(s)://<server>/api/rpc`, with
-//!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the demo board (huntaway-ui's
-//!   fixture).
+//!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the host the page was served by
+//!   (its origin: a host serving this build with `--ui-dir`).
+//! - `fixture`: the demo board (huntaway-ui's fixture) rather than a server's.
 //! - `token=<token>`: the board token, kept in `ia.token` as the React app keeps it and taken off the URL; without it,
 //!   the kept one, or the one a board started with `--open-token` hands out.
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
@@ -33,6 +34,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod a11y; // G0.3: the accessibility mirror
 mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
@@ -76,7 +78,16 @@ pub fn start() {
     // `?token=` once: kept, and taken off the URL (how the desktop shell and shared links sign in).
     let token = auth::initial_token(&store, param("token").as_deref());
     router::take_param("token");
-    let server = param("server").map(|url| huntaway_client::runtime::rpc_ws_url(&url));
+    // Without `?server=`, the host the page came from (a host serves this build at `/` with `--ui-dir`); `?fixture`
+    // shows the demo board instead.
+    let server = param("server")
+        .or_else(|| {
+            param("fixture")
+                .is_none()
+                .then(|| web_sys::window()?.location().origin().ok())
+                .flatten()
+        })
+        .map(|url| huntaway_client::runtime::rpc_ws_url(&url));
     let route = router::router();
     let tab = Rc::new(page::Tab::default());
     let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
@@ -97,6 +108,7 @@ pub fn start() {
                         window.on_next_frame(|_, _| mark_drawn());
                         huntaway_widgets::gallery::Gallery::new(open, window, cx)
                     });
+                    a11y::install(cx);
                 });
             return;
         }
@@ -141,6 +153,7 @@ pub fn start() {
                     composer::start(&store, cx); // G3.4 hook
                     let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
                     huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
+                    a11y::install(cx);
                 });
             return;
         }
@@ -162,6 +175,7 @@ pub fn start() {
                         screen.on_drawn(mark_drawn);
                         screen
                     });
+                    a11y::install(cx);
                 });
             return;
         }
@@ -215,6 +229,7 @@ pub fn start() {
                     shell
                 }))
             });
+            a11y::install(cx);
             let view = root.read(cx).board.clone();
             let app = view.read(cx).app.clone();
             let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
@@ -381,6 +396,7 @@ fn thread_page(
         view.scrollbar = scrollbar;
         view
     });
+    a11y::install(cx);
 }
 
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.

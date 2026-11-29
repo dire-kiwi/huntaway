@@ -392,6 +392,7 @@ async function compareScreen(o, env, served, screen) {
     query.set("server", env.url)
     query.set("token", env.token)
   }
+  if (o.fixture) query.set("fixture", "1")
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
   // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.

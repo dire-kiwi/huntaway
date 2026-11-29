@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Huntaway</title>
-    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <style>
       /* GPUI appends its canvas to the body and sizes it to fill it. */
       html,
@@ -21,8 +21,11 @@
     <script type="module">
       // build.sh writes huntaway_web.js (wasm-bindgen's --target web); its default export loads the .wasm and runs
       // the crate's #[wasm_bindgen(start)].
-      import init from "./huntaway_web.js"
-      init({ module_or_path: new URL("./huntaway_web_bg.wasm", import.meta.url) }).catch((e) => {
+      // The build's files are beside this page: in its folder when it's opened as …/index.html, else at the root (a
+      // host serves the page for every route, /p/<id> or /t/<key>, from its --ui-dir).
+      const base = /\.html$/.test(location.pathname) ? new URL(".", location.href) : new URL("/", location.origin)
+      const { default: init } = await import(new URL("huntaway_web.js", base).href)
+      init({ module_or_path: new URL("huntaway_web_bg.wasm", base) }).catch((e) => {
         console.error(e)
         document.body.textContent = `The board failed to start: ${e}`
       })

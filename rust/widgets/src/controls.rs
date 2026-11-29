@@ -10,6 +10,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::help::Help;
 use crate::text::{TextStyles, sized_text};
 use crate::theme::{self, tw, white};
@@ -187,6 +188,12 @@ impl RenderOnce for Button {
                     d.on_click(move |e, w, cx| f(e, w, cx))
                 })
         };
+        let node = Node::new(Role::Button)
+            .disabled(self.disabled);
+        let node = match &self.tooltip {
+            Some(t) => node.title(t.clone()),
+            None => node,
+        };
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))
             .when_some(self.icon, |d, (i, size)| {
                 d.child(
@@ -205,6 +212,7 @@ impl RenderOnce for Button {
                     FontWeight::NORMAL,
                 ))
             })
+            .a11y(node)
     }
 }
 
@@ -288,7 +296,14 @@ impl RenderOnce for IconButton {
                     d.on_click(move |e, w, cx| f(e, w, cx))
                 })
         };
+        let mut node = Node::new(Role::Button)
+            .disabled(self.disabled)
+            .pressed(self.active);
+        if let Some(t) = &self.title {
+            node = node.name(t.clone()).title(t.clone());
+        }
         base.when_some(self.title, |d, t| d.tooltip(crate::tooltip::text(t)))
+            .a11y(node)
     }
 }
 
@@ -466,6 +481,7 @@ impl RenderOnce for Field {
             })
             .children(self.children)
             .children(hint)
+            .a11y(Node::new(Role::Label))
     }
 }
 
@@ -537,6 +553,7 @@ impl RenderOnce for Toggle {
                     ),
             )
             .child(self.label)
+            .a11y(Node::new(Role::Switch).checked(checked))
     }
 }
 
@@ -617,6 +634,11 @@ impl RenderOnce for Checkbox {
                         d.on_click(move |_, w, cx| f(!checked, w, cx))
                     })
             })
+            .a11y(
+                Node::new(Role::Checkbox)
+                    .checked(checked)
+                    .disabled(self.disabled),
+            )
     }
 }
 

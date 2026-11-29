@@ -31,6 +31,7 @@ pub mod text;
 pub mod time;
 pub mod tooltip;
 
+pub use huntaway_a11y as a11y;
 pub use icons::Icon;
 pub use theme::{Theme, set_theme, set_tint, theme};
 

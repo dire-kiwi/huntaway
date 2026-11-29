@@ -1,0 +1,19 @@
+[package]
+name = "huntaway-a11y"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The semantic layer of Huntaway's GPUI views: roles, names, values and states at the bounds GPUI laid them out at, which rust/web's accessibility mirror puts in the page"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
+smallvec = "1"
+
+[dev-dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = [
+  "test-support",
+] }

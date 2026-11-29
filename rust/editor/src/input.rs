@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use crate::buffer::{Buffer, Selection};
+use huntaway_a11y::{A11yExt as _, Node, Request, Role};
 use crate::completion::{CompletionSource, Completions};
 use crate::element::{Layout, TextElement};
 use crate::style::{InputStyle, MONO, MenuColors};
@@ -1425,6 +1426,7 @@ impl Render for TextInput {
             style.width
         };
         let menu = self.render_menu(window, cx);
+        let node = self.a11y_node(cx);
         div()
             .key_context("TextInput")
             .when(!self.disabled, |d| d.track_focus(&self.focus))
@@ -1511,5 +1513,42 @@ impl Render for TextInput {
             .when(self.disabled, |d| d.opacity(0.5))
             .child(TextElement { input: cx.entity() })
             .children(menu)
+            .a11y(node)
+    }
+}
+
+impl TextInput {
+    /// What the accessibility mirror shows of it: a text field (or area) of its text, whose mirror's focus and typing
+    /// come back here.
+    fn a11y_node(&self, cx: &mut Context<Self>) -> Node {
+        let this = cx.entity().downgrade();
+        let mut node = Node::new(if self.multiline() {
+            Role::TextArea
+        } else {
+            Role::TextBox
+        })
+        .value(self.buffer.text())
+        .password(self.password)
+        .disabled(self.disabled)
+        .focus(&self.focus)
+        .handler(move |request, window, cx| {
+            let _ = this.update(cx, |input, cx| match request {
+                Request::Focus => input.focus(window, cx),
+                Request::SetValue { text, selection } => {
+                    if input.editable() {
+                        if input.buffer.text() != *text {
+                            input.set_text(text, cx);
+                        }
+                        let anchor = input.buffer.from_utf16(selection.start);
+                        let head = input.buffer.from_utf16(selection.end);
+                        input.select(Selection { anchor, head }, cx);
+                    }
+                }
+            });
+        });
+        if !self.placeholder.is_empty() {
+            node = node.placeholder(self.placeholder.clone());
+        }
+        node
     }
 }

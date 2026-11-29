@@ -2918,6 +2918,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
+name = "huntaway-a11y"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "smallvec",
+]
+
+[[package]]
 name = "huntaway-a2ui"
 version = "0.1.0"
 dependencies = [
@@ -3039,6 +3047,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "gpui",
+ "huntaway-a11y",
  "ropey",
  "serde_json",
  "unicode-segmentation",
@@ -3189,6 +3198,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-a11y",
  "image",
  "irosashi",
  "log",
@@ -3421,6 +3431,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-a11y",
  "huntaway-a2ui",
  "huntaway-client",
  "huntaway-editor",
@@ -3463,6 +3474,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "huntaway-a11y",
  "huntaway-client",
  "huntaway-editor",
  "huntaway-markdown",
@@ -3482,6 +3494,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "gpui",
+ "huntaway-a11y",
  "log",
  "serde",
  "smallvec",

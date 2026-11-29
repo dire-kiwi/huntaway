@@ -64,6 +64,7 @@ mod vertical;
 mod tests;
 
 pub use app::AppState;
+pub use huntaway_a11y as a11y;
 pub use huntaway_widgets::theme;
 pub use shell::Shell;
 pub use thread::ThreadView;
@@ -130,24 +131,39 @@ pub fn open_app_window(cx: &mut App, state: AppState) -> Entity<Shell> {
     })
 }
 
-/// Opens a window (on the web, the page's canvas) showing the view `build` makes, with the widgets set up.
+/// Opens a window (on the web, the page's canvas) showing the view `build` makes, with the widgets set up. The view is
+/// laid out in [`huntaway_a11y::root`], so each frame's accessibility tree starts with it.
 pub fn open_window<V: Render + 'static>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V,
 ) -> Entity<V> {
     init(cx);
     let bounds = Bounds::centered(None, size(px(1600.), px(900.)), cx);
+    let mut view = None;
     let window = cx
         .open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| build(window, cx)),
+            |window, cx| {
+                let inner = cx.new(|cx| build(window, cx));
+                view = Some(inner.clone());
+                cx.new(|_| A11yRoot(inner.into()))
+            },
         )
         .expect("failed to open the window");
     cx.activate(true);
-    window
-        .update(cx, |_, _, cx| cx.entity())
-        .expect("the window was just opened")
+    let _ = window;
+    view.expect("the window was just opened")
+}
+
+/// A window's root: its view, in the accessibility tree's root.
+struct A11yRoot(gpui::AnyView);
+
+impl Render for A11yRoot {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        huntaway_a11y::root(gpui::div().size_full().child(self.0.clone()))
+    }
 }
