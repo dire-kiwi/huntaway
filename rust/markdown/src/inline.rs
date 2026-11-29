@@ -899,6 +899,37 @@ impl Placed {
 /// Where the painted paragraphs are, by their index in the document, as last painted.
 pub type Geometry = Rc<RefCell<Vec<Option<Placed>>>>;
 
+/// Paints `range` of a paragraph laid out as `layout` at `origin` as a background of `color` (a marked passage).
+pub fn paint_range(
+    layout: &Rc<Layout>,
+    origin: Point<Pixels>,
+    range: &Range<usize>,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let placed = Placed {
+        bounds: Bounds::new(origin, size(px(layout.width), px(layout.height))),
+        layout: layout.clone(),
+    };
+    for (n, line) in layout.lines.iter().enumerate() {
+        let (s, e) = (
+            range.start.max(line.range.start),
+            range.end.min(line.range.end),
+        );
+        if s >= e {
+            continue;
+        }
+        let x = |o: usize| placed.x_for(o).filter(|(m, _)| *m == n).map(|(_, x)| x);
+        let x0 = x(s).unwrap_or(0.);
+        let x1 = x(e).unwrap_or(x0);
+        let b = Bounds::new(
+            origin + point(px(x0), px(line.top)),
+            size(px((x1 - x0).max(0.)), px(layout.line_height)),
+        );
+        window.paint_quad(fill(b, color));
+    }
+}
+
 /// Paints a paragraph laid out as `layout` at `origin`, with `selection` (a range of its text) shown.
 pub fn paint(
     layout: &Rc<Layout>,

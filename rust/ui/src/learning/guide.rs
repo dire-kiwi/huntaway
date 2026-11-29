@@ -728,6 +728,31 @@ impl GuideView {
                     let mb = margins_of(&page.content[last.range.clone()], last.fence.is_some()).1;
                     let key = format!("{}:{}:{source}", page.path, r.start);
                     let md = self.md(key, &source, cx);
+                    // The passages its open questions are about, the pointed-at one stronger (`useAskedMarks`).
+                    let active = self.active.clone();
+                    md.update(cx, |m, cx| {
+                        let marks = comments
+                            .iter()
+                            .filter(|c| !c.resolved && c.anchor.file.is_none())
+                            .filter_map(|c| {
+                                let (block, range) =
+                                    m.find_passage(&c.quote, c.anchor.before.as_deref())?;
+                                let on = active.as_deref() == Some(c.id.as_str());
+                                Some(huntaway_markdown::block::PassageMark {
+                                    block,
+                                    range,
+                                    color: alpha(theme::accent(), if on { 0.48 } else { 0.24 }),
+                                    name: if on {
+                                        "guide-asked-active"
+                                    } else {
+                                        "guide-asked"
+                                    }
+                                    .into(),
+                                })
+                            })
+                            .collect();
+                        m.set_marks(marks, cx);
+                    });
                     (mt, mb, md.into_any_element())
                 }
                 Seg::Editor { block, meta } => match parse_editor_fence(&meta) {

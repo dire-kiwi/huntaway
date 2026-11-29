@@ -141,6 +141,8 @@ pub struct Markdown {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// Called once text is selected from the accessibility mirror (the page's own selection).
     on_select: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    /// The passages marked in the text.
+    marks: Rc<Vec<crate::block::PassageMark>>,
 }
 
 impl Markdown {
@@ -159,6 +161,7 @@ impl Markdown {
             on_link: None,
             on_drawn: None,
             on_select: None,
+            marks: Rc::default(),
         }
     }
 
@@ -180,6 +183,45 @@ impl Markdown {
 
     pub fn on_link(&mut self, f: impl Fn(&LinkTarget, &mut Window, &mut App) + 'static) {
         self.on_link = Some(Rc::new(f));
+    }
+
+    /// Marks passages of the text (a guide's passages asked about).
+    pub fn set_marks(&mut self, marks: Vec<crate::block::PassageMark>, cx: &mut Context<Self>) {
+        if *self.marks != marks {
+            self.marks = Rc::new(marks);
+            cx.notify();
+        }
+    }
+
+    /// Where `quote` is in the text: the block and its bytes, the one after `before` first (a guide's question's
+    /// passage, `rangeOf`).
+    pub fn find_passage(
+        &mut self,
+        quote: &str,
+        before: Option<&str>,
+    ) -> Option<(usize, Range<usize>)> {
+        let quote = quote.trim();
+        if quote.is_empty() {
+            return None;
+        }
+        self.built();
+        let blocks = self.blocks();
+        let find = |with: Option<&str>| {
+            blocks.iter().enumerate().find_map(|(i, b)| {
+                let at = match with {
+                    Some(before) => b
+                        .text
+                        .find(&format!("{before}{quote}"))
+                        .map(|a| a + before.len()),
+                    None => b.text.find(quote),
+                }?;
+                Some((i, at..at + quote.len()))
+            })
+        };
+        before
+            .filter(|b| !b.is_empty())
+            .and_then(|b| find(Some(b)))
+            .or_else(|| find(None))
     }
 
     /// Called after text is selected from the accessibility mirror (a selection the page made), as a mouse's
@@ -506,6 +548,7 @@ impl Render for Markdown {
             selections: Rc::new(self.selections()),
             selection_color: style::selection(),
             links,
+            marks: self.marks.clone(),
             on_select: Some({
                 let me = cx.entity().downgrade();
                 Rc::new(

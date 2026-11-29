@@ -79,6 +79,16 @@ pub enum TextRole {
     Code(Option<String>),
 }
 
+/// A passage marked in the text (a guide's passage asked about): its block, its bytes, its colour, and the name of the
+/// page's CSS highlight it is in the accessibility mirror (`guide-asked`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PassageMark {
+    pub block: usize,
+    pub range: Range<usize>,
+    pub color: Hsla,
+    pub name: gpui::SharedString,
+}
+
 /// [`Document::on_select`].
 pub type OnA11ySelect = Rc<dyn Fn(usize, Range<usize>, &mut Window, &mut App)>;
 
@@ -326,6 +336,7 @@ pub struct Paint<'a> {
     pub geometry: &'a Geometry,
     pub selections: &'a [Option<Range<usize>>],
     pub selection_color: Hsla,
+    pub marks: &'a [PassageMark],
 }
 
 fn paint_node(
@@ -468,6 +479,9 @@ fn paint_text(
             layout: l.clone(),
         });
     }
+    for m in p.marks.iter().filter(|m| m.block == index) {
+        inline::paint_range(l, o, &m.range, m.color, window);
+    }
     let sel = p.selections.get(index).and_then(|s| s.as_ref());
     inline::paint(l, o, sel, p.selection_color, window, cx);
 }
@@ -508,6 +522,7 @@ fn a11y_text(
     origin: Point<f32>,
     links: &LinkAttrs,
     on_select: Option<&OnA11ySelect>,
+    marks: &[PassageMark],
     window: &Window,
 ) {
     match (node, &laid.kind) {
@@ -518,6 +533,13 @@ fn a11y_text(
             LaidKind::Text(l),
         ) => {
             let select = on_select.map(|f| (f.clone(), *index));
+            // Its marked passages, as the page's CSS highlights: `name:start-end` in UTF-16, `;` between.
+            let utf16 = |b: usize| para.text[..b.min(para.text.len())].encode_utf16().count();
+            let hl: Vec<String> = marks
+                .iter()
+                .filter(|m| m.block == *index)
+                .map(|m| format!("{}:{}-{}", m.name, utf16(m.range.start), utf16(m.range.end)))
+                .collect();
             a11y_para(
                 para,
                 Some(l),
@@ -526,6 +548,7 @@ fn a11y_text(
                 (laid.width, laid.height),
                 links,
                 select,
+                (!hl.is_empty()).then(|| hl.join(";")),
                 window,
             )
         }
@@ -542,6 +565,7 @@ fn a11y_text(
                     point(origin.x + at.x, origin.y + at.y),
                     links,
                     on_select,
+                    marks,
                     window,
                 );
             }
@@ -553,7 +577,17 @@ fn a11y_text(
                         let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
                         let size = (laid_cell.width, laid_row.height);
                         let l = laid_cell.text.as_deref();
-                        a11y_para(para, l, &TextRole::Paragraph, at, size, links, None, window);
+                        a11y_para(
+                            para,
+                            l,
+                            &TextRole::Paragraph,
+                            at,
+                            size,
+                            links,
+                            None,
+                            None,
+                            window,
+                        );
                     }
                 }
             }
@@ -571,6 +605,7 @@ fn a11y_para(
     (w, h): (f32, f32),
     links: &LinkAttrs,
     select: Option<(OnA11ySelect, usize)>,
+    highlights: Option<String>,
     window: &Window,
 ) {
     use huntaway_a11y::{Node as A, Request, Role};
@@ -580,6 +615,10 @@ fn a11y_para(
         TextRole::Heading(level) => A::new(Role::Heading(*level)),
         TextRole::Code(Some(lang)) => A::new(Role::Pre).attr("data-lang", lang.clone()),
         TextRole::Code(None) => A::new(Role::Pre),
+    };
+    let node = match highlights {
+        Some(h) => node.attr("data-highlight", h),
+        None => node,
     };
     // Highlighted code: its runs as spans of their colours (HighlightedCode's `<span style="color: …">`).
     if matches!(role, TextRole::Code(Some(_))) {
@@ -709,6 +748,8 @@ pub struct Document {
     pub links: LinkAttrs,
     /// What a paragraph's text selected in the accessibility tree's mirror selects: `(block, UTF-16 range)`.
     pub on_select: Option<OnA11ySelect>,
+    /// The passages marked in its text.
+    pub marks: Rc<Vec<PassageMark>>,
 }
 
 pub struct Prepainted {
@@ -786,6 +827,7 @@ impl Element for Document {
                 o,
                 &self.links,
                 self.on_select.as_ref(),
+                &self.marks,
                 window,
             );
         }
@@ -819,6 +861,7 @@ impl Element for Document {
             geometry: &self.geometry,
             selections: &self.selections,
             selection_color: self.selection_color,
+            marks: &self.marks,
         };
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         let laid = prepainted.laid.clone();

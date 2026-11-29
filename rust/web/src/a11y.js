@@ -206,6 +206,31 @@ export function make_mirror(pull, request, draw) {
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
   }
 
+  // Passages a node marks in its text (`data-highlight`: `name:start-end;…`) are the page's CSS highlights of those
+  // names, as the React page marks them (a guide's passages asked about).
+  let highlighted = new Set()
+  function highlight(placed) {
+    if (typeof Highlight === "undefined" || !CSS.highlights) return
+    const byName = new Map()
+    for (const r of placed) {
+      const spec = r.attrs.get("data-highlight")
+      if (!spec || !r.text) continue
+      for (const part of spec.split(";")) {
+        const m = /^(.+):(\d+)-(\d+)$/.exec(part)
+        if (!m) continue
+        const range = doc.createRange()
+        const len = r.text.data.length
+        range.setStart(r.text, Math.min(Number(m[2]), len))
+        range.setEnd(r.text, Math.min(Number(m[3]), len))
+        if (!byName.has(m[1])) byName.set(m[1], [])
+        byName.get(m[1]).push(range)
+      }
+    }
+    for (const name of highlighted) if (!byName.has(name)) CSS.highlights.delete(name)
+    for (const [name, ranges] of byName) CSS.highlights.set(name, new Highlight(...ranges))
+    highlighted = new Set(byName.keys())
+  }
+
   function update(json) {
     // A scroll the page made goes to GPUI before the new frame's content is in (which may be shorter, and have the
     // browser clamp the box's scroll, which isn't the page's).
@@ -257,6 +282,7 @@ export function make_mirror(pull, request, draw) {
         r.sl = r.el.scrollLeft
       }
     if (again) queueMicrotask(settle)
+    highlight(placed)
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
