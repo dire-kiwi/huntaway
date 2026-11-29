@@ -10,6 +10,7 @@
 
 pub mod agent_config;
 pub mod approval_log;
+pub mod automation;
 pub mod checkpoint;
 pub mod document;
 pub mod json;
