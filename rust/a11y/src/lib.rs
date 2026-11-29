@@ -582,9 +582,12 @@ pub fn hook(f: impl FnOnce(&mut Window, &mut App) + 'static) -> Hook {
     }
 }
 
+/// What a [`hook`] runs.
+type HookFn = Box<dyn FnOnce(&mut Window, &mut App)>;
+
 /// [`hook`]'s element.
 pub struct Hook {
-    f: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+    f: Option<HookFn>,
 }
 
 impl Element for Hook {

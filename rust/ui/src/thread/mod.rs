@@ -15,9 +15,12 @@
 //! The cards (G3.3) are [`cards`]': the request cards (permissions, questions, plans, the board's approvals, quizzes,
 //! connections), the assistant's suggestions, interactive (A2UI) replies and HTML pages (in frames, crate::frames).
 //! Rewinding from a user message is G3.5's ([`rewind`]: the mark beside it, on the task's `checkpoints.turns`).
-//! Not done: attachments under a user message, a published document's link under its call, revealing a subagent in the
-//! main thread from elsewhere, folding finished turns (the experiment; [`model::finished_turns`] is ported and drawn when
-//! `fold_turns` is set), selecting text across rows (each Markdown row selects its own).
+//! The subagents (HE-112) are [`agents`]': the Subagents section beside the thread and the header's Agents pill, each
+//! showing a subagent's own thread here; "Show in thread" reveals its row. Folding finished turns follows Settings →
+//! Experiments' `fold_turns`. In the web build the rows the list doesn't draw are in the accessibility mirror too
+//! ([`ThreadView::undrawn_rows`]).
+//! Not done: attachments under a user message, a published document's link under its call, selecting text across rows
+//! (each Markdown row selects its own).
 
 pub mod agents;
 mod cards;
@@ -154,10 +157,7 @@ pub struct ThreadView {
     /// Each entry's height as last measured, by its key, for the mirror's nodes of rows not drawn.
     heights: Rc<RefCell<HashMap<String, f32>>>,
     /// The subagent "Show in thread" went to, and where its row was drawn, to scroll to once it is.
-    reveal: Option<(
-        String,
-        Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    )>,
+    reveal: Option<(String, DrawnAt)>,
     /// How far below the top of the screen the row the list was scrolled to by an older page should be, once the
     /// rows above it are measured (see [`Self::set_entries`]).
     keep_at: Option<gpui::Pixels>,
@@ -955,10 +955,9 @@ impl ThreadView {
         if self.keep_at.is_some() {
             if self.laid_out()
                 && let Some(y) = self.keep_at.take()
+                && y != px(0.)
             {
-                if y != px(0.) {
-                    self.list.scroll_by(-y);
-                }
+                self.list.scroll_by(-y);
             }
             cx.notify();
         }
@@ -1022,6 +1021,9 @@ impl ThreadView {
             .into_any_element()
     }
 }
+
+/// Where an element was drawn, once it is.
+type DrawnAt = Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>;
 
 thread_local! {
     /// The thread whose subagent's own thread is shown, which Escape goes back from first.

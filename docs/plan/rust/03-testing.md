@@ -281,6 +281,45 @@ Archive, workflows, settings sections, the docs, guide and learning pages), text
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
+#### The task, thread and composer files
+
+Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors`, `connectionCard`,
+`detailsStatusStart`, `draftCards`, `foldTurns`, `htmlPage`, `itemThread`, `messageBox`, `newTaskAttachments`,
+`newTaskTokens`, `permissions`, `rewindCommand`, `signInsCard`, `subagentThread`, `suggestionsCard`, `summaryBar`,
+`taskDetails`, `taskPanel`, `taskRefs`, `threadLive`, `threadPages`, `threadUpdates`, `titleRename`, `tokenStats`), 24
+pass on GPUI + TypeScript and GPUI + Rust and all 26 on React + Rust (`confirmErrors` there too: it passes as the host
+is). Not yet:
+
+- `newTaskTokens`' "a repository that becomes git's after the board loads gets worktrees": the board's WorktreeSetup page
+  (a project that isn't ready shows its setup, "Start setup thread") isn't in the GPUI board.
+- `subagentThread`'s header layouts ("the controls come back beside the title…", "…still leave the title row after the
+  title is edited"): GPUI keeps the controls beside a long title at a width where React's `useControlsFit` puts them in
+  a row of their own; and "a crowded review thread's header…": a review thread opens as any task (React's
+  ReviewThreadView isn't ported), so its Agents list doesn't show the subagent in the thread it draws.
+
+What made the rest pass, beside the views' features (draft cards, the Subagents section and Agents pill, the task
+header and frames, the new task dialog's tokens and drafts, the Tokens tab):
+
+- **Scrolled boxes.** A node may say it scrolls (`Node::scroll`, `list_scroller` for a `ListState`, `handle_scroller`
+  for a `ScrollHandle`): its mirror is an `overflow-y: auto` box as tall inside as GPUI's content, scrolled as GPUI's is,
+  its children placed in its content. A script's `scrollTop = …` is caught by the element's own `scrollTop` setter and
+  is GPUI's at once (asked, then drawn, before the script's next line reads where things are); a native scroll
+  (Playwright scrolling into view) is asked for on its `scroll` event, or before the next press; a scroll the browser
+  made as the content shrank isn't the page's. What's inside a scrolled box has its whole box, not the part shown.
+- **A virtual list's rows.** The thread's rows that GPUI's list doesn't draw are nodes too (`huntaway_a11y::hook` after
+  the list, `leaf_with`), at their place in the scrolled column with their text runs, as the React page has every loaded
+  row in its DOM: below the screen where the list measured them, above it by the heights they had when drawn, scaled to
+  the height above. `Node::within` makes the rows, which the list lays out as its own items, children of one element
+  (`div.mx-auto`, the loader not in it), put in the order shown (`data-a11y-order`). The rows are read once the list has
+  measured them and is scrolled where it stays (`a11y::mute` until then), and an older page keeps what's on screen
+  where it was (the row below the loader, or an opened group of tool calls that grew above it).
+- **Text.** `FracText` (the thread's plain text) and Settings' `Para` record their text; a Markdown paragraph's text
+  between its links is bare text in the paragraph (`data-a11y-inline`), so a text match finds the paragraph.
+- **The keyboard.** gpui_web's IME textarea is out of the page unless a GPUI field has the keyboard without its
+  mirror (the page has the text fields React's has), and keys from the page's body still reach GPUI through it.
+- **Presses.** A press is moved by however far its element moved as GPUI drew the frame it's on; a card that moved to
+  another column is followed by its `data-task`.
+
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.
