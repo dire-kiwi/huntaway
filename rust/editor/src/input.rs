@@ -1219,7 +1219,6 @@ impl TextInput {
                 window.prevent_default();
                 cx.stop_propagation();
             })
-            .child(huntaway_a11y::open(Node::new(Role::ListBox)))
             .when_some(menu.completions.title.clone(), |d, title| {
                 d.child(
                     div()
@@ -1263,11 +1262,6 @@ impl TextInput {
                         }
                     }))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick(i, cx)))
-                    .child(huntaway_a11y::open(
-                        Node::new(Role::Option)
-                            .name(format!("{} {}", item.code, item.label))
-                            .selected(lit),
-                    ))
                     .when_some(item.icon.clone(), |d, (path, color)| {
                         d.child(
                             svg()
@@ -1309,6 +1303,7 @@ impl TextInput {
                     .a11y(
                         Node::new(Role::Option)
                             .key(format!("completion:{i}"))
+                            .name(format!("{} {}", item.code, item.label))
                             .selected(lit),
                     )
             }));

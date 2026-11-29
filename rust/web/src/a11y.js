@@ -200,7 +200,9 @@ export function make_mirror(pull, request, draw) {
         const focused = doc.activeElement === r.el
         const [start, end] = [r.el.selectionStart, r.el.selectionEnd]
         r.el.defaultValue = n.v ?? ""
+        // (Its caret where setting its value would leave it: at the end, else where it was.)
         if (focused) r.el.setSelectionRange(start, end)
+        else r.el.setSelectionRange(r.el.value.length, r.el.value.length)
       }
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
