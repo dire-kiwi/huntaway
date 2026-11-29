@@ -31,7 +31,11 @@
     { "name": "git.show, not a hash", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "HEAD" } },
     { "name": "git.show, no such commit", "method": "git.show", "payload": { "id": "$tasks[key=TES-1].id", "rev": "0123456789abcdef" } },
     { "name": "git.files", "method": "git.files", "payload": { "id": "$tasks[key=TES-1].id" } },
-    { "name": "git.files, ignored, dist open", "method": "git.files", "payload": { "id": "$tasks[key=TES-1].id", "ignored": true, "open": ["dist", "src", "../x"] } },
+    {
+      "name": "git.files, ignored, dist open",
+      "method": "git.files",
+      "payload": { "id": "$tasks[key=TES-1].id", "ignored": true, "open": ["dist", "src", "../x"] }
+    },
     { "name": "git.readFile", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "src/util.ts" } },
     { "name": "git.readFile, UTF-8", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": "notes.txt" } },
     { "name": "git.readFile, in .git", "method": "git.readFile", "payload": { "id": "$tasks[key=TES-1].id", "path": ".git/config" } },
@@ -76,7 +80,11 @@
     { "name": "checkpoints.turnDiff, turn 1", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 1 } },
     { "name": "checkpoints.turnDiff, turn 2", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 1, "to": 2 } },
     { "name": "checkpoints.turnDiff, both", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 2 } },
-    { "name": "checkpoints.turnDiff, no such checkpoint", "method": "checkpoints.turnDiff", "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 99 } },
+    {
+      "name": "checkpoints.turnDiff, no such checkpoint",
+      "method": "checkpoints.turnDiff",
+      "payload": { "task_id": "$tasks[key=TES-1].id", "from": 0, "to": 99 }
+    },
     {
       "name": "checkpoints.rewind, no such message",
       "method": "checkpoints.rewind",

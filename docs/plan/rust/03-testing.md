@@ -52,6 +52,18 @@ writes the TypeScript side's messages, one `{case, transport, sent, got}` a line
 Every RPC group gets at least one case in the task that ports it, covering its errors as well as its answers: an
 `Unauthorized`, a `Forbidden` for a missing scope, a `NotFound`, an `Invalid`.
 
+**A real repository** (R5.2): the demo board's projects are folders the copies don't have, so `wire-cases.json` sees
+only the git methods' refusals. `tests/parity/git-wire.sh` makes a fixture on a TypeScript test server (`--seed --demo
+--fake-claude`, no reviews or summaries): a task's worktree in the seeded project's repository, two turns of the fake
+agent that change files while they run (each with its checkpoint), then a stash and staged, unstaged, untracked and
+ignored files; it stops the server by PID once its runs have ended, keeping its folder (the repository and worktree are
+in it), and keeps a copy to restore it from. Then three checks, each failing the script on a difference: the reads of
+`tests/parity/wire-cases-git.json` on a TypeScript and a Rust server on copies of the fixture (both read its one
+worktree, so these cases leave it as it was); the writes of `tests/parity/wire-cases-git-writes.json` (stage by patch,
+stash and pop, discard, two rewinds, a commit refused), each host on its own fresh fixture, `--save` on the TypeScript
+one and `--expect` on the Rust one, a stash's time and commit ignored; and the folder, where the Rust host rewinds and
+a TypeScript host on a copy of the folder it ran on reads the same turns and diffs (its checkpoint row and ref).
+
 A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
 answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
 takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the

@@ -3,7 +3,13 @@
   "ignore": ["boot", "boot_id", "started_at", "fiberId"],
   "cases": [
     { "name": "profiles.list", "method": "profiles.list", "as": "profiles", "transports": ["http"] },
-    { "name": "projects.list, test", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects", "transports": ["http"] },
+    {
+      "name": "projects.list, test",
+      "method": "projects.list",
+      "payload": { "profile_id": "$profiles[name=test].id" },
+      "as": "projects",
+      "transports": ["http"]
+    },
     {
       "name": "tasks.list, Test",
       "method": "tasks.list",
@@ -13,7 +19,13 @@
     },
     { "name": "checkpoints.turns", "method": "checkpoints.turns", "payload": { "task_id": "$tasks[key=TES-1].id" }, "as": "turns", "transports": ["http"] },
     { "name": "git.status", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "as": "status", "transports": ["http"] },
-    { "name": "git.diff, unstaged", "method": "git.diff", "payload": { "id": "$tasks[key=TES-1].id", "path": "src/main.ts" }, "as": "main", "transports": ["http"] },
+    {
+      "name": "git.diff, unstaged",
+      "method": "git.diff",
+      "payload": { "id": "$tasks[key=TES-1].id", "path": "src/main.ts" },
+      "as": "main",
+      "transports": ["http"]
+    },
     {
       "name": "git.apply, a file's patch to the index",
       "method": "git.apply",
@@ -36,7 +48,14 @@
       "payload": { "id": "$tasks[key=TES-1].id", "action": "push", "mode": "unstaged", "message": "mine" },
       "transports": ["http"]
     },
-    { "name": "git.status, stashed", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "as": "stashed", "ignore": ["sha", "time"], "transports": ["http"] },
+    {
+      "name": "git.status, stashed",
+      "method": "git.status",
+      "payload": { "id": "$tasks[key=TES-1].id" },
+      "as": "stashed",
+      "ignore": ["sha", "time"],
+      "transports": ["http"]
+    },
     {
       "name": "git.stash, pop it",
       "method": "git.stash",
@@ -72,7 +91,13 @@
       "transports": ["http"]
     },
     { "name": "git.status, back at the start", "method": "git.status", "payload": { "id": "$tasks[key=TES-1].id" }, "transports": ["http"] },
-    { "name": "checkpoints.cancelRewind", "method": "checkpoints.cancelRewind", "payload": { "task_id": "$tasks[key=TES-1].id" }, "ignore": ["updated_at"], "transports": ["http"] },
+    {
+      "name": "checkpoints.cancelRewind",
+      "method": "checkpoints.cancelRewind",
+      "payload": { "task_id": "$tasks[key=TES-1].id" },
+      "ignore": ["updated_at"],
+      "transports": ["http"]
+    },
     { "name": "git.commit, nothing staged", "method": "git.commit", "payload": { "id": "$tasks[key=TES-1].id", "message": "nothing" }, "transports": ["http"] }
   ]
 }

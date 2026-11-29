@@ -240,8 +240,8 @@ texts. How it is built and what it reaches:
   takes `Terminals`' hook (R7.1). `GitHubAccess` is a trait (`NoGitHub` is `layerNone`); its 4.8 stack methods come
   with R5.5.
 - **Values on the wire** (`wire::DiffResult`, `MergeWork`, `Branch`, `MergedWorktreeResult`) are serde structs in the
-  contract's field order, here until R1.3 puts them in `huntaway-protocol`. No RPC is wired yet: `git.taskDiff`,
-  `git.mergeWork` and `projects.branches` are `TaskBase::diff`, `merge_work` and `branches`;
+  contract's field order, here until R1.3 puts them in `huntaway-protocol`. The RPCs are wired in R5.2 (below):
+  `git.taskDiff`, `git.mergeWork` and `projects.branches` are `TaskBase::diff`, `merge_work` and `branches`;
   `git.setupWorktree`/`teardownWorktree` are `Worktrees::setup`/`teardown` with `idle`, `projects.removeMergedWorktrees`
   is `remove_merged`. `StatusScripts::changed` is the reactor's to call, in commit order.
 - **Checked**: the cases of `Git.test.ts`, `Worktrees.test.ts`, `TaskBase.test.ts`, `StatusScripts.test.ts`,
@@ -251,6 +251,45 @@ texts. How it is built and what it reaches:
   `branches` as text), skipped where `pnpm install` hasn't been run. Left to their areas: `Worktrees.test.ts`' launch
   cases (runs), the tasks area's checks on `start_from`, and the case that needs `Restack` (R5.5). An I/O error's text
   in a worktree file's report is Rust's, not Node's.
+
+#### As built in R5.2: the Changes and Code tabs, checkpoints, and the git area's RPCs
+
+- **`huntaway-git`** gained `changes_tab::ChangesTab` (`ChangesTab.ts`, with `changes::parse` for `changes/parse.ts`),
+  `files_tab::FilesTab` (`FilesTab.ts`) and `checkpoints::Checkpoints` (`Checkpoints.ts`, with `checkpoints::{model,
+  tools, changed, conversation, restore}` for `checkpoints/*.ts`), function for function, the same git commands,
+  arguments and texts. It now depends on `huntaway-protocol` (the wire types: `GitStatus`, `GitTree`, `Turns`,
+  `TurnDiff`, `RewindResult`… straight from the generated `rpc::git` and `rpc::checkpoints`) and `huntaway-shared` (the
+  symbol rules `git.symbol` uses). Errors are `changes::ChangesError` and `checkpoints::model::CheckpointError`, each
+  with `to_rpc()`, the TypeScript handlers' mapping. What crosses the wire keeps JavaScript's string rules where they
+  show: lengths and slices in UTF-16 units (a grep hit's column and text, a turn's label), `trim`'s whitespace, the
+  default sort (`js_cmp`) and a decoder's dropped BOM.
+- **Checkpoints are the TypeScript's**: commits under `refs/huntaway/checkpoints/<task>/<n>` made with a scratch index
+  in the worktree's git folder (its mtime copied, HA-237), rows in `checkpoints` (`huntaway_store::rows::checkpoint`,
+  which also has the plan rule's reads and, until the threads area has rows of its own, `ThreadReaders.userMessage` and
+  `firstUserMessage`). Either host reads the other's. A task's jobs run one at a time in order: a worker task per task
+  while it has jobs (`enqueue`, `queued`). Paths from git stay bytes (the TypeScript's "byte strings"); one that isn't
+  UTF-8 is never touched on disk. `after_turn`, `before_run`, `plan_only`, `rewound` and `forget` are there for the
+  runs and worktrees that call them (R3.4, R3.5; `Board::forget_checkpoints`).
+- **`TaskColumns`** gained `session_id`, `rewind` and `context` (a rewind's conversation rollback, or a new
+  conversation).
+- **The server** (`rust/server/src/git_area.rs`) builds the area once per server, on first use (`Server::git()`), and
+  implements `board::Board` as `ServerBoard`: `change` writes the columns, sets `updated_at` and publishes the `task`
+  event, without `Tasks.change`'s checks, derived columns or the reactor's offer (TODO R2.3); `notice` only logs (TODO
+  R1.5/R3.4, `Threads.notice`); `delete_project`/`delete_profile` refuse (TODO R2.2, R2.1); GitHub is `NoGitHub` (TODO
+  R5.3) and the worktree lock the area's own `KeyedLock`. `rpc/git.rs` serves every `git.*` method and, so that
+  `rpc/projects.rs` stays the projects area's, `projects.branches` and `projects.removeMergedWorktrees`;
+  `rpc/checkpoints.rs` serves `checkpoints.*`, filling a rewind's `task` from the board's read.
+- **Checked**: the cases of `ChangesTab.test.ts`, `FilesTab.test.ts` and `Checkpoints.test.ts` (`rust/git/tests`;
+  `changes/parse`, `files_tab`, `checkpoints::changed` and `conversation` have their pure cases), but "checkpoints
+  through a run" (`RunOutput`, `RunEnds`, `LaunchFacts`), which come with R3.4 and R3.5; `rewound` and `cancel_rewind`
+  are checked on their own. On the wire, `tests/parity/git-wire.sh` ([03-testing.md](03-testing.md#wire)): 59 read
+  cases on a real repository over both transports, 25 write cases (two rewinds among them) and the folder both ways,
+  the same bytes; and the demo board's refusals in `wire-cases.json`. By hand, the React app's Changes and Code tabs on
+  that fixture, on each host (`ui-check.mjs`): the same screens. Not yet: R5.2's "done when", the Changes tab's checks
+  in the React+Rust pairing (`apps/web/tests/ui/changes.test.mjs`), which make their project and task with
+  `projects.create` and `tasks.create` (R2.2, R2.3).
+- **Not ported**: nothing of the three services. Not the same: a rewind's "stopped part way" text quotes Rust's I/O
+  error, not Node's; a grep hit or label cut through a surrogate pair has U+FFFD where JavaScript keeps the lone half.
 
 ## The toolchain and Cranelift
 
