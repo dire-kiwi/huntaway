@@ -334,7 +334,11 @@ with the gate `serve_when("desktop", …)`: computer use on and a driver found),
   hosts on the fake, and a driver release on an unreachable port: never GitHub's), status, on and off, check, frames,
   ops, stop, uninstall and install: 36 same, 0 differ. MCP: `tests/parity/mcp-cases-desktop.json` (`fake_desktop` and
   a `setup` of `desktop.setEnabled`, both new in `mcp-diff.mjs`): `tools/list`, every tool on the fake, `op_id` run
-  once, plan mode and a reviewer refused, another task holding the desktop: 23 same, 0 differ.
+  once, plan mode and a reviewer refused, another task holding the desktop: 23 same, 0 differ. Screens: GPUI's desktop
+  view (G3.6) against the Rust host with `--fake-desktop` (`desktop.setEnabled`, `desktop.check` first): ui-compare's
+  `task.desktop` 1.08%, 0.23% outside (1.11% on the TS host). The case is timing-bound on either host: the fake driver
+  alternates two colours, one a capture, so when the two pages' last frames fall on different captures the frame's
+  pixels differ (21% on both hosts, in about one run of three).
 
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
