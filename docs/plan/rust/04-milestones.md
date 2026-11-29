@@ -280,8 +280,13 @@ Automations section) is [02-ui.md](02-ui.md)'s.
 
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
-[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
-G5.4's Telemetry tab.
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are built too
+(`huntaway-hosts::push`, `huntaway-platform::telemetry`, `hub.push.*`, `admin.telemetry*`, the OTLP receiver, `huntaway-rs
+telemetry`): [01-crates.md](01-crates.md#as-built-in-r711-push-and-telemetry-huntaway-hostspush-huntaway-platformtelemetry);
+the telemetry rows of the areas not ported yet (tokens, side calls, review statistics, merge requests, automations)
+come with them. G5.4's "Telemetry tab" is the host page's Telemetry section (the React analytics page has no Telemetry
+tab), built with G5.2, and Settings → Notifications' permission and push with R7.11's UI:
+[02-ui.md](02-ui.md#as-built-notifications-and-push-r711s-ui).
 
 ## R8: hosts
 

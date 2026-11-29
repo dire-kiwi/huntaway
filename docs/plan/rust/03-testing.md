@@ -106,6 +106,14 @@ pull request read from GitHub's answer, what is news, logs, the merged watcher's
 operations over two copies of one fake GitHub behind a recorder of every gh call's arguments and GitHub and git
 variables: the same answers, the same calls with the same environment, and the same states after.
 
+**Push** (R7.11): `wire-cases.json` subscribes a device at 127.0.0.1's port 9 (nothing listens, so no real push
+service is reached), changes it, tests it (both hosts word the failure as Effect's `HttpClient` does) and removes it;
+the board's public key is each host's own. `scripts/push-wire.mjs --ts <env> --rust <env> [--run]` (two
+`--seed --fake-claude` servers) subscribes a device of fresh keys on each host at one recording endpoint it runs, and
+compares what arrives, decrypted: a test push, and with `--run` what a fake agent's run's end pushes ("Ready to
+review", after its grace). **Telemetry**: its cases set a ClickHouse on the closed port, refuse bad URLs and names,
+test one that isn't there, and turn it off; no test reaches a real ClickHouse (the crates' tests run a fake one).
+
 A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
 answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
 takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the

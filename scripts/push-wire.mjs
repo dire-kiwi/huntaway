@@ -6,7 +6,7 @@
 //
 //   scripts/test-server.sh --seed --no-agents --fake-claude > $TMPDIR/ts-env
 //   scripts/test-server.sh --rust --seed --no-agents --fake-claude > $TMPDIR/rs-env
-//   node tests/parity/push-wire.mjs --ts $TMPDIR/ts-env --rust $TMPDIR/rs-env [--run]
+//   node scripts/push-wire.mjs --ts $TMPDIR/ts-env --rust $TMPDIR/rs-env [--run]
 //
 // The events: a test push (`hub.push.test`), and with --run a task of the seed's project sent a message, whose fake
 // agent's run ends: what that pushes (on a `--seed --fake-claude` server). Exits 1 if anything differs.
@@ -17,7 +17,7 @@ import { createServer } from "node:http"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const args = process.argv.slice(2)
 const opt = (name) => {
   const i = args.indexOf(name)
@@ -104,7 +104,10 @@ const shape = (label, d, g, names) => {
   let signed = false
   if (m) {
     const k = Buffer.from(m[4], "base64url")
-    const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: k.subarray(1, 33).toString("base64url"), y: k.subarray(33).toString("base64url") }, format: "jwk" })
+    const key = createPublicKey({
+      key: { kty: "EC", crv: "P-256", x: k.subarray(1, 33).toString("base64url"), y: k.subarray(33).toString("base64url") },
+      format: "jwk",
+    })
     signed = verify("sha256", Buffer.from(`${m[1]}.${m[2]}`), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(m[3], "base64url"))
   }
   return {
@@ -163,7 +166,9 @@ if (withRun) {
   // A task of the seed's project, sent a message: its fake agent's run, and what its end pushes.
   for (const label of ["ts", "rust"]) {
     const s = state[label]
-    const task = await rpc(s.env, "tasks.create", { task: { project_id: s.vars.HUNTAWAY_TEST_PROJECT, title: "Push parity", status: "in_progress", use_worktree: false } })
+    const task = await rpc(s.env, "tasks.create", {
+      task: { project_id: s.vars.HUNTAWAY_TEST_PROJECT, title: "Push parity", status: "in_progress", use_worktree: false },
+    })
     s.names.push([task.id, "<task>"], [task.key, "<key>"])
     // Pinned, so the TypeScript host's title from the first message doesn't replace it (the Rust host has none yet).
     await rpc(s.env, "tasks.update", { id: task.id, patch: { title_pinned: true } })

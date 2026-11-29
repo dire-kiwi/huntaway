@@ -27,7 +27,7 @@ rust/
   flow/          huntaway-flow           review, merge, workflows, automations
   assistant/     huntaway-assistant      docs (task documents), assistant, lsp, learning
   mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins
-  hosts/         huntaway-hosts          push, hosts
+  hosts/         huntaway-hosts          push (R7.11), hosts
   machine/       huntaway-machine        terminal, desktop, spaces, browser, speech
   update/        huntaway-update         update, analytics
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
@@ -111,7 +111,7 @@ the run folder; tasks belong to the service that started them; time, processes a
   group of its own, killed with its children when its time is up or its future is dropped; output capped at 16 MiB a
   stream), **`Secrets`**, **`Identity`**, the **import guard**, **`logging`** (the `server.log` line, from `tracing`
   events: `tracing::info!(module = "tasks", "…")`), **`progress`** (`HUNTAWAY_PROGRESS`) and **`Lag`**.
-- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
+- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`: R7.11, below), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
   with the first task that needs it.
 
 **A panic does not unwind in a debug build.** Cranelift (the dev profile's code generator) doesn't support unwinding:
@@ -513,8 +513,8 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
   in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
   R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
-  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
-  telemetry (R7.11).
+  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy). The merged watcher's
+  telemetry is sent (R7.11).
 - **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
   and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
   `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and
@@ -810,6 +810,53 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   compared on a seeded board with a task's worktree, a stray worktree, a folder that isn't one and a hard link, each
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
+
+#### As built in R7.11 (push and telemetry): `huntaway-hosts::push`, `huntaway-platform::telemetry`
+
+- **`huntaway-hosts`** (`rust/hosts`, new; the hosts area comes with R8) has `push`: `crypto` (push/crypto.ts on
+  RustCrypto's `p256`, `hkdf`, `aes-gcm`, `sha2`: RFC 8291's `aes128gcm` checked against the RFC's example, RFC 8292's
+  token; `decrypt` is packages/testing's `decryptPush`), `rules` (rules.ts, over a task's wire JSON), `web_push`
+  (WebPush.ts: the `vapid_key` secret, the same JWK `{d,x,y}` the TypeScript keeps, so either host's subscriptions keep
+  working on the other; one delivery over reqwest, 30 s) and `Push` (Push.ts: subscriptions, the watcher over `Events`
+  with its baseline, prompts, the review's grace, replies, reports, `note_move`). Rows are
+  `huntaway_store::rows::push` (`push_subscriptions`). Push's clock is its own (`Push::with_test_clock`, `advance`):
+  tokio's paused clock would also time out the HTTP to the fake push service. A transport failure says Effect's words
+  (`Transport error (POST <url>)`), so a device's `last_error` reads the same from both hosts.
+- **`huntaway-platform::telemetry`**: `Telemetry` (Telemetry.ts and TelemetryRepo.ts: the outbox, batches and their
+  tokens, the in-flight batch, backoff and setup errors, limits, `telemetry_dropped`, the minute's metrics, the agents'
+  variables, `status`/`update`/`test`), `clickhouse` (the HTTP client, `split_url`, the error classes, gzip from 1 KiB),
+  `schema` (`schema.sql` is the TypeScript's `SCHEMA` byte for byte), `otlp` (the variables, the OTLP/JSON mapping and
+  its `KEEP` list) and `backfill` (`collect`). Rows are `huntaway_store::rows::telemetry`. The logs tee is
+  `logging::TeeLayer` beside the line writer, handing lines to `Telemetry::queue_log` (`install_tee`). A row is JSON in
+  the TypeScript's spread order (the task's columns, the row's, then `ts`, `host_id`, `host_name`, `version`), so the
+  outbox and what reaches ClickHouse are the same text on both hosts.
+- **How an area sends**: every area holds the `Db`, so the `Db` carries the host's telemetry (`db.telemetry()`, set by
+  `rpc::Server::new`; none in tests that don't set it). Rows are written in transactions of their own: inside a
+  `Db::tx` an area uses `tx.after_commit` (a row sent inside one is dropped with a warning, not deadlocked). Sent so
+  far: `task_status` (the reactor), `run_start` and a Claude run's OTEL variables (`huntaway-runs`' launch, through
+  `Prepared::run_start`), `permission` (`ApprovalRules::record_in` after commit, and `settle` with its wait), `merge`
+  merged (`MergedWatcher`), `board_tool` (`ToolCalls`, only for a call that began once the host sent), `server_start`
+  and `telemetry_dropped`. **Not yet, each with its area**: `run_usage`/`run_end` (`Tokens`: this host counts no tokens
+  yet), `side_call` (`SideCalls`), `review` (`ReviewStats`), `merge` requested (`Merges`), `automation_run`, Codex's
+  `-c` overrides (`codex_overrides` is there for R6.1's launch).
+- **The server**: `Server.push`, `Server.lag` (made by `Server::new` now; `main.rs` runs its ticker) and
+  `Server.telemetry`; `main.rs` spawns the push watcher and telemetry's exporter (`spawn_exporter`: the loop, the
+  minute's metrics, `server_start`) and gives telemetry the port. RPCs: `hub.push.*` (rpc/push.rs), `admin.telemetry`,
+  `updateTelemetry`, `testTelemetry`, `eventLoop` (rpc/telemetry.rs). `POST /api/otlp/<run>/v1/<signal>` is in
+  `http.rs`. `tasks.update` notes a move it makes (`Push::note_move`). `huntaway-rs telemetry init|test|backfill`
+  (`telemetry_cli.rs`, the same flags, words and exit codes as `huntaway telemetry`).
+- **Not ported**: `hub.devices.*` (pairing, `hosts/Devices.ts`, is R8's), Expo push and answer tokens (as in the
+  TypeScript, for the phone app); `heap_used_bytes` is the process's anonymous resident memory (`RssAnon`), as there is
+  no VM heap, and `server_start` has no `node` attribute.
+- **Checked**: `crypto.test.ts`, `rules.test.ts` and `Push.test.ts`'s cases against a push service on 127.0.0.1
+  (`rust/hosts/tests/push.rs`); `Telemetry.test.ts`'s, `backfill.test.ts`'s and the ClickHouse cases against a fake
+  ClickHouse (`rust/platform/tests/telemetry.rs`), `otlp.test.ts`'s mapping and its receiver case
+  (`rust/server/tests/otlp.rs`); on the wire, 31 cases in `wire-cases.json` (`hub.push.*`, `admin.telemetry*`,
+  `admin.eventLoop`), the same bytes over both transports; `scripts/push-wire.mjs`: both hosts' test push and a
+  fake agent's run's "Ready to review", sent to one recording endpoint, decrypted with each device's keys, the same
+  headers, VAPID token, RFC 8188 header, record length and message; the outbox rows of a move, a run's start and its
+  move to In review, the same text on both hosts (ids aside); `telemetry backfill --dry-run` and `telemetry test` give
+  the same output on one folder.
 
 #### As built in R7.3: automations (`huntaway-flow::automations`)
 
