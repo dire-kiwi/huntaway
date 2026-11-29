@@ -23,11 +23,14 @@
 # the step's run (the fake sleeps 3 s), sees it end and goes on with the workflow run (runs-swap.mjs workflow-start,
 # workflow-finish).
 #
-# Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers.
+# Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers. With
+# HUNTAWAY_FAKES=rust the fake codex is rust/testing's (tests/parity/fakes.sh).
 set -euo pipefail
 shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=tests/parity/fakes.sh
+. "$root/tests/parity/fakes.sh"
 test_server=$root/scripts/test-server.sh
 keep="" agent=claude start=start finish=finish
 while [[ $# -gt 0 ]]; do
@@ -65,7 +68,7 @@ rs_bin=$root/target/debug/huntaway-rs
 # round <name> <first: ts|rust> <second: ts|rust> [--background]
 round() {
   local name=$1 first=$2 second=$3 mode=${4:-} env=$work/$1-env
-  local args=(--seed --fake-claude --codex-bin "$root/packages/testing/bin/fake-codex")
+  local args=(--seed --fake-claude --codex-bin "$fake_codex")
   [[ $first == rust ]] && args+=(--rust)
   # A review's end looks for the task's pull request: gh is the fake GitHub's, never the machine's.
   [[ $start == review-start || $start == workflow-start ]] && args+=(--fake-gh)
