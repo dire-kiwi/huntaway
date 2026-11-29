@@ -157,9 +157,15 @@ fn header(
                     .hover(|s| s.bg(theme::white(0.05)))
                     .child(icon(Icon::Plus, 14., theme::muted()))
                     .on_click(move |_, window, cx| {
+                        let opened = crate::new_task::Opened {
+                            project: None,
+                            store: add.read(cx).store.clone(),
+                            group: None,
+                        };
                         crate::extras::open_new_task_in(
                             &add,
                             ws(Status::Todo),
+                            opened,
                             Some(name.clone()),
                             window,
                             cx,

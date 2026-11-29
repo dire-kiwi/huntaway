@@ -12,6 +12,7 @@ use gpui::{
     AppContext, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
     ParentElement, Render, Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
@@ -32,9 +33,11 @@ pub struct TaskPanel {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// Shows the route's task whatever page it's on (the task page), not only over a board.
     pub any_page: bool,
-    /// Where the page was when the left button was pressed outside the side panel: the click that ends there closes
-    /// it, unless it went somewhere or opened a dialog (TaskView.tsx's click outside).
-    press_from: Option<String>,
+    /// Where the page was when the mouse was pressed outside the side panel (see its `on_mouse_up_out`).
+    pressed_from: Option<String>,
+    /// The task the panel shows: when it changes (another, or none), a subagent's thread shown in it is left, so
+    /// the task opens again on its main thread (Thread.tsx's subagent view is the open panel's).
+    shown_task: Option<String>,
     _follow: gpui::Task<()>,
 }
 
@@ -56,17 +59,30 @@ impl TaskPanel {
                 }
             }
         });
+        // Escape with nothing focused (the button pressed last went with the frame it was in) closes it too, as the
+        // page's Escape does (TaskPanel's, on the window).
+        cx.observe_keystrokes(|this, e, window, cx| {
+            if e.keystroke.key == "escape"
+                && window.focused(cx).is_none()
+                && (this.panel.is_some() || this.modal.is_some())
+                && !crate::thread::agents::escape(cx)
+            {
+                this.close(this.modal.is_some());
+            }
+        })
+        .detach();
         Self {
             client,
             router,
             store,
             panel: None,
-            press_from: None,
             modal: None,
             content_left: 240.,
             focus: cx.focus_handle(),
             on_drawn: None,
             any_page: false,
+            pressed_from: None,
+            shown_task: None,
             _follow: follow,
         }
     }
@@ -120,6 +136,24 @@ impl TaskPanel {
         v
     }
 
+    /// Where the page is (its path and query).
+    fn href(&self) -> String {
+        self.router
+            .location
+            .with(|l| format!("{}{}", l.pathname, l.search))
+    }
+
+    /// Whether a click outside the side panel leaves it open: a task's dialog is open over the page, or a field in it
+    /// holds something unsaved (React's `[data-task-modal]` and `[data-draft]`; a dialog the click opens is left to the
+    /// page it's on).
+    fn keeps(&self, cx: &gpui::App) -> bool {
+        self.modal.is_some()
+            || self
+                .panel
+                .as_ref()
+                .is_some_and(|v| v.read(cx).has_draft(cx))
+    }
+
     fn close(&self, modal: bool) {
         if modal {
             self.router.close_task_modal(false);
@@ -145,13 +179,28 @@ impl Render for TaskPanel {
             .absolute()
             .inset_0()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                if e.keystroke.key != "escape" {
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                // Escape is left to a field being typed in (TaskPanel's).
+                if e.keystroke.key != "escape"
+                    || window
+                        .context_stack()
+                        .iter()
+                        .any(|c| c.contains("TextInput"))
+                {
                     return;
                 }
                 cx.stop_propagation();
+                // An open Agents list closes, a subagent's thread goes back, before the task closes.
+                if crate::thread::agents::escape(cx) {
+                    return;
+                }
                 this.close(this.modal.is_some());
             }));
+        let shown = panel.as_ref().map(|p| p.task_id.clone());
+        if shown != self.shown_task {
+            self.shown_task = shown;
+            crate::thread::leave_subagent(cx);
+        }
         let Some(panel) = panel else {
             self.panel = None;
             return self.with_modal(root, modal_id, vw, vh, narrow, window, cx);
@@ -175,9 +224,36 @@ impl Render for TaskPanel {
                 }
             });
         }
-        let frame = div().bg(theme::bg()).min_w_0().overflow_hidden();
+        // The width it's given inside the frame's borders.
+        let content = (vw - self.content_left).max(0.);
+        let side_w = (content / 2.).max((content - 48.).min(480.));
+        let inner = if narrow {
+            vw
+        } else if panel.expanded {
+            dialog_width(vw) - 2.
+        } else {
+            side_w - 1.
+        };
+        view.update(cx, |v, _| v.set_frame_width(Some(inner)));
+        // A press in it that no field in it took the keyboard for gives it the keyboard (as a click on a button
+        // focuses it in the page), so Escape closes it.
+        let frame = div()
+            .bg(theme::bg())
+            .min_w_0()
+            .overflow_hidden()
+            .on_any_mouse_down(cx.listener(|this, _, window, cx| {
+                if !this.focus.contains_focused(window, cx) {
+                    window.focus(&this.focus, cx);
+                }
+            }));
         if narrow {
-            root = root.child(frame.absolute().inset_0().child(view));
+            root = root.child(
+                frame
+                    .absolute()
+                    .inset_0()
+                    .child(view)
+                    .a11y(frame_node("animate-slide-in-right absolute inset-0 z-30")),
+            );
         } else if panel.expanded {
             let this = cx.entity();
             root = root
@@ -191,11 +267,12 @@ impl Render for TaskPanel {
                             this.read(cx).close(false)
                         }),
                 )
-                .child(dialog(frame, vw, vh).occlude().child(view));
+                .child(dialog(frame, vw, vh).occlude().child(view).a11y(frame_node(
+                    "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:inset-y-8",
+                )));
         } else {
             // `absolute top-12 right-0 bottom-0 w-1/2 min-w-[min(100%-3rem,480px)]` of the page's content.
-            let content = (vw - self.content_left).max(0.);
-            let w = (content / 2.).max((content - 48.).min(480.));
+            let w = side_w;
             let this = cx.entity();
             root = root.child(
                 frame
@@ -209,43 +286,65 @@ impl Render for TaskPanel {
                     .border_color(theme::line())
                     .shadow(theme::shadow_2xl(0.5))
                     .occlude()
+                    // A click outside closes it (TaskPanel's), unless it opened another task or page or a dialog, or
+                    // there's something unsaved in it: pressed outside, where from; once the click is done, closed if
+                    // that's still where it is.
                     .on_mouse_down_out({
                         let this = this.clone();
                         move |e, _, cx| {
-                            // The left button, no dialog open over the page (whose backdrop closes just it).
+                            // A click in a dialog over the page (one of the task's, a page full screen) isn't
+                            // outside it.
                             let from = (e.button == MouseButton::Left
-                                && !huntaway_widgets::modal::any_open())
-                            .then(|| this.read(cx).router.location.get().url());
-                            this.update(cx, |p, _| p.press_from = from);
+                                && !huntaway_widgets::modal::overlay_shown())
+                                .then(|| this.read(cx).keeps(cx))
+                                .filter(|keep| !keep)
+                                .map(|_| this.read(cx).href());
+                            this.update(cx, |p, _| p.pressed_from = from);
                         }
                     })
-                    .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
-                        let Some(from) = this.update(cx, |p, _| p.press_from.take()) else {
+                    .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                        let Some(from) = this.update(cx, |p, _| p.pressed_from.take()) else {
                             return;
                         };
-                        // Once the click has done what it does.
                         let this = this.clone();
-                        window.defer(cx, move |_, cx| {
+                        // After what the click does (a card's click opens its task as the mouse comes up).
+                        cx.defer(move |cx| {
                             let me = this.read(cx);
-                            if me.modal.is_none()
+                            if me.href() == from
+                                && !me.keeps(cx)
                                 && !huntaway_widgets::modal::any_open()
-                                && me.router.location.get().url() == from
                             {
                                 me.close(false);
                             }
                         });
                     })
-                    .child(view),
+                    .child(view)
+                    .a11y(frame_node(
+                        "animate-slide-in-right absolute top-12 right-0 bottom-0 z-30 w-1/2 min-w-[min(100%-3rem,480px)] border-l border-line shadow-2xl shadow-black/50",
+                    )),
             );
         }
         self.with_modal(root, modal_id, vw, vh, narrow, window, cx)
     }
 }
 
+/// The mirror's node for the panel's box, with the React element's classes (TaskPanel's, which checks read).
+fn frame_node(class: &'static str) -> Node {
+    Node::new(Role::Generic)
+        .key("task-panel")
+        .attr("class", class)
+}
+
+/// The dialog's width in a window `vw` wide.
+fn dialog_width(vw: f32) -> f32 {
+    let ix = if vw >= 768. { 40. } else { 12. };
+    (vw - 2. * ix).min(1400.)
+}
+
 /// The dialog's box: `fixed inset-3 md:inset-x-10 md:inset-y-8 mx-auto max-w-[1400px] rounded-xl border shadow-2xl`.
 fn dialog(frame: gpui::Div, vw: f32, vh: f32) -> gpui::Stateful<gpui::Div> {
-    let (ix, iy) = if vw >= 768. { (40., 32.) } else { (12., 12.) };
-    let w = (vw - 2. * ix).min(1400.);
+    let iy = if vw >= 768. { 32. } else { 12. };
+    let w = dialog_width(vw);
     frame
         .id("task-dialog")
         .absolute()
@@ -276,6 +375,9 @@ impl TaskPanel {
             return root.into_any_element();
         };
         let view = self.view_for(true, &id, Mode::Modal, window, cx);
+        view.update(cx, |v, _| {
+            v.set_frame_width(Some(if narrow { vw } else { dialog_width(vw) - 2. }))
+        });
         let this = cx.entity();
         let frame = div().bg(theme::bg()).min_w_0().overflow_hidden();
         let boxed = if narrow {
@@ -283,15 +385,34 @@ impl TaskPanel {
         } else {
             dialog(frame, vw, vh)
         };
+        // `<div data-task-modal className="fixed inset-0 …">` round the dialog (TaskModal).
         root.child(
             div()
-                .id("modal-backdrop")
                 .absolute()
                 .inset_0()
-                .bg(black(0.6))
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| this.read(cx).close(true)),
+                .child(
+                    div()
+                        .id("modal-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .bg(black(0.6))
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            this.read(cx).close(true)
+                        }),
+                )
+                .child(boxed.occlude().child(view).a11y(
+                    Node::new(Role::Dialog).name("Task").attr(
+                        "class",
+                        "fixed inset-3 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line bg-bg shadow-2xl shadow-black/50 md:inset-x-10 md:inset-y-8",
+                    ),
+                ))
+                .a11y(
+                    Node::new(Role::Generic)
+                        .key("task-modal")
+                        .attr("data-task-modal", "")
+                        .attr("class", "fixed inset-0 z-50 bg-black/60"),
+                ),
         )
-        .child(boxed.occlude().child(view))
         .into_any_element()
     }
 }

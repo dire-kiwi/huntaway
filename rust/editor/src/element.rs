@@ -152,7 +152,7 @@ impl Layout {
     }
 
     /// `full_line`: as tall as the line (a text area), else as the font (a single-line field).
-    fn selection_rects(
+    pub(crate) fn selection_rects(
         &self,
         range: Range<usize>,
         font_size: Pixels,
@@ -254,6 +254,35 @@ fn lay_out(
     (lines, rows, size(width, y))
 }
 
+/// The text's runs, a mark's in its own colour.
+fn marked_runs(len: usize, marks: &[crate::input::Mark], font: &Font, color: Hsla) -> Vec<TextRun> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut sorted: Vec<&crate::input::Mark> = marks
+        .iter()
+        .filter(|m| m.text.is_some() && m.range.start < m.range.end && m.range.end <= len)
+        .collect();
+    sorted.sort_by_key(|m| m.range.start);
+    for m in sorted {
+        if m.range.start < at {
+            continue;
+        }
+        if m.range.start > at {
+            out.push(run(m.range.start - at, font, color));
+        }
+        out.push(run(
+            m.range.end - m.range.start,
+            font,
+            m.text.unwrap_or(color),
+        ));
+        at = m.range.end;
+    }
+    if len > at || out.is_empty() {
+        out.push(run(len - at, font, color));
+    }
+    out
+}
+
 fn run(len: usize, font: &Font, color: Hsla) -> TextRun {
     TextRun {
         len,
@@ -274,6 +303,7 @@ pub(crate) struct Prepainted {
     layout: Option<Layout>,
     placeholder: Vec<Line>,
     selection: Vec<PaintQuad>,
+    marks: Vec<PaintQuad>,
     caret: Option<PaintQuad>,
     mask: Bounds<Pixels>,
 }
@@ -384,6 +414,7 @@ impl gpui::Element for TextElement {
         let placeholder_text = input.placeholder_text();
 
         let color = style.text;
+        let marks = input.display_marks();
         let runs: Vec<TextRun> = match &marked {
             Some(m) => [
                 run(m.start, &font, color),
@@ -400,7 +431,7 @@ impl gpui::Element for TextElement {
             .into_iter()
             .filter(|r| r.len > 0)
             .collect(),
-            None => vec![run(text.len(), &font, color)],
+            None => marked_runs(text.len(), &marks, &font, color),
         };
         let text_len = text.len();
         let (lines, rows, content) =
@@ -458,6 +489,31 @@ impl gpui::Element for TextElement {
         layout.scroll = scroll;
 
         let origin = bounds.origin - scroll;
+        // The marks' boxes: their background, and the ring a pixel outside it.
+        let mark_quads: Vec<PaintQuad> = marks
+            .iter()
+            .flat_map(|m| {
+                layout
+                    .selection_rects(m.range.clone(), style.font_size, false)
+                    .into_iter()
+                    .flat_map(|r| {
+                        let r = r + origin;
+                        let ring = m.ring.map(|ring| {
+                            gpui::quad(
+                                r.dilate(px(1.)),
+                                px(4.),
+                                gpui::transparent_black(),
+                                px(1.),
+                                ring,
+                                gpui::BorderStyle::Solid,
+                            )
+                        });
+                        let bg = m.background.map(|bg| fill(r, bg).corner_radii(px(3.)));
+                        ring.into_iter().chain(bg)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
         let selection_quads = layout
             .selection_rects(selection, style.font_size, multiline)
             .into_iter()
@@ -487,6 +543,7 @@ impl gpui::Element for TextElement {
             layout: Some(layout),
             placeholder,
             selection: selection_quads,
+            marks: mark_quads,
             caret,
             mask,
         }
@@ -522,6 +579,9 @@ impl gpui::Element for TextElement {
                 bounds: prepaint.mask,
             }),
             |window| {
+                for quad in prepaint.marks.drain(..) {
+                    window.paint_quad(quad);
+                }
                 let over = self.input.read(cx).style().selection_over_text;
                 if !over {
                     for quad in prepaint.selection.drain(..) {

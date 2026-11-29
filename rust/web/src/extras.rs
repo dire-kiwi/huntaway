@@ -132,7 +132,7 @@ fn apply(extras: &Entity<Extras>, s: Switches, mark_drawn: fn(), cx: &mut App) {
         });
         let mut waits = false;
         if let Some(st) = &s.new {
-            huntaway_ui::extras::open_new_task(extras, status(st), window, cx);
+            huntaway_ui::extras::open_new_task(extras, status(st), Default::default(), window, cx);
             if let Some(dialog) = extras.read(cx).new_task.clone() {
                 if let Some(text) = &s.text {
                     dialog.update(cx, |d, cx| d.set_text(text, cx));

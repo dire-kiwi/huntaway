@@ -135,6 +135,8 @@ fn skill_source(skills: Vec<String>) -> huntaway_editor::completion::CompletionS
             width: px(224.),
             caret: None,
             below_line: false,
+            name: None,
+            enter_breaks: false,
         })
     })
 }

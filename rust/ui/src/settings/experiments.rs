@@ -76,7 +76,7 @@ impl SettingsPage {
                         let checked = shown.iter().any(|s| s == id);
                         let (this, host, shown) = (this.clone(), host.clone(), shown.clone());
                         let row = toggle_field(
-                            Toggle::new(SharedString::from(format!("experiment-{id}")), checked, e.name)
+                            Toggle::new(SharedString::from(format!("experiment-{id}")), checked, huntaway_a11y::text(e.name))
                                 .on_change(move |value, _, cx| {
                                     let Some(host) = host.clone() else { return };
                                     let mut next: Vec<String> =

@@ -290,8 +290,13 @@ pub fn kanban(
                             .pb(px(7.))
                             .child(status_icon(ws(s), 14))
                             .child(
-                                text(12.5, 18.75)
-                                    .child(huntaway_a11y::text(model::status_label(s))),
+                                // `<span className="font-medium">`, which checks find the column's name by.
+                                text(12.5, 18.75).child(
+                                    model::status_label(s).a11y(
+                                        huntaway_a11y::text_node(model::status_label(s))
+                                            .attr("class", "font-medium"),
+                                    ),
+                                ),
                             )
                             .child(
                                 text(12., 18.)

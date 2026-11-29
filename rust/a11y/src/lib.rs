@@ -38,6 +38,8 @@ pub enum Role {
     TextBox,
     /// A text area.
     TextArea,
+    /// `<input type="file">`: files given to it are handed to its handler ([`Request::File`]).
+    FileInput,
     Checkbox,
     Switch,
     Radio,
@@ -74,6 +76,17 @@ pub enum Role {
     List,
     ListItem,
     Image,
+    /// A picture as React draws one: an `<img>` (its `alt` an attribute).
+    Img,
+    /// An icon as React draws one (a lucide `<svg>`, its class an attribute).
+    Svg,
+    /// An HTML table's parts, as React's are (`<tr>`, `<td>`, `<th>`, `<thead>`): the mirror gives a row (and a head)
+    /// its cells' text, a tab between each, as a page's `innerText` reads a table row, and makes no elements for what's
+    /// in a cell but icons.
+    TableRow,
+    TableCell,
+    TableHeaderCell,
+    TableHead,
     Separator,
     ProgressBar,
     Table,
@@ -113,6 +126,7 @@ impl Role {
             Link => ("a", None),
             TextBox => ("input", None),
             TextArea => ("textarea", None),
+            FileInput => ("input", None),
             Checkbox => ("input", None),
             Radio => ("input", None),
             Switch => ("button", Some("switch")),
@@ -142,6 +156,12 @@ impl Role {
             List => ("ul", None),
             ListItem => ("li", None),
             Image => ("div", Some("img")),
+            Img => ("img", None),
+            Svg => ("svg", None),
+            TableRow => ("tr", Some("row")),
+            TableCell => ("td", Some("cell")),
+            TableHeaderCell => ("th", Some("columnheader")),
+            TableHead => ("thead", Some("rowgroup")),
             Separator => ("div", Some("separator")),
             ProgressBar => ("div", Some("progressbar")),
             Table => ("div", Some("table")),
@@ -173,6 +193,8 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// A file input's mirror was given a file (a script's `setInputFiles`, a file dropped on it): its name and bytes.
+    File { name: String, data: Vec<u8> },
     /// A [`Node::scroller`]'s content is to be scrolled to `x`, `y` (CSS pixels from its start): its mirror was
     /// scrolled from the page (a script's `scrollTo`, `scrollTop`, `scrollIntoView`).
     Scroll { x: f32, y: f32 },
@@ -232,6 +254,10 @@ pub struct Node {
     pub scroll: Option<Scroll>,
     /// It scrolls as this GPUI scroll handle has it, read once the frame is laid out ([`Node::scroll_handle`]).
     pub scroll_handle: Option<gpui::ScrollHandle>,
+    /// A text field's selection (UTF-16 offsets, as the DOM counts), which its mirror's follows as GPUI's changes.
+    pub selection: Option<Range<usize>>,
+    /// The box its siblings of the same group share (see [`Node::in_group`]).
+    pub group: Option<Box<Node>>,
 }
 
 impl std::fmt::Debug for Node {
@@ -331,6 +357,19 @@ impl Node {
         self.handler = Some(Rc::new(f));
         self
     }
+    /// Puts it in `group`, a node with a key that has no element of its own: the nodes recorded one after another
+    /// under the same parent with the same group's key are its children, and its box is theirs together. For the
+    /// React element round a run of rows that GPUI lays out as its parent's items (a virtual list's rows, which share
+    /// the list with a loader above them).
+    pub fn in_group(mut self, group: Node) -> Self {
+        self.group = Some(Box::new(group));
+        self
+    }
+    /// A text field's selection (UTF-16 offsets).
+    pub fn selection(mut self, selection: Range<usize>) -> Self {
+        self.selection = Some(selection);
+        self
+    }
     /// It's a scroller of content `width` by `height`, scrolled to `x`, `y`: its descendants are placed in its content
     /// (where they are, though scrolled out of its box), and the page's scrolling of it is a [`Request::Scroll`] to
     /// its handler.
@@ -393,6 +432,39 @@ pub fn button(text: impl Into<SharedString>) -> Node {
     Node::new(Role::Button).text(text)
 }
 
+/// A box scrolled by GPUI's `list` with `state`, as the page sees it (see [`Node::scroller`]): scrolled from the page,
+/// it scrolls the list, and `then` runs (what the list's own scroll handler would do on a wheel, which this doesn't
+/// call).
+pub fn list_scroller(
+    state: &gpui::ListState,
+    then: impl Fn(&mut Window, &mut App) + 'static,
+) -> Node {
+    let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
+    let max = f32::from(state.max_offset_for_scrollbar().y);
+    let viewport = state.viewport_bounds().size;
+    let state = state.clone();
+    Node::new(Role::Generic)
+        .scroller(
+            0.,
+            top,
+            f32::from(viewport.width),
+            f32::from(viewport.height) + max,
+        )
+        .handler(move |request, window, cx| {
+            if let Request::Scroll { y, .. } = request {
+                state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-y)));
+                then(window, cx);
+                window.refresh();
+            }
+        })
+}
+
+/// A box scrolled with a `ScrollHandle` (`overflow_y_scroll().track_scroll(handle)`), as the page sees it (see
+/// [`Node::scroll_handle`]), for an element it wraps ([`A11yExt::a11y`]).
+pub fn handle_scroller(handle: &gpui::ScrollHandle) -> Node {
+    Node::new(Role::Generic).scroll_handle(handle)
+}
+
 /// A run of text.
 pub fn text_node(text: impl Into<SharedString>) -> Node {
     Node::new(Role::Text).text(text)
@@ -423,6 +495,8 @@ pub struct Tree {
     stack: Vec<usize>,
     /// The nodes [`open`] began that [`close`] hasn't ended.
     opened: Vec<usize>,
+    /// The [`Node::within`] groups on the stack.
+    groups: Vec<usize>,
 }
 
 thread_local! {
@@ -452,6 +526,7 @@ fn begin_frame() {
         t.nodes.clear();
         t.stack.clear();
         t.opened.clear();
+        t.groups.clear();
     });
 }
 
@@ -468,10 +543,11 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
 /// isn't inside is closed first: its parent element ended without a [`close`].
-fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
+fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let mask = window.content_mask().bounds;
-    let clip = bounds.intersect(&mask);
+    let masked = bounds.intersect(&mask);
     let focused = node.has_focus || node.focus.as_ref().is_some_and(|f| f.is_focused(window));
+    let group = node.group.take();
     TREE.with(|t| {
         let mut t = t.borrow_mut();
         if let Some(key) = node.within.clone() {
@@ -484,7 +560,7 @@ fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
                 t.nodes.push(Placed {
                     node,
                     bounds,
-                    clip,
+                    clip: masked,
                     mask,
                     parent: Some(parent),
                     focused,
@@ -498,12 +574,68 @@ fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
             // close.
             let scroller =
                 t.nodes[top].node.scroll.is_some() || t.nodes[top].node.scroll_handle.is_some();
-            if t.opened.last() == Some(&top) && !scroller && !inside(&bounds, &t.nodes[top].bounds)
-            {
-                t.stack.pop();
+            let ends_open = t.opened.last() == Some(&top)
+                && !scroller
+                && !inside(&bounds, &t.nodes[top].bounds);
+            // A group ends with the first node after it that isn't one of its own.
+            let ends_group = t.groups.last() == Some(&top)
+                && group
+                    .as_ref()
+                    .is_none_or(|g| g.key != t.nodes[top].node.key);
+            if ends_open {
                 t.opened.pop();
+            } else if ends_group {
+                t.groups.pop();
             } else {
                 break;
+            }
+            t.stack.pop();
+        }
+        // In a scrolled box, what's scrolled out of it is where it is in its content (the mirror's box scrolls as far,
+        // and clips it), as a DOM element scrolled out of view is: a check finds it, and scrolls it into view.
+        let scrolled = t
+            .stack
+            .iter()
+            .any(|&i| t.nodes[i].node.scroll.is_some() || t.nodes[i].node.scroll_handle.is_some());
+        let clip = if scrolled && masked.size.width > gpui::px(0.) {
+            Bounds::new(
+                gpui::point(masked.origin.x, bounds.origin.y),
+                gpui::size(masked.size.width, bounds.size.height),
+            )
+        } else {
+            masked
+        };
+        if let Some(group) = group {
+            match t.groups.last().copied() {
+                Some(g) if t.stack.last() == Some(&g) => {
+                    let placed = &mut t.nodes[g];
+                    placed.bounds = placed.bounds.union(&bounds);
+                    placed.clip = if placed.clip.size.width > gpui::px(0.)
+                        && placed.clip.size.height > gpui::px(0.)
+                    {
+                        if clip.size.width > gpui::px(0.) && clip.size.height > gpui::px(0.) {
+                            placed.clip.union(&clip)
+                        } else {
+                            placed.clip
+                        }
+                    } else {
+                        clip
+                    };
+                }
+                _ => {
+                    let parent = t.stack.last().copied();
+                    let index = t.nodes.len();
+                    t.nodes.push(Placed {
+                        node: *group,
+                        bounds,
+                        clip,
+                        mask,
+                        parent,
+                        focused: false,
+                    });
+                    t.stack.push(index);
+                    t.groups.push(index);
+                }
             }
         }
         let parent = t.stack.last().copied();
@@ -529,6 +661,9 @@ fn pop_to(index: usize) {
             if t.opened.last() == Some(&top) {
                 t.opened.pop();
             }
+            if t.groups.last() == Some(&top) {
+                t.groups.pop();
+            }
             if top == index {
                 break;
             }
@@ -541,6 +676,177 @@ fn pop_to(index: usize) {
 pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
     if enabled() {
         let at = push(node, bounds, window);
+        pop_to(at);
+    }
+}
+
+/// An element that lays out as nothing over its parent and runs `f` as it's prepainted, in its place among its
+/// siblings: for nodes recorded with [`leaf`] after what came before it (a virtual list's rows that aren't drawn).
+pub fn hook(f: impl FnOnce(&mut Window, &mut App) + 'static) -> Hook {
+    Hook {
+        f: Some(Box::new(f)),
+    }
+}
+
+/// What a [`hook`] runs.
+type HookFn = Box<dyn FnOnce(&mut Window, &mut App)>;
+
+/// [`hook`]'s element.
+pub struct Hook {
+    f: Option<HookFn>,
+}
+
+impl Element for Hook {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let style = gpui::Style {
+            position: gpui::Position::Absolute,
+            ..Default::default()
+        };
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if enabled()
+            && let Some(f) = self.f.take()
+        {
+            f(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+}
+
+/// `child`, whose nodes aren't recorded while `muted` (what isn't ready to be read yet: a list still measuring its
+/// rows, whose scroll isn't where it will be).
+pub fn mute(child: impl IntoElement, muted: bool) -> Muted {
+    Muted {
+        child: Some(child.into_any_element()),
+        muted,
+    }
+}
+
+/// [`mute`]'s element.
+pub struct Muted {
+    child: Option<AnyElement>,
+    muted: bool,
+}
+
+impl Element for Muted {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let mut child = self.child.take().expect("laid out once");
+        (child.request_layout(window, cx), child)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let was = enabled();
+        if self.muted {
+            set_enabled(false);
+        }
+        child.prepaint(window, cx);
+        set_enabled(was);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.paint(window, cx);
+    }
+}
+
+/// The keys of the nodes recorded so far in the frame being laid out.
+pub fn recorded_keys() -> std::collections::HashSet<SharedString> {
+    with_tree(|t| t.nodes.iter().filter_map(|p| p.node.key.clone()).collect())
+}
+
+/// [`leaf`] with `children` inside it, each at its bounds (the parts of a row drawn as one: its text runs, so its
+/// `textContent` is what the drawn row's is).
+pub fn leaf_with(node: Node, bounds: Bounds<Pixels>, children: Vec<Node>, window: &Window) {
+    if enabled() {
+        let at = push(node, bounds, window);
+        for child in children {
+            let c = push(child, bounds, window);
+            pop_to(c);
+        }
+        pop_to(at);
+    }
+}
+
+/// Records `node` at `bounds` from an element's prepaint, open for the nodes recorded until [`end`] with what this
+/// returns (a Markdown paragraph and its links). `None` while recording is off.
+pub fn begin(node: Node, bounds: Bounds<Pixels>, window: &Window) -> Option<usize> {
+    enabled().then(|| push(node, bounds, window))
+}
+
+/// Ends the node [`begin`] recorded.
+pub fn end(at: Option<usize>) {
+    if let Some(at) = at {
         pop_to(at);
     }
 }
@@ -772,6 +1078,17 @@ impl Element for Semantic {
     }
 }
 
+thread_local! {
+    /// The frames [`root`] has laid out, recorded or not.
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many frames have been laid out (the one being laid out, from inside one): for what a view notes it drew in a
+/// frame (a dialog over the page) to be read between frames.
+pub fn frame_number() -> u64 {
+    FRAMES.with(Cell::get)
+}
+
 /// The element round a window's view that starts each frame's tree: what's laid out after it in the same frame
 /// (deferred popovers) joins the tree at its top.
 pub fn root(child: impl IntoElement) -> Root {
@@ -804,6 +1121,7 @@ impl Element for Root {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
+        FRAMES.with(|f| f.set(f.get() + 1));
         let mut child = self.child.take().expect("laid out once");
         (child.request_layout(window, cx), child)
     }

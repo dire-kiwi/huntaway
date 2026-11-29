@@ -177,6 +177,7 @@ pub struct Select {
     disabled: bool,
     open: bool,
     aria_label: Option<SharedString>,
+    /// Its `title` (what it picks, where its own text is the option shown).
     title: Option<SharedString>,
     style: StyleRefinement,
 }
@@ -211,7 +212,7 @@ impl Select {
         self.aria_label = Some(label.into());
         self
     }
-    /// Its `title` (a native select's tooltip).
+    /// Its `title`, as the React `Select`'s.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self

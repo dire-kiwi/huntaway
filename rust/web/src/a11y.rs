@@ -31,7 +31,29 @@ fn paths(tree: &Tree) -> Vec<String> {
         let key = match &placed.node.key {
             Some(k) => format!("k:{k}"),
             None => {
-                let kind = format!("{:?}", placed.node.role);
+                let role = placed.node.role;
+                // A control or a run of text is kept by what it's called among its siblings, so one that comes in
+                // before it (a pill in front of the tabs) doesn't take its element, which a click aimed at it would
+                // then reach.
+                let named = matches!(
+                    role,
+                    Role::Text
+                        | Role::Button
+                        | Role::Link
+                        | Role::Tab
+                        | Role::MenuItem
+                        | Role::MenuItemCheckbox
+                        | Role::MenuItemRadio
+                        | Role::Option
+                        | Role::Checkbox
+                        | Role::Radio
+                        | Role::Switch
+                        | Role::ComboBox
+                );
+                let kind = match placed.node.label().filter(|_| named) {
+                    Some(l) => format!("{role:?}:{}", l.chars().take(40).collect::<String>()),
+                    None => format!("{role:?}"),
+                };
                 let n = counts[parent].entry(kind.clone()).or_default();
                 *n += 1;
                 format!("{kind}{n}")
@@ -52,6 +74,7 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
         Role::TextBox => Some("text"),
         Role::Checkbox => Some("checkbox"),
         Role::Radio => Some("radio"),
+        Role::FileInput => Some("file"),
         _ => None,
     }
 }
@@ -159,6 +182,9 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
+            if let Some(sl) = &n.selection {
+                set("sl", json!([sl.start, sl.end]));
+            }
             if let Some(sc) = scrolls[i] {
                 set("sc", json!([sc.x, sc.y, sc.width, sc.height, sc.smooth]));
             }
@@ -223,6 +249,14 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                // The file's name, a NUL, and its bytes as a string of chars 0-255.
+                "file" => {
+                    let (name, data) = text.split_once('\0').unwrap_or((text.as_str(), ""));
+                    Request::File {
+                        name: name.to_owned(),
+                        data: data.chars().map(|c| c as u32 as u8).collect(),
+                    }
+                }
                 "scroll" => Request::Scroll {
                     x: start as f32,
                     y: end as f32,

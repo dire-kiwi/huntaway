@@ -565,18 +565,10 @@ pub fn graph(
 }
 
 /// Opens the new task dialog, for a task in column `status`: on a pen's tab, for a task in its pen.
-pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
-    open_new_task_at(this, status, None, None, None, window, cx)
-}
-
-/// Opens the new task dialog in project `project` (a project's board's) or group `group` (a group's), keeping its
-/// draft in `store`; on a pen's tab, for a task in its pen.
-pub fn open_new_task_at(
+pub fn open_new_task(
     this: &Entity<Extras>,
     status: Status,
-    project: Option<String>,
-    group: Option<(String, String)>,
-    store: Option<huntaway_client::storage::Store>,
+    opened: crate::new_task::Opened,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -587,37 +579,20 @@ pub fn open_new_task_at(
             .flatten()
             .map(|t| t.name)
     };
-    open_new_task_with(this, status, pen, project, group, store, window, cx);
+    open_new_task_in(this, status, opened, pen, window, cx);
 }
 
 /// Opens the new task dialog for a task in column `status` and in pen `pen` (a pen's row's +).
 pub fn open_new_task_in(
     this: &Entity<Extras>,
     status: Status,
+    opened: crate::new_task::Opened,
     pen: Option<String>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    open_new_task_with(this, status, pen, None, None, None, window, cx);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn open_new_task_with(
-    this: &Entity<Extras>,
-    status: Status,
-    pen: Option<String>,
-    project: Option<String>,
-    group: Option<(String, String)>,
-    store: Option<huntaway_client::storage::Store>,
     window: &mut Window,
     cx: &mut App,
 ) {
     let weak = this.downgrade();
-    let dialog = cx.new(|cx| {
-        let mut d = NewTask::new(weak, status, pen, window, cx);
-        d.start_in(project, group, store, cx);
-        d
-    });
+    let dialog = cx.new(|cx| NewTask::new(weak, status, opened, pen, window, cx));
     this.update(cx, |e, cx| {
         e.new_task = Some(dialog);
         cx.notify();

@@ -134,9 +134,12 @@ impl WebFrames {
         Some(layer)
     }
 
-    fn make(layer: &web_sys::HtmlElement, doc: &FrameDoc) -> Option<Frame> {
+    fn make(layer: &web_sys::HtmlElement, id: &str, doc: &FrameDoc) -> Option<Frame> {
         let d = document()?;
         let clip: web_sys::HtmlElement = d.create_element("div").ok()?.dyn_into().ok()?;
+        // Which frame it is, for the accessibility mirror: a frame its node asks for (`data-frame-slot`) is moved into
+        // the node's element, so a check finds it inside the dialog it's in (a11y.js).
+        let _ = clip.set_attribute("data-frame-id", id);
         style(
             &clip,
             "position:absolute;overflow:hidden;pointer-events:auto;visibility:hidden",
@@ -390,7 +393,7 @@ impl FrameHost for WebFrames {
         };
         s.placed.insert(id.clone());
         if !s.frames.contains_key(id) {
-            let Some(f) = Self::make(&layer, doc) else {
+            let Some(f) = Self::make(&layer, id, doc) else {
                 return;
             };
             Self::hover(&f.iframe, s.events.clone(), id.clone());

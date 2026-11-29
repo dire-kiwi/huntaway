@@ -261,6 +261,16 @@ pub fn swatch_sized(color: impl Into<Hsla>, size: f32) -> Div {
 pub fn tile(
     label: impl Into<SharedString>,
     value: impl Into<SharedString>,
+    hint: impl Into<SharedString>,
+    hero: bool,
+) -> Div {
+    tile_with(label, value, huntaway_a11y::text(hint), hero)
+}
+
+/// [`tile`], its hint an element.
+pub fn tile_with(
+    label: impl Into<SharedString>,
+    value: impl Into<SharedString>,
     hint: impl IntoElement,
     hero: bool,
 ) -> Div {
@@ -278,13 +288,13 @@ pub fn tile(
         .child(
             text(11.5, 17.25)
                 .text_color(theme::faint())
-                .child(label.into()),
+                .child(huntaway_a11y::text(label)),
         )
         .child(
             text(if hero { 26. } else { 20. }, 32.)
                 .mt(px(4.))
                 .semibold()
-                .child(value.into()),
+                .child(huntaway_a11y::text(value)),
         )
         .child(
             text(11.5, 17.25)
@@ -321,12 +331,12 @@ pub fn empty(words: impl Into<SharedString>, py: f32) -> Div {
         .text_size(px(12.5))
         .line_height(px(18.75))
         .text_color(theme::faint())
-        .child(words.into())
+        .child(huntaway_a11y::text(words))
 }
 
 /// A section's heading (`h2 text-[13px] font-medium`).
 pub fn heading(words: impl Into<SharedString>) -> Div {
-    text(13., 19.5).child(words.into())
+    text(13., 19.5).child(huntaway_a11y::text(words))
 }
 
 /// The projects shown and what they are (`Legend`), with more after them.

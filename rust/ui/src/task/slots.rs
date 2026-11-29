@@ -8,6 +8,7 @@
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::HostItem;
 use huntaway_protocol::domain::Task;
 use huntaway_widgets::text::TextStyles;
@@ -77,21 +78,30 @@ impl Render for ThreadPlaceholder {
             .flex()
             .flex_col()
             .child(match &self.thread {
-                Some(thread)
-                    if thread.read(cx).has_items()
-                        || thread.read(cx).task().is_some_and(|t| t.running) =>
-                {
-                    div().min_h_0().flex_1().child(thread.clone())
-                }
-                _ => div().min_h_0().flex_1().child(
-                    div()
-                        .mx_auto()
-                        .w_full()
-                        .max_w(px(768.))
-                        .px(px(if narrow { 12. } else { 20. }))
-                        .py(px(if narrow { 16. } else { 24. }))
-                        .child(empty_notice(self.notice.clone())),
-                ),
+                Some(thread) if !thread.read(cx).is_empty() => div()
+                    .min_h_0()
+                    .flex_1()
+                    .child(thread.clone())
+                    .into_any_element(),
+                // Nothing in it yet: the notice (Thread.tsx's `empty`, in its loaded thread).
+                _ => div()
+                    .min_h_0()
+                    .flex_1()
+                    .child(
+                        div()
+                            .mx_auto()
+                            .w_full()
+                            .max_w(px(768.))
+                            .px(px(if narrow { 12. } else { 20. }))
+                            .py(px(if narrow { 16. } else { 24. }))
+                            .child(empty_notice(self.notice.clone())),
+                    )
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .key("thread")
+                            .attr("data-thread", "items"),
+                    )
+                    .into_any_element(),
             })
             .children(summaries)
             .child(self.composer.clone())
