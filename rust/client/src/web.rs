@@ -152,6 +152,11 @@ impl Connector for WebConnector {
                 let mut outgoing =
                     futures::stream::select(text.map(Ok::<_, Vec<u8>>), bytes.map(Err));
                 while let Some(frame) = outgoing.next().await {
+                    // A socket closing (the host went away) takes nothing more: the browser would log each frame sent
+                    // to it as an error. Its close event still comes to the session, which drops it.
+                    if ws.ready_state() != web_sys::WebSocket::OPEN {
+                        continue;
+                    }
                     let sent = match frame {
                         Ok(line) => ws.send_with_str(&line),
                         Err(data) => ws.send_with_u8_array(&data),

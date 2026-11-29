@@ -1205,7 +1205,10 @@ impl Render for ThreadView {
             node = node.attr("data-thread", "items");
         }
         if let Some(id) = self.viewing.clone() {
+            // The thread's keyboard stays here (a press on a row's "Open subagent thread" gave it to the thread): drawn
+            // without it, the focus would be on nothing on the page, and Escape wouldn't go back.
             return root
+                .track_focus(&self.keys)
                 .child(self.render_subagent_thread(&id, window, cx))
                 .a11y(node)
                 .into_any_element();
