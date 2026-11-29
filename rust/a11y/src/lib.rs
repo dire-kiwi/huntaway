@@ -445,8 +445,7 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let group = node.group.take();
     TREE.with(|t| {
         let mut t = t.borrow_mut();
-        loop {
-            let Some(&top) = t.stack.last() else { break };
+        while let Some(&top) = t.stack.last() {
             let ends_open = t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds);
             // A group ends with the first node after it that isn't one of its own.
             let ends_group = t.groups.last() == Some(&top)
