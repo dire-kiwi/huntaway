@@ -161,6 +161,9 @@ pub struct ThreadView {
     /// How far below the top of the screen the row the list was scrolled to by an older page should be, once the
     /// rows above it are measured (see [`Self::set_entries`]).
     keep_at: Option<gpui::Pixels>,
+    /// An opened group of tool calls that grew above the screen: its key, its height and where in it the list was
+    /// scrolled to before (see [`Self::set_entries`]).
+    grown: Option<(String, gpui::Pixels, gpui::Pixels)>,
     /// Whether its rows have been measured once (and so it's scrolled where it will stay): the mirror reads them
     /// from then on.
     shown: bool,
@@ -242,6 +245,7 @@ impl ThreadView {
             shown: false,
             reveal: None,
             keep_at: None,
+            grown: None,
             keys: cx.focus_handle(),
             _follow: vec![follow, frames],
         }
@@ -373,7 +377,6 @@ impl ThreadView {
                 return;
             }
             let drawn = huntaway_a11y::recorded_keys();
-            let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
             let first = state.logical_scroll_top();
             let mut heights = heights.borrow_mut();
             let mut at: Vec<Option<gpui::Bounds<gpui::Pixels>>> = vec![None; entries.len()];
@@ -383,7 +386,11 @@ impl ThreadView {
                     at[ix] = Some(b);
                 }
             }
-            let above = (top - f32::from(first.offset_in_item)).max(0.);
+            // Above the screen, from the top of the row it's scrolled into up, at the heights they had when drawn
+            // (scaled to the height the list has above it).
+            let above = (-f32::from(state.scroll_px_offset_for_scrollbar().y)
+                - f32::from(first.offset_in_item))
+            .max(0.);
             let guess: Vec<f32> = entries
                 .iter()
                 .take(first.item_ix)
@@ -391,14 +398,14 @@ impl ThreadView {
                 .collect();
             let sum: f32 = guess.iter().sum();
             let scale = if sum > 0. { above / sum } else { 0. };
-            let mut y = f32::from(viewport.top()) - top;
-            for (ix, h) in guess.iter().enumerate() {
+            let mut y = f32::from(viewport.top()) - f32::from(first.offset_in_item);
+            for (ix, h) in guess.iter().enumerate().rev() {
                 let h = h * scale;
+                y -= h;
                 at[ix] = Some(gpui::Bounds::new(
                     gpui::point(viewport.left(), px(y)),
                     gpui::size(viewport.size.width, px(h.max(1.))),
                 ));
-                y += h;
             }
             // The column's rows first (after those drawn, so in the same column), then the loader and the notice.
             let mut order: Vec<usize> = (0..entries.len()).collect();
@@ -541,6 +548,26 @@ impl ThreadView {
         // first row on screen after the change is noted, and put back where it was once the new rows are measured.
         let top = self.list.logical_scroll_top();
         let mut keep = None;
+        // An opened group of tool calls an older page adds calls to grows above what's on screen in it: its height
+        // before, to keep what was on screen where it was once it's measured again.
+        let at_new = if top.item_ix < prefix {
+            Some(top.item_ix)
+        } else if top.item_ix >= old_mid.end {
+            Some(top.item_ix - old_mid.end + new_mid.end)
+        } else {
+            None
+        };
+        if let Some(ix) = at_new
+            && let (Some(Entry::Row(key, a)), Some(Entry::Row(_, b))) =
+                (old.get(top.item_ix), new.get(ix))
+            && let (Row::Tools { calls: before, .. }, Row::Tools { calls: after, .. }) =
+                (&**a, &**b)
+            && after.len() > before.len()
+            && self.open.contains(&format!("group:{key}"))
+            && let Some(bounds) = self.list.bounds_for_item(top.item_ix)
+        {
+            self.grown = Some((key.clone(), bounds.size.height, top.offset_in_item));
+        }
         if !self.list.is_following_tail()
             && top.item_ix < old_mid.end
             && suffix > 0
@@ -860,6 +887,8 @@ impl ThreadView {
     /// known once laid out (all of them, as the list measures every row), and a change lays them all out again.
     fn settle(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.settling = false;
+        // Before the rows are measured again below (which forgets their heights until the next frame).
+        self.restore_place(cx);
         let scale = window.scale_factor();
         let (mut sum, mut placed) = (0., 0.);
         let mut fixes = HashMap::new();
@@ -902,17 +931,6 @@ impl ThreadView {
             self.shown = true;
             cx.notify();
         }
-        // Once the rows put in above are measured (the list scrolls by their heights).
-        if self.keep_at.is_some()
-            && self.laid_out()
-            && let Some(y) = self.keep_at.take()
-            && y != px(0.)
-        {
-            self.list.scroll_by(-y);
-            cx.notify();
-        } else if self.keep_at.is_some() {
-            cx.notify();
-        }
         // "Show in thread": once the row is drawn, it's put near the top of the screen.
         if let Some((_, at)) = &self.reveal
             && let Some(b) = at.get()
@@ -928,6 +946,41 @@ impl ThreadView {
         self.load_back_to_viewed(cx);
         // After each change: a page that doesn't fill the screen loads the one before it.
         self.near_top(cx);
+    }
+
+    /// What an older page moved is put back where it was, once the rows it added are measured (see
+    /// [`Self::set_entries`]): the row the list was scrolled to, below the loader; an opened group of tool calls that
+    /// grew above what's on screen in it.
+    fn restore_place(&mut self, cx: &mut Context<Self>) {
+        if self.keep_at.is_some() {
+            if self.laid_out()
+                && let Some(y) = self.keep_at.take()
+            {
+                if y != px(0.) {
+                    self.list.scroll_by(-y);
+                }
+            }
+            cx.notify();
+        }
+        if let Some((key, before, offset)) = self.grown.clone() {
+            let ix = self.entries.iter().position(|e| e.key() == key);
+            match ix
+                .filter(|_| self.laid_out())
+                .map(|ix| (ix, self.list.bounds_for_item(ix)))
+            {
+                Some((ix, Some(b))) => {
+                    self.grown = None;
+                    self.list.scroll_to(gpui::ListOffset {
+                        item_ix: ix,
+                        offset_in_item: offset + (b.size.height - before),
+                    });
+                }
+                // Gone: nothing to keep.
+                None if ix.is_none() => self.grown = None,
+                _ => {}
+            }
+            cx.notify();
+        }
     }
 
     fn render_subagent_thread(

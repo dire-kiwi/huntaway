@@ -39,6 +39,10 @@ function editsText(e) {
   return e.key.length === 1 || ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
 }
 
+// The DOM's own `scrollTop`, which a scrolled box's mirror wraps (see `scroll`).
+const TOP = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")
+const setTop = (el, v) => TOP.set.call(el, v)
+
 export function make_mirror(pull, request, draw) {
   const doc = document
   const style = doc.createElement("style")
@@ -209,6 +213,20 @@ export function make_mirror(pull, request, draw) {
     }
     const [top, height] = n.sc
     if (!r.spacer) {
+      // A script's `scrollTop = …` is GPUI's scroll at once: its box is scrolled and drawn before the script's next
+      // line reads where things are, as the React page's DOM is (the scroll event comes a frame later).
+      Object.defineProperty(r.el, "scrollTop", {
+        configurable: true,
+        get: () => TOP.get.call(r.el),
+        set: (v) => {
+          TOP.set.call(r.el, v)
+          const now = TOP.get.call(r.el)
+          if (!r.spacer || Math.abs(now - r.st) < 0.5) return
+          r.st = now
+          ask(r, "scroll", String(now))
+          settle()
+        },
+      })
       r.spacer = doc.createElement("i")
       r.el.setAttribute("data-a11y-scroll", "")
       r.el.append(r.spacer)
@@ -221,7 +239,7 @@ export function make_mirror(pull, request, draw) {
       r.st = now
       ask(r, "scroll", String(now))
     } else if (frame > r.asked && Math.abs(now - top) >= 0.5) {
-      r.el.scrollTop = top
+      setTop(r.el, top)
       r.st = r.el.scrollTop
       if (r.el.isConnected) r.placed = true
     }
@@ -289,7 +307,7 @@ export function make_mirror(pull, request, draw) {
         parent.el.insertBefore(r.el, want)
         // A scrolled box's scroll doesn't hold out of the page, nor as it's moved: put it back.
         if (r.spacer) {
-          r.el.scrollTop = r.placed ? r.st : r.sy
+          setTop(r.el, r.placed ? r.st : r.sy)
           r.st = r.el.scrollTop
           r.placed = true
           if (window.huntawayA11yDebug) console.log("a11y-ins", frame, r.sy, r.st, r.el.scrollHeight, r.el.clientHeight)
