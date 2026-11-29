@@ -2,7 +2,10 @@
 # A run across a switch of hosts (HE-141, R3.5; docs/plan/rust/03-testing.md, Folder): a run one host started goes on
 # under the other, on the same data folder, and is steered, stopped and ended there, with the fake claude.
 #
-#   tests/parity/runs-swap.sh [--keep]
+#   tests/parity/runs-swap.sh [--agent claude|codex] [--keep]
+#
+# With `--agent codex` (R6.1) the seed's config is a Codex one and the servers run the fake codex (`--codex-bin`): the
+# run is `huntaway codex-run` (one host's adapter) under the shim, and the other host follows its Codex lines.
 #
 # Four rounds, each on a fresh `test-server.sh --seed --fake-claude` folder: the first host starts TES-1, whose turn
 # goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
@@ -16,8 +19,15 @@ shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 test_server=$root/scripts/test-server.sh
-keep=""
-[[ ${1:-} == --keep ]] && keep=1
+keep="" agent=claude
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --keep) keep=1 ;;
+    --agent) agent=$2; shift ;;
+    *) echo "usage: runs-swap.sh [--agent claude|codex] [--keep]" >&2; exit 2 ;;
+  esac
+  shift
+done
 work="$(mktemp -d -t runs-swap-XXXXXX)"
 dirs=()
 cleanup() {
@@ -37,19 +47,19 @@ rs_bin=$root/target/debug/huntaway-rs
 # round <name> <first: ts|rust> <second: ts|rust>
 round() {
   local name=$1 first=$2 second=$3 env=$work/$1-env
-  local args=(--seed --fake-claude)
+  local args=(--seed --fake-claude --codex-bin "$root/packages/testing/bin/fake-codex")
   [[ $first == rust ]] && args+=(--rust)
   "$test_server" "${args[@]}" > "$env"
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
   dirs+=("$dir")
-  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env" --agent "$agent"
   local bin=$ts_bin
   [[ $second == rust ]] && bin=$rs_bin
   # The same folder, port and serve arguments, under the other host's binary.
   sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
   "$test_server" restart "$dir" > "$env"
-  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
+  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" --agent "$agent" > "$work/$name.json"
   echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
 }
 

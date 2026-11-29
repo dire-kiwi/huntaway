@@ -2,19 +2,22 @@
 // A run that one host started and another follows, steers, stops and ends (HE-141, R3.5; tests/parity/runs-swap.sh drives
 // it): its two halves, each on one test server's env.
 //
-//   node rust/runs/scripts/runs-swap.mjs start --env <server env>    a task whose turn goes on until it is stopped, started
-//   node rust/runs/scripts/runs-swap.mjs finish --env <server env>   steered, stopped, and its end: the task and its thread,
-//                                                               normalized, on stdout
+//   node rust/runs/scripts/runs-swap.mjs start --env <server env> [--agent codex]    a task whose turn goes on until it
+//                                                               is stopped, started
+//   node rust/runs/scripts/runs-swap.mjs finish --env <server env> [--agent codex]   steered, stopped, and its end: the
+//                                                               task and its thread, normalized, on stdout
 //
 // The task is TES-1 of a `test-server.sh --seed --fake-claude` server's project (its description
-// "fake-until-interrupted", automatic reviews off, its title pinned).
+// "fake-until-interrupted", automatic reviews off, its title pinned). With `--agent codex` the seed's config is made a
+// Codex one first (the server started with `--codex-bin packages/testing/bin/fake-codex`).
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
-const [step, , envFile] = process.argv.slice(2)
+const [step, , envFile, , agentArg] = process.argv.slice(2)
+const agent = agentArg ?? "claude"
 const env = Object.fromEntries(
   readFileSync(envFile, "utf8")
     .split("\n")
@@ -38,6 +41,12 @@ const until = async (what, ok) => {
 
 if (step === "start") {
   rpc("projects.update", { id: env.HUNTAWAY_TEST_PROJECT, patch: { auto_review: false } })
+  if (agent === "codex") {
+    const [config] = rpc("configs.list", {}).filter((c) => c.name === "test")
+    const home = join(env.HUNTAWAY_TEST_DATA_DIR, "codex-home")
+    mkdirSync(home, { recursive: true })
+    rpc("configs.update", { id: config.id, patch: { agent, config_dir: home } })
+  }
   const t = rpc("tasks.create", { task: { project_id: env.HUNTAWAY_TEST_PROJECT, title: "Long one", description: "fake-until-interrupted", start: true } })
   rpc("tasks.update", { id: t.id, patch: { title_pinned: true } })
   // Its agent has started (its pid written) and is in its turn.
@@ -51,16 +60,25 @@ if (step === "start") {
 } else if (step === "finish") {
   const t = rpc("tasks.get", { id: "TES-1" })
   rpc("tasks.send", { id: t.id, text: "a steer" })
-  await until("steered", (x) => items(x).some((i) => i.type === "user_message" && i.text === "a steer"))
+  // Claude Code echoes a steer as it takes it in; Codex once the model moves on, which a turn that goes on until it is
+  // stopped never does: the steer starts the next turn, after the stop.
+  if (agent === "claude") await until("steered", (x) => items(x).some((i) => i.type === "user_message" && i.text === "a steer"))
+  else await sleep(1000)
   rpc("tasks.stop", { id: t.id })
-  const done = await until("stopped", (x) => !x.running)
+  const done = await until("stopped", (x) => !x.running && items(x).some((i) => i.type === "user_message" && i.text === "a steer"))
   const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
   const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
   const dataDir = env.HUNTAWAY_TEST_DATA_DIR
   const normal = (v) =>
     JSON.parse(
       JSON.stringify(v, (k, x) => {
-        if (typeof x === "string") return x.split(dataDir).join("<data>").replace(UUID, "<uuid>").replace(TIME, "<time>")
+        if (typeof x === "string")
+          return x
+            .split(dataDir)
+            .join("<data>")
+            .replace(UUID, "<uuid>")
+            .replace(TIME, "<time>")
+            .replace(/\b(cmd|msg|call|thread|q|compact)-[0-9a-f]{8,}\b/gu, "$1-<id>")
         if (k === "duration_ms" || k === "position" || k === "context") return "<n>"
         return x
       }),

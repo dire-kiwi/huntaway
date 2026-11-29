@@ -57,7 +57,18 @@
     },
     {
       "name": "configs.list",
-      "method": "configs.list"
+      "method": "configs.list",
+      "as": "configs0"
+    },
+    {
+      "name": "configs.models, a Claude config's: none",
+      "method": "configs.models",
+      "payload": { "id": "$configs0[0].id" }
+    },
+    {
+      "name": "configs.models, no such config",
+      "method": "configs.models",
+      "payload": { "id": "nope" }
     },
     {
       "name": "plugins.list",
