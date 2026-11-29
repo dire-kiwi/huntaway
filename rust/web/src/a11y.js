@@ -332,7 +332,14 @@ export function make_mirror(pull, request, draw) {
       if (r.el.parentNode !== parent.el || r.el !== want) parent.el.insertBefore(r.el, want)
       cursor.set(parent.el, r.el)
       placed.push(r)
-      if (rowCells.has(i)) rows.push([r, rowCells.get(i).map((c) => cellText.get(c) ?? "").join("\t")])
+      if (rowCells.has(i))
+        rows.push([
+          r,
+          rowCells
+            .get(i)
+            .map((c) => cellText.get(c) ?? "")
+            .join("\t"),
+        ])
     }
     for (const [r, text] of rows) setText(r, text)
     for (const [path, r] of recs)
