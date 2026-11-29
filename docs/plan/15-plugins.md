@@ -219,12 +219,18 @@ light and dark. The plugin maps the renderer's variables to the board's (`READER
 frame) and sets `color-scheme:inherit`, so a page takes the board's dark theme rather than the reader's system setting.
 It loads no fonts (the hosted site's aren't in the package), so the board's frame needs nothing new from `FRAME_CSP`.
 
+At 0.5.0 (HE-136; DOC-28, on renderer 0.8.0 with DOC-26's Mermaid diagrams) its pages look as the hosted site's do:
+they carry the site's whole stylesheet (in `@layer site`, so the `color-scheme` `boardVars` puts on the frame's `:root`
+still wins and a page is light or dark as the board is) and its markup, a document's page menu with the headings of
+the page shown, and the site's fonts, loaded from cdn.jsdelivr.net, which `FRAME_CSP`'s `font-src` already allows. It
+no longer maps the board's `--color-*` variables (`READER_VARS` is gone), so only the colour scheme reaches its pages.
+
 Updating it is a new release in dire-kiwi/docs (`render-v…` first if it needs a new renderer, then `huntaway-v…`) and
 the tarball URL bumped in `apps/server/package.json`. pnpm records no `integrity` for a tarball that is only a
 dependency's (the renderer is the plugin's), and `pnpm deploy` (`scripts/package-server.sh`) refuses one without: put
 the renderer's in `pnpm-lock.yaml` by hand, `sha512-` and the base64 of its tarball's SHA-512 (`openssl dgst -sha512
--binary <tgz> | base64 -w0`), which later installs keep. (pnpm 10.34 recorded the 0.6.0 and 0.7.0 renderers'
-itself, HE-63 and HE-114: check that the lockfile has it, and that it matches.)
+-binary <tgz> | base64 -w0`), which later installs keep. (pnpm 10.34 recorded the 0.6.0, 0.7.0 and 0.8.0
+renderers' itself, HE-63, HE-114 and HE-136: check that the lockfile has it, and that it matches.)
 
 ## What's next
 
