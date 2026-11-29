@@ -220,10 +220,17 @@ export const quizCardOf = (request: { readonly metadata?: Readonly<Record<string
 
 /**
  * HE-128: the learning tools' arguments that are an answer key (`quiz_ask`'s `expected` and `check`, `quiz_mark`'s
- * corrected `expected`). A thread keeps the agent's calls of them without these, for every agent (Claude, Codex, ACP),
- * so what a client is sent of a thread never holds an open question's answer: the record (`learning_questions`) does.
+ * corrected `expected`, and HE-134's `quiz_prepare`'s, a builder's question handed to the board). A thread keeps the
+ * agent's calls of them without these, for every agent (Claude, Codex, ACP) and for a subagent's calls as for its
+ * own, so what a client is sent of a thread never holds an open question's answer: the record (`learning_questions`,
+ * `learning_prepared`) does.
  */
-const KEYED_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = { quiz_ask: ["expected", "check"], quiz_mark: ["expected"] }
+const KEYED_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  quiz_ask: ["expected", "check"],
+  // HE-134: a question the subject's builder hands to the board.
+  quiz_prepare: ["expected", "check"],
+  quiz_mark: ["expected"],
+}
 
 /** The learning tool whose result lists questions with their answer keys. */
 const KEYED_RESULT = "learning_get"

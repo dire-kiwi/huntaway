@@ -149,7 +149,8 @@ A subject can use two models, one for each kind of work:
   for any task.
 - The **guide and questions** model reads the code, writes the guide and prepares each question with its answer. The
   thread hands it that work as a subagent (`learning-builder`) and waits for what it returns, so you see its steps in
-  the thread's folded working and beside the subject, with the agent's other subagents. Left at _Same as the thread_,
+  the thread's folded working and beside the subject, with the agent's other subagents. It gives each question's
+  answer to the board, not to the thread, so what it returns doesn't hold the answers. Left at _Same as the thread_,
   the thread does all of it itself, as before.
 
 Pick both in **New subject**. Afterwards, the thread's model is beside its message box, as in any thread, and the

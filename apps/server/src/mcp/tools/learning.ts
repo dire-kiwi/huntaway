@@ -7,7 +7,8 @@ import { ForPlanning, LearningOnly, Rerunnable, ToolError } from "../tool.ts"
 import { threadTool } from "./common.ts"
 
 // The board's learning tools (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get`, `quiz_ask`,
-// `quiz_hint`, `quiz_mark` and `learning_finish`, offered only to learning threads (`LearningOnly`) and acting on that thread's
+// `quiz_hint`, `quiz_mark`, `learning_finish` and HE-134's `quiz_prepare` (the builder's, for a question the thread then
+// asks by its id), offered only to learning threads (`LearningOnly`) and acting on that thread's
 // subject; and `learning_set`, which any task of a subject's project may call, naming the subject, so a guide written in
 // an ordinary task registers its objectives. What each does is `learning/Quiz.ts`'s.
 
@@ -57,30 +58,56 @@ export const LearningSet = Tool.make("learning_set", {
   success: Schema.Unknown,
 }).annotate(ForPlanning, true)
 
+/** A question's fields, as `quiz_ask` and `quiz_prepare` take them. */
+const questionFields = {
+  objectives: Schema.optionalKey(
+    Schema.Array(ObjectiveRef).annotate({
+      description: "The objectives it tests, the one it was chosen for first (a final task: all the core ones by default)",
+    }),
+  ),
+  options: Schema.optionalKey(Schema.Array(Schema.String).annotate({ description: "A Pick question's options, all plausible, in a random order" })),
+  starter: Schema.optionalKey(Schema.String.annotate({ description: "Code the answer starts from (Fix: the broken code; Write: a skeleton)" })),
+  language: Schema.optionalKey(Schema.String.annotate({ description: "The starter code's language (rust, ts…)" })),
+  check: Schema.optionalKey(Schema.String.annotate({ description: "For a code question, the command that checks an answer" })),
+  final: Schema.optionalKey(Schema.Boolean.annotate({ description: "The subject's final task, once every core objective is solid" })),
+  commit: Schema.optionalKey(Schema.String.annotate({ description: "The commit you made it from (default: the subject's)" })),
+}
+const Kind = QuestionKind.annotate({ description: "pick, find, read, explain, predict, fix or write" })
+const Prompt = Schema.String.annotate({
+  description: "The question as the user reads it (Markdown; code in fenced blocks without the comments that explain it)",
+})
+const Expected = Schema.String.annotate({ description: "The answer you established before asking: what the answer is marked against" })
+
 export const QuizAsk = Tool.make("quiz_ask", {
   description:
     "For a learning subject's thread: ask the user one question, shown as a question card in the thread, and record it. Establish the " +
     "answer from the repository first (read the code or run the command in this turn) and give it as expected: the user never sees it " +
-    "until the question is marked. After calling it, end your turn without the answer or a hint to it; the user's answer comes as their " +
+    "until the question is marked. Or ask a question prepared with quiz_prepare: give prepared (P3) and nothing else. After calling it, " +
+    "end your turn without the answer or a hint to it; the user's answer comes as their " +
     "next message (an option, their text or code, 'I don't know', or a request for a hint: give one with quiz_hint, and their answer " +
     `then counts as hinted). A Pick question has 2 to ${MAX_PICK_OPTIONS} options. Refused while a question is open: mark it first.`,
   parameters: Schema.Struct({
-    objectives: Schema.optionalKey(
-      Schema.Array(ObjectiveRef).annotate({
-        description: "The objectives it tests, the one it was chosen for first (a final task: all the core ones by default)",
-      }),
+    prepared: Schema.optionalKey(
+      Schema.String.annotate({ description: "A question prepared with quiz_prepare (P3), asked as it was prepared: give nothing else with it" }),
     ),
-    kind: QuestionKind.annotate({ description: "pick, find, read, explain, predict, fix or write" }),
-    prompt: Schema.String.annotate({ description: "The question as the user reads it (Markdown; code in fenced blocks without the comments that explain it)" }),
-    options: Schema.optionalKey(Schema.Array(Schema.String).annotate({ description: "A Pick question's options, all plausible, in a random order" })),
-    starter: Schema.optionalKey(Schema.String.annotate({ description: "Code the answer starts from (Fix: the broken code; Write: a skeleton)" })),
-    language: Schema.optionalKey(Schema.String.annotate({ description: "The starter code's language (rust, ts…)" })),
-    expected: Schema.String.annotate({ description: "The answer you established before asking: what you mark against" }),
-    check: Schema.optionalKey(Schema.String.annotate({ description: "For a code question, the command that checks an answer" })),
-    final: Schema.optionalKey(Schema.Boolean.annotate({ description: "The subject's final task, once every core objective is solid" })),
-    commit: Schema.optionalKey(Schema.String.annotate({ description: "The commit you made it from (default: the subject's)" })),
+    kind: Schema.optionalKey(Kind),
+    prompt: Schema.optionalKey(Prompt),
+    expected: Schema.optionalKey(Expected),
+    ...questionFields,
   }),
   success: Schema.Struct({ ok: Schema.Boolean, question: Schema.String, note: Schema.String }),
+})
+  .annotate(ForPlanning, true)
+  .annotate(LearningOnly, true)
+
+export const QuizPrepare = Tool.make("quiz_prepare", {
+  description:
+    "For a learning subject's builder (the learning-builder subagent of its thread): hand the board one question you prepared, with the " +
+    "answer you established from the repository as expected. The board keeps it, and answers with its id (P3): the thread asks it with " +
+    "quiz_ask and that id, and reads what was expected from learning_get once it's asked. Nothing is shown to the user. Return the id to " +
+    `the thread, never the answer: the user can read what you return. A Pick question has 2 to ${MAX_PICK_OPTIONS} options.`,
+  parameters: Schema.Struct({ kind: Kind, prompt: Prompt, expected: Expected, ...questionFields }),
+  success: Schema.Struct({ ok: Schema.Boolean, prepared: Schema.String, note: Schema.String }),
 })
   .annotate(ForPlanning, true)
   .annotate(LearningOnly, true)
@@ -133,6 +160,10 @@ export const LearningFinish = Tool.make("learning_finish", {
 export const QUIZ_HINTED =
   "The user is shown the question's card again, with your hint. End your turn now, without the answer; their answer comes as their next message."
 
+/** What `quiz_prepare` tells the agent (the builder). */
+export const QUIZ_PREPARED =
+  "The board has the question, with its answer. Return this id to the thread, which asks it with quiz_ask's prepared; don't return the answer or a hint to it."
+
 /** What `quiz_ask` tells the agent. */
 export const QUIZ_ASKED =
   "The user is shown the question card. End your turn now, without the answer or a hint to it; their answer comes as their next message."
@@ -154,6 +185,9 @@ export const learningTools = Effect.gen(function* () {
       return { ok: true, question: asked.id, note: QUIZ_ASKED }
     }),
   )
+  const quizPrepare = threadTool(QuizPrepare, (params, caller) =>
+    Effect.map(told(quiz.prepare(caller.task, params)), (made) => ({ ok: true, prepared: made.id, note: QUIZ_PREPARED })),
+  )
   const quizHint = threadTool(QuizHint, (params, caller) =>
     Effect.gen(function* () {
       const hinted = yield* told(quiz.hint(caller.task, caller.call_id, params))
@@ -165,5 +199,5 @@ export const learningTools = Effect.gen(function* () {
   const quizMark = threadTool(QuizMark, (params, caller) => told(quiz.mark(caller.task, params)))
   const learningFinish = threadTool(LearningFinish, (params, caller) => told(quiz.finish(caller.task, params)))
 
-  return { learningGet, learningSet, quizAsk, quizHint, quizMark, learningFinish }
+  return { learningGet, learningSet, quizAsk, quizPrepare, quizHint, quizMark, learningFinish }
 })

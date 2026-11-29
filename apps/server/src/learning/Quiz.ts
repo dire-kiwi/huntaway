@@ -14,11 +14,12 @@ import { decide, RULE } from "./decide.ts"
 import type { SubjectDecision } from "./decide.ts"
 import { LEARNING_OFF } from "./Learning.ts"
 import { LearningRepo } from "./LearningRepo.ts"
-import type { ObjectiveColumns, StoredObjective, StoredSubject } from "./LearningRepo.ts"
+import type { ObjectiveColumns, PreparedQuestion, StoredObjective, StoredSubject } from "./LearningRepo.ts"
 import { answeredText, HINTED_CARD, MARKED_CARD, unansweredCard } from "./text.ts"
 
 // What the board's learning tools do (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get` (`brief`),
-// `learning_set` (`set`), `quiz_ask` (`ask`), `quiz_mark` (`mark`) and `learning_finish` (`finish`), each but `set` on
+// `learning_set` (`set`), `quiz_ask` (`ask`), `quiz_mark` (`mark`), `learning_finish` (`finish`) and HE-134's
+// `quiz_prepare` (`prepare`: a question the subject's builder hands over for the thread to ask), each but `set` on
 // the subject of the learning thread that calls it; and the answers given on a question's card (`answered`, registered
 // with `Questions`). The agent judges answers; what they add up to is `decide`'s, so a subject is known only when the
 // rule says so. Everything refuses while the `learning` experiment is off.
@@ -39,8 +40,8 @@ export const LAST_QUESTIONS = 10
 /** The most options a Pick question can have: the card's question has the hint and "I don't know" after them. */
 export const MAX_PICK_OPTIONS = MAX_OPTIONS - 2
 
-/** `O3` (or `o3`, `3`) as its number; null for anything else. */
-export const numberOf = (letter: "O" | "Q", ref: string): number | null => {
+/** `O3` (or `o3`, `3`) as its number; null for anything else. So `Q3`, and a prepared question's `P3`. */
+export const numberOf = (letter: "O" | "Q" | "P", ref: string): number | null => {
   const m = new RegExp(`^${letter}?(\\d+)$`, "i").exec(ref.trim())
   const n = m?.[1] === undefined ? Number.NaN : Number.parseInt(m[1], 10)
   return Number.isSafeInteger(n) && n > 0 ? n : null
@@ -65,29 +66,35 @@ export interface SetInput {
   readonly objectives?: ReadonlyArray<ObjectiveInput> | undefined
 }
 
-export interface AskInput {
+/** A question whole, as `quiz_prepare` takes it, and `quiz_ask` when it isn't given a prepared one (`kind`, `prompt` and `expected` are needed). */
+export interface PrepareInput {
   readonly objectives?: ReadonlyArray<string> | undefined
-  readonly kind: QuestionKind
-  readonly prompt: string
+  readonly kind?: QuestionKind | undefined
+  readonly prompt?: string | undefined
   readonly options?: ReadonlyArray<string> | undefined
   readonly starter?: string | undefined
   readonly language?: string | undefined
-  readonly expected: string
+  readonly expected?: string | undefined
   readonly check?: string | undefined
   readonly final?: boolean | undefined
   readonly commit?: string | undefined
 }
+
+export interface AskInput extends PrepareInput {
+  /** HE-134: a question handed to the board with `quiz_prepare` (`P3`), asked as it was prepared: nothing else is given with it. */
+  readonly prepared?: string | undefined
+}
+
+/** How many of the prepared questions not asked yet `learning_get` gives (the latest). */
+export const LAST_PREPARED = 10
 
 export interface HintInput {
   readonly hint: string
 }
 
 /** What a run that leaves a question's card waiting needs attention for: `Q3 · predict: <its first line>`. */
-const attentionOf = (q: Pick<QuizQuestion, "number" | "kind" | "final" | "prompt">): string => {
-  const line = q.prompt.split("\n").find((l) => l.trim() !== "") ?? q.prompt
-  const first = line.length > 120 ? `${line.slice(0, 119)}…` : line
-  return `${qid(q)} · ${q.final ? "Final task" : q.kind}: ${first}`
-}
+const attentionOf = (q: Pick<QuizQuestion, "number" | "kind" | "final" | "prompt">): string =>
+  `${qid(q)} · ${q.final ? "Final task" : q.kind}: ${firstLine(q.prompt)}`
 
 export interface MarkInput {
   readonly question?: string | undefined
@@ -114,6 +121,13 @@ const blank = (s: string | null | undefined): string | null => {
 
 const oid = (o: Pick<StoredObjective, "number">) => `O${o.number}`
 const qid = (q: Pick<QuizQuestion, "number">) => `Q${q.number}`
+const pid = (p: Pick<PreparedQuestion, "number">) => `P${p.number}`
+
+/** A prompt's first line, cut short: what a card's run needs attention for, and how a prepared question is listed. */
+const firstLine = (prompt: string): string => {
+  const line = prompt.split("\n").find((l) => l.trim() !== "") ?? prompt
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line
+}
 
 /** Whether a question is waiting for its mark. */
 const isOpen = (q: QuizQuestion) => q.mark === null
@@ -212,10 +226,15 @@ export interface QuizShape {
   /** `learning_set`: changes or adds objectives of a subject of the caller's project (its own, in a learning thread), its guide and commit. */
   readonly set: (caller: Task, input: SetInput) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
   /**
-   * `quiz_ask`: records a question on the thread's subject and opens its card in the thread (once per call). The
-   * question's `Q<n>`, and its card's text, for the run's attention.
+   * `quiz_ask`: records a question on the thread's subject (given whole, or one prepared: HE-134) and opens its card in
+   * the thread (once per call). The question's `Q<n>`, and its card's text, for the run's attention.
    */
   readonly ask: (thread: Task, callId: string, input: AskInput) => Effect.Effect<{ readonly id: string; readonly attention: string }, QuizRefused | Unavailable>
+  /**
+   * HE-134, `quiz_prepare`: keeps a question its subject's builder prepared, with its answer key, for the thread to ask
+   * by its `P<n>` (`ask`'s `prepared`). Checked as `ask` checks one. Nothing is shown to the user.
+   */
+  readonly prepare: (thread: Task, input: PrepareInput) => Effect.Effect<{ readonly id: string }, QuizRefused | Unavailable>
   /**
    * `quiz_hint`: the open question's card opened again with the hint the user asked for (after their message, in the
    * agent's turn on it); its answer counts as hinted. Its `Q<n>`, and the card's text, for the run's attention.
@@ -330,6 +349,10 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         const view = questionView(j)
         const open = j.questions.find(isOpen)
         const marked = j.questions.filter((q) => q.mark !== null && q.mark !== "unanswered").length
+        const names = new Map(j.objectives.map((o) => [o.id, oid(o)]))
+        // HE-134: what the builder prepared and the thread hasn't asked, without the answer keys: the thread reads one's
+        // only once it's asked (in `questions`).
+        const waiting = (yield* repo.prepared(s.id)).filter((p) => p.question_id === null).slice(-LAST_PREPARED)
         const recent = j.questions.slice(-RULE.rest)
         const resting = [...new Set(recent.flatMap((q) => q.objectives))].flatMap((id) => {
           const o = j.objectives.find((x) => x.id === id)
@@ -341,6 +364,13 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           questions: j.questions.slice(-LAST_QUESTIONS).map(view),
           asked: j.questions.length,
           open: open === undefined ? null : qid(open),
+          prepared: waiting.map((p) => ({
+            id: pid(p),
+            objectives: p.objectives.flatMap((id) => names.get(id) ?? []),
+            kind: p.kind,
+            final: p.final,
+            prompt: firstLine(p.prompt),
+          })),
           rule: {
             levels: j.decision.counts,
             known: j.decision.known,
@@ -449,10 +479,10 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
       })
 
       /** The objectives a question is on, by `O<n>`, checked: none retired or unknown. */
-      const objectivesFor = Effect.fnUntraced(function* (j: Judged, refs: ReadonlyArray<string>, final: boolean) {
+      const objectivesFor = Effect.fnUntraced(function* (j: Judged, refs: ReadonlyArray<string>, final: boolean, tool: string) {
         const live = j.objectives.filter((o) => !o.retired)
         if (refs.length === 0) {
-          if (!final) return yield* refuse("quiz_ask needs the objectives the question tests (O1, O2…)")
+          if (!final) return yield* refuse(`${tool} needs the objectives the question tests (O1, O2…)`)
           const core = live.filter((o) => o.core)
           if (core.length === 0) return yield* refuse("The subject has no core objectives for a final task: register them with learning_set")
           return core
@@ -469,21 +499,18 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         return found
       })
 
-      const ask = Effect.fn("Quiz.ask")(function* (thread: Task, callId: string, input: AskInput) {
-        const subject = yield* subjectOf(thread, "quiz_ask")
-        const j = yield* judge(subject)
-        const open = j.questions.find(isOpen)
-        if (open !== undefined) {
-          return yield* refuse(`${qid(open)} is still open: mark it with quiz_mark first (unanswered, if the user moved on without answering it)`)
-        }
+      /** A question given whole (to `quiz_ask` or `quiz_prepare`), checked against its kind and the subject: what's recorded of it. */
+      const checked = Effect.fnUntraced(function* (j: Judged, input: PrepareInput, tool: string) {
         const final = input.final ?? false
-        const objectives = yield* objectivesFor(j, input.objectives ?? [], final)
+        const objectives = yield* objectivesFor(j, input.objectives ?? [], final, tool)
+        const kind = input.kind
+        if (kind === undefined) return yield* refuse(`${tool} needs the question's kind`)
         const prompt = blank(input.prompt)
-        if (prompt === null) return yield* refuse("quiz_ask needs the question's prompt")
+        if (prompt === null) return yield* refuse(`${tool} needs the question's prompt`)
         const expected = blank(input.expected)
-        if (expected === null) return yield* refuse("quiz_ask needs expected: the answer you established from the repository before asking")
+        if (expected === null) return yield* refuse(`${tool} needs expected: the answer you established from the repository before asking`)
         const options = (input.options ?? []).map((o) => o.trim())
-        if (input.kind === "pick") {
+        if (kind === "pick") {
           if (options.length < 2) return yield* refuse("A Pick question needs its options (two at least)")
           if (options.length > MAX_PICK_OPTIONS) return yield* refuse(`A Pick question has ${MAX_PICK_OPTIONS} options at most`)
           if (options.some((o) => o === "")) return yield* refuse("Each of a Pick question's options needs its text")
@@ -492,30 +519,68 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
             return yield* refuse(`"${QUIZ_HINT}" and "${QUIZ_DONT_KNOW}" are the card's own: a Pick option can't be either`)
           }
           if (input.starter !== undefined) return yield* refuse("A Pick question has options, not starter code")
-        } else if (options.length > 0) return yield* refuse(`Only a Pick question has options (this one is ${input.kind})`)
+        } else if (options.length > 0) return yield* refuse(`Only a Pick question has options (this one is ${kind})`)
         const starter = input.starter === undefined || input.starter.trim() === "" ? null : input.starter
-        const check = blank(input.check)
+        return {
+          objectives,
+          kind,
+          final,
+          prompt,
+          options: kind === "pick" ? options : null,
+          starter,
+          language: starter === null ? null : blank(input.language),
+          expected,
+          check: blank(input.check),
+          commit: blank(input.commit) ?? j.subject.commit,
+        }
+      })
+
+      /** HE-134: the prepared question `quiz_ask` names, as it's recorded: not asked before, on objectives that are still the subject's. */
+      const preparedFor = Effect.fnUntraced(function* (j: Judged, ref: string, input: AskInput) {
+        const all = yield* repo.prepared(j.subject.id)
+        const n = numberOf("P", ref)
+        const p = n === null ? undefined : all.find((x) => x.number === n)
+        if (p === undefined) {
+          const waiting = all.filter((x) => x.question_id === null).map(pid)
+          return yield* refuse(
+            `The subject has no prepared question ${ref}` +
+              (waiting.length === 0 ? ": one is prepared with quiz_prepare" : ` (not asked yet: ${waiting.join(", ")})`),
+          )
+        }
+        if (p.question_id !== null) {
+          const was = j.questions.find((q) => q.id === p.question_id)
+          return yield* refuse(`${pid(p)} was asked already${was === undefined ? "" : `, as ${qid(was)}`}: a prepared question is asked once`)
+        }
+        const given = [input.kind, input.prompt, input.expected, input.options, input.starter, input.language, input.check, input.objectives]
+        if (given.some((v) => v !== undefined)) {
+          return yield* refuse("With prepared, quiz_ask takes nothing else: the question is asked as it was prepared")
+        }
+        const objectives = p.objectives.flatMap((id) => j.objectives.find((o) => o.id === id) ?? [])
+        const retired = objectives.filter((o) => o.retired)
+        if (retired.length > 0) return yield* refuse(`${pid(p)} tests ${retired.map(oid).join(", ")}, retired since it was prepared: have another prepared`)
+        if (objectives.length === 0) return yield* refuse(`${pid(p)} tests no objective the subject has now: have another prepared`)
+        const { kind, final, prompt, options, starter, language, expected, check, commit } = p
+        return { objectives, kind, final, prompt, options, starter, language, expected, check, commit, prepared: p.id }
+      })
+
+      const ask = Effect.fn("Quiz.ask")(function* (thread: Task, callId: string, input: AskInput) {
+        const subject = yield* subjectOf(thread, "quiz_ask")
+        const j = yield* judge(subject)
+        const open = j.questions.find(isOpen)
+        if (open !== undefined) {
+          return yield* refuse(`${qid(open)} is still open: mark it with quiz_mark first (unanswered, if the user moved on without answering it)`)
+        }
+        const ref = blank(input.prepared)
+        const { objectives, prepared, ...question } =
+          ref === null ? { ...(yield* checked(j, input, "quiz_ask")), prepared: null } : yield* preparedFor(j, ref, input)
         const now = yield* nowTimestamp
         const asked = yield* db.tx(
           Effect.gen(function* () {
             const q = yield* repo.insertQuestion(
-              {
-                id: QuestionId.make(yield* uuid),
-                subject_id: subject.id,
-                objectives: objectives.map((o) => o.id),
-                kind: input.kind,
-                final,
-                prompt,
-                options: input.kind === "pick" ? options : null,
-                starter,
-                language: starter === null ? null : blank(input.language),
-                expected,
-                check,
-                commit: blank(input.commit) ?? subject.commit,
-                request_id: null,
-              },
+              { id: QuestionId.make(yield* uuid), subject_id: subject.id, objectives: objectives.map((o) => o.id), ...question, request_id: null },
               now,
             )
+            if (prepared !== null) yield* repo.askedPrepared(prepared, q.id)
             // A paused subject is being learnt again.
             if (subject.status === "paused") yield* repo.updateSubject(subject.id, { status: "learning" }, now)
             yield* changed(subject)
@@ -525,6 +590,16 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         const requestId = yield* openCard(thread.id, callId, asked, objectives.map(oid))
         yield* repo.updateQuestion(asked.id, { request_id: requestId })
         return { id: qid(asked), attention: attentionOf(asked) }
+      })
+
+      const prepare = Effect.fn("Quiz.prepare")(function* (thread: Task, input: PrepareInput) {
+        const subject = yield* subjectOf(thread, "quiz_prepare")
+        const { objectives, ...question } = yield* checked(yield* judge(subject), input, "quiz_prepare")
+        const now = yield* nowTimestamp
+        const made = yield* db.tx(
+          Effect.flatMap(uuid, (id) => repo.insertPrepared({ id, subject_id: subject.id, objectives: objectives.map((o) => o.id), ...question }, now)),
+        )
+        return { id: pid(made) }
       })
 
       /** The question `quiz_mark` marks: the one named, else the open one. */
@@ -633,7 +708,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
 
       yield* questions.onQuizAnswer(answered)
 
-      return Quiz.of({ brief, set, ask, hint: hintFor, mark, finish })
+      return Quiz.of({ brief, set, ask, prepare, hint: hintFor, mark, finish })
     }),
   )
 }

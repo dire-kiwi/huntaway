@@ -5,7 +5,7 @@ import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { SetBrief, SetMember } from "../../prompts/setNote.ts"
 import { githubNote } from "../../prompts/github.ts"
 import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
-import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark } from "../../mcp/tools/learning.ts"
+import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, QuizPrepare } from "../../mcp/tools/learning.ts"
 import type { PromptContext, PromptProject, PromptTask } from "./context.ts"
 import { systemPromptGoldens } from "./fixtures/systemPrompts.ts"
 import { basePrompt, systemPrompt } from "./system.ts"
@@ -472,8 +472,14 @@ describe("systemPrompt", () => {
       own.indexOf("Work by the two skills") < own.indexOf(LEARNING_BUILDER) && own.indexOf(LEARNING_BUILDER) < own.indexOf("The learning tools"),
       own,
     )
-    assert.isTrue(own.includes("- The guide:") && own.includes("- A question:") && own.includes("- A mark:"), own)
-    assert.include(own, "give them to `quiz_ask` as they are")
+    assert.isTrue(own.includes("- The guide:") && own.includes("- A question:") && own.includes("- A mark, or a hint:"), own)
+    // A prepared question's answer goes to the board, not through what the builder returns: the thread asks by its id,
+    // and reads what was expected from the record.
+    assert.include(own, `hands the question to the board with its answer (\`${QuizPrepare.name}\`) and returns only the question's id (\`P3\`)`)
+    assert.include(own, `ask it with \`${QuizAsk.name}\` and that id as \`prepared\`, and nothing else`)
+    assert.include(own, "Give the id of a question the builder prepared as `prepared`")
+    assert.notInclude(own, "you established from the repository in this turn")
+    assert.include(own, "not what was expected, which it reads itself")
     assert.include(own, "Wait for the builder each time rather than running it in the background")
     assertParagraphs(own)
     // The same thread without one, and any agent that isn't Claude Code, is told nothing of it: only Claude Code is given the subagent.
@@ -487,6 +493,11 @@ describe("systemPrompt", () => {
     for (const tool of BUILDER_KEPT_FROM) assert.include(builder.prompt, `\`${tool}\``)
     assert.deepStrictEqual(BUILDER_KEPT_FROM, [QuizAsk.name, QuizHint.name, QuizMark.name, LearningFinish.name, "request_user_input"])
     assert.include(builder.prompt, `\`${LearningSet.name}\``)
+    // It hands each question to the board, and is told its answers aren't to be in what it returns.
+    assert.include(builder.prompt, `hand each question to the board with \`${QuizPrepare.name}\``)
+    assert.include(builder.prompt, "nothing of its answer")
+    assert.include(builder.prompt, "never write the answer to a question that isn't marked yet")
+    assert.isFalse(BUILDER_KEPT_FROM.includes(QuizPrepare.name))
     assertParagraphs(builder.prompt)
   })
 

@@ -87,8 +87,9 @@ the agent, in this order:
 
 - HE-134, with a builder ("Two models", below): after the skills, that the guide and the questions are built on another
   model, by the `learning-builder` subagent, what it gives the builder (the guide's proposal and writing, each
-  question's preparing) and what stays its own (asking, marking, saying what was right); and `quiz_ask`'s `expected` is
-  then the answer the builder established.
+  question's preparing) and what stays its own (asking, marking, saying what was right); that the builder returns a
+  prepared question's id, which it gives `quiz_ask` as `prepared`; and that it reads what was expected from
+  `learning_get` once the user has answered or asked for a hint.
 
 Goldens: "learning thread", "learning thread on an ACP agent" and "learning thread with a builder" in
 `agents/prompts/fixtures/systemPrompts.ts`, and a test that each learning tool is named in it as its `Tool` is.
@@ -138,7 +139,7 @@ writing (or the other way round):
 | Model        | Kept                                         | Does                                                                                     |
 | ------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | The thread's | `tasks.model`, on the subject's thread       | Talks with the user: asks what the skills ask, shows proposals, asks each question, marks the answers, finishes |
-| The builder's | `learning_subjects.build_model` (null: none) | Surveys the code, proposes the guide's outline and objectives, writes and publishes the guide, prepares each question with its answer; decides a contested mark |
+| The builder's | `learning_subjects.build_model` (null: none) | Surveys the code, proposes the guide's outline and objectives, writes and publishes the guide, prepares each question with its answer and hands it to the board (`quiz_prepare`); decides a contested mark |
 
 - **The thread's own** is its task's model, as any thread's: `NewSubject.model` sets it when the subject is made (blank:
   the project's, then the profile's, then the host's), and `tasks.update` changes it after (the picker beside the
@@ -149,7 +150,19 @@ writing (or the other way round):
   `model` (an alias or an id, as `--model` takes them), `skills` (`LEARNING_SKILLS`, both in its context from the
   start: a subagent has none of its thread's), and `disallowedTools`, the board's tools that are the thread's own
   (`BUILDER_KEPT_FROM`: `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`, `request_user_input`). It keeps
-  `learning_get` and `learning_set` (it registers the objectives of the guide it writes) and the docs server.
+  `learning_get`, `learning_set` (it registers the objectives of the guide it writes), `quiz_prepare` and the docs
+  server.
+- **A prepared question's answer never goes through the thread.** What a subagent returns is its call's result, an
+  item of the thread that every client is sent (the web draws it in the folded working and beside the subject), and
+  its own messages are items under that call. So the builder doesn't return a question: it hands each one to the
+  board with `quiz_prepare` (the fields of `quiz_ask`, kept in `learning_prepared` with the answer key) and returns the
+  id the board gives, `P<n>`. The thread asks it with `quiz_ask`'s `prepared` and nothing else, and reads what was
+  expected, to mark or to give a hint, from `learning_get`, where the open question is. `quiz_prepare`'s `expected` and
+  `check` are kept out of the thread as `quiz_ask`'s are ("The answer key in the thread", below), and `learning_get`
+  lists the prepared questions not asked yet without their keys. To have a mark decided, the thread gives the builder
+  the question's id and the user's answer, and the builder reads the key itself. The builder is told never to write an
+  unmarked question's answer in what it returns, in a message, or in a command: that, as for the thread's own
+  messages, is the agent's to keep to.
 - **The thread is told** (`learningThread`'s `builder`, from `PromptContext.builder`): "The prompt", above. The builder
   is told what it is, the pieces it's started for and what each returns, that it never talks with the user, and that
   it doesn't change the project.
@@ -169,13 +182,15 @@ session runs on another, and its `skills` are loaded from a folder given with `-
 ## Data
 
 One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`) and
-HE-134's `2026-12-01-learning-build-model.ts` (its `build_model`). Every table is STRICT.
+HE-134's `2026-12-01-learning-build-model.ts` (its `build_model`) and `2026-12-02-learning-prepared.ts`
+(`learning_prepared`). Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
+| `learning_prepared`   | HE-134. id, subject_id (cascades), number (`P<n>`, unique in the subject), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, question_id (the question it was asked as; null until then), created_at |
 | `tasks`               | `learning_subject_id`: the subject a learning thread is for                                                                                                                       |
 
 Decided here, where the plan's table differed:
@@ -196,7 +211,8 @@ Decided here, where the plan's table differed:
 `ofThread`, `insertSubject`, `updateSubject`, `deleteSubject`, `objectives` and `questions` (of a list of subjects, a
 question with its answer key), `insertObjective` and `insertQuestion` (each numbered after its subject's others: call
 them in a transaction), `updateQuestion` (the answer, mark, feedback). HE-128 added `updateObjective`, `question` (one, with its answer key),
-and `insertObjective` with the number it's given (`learning_set`'s `O5`, when it's free).
+and `insertObjective` with the number it's given (`learning_set`'s `O5`, when it's free). HE-134 added `prepared` (a
+subject's, asked ones too, each with its answer key), `insertPrepared` and `askedPrepared`.
 
 ## The rule
 
@@ -271,9 +287,10 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
 
 | Tool              | Offered to       | Takes                                                                                                                             | Does |
 | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
+| `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `prepared` (HE-134: the last 10 prepared questions not asked yet, each `P<n>` with its objectives, kind, `final` and its prompt's first line, without its answer key); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
 | `learning_set`    | Every thread     | `subject?` (a name), `guide?`, `commit?`, `objectives?`: each `{ id?, text?, core?, refs?, kinds?, check?, retired? }`            | An objective with an id that was there before the call is changed (only what's given); one with a free id is added with it, then those without one after every id taken, so one never takes an id another of the call names (`text` needed; core by default). Never deleted: retired. Answers with `added`, `updated` and the objectives with their levels |
-| `quiz_ask`        | Learning threads | `objectives?` (`O<n>`, the one it was chosen for first), `kind`, `prompt`, `options?` (Pick: 2 to 7), `starter?`, `language?`, `expected`, `check?`, `final?`, `commit?` | Records the question and opens its card. The run's `attention` is `Q<n> · <kind>: <first line>`, so it ends in Needs attention, as after `request_user_input`. A final task's objectives are all the core ones by default |
+| `quiz_ask`        | Learning threads | `objectives?` (`O<n>`, the one it was chosen for first), `kind`, `prompt`, `options?` (Pick: 2 to 7), `starter?`, `language?`, `expected`, `check?`, `final?`, `commit?`; or (HE-134) `prepared` (`P<n>`) alone | Records the question and opens its card. The run's `attention` is `Q<n> · <kind>: <first line>`, so it ends in Needs attention, as after `request_user_input`. A final task's objectives are all the core ones by default. With `prepared`, the question is the one handed over with `quiz_prepare`, as it was prepared |
+| `quiz_prepare`    | Learning threads | A question whole, as `quiz_ask` takes one: `kind`, `prompt` and `expected` needed | HE-134, for the thread's builder: keeps the question with its answer key (`learning_prepared`), checked as `quiz_ask` checks one, and answers with its id, `P<n>` (numbered in the subject, never used again). Nothing is shown to the user, and the run's `attention` isn't set |
 | `quiz_hint`       | Learning threads | `hint`                                                                                                                            | For the open question the user asked a hint for (not answered yet): closes its card if it's still open, opens it again with the hint (`QuizCard.hint`, and below the prompt in the question's text), records `hinted` and the new `request_id`, and sets the run's `attention` as `quiz_ask` does |
 | `quiz_mark`       | Learning threads | `question?` (the open one by default), `mark`, `feedback?`, `hinted?`, `answer?`, `contested?`, `expected?`                       | Records the mark and the feedback (hinted if the card's hint was asked, or `hinted`); `answer` for one given in a message. Closes the card if it's still open. Answers with `moved` (each objective's level before and after), the levels and `wants` |
 | `learning_finish` | Learning threads | `summary?`, `paused?`                                                                                                             | Known: refused with `wants` until `decide` says known; then status `known`, `known_at` and `summary`. Paused: open questions marked `unanswered` and their cards closed, status `paused`, its summary kept |
@@ -290,6 +307,10 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
 - **What `quiz_ask` refuses**: while a question is open (mark it first, `unanswered` if the user moved on); objectives
   unknown or retired, or none (but for a final task); a blank prompt or `expected`; a Pick question with fewer than two
   options, more than 7, blank or repeated ones, or one called `Hint` or `I don't know`; options on any other kind.
+- **What `quiz_ask` refuses of a prepared question** (HE-134): one the subject hasn't (it names those not asked
+  yet); one asked already (once only: it says as which `Q<n>`); anything else given with `prepared`; one whose
+  objectives were retired since, or are all gone. `quiz_prepare` refuses what `quiz_ask` refuses of a question given
+  whole.
 - **What `quiz_mark` refuses**: no open question; one that isn't open (marked already) unless `contested`, which marks
   it again (and `expected`, only then, corrects the answer key); a question the subject hasn't.
 - Not rerunnable but `learning_get`: a call cut short by a restart is answered that it was interrupted.
@@ -323,7 +344,8 @@ The turn that gives the hint then ends waiting on the card, as one that asks doe
 A client is sent a thread's items (`threads.watch`, `threads.page`), and those keep the agent's tool calls. So the
 thread keeps the learning tools' calls without their answer keys, whichever agent made them (`Threads`' `keyless`,
 on every write: Claude's, Codex's and ACP's calls all name the tool and the `huntaway` server the same way):
-`quiz_ask`'s `expected` and `check` and `quiz_mark`'s `expected` are left out of their input, and `learning_get`'s
+`quiz_ask`'s and (HE-134) `quiz_prepare`'s `expected` and `check` and `quiz_mark`'s `expected` are left out of their
+input, a subagent's calls as the thread's own, and `learning_get`'s
 result has its questions' `expected` and `check` null (`holdsAnswerKey`, `keylessInput`, `keylessResult` in
 `packages/contracts`; a result that can't be read, cut short, is replaced by a line saying so). The agent's own
 conversation has them; the record in `learning_questions` is the one copy the board keeps.
@@ -468,7 +490,10 @@ board tools use it.
   other and told of it, the builder changed and cleared.
 - HE-134: `agents/claude/launch.test.ts` (the `--agents` definition: its model, skills and the tools it's kept from;
   none without a builder), `agents/prompts/system.test.ts` (the thread's paragraph, none for Codex or an ACP agent;
-  the builder's own prompt), `rpc/learning.test.ts` (`build_model` over the wire), and the browser's
+  the builder's own prompt), `mcp/tools/learning.test.ts` (`quiz_prepare`: a question kept with its key and asked by
+  its id as it was prepared, listed without its key, asked once, what it and `quiz_ask`'s `prepared` refuse; and the
+  thread of a subject with a builder as a client reads it, the builder's call, its `quiz_prepare` under it and what it
+  returned, with no answer key), `rpc/learning.test.ts` (`build_model` over the wire), and the browser's
   `learning.test.mjs` (both pickers in New subject, the fake agent launched with `--model` and `--agents`, the
   column's picker changed and cleared).
 - `rpc/learning.test.ts`: the RPCs in process: refused while off, the errors as the contract's, `expected` and `check`

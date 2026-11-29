@@ -28,7 +28,8 @@ export const LEARNING_BUILDER = "learning-builder"
 
 /**
  * HE-134: what a thread with a builder is told of it: the thread talks with the user, and the builder (another model)
- * does what the skills call surveying, writing and preparing.
+ * does what the skills call surveying, writing and preparing. A prepared question's answer goes from the builder to the
+ * board (`quiz_prepare`) and never through what the builder returns, which the thread keeps as a client is sent it.
  */
 const withBuilder = (model: string): string =>
   `The subject's guide and its questions are built on another model than yours, ${model}, which you have as the ` +
@@ -40,12 +41,15 @@ const withBuilder = (model: string): string =>
   "are. Once the user has corrected them, have it write and publish the guide and register the objectives with " +
   "`learning_set`, then give the user the link it returns.\n" +
   "- A question: choose the objective and the kind yourself, by the rule and `learning_get`, and have the builder " +
-  "prepare the question. It returns the question as the user is to read it (`prompt`, a Pick question's `options`, " +
-  "`starter` and `language`), with `expected` and `check`: give them to `quiz_ask` as they are. It can prepare a few " +
-  "at once (the placement's questions, or the next two or three); put one aside when an answer makes it the wrong " +
-  "question to ask.\n" +
-  "- A mark: mark each answer yourself, against `expected` and the code, running the check where there is one. Have " +
-  "the builder decide a mark only when the user contests one, or when `expected` and the check don't settle it.\n\n" +
+  "prepare the question. It hands the question to the board with its answer (`quiz_prepare`) and returns only the " +
+  "question's id (`P3`): ask it with `quiz_ask` and that id as `prepared`, and nothing else. It can prepare a few at " +
+  "once (the placement's questions, or the next two or three). `learning_get` lists those not asked yet (`prepared`), " +
+  "so they are there after a new conversation too; leave one unasked when an answer makes it the wrong question.\n" +
+  "- A mark, or a hint: call `learning_get` once the user has answered or asked for a hint: the open question is in " +
+  "its `questions`, with what was expected and its check. Mark the answer yourself against those and the code, " +
+  "running the check where there is one. Have the builder decide a mark only when the user contests one, or when " +
+  "those don't settle it: give it the question's id (`Q5`) and the user's answer, not what was expected, which it " +
+  "reads itself.\n\n" +
   "Wait for the builder each time rather than running it in the background: your next step needs what it returns. " +
   "Tell it everything it needs, since it sees none of this conversation, and where you can continue a subagent you " +
   "started, continue the builder you have rather than start another: it has read the code already. Don't write a " +
@@ -73,13 +77,19 @@ export const learningBuilder = (model: string): { readonly description: string; 
     "checklist, publish it, and register the objectives, the guide's slug and the commit with `learning_set`. Return " +
     "the document's URL and slug, and a line on each page.\n" +
     '- Questions: for each objective and kind you are given, `learning-quiz`\'s "Preparing a question": read the code ' +
-    "now, establish the answer, and run what the kind needs run. Return for each one its objectives, its kind, the " +
-    "`prompt` as the user is to read it (Markdown, which never gives the answer away), a Pick question's `options`, a " +
-    "Fix or Write question's `starter` and `language`, `expected` (with what makes an answer only partly right, and the " +
-    "`path:line` that decides it) and `check`. If you can't establish an answer from the repository, say so instead of " +
-    "returning a question.\n" +
-    "- A mark to decide: read the code again, run the user's code in a copy if there is any, and return the mark you " +
-    "would give and what decides it.\n\n" +
+    "now, establish the answer, and run what the kind needs run. Then hand each question to the board with " +
+    "`quiz_prepare`: its objectives, its kind, the `prompt` as the user is to read it (Markdown, which never gives the " +
+    "answer away), a Pick question's `options`, a Fix or Write question's `starter` and `language`, `expected` (with " +
+    "what makes an answer only partly right, and the `path:line` that decides it), `check`, and `final: true` for the " +
+    "final task. The board answers with the question's id (`P3`). Return each id with its objectives and its kind, and " +
+    "nothing of its answer. If you can't establish an answer from the repository, say so instead of preparing the " +
+    "question.\n" +
+    "- A mark to decide: you are given the question's id (`Q5`) and the user's answer. Read what was expected with " +
+    "`learning_get`, read the code again, run the user's code in a copy if there is any, and return the mark you would " +
+    "give and what decides it.\n\n" +
+    "The user can open your steps and what you return in the thread. The board keeps an answer out of them only where " +
+    "it is `quiz_prepare`'s `expected` and `check`. So never write the answer to a question that isn't marked yet, or " +
+    "a hint to it, in what you return, in a message, or in a command or its description.\n\n" +
     "You don't change the project: no edits, commits, pushes or worktrees in its repository. What writes files runs in " +
     "a copy in your working directory, the thread's own folder, as the skills say. The record's other tools are the " +
     "thread's, not yours: don't call `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish` or `request_user_input`. " +
@@ -87,7 +97,10 @@ export const learningBuilder = (model: string): { readonly description: string; 
   model,
 })
 
-/** HE-134: the board's tools that are the thread's own, which its builder is kept from. */
+/**
+ * HE-134: the board's tools that are the thread's own, which its builder is kept from. It keeps `learning_get`,
+ * `learning_set` and `quiz_prepare`, the tool it hands each question to the board with.
+ */
 export const BUILDER_KEPT_FROM: ReadonlyArray<string> = ["quiz_ask", "quiz_hint", "quiz_mark", "learning_finish", "request_user_input"]
 
 export const learningThread = (t: LearningFacts): string =>
@@ -119,9 +132,12 @@ export const learningThread = (t: LearningFacts): string =>
   "- `learning_get`: the record, as above.\n" +
   "- `learning_set`: register or change the subject's objectives (`O1`, `O2`…; retire one, never delete it), its " +
   "guide (the document's slug) and the commit they were read at.\n" +
-  "- `quiz_ask`: ask one question, shown to the user as a question card. Give the answer " +
-  (hasBuilder(t) ? "the builder established from the repository" : "you established from the repository in this turn") +
-  " as `expected` (and, for a code question, the command that checks an answer as `check`). Then end your turn.\n" +
+  "- `quiz_ask`: ask one question, shown to the user as a question card. Give " +
+  (hasBuilder(t)
+    ? "the id of a question the builder prepared as `prepared` (`P3`): the board has its answer already"
+    : "the answer you established from the repository in this turn as `expected` (and, for a code question, the " +
+      "command that checks an answer as `check`)") +
+  ". Then end your turn.\n" +
   "- `quiz_hint`: give the hint the user asked for on the open question. Its card opens again with it. Then end your " +
   "turn.\n" +
   "- `quiz_mark`: record your mark of an answer (`correct`, `partly`, `wrong`, or `unanswered` when the user moved " +
