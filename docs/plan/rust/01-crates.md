@@ -465,6 +465,45 @@ them). `huntaway_board::git` is the little of the system git the projects area a
 
 #### As built in R5.4 and R5.5: reviews, merges and stacks (`huntaway-flow`)
 
+`rust/flow` (`huntaway-flow`) was made in R5.4 with `review` and `merge`; `writes` is review/taskWrites.ts (a task's
+write under its lock in one transaction that may read what decides it, `huntaway_runs::service::write` for the derived
+columns and the `task` event, then the board's `TaskChanged`) and `FlowError` (`ReviewRefused`, a refused send, the
+board's errors; `to_rpc` is the RPC's `reviewRefused`/`sendRefused`). The server builds the area in `flow_area.rs`
+(`Server::flow()`, after the runs area): `FlowArea { reviews, summaries, in_review, merges, gate, targets,
+stack_threads, stack_titles }`.
+
+- **`review::{model, repo, work, stats, reviews, summaries}`** (model.ts, ReviewRepo.ts, work.ts, ReviewStats.ts,
+  changesCode.ts, Reviews.ts, Summaries.ts), function for function, the same texts: who reviews (the project's, else
+  the profile's, else one with the task's config, `LaunchFacts::config`), a thread per reviewer kept from one review
+  to the next, the prompt (`huntaway_prompts::texts::review`), the part's `after_run`, the later-run check and the
+  recording in one transaction under the task's lock, `LockKey::Review`/`Summary` for one start at a time; `submit`
+  (stats in `review_stats` with the work's effort, in the same transaction), a part's end, `combine`, a round of fixes
+  (`review_round`) or Needs attention out of rounds, `extend`, `supersede`, `stop_task`, `reconcile_all`
+  (Recovery), `held` (`ReviewDue`). The rows are `huntaway_store::rows::review`. A JSON column's keys are in the
+  struct's order (the contract's), where the TypeScript writes its spreads' order: the same values, the same wire.
+- **`submit_review`** is registered by `flow_area::register_tools` in its stub's place (null arguments dropped, a lone
+  string a list of one, then its parameters decoded, as `threadTool` does); `RunEnds.reviews` is on.
+- **`merge::{decide, request, sets, targets}`** (decide.ts, request.ts, sets.ts, targets.ts) are pure over
+  `huntaway_board::tasks::lanes`; **`gate::MergeGate`** (`required`, `request_summary`, `ask` with the card's
+  metadata in the TypeScript's order, `settle`, `decide`; `GateDecider` is what `Questions::on_merge_approval` gets);
+  **`merges::Merges`** (`reconcile_lane` under `LockKey::Merges`, `reconcile_all`, `task_changed` with the lane
+  columns and the sets' notes); **`merge_targets::MergeTargets`** (`task_changed`, `set_target`, `merge_stack`,
+  `ask_to_restack`); **`facts::MergeFacts`**, the `MergeFactsReader` the board's `tasks_update` asks before the task's
+  lock (`Areas::register_merge_facts`: a seam added to `huntaway-board`, as MergeFacts.ts is the tasks area's).
+- **The server**: the reactor's `RestackAsk`, `ReviewFinished`, `ReviewDue`, `PromptStarted`, and in `TaskChanged`
+  the TypeScript's order (restack, merge targets, merge queue, the In review rule, stack titles and threads); Recovery's
+  `Merges.reconcileAll` after `reattach` and `Reviews.reconcileAll` after `startUnblocked`; `tasks.review`,
+  `extendReview`, `summarize`, `mergeTarget`, `mergeStack` served, and `tasks.stop` is `Reviews.stopTask`.
+- **Checked**: `rust/runs/scripts/runs-flow.mjs` (a review with a round of fixes, a summary, a merge request, a target
+  closed and its task sent onward) and `tests/parity/runs-swap.sh --review` the same on both hosts; the refusals in
+  `wire-cases.json`; the ported cases of model.test.ts, Reviews.test.ts, decide.test.ts, request.test.ts,
+  sets.test.ts, Merges.test.ts and Stacks.test.ts (`rust/flow`, see the tests' headers for what each leaves out).
+- **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
+  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
+  and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
+  says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
+  run without its merge knob) and the user moves the task to Done.
+
 - **`review::in_review::InReview`** (InReview.ts's `sweep` and watcher; Fix broken checks stayed R5.3's
   `github::fix_checks`): the tasks in In review with a pull request in projects that watch them
   (`huntaway_store::rows::pr_watch::in_review`), each read every 120 s from when the board first sees it there (a sweep

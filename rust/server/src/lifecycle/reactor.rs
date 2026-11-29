@@ -6,10 +6,11 @@
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
-//! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged) and GitHub's stacks (a pull request set). The
-//! rest joins with its area: reviews, merges, stack threads and titles,
-//! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
-//! `match` below names each).
+//! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged, `RestackAsk` to `MergeTargets`) and GitHub's
+//! stacks (a pull request set); R5.4's reviews (`ReviewFinished`, `ReviewDue`, `PromptStarted`, a task entering In
+//! review) and R5.5's merge targets, merge queue, stack titles and stack threads (the flow area's, in the TypeScript's
+//! order). The rest joins with its area: workflows, status scripts, temp folders, telemetry (the `match` below names
+//! each).
 
 use std::sync::Arc;
 

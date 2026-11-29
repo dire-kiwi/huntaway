@@ -1,10 +1,11 @@
 //! Startup step 5 (apps/server/src/lifecycle/Recovery.ts): every reconciler called once, which is how the server
 //! recovers from stopping between a commit and what should have followed it. So far, in the TypeScript's order:
-//! re-attaching runs (`Runs.reattach`), then `startUnblocked` (the waiting tasks whose dependencies merged; with no runs
-//! area, found and left waiting), then 4.8's restacks that were due (`Restack.resume`) and the stack levels to link on
+//! re-attaching runs (`Runs.reattach`), the merge queues (`Merges.reconcileAll`), then `startUnblocked` (the waiting
+//! tasks whose dependencies merged; with no runs area, found and left waiting), the reviews and summaries left running
+//! (`Reviews.reconcileAll`), then 4.8's restacks that were due (`Restack.resume`) and the stack levels to link on
 //! GitHub (`GhStacks.linkAll`, in the background), and last the stack titles not written from what their levels say
-//! now (`StackTitles.resume`, a minute on). The rest join with their areas: worktrees in flux (R5), orphaned prompts
-//! (R4), the merge queues (R5), reviews (R4), workflow runs (R7), tool calls (R4), pending token counts (R3.6).
+//! now (`StackTitles.resume`, a minute on). The rest join with their areas: worktrees in flux (R5), workflow runs (R7),
+//! pending token counts (R3.6).
 
 use huntaway_board::Areas;
 

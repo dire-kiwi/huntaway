@@ -7,7 +7,8 @@
 //! Not here, with their areas: the wait its agent was in (`RunWaits`, R4.4), its tokens (`Tokens`, R3.6), its dev
 //! servers (`DevServers`, R3.7), the pull request it may have opened (`PullRequests.findLater`, R5.3) and the
 //! workflows' columns (`WorkflowFacts`, R7.x: no column holds a task for its run, and no merge moves to Done). With no
-//! reviews area ([`RunEnds::reviews`] false, until R5.4), a task its project reviews goes on to In review unreviewed.
+//! reviews area ([`RunEnds::reviews`] false: tests that build none), a task its project reviews goes on to In review
+//! unreviewed; the server's is the flow area's `Reviews` (R5.4).
 
 use std::sync::Arc;
 
