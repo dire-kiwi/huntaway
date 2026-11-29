@@ -362,6 +362,155 @@
       "token": "none"
     },
     {
+      "name": "terminal.status, a task's shell",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "terminal.status, a task's shell, tool null",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": null
+      }
+    },
+    {
+      "name": "terminal.status, tool empty is the shell",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-1].id",
+        "tool": ""
+      }
+    },
+    {
+      "name": "terminal.status, no such tool",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "nope"
+      }
+    },
+    {
+      "name": "terminal.status, no such task",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "terminal.status, no task id",
+      "method": "terminal.status",
+      "payload": {}
+    },
+    {
+      "name": "terminal.status, no token",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "token": "none"
+    },
+    {
+      "name": "terminal.status, a wrong token",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "token": "bad"
+    },
+    {
+      "name": "terminal.open, a task's shell",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "terminal.open, no such tool",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "nope"
+      }
+    },
+    {
+      "name": "terminal.open, no such task",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "nope",
+        "tool": null
+      }
+    },
+    {
+      "name": "terminal.open, no token",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "token": "none"
+    },
+    {
+      "name": "terminal.kill, nothing running",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "terminal.kill, a tool that isn't in the settings",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "gone"
+      }
+    },
+    {
+      "name": "terminal.kill, no such task",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "terminal.keepalive",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "lg"
+      }
+    },
+    {
+      "name": "terminal.keepalive, no tool",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "terminal.keepalive, no such task",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "nope",
+        "tool": "lg"
+      }
+    },
+    {
+      "name": "tasks writes: tasks.create, a description and no title",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "description": "Write the release notes for the next version\nand send them round"
+        }
+      },
+      "transports": ["http"],
+      "as": "described",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
       "name": "host.updateSettings",
       "method": "host.updateSettings",
       "payload": {

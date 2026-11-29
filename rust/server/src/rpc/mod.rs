@@ -52,6 +52,7 @@ pub mod projects;
 pub mod public;
 pub mod speech;
 pub mod tasks;
+pub mod terminal;
 pub mod threads;
 
 use std::collections::HashMap;
@@ -98,6 +99,7 @@ pub fn registry() -> Registry {
     git::register(&mut r);
     checkpoints::register(&mut r);
     threads::register(&mut r);
+    terminal::register(&mut r);
     r
 }
 
@@ -117,6 +119,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
+    /// R7.1: the tasks' terminals (`huntaway-machine`).
+    pub terminals: Arc<huntaway_machine::terminal::Terminals>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -335,9 +339,11 @@ impl Server {
             config.no_agents,
         ));
         let threads = threads::service(db.clone(), events.clone());
+        let terminals = terminals(&config, &db);
         Server {
             changes: areas.changes.clone(),
             areas,
+            terminals,
             config,
             identity,
             about,
@@ -420,6 +426,29 @@ impl Server {
         })
         .await
     }
+}
+
+/// The data folder's terminals, where the tasks' agents work (`StorePlaces` until the runs area has `LaunchFacts`).
+pub(crate) fn terminals(
+    config: &ServerConfig,
+    db: &Arc<Db>,
+) -> Arc<huntaway_machine::terminal::Terminals> {
+    use huntaway_machine::terminal::{RealCommands, StorePlaces, SystemClock, Terminals, places};
+    let data = huntaway_store::datadir::DataDir::at(&config.data_dir);
+    let tmp_root = places::tmp_root(
+        &config.tmp_dir,
+        config.task_tmp_root.as_deref(),
+        &config.data_dir,
+    );
+    let places = StorePlaces::new(db.clone(), data, &config.home, tmp_root);
+    Terminals::new(
+        db.clone(),
+        &config.data_dir,
+        config.agent_env(),
+        Arc::new(places),
+        Arc::new(RealCommands),
+        Arc::new(SystemClock::default()),
+    )
 }
 
 /// A request in flight: what stops it, and what its stream waits on for the client's `Ack`.

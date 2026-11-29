@@ -1,6 +1,6 @@
 //! The HTTP edge (apps/server/src/Main.ts `RoutesLive`, http/routes.ts; docs/plan/05-protocol.md, Plain HTTP): RPC
 //! over a websocket and over HTTP POST on `/api/rpc`, `GET /api/health`, a JSON 404 for any other `/api` path, the
-//! built UI for everything else; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
+//! built UI for everything else; a task's terminal on `GET /api/terminal/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
 //! answered 413.
 
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
+use huntaway_machine::terminal::{Attach, Incoming, Outgoing, TerminalError, TerminalSize};
 use huntaway_protocol::envelope::FromServer;
 use huntaway_protocol::ndjson::{MAX_LINE, NdjsonError, Parser};
 use tokio::sync::mpsc;
@@ -33,6 +34,10 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
         .route("/api/health", axum::routing::get(health))
         .route("/api/rpc", axum::routing::get(rpc_socket).post(rpc_http))
         .route("/api/rpc/", axum::routing::get(rpc_socket).post(rpc_http))
+        .route(
+            "/api/terminal/{ticket}",
+            axum::routing::get(terminal_socket),
+        )
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -224,4 +229,96 @@ async fn rpc_http(State(server): State<Arc<Server>>, headers: HeaderMap, body: B
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .body(Body::from_stream(lines))
         .expect("an RPC answer")
+}
+
+/// `GET /api/terminal/<ticket>?cols=&rows=` (apps/server/src/http/terminal.ts): a task's terminal as a websocket, opened
+/// by a ticket from `terminal.open` (a browser can't put the board token on a websocket, and a long-lived token mustn't
+/// sit in a URL). A bad ticket (403), a task that's gone (404) or a host without tmux (503) is answered before the
+/// upgrade. Binary frames carry the terminal's output and input, JSON text frames the control messages.
+async fn terminal_socket(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path(ticket): axum::extract::Path<String>,
+    request: Request,
+) -> Response {
+    let query = request.uri().query().unwrap_or("");
+    let first = |key: &str| {
+        url::form_urlencoded::parse(query.as_bytes())
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    };
+    let size = TerminalSize {
+        cols: huntaway_machine::terminal::tmux::size(first("cols").as_deref(), 80),
+        rows: huntaway_machine::terminal::tmux::size(first("rows").as_deref(), 24),
+    };
+    let attach = match server.terminals.prepare(&ticket, size).await {
+        Ok(a) => a,
+        Err(e) => {
+            let (status, error) = match e {
+                TerminalError::TicketInvalid => (
+                    StatusCode::FORBIDDEN,
+                    "no such terminal ticket, or it expired".to_owned(),
+                ),
+                TerminalError::TaskNotFound(id) => {
+                    (StatusCode::NOT_FOUND, format!("task {id} not found"))
+                }
+                TerminalError::Unavailable(reason) => (StatusCode::SERVICE_UNAVAILABLE, reason),
+                TerminalError::ToolNotFound(id) => (
+                    StatusCode::NOT_FOUND,
+                    format!("terminal tool {id} not found"),
+                ),
+                TerminalError::Defect(d) => (StatusCode::INTERNAL_SERVER_ERROR, d),
+            };
+            return json(status, serde_json::json!({ "error": error }).to_string());
+        }
+    };
+    let (mut parts, _) = request.into_parts();
+    match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+        Ok(upgrade) => upgrade
+            .max_message_size(MAX_BODY)
+            .on_upgrade(move |socket| terminal_session(attach, socket)),
+        Err(rejection) => rejection.into_response(),
+    }
+}
+
+/// The terminal's websocket as the channels `Attach::run` relays.
+async fn terminal_session(attach: Attach, socket: WebSocket) {
+    let (mut sink, mut stream) = socket.split();
+    let (incoming, from) = mpsc::channel::<Incoming>(64);
+    let (to, mut outgoing) = mpsc::channel::<Outgoing>(64);
+    let reader = tokio::spawn(async move {
+        while let Some(Ok(message)) = stream.next().await {
+            let frame = match message {
+                Message::Binary(b) => Incoming::Binary(b.to_vec()),
+                Message::Text(t) => Incoming::Text(t.as_str().to_owned()),
+                Message::Close(_) => break,
+                Message::Ping(_) | Message::Pong(_) => continue,
+            };
+            if incoming.send(frame).await.is_err() {
+                break;
+            }
+        }
+    });
+    let writer = tokio::spawn(async move {
+        while let Some(out) = outgoing.recv().await {
+            let message = match out {
+                Outgoing::Binary(b) => Message::Binary(b.into()),
+                Outgoing::Text(t) => Message::Text(t.into()),
+                Outgoing::Close(code, reason) => {
+                    let _ = sink
+                        .send(Message::Close(Some(CloseFrame {
+                            code,
+                            reason: reason.into(),
+                        })))
+                        .await;
+                    break;
+                }
+            };
+            if sink.send(message).await.is_err() {
+                break;
+            }
+        }
+    });
+    attach.run(from, to).await;
+    let _ = writer.await;
+    reader.abort();
 }
