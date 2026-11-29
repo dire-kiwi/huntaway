@@ -196,7 +196,11 @@ pub fn uses_profile(spec: &CodexSpec) -> bool {
 }
 
 /// The `thread/start` (and `thread/resume`) parameters for a run, with `servers` as its MCP servers.
-pub fn thread_params(spec: &CodexSpec, cwd: &str, servers: &Map<String, Value>) -> Map<String, Value> {
+pub fn thread_params(
+    spec: &CodexSpec,
+    cwd: &str,
+    servers: &Map<String, Value>,
+) -> Map<String, Value> {
     let mut config = Map::new();
     config.insert("mcp_servers".into(), Value::Object(servers.clone()));
     // The plan tool, shown as a todo list.
