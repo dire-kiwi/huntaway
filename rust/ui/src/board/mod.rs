@@ -14,7 +14,9 @@
 pub mod card;
 pub mod column;
 pub mod lasso;
+pub mod merge_badges;
 pub mod list;
+pub mod reads;
 pub mod toolbar;
 
 use std::collections::HashSet;

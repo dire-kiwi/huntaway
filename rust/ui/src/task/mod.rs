@@ -13,6 +13,7 @@
 
 pub mod details;
 pub mod frame;
+pub mod merges;
 pub mod model;
 pub mod page;
 pub mod section;
@@ -1724,11 +1725,23 @@ impl TaskView {
                     cx.notify();
                 });
             }
-            return self
+            let thread = self
                 .thread
                 .as_ref()
                 .map(|(_, v)| v.clone())
                 .into_any_element_or_empty();
+            // `WithHeldChoice`: where its merge goes, over the thread, while it's held.
+            return match self.held_choice_over(task, &f.board, cx) {
+                Some(choice) => div()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .min_h_0()
+                    .child(choice)
+                    .child(div().min_h_0().flex_1().child(thread))
+                    .into_any_element(),
+                None => thread,
+            };
         }
         // G3.6: a terminal tab has the terminal alone (TabContent draws nothing, so no composer either).
         if model::is_terminal_tab(&f.tab) {

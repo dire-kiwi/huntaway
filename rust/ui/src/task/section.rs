@@ -112,7 +112,7 @@ pub fn error(text: impl Into<SharedString>) -> Div {
         .text_px(11.5)
         .line_height(px(17.25))
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// A muted paragraph of a section (`text-[12.5px] text-muted`).
@@ -121,7 +121,7 @@ pub fn note(text: impl Into<SharedString>) -> Div {
         .text_px(12.5)
         .line_height(px(18.75))
         .text_color(theme::muted())
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// A faint one (`text-[12.5px] text-faint`).

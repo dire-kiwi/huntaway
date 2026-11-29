@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, TextArea, TextInput};
 use huntaway_markdown::{Markdown, Options};
@@ -248,6 +249,7 @@ impl TaskView {
                 d.child(self.status_section(task, window, cx))
             })
             .children(self.details_rest(task, board, window, cx))
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary))
             .into_any_element()
     }
 
@@ -932,6 +934,7 @@ impl TaskView {
         {
             out.push(self.asana_section(task, asana, cx));
         }
+        out.extend(self.fanout_section(task, board));
         if fx.group_task
             || model::task_labels(task).contains(&huntaway_protocol::domain::DocumentLabel::Plan)
         {
@@ -1038,6 +1041,7 @@ impl TaskView {
                 section("Pull request", right, Some(body.into_any_element())).into_any_element(),
             );
         }
+        out.extend(self.merges_sections(task, board, cx));
         if fx.code {
             out.push(self.worktree_section(task, project.map(|p| &*p.item), window, cx));
         }

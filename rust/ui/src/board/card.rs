@@ -15,7 +15,7 @@ use huntaway_protocol::domain::{
     DocumentLabel, Project, Resolution, ReviewState, Status, TodoStatus,
 };
 use huntaway_widgets::agent::{Agent, agent_mark};
-use huntaway_widgets::links::{BranchIcon, checks_mark, pr_icon, preview_dot};
+use huntaway_widgets::links::{BranchIcon, checks_mark, pr_icon};
 use huntaway_widgets::status::{Run, run_state, running_dot, status_icon};
 use huntaway_widgets::theme::{self, alpha, tw};
 
@@ -138,7 +138,7 @@ fn card_badge(color: impl Into<Hsla>) -> Div {
 
 /// Words that only show once the card has room (`Wide`), or always in a list row.
 fn words(env: &CardEnv, compact: bool, w: impl Into<SharedString>) -> Option<AnyElement> {
-    (!compact || env.wide).then(|| div().child(w.into()).into_any_element())
+    (!compact || env.wide).then(|| div().child(huntaway_a11y::text(w.into())).into_any_element())
 }
 
 fn label_info(l: DocumentLabel) -> (&'static str, &'static str) {
@@ -224,7 +224,9 @@ fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
         );
     }
     out.extend(dependency_badge(t, env, compact));
+    out.extend(super::merge_badges::merges_badges(t, env, compact));
     out.extend(stack_badges(t, env, compact));
+    out.extend(super::merge_badges::fanout_badge(t, env));
     out.extend(review_badge(t, env, compact));
     out
 }
@@ -276,9 +278,16 @@ pub fn stack_badges(_t: &HTask, _env: &CardEnv, _compact: bool) -> Vec<AnyElemen
     vec![]
 }
 
-/// G2.3's mark of a task whose merge has work of its own (board/MergeWork.tsx's `MergeWorkMark`). None yet.
-pub fn merge_work_mark(_t: &HTask, _env: &CardEnv) -> Option<AnyElement> {
-    None
+/// What a task in review has to merge (board/MergeWork.tsx's `MergeWorkMark`), read of its host.
+pub fn merge_work_mark(t: &HTask, env: &CardEnv) -> Option<AnyElement> {
+    super::reads::marks_merge_work(t).then(|| {
+        super::reads::MergeWorkMark {
+            task: t.clone(),
+            app: env.app.clone(),
+            line: false,
+        }
+        .into_any_element()
+    })
 }
 
 /// Its review, while it runs and until its agent works again (task/Review.tsx's `ReviewBadge`).
@@ -535,7 +544,15 @@ fn links_row(t: &HTask, env: &CardEnv, list: bool) -> Vec<AnyElement> {
     if model::shows_preview(t)
         && let Some(url) = &t.preview_url
     {
-        out.push(preview_dot(url.clone(), false, true).into_any_element());
+        out.push(
+            super::reads::PreviewDot {
+                url: url.clone(),
+                host: t.host_id.to_string(),
+                label: true,
+                app: env.app.clone(),
+            }
+            .into_any_element(),
+        );
     }
     if let Some(branch) = &t.branch {
         let ready = t.worktree_state == huntaway_protocol::domain::WorktreeState::Ready;
