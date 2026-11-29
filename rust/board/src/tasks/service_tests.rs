@@ -227,6 +227,40 @@ async fn emits_one_task_event_after_an_update_commits_and_none_for_one_refused()
     assert_eq!(events.seq(), watch.seq + 1);
 }
 
+// A stack's merge moves each level and joins it to the run in one transaction (`tasks_update_then`): nothing reads it
+// moved but not in the run, and each write is still told as its own change.
+#[tokio::test]
+async fn an_update_then_its_follow_up_is_one_transaction_told_as_two_changes() {
+    let a = areas();
+    let (_, project) = seed(&a, "me", "WEB", false);
+    let t = create(&a, json!({ "project_id": project, "title": "Level" }))
+        .await
+        .unwrap();
+    let events = a.db.events().clone();
+    let watch = events.watch(None);
+    let after = a
+        .tasks_update_then(
+            &t.id,
+            &patch(json!({ "title": "Renamed" })),
+            &Actor::User,
+            |now| {
+                (now.title == "Renamed").then(|| TaskColumns {
+                    stack_run: Some(Some("run-1".into())),
+                    ..Default::default()
+                })
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (after.title.as_str(), after.stack_run.as_deref()),
+        ("Renamed", Some("run-1"))
+    );
+    let read = a.tasks_get_by_id(&t.id).unwrap();
+    assert_eq!(read.stack_run.as_deref(), Some("run-1"));
+    assert_eq!(events.seq(), watch.seq + 2, "two changes told");
+}
+
 #[tokio::test]
 async fn serialises_changes_to_one_task_no_write_is_lost() {
     let a = areas();

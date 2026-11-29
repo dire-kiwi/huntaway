@@ -226,7 +226,10 @@ export function make_mirror(pull, request, draw) {
         continue
       }
       r.target = [x, y]
-      r.el.scrollTo({ left: x, top: y, behavior: smooth && !first ? "smooth" : "instant" })
+      const glide = smooth && !first
+      r.el.scrollTo({ left: x, top: y, behavior: glide ? "smooth" : "instant" })
+      // An instant scroll is there already: a script's scroll before its event comes is the page's own.
+      if (!glide) r.target = null
     }
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)

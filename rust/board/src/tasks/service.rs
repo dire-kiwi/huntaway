@@ -587,6 +587,20 @@ impl Areas {
         patch: &TaskPatch,
         by: &Actor,
     ) -> Result<Task, Fail> {
+        self.tasks_update_then(id, patch, by, |_| None).await
+    }
+
+    /// [`Self::tasks_update`], then `then`'s columns for the task as the update left it, in the same transaction: a
+    /// read never sees it between the two (a stack level moved to Ready for merge and joined to its run, which the
+    /// web app's `tasks.update` then `tasks.change` leaves visible between them). Each write is told as its own change,
+    /// as the two calls tell them.
+    pub async fn tasks_update_then(
+        &self,
+        id: &str,
+        patch: &TaskPatch,
+        by: &Actor,
+        then: impl FnOnce(&Task) -> Option<TaskColumns>,
+    ) -> Result<Task, Fail> {
         let read = self.db.read(|c| load(c, id))?;
         // What git and GitHub say, read before the task's lock by the merge area (`MergeFacts.read`): the facts with
         // nothing read (`NO_GIT_FACTS`) when the change needs none or no merge area is registered.
@@ -633,16 +647,27 @@ impl Areas {
                 });
             }
             let after = commit(tx, &before, &decision.columns, &at)?;
-            let set = hand_on_closed(tx, &before, &after, &at)?;
+            let mut set = hand_on_closed(tx, &before, &after, &at)?;
+            if let Some(columns) = then(&after) {
+                let columns = derive_columns(&after, columns, &at, None);
+                let last = commit(tx, &after, &columns, &at)?;
+                set.extend(hand_on_closed(tx, &after, &last, &at)?);
+                set.insert(0, (Some(after.clone()), Some(last)));
+            }
             Ok((before, Some(after), notes, set))
         })?;
         let (before, after, notes, set) = done;
         let Some(after) = after else {
             return Ok(before);
         };
-        self.offer(by, vec![(Some(before), Some(after.clone()))], &notes);
+        let last = set
+            .first()
+            .filter(|(b, _)| b.as_ref().is_some_and(|b| b.id == after.id))
+            .and_then(|(_, a)| a.clone())
+            .unwrap_or_else(|| after.clone());
+        self.offer(by, vec![(Some(before), Some(after))], &notes);
         self.offer(by, set, &[]);
-        Ok(after)
+        Ok(last)
     }
 
     /// `Tasks.change`: for other services, columns the patch doesn't expose, with the same derived columns. `decide`
