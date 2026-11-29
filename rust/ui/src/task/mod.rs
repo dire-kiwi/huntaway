@@ -204,6 +204,9 @@ pub struct TaskView {
     /// Its width as the frame it's in lays it out (the side panel's, the dialog's), known before it's measured.
     frame_width: Option<f32>,
     title_box: Measured,
+    /// The title row, and the controls at its end (with the panel's buttons), as last laid out: how far they overflow.
+    row_box: Measured,
+    controls_box: Measured,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
@@ -289,6 +292,8 @@ impl TaskView {
             root: Measured::default(),
             frame_width: None,
             title_box: Measured::default(),
+            row_box: Measured::default(),
+            controls_box: Measured::default(),
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
@@ -491,6 +496,8 @@ impl TaskView {
     // The header's title.
 
     fn start_title_edit(&mut self, task: &Task, window: &mut Window, cx: &mut Context<Self>) {
+        // The title's box is measured again once it's shown again, perhaps with another title.
+        self.title_box = Measured::default();
         let title = task.title.clone();
         let input = cx.new(|cx| {
             TextInput::new(window, cx)
@@ -762,11 +769,17 @@ impl TaskView {
         let page = self.mode == Mode::Page;
         let narrow = f.narrow;
 
-        // The controls beside the title, while they fit there; else in a row of their own.
-        let need = &self.controls_need;
-        let in_row =
-            f.wide && (f.width.is_none() || need.0 != task.id || f.width.unwrap_or(0.) >= need.1);
-        if in_row && let (Some(w), Some(title_box)) = (f.width, self.title_box.get()) {
+        // The controls beside the title, while they fit there; else in a row of their own (`useControlsFit`): when the
+        // title (as last laid out) is short of `TITLE_MIN` of its width, or the row overflows, the width they'd need is
+        // kept, and they go back once the view is that wide. Taken as soon as it's measured, in this frame: a notify
+        // from inside the render would wait for the next input to be drawn.
+        let fits = |need: &(String, f32)| {
+            f.wide && (f.width.is_none() || need.0 != task.id || f.width.unwrap_or(0.) >= need.1)
+        };
+        if fits(&self.controls_need)
+            && self.title_edit.is_none()
+            && let (Some(w), Some(title_box)) = (f.width, self.title_box.get())
+        {
             let title_w = f32::from(text_width(
                 window,
                 &task.title,
@@ -774,12 +787,19 @@ impl TaskView {
                 13.5,
                 FontWeight::NORMAL,
             ));
-            let short = title_w.min(model::TITLE_MIN) - f32::from(title_box.size.width);
+            // How far the row's controls run past its padding.
+            let overflow = match (self.row_box.get(), self.controls_box.get()) {
+                (Some(row), Some(controls)) => {
+                    f32::from(controls.right() - (row.right() - px(12.))).max(0.)
+                }
+                _ => 0.,
+            };
+            let short = title_w.min(model::TITLE_MIN) - f32::from(title_box.size.width) + overflow;
             if short > 0.5 {
                 self.controls_need = (task.id.clone(), w + short);
-                cx.notify();
             }
         }
+        let in_row = fits(&self.controls_need);
 
         let this = cx.entity();
         let title: AnyElement = match &self.title_edit {
@@ -875,6 +895,8 @@ impl TaskView {
         let run = self.run_button(f, cx);
         let controls = self.controls(f, window, cx);
         let row = div()
+            .relative()
+            .child(self.row_box.measure())
             .flex()
             .h(px(48.))
             .flex_none()
@@ -923,6 +945,8 @@ impl TaskView {
             .child(star)
             .child(
                 div()
+                    .relative()
+                    .child(self.controls_box.measure())
                     .ml_auto()
                     .flex()
                     .flex_none()
