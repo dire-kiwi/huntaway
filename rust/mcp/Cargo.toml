@@ -9,6 +9,7 @@ description = "Huntaway's MCP servers (apps/server/src/mcp): the JSON-RPC, the d
 huntaway-store = { path = "../store" }
 huntaway-platform = { path = "../platform" }
 huntaway-runs = { path = "../runs" }
+huntaway-git = { path = "../git" }
 huntaway-prompts = { path = "../prompts" }
 huntaway-a2ui = { path = "../a2ui" }
 huntaway-shared = { path = "../shared" }

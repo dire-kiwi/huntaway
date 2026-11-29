@@ -16,6 +16,7 @@
 
 pub mod builtin;
 pub mod calls;
+pub mod gh;
 pub mod hooks;
 pub mod js;
 pub mod jsonrpc;

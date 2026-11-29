@@ -2853,7 +2853,9 @@ name = "huntaway-git"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "huntaway-board",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-shared",
  "huntaway-store",
@@ -2917,6 +2919,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "huntaway-a2ui",
+ "huntaway-git",
  "huntaway-platform",
  "huntaway-prompts",
  "huntaway-protocol",

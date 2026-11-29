@@ -231,6 +231,17 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     });
     let mcp_routes = mcp.router(&identity.token);
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
+    let github = &server.git().github;
+    huntaway_mcp::gh::register(
+        &mcp.servers,
+        huntaway_mcp::gh::GhTools {
+            gh: github.gh.clone(),
+            dirs: mcp.calls.dirs().clone(),
+            reads: server.git().base.reads.clone(),
+        },
+    );
+    let _merged_watcher = github.merged.spawn();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.

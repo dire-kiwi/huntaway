@@ -359,8 +359,13 @@ impl Server {
 
     /// The git area (`huntaway-git`'s services and the board they write through).
     pub fn git(&self) -> &Arc<crate::git_area::GitArea> {
-        self.git
-            .get_or_init(|| Arc::new(crate::git_area::GitArea::new(&self.config, self.db.clone())))
+        self.git.get_or_init(|| {
+            Arc::new(crate::git_area::GitArea::new(
+                &self.config,
+                self.db.clone(),
+                self.areas.clone(),
+            ))
+        })
     }
 
     fn next_fiber(&self) -> i64 {

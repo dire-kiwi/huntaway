@@ -53,6 +53,17 @@ fn created(task: huntaway_protocol::contracts::Task, input: &NewTask) -> Reply {
 }
 
 pub fn register(r: &mut Registry) {
+    // R5.3: whether Done would leave work unmerged (`PullRequests.unmerged`), and Fix broken checks.
+    r.method::<tasks::Unmerged, _, _>(|call, p| async move {
+        let git = call.server.git();
+        match git.base.reads.task(&p.id) {
+            None => fail(RpcError::not_found("task", &p.id)),
+            Some(t) => success(tasks::UnmergedSuccess {
+                unmerged: git.github.pull_requests.unmerged(&t).await,
+            }),
+        }
+    });
+    r.method::<tasks::FixChecks, _, _>(|call, p| async move { fix_checks(&call, &p.id).await });
     r.method::<tasks::Context, _, _>(|call, p| async move {
         answer(call.server.db.read(|c| context(c, &p.id)))
     });
@@ -147,11 +158,6 @@ pub fn register(r: &mut Registry) {
             "summaries come with R4",
         ),
         (
-            tasks::FixChecks::TAG,
-            tasks::FixChecks::SCOPE,
-            "GitHub comes with R5",
-        ),
-        (
             tasks::MergeTarget::TAG,
             tasks::MergeTarget::SCOPE,
             "merges come with R5",
@@ -171,17 +177,40 @@ pub fn register(r: &mut Registry) {
             tasks::StackThread::SCOPE,
             "stacks come with R5",
         ),
-        (
-            tasks::Unmerged::TAG,
-            tasks::Unmerged::SCOPE,
-            "GitHub comes with R5",
-        ),
         (tasks::Skills::TAG, tasks::Skills::SCOPE, agents),
     ];
     for (tag, scope, reason) in later {
         r.unary(tag, scope, move |_call, _p: serde_json::Value| async move {
             unavailable(tag, reason)
         });
+    }
+}
+
+/// `tasks.fixChecks` (`InReview.fixChecks`): the pull request read and the message made, then sent as `tasks.send`
+/// sends one, which this host can't yet (R3.4): refused as a host without agents refuses it, the failures not counted
+/// as told.
+async fn fix_checks(call: &Call, id: &str) -> Reply {
+    use huntaway_git::github::fix_checks::{FixRefused, prepare};
+    use huntaway_protocol::errors::ConflictReason;
+    let git = call.server.git();
+    match prepare(&git.github.prs, id).await {
+        Err(FixRefused::NotFound) => fail(RpcError::not_found("task", id)),
+        Err(FixRefused::NoPullRequest(why) | FixRefused::Unreadable(why)) => {
+            fail(RpcError::invalid("pr_url", why))
+        }
+        Err(FixRefused::NotOpen(detail)) => fail(RpcError::Conflict {
+            reason: ConflictReason::PrNotOpen,
+            detail,
+        }),
+        Err(FixRefused::NothingFailed(detail)) => fail(RpcError::Conflict {
+            reason: ConflictReason::NothingFailed,
+            detail,
+        }),
+        // TODO R3.4: `Runs.send(id, {text, source: "board"})`, then `fix_checks::sent`.
+        Ok(_) => fail(RpcError::Unavailable {
+            what: "agents".into(),
+            reason: "This host doesn't run agents (it was started with --no-agents)".into(),
+        }),
     }
 }
 
