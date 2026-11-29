@@ -90,6 +90,19 @@ folder edited by one server and read back by the other.
 | R3.6 | Usage, titles, tokens | `Titles`, `TitleModel`, `UsageWindow`, `Tokens`, `tokens/`, `ContextMeter`, `ContextStatsRepo`, `Compaction`, `SideCalls`, `WindowPrompt`, `StackTitles`, `profiles/usage` | 2,900 | R3.5 | ../07 Titles, usage, tokens | Wire scenarios for `host.usage`, `tasks.context` |
 | R3.7 | Background work, dev servers | `BackgroundWork`, `background.ts`, `DevServers`, `devServers/proc`, `PortForwards`, `TaskTmp`, model fallback | 1,600 | R3.5 | ../07; inv 02 §2.11 | Their e2e cases |
 
+R3.2 is done in HE-141, with the threads half of R1.5 (`ThreadStore`, `Threads`, `ThreadReaders`, `threads.watch`,
+`threads.page`; the plan's 2.2) in `huntaway-threads`, as [01-crates.md](01-crates.md#as-built-in-r32-threads-and-the-claude-driver)
+says. Checked: every recorded Claude session (22), translate.test.ts's 36 histories, every recorded line and launch
+against what the TypeScript makes of them, byte for byte; `threads.watch` and `threads.page` with `wire-diff.mjs` on
+the demo board (`wire-cases.json`) and on threads fake-claude filled (`wire-cases-threads.json`, 26 cases the same: a
+TypeScript test server with `--seed --fake-claude`, TES-1 sent "fake-subagent" twice and TES-2 "fake-ask-permission",
+and `test-server.sh --rust --from=` its folder); those runs' `out.jsonl` replayed through `ClaudeOutput` give the
+thread the TypeScript server answered with, and its run rows (`rust/runs/tests/claude_output.rs`); its first run's
+folder is written byte for byte as the TypeScript server wrote it (`claude_launch.rs`). Left for R3.4: what
+`runs/claude/output.ts` hands to `RunInput`, `AgentRequests`, `BackgroundWork`, `ContextMeter`, `Usage`, `RunWaits`,
+`Checkpoints`, `AgentTools` and `TurnHooks` (a `ClaudeHooks` call after each line is the place), and several lines to
+a transaction (`handleChunk`).
+
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
 the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before going on.

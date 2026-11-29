@@ -349,11 +349,7 @@ impl Threads {
         if let Some(todos) = todos_after(&touched)
             && let Some(mut row) = task_rows::get(tx, task)?
         {
-            let before: Vec<Todo> = row
-                .todos
-                .as_ref()
-                .and_then(as_wire)
-                .unwrap_or_default();
+            let before: Vec<Todo> = row.todos.as_ref().and_then(as_wire).unwrap_or_default();
             if !same_todos(&before, &todos) {
                 row.todos = as_wire(&todos);
                 row.updated_at = at.to_owned();

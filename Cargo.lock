@@ -2907,8 +2907,11 @@ name = "huntaway-runs"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "huntaway-agents",
  "huntaway-platform",
+ "huntaway-protocol",
  "huntaway-store",
+ "huntaway-threads",
  "libc",
  "regex",
  "rusqlite",

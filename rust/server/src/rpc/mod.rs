@@ -573,6 +573,8 @@ mod tests {
                 "speech.remove",
                 "speech.select",
                 "speech.transcribe",
+                "threads.watch",
+                "threads.page",
             ]
         );
         let r = registry();

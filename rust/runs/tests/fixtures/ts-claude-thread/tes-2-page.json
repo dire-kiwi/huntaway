@@ -1,0 +1,49 @@
+{
+  "thread_id": "0148a689-34ca-4e05-afbb-2f2565804b02",
+  "items": [
+    {
+      "id": "legacy:8",
+      "created_at": "2026-11-29T12:59:24.997Z",
+      "type": "user_message",
+      "text": "Please fake-ask-permission"
+    },
+    {
+      "id": "toolu_7997adda46e8",
+      "created_at": "2026-11-29T12:59:25.219Z",
+      "type": "tool_call",
+      "name": "Bash",
+      "kind": "shell",
+      "input": {
+        "command": "echo fake",
+        "description": "Say fake"
+      },
+      "status": "running",
+      "command": "echo fake"
+    }
+  ],
+  "requests": [
+    {
+      "id": "5d2bf40c-d4d3-4bae-b6bd-978827edc051",
+      "tool_call_id": "toolu_7997adda46e8",
+      "created_at": "2026-11-29T12:59:25.222Z",
+      "metadata": {
+        "tool_name": "Bash",
+        "request_id": "5d2bf40c-d4d3-4bae-b6bd-978827edc051",
+        "status": "pending",
+        "message_id": 12,
+        "tool_use_id": "toolu_7997adda46e8"
+      },
+      "type": "permission",
+      "name": "Bash",
+      "kind": "shell",
+      "input": {
+        "command": "echo fake",
+        "description": "Say fake"
+      },
+      "title": "echo fake"
+    }
+  ],
+  "start": 0,
+  "context": [],
+  "seq": 3
+}

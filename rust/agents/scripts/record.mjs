@@ -380,7 +380,11 @@ const run = (writes) => {
       if (r.request !== null && w.resolution !== undefined) events.push({ type: "request.resolved", request_id: r.request.id, resolution: w.resolution })
       append(events)
       state = T.observe(state, events)
-      made.push({ write: { _tag: "Prompt", prompt: w.prompt, ...(w.resolution === undefined ? {} : { resolution: w.resolution }) }, events: events.map(newEvent), warnings: r.warnings })
+      made.push({
+        write: { _tag: "Prompt", prompt: w.prompt, ...(w.resolution === undefined ? {} : { resolution: w.resolution }) },
+        events: events.map(newEvent),
+        warnings: r.warnings,
+      })
     } else {
       const raw = jsonText(w.raw)
       const line = decodeLine(raw)
@@ -416,12 +420,21 @@ const sendMessage = [
   task(4, { subtype: "task_notification", task_id: "k1", tool_use_id: "fg", status: "completed" }),
   results(5, null, [{ type: "tool_result", tool_use_id: "fg", content: "Report" }]),
   assistant(6, null, [{ type: "tool_use", id: "sm", name: "SendMessage", input: { to: "k1", message: "Again" } }]),
-  task(7, { subtype: "task_started", task_type: "local_agent", task_id: "k1", tool_use_id: "sm", description: "Publish", prompt: "Again", is_backgrounded: true }),
+  task(7, {
+    subtype: "task_started",
+    task_type: "local_agent",
+    task_id: "k1",
+    tool_use_id: "sm",
+    description: "Publish",
+    prompt: "Again",
+    is_backgrounded: true,
+  }),
   results(8, null, [{ type: "tool_result", tool_use_id: "sm", content: "Resuming agent k1" }]),
   task(9, { subtype: "task_progress", task_id: "k1", tool_use_id: "sm", description: "Reading a.md" }),
 ]
 const agentMeta = { agentId: "x", resolvedModel: "haiku", agentType: "Explore", totalToolUseCount: 3, isAsync: true, status: "async_launched" }
-const launched = (id) => msg(id, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "ag", content: "Launched" }] }, tool_use_result: agentMeta })
+const launched = (id) =>
+  msg(id, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "ag", content: "Launched" }] }, tool_use_result: agentMeta })
 const theAgent = assistant(2, null, [{ type: "tool_use", id: "ag", name: "Agent", input: { description: "Away" } }])
 const echo = {
   type: "user",
@@ -496,7 +509,16 @@ const histories = {
     prompt({ id: "r6", tool_name: "mcp__gh__pr_merge", input: {} }),
     prompt({ id: "r7", tool_name: ASK_USER, input: { questions: [] } }),
     // Codex's questions, by their ids and their own flags.
-    prompt({ id: "r8", tool_name: "request_user_input", input: { questions: [{ id: "q1", question: "Name?", isSecret: true }, { question: "Why?", isOther: true }] } }),
+    prompt({
+      id: "r8",
+      tool_name: "request_user_input",
+      input: {
+        questions: [
+          { id: "q1", question: "Name?", isSecret: true },
+          { question: "Why?", isOther: true },
+        ],
+      },
+    }),
     // Claude's questions with the same text twice are told apart by their place.
     prompt({ id: "r9", tool_name: ASK_USER, input: { questions: [{ question: "Same?" }, { question: "Same?", options: ["yes", { label: 3 }] }] } }),
   ],
@@ -551,7 +573,10 @@ const histories = {
   },
   "what waits for its call": {
     rebuilds: false,
-    writes: [results(1, null, [{ type: "tool_result", tool_use_id: "early", content: "first" }]), assistant(2, null, [{ type: "tool_use", id: "early", name: "Read", input: {} }])],
+    writes: [
+      results(1, null, [{ type: "tool_result", tool_use_id: "early", content: "first" }]),
+      assistant(2, null, [{ type: "tool_use", id: "early", name: "Read", input: {} }]),
+    ],
   },
   "Codex's file changes are edits": [
     assistant(1, null, [
@@ -605,7 +630,12 @@ const histories = {
     rebuilds: false,
     writes: [bash(1, "s1", "ls"), denied("rm x"), bash(3, "s2", "rm x"), bashDenied(4, "s2")],
   },
-  "a prompt before a reused id whose first call never returned: the same input": [bash(1, "s1", "rm x"), denied("rm x"), bash(3, "s2", "rm x"), bashDenied(4, "s2")],
+  "a prompt before a reused id whose first call never returned: the same input": [
+    bash(1, "s1", "rm x"),
+    denied("rm x"),
+    bash(3, "s2", "rm x"),
+    bashDenied(4, "s2"),
+  ],
   "a subagent's compaction and summary before its call": {
     rebuilds: false,
     writes: [
@@ -650,7 +680,15 @@ const histories = {
     result(4, { subtype: "success", result: "The report is in.", num_turns: 1 }),
     result(5, { subtype: "error_during_execution", is_error: true, result: "Boom" }),
     assistant(6, null, [{ type: "tool_use", id: "a1", name: "Agent", input: { description: "d" } }]),
-    task(7, { subtype: "task_started", task_id: "t1", tool_use_id: "a1", task_type: "local_agent", session_id: "s1", description: "Look", prompt: "Look at it" }),
+    task(7, {
+      subtype: "task_started",
+      task_id: "t1",
+      tool_use_id: "a1",
+      task_type: "local_agent",
+      session_id: "s1",
+      description: "Look",
+      prompt: "Look at it",
+    }),
     userMessage(8, "Start working on this task."),
   ],
   "a rebuild mid-turn knows what the turn said": [
@@ -715,7 +753,10 @@ const histories = {
       msg(6, stream({ type: "message_stop" })),
     ],
   },
-  "an echoed message: its uuid, and the background task it told of": [msg(1, echo), msg(2, { type: "user", isReplay: true, uuid: "u8", message: { content: "Go on" } })],
+  "an echoed message: its uuid, and the background task it told of": [
+    msg(1, echo),
+    msg(2, { type: "user", isReplay: true, uuid: "u8", message: { content: "Go on" } }),
+  ],
   "rate limits": [msg(1, { type: "rate_limit_event", rate_limit_info: { status: "allowed" } })],
   "a result: how the turn ended": [
     msg(1, { type: "result", subtype: "success", is_error: true, result: "You've hit your limit", api_error: "usage_limit_reached" }),
@@ -740,7 +781,8 @@ const resultCases = [
   const raw = jsonText({ type: "result", ...fields })
   const line = decodeLine(raw).success
   const foreign = []
-  for (const sawResult of [false, true]) for (const awaiting of [false, true]) foreign.push([sawResult, awaiting, T.isForeignResult(line, { sawResult, awaiting })])
+  for (const sawResult of [false, true])
+    for (const awaiting of [false, true]) foreign.push([sawResult, awaiting, T.isForeignResult(line, { sawResult, awaiting })])
   return { raw, resultError: T.resultError(line), turnCost: T.turnCost(line), foreign }
 })
 
@@ -826,7 +868,13 @@ const launches = [
   ["an output style beside the hooks", firstInput({ outputStyle: "Explanatory" })],
   ["an output style alone", firstInput({ exe: null, outputStyle: "Learning" })],
   ["a learning builder", firstInput({ model: "sonnet", builder: { model: "claude-opus-5-5", inProject: true } })],
-  ["a learning builder of no project", { ...firstInput({ builder: { model: "haiku", inProject: false } }), task: { id: "TASK", kind: "task", merging: false, session_id: null, task_type: "learning" } }],
+  [
+    "a learning builder of no project",
+    {
+      ...firstInput({ builder: { model: "haiku", inProject: false } }),
+      task: { id: "TASK", kind: "task", merging: false, session_id: null, task_type: "learning" },
+    },
+  ],
   ["no builder", firstInput({ builder: null })],
   ["Code Mode beside the hooks", firstInput({ codeMode: true })],
   ["Code Mode alone", firstInput({ exe: null, codeMode: true })],

@@ -1,0 +1,738 @@
+//! A Claude run's output, line by line (apps/server/src/runs/claude/output.ts; docs/plan/07-agents.md, Following;
+//! inventory 01, sections 5 and 9): each line is decoded (`decode_line`; a problem is logged and skipped), translated
+//! with the thread's translator state into thread events (`translate`), and written with what it tells the run (its
+//! session, cost, turns, `agent_at`) **in one transaction with the run's offset at the end of the line**, so a line
+//! read again after a crash adds nothing twice. What follows outside the database comes after the commit: the reply
+//! being written (never stored), the `awaited` file, and [`ClaudeHooks::after_line`].
+//!
+//! The translator's state is kept per thread while a run of it is followed, with the thread's `seq` it has seen; what
+//! others wrote to the thread meanwhile (the board's messages, prompts) is taken in from the thread's log before each
+//! line (`observe`), and a run followed afresh (a new run, a restart) rebuilds it from the stored items.
+//!
+//! Not here yet (R3.4 and later, through [`ClaudeHooks`]): closing the input at a turn's end (`RunInput.turnEnded`),
+//! steers taken in (`Echoed`), the agent's control requests (`AgentRequests`), background work, the context meter,
+//! rate limits and usage, checkpoints, documents' turn hooks, the board's tools seen at `init`, and several lines to a
+//! transaction (`handleChunk`): each line is a transaction of its own, as the TypeScript's fallback is.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use huntaway_agents::claude::TranslatorState;
+use huntaway_agents::claude::lines::{ClaudeLine, LineProblem, ResultLine, decode_line};
+use huntaway_agents::claude::translate::{
+    FallbackReason, LineContext, LineEffect, RunFacts, Translated, TurnFacts, is_foreign_result,
+    observe, state_from_items, translate, turn_cost,
+};
+use huntaway_agents::json::flat;
+use huntaway_platform::db::{Db, Tx};
+use huntaway_protocol::thread::{AnyThreadEvent, NoticeLevel, ThreadEvent};
+use huntaway_store::rows::json::{FallbackReason as StoredReason, ModelFallback, TaskKind};
+use huntaway_store::rows::run as run_rows;
+use huntaway_store::rows::task::{self as task_rows, TaskRow};
+use huntaway_threads::model::{AgentWrite, ItemMetas, legacy_id};
+use huntaway_threads::store as thread_store;
+use huntaway_threads::threads::{Error as ThreadError, Threads};
+use huntaway_threads::{NewEvent, TaskChanged};
+use serde_json::Value;
+
+use crate::dir::RunDir;
+use crate::output::{BoxFuture, HandleError, RunOutput};
+use crate::{Run, RunColumns, RunKind, StopState};
+
+/// What the rest of the board does with a line once it is committed: R3.4's run input (closing it at a turn's end,
+/// steers taken in), the agent's requests, background work. None of it by default.
+pub trait ClaudeHooks: Send + Sync + 'static {
+    /// `line` of `run` was recorded; `turn_ended` when it ended a turn (also when recording it failed: its line is not
+    /// read again, and an input left open would keep the agent waiting for good).
+    fn after_line(
+        &self,
+        _run: &Run,
+        _line: &ClaudeLine,
+        _effects: &[LineEffect],
+        _turn_ended: bool,
+    ) {
+    }
+}
+
+/// Nothing more.
+pub struct NoHooks;
+
+impl ClaudeHooks for NoHooks {}
+
+/// A thread's translator state, as of `seq`, for the run being followed; and the prompt whose echo the run waits for.
+#[derive(Clone)]
+struct Kept {
+    run: String,
+    state: TranslatorState,
+    seq: i64,
+    awaited: Option<String>,
+}
+
+/// What a line leaves to do after its transaction commits.
+struct After {
+    kept: Kept,
+    /// The prompt the run waited for before the line.
+    awaited_before: Option<String>,
+    effects: Vec<LineEffect>,
+    turn_ended: bool,
+    /// The model the task's session fell back to, as the line left it (HE-59), if it changed it.
+    fallback: Option<Option<String>>,
+}
+
+/// How Claude Code's error for a session started in Code Mode that this run can't have starts (HE-107).
+const CODE_MODE_RESUME_REFUSED: &str =
+    "Failed to resume session: This session was started in Code Mode";
+
+/// The lines whose items take the board's write number (`legacy:<n>…` ids): the others make no items.
+fn numbered(line: &ClaudeLine) -> bool {
+    matches!(
+        line,
+        ClaudeLine::Assistant(_)
+            | ClaudeLine::User(_)
+            | ClaudeLine::Result(_)
+            | ClaudeLine::CompactBoundary(_)
+            | ClaudeLine::Task(_)
+            | ClaudeLine::ModelFallback(_)
+            | ClaudeLine::Notification(_)
+    )
+}
+
+/// Whether the line says Claude Code took in the message `id`: its echo, or a frame naming it (`user_message_uuids`).
+fn echoes(line: &ClaudeLine, raw: &str, id: &str) -> bool {
+    if let ClaudeLine::User(u) = line
+        && flat(&u.is_replay) == Some(&true)
+        && u.uuid.as_deref() == Some(id)
+    {
+        return true;
+    }
+    // A line that names it has it in its text: the others aren't parsed again.
+    if !raw.contains(id) {
+        return false;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    v.get("user_message_uuids")
+        .and_then(Value::as_array)
+        .is_some_and(|u| u.iter().any(|x| x.as_str() == Some(id)))
+}
+
+/// Whether Claude Code's result ends a conversation this run started that the model never answered (`never_answered`):
+/// it failed before reaching the API, with nothing spent.
+fn never_answered(line: &ResultLine) -> bool {
+    flat(&line.is_error) == Some(&true)
+        && line.session_id.is_some()
+        && flat(&line.duration_api_ms) == Some(&0.0)
+        && flat(&line.total_cost_usd).copied().unwrap_or(0.0) == 0.0
+}
+
+/// The result says Claude Code refused to resume the session: it started in Code Mode, which this run can't have.
+pub fn code_mode_resume_refused(line: &ResultLine) -> bool {
+    line.errors
+        .as_ref()
+        .and_then(Value::as_array)
+        .is_some_and(|e| {
+            e.iter().any(|x| {
+                x.as_str()
+                    .is_some_and(|s| s.starts_with(CODE_MODE_RESUME_REFUSED))
+            })
+        })
+}
+
+#[derive(Debug)]
+struct Failed(String);
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Failed {}
+
+impl From<rusqlite::Error> for Failed {
+    fn from(e: rusqlite::Error) -> Self {
+        Failed(e.to_string())
+    }
+}
+
+impl From<huntaway_store::Error> for Failed {
+    fn from(e: huntaway_store::Error) -> Self {
+        Failed(e.to_string())
+    }
+}
+
+impl From<ThreadError> for Failed {
+    fn from(e: ThreadError) -> Self {
+        Failed(e.to_string())
+    }
+}
+
+/// The Claude driver's line handler (`ClaudeOutput`, the `RunOutput` of a Claude run).
+pub struct ClaudeOutput {
+    db: Arc<Db>,
+    dir: Arc<RunDir>,
+    threads: Arc<Threads>,
+    tasks: Arc<dyn TaskChanged>,
+    hooks: Arc<dyn ClaudeHooks>,
+    /// Changed one key at a time (a line's run is the only writer of its task's entry), and emptied of a run's entry
+    /// when the follower lets the run go (`released`).
+    kept: Mutex<HashMap<String, Kept>>,
+    /// HE-59: the model each followed task's session fell back to, None for none: read once, then kept as this handler
+    /// commits.
+    fallbacks: Mutex<HashMap<String, Option<String>>>,
+}
+
+impl ClaudeOutput {
+    pub fn new(
+        db: Arc<Db>,
+        dir: Arc<RunDir>,
+        threads: Arc<Threads>,
+        tasks: Arc<dyn TaskChanged>,
+        hooks: Arc<dyn ClaudeHooks>,
+    ) -> ClaudeOutput {
+        ClaudeOutput {
+            db,
+            dir,
+            threads,
+            tasks,
+            hooks,
+            kept: Mutex::default(),
+            fallbacks: Mutex::default(),
+        }
+    }
+
+    /// The thread's state as stored, for a run followed afresh.
+    fn rebuild(&self, tx: &Tx<'_>, run: &Run) -> Result<Kept, Failed> {
+        let stored = Threads::stored_in(tx, &run.task_id)?;
+        let state = if stored.entries.is_empty() && stored.requests.is_empty() {
+            TranslatorState::default()
+        } else {
+            let metas: HashMap<String, huntaway_threads::model::ItemMeta> = stored
+                .entries
+                .iter()
+                .map(|e| (e.item.id().to_owned(), e.meta.clone()))
+                .collect();
+            let items: Vec<_> = stored.entries.into_iter().map(|e| e.item).collect();
+            state_from_items(&items, &stored.requests, |id| metas.get(id).cloned())
+        };
+        Ok(Kept {
+            run: run.id.clone(),
+            state,
+            seq: stored.seq,
+            awaited: self.dir.folder(&run.id).awaited(),
+        })
+    }
+
+    /// The state for `run`'s line, with what others wrote to the thread since taken in. In the line's transaction.
+    fn current(&self, tx: &Tx<'_>, run: &Run) -> Result<Kept, Failed> {
+        let had = self
+            .kept
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&run.task_id)
+            .filter(|k| k.run == run.id)
+            .cloned();
+        let base = match had {
+            Some(k) => k,
+            None => self.rebuild(tx, run)?,
+        };
+        let seq = thread_store::seq(tx, &run.task_id)?;
+        if seq == base.seq {
+            return Ok(base);
+        }
+        let Some(since) = thread_store::events_after(tx, &run.task_id, base.seq)? else {
+            // The log no longer reaches back that far: what is stored is the truth.
+            let fresh = self.rebuild(tx, run)?;
+            return Ok(Kept {
+                awaited: base.awaited,
+                ..fresh
+            });
+        };
+        let seen: Vec<NewEvent> = since
+            .iter()
+            .filter_map(|e| match e {
+                AnyThreadEvent::Known(ThreadEvent::Delta(_)) | AnyThreadEvent::Unknown(_) => None,
+                AnyThreadEvent::Known(e) => saved_of(e).map(|s| NewEvent::of(&s)),
+            })
+            .collect();
+        Ok(Kept {
+            state: observe(&base.state, &seen, &ItemMetas::new()),
+            seq,
+            ..base
+        })
+    }
+
+    /// The task's columns a line changed, written and published.
+    fn write_task(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &str,
+        change: impl FnOnce(&mut TaskRow),
+    ) -> Result<(), Failed> {
+        let Some(mut row) = task_rows::get(tx, task)? else {
+            return Ok(());
+        };
+        change(&mut row);
+        row.updated_at = thread_store::now();
+        task_rows::update(tx, &row)?;
+        self.tasks.changed(tx, task)?;
+        Ok(())
+    }
+
+    /// A turn's end, recorded (the old `claude_result` and `record_turn_end`, but for closing the input).
+    fn record_turn(
+        &self,
+        tx: &mut Tx<'_>,
+        run: &Run,
+        line: &ResultLine,
+        error: Option<String>,
+        cost: f64,
+        stop: StopState,
+    ) -> Result<(), Failed> {
+        let Some(task) = task_rows::get(tx, &run.task_id)? else {
+            return Ok(());
+        };
+        // Only a task's (its next run starts again from its description), not after a stop (it keeps its session to
+        // resume), only the session's first run, and not after an earlier turn of this run that cost something.
+        let mut dud = false;
+        if never_answered(line)
+            && task.kind == TaskKind::Task
+            && stop == StopState::None
+            && let Some(session) = &line.session_id
+        {
+            let first = run_rows::session_start(tx, &run.task_id, session)?.map(|s| s.id);
+            let row = run_rows::get(tx, &run.id)?;
+            dud = first.as_deref() == Some(run.id.as_str())
+                && row.is_some_and(|r| r.cost_usd - cost == 0.0);
+        }
+        if dud {
+            tracing::info!(
+                module = "runs",
+                "task={} run={} session {} was never answered, so the next run starts a new one",
+                run.task_id,
+                run.id,
+                line.session_id.as_deref().unwrap_or("?")
+            );
+        }
+        // HE-107: a Code Mode conversation Claude Code won't resume can't go on: the next message starts a new one.
+        let refused = code_mode_resume_refused(line);
+        if refused {
+            tracing::warn!(
+                module = "runs",
+                "task={} run={} Claude Code refused to resume Code Mode session {}",
+                run.task_id,
+                run.id,
+                task.session_id.as_deref().unwrap_or("?")
+            );
+            let at = thread_store::now();
+            self.threads.write_from_run(tx, &run.task_id, |n| AgentWrite {
+                events: vec![NewEvent::added(huntaway_protocol::thread::Item::Notice(
+                    huntaway_protocol::thread::Notice {
+                        id: legacy_id(n),
+                        parent_id: None,
+                        created_at: Some(at),
+                        metadata: None,
+                        r#type: Default::default(),
+                        level: NoticeLevel::Warning,
+                        text: "This conversation was started in Claude Code's Code Mode, which this run can't have, so it can't go on. Send your message again to start a new conversation.".into(),
+                        code: None,
+                        detail: None,
+                    },
+                ))],
+                metas: ItemMetas::new(),
+            })?;
+        }
+        let session = if dud || refused {
+            None
+        } else {
+            line.session_id.clone().or(task.session_id.clone())
+        };
+        let total = task.cost_usd + cost;
+        self.write_task(tx, &run.task_id, |t| {
+            t.cost_usd = total;
+            t.session_id = session;
+        })?;
+        // The turn a stop interrupted: from here, a message it takes in starts a new one.
+        run_rows::update(
+            tx,
+            &run.id,
+            &RunColumns {
+                stop: (stop == StopState::Requested).then_some(StopState::Interrupted),
+                saw_result: Some(true),
+                between_turns: Some(true),
+                result_error: Some(error),
+                write_no: Some(None),
+                ..RunColumns::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// What a line tells the run, in its transaction, given its row as the line found it: whether it ended a turn, the
+    /// `agent_at` to save with the offset, and the fallback it left.
+    #[allow(clippy::type_complexity)]
+    fn apply(
+        &self,
+        tx: &mut Tx<'_>,
+        run: &Run,
+        line: &ClaudeLine,
+        effects: &[LineEffect],
+        cost: f64,
+        now: &Run,
+    ) -> Result<(bool, Option<String>, Option<Option<String>>), Failed> {
+        let mut ended = false;
+        // The follower is the only writer of `between_turns`: what the line itself does to it is all that changes it.
+        let mut between = now.between_turns;
+        let mut agent_at = None;
+        let mut fallback = None;
+        for effect in effects {
+            match effect {
+                LineEffect::SessionStarted {
+                    session_id,
+                    code_mode,
+                } => {
+                    let task = task_rows::get(tx, &run.task_id)?;
+                    if task.is_some_and(|t| t.session_id.as_deref() != Some(session_id)) {
+                        let s = session_id.clone();
+                        self.write_task(tx, &run.task_id, |t| t.session_id = Some(s))?;
+                    }
+                    run_rows::update(
+                        tx,
+                        &run.id,
+                        &RunColumns {
+                            session_id: Some(Some(session_id.clone())),
+                            code_mode: Some(*code_mode),
+                            ..RunColumns::default()
+                        },
+                    )?;
+                }
+                LineEffect::TurnStarted { from } => {
+                    // A turn starting, unless it's the one a message sent to the agent starts (it's echoed then).
+                    if !between {
+                        continue;
+                    }
+                    let steered = task_rows::steers(tx, &run.task_id)?
+                        .iter()
+                        .any(|s| s.run_id == run.id);
+                    if !matches!(from, huntaway_agents::claude::translate::TurnFrom::Init)
+                        || !steered
+                    {
+                        run_rows::start_turn(tx, &run.id)?;
+                        between = false;
+                    }
+                }
+                LineEffect::TurnEnded { error, .. } => {
+                    if let ClaudeLine::Result(r) = line {
+                        self.record_turn(tx, run, r, error.clone(), cost, now.stop)?;
+                        between = true;
+                    }
+                    ended = true;
+                }
+                LineEffect::AgentAt { uuid } => agent_at = Some(uuid.clone()),
+                LineEffect::ModelFallback { from, to, reason } => {
+                    // HE-59: the task shows the model answering instead until the session is back on another.
+                    let fell = ModelFallback {
+                        from: from.clone(),
+                        to: to.clone(),
+                        reason: match reason {
+                            FallbackReason::Refusal => StoredReason::Refusal,
+                            FallbackReason::Error => StoredReason::Error,
+                        },
+                        at: thread_store::now(),
+                        extra: Default::default(),
+                    };
+                    self.write_task(tx, &run.task_id, |t| t.model_fallback = Some(fell))?;
+                    fallback = Some(Some(to.clone()));
+                }
+                LineEffect::ModelAnswered { model } => {
+                    let known = match &fallback {
+                        Some(f) => Some(f.clone()),
+                        None => self
+                            .fallbacks
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .get(&run.task_id)
+                            .cloned(),
+                    };
+                    let to = match known {
+                        Some(to) => to,
+                        None => {
+                            let to = task_rows::get(tx, &run.task_id)?
+                                .and_then(|t| t.model_fallback)
+                                .map(|f| f.to);
+                            self.fallbacks
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(run.task_id.clone(), to.clone());
+                            to
+                        }
+                    };
+                    if to.as_deref().is_some_and(|to| to != model) {
+                        self.write_task(tx, &run.task_id, |t| t.model_fallback = None)?;
+                        fallback = Some(None);
+                    }
+                }
+                // R3.4 and later: steers taken in, rate limits, compactions; the reply being written follows the
+                // commit.
+                LineEffect::Echoed { .. }
+                | LineEffect::PreviewReset
+                | LineEffect::PreviewText { .. }
+                | LineEffect::RateLimit { .. }
+                | LineEffect::Compacted { .. } => {}
+            }
+        }
+        Ok((ended, agent_at, fallback))
+    }
+
+    /// What a line writes, in its transaction: its events, what it tells the run, and the offset after it. None for a
+    /// run that has ended (or is gone with its task), which is not written to.
+    fn record_in(
+        &self,
+        tx: &mut Tx<'_>,
+        run: &Run,
+        line: &ClaudeLine,
+        raw: &str,
+        end: i64,
+    ) -> Result<Option<After>, Failed> {
+        let Some(now) = run_rows::get(tx, &run.id)?.filter(|r| r.is_live()) else {
+            run_rows::save_offset(tx, &run.id, end, None)?;
+            return Ok(None);
+        };
+        let before = self.current(tx, run)?;
+        // Claude Code has taken in the run's prompt: from here, its results end the run's turns.
+        let awaited = match &before.awaited {
+            Some(id) if echoes(line, raw, id) => None,
+            other => other.clone(),
+        };
+        if let ClaudeLine::Result(r) = line
+            && is_foreign_result(
+                r,
+                RunFacts {
+                    saw_result: now.saw_result,
+                    awaiting: awaited.is_some(),
+                },
+            )
+        {
+            tracing::info!(
+                module = "runs",
+                "run={} a result of another turn than its prompt's, before it took the prompt in",
+                run.id
+            );
+            run_rows::save_offset(tx, &run.id, end, None)?;
+            return Ok(Some(After {
+                awaited_before: before.awaited.clone(),
+                kept: Kept { awaited, ..before },
+                effects: vec![],
+                turn_ended: false,
+                fallback: None,
+            }));
+        }
+        let at = thread_store::now();
+        // A running total for the session, which goes on over its turns and the runs that resume it.
+        let cost = match line {
+            ClaudeLine::Result(r) => match turn_cost(r) {
+                Some(t) => {
+                    run_rows::add_cost(tx, &run.id, t.session.as_deref(), t.total, t.counted)?
+                }
+                None => 0.0,
+            },
+            _ => 0.0,
+        };
+        let turn = TurnFacts {
+            cost,
+            stopping: now.stop == StopState::Requested,
+            compact: run.kind == RunKind::Compact,
+        };
+        let context = |write_no| LineContext {
+            write_no,
+            at: at.clone(),
+            turn: Some(turn),
+        };
+        let mut seq = before.seq;
+        let made: Translated = if numbered(line) {
+            let mut translated = None;
+            // The run's row is there, so its task is.
+            let (_, saved) = self.threads.write_from_run(tx, &run.task_id, |n| {
+                let t = translate(&before.state, line, &context(n));
+                let write = AgentWrite {
+                    events: t.events.clone(),
+                    metas: t.metas.clone(),
+                };
+                translated = Some(t);
+                write
+            })?;
+            if let Some(last) = saved.last() {
+                seq = saved_seq(last);
+            }
+            translated
+                .ok_or_else(|| Failed(format!("run={} the line was not translated", run.id)))?
+        } else {
+            translate(&before.state, line, &context(0))
+        };
+        for w in &made.warnings {
+            tracing::warn!(module = "runs", "run={} {}: {}", run.id, w.code, w.text);
+        }
+        let (turn_ended, agent_at, fallback) =
+            self.apply(tx, run, line, &made.effects, cost, &now)?;
+        let columns = agent_at.map(|a| RunColumns {
+            agent_at: Some(Some(a)),
+            ..RunColumns::default()
+        });
+        run_rows::save_offset(tx, &run.id, end, columns.as_ref())?;
+        Ok(Some(After {
+            kept: Kept {
+                run: run.id.clone(),
+                state: made.state,
+                seq,
+                awaited,
+            },
+            awaited_before: before.awaited,
+            effects: made.effects,
+            turn_ended,
+            fallback,
+        }))
+    }
+
+    /// What follows the line's commit.
+    fn follow(&self, run: &Run, after: &After) {
+        self.kept
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(run.task_id.clone(), after.kept.clone());
+        if let Some(f) = &after.fallback {
+            self.fallbacks
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(run.task_id.clone(), f.clone());
+        }
+        if after.awaited_before.is_some()
+            && after.kept.awaited.is_none()
+            && let Err(e) = self.dir.folder(&run.id).set_awaited(None)
+        {
+            tracing::warn!(
+                module = "runs",
+                "run={} forgetting its awaited prompt: {e}",
+                run.id
+            );
+        }
+        // The reply being written, once the line is committed: after what the thread published then.
+        for effect in &after.effects {
+            match effect {
+                LineEffect::PreviewReset => self.threads.end_preview(&run.task_id),
+                LineEffect::PreviewText { text } => {
+                    if let Err(e) = self.threads.preview(&run.task_id, text) {
+                        tracing::warn!(module = "runs", "run={} previewing its reply: {e}", run.id);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// One line, in a transaction of its own (`one`): a problem with it is logged, and its offset saved either way.
+    fn one(&self, run: &Run, raw: &str, end: u64) -> Result<(), HandleError> {
+        let end = i64::try_from(end).unwrap_or(i64::MAX);
+        let line = match decode_line(raw) {
+            Ok(l) => l,
+            Err(problem) => {
+                if matches!(
+                    problem,
+                    LineProblem::Malformed { .. }
+                        | LineProblem::Unknown { .. }
+                        | LineProblem::NotJson
+                ) {
+                    tracing::warn!(
+                        module = "runs",
+                        "run={} skipping a line of its output: {}",
+                        run.id,
+                        problem_text(&problem)
+                    );
+                }
+                self.db
+                    .tx(|tx| run_rows::save_offset(tx, &run.id, end, None))?;
+                return Ok(());
+            }
+        };
+        match self.db.tx(|tx| self.record_in(tx, run, &line, raw, end)) {
+            Ok(Some(after)) => {
+                self.follow(run, &after);
+                self.hooks
+                    .after_line(run, &line, &after.effects, after.turn_ended);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                // Recording it failed: a turn's end still ends the turn (the line isn't read again), and the state
+                // from before the line stays.
+                if matches!(line, ClaudeLine::Result(_)) {
+                    self.hooks.after_line(run, &line, &[], true);
+                }
+                tracing::error!(
+                    module = "runs",
+                    "run={} handling a line of output failed: {e}",
+                    run.id
+                );
+                self.db
+                    .tx(|tx| run_rows::save_offset(tx, &run.id, end, None))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A skipped line's reason as the TypeScript logs it: its tag, and its type as JSON.
+fn problem_text(p: &LineProblem) -> String {
+    match p {
+        LineProblem::NotJson => "NotJson".into(),
+        LineProblem::Unknown { r#type, .. } => format!("Unknown {}", Value::String(r#type.clone())),
+        LineProblem::Malformed { r#type, .. } => {
+            format!("Malformed {}", Value::String(r#type.clone()))
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
+    use huntaway_protocol::thread::SavedEvent;
+    match e {
+        SavedEvent::ItemAdded(e) => e.seq,
+        SavedEvent::ItemUpdated(e) => e.seq,
+        SavedEvent::RequestOpened(e) => e.seq,
+        SavedEvent::RequestResolved(e) => e.seq,
+    }
+}
+
+/// A thread event that is saved (not a delta) as the saved event it is.
+fn saved_of(e: &ThreadEvent) -> Option<huntaway_protocol::thread::SavedEvent> {
+    use huntaway_protocol::thread::SavedEvent;
+    Some(match e {
+        ThreadEvent::ItemAdded(e) => SavedEvent::ItemAdded(e.clone()),
+        ThreadEvent::ItemUpdated(e) => SavedEvent::ItemUpdated(e.clone()),
+        ThreadEvent::RequestOpened(e) => SavedEvent::RequestOpened(e.clone()),
+        ThreadEvent::RequestResolved(e) => SavedEvent::RequestResolved(e.clone()),
+        ThreadEvent::Delta(_) => return None,
+    })
+}
+
+impl RunOutput for ClaudeOutput {
+    fn handle<'a>(
+        &'a self,
+        run: &'a Run,
+        line: &'a str,
+        end: u64,
+    ) -> BoxFuture<'a, Result<(), HandleError>> {
+        Box::pin(async move { self.one(run, line, end) })
+    }
+
+    /// The follower let `run` go: its thread's state goes, unless a later run of the task has it now.
+    fn released(&self, run: &Run) {
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.get(&run.task_id).is_some_and(|k| k.run == run.id) {
+            kept.remove(&run.task_id);
+        }
+        self.fallbacks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&run.task_id);
+    }
+}

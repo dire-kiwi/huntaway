@@ -20,7 +20,7 @@ rust/
   store/         huntaway-store          SQLite, the named migrations, backups, the data folder and the serde types of every file in it
   platform/      huntaway-platform       the rest of platform/: config, identity, events, changes, locks, processes, secrets, telemetry, lag
   prompts/       huntaway-prompts        prompts/: every prompt's text, byte for byte
-  board/         huntaway-board          settings, profiles, projects, tasks, threads
+  board/         huntaway-board          settings, profiles, projects, tasks, threads (threads are rust/threads, huntaway-threads, until it is made)
   git/           huntaway-git            git, github
   agents/        huntaway-agents         agents/: the Claude, Codex and ACP drivers and translators, agent tools, titles, tokens
   runs/          huntaway-runs           runs, permissions
@@ -219,6 +219,55 @@ again, resumed at the offset Rust saved and ended it; and the other way, a run R
 Rust fake-claude) was adopted by the TypeScript server, which took its session id, stopped it, and ended it "Stopped by
 user". The tests find `ia-shim` at `target/debug/ia-shim`, else build it into `target/runs-tests-shim` (the outer
 cargo may hold `target/`'s lock).
+
+#### As built in R3.2: threads and the Claude driver
+
+**`huntaway-threads`** (`rust/threads`) is `threads/`: `huntaway-board` isn't made yet, so the threads are a crate of
+their own in its place in the order (above store and platform, below agents and runs), to become
+`huntaway-board::threads` when the board's crate comes (a move, no change).
+
+- **`model`**: `WriteNo`, `legacy_id`/`legacy_block_id`/`write_no_of`, `ItemMeta` (fields in the TypeScript's order,
+  which is the order a meta is written in), `Entry`, `StoredRequest`, `AgentWrite`. **`NewEvent`** (lib.rs) is a
+  `SavedEvent` without its number and thread, reading and writing the TypeScript's JSON.
+- **`store`** (`ThreadStore.ts`): functions over a caller's connection or `Tx` (`append`, `window`, `page`,
+  `events_after`, `prune`, the readers' scans); the statements are `huntaway_store::rows::thread`'s. An item's `data`
+  is written in the struct's order, not the TypeScript's insertion order: the rows are equal as JSON values, and the
+  wire (Effect's schema order) is the same bytes.
+- **`threads::Threads`** (`Threads.ts`): the board's writes (`user_message`, `notice`, `report`, `card`, `update_item`,
+  `open_request`, `resolve_request`) and the agents' (`append_from_agent`, `write_from_agent`, `write_from_run` in a
+  line's own `Tx`), each publishing after its commit; previews; `watch` (a `Watch`: `first`, then `next().await`) and
+  `page`; `stored`/`stored_in`; `prune` and `spawn_pruner` (hourly; `main.rs` starts it). A write that changes a task's
+  todo list calls the `TaskChanged` hook given to `Threads::new`, by which the server publishes the task (`rpc/threads.rs`
+  does it once the write commits, as the board's reads are on connections of their own: the TypeScript emits it in the
+  write's transaction). The clock is the service's (`with_clock`, a test's). **Decided**: a write's hooks run once the
+  writer is let go, so two writes' publications can cross; a `Watch` holds a saved event that comes before one numbered
+  lower until the gap fills, so a watcher still gets the thread's events in order, each once.
+- **`readers::ThreadReaders`** (`ThreadReaders.ts`): the pure scans (`said`, `*_of`) and the service, which reads 64
+  entries, then four times as many while a scan reads past the last.
+- Tests: the cases of `ThreadStore.test.ts`, `Threads.test.ts` and `ThreadReaders.test.ts` (not prompt analytics'
+  index check or attachments' references, which belong to areas not ported).
+
+**`huntaway-agents`** (`rust/agents`) has `agents/claude/` and the Claude half of `agents/rules.ts`, all pure:
+`claude::lines` (`decode_line`), `tools`, `subagents`, `state` (`TranslatorState`; `translate` takes it by reference
+and gives a new one), `requests` (`request_for_prompt`), `translate` (`translate`, `observe`, `state_from_items`,
+`LineEffect`, `result_error`, `turn_cost`, `is_foreign_result`), `access`, `launch` (`claude_launch` →
+`LaunchSpec`, whose `launch()` is what `RunDir::prepare` takes), `rules`, and `json` (JavaScript's numbers and trim,
+Effect's optional keys). Patches, metadata and a subagent's state are `serde_json` values built in the TypeScript's
+insertion order (an object spread keeps a key where it was), since they are published as given. Checked against what
+the TypeScript makes, as JSON text: the 22 recorded sessions step by step (events, metas, effects, warnings, and a state
+rebuilt from the store before any step), translate.test.ts's 36 histories, every recorded line (923), and 30 launches;
+`rust/agents/scripts/record.mjs` records the fixtures from the TypeScript modules (`node rust/agents/scripts/record.mjs`).
+Where it differs: the translator's requests are kept in insertion order where Effect's `HashMap` iterates by hash (it
+shows only when several open requests name one call with no parent), and a `Malformed` line's `issue` is serde's text.
+
+**`huntaway_runs::claude::ClaudeOutput`** (`runs/claude/output.ts`) is the `RunOutput` of a Claude run: each line
+decoded, translated (with the next write number when it makes items) and written with what it tells the run (its
+session and Code Mode, the turn's start, the turn's end with its cost and the task's session, `agent_at`, the model
+fallback) in one transaction with the offset after it; then the translator state kept, the `awaited` file, previews,
+and `ClaudeHooks::after_line`. A run followed afresh rebuilds the state from the thread as stored, and takes in what
+others wrote meanwhile from the log. Not yet (R3.4 onward, through `ClaudeHooks`): closing the input at a turn's end,
+steers taken in, control requests, background work, the context meter, rate limits, checkpoints, documents' hooks, the
+tools an `init` lists, and `handleChunk` (each line is a transaction of its own, the TypeScript's fallback).
 
 ## The toolchain and Cranelift
 
