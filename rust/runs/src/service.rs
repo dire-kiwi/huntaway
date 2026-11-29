@@ -324,6 +324,11 @@ impl Runs {
         &self.p.requests
     }
 
+    /// What a launch reads (the reviews and summaries read a thread's config with it).
+    pub fn facts(&self) -> &Arc<LaunchFacts> {
+        &self.p.facts
+    }
+
     fn load(&self, id: &str) -> R<Task> {
         self.db().read(|c| load_task(c, id))
     }

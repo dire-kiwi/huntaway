@@ -351,8 +351,9 @@ impl RunsArea {
             turn_hooks: turn_hooks.clone(),
             checkpoints: Some(git.checkpoints.clone()),
             task_base: Some(git.base.clone()),
-            // Reviews come with R5.4.
-            reviews: false,
+            // R5.4: the flow area's `Reviews` (built in `main.rs` right after this area) reviews a task its project
+            // reviews, so it stays in In progress for its review (`ReviewDue`).
+            reviews: true,
         });
         let link: Arc<dyn RunLink> = Arc::new(ServerRunLink {
             requests: requests.clone(),
