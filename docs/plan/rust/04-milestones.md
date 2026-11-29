@@ -273,11 +273,11 @@ R6.1 and R6.2 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r61-c
 either host's), `huntaway_runs::codex` (the line handler both agents' runs go to), the launch by the config's agent, the
 Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own calls recorded and made again
 (record-codex.mjs, record-acp.mjs), the adapters against the fakes, and on both hosts `tests/parity/runs-flow.sh codex`
-and `acp` (the same tasks and threads but the TypeScript's context meter, R3.6), `runs-swap.sh --agent codex` (the
-same all four ways) and `wire-cases-models.json` (21 the same). Not done: the e2e files themselves (`codex.test.ts`,
-`acp.test.ts` in `e2e-rust`, which come with R9's pairing); what R3.6 and R4.4 bring (the context meter's Codex
-usage and compactions, a subagent's end on the wait); `CodexQueries.title`; a Codex run's skills in the composer
-(R7.2).
+and `acp` (the same tasks and threads, their context included), `runs-swap.sh --agent codex` (the same all four ways)
+and `wire-cases-models.json` (21 the same). After R3.6 came: the context meter takes a Codex run's token usage,
+compactions and turns, and `CodexQueries::title` writes a Codex config's titles and starts its usage window. Not done:
+the e2e files themselves (`codex.test.ts`, `acp.test.ts` in `e2e-rust`, which come with R9's pairing); the wait a
+subagent's end settles (`RunWaits`' run side, R4.4); a Codex run's skills in the composer (R7.2).
 
 ## R7: the rest of one host
 
@@ -288,7 +288,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
-| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
+| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps ([01-crates.md](01-crates.md#as-built-in-r74-workflows-huntaway-flowworkflows); the `WorkflowFacts` seam into the prompts, `RunEnds` and the merge request is left) | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
@@ -489,6 +489,12 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.5, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-review-rewinding-and-the-context-g35)): `huntaway_ui::review`,
+the Review tab, the summaries over the composer, the context pill, rewinding from the thread and `/rewind` (the documents
+part is R7.2's, above), compared on eleven screens on a TS host and the Rust host, all under 2.1 %
+([03-testing.md](03-testing.md#the-review-rewinding-and-the-context)); a rewind done on the GPUI page left the same
+checkpoints and thread as one on the React page. Left of its row: the review thread's own view, `ReviewVerdict`, and
+the HTML page's frame and Mermaid in a document (G0.3/G3.3, G4.3).
 G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
 `rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
 (`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
@@ -531,8 +537,9 @@ a project's settings (all but Skills and MCP, and G5.3's Workflows and Automatio
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
 G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
-a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
-half is not.
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
+workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
+canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
 G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
 a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
 `spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop

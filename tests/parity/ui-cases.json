@@ -1399,6 +1399,61 @@
       "why": "R7.2: Settings → Skills and MCP's Add from git dialog (SourceAdder). Measured 0.62%, 0.03% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
     },
     {
+      "name": "project.workflows",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a project's settings, Workflows: the project's switch, the presets and three workflows (one on), on a `--demo --no-agents` server with tests/parity/workflows-seed.sh run on it. Measured 0.76%, 0.03% outside text and icons"
+    },
+    {
+      "name": "project.workflows.canvas",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Work, pull request and review"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow with no automation in the canvas editor at 100%, its first column selected. Measured 1.36%, 0.02% outside: glyph edges, the diamonds' and lines' antialiasing"
+    },
+    {
+      "name": "project.workflows.canvas.zoomed",
+      "path": "/",
+      "replay": [
+        "click Demo",
+        "click Project settings",
+        "click Workflows",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "click Work, pull request and review",
+        "click Zoom out",
+        "click Zoom out"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: the same workflow zoomed out twice (64%): the nodes, their text and the lines laid out times the zoom. Measured 1.56%, 0.05% outside: glyphs at 8px, and the Zoom out button's tooltip GPUI shows under the pointer (Chromium's native title isn't in a screenshot)"
+    },
+    {
+      "name": "task.workflow-run",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": {
+        "page": "task",
+        "task": "DEMO-1"
+      },
+      "replay": ["wheel 0", "wheel 0", "click Opinion"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow's run in its task's tab (WorkflowTabView): the reviewer that failed at once with no agents, and Run again; the details' list of the project's workflows beside it. Measured 1.03%, 0.18% outside: the board behind the dialog and the key items' section rules (G3.1's)"
+    },
+    {
+      "name": "project.workflows.values",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Label the plan"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow of checks, an A/B test and values (a task, a compose wired into a send) on the canvas, its start selected. Measured 1.52%, 0.03% outside: glyph edges, and the inspector's note wrapping a word sooner"
+    },
+    {
       "name": "compare.side",
       "path": "/profile/test",
       "seed": "tests/parity/ui-seed-compare.sh",
@@ -1472,7 +1527,11 @@
     {
       "name": "learn.guide",
       "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide",
-      "actions": [{ "wait": 2000 }],
+      "actions": [
+        {
+          "wait": 2000
+        }
+      ],
       "threshold": 2.7,
       "outside": 1.3,
       "why": "G4.3: the guide's first page: its pages beside it, a folded answer, and the exercise's code editor (huntaway-editor's CodeEditor, Monaco on the React page). Measured 1.81%, 0.87% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
@@ -1480,7 +1539,11 @@
     {
       "name": "learn.guide.editor",
       "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
-      "actions": [{ "wait": 2000 }],
+      "actions": [
+        {
+          "wait": 2000
+        }
+      ],
       "threshold": 1.5,
       "outside": 0.3,
       "why": "G4.3: a code editor on a repository file (src/add.c) at its lines, with clangd's status. Monaco underlines `<stdio.h>` (clangd's document link), which the GPUI editor doesn't. Measured 0.84%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
@@ -1488,7 +1551,17 @@
     {
       "name": "learn.guide.hover",
       "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
-      "actions": [{ "wait": 3000 }, { "move": [700, 381] }, { "wait": 3000 }],
+      "actions": [
+        {
+          "wait": 3000
+        },
+        {
+          "move": [700, 381]
+        },
+        {
+          "wait": 3000
+        }
+      ],
       "threshold": 2.0,
       "outside": 0.4,
       "why": "G4.3: clangd's hover on `add` open over the editor, the same text in both. Needs clangd on the machine. Measured 1.07%, 0.13% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
@@ -1496,7 +1569,11 @@
     {
       "name": "learn.guide.diagram",
       "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/diagram",
-      "actions": [{ "wait": 3000 }],
+      "actions": [
+        {
+          "wait": 3000
+        }
+      ],
       "threshold": 2.0,
       "outside": 0.6,
       "why": "G4.3: a guide page's Mermaid diagram, drawn by the page's mermaid.js as an image on both. Measured 1.18%, 0.39% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
@@ -1573,6 +1650,221 @@
       "threshold": 2.0,
       "outside": 0.1,
       "why": "G5.5: Bring sign-ins (BringSignInsModal) with the fake Chromium profile: its sites (github.com ticked as signed in, google.com an identity provider), the wipe-after, Brought in. Measured 1.58%, 0.06% outside: over the dialogs' 1.5% because the React page blurs the host page behind it (backdrop-blur), which GPUI can't; the dialog's own share is 0.58%. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "review.done",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewed", "click button:text-is('review')", "wait Review again", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-4",
+        "tab": "review"
+      },
+      "threshold": 1.3,
+      "outside": 0.3,
+      "why": "G3.5: a task's Review tab after a review that passed on its second round: the headline and commit, the reviewer's summary (Markdown), Review thread and Review again, and what each round of fixes changed (checkpoints.turns). Measured 0.89% (0.88% on the Rust host), 0.13% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.running",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewing", "click button:text-is('review')", "wait Review thread", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "review"
+      },
+      "threshold": 1.1,
+      "outside": 0.3,
+      "why": "G3.5: a review in progress (the fake reviewer works until it's stopped): Reviewing… with its spinner, the review tab's pulsing dot. Measured 0.69% (0.68%), 0.15% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.issues",
+      "path": "/profile/test?task=TES-5",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Needs fixes", "click button:text-is('review')", "wait Review again", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-5",
+        "tab": "review"
+      },
+      "threshold": 1.5,
+      "outside": 0.35,
+      "why": "G3.5: a review that still found an issue after its round of fixes: Found 1 serious issue, the numbered issues (Markdown in an outside-numbered list), the round it's on, Another round of fixes (tasks.extendReview), the key items' Status with the same button. The column is snapped as Chromium paints its fractional lines. Measured 1.12%, 0.18% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.more-rounds",
+      "path": "/profile/test?task=TES-5",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Needs fixes", "click button:text-is('details')", "wait Another round of fixes", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-5",
+        "tab": "details"
+      },
+      "threshold": 2.0,
+      "outside": 0.5,
+      "why": "G3.5: the Details tab's Status section of a task out of rounds of fixes (StatusSection's MoreFixRounds). Measured 1.61% (1.60%), 0.34% outside: the Details tab's own (G3.1). On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.summary",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Summary of the changes", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "mask": ["[data-autoscroll]"],
+      "threshold": 1.9,
+      "outside": 0.45,
+      "why": "G3.5: the summary of the changes folded over the thread's composer (SummaryBar: its label and the start of its text). The thread's rows are G3.2's screens: masked here (the GPUI thread keeps room for its scrollbar, which headless Chromium hides). Measured 1.50% (1.48%), 0.27% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.summary.open",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Summary of the changes", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "mask": ["[data-autoscroll]"],
+      "actions": [
+        {
+          "click": [370, 752]
+        },
+        {
+          "move": [1590, 890]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "threshold": 1.9,
+      "outside": 0.4,
+      "why": "G3.5: the summary bar opened (clicked on both pages, the pointer moved off so GPUI shows no title): the summarizer's block, its Markdown, Summary thread and Summarise again. Measured 1.45% (1.44%), 0.20% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.note",
+      "path": "/profile/test?task=TES-3",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Keep the conversation", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-3"
+      },
+      "threshold": 1.8,
+      "outside": 0.4,
+      "why": "G3.5: a task rewound with its conversation (checkpoints.rewind): the note over the composer with Keep the conversation, and the rewound message's mark in the thread. Measured 1.39% (1.38%), 0.22% outside: the thread's rows (G3.2). On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.picker",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/rewind"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G3.5: `/rewind` typed in the composer and sent (on both pages): the messages to go back to before, newest first, the first one focused. Measured 1.12%, 0.16% outside: GPUI's 13px lines are 19px, Chromium's 19.5. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.dialog",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/rewind"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "threshold": 1.7,
+      "outside": 0.2,
+      "why": "G3.5: the newest message picked from `/rewind`'s list (Enter): Rewind to before turn 2, the conversation's checkbox on. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.mark",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "move": [950, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "move": [887, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": [887, 478]
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "threshold": 1.7,
+      "outside": 0.2,
+      "why": "G3.5: the rewind mark beside a user message in the thread (shown under the pointer, ItemList.tsx's RewindMark), clicked: the dialog for its turn. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.context",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewed", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "replay": ["click Context"],
+      "threshold": 2.1,
+      "outside": 0.15,
+      "why": "G3.5: the header's context pill clicked: Context usage with the total (the fake agent reports a token and no window, so no bar). Measured 1.69%, 0.03% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
     }
   ]
 }

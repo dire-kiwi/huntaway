@@ -448,6 +448,30 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
 
+### The review, rewinding and the context
+
+G3.5's screens run on a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with
+`tests/parity/ui-seed-review.sh` run on it, a server of their own (`--only '^(review|rewind)\.'`). Measured on a TS host
+and on the Rust host (the same to 0.03 %):
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `review.done` (a review passed on its second round, the round of fixes) | 0.88–0.89 % | 1.3 % | 0.13 % | 0.3 % |
+| `review.running` (Reviewing…) | 0.68–0.69 % | 1.1 % | 0.15 % | 0.3 % |
+| `review.issues` (an issue after the rounds of fixes) | 1.12 % | 1.5 % | 0.18 % | 0.35 % |
+| `review.more-rounds` (its Details tab's Status) | 1.60–1.61 % | 2.0 % | 0.34 % | 0.5 % |
+| `review.summary` (the bar over the composer; the thread masked) | 1.48–1.50 % | 1.9 % | 0.27 % | 0.45 % |
+| `review.summary.open` | 1.44–1.45 % | 1.9 % | 0.20 % | 0.4 % |
+| `rewind.note` (the note over the composer, the rewound mark) | 1.38–1.39 % | 1.8 % | 0.22 % | 0.4 % |
+| `rewind.picker` (`/rewind`'s list) | 1.12 % | 1.5 % | 0.16 % | 0.3 % |
+| `rewind.dialog` (the newest message picked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `rewind.mark` (a user message's mark in the thread, hovered and clicked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `review.context` (the context dialog) | 1.69 % | 2.1 % | 0.03 % | 0.15 % |
+
+The thread's rows behind the summary bar are masked (`[data-autoscroll]`): the GPUI thread keeps room for its scrollbar
+in the task view, which headless Chromium doesn't draw (the thread's own screens pass `scrollbars=0`). What's left is
+GPUI's whole-pixel lines (13px text on 19px lines where Chromium has 19.5) and the key items' column (G3.1).
+
 ### Learning and the code editor
 
 G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
@@ -489,7 +513,7 @@ opens clangd's hover on `add` in both: the same text.
 | `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
 | `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
 | `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |
-| `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared. Codex and ACP: the same but the TypeScript's context meter (R3.6) |
+| `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared: the same for each, the tasks' context included |
 | `tests/parity/models-setup.sh` | New (R6.1, R6.2): the servers for `wire-cases-models.json` (`configs.models` of a Claude, a Codex and an ACP config, with the fakes on the servers' PATH and as `--codex-bin`: never the machine's `codex` or `agy`) |
 | `rust/agents/scripts/record-codex.mjs` | New (R6.1): runs the TypeScript Codex tests (and acp/map.test.ts) under a stand-in `@effect/vitest`, recording each call they make of the modules they test; `rust/agents/tests/codex_golden.rs` makes the calls again of the Rust modules. The way to hold a pure port to its TypeScript tests without porting them by hand |
 | `rust/agents/scripts/record-acp.mjs` | New (R6.2): the ACP mapping, sessions, helpers and launches recorded from the TypeScript modules (`tests/acp_golden.rs`) |

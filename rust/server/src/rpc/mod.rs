@@ -78,6 +78,7 @@ pub mod teleport;
 pub mod terminal;
 pub mod threads;
 pub mod tools;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -141,6 +142,7 @@ pub fn registry() -> Registry {
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    workflows::register(&mut r);
     asana::register(&mut r);
     config_archives::register(&mut r);
     fanout::register(&mut r);
@@ -390,6 +392,18 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// Leaves a method out (tests of what an unserved method answers, now that every method is served).
+    #[cfg(test)]
+    fn forget(&mut self, tag: &str) {
+        self.methods.retain(|m| m.tag != tag);
+        self.by_tag = self
+            .methods
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.tag, i))
+            .collect();
+    }
+
     fn add(&mut self, tag: &'static str, scope: Option<Scope>, prepare: Prepare) {
         assert!(!self.by_tag.contains_key(tag), "{tag} is registered twice");
         self.by_tag.insert(tag, self.methods.len());
@@ -1262,7 +1276,8 @@ mod tests {
 
     #[test]
     fn the_catalog_lists_every_method_and_whether_it_is_served() {
-        let r = registry();
+        let mut r = registry();
+        r.forget("workflows.list");
         let listing = catalog::listing(&r);
         assert_eq!(listing.len(), huntaway_protocol::rpc::all().count());
         let served: Vec<&str> = listing
@@ -1283,6 +1298,19 @@ mod tests {
         let db = Arc::new(Db::memory(events.clone()));
         let board = Board::new(db.clone(), None);
         Arc::new(Server::new(config, identity, db, board, events))
+    }
+
+    fn server_without(tag: &str) -> Arc<Server> {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let config = ServerConfig::test(&dir);
+        let data = huntaway_platform::DataDir::at(&dir);
+        let identity = Identity::load(&data, &config).unwrap();
+        let events = Arc::new(Events::new());
+        let db = Arc::new(Db::memory(events.clone()));
+        let board = Board::new(db.clone(), None);
+        let mut s = Server::new(config, identity, db, board, events);
+        s.methods.forget(tag);
+        Arc::new(s)
     }
 
     fn request(tag: &str, payload: Value) -> Request {
@@ -1370,12 +1398,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_method_not_served_is_unavailable_after_its_payload_and_session_are_checked() {
-        let s = server();
+        let s = server_without("workflows.list");
         let board = vec![(
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // workflows.list: a read method of the contract this server doesn't serve (R7.4).
+        // workflows.list, left out of this server's registry: a read method of the contract it doesn't serve.
         let reply = s
             .dispatch(
                 &request("workflows.list", serde_json::json!({ "project_id": "p" })),

@@ -36,6 +36,7 @@ pub mod space_teleport;
 pub mod task;
 pub mod telemetry;
 pub mod thread;
+pub mod workflow;
 
 /// A TEXT column or JSON string holding one of a fixed set of values, by the TypeScript's `Schema.Literals`.
 macro_rules! text_enum {

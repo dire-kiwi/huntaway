@@ -727,8 +727,8 @@ stack_threads }`.
   a while. A write's decision reads through its own transaction (`rows::run::has_active`, not `Runs::is_running`,
   whose read connection can't see the write and, on a database in memory, panics).
 - **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
-  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
-  and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
+  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4 since: a workflow thread's `ReviewFinished`
+  and `submit_review` are the workflow engine's; its merge prompts wait for the `WorkflowFacts` seam), `Fanout` (R7.14). The fake agent's merge
   says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
   run without its merge knob) and the user moves the task to Done.
 
@@ -1043,14 +1043,17 @@ the TypeScript's loop line for line over `tokio::select!`; `main` is `huntaway-r
 `huntaway_agents::run_adapter` takes before the server parses its flags, as the hooks are). A run's process structure is
 the TypeScript's (the adapter under ia-shim, its stdout `out.jsonl`, its stdin the prompt then `input.jsonl`), so either
 host follows a run the other's adapter writes. The launcher is `HUNTAWAY_EXE`, else the server's own binary: the Rust
-host runs Codex without the TypeScript launcher (the TypeScript refuses then). Not ported: `CodexQueries.title`
-(`TitleModel` isn't on the Rust host) and telemetry's `config_overrides` (6.9, none).
+host runs Codex without the TypeScript launcher (the TypeScript refuses then). `CodexQueries::title` (a reply from the
+config's cheapest model in an ephemeral thread with no tools, 60 s) is a Codex config's task titles
+(`ClaudeTitleModel::with_codex`) and the turn that starts its usage window (`UsageWindow::set_codex`). Not ported:
+telemetry's `config_overrides` (6.9, none).
 
 **`huntaway_runs::codex`**: `CodexOutput` (runs/codex/output.ts: a line decoded, translated with the thread's state and
 written with what it tells the run in one transaction with the offset; requests to `AgentRequests::handle_codex`, a
 resolution to `cancel` as `codex:<id>`; after the commit the reply being written, a config's rate limits and a
-usage-limit refusal on `Usages`, the turn hooks and the end of a turn closing the input, through `CodexHooks`, which
-`RunHooks` implements) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
+usage-limit refusal on `Usages`, and through `CodexHooks`, which `RunHooks` implements, the context meter
+(`ContextMeter::on_codex_usage`, a compaction, a turn's record), the turn hooks and the end of a turn closing the
+input) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
 or `acp.json` goes to `CodexOutput`, the others to `ClaudeOutput`. `AgentRequests` has `register_codex(CodexKind, …)`,
 `handle_codex` and `respond_codex`; `permissions::codex::{CodexPrompts, codex_answer}` ask Codex's approvals and
 questions through `Permissions::on_codex` and answer them as Codex takes them (`RunLink::respond_codex`, and `is_acp`
@@ -1062,8 +1065,8 @@ session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and r
 `board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
 turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
 config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
-through `CodexQueries`. Not here, with their areas: the context meter (R3.6) and the wait a turn's or a subagent's end
-settles (`RunWaits`, R4.4).
+through `CodexQueries`. Not here: the wait a turn's or a subagent's end settles (`RunWaits`' run side, which the
+Claude path doesn't call either).
 
 Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
 sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
@@ -1075,7 +1078,7 @@ cases in-process against the old test's fake app-server and packages/testing's f
 `rust/runs/tests/codex_output.rs`: output.test.ts's cases on the board's services. On both hosts:
 `tests/parity/runs-flow.sh codex` (the flow of runs-flow.mjs with the fake codex: a run from its start to its end,
 resumed, `/new`, steered, queued and stopped, moved to In progress, an approval allowed and one denied, a board tool
-called as a dynamic tool) gives the same tasks and threads but the TypeScript's context meter; `tests/parity/runs-swap.sh
+called as a dynamic tool) gives the same tasks and threads, their context included; `tests/parity/runs-swap.sh
 --agent codex` the same all four ways; `wire-cases-models.json` (with `tests/parity/models-setup.sh`) 21 the same.
 
 #### As built in R6.2: ACP agents
@@ -1223,6 +1226,58 @@ array, where Effect wants an object.
 - **Not here**: telemetry's `automation_run` event (R7.11); the approvals' diffing (they need a user's answer). A
   repeated header is taken as its last value (Node joins them with `, `). (The assistant's `RoutineHost.register` and
   its launch's unread reports came with R7.5, below.)
+
+#### As built in R7.4: workflows (`huntaway-flow::workflows`)
+
+- **The module** follows workflows/ file for file: `graph` (graph.ts: the model's questions, a run as a value —
+  `plan`, `settle`, `reachable`, `end_nodes`, the reasons, `pick_path`, `kept_path`, `changed_since` — and the values,
+  `render`, `input_value`, `output_value`, `column_text` over an owned `ValueSource`), `check` (check.ts), `read`
+  (read.ts, over `serde_json::Value`), `review_settings` (reviewSettings.ts), `store` (WorkflowStore.ts's values over
+  `huntaway_store::rows::workflow`, which has its statements word for word), `engine::WorkflowEngine` (WorkflowEngine.ts
+  and engine/*: `run`, `on_status`, `work_done`, `release`, `step_ended`, `submit`, `supersede`, `stop_task`,
+  `stop_run_by_user`, `stop_waiting`, `stop_workflow`, `runs_of_task`, `latest_runs`, `resume`, `idle`, and the facts:
+  `start_instructions`, `board_opens_pr`, `merge_instructions`, `merge_finish`, `finish_due`, `with_finish`),
+  `service::Workflows` (Workflows.ts: CRUD, the column clash, `move_review_settings`) and `approvals`
+  (WorkflowApprovals.ts). A run's row is rewritten under `LockKey::WorkflowRun`, a start under `LockKey::Workflows`;
+  what the engine does in the background (a start the reactor asked for, an advance after a step's end) is a tokio task
+  it counts, so tests wait on `idle()`. A/B tests' numbers come from `set_random`, `open_pr`'s target from
+  `set_open_pr_target` (the TypeScript's `SplitRandom` and `OpenPrTarget`). A run's nodes and rounds are written with
+  their keys in JavaScript's order (`graph::js_sorted`: array-index keys first); a node's fields in the contract's
+  order, where the TypeScript writes its spreads' order: the same values, the same wire.
+- **The server**: `FlowArea.engine` and `FlowArea.workflows` (built in `FlowArea::new` over the runs area, the git area's
+  `TaskBase` and gh, the reviews and the meter); `rpc/workflows.rs` (every `workflows.*`; a refused run is `Invalid`
+  `task_id` or `Conflict` `changed_meanwhile`, as rpc/workflows.ts); `tasks.stop` is `WorkflowEngine::stop_task` (which
+  stops the review first); `submit_review` from a workflow thread is `WorkflowEngine::submit`; `get_task`'s
+  `workflows` are `ServerLinks::workflow_runs` (taskJson.ts's summary). The reactor: a status move (`on_status`, after
+  the In review rule), `ReviewFinished` (`step_ended` after `Reviews.finished`), `PromptStarted` (`supersede` after the
+  reviews'), `WorkflowWorkDone`, `WorkflowRunSettled` (`release`) and `ProjectChanged` with `use_workflows` turned on
+  (`move_review_settings`). Recovery calls `resume` after the reviews' reconcile. The tools are
+  `huntaway_mcp::workflows::register` (main.rs, after the flow area), resolving projects and tasks with the automation
+  tools' `Reach` (made `pub(crate)`).
+- **Not wired yet: the `WorkflowFacts` seam.** The TypeScript's `WorkflowFacts` (agents/WorkflowFacts.ts) is read by
+  `Prompts` (a column's prompt as In progress's start text, `boardPr`), `RunEnds` (`finishDue`: the column that holds
+  the task for its run's work, offering `WorkflowWorkDone` with its `due`; `mergesToDone`; `withDueFinish` in the todo
+  nudge) and the merge request (`mergeInstructions`, `mergeFinish`). Those are huntaway-agents', huntaway-runs' and
+  huntaway-board's, outside R7.4's crates, so they are left as they were: the engine has the reader's methods, and the
+  seam is a reader trait registered on `Areas` (as `register_merge_facts`) that `RunEnds::ended` reads before the
+  task's lock and `Prompts` reads through `set_areas`. Until it's wired, on this host a workflow's In progress (and
+  Ready for merge) column never holds its task: the run's end moves it on as without workflows, `done_when: finish`
+  isn't asked for, and a merge's workflow run to Done doesn't start. Columns entered by a move (In review, To do…) and
+  runs by hand work as on the TypeScript host.
+- **Checked**: check.test.ts (7 of 7) and the pure cases of values.test.ts, advance.test.ts and splits.test.ts as unit
+  tests; on the board's services (`rust/flow/tests/workflows.rs`, 38 tests): advance 5, triggers 7 of 10, agentSteps 3,
+  columns 11, merge 3 of 5, pullRequests 2 of 3 (the push on rust/git's fake gh), reviewSettings 2, values 2, splits 1,
+  and Workflows.ts's rules. Its `agent_finishes` stands in for `RunEnds` with the engine's `finish_due` and
+  `work_done` (the seam above); not ported: the todo-list cases (RunEnds' nudge), a merge decided starting workflows
+  (MergeGate), the merge queue's own cases, and a slow pull request step not holding others up (a blocking fake gh); 41
+  wire-diff calls (`workflows: …` and `workflows.*` in wire-cases.json: reads, every refusal of a create, the column
+  clash, writes with their event counts, a run by hand on DEMO-1 and its runs) and 19 mcp-diff cases (the tools' lists
+  and refusals; approvals wait for the user and aren't diffed), the same bytes; `runs-flow.mjs`'s TES-10 (a project that
+  uses workflows: In review → changed → a text step in its own thread → a message to the agent with its output, then
+  out of rounds, and a run by hand) and `runs-swap.sh --workflow` (a workflow's agent step whose run crosses the switch
+  of hosts), the same on both hosts.
+- **Not here**: read.ts's decoding failures are this reader's words (`nodes: expected an array`), not Effect's; the
+  approvals aren't diffed; telemetry of runs (R7.11).
 
 #### As built in R7.5: the assistant (`huntaway-assistant::assistant`)
 

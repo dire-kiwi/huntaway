@@ -2499,6 +2499,152 @@
           "automation_id": "nope"
         }
       }
+    },
+    {
+      "name": "workflows: the demo project's list",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_workflows", "arguments": { "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: the assistant's list, with no project",
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_workflows", "arguments": {} }
+    },
+    {
+      "name": "workflows: a project named that isn't there",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_workflows", "arguments": { "project_id": "NOPE" } }
+    },
+    {
+      "name": "workflows: another profile's board",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_workflows", "arguments": { "profile": "nobody", "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a blank name",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_workflow",
+        "arguments": { "name": "  ", "graph": { "nodes": [{ "id": "t", "kind": "trigger", "on": "manual" }], "edges": [] }, "project_id": "DEMO" }
+      }
+    },
+    {
+      "name": "workflows: a port a node hasn't",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_workflow",
+        "arguments": {
+          "name": "Park",
+          "graph": {
+            "nodes": [
+              { "id": "t", "kind": "trigger", "on": "manual" },
+              { "id": "b", "kind": "set_status", "status": "backlog" }
+            ],
+            "edges": [{ "from": "t", "port": "nope", "to": "b" }]
+          },
+          "project_id": "DEMO"
+        }
+      }
+    },
+    {
+      "name": "workflows: no column nor start",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_workflow", "arguments": { "name": "Park", "graph": { "nodes": [], "edges": [] }, "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a start on a column with no column",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_workflow",
+        "arguments": { "name": "Park", "graph": { "nodes": [{ "id": "t", "kind": "trigger", "on": "status" }], "edges": [] }, "project_id": "DEMO" }
+      }
+    },
+    {
+      "name": "workflows: a loop",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "create_workflow",
+        "arguments": {
+          "name": "Loop",
+          "graph": {
+            "nodes": [
+              { "id": "t", "kind": "trigger", "on": "manual" },
+              { "id": "b", "kind": "agent", "name": "B" },
+              { "id": "c", "kind": "agent", "name": "C" }
+            ],
+            "edges": [
+              { "from": "t", "port": "out", "to": "b" },
+              { "from": "b", "port": "done", "to": "c" },
+              { "from": "c", "port": "done", "to": "b" }
+            ]
+          },
+          "project_id": "DEMO"
+        }
+      }
+    },
+    {
+      "name": "workflows: a kind there isn't",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_workflow", "arguments": { "name": "Park", "graph": { "nodes": [{ "id": "t", "kind": "teleport" }], "edges": [] } } }
+    },
+    {
+      "name": "workflows: a name of the wrong type",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_workflow", "arguments": { "name": 5, "graph": { "nodes": [], "edges": [] } } }
+    },
+    { "name": "workflows: no graph", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "create_workflow", "arguments": { "name": "Park" } } },
+    {
+      "name": "workflows: a change to none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "update_workflow", "arguments": { "workflow_id": "nope", "name": "y", "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a change to none, in a project that isn't there",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "update_workflow", "arguments": { "workflow_id": "nope", "project_id": "NOPE", "enabled": false } }
+    },
+    {
+      "name": "workflows: a deletion of none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "delete_workflow", "arguments": { "workflow_id": "nope", "reason": null, "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a run of none",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "run_workflow", "arguments": { "workflow_id": "nope", "task_id": "DEMO-1", "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a run with no task",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "run_workflow", "arguments": { "workflow_id": "nope", "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a run on a task of no project here",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "run_workflow", "arguments": { "workflow_id": "nope", "task_id": "NOPE-1", "project_id": "DEMO" } }
+    },
+    {
+      "name": "workflows: a change with nothing given",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "update_workflow", "arguments": { "workflow_id": "nope", "project_id": "DEMO" } }
     }
   ]
 }

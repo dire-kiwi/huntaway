@@ -11,8 +11,10 @@
 //!   stack threads and titles (R5.5).
 //! - [`writes`]: how they write a task (review/taskWrites.ts), and their errors.
 //! - [`automations`]: a project's automations and a profile's routines (R7.3).
+//! - [`workflows`]: a project's workflows, their runs and their changes (R7.4).
 
 pub mod automations;
 pub mod merge;
 pub mod review;
+pub mod workflows;
 pub mod writes;
