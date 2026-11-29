@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use common::*;
 use huntaway_git::worktree::folder::folder_name;
 use huntaway_git::worktree::remove::uncommitted;
-use huntaway_store::rows::json::{StartFrom, Status};
+use huntaway_store::rows::json::StartFrom;
 use huntaway_store::rows::task::TaskRow;
 use serde_json::{Value, json};
 
@@ -275,5 +275,4 @@ async fn the_board_s_git_answers_are_the_typescripts() {
         kinds.contains(&"ok") && kinds.contains(&"gone") && kinds.contains(&"none"),
         "{kinds:?}"
     );
-    let _ = Status::Done;
 }
