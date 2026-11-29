@@ -204,7 +204,7 @@ built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's a
 `tools/list` the TypeScript's for every server and audience, and `scripts/mcp-diff.mjs` the same on both hosts (93
 requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
 key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
-`OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
+`OtherHosts`) with R8.2 (done); the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
 waits behind `McpHooks` with R4.4 (the prompts and approval rules came with R4.2 and R4.5); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
 
 R4.2 and R4.5 were done in HE-141 ahead of R3.4 ([01-crates.md](01-crates.md#as-built-in-r42-and-r45-permissions-questions-approval-rules-and-the-hooks)):
@@ -336,9 +336,13 @@ tab), built with G5.2, and Settings → Notifications' permission and push with 
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
 
 R8.1 is built ([01-crates.md](01-crates.md#as-built-in-r81-links-and-the-relay-huntaway-hosts)): links by URL and
-token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*` but for SSH, up-calls, the
-mesh's directory and devices (R8.2); every pairing of the two servers gives the same answers and tables
-(`scripts/hosts-pairs.mjs`). R8.3 is built: settings sync
+token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*`; every pairing of the two
+servers gives the same answers and tables (`scripts/hosts-pairs.mjs`). R8.2 is built
+([01-crates.md](01-crates.md#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)): SSH links and
+`ssh-host`, board tools across hosts (`tools.call`, `link.upcalls`, `huntaway_mcp::across`), the mesh's directory and
+relays through a neighbour, paired devices and their sessions, the assistant on a linked host; hosts-pairs runs them
+in all four pairings (78 steps the same, field order included), over a stand-in ssh or, with `--real-sshd`, this
+machine's ssh and an sshd of its own. R8.3 is built: settings sync
 ([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync), with its exchange over the
 links), Discovery (`huntaway-hosts::discovery`: the DNS records, the mDNS responder and browser, Tailscale, the hosts
 linked hosts link) and `hub.hosts.copyConfig`.

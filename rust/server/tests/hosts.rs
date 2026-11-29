@@ -56,6 +56,19 @@ fn serve(
     hubs: &[String],
     hub_token: Option<&str>,
 ) -> Served {
+    serve_with(dir, token, host_id, hubs, hub_token, 0, |_| {})
+}
+
+/// [`serve`] on `port` (0: a free one), its configuration changed by `tweak` first.
+fn serve_with(
+    dir: &Path,
+    token: &str,
+    host_id: Option<&str>,
+    hubs: &[String],
+    hub_token: Option<&str>,
+    port: u16,
+    tweak: impl FnOnce(&mut ServerConfig),
+) -> Served {
     std::fs::create_dir_all(dir).unwrap();
     if let Some(id) = host_id {
         std::fs::write(dir.join("host_id"), format!("{id}\n")).unwrap();
@@ -66,6 +79,7 @@ fn serve(
     config.no_discovery = true;
     config.hubs = hubs.to_vec();
     config.hub_token = hub_token.map(str::to_owned);
+    tweak(&mut config);
     let data = DataDir::open(&config.data_dir).unwrap();
     let identity = Identity::load(&data, &config).unwrap();
     let (host_id, hub) = (identity.host_id.clone(), identity.hub_token.clone());
@@ -83,7 +97,7 @@ fn serve(
             .build()
             .unwrap();
         runtime.block_on(async move {
-            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
                 .await
                 .unwrap();
             let port = listener.local_addr().unwrap().port();
@@ -793,5 +807,189 @@ async fn the_hub_sends_a_profiles_assistant_to_its_host() {
             .await
             .unwrap()["id"],
         own["id"]
+    );
+}
+
+/// Node, for tests/parity/fake-ssh.mjs: `HUNTAWAY_NODE`, else `node` on PATH; None (the test is skipped, saying so)
+/// where there's none.
+fn node() -> Option<String> {
+    let node = std::env::var("HUNTAWAY_NODE").unwrap_or_else(|_| "node".into());
+    std::process::Command::new(&node)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|_| node)
+}
+
+/// A port nothing listens on now.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+// hosts.test.ts's SSH case: a hub links a host over SSH, the forced command (this build's `ssh-host`) gives its token,
+// and the hub follows it through a tunnel; ssh runs as the specification says. The stand-in ssh is
+// tests/parity/fake-ssh.mjs: no sshd, no key installed anywhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
+    let Some(node) = node() else {
+        eprintln!("skipped: no node for tests/parity/fake-ssh.mjs");
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let host_dir = root.path().join("host");
+    std::fs::create_dir_all(&host_dir).unwrap();
+    // `ssh-host` reads the board token from the data folder.
+    std::fs::write(host_dir.join("auth_token"), "host-token-6\n").unwrap();
+    let host = serve(&host_dir, "host-token-6", None, &[], None);
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let fake = root.path().join("ssh");
+    let env = root.path().join("fake-ssh.env");
+    let log = root.path().join("fake-ssh.log");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\nFAKE_SSH_ENV={} FAKE_SSH_LOG={} exec {node} {} \"$@\"\n",
+            env.display(),
+            log.display(),
+            checkout.join("tests/parity/fake-ssh.mjs").display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        &env,
+        format!(
+            "FAKE_SSH_HOST={}\nFAKE_SSH_PORT={}\nFAKE_SSH_DATA_DIR={}\n",
+            env!("CARGO_BIN_EXE_huntaway-rs"),
+            host.port,
+            host_dir.display()
+        ),
+    )
+    .unwrap();
+    let hub_dir = root.path().join("hub");
+    let fake_bin = fake.to_string_lossy().into_owned();
+    let hub = serve_with(&hub_dir, "hub-token-6", None, &[], None, 0, |c| {
+        c.ssh_bin = fake_bin;
+    });
+    let b = board(&hub).await;
+
+    let bad = b
+        .call_value("hub.hosts.addSsh", json!({"target": "-oProxyCommand=evil"}))
+        .await
+        .unwrap_err();
+    assert_eq!(bad.tag(), Some("Invalid"));
+    assert!(
+        !log.exists(),
+        "ssh never ran for a target that starts with -"
+    );
+
+    let key = b.call_value("hub.hosts.sshKey", Value::Null).await.unwrap();
+    assert!(
+        key["public_key"]
+            .as_str()
+            .unwrap()
+            .starts_with("ssh-ed25519 ")
+    );
+    let added = b
+        .call_value(
+            "hub.hosts.addSsh",
+            json!({"target": "me@there", "ssh_port": 2222, "remote_port": host.port}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (&added["id"], &added["started"]),
+        (&json!(host.host_id), &json!(false))
+    );
+    let linked = until(&b, |h| has(h, &host.host_id, true)).await;
+    let e = entry(&linked, &host.host_id).unwrap();
+    assert_eq!(
+        (&e["mode"], &e["url"]),
+        (&json!("ssh"), &json!("ssh://me@there"))
+    );
+
+    let r = relayed(&hub, &ticket(&b, &host.host_id).await.unwrap()).await;
+    assert_eq!(
+        r.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+        host.host_id
+    );
+
+    // ssh was run as the specification says: the hub's key, its own known_hosts, batch mode, the port given.
+    let calls: Vec<Vec<String>> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let first = calls[0].join(" ");
+    for part in [
+        "IdentitiesOnly=yes",
+        "BatchMode=yes",
+        "StrictHostKeyChecking=accept-new",
+        "UserKnownHostsFile=",
+        "-p 2222",
+        "me@there link",
+    ] {
+        assert!(first.contains(part), "{part} in {first}");
+    }
+    assert!(calls.iter().any(|c| {
+        let c = c.join(" ");
+        c.contains("ExitOnForwardFailure=yes") && c.contains(&format!(":127.0.0.1:{}", host.port))
+    }));
+}
+
+// The old ssh.test.ts's ssh-host cases. HA-278: ssh-host never starts a host, and a hub adding one (`link`) is told at
+// once that none runs. HA-271: otherwise it waits for one that is restarting (an Update), so the hub reconnects
+// without a failure for each restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn ssh_host_says_at_once_that_no_host_runs_when_one_is_being_added_and_otherwise_waits() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("host");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth_token"), "host-token-7\n").unwrap();
+    let port = free_port();
+    let ssh_host = |original: &str| {
+        tokio::process::Command::new(env!("CARGO_BIN_EXE_huntaway-rs"))
+            .args(["ssh-host", "--port", &port.to_string(), "--data-dir"])
+            .arg(&dir)
+            .env("SSH_ORIGINAL_COMMAND", original)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap()
+    };
+    let refused = ssh_host("link").wait_with_output().await.unwrap();
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("no host is running on port"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+
+    // Started before the host: it waits, and answers once the host is up.
+    let waiting = ssh_host("ensure");
+    let host = serve_with(&dir, "host-token-7", None, &[], None, port, |_| {});
+    let printed = waiting.wait_with_output().await.unwrap();
+    assert!(printed.status.success());
+    let line: Value = serde_json::from_slice(&printed.stdout).unwrap();
+    assert_eq!(
+        (
+            &line["token"],
+            &line["started"],
+            &line["port"],
+            &line["info"]["host_id"]
+        ),
+        (
+            &json!("host-token-7"),
+            &json!(false),
+            &json!(port),
+            &json!(host.host_id)
+        )
     );
 }

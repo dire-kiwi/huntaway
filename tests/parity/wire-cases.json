@@ -2354,21 +2354,6 @@
       }
     },
     {
-      "name": "assistant.get, its assistant on a host that isn't connected",
-      "method": "assistant.get",
-      "payload": {
-        "profile_id": "$work.id"
-      }
-    },
-    {
-      "name": "assistant.send, its assistant on a host that isn't connected",
-      "method": "assistant.send",
-      "payload": {
-        "profile_id": "$work.id",
-        "text": "hello"
-      }
-    },
-    {
       "name": "profiles.update, a threads config it doesn't have",
       "method": "profiles.update",
       "payload": {

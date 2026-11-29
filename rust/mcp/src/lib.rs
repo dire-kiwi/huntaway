@@ -16,6 +16,7 @@
 //!
 //! [`Mcp`] is the area as the composition root builds it.
 
+pub mod across;
 pub mod automations;
 pub mod board;
 pub mod builtin;

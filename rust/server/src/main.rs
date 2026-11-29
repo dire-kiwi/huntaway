@@ -465,6 +465,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             hubs: server.hosts.hubs.clone(),
             uplink: server.hosts.uplink.clone(),
         }));
+    tools.set_across(mcp.calls.across());
     let _served = huntaway_server::host_tools::spawn_served(&server);
     server.telemetry.set_port(port);
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the

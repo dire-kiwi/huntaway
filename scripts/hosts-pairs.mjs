@@ -3,7 +3,7 @@
 // a host, each the TypeScript server or the Rust one (ts-ts, ts-rs, rs-ts, rs-rs, hub first), go through the same
 // scenario, and each pairing's answers are compared with the TypeScript pair's.
 //
-//   node scripts/hosts-pairs.mjs [--only <regex>] [--keep] [--quiet] [--save <file>]
+//   node scripts/hosts-pairs.mjs [--only <regex>] [--keep] [--quiet] [--save <file>] [--real-sshd]
 //
 // The scenario, on test servers (scripts/test-server.sh --no-agents, a fresh data folder each, 127.0.0.1, no hub):
 //   1. the hub links the host by URL and token (a wrong token first), and waits for the link to be connected both ways
@@ -35,26 +35,35 @@
 //
 // Never the live board: only test servers this script starts, each stopped (and its folder removed) at the end unless
 // --keep.
+//
+// --real-sshd links over SSH with this machine's ssh and an sshd of the script's own rather than the stand-in: sshd
+// (/usr/sbin/sshd, $SSHD) runs as this user on a free port of 127.0.0.1 with a host key, config and authorized_keys in
+// a temp folder (the hub's key, with the host's `ssh-host` as its forced command), and ssh runs as the hub gives it
+// with `-F /dev/null` (none of the user's config): nothing under ~/.ssh is read for it or written. Its answers are
+// recorded as the stand-in's are (the target and port read as `me@there` and 2222), so they compare with them.
 
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHmac } from "node:crypto"
 import fs from "node:fs"
+import net from "node:net"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
+import os from "node:os"
 import { isDeepStrictEqual } from "node:util"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const PATIENCE = 20_000
 
-const o = { only: null, keep: false, quiet: false, save: null }
+const o = { only: null, keep: false, quiet: false, save: null, realSshd: false }
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i]
   if (a === "--only") o.only = new RegExp(process.argv[++i])
   else if (a === "--keep") o.keep = true
   else if (a === "--quiet") o.quiet = true
   else if (a === "--save") o.save = process.argv[++i]
+  else if (a === "--real-sshd") o.realSshd = true
   else if (a === "-h" || a === "--help") {
     const lines = fs
       .readFileSync(fileURLToPath(import.meta.url), "utf8")
@@ -106,6 +115,71 @@ function stop(host) {
   } catch (e) {
     console.error(`stopping ${host.dataDir}: ${e.message}`)
   }
+}
+
+// ---- A real sshd (--real-sshd) ----
+
+/** An sshd of this script's own: its folder, port and PID. */
+async function startSshd() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hosts-pairs-sshd-"))
+  const port = await new Promise((resolve) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const p = s.address().port
+      s.close(() => resolve(p))
+    })
+  })
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", path.join(dir, "host_key"), "-C", "hosts-pairs"])
+  fs.writeFileSync(path.join(dir, "authorized_keys"), "")
+  fs.writeFileSync(
+    path.join(dir, "sshd_config"),
+    [
+      `Port ${port}`,
+      "ListenAddress 127.0.0.1",
+      `HostKey ${dir}/host_key`,
+      `PidFile ${dir}/sshd.pid`,
+      `AuthorizedKeysFile ${dir}/authorized_keys`,
+      "StrictModes no",
+      "UsePAM no",
+      "PasswordAuthentication no",
+      "KbdInteractiveAuthentication no",
+      "PubkeyAuthentication yes",
+      `AllowUsers ${os.userInfo().username}`,
+      "",
+    ].join("\n"),
+  )
+  const log = fs.openSync(path.join(dir, "sshd.log"), "a")
+  const child = spawn(process.env.SSHD ?? "/usr/sbin/sshd", ["-D", "-e", "-f", path.join(dir, "sshd_config")], { stdio: ["ignore", log, log] })
+  await until(
+    () => fs.readFileSync(path.join(dir, "sshd.log"), "utf8"),
+    (text) => text.includes("Server listening"),
+    "sshd listening",
+  )
+  return { dir, port, pid: child.pid, child }
+}
+
+let sshd = null
+
+/** In --real-sshd: the hub's ssh is the machine's, logged as the stand-in logs its calls; the host's `ssh-host` the key's forced command. */
+async function realSsh(hub, host, sshHost) {
+  const wrapper = path.join(hub.dataDir, "fake-ssh/ssh")
+  fs.writeFileSync(
+    wrapper,
+    `#!${process.execPath}
+const { appendFileSync } = require("node:fs")
+const { spawn } = require("node:child_process")
+const args = process.argv.slice(2)
+appendFileSync(${JSON.stringify(path.join(hub.dataDir, "fake-ssh/log"))}, JSON.stringify(args) + "\\n")
+const child = spawn("ssh", ["-F", "/dev/null", ...args], { stdio: "inherit" })
+child.on("exit", (code) => process.exit(code ?? 1))
+`,
+  )
+  fs.renameSync(wrapper, `${wrapper}.cjs`)
+  fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(`${wrapper}.cjs`)} "$@"\n`)
+  fs.chmodSync(wrapper, 0o755)
+  const key = (await call(hub, "hub.hosts.sshKey")).value.public_key
+  const forced = `${sshHost} ssh-host --port ${new URL(host.url).port} --data-dir ${host.dataDir}`
+  fs.writeFileSync(path.join(sshd.dir, "authorized_keys"), `command=${JSON.stringify(forced)} ${key}\n`)
+  return { target: `${os.userInfo().username}@127.0.0.1`, port: sshd.port }
 }
 
 // ---- Calling a host ----
@@ -520,7 +594,12 @@ async function scenario(hubKind, hostKind) {
     record("addSsh with a target that is an option", await call(hub, "hub.hosts.addSsh", { target: "-oProxyCommand=evil" }))
     record("ssh never ran for it", { ran: fs.existsSync(path.join(hub.dataDir, "fake-ssh/log")) })
     record("sshKey", await call(hub, "hub.hosts.sshKey"))
-    record("addSsh", await call(hub, "hub.hosts.addSsh", { target: "me@there", ssh_port: 2222, remote_port: Number(new URL(host.url).port) }))
+    const reach = o.realSshd ? await realSsh(hub, host, sshHost) : { target: "me@there", port: 2222 }
+    // A real sshd's target and port are read as the stand-in's.
+    names.push([`ssh://${reach.target}`, "ssh://me@there"])
+    norm = normaliser(names)
+    const asStandIn = (args) => args.map((a, i) => (a === reach.target ? "me@there" : args[i - 1] === "-p" ? "2222" : a))
+    record("addSsh", await call(hub, "hub.hosts.addSsh", { target: reach.target, ssh_port: reach.port, remote_port: Number(new URL(host.url).port) }))
     const overSsh = await until(
       () => call(hub, "hub.hosts.list"),
       (l) => entry(l, hostInfo.host_id)?.connected,
@@ -535,9 +614,17 @@ async function scenario(hubKind, hostKind) {
       .readFileSync(path.join(hub.dataDir, "fake-ssh/log"), "utf8")
       .trim()
       .split("\n")
-      .map((l) => JSON.parse(l).map((a) => a.replace(hub.dataDir, "<hub-data>")))
+      .map((l) => asStandIn(JSON.parse(l).map((a) => a.replace(hub.dataDir, "<hub-data>"))))
     record("ssh's arguments", { first: sshCalls[0], tunnel: sshCalls.find((c) => c.includes("-N")) })
-    record("tables, over SSH", { hub: linkRows(hub).map(({ ssh, ...r }) => ({ ...r, ssh: ssh?.replace(/"remote_port":\d+/, '"remote_port":<port>') })) })
+    record("tables, over SSH", {
+      hub: linkRows(hub).map(({ ssh, ...r }) => ({
+        ...r,
+        ssh: ssh
+          ?.replace(/"remote_port":\d+/, '"remote_port":<port>')
+          .replace(JSON.stringify(reach.target), '"me@there"')
+          .replace(`"ssh_port":${reach.port}`, '"ssh_port":2222'),
+      })),
+    })
     record("remove the SSH link", await call(hub, "hub.hosts.remove", { id: hostInfo.host_id }))
     stop(host)
 
@@ -604,6 +691,11 @@ const pairings = [
   ["rs", "rs"],
 ].filter(([a, b]) => !o.only || o.only.test(`${a}-${b}`))
 
+if (o.realSshd) {
+  sshd = await startSshd()
+  console.log(`sshd ${sshd.pid} on 127.0.0.1:${sshd.port} (${sshd.dir})`)
+}
+
 const results = {}
 for (const [hub, host] of pairings) {
   const name = `${hub}-${host}`
@@ -642,4 +734,8 @@ for (const [name, steps] of Object.entries(results)) {
     }
 }
 console.log(`\n${Object.keys(results).length} pairings, ${differ} steps differ from ts-ts`)
+if (sshd) {
+  process.kill(sshd.pid)
+  if (!o.keep) fs.rmSync(sshd.dir, { recursive: true, force: true })
+}
 process.exit(differ === 0 && Object.values(results).every((r) => !r.some((s) => s.step === "FAILED")) ? 0 : 1)
