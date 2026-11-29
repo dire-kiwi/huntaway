@@ -520,6 +520,25 @@ impl Shell {
                     profile.map(|p| route::href(&Route::Assistant { profile: p }))
                 } else if model::is_assistants(t) {
                     None
+                } else if let Some(subject) = t
+                    .learning_subject_id
+                    .clone()
+                    .flatten()
+                    .filter(|_| model::is_learning_thread(t))
+                {
+                    // A learning thread's own link opens its subject's page.
+                    Some(route::href(&match &t.project_id {
+                        Some(p) => Route::Learn {
+                            project_id: p.clone(),
+                            subject: Some(subject),
+                            guide: None,
+                        },
+                        None => Route::ProfileLearn {
+                            profile: profile.unwrap_or_default(),
+                            subject: Some(subject),
+                            guide: None,
+                        },
+                    }))
                 } else if model::is_group_task(t) {
                     t.group_name.as_ref().map(|g| {
                         route::panel_url(

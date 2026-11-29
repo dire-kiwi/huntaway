@@ -672,7 +672,34 @@ impl Render for Sidebar {
             .child(huntaway_a11y::close());
 
         // The plugins' pages (`PluginEntries`); none leaves no gap.
-        let plugin_rows = (!plugins.is_empty()).then(|| {
+        // HE-130: the profile's Learn page, while the `learning` experiment is on (`LearnEntry`).
+        let learn_row = active
+            .clone()
+            .filter(|_| crate::learning::learning_on(&self.app.read(cx).board))
+            .map(|profile| {
+                let open =
+                    matches!(&route, Route::ProfileLearn { profile: p, .. } if *p == profile);
+                nav_item(
+                    "learn",
+                    icon("graduation-cap", 15., theme::muted()),
+                    "Learn",
+                    open,
+                    false,
+                    narrow,
+                    None,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.go(
+                        Route::ProfileLearn {
+                            profile: profile.clone(),
+                            subject: None,
+                            guide: None,
+                        },
+                        cx,
+                    )
+                }))
+            });
+        let plugin_rows = (!plugins.is_empty() || learn_row.is_some()).then(|| {
             div()
                 .flex()
                 .flex_col()
@@ -699,6 +726,7 @@ impl Render for Sidebar {
                         )
                     }))
                 }))
+                .children(learn_row)
         });
 
         let marked = self.marked_tasks(&here, narrow, cx);
