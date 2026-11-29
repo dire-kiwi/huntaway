@@ -1,10 +1,13 @@
 //! The client's platform natively (the desktop app, tests, tools): websockets by async-tungstenite over async-net,
 //! timers by async-io, and a plain HTTP/1.1 POST for the HTTP fallback. They run on any executor (GPUI's, a
-//! `LocalPool`): async-io drives its own reactor, so no tokio runtime is needed.
-//!
-//! Not yet: `wss://` and `https://` (TLS) natively; the web build has them from the browser.
+//! `LocalPool`): async-io drives its own reactor, so no tokio runtime is needed. `wss://` and `https://` go over
+//! rustls (futures-rustls, ring, webpki-roots' roots), so no system TLS library is needed.
 
+use std::io;
+use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_tungstenite::tungstenite::Message;
@@ -12,7 +15,11 @@ use futures::channel::mpsc;
 use futures::executor::LocalSpawner;
 use futures::future::LocalBoxFuture;
 use futures::task::LocalSpawnExt;
-use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
+use futures::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, StreamExt};
+use futures_rustls::TlsConnector;
+use futures_rustls::client::TlsStream;
+use futures_rustls::rustls::pki_types::ServerName;
+use futures_rustls::rustls::{ClientConfig, RootCertStore};
 
 use crate::runtime::{Connector, HttpPost, Rt, Runtime, Socket, SocketEvent};
 
@@ -69,18 +76,27 @@ impl Runtime for LocalRuntime {
     }
 }
 
-/// `ws://host[:port]/path` or `http://…` as its host, port and path.
-fn split_url(url: &str) -> Result<(String, u16, String), String> {
-    let (rest, default_port) = if let Some(r) = url.strip_prefix("ws://") {
-        (r, 80)
+/// An address to connect to: its host, port, path, and whether it is over TLS.
+#[derive(Debug, PartialEq)]
+struct Address {
+    host: String,
+    port: u16,
+    path: String,
+    tls: bool,
+}
+
+/// `ws(s)://host[:port]/path` or `http(s)://…` as its address.
+fn split_url(url: &str) -> Result<Address, String> {
+    let (rest, default_port, tls) = if let Some(r) = url.strip_prefix("ws://") {
+        (r, 80, false)
     } else if let Some(r) = url.strip_prefix("http://") {
-        (r, 80)
-    } else if url.starts_with("wss://") || url.starts_with("https://") {
-        return Err(format!(
-            "{url}: TLS isn't supported by the native client yet"
-        ));
+        (r, 80, false)
+    } else if let Some(r) = url.strip_prefix("wss://") {
+        (r, 443, true)
+    } else if let Some(r) = url.strip_prefix("https://") {
+        (r, 443, true)
     } else {
-        return Err(format!("{url}: not a ws:// or http:// URL"));
+        return Err(format!("{url}: not a ws(s):// or http(s):// URL"));
     };
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
@@ -93,7 +109,90 @@ fn split_url(url: &str) -> Result<(String, u16, String), String> {
         ),
         _ => (authority.to_owned(), default_port),
     };
-    Ok((host, port, path.to_owned()))
+    Ok(Address {
+        host,
+        port,
+        path: path.to_owned(),
+        tls,
+    })
+}
+
+/// The TLS settings every connection shares: webpki-roots' roots, ring's crypto.
+fn tls_config() -> Arc<ClientConfig> {
+    static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let roots = RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            let provider = Arc::new(futures_rustls::rustls::crypto::ring::default_provider());
+            Arc::new(
+                ClientConfig::builder_with_provider(provider)
+                    .with_safe_default_protocol_versions()
+                    .expect("ring supports the default TLS versions")
+                    .with_root_certificates(roots)
+                    .with_no_client_auth(),
+            )
+        })
+        .clone()
+}
+
+/// A connection, plain or over TLS.
+enum Conn {
+    Plain(async_net::TcpStream),
+    Tls(Box<TlsStream<async_net::TcpStream>>),
+}
+
+/// Connects to `to` (and does the TLS handshake for an `https`/`wss` address).
+async fn connect(to: &Address) -> io::Result<Conn> {
+    let tcp = async_net::TcpStream::connect((to.host.as_str(), to.port)).await?;
+    if !to.tls {
+        return Ok(Conn::Plain(tcp));
+    }
+    let name = ServerName::try_from(to.host.clone())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let tls = TlsConnector::from(tls_config()).connect(name, tcp).await?;
+    Ok(Conn::Tls(Box::new(tls)))
+}
+
+impl AsyncRead for Conn {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Conn::Plain(s) => Pin::new(s).poll_read(cx, buf),
+            Conn::Tls(s) => Pin::new(s.as_mut()).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for Conn {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Conn::Plain(s) => Pin::new(s).poll_write(cx, buf),
+            Conn::Tls(s) => Pin::new(s.as_mut()).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Conn::Plain(s) => Pin::new(s).poll_flush(cx),
+            Conn::Tls(s) => Pin::new(s.as_mut()).poll_flush(cx),
+        }
+    }
+
+    fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Conn::Plain(s) => Pin::new(s).poll_close(cx),
+            Conn::Tls(s) => Pin::new(s.as_mut()).poll_close(cx),
+        }
+    }
 }
 
 /// Opens websockets with async-tungstenite; its read and write pumps run on `rt`.
@@ -106,11 +205,9 @@ impl Connector for NativeConnector {
         let rt = self.rt.clone();
         let url = url.to_owned();
         Box::pin(async move {
-            let (host, port, _) = split_url(&url)?;
-            let tcp = async_net::TcpStream::connect((host.as_str(), port))
-                .await
-                .map_err(|e| format!("{url}: {e}"))?;
-            let (ws, _) = async_tungstenite::client_async(url.as_str(), tcp)
+            let to = split_url(&url)?;
+            let conn = connect(&to).await.map_err(|e| format!("{url}: {e}"))?;
+            let (ws, _) = async_tungstenite::client_async(url.as_str(), conn)
                 .await
                 .map_err(|e| format!("{url}: {e}"))?;
             let (mut sink, mut stream) = ws.split();
@@ -169,10 +266,11 @@ impl HttpPost for NativeHttp {
     fn post(&self, url: &str, body: String) -> LocalBoxFuture<'static, Result<String, String>> {
         let url = url.to_owned();
         Box::pin(async move {
-            let (host, port, path) = split_url(&url)?;
-            let mut tcp = async_net::TcpStream::connect((host.as_str(), port))
-                .await
-                .map_err(|e| format!("{url}: {e}"))?;
+            let to = split_url(&url)?;
+            let mut tcp = connect(&to).await.map_err(|e| format!("{url}: {e}"))?;
+            let Address {
+                host, port, path, ..
+            } = to;
             let request = format!(
                 "POST {path} HTTP/1.1\r\nHost: {host}:{port}\r\nContent-Type: application/ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -181,9 +279,13 @@ impl HttpPost for NativeHttp {
                 .await
                 .map_err(|e| e.to_string())?;
             let mut response = Vec::new();
-            tcp.read_to_end(&mut response)
-                .await
-                .map_err(|e| e.to_string())?;
+            match tcp.read_to_end(&mut response).await {
+                Ok(_) => {}
+                // A TLS server that closes without close_notify, once it has answered: the answer is whole by its
+                // length or chunks (parse_response checks).
+                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof && !response.is_empty() => {}
+                Err(e) => return Err(e.to_string()),
+            }
             parse_response(&response).map_err(|e| format!("{url}: {e}"))
         })
     }
@@ -256,15 +358,55 @@ mod tests {
 
     #[test]
     fn splits_urls() {
+        let at = |host: &str, port, path: &str, tls| Address {
+            host: host.into(),
+            port,
+            path: path.into(),
+            tls,
+        };
         assert_eq!(
             split_url("ws://127.0.0.1:4000/api/rpc").unwrap(),
-            ("127.0.0.1".into(), 4000, "/api/rpc".into())
+            at("127.0.0.1", 4000, "/api/rpc", false)
         );
         assert_eq!(
             split_url("http://board").unwrap(),
-            ("board".into(), 80, "/".into())
+            at("board", 80, "/", false)
         );
-        assert!(split_url("wss://board/api/rpc").is_err());
+        assert_eq!(
+            split_url("wss://board.example/api/rpc").unwrap(),
+            at("board.example", 443, "/api/rpc", true)
+        );
+        assert_eq!(
+            split_url("https://[::1]:8443/api/rpc").unwrap(),
+            at("::1", 8443, "/api/rpc", true)
+        );
+        assert!(split_url("ftp://board").is_err());
+    }
+
+    /// A `wss`/`https` address is dialled with a TLS handshake: what the client sends first is a TLS record (a
+    /// ClientHello: 0x16, version 3.x). The listener isn't a TLS server and hangs up, so the connection fails.
+    #[test]
+    fn tls_addresses_are_dialled_over_tls() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (sent, first) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                use std::io::Read;
+                let mut buf = [0u8; 5];
+                let _ = s.read_exact(&mut buf);
+                let _ = sent.send(buf);
+            }
+        });
+        let result = futures::executor::block_on(connect(&Address {
+            host: "localhost".into(),
+            port,
+            path: "/".into(),
+            tls: true,
+        }));
+        assert!(result.is_err());
+        let record = first.recv().unwrap();
+        assert_eq!((record[0], record[1]), (0x16, 3));
     }
 
     #[test]

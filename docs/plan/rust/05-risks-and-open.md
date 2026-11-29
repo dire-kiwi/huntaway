@@ -69,7 +69,9 @@ these, so each proposal below is what is built. A later answer changes the plan 
 7. **The desktop app.** Proposed: a native GPUI app (`huntaway-desktop`) in place of Electron, after the web UI. It
    cannot have the `<webview>` browser pane (a task's browser is then the host's stream, as on every other client),
    and frames need `wry` (macOS, Windows) or a stream from the host's Chrome (Linux). Or keep Electron as a shell
-   around the web build.
+   around the web build. **Decided: the proposal** (G6.2, built in HE-141: [02-ui.md](02-ui.md#as-built-the-desktop-app-g62)).
+   No `wry`: on Linux it needs WebKitGTK and can't be a child of a Wayland window, so frames natively offer to open
+   in the system browser, as the native board does everywhere.
 8. **What "pure Rust" allows in the browser.** The generated `wasm-bindgen` glue, `index.html`, the service worker
    (`sw.js`, for web push), a few lines of audio worklet for dictation, and the content of frames (plugin pages,
    agents' HTML pages) are not Rust. Proposed: allowed, as everything written by hand is Rust. Mermaid's diagrams are
