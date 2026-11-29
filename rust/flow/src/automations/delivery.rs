@@ -405,8 +405,7 @@ pub fn render(template: &str, vars: &Vars, into: Out) -> (String, bool) {
     let mut out = String::new();
     let mut untrusted = false;
     let mut rest = template;
-    loop {
-        let Some(start) = rest.find("{{") else { break };
+    while let Some(start) = rest.find("{{") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
         let Some(end) = after.find("}}") else {
@@ -502,8 +501,8 @@ fn matches(f: &Filter, vars: &Vars) -> bool {
     let want = wanted(f.op, &f.value);
     let first = want.first().cloned().unwrap_or_default();
     match f.op {
-        FilterOp::Equals => values.iter().any(|v| *v == first),
-        FilterOp::NotEquals => !values.iter().any(|v| *v == first),
+        FilterOp::Equals => values.contains(&first),
+        FilterOp::NotEquals => !values.contains(&first),
         FilterOp::StartsWith => values.iter().any(|v| v.starts_with(&first)),
         FilterOp::Contains => values.iter().any(|v| v.contains(&first)),
         FilterOp::In => values.iter().any(|v| want.contains(v)),

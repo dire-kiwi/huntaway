@@ -790,18 +790,24 @@ async fn deliveries_at_once_coalesce_into_one_task() {
         (2, "Two"),
         (1, "One, again"),
     ];
-    let mut calls = vec![];
+    let mut got = vec![];
+    // In order (a batch runs with its latest delivery's values), then the same delivery twice at once.
     for (i, (n, title)) in sent.iter().enumerate() {
-        calls.push((format!("d{i}"), issue(*n, title)));
-    }
-    for _ in 0..2 {
-        calls.push(("d1".into(), issue(1, "One, edited")));
+        let id = format!("d{i}");
+        got.push(
+            b.deliver(&a, &[("x-github-delivery", &id)], &issue(*n, title))
+                .await
+                .body["status"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
     }
     let mut handles = vec![];
-    for (id, body) in calls {
+    for _ in 0..2 {
         let (b, a) = (b.clone(), a.clone());
         handles.push(tokio::spawn(async move {
-            b.deliver(&a, &[("x-github-delivery", &id)], &body)
+            b.deliver(&a, &[("x-github-delivery", "d1")], &issue(1, "One, edited"))
                 .await
                 .body["status"]
                 .as_str()
@@ -809,7 +815,6 @@ async fn deliveries_at_once_coalesce_into_one_task() {
                 .to_owned()
         }));
     }
-    let mut got = vec![];
     for h in handles {
         got.push(h.await.unwrap());
     }

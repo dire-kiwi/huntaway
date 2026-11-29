@@ -283,6 +283,21 @@ pub fn parse_cron(expr: &str) -> Result<Cron, String> {
     })
 }
 
+/// When wall time `local` runs: itself; or in a daylight-saving gap, as `Cron.next` moves it (on by the gap's length)
+/// if that's one of its times too, else the gap's end (schedule.ts's `cronNext`).
+fn resolve(cron: &Cron, zone: &Zone, local: i64) -> Option<i64> {
+    if let Some(t) = schedule::from_local(zone, local) {
+        return Some(t);
+    }
+    let gap = schedule::offset_at(zone, local + DAY) - schedule::offset_at(zone, local - DAY);
+    if let Some(moved) = schedule::from_local(zone, local + gap)
+        && cron.matches(zone, moved)
+    {
+        return Some(moved);
+    }
+    schedule::resolve_local(zone, local)
+}
+
 /// How many days ahead `next` looks: four years and a day or two.
 const LOOK_DAYS: i64 = 4 * 366 + 2;
 
@@ -320,7 +335,7 @@ pub fn next(cron: &Cron, zone: &Zone, after: i64) -> Option<i64> {
                 if local < local_after - 3 * HOUR {
                     continue;
                 }
-                let Some(t) = schedule::resolve_local(zone, local) else {
+                let Some(t) = resolve(cron, zone, local) else {
                     continue;
                 };
                 if t > after {

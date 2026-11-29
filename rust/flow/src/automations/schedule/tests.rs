@@ -272,3 +272,45 @@ fn cron_errors_say_what_effects_do() {
         "the cron expression 0 9-5 * * * can't be read: Invalid value range"
     );
 }
+
+/// The TypeScript host's next runs (effect's `Cron` under schedule.ts), recorded by `scripts/cron-fixture.mjs`: the
+/// same for every zone, trigger and start, twelve runs in a row, across daylight saving's changes.
+#[test]
+fn next_runs_are_the_typescript_hosts() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        zone: String,
+        trigger: Trigger,
+        start: String,
+        runs: Vec<Option<i64>>,
+    }
+    let cases: Vec<Case> = serde_json::from_str(include_str!("../fixtures/next-runs.json"))
+        .expect("the fixture reads");
+    let mut wrong = vec![];
+    for c in &cases {
+        let zone = TimeZone::get(&c.zone).unwrap();
+        let mut t = parse_time(&c.start);
+        let mut got = vec![];
+        for _ in 0..c.runs.len() {
+            t = t.and_then(|t| next_after(&c.trigger, t, &zone));
+            got.push(t);
+        }
+        if got != c.runs {
+            wrong.push(format!(
+                "{} {:?} from {}: {:?}, the TypeScript host's {:?}",
+                c.zone,
+                c.trigger,
+                c.start,
+                got.iter().map(|t| t.map(iso_of)).collect::<Vec<_>>(),
+                c.runs.iter().map(|t| t.map(iso_of)).collect::<Vec<_>>()
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        cases.len(),
+        wrong[..wrong.len().min(5)].join("\n")
+    );
+}

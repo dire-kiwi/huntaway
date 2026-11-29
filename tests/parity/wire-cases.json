@@ -1,5 +1,10 @@
 {
-  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "ignore": [
+    "boot",
+    "boot_id",
+    "started_at",
+    "fiberId"
+  ],
   "cases": [
     {
       "name": "public.health",
@@ -426,7 +431,9 @@
       "payload": {
         "task_id": "$tasks[key=DEMO-3].id"
       },
-      "ignore": ["ticket"]
+      "ignore": [
+        "ticket"
+      ]
     },
     {
       "name": "terminal.open, no such tool",
@@ -582,7 +589,11 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["elapsed_ms", "database", "filesystem"]
+      "ignore": [
+        "elapsed_ms",
+        "database",
+        "filesystem"
+      ]
     },
     {
       "name": "analytics.diskUsage, no such profile",
@@ -600,7 +611,10 @@
           "default_effort": "high",
           "default_permission_mode": "acceptEdits",
           "public_url": " https://board.example.com// ",
-          "experiments": ["fold_turns", "check_ins"],
+          "experiments": [
+            "fold_turns",
+            "check_ins"
+          ],
           "terminal_tools": [
             {
               "id": "lg",
@@ -617,7 +631,9 @@
           "settings_sync": false
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -628,7 +644,9 @@
           "socks_proxy": " socks5h://127.0.0.1 "
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -702,7 +720,9 @@
           "role": "projects"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -720,12 +740,16 @@
           "api_key": "sk-1"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "pool",
       "made": {
         "pool": "id"
       },
-      "ignore": ["created_at"],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -738,12 +762,16 @@
           "command": "  agy   acp "
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "acp",
       "made": {
         "acp": "id"
       },
-      "ignore": ["created_at"],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -797,8 +825,12 @@
           "restart_window": true
         }
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -839,8 +871,12 @@
           "name": " codex "
         }
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -852,9 +888,18 @@
           "github_account": " work-me ",
           "clone_dir": " ~/src/work ",
           "tint": " #22C55E ",
-          "claude_config_ids": ["$pool.id", "$acp.id", "$pool.id"],
+          "claude_config_ids": [
+            "$pool.id",
+            "$acp.id",
+            "$pool.id"
+          ],
           "assistant_config_id": "$acp.id",
-          "agent_access": [" Default ", "work", "", "lab"],
+          "agent_access": [
+            " Default ",
+            "work",
+            "",
+            "lab"
+          ],
           "reviewers": [
             {
               "claude_config_id": "$pool.id",
@@ -868,19 +913,26 @@
               "model": "haiku",
               "effort": null,
               "name": " Baseline ",
-              "skills": [" /tldr ", "tldr"],
+              "skills": [
+                " /tldr ",
+                "tldr"
+              ],
               "prompt": "  Be brief. "
             }
           ],
           "limit_wait": true
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "work",
       "made": {
         "work": "id"
       },
-      "ignore": ["created_at"],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -937,7 +989,9 @@
       "payload": {
         "profile": {
           "name": "x",
-          "claude_config_ids": ["nope"]
+          "claude_config_ids": [
+            "nope"
+          ]
         }
       }
     },
@@ -947,7 +1001,9 @@
       "payload": {
         "profile": {
           "name": "x",
-          "claude_config_ids": ["$pool.id"],
+          "claude_config_ids": [
+            "$pool.id"
+          ],
           "assistant_config_id": "$acp.id"
         }
       }
@@ -1017,8 +1073,13 @@
           "name": " office ",
           "default_model": " haiku ",
           "default_output_style": " Concise ",
-          "claude_config_ids": ["$pool.id"],
-          "agent_access": ["lab", "*"],
+          "claude_config_ids": [
+            "$pool.id"
+          ],
+          "agent_access": [
+            "lab",
+            "*"
+          ],
           "tint": null,
           "telemetry": true,
           "merge_approval": true,
@@ -1031,8 +1092,12 @@
           ]
         }
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1044,8 +1109,12 @@
           "name": "OFFICE"
         }
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1095,8 +1164,12 @@
           "asana_token": null
         }
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1105,8 +1178,12 @@
       "payload": {
         "id": "$pool.id"
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1119,12 +1196,16 @@
     {
       "name": "profiles.list, after",
       "method": "profiles.list",
-      "ignore": ["created_at"]
+      "ignore": [
+        "created_at"
+      ]
     },
     {
       "name": "configs.list, after",
       "method": "configs.list",
-      "ignore": ["created_at"]
+      "ignore": [
+        "created_at"
+      ]
     },
     {
       "name": "profiles.delete",
@@ -1132,8 +1213,12 @@
       "payload": {
         "id": "$work.id"
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1149,8 +1234,12 @@
       "payload": {
         "id": "$acp.id"
       },
-      "transports": ["http"],
-      "ignore": ["created_at"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "created_at"
+      ],
       "events": 1
     },
     {
@@ -1251,7 +1340,13 @@
       "name": "projects writes: profiles.list",
       "method": "profiles.list",
       "as": "profiles",
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: board.watch, before the writes",
@@ -1261,7 +1356,13 @@
       },
       "stream": 1,
       "as": "hello",
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a new folder",
@@ -1273,9 +1374,17 @@
           "repo_path": "<data-dir>/fresh"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "fresh",
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1290,9 +1399,17 @@
           "use_worktrees": false
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "plain",
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1305,9 +1422,17 @@
           "repo_path": "<data-dir>/demo"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "demo2",
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1319,7 +1444,13 @@
           "repo_path": "<data-dir>/nope"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, no folder",
@@ -1330,7 +1461,13 @@
           "repo_path": "  "
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a relative folder that isn't there",
@@ -1341,7 +1478,13 @@
           "repo_path": "relative/missing"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a file",
@@ -1352,7 +1495,13 @@
           "repo_path": "<data-dir>/board.db"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a bad base branch",
@@ -1364,7 +1513,13 @@
           "base_branch": "no..pe"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, the assistant's key",
@@ -1376,7 +1531,13 @@
           "key": "a"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a key taken",
@@ -1388,7 +1549,13 @@
           "key": "demo"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.create, a bad key",
@@ -1400,7 +1567,13 @@
           "key": "A-B"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, renamed and a new key",
@@ -1412,8 +1585,16 @@
           "key": "fr"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1437,7 +1618,11 @@
               "claude_config_id": null,
               "model": " opus ",
               "effort": "",
-              "skills": ["/review", "review", " "]
+              "skills": [
+                "/review",
+                "review",
+                " "
+              ]
             }
           ],
           "summarizers": [],
@@ -1451,8 +1636,16 @@
           "start_prompt": "  Go.  "
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1464,7 +1657,13 @@
           "key": "DEMO"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a blank name",
@@ -1475,7 +1674,13 @@
           "name": "  "
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a relative worktrees folder",
@@ -1486,7 +1691,13 @@
           "worktrees_root": "worktrees"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, worktrees in the repository's folder",
@@ -1497,7 +1708,13 @@
           "worktrees_root": "<data-dir>/fresh/"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a bad base branch",
@@ -1508,7 +1725,13 @@
           "base_branch": "@{-1}"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a bad preview",
@@ -1519,7 +1742,13 @@
           "pr_preview_url": "https://x.example"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a bad file list",
@@ -1530,7 +1759,13 @@
           "link_folders": "a/.git"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, too many rounds",
@@ -1541,7 +1776,13 @@
           "review_rounds": 21
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, no such config",
@@ -1549,10 +1790,18 @@
       "payload": {
         "id": "$fresh.id",
         "patch": {
-          "claude_config_ids": ["nope"]
+          "claude_config_ids": [
+            "nope"
+          ]
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a bad skill",
@@ -1565,12 +1814,20 @@
               "claude_config_id": null,
               "model": null,
               "effort": null,
-              "skills": ["two words"]
+              "skills": [
+                "two words"
+              ]
             }
           ]
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, a bad account",
@@ -1581,7 +1838,13 @@
           "github_account": "-me"
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, move_repo without a folder",
@@ -1592,7 +1855,13 @@
           "move_repo": true
         }
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, no such project",
@@ -1601,7 +1870,13 @@
         "id": "nope",
         "patch": {}
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, archived",
@@ -1612,8 +1887,16 @@
           "archived": true
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1623,7 +1906,13 @@
         "profile_id": "$profiles[name=Default].id",
         "archived": true
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.update, back",
@@ -1634,8 +1923,16 @@
           "archived": false
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1644,7 +1941,13 @@
       "payload": {
         "id": "$fresh.id"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.get, no such project",
@@ -1652,7 +1955,13 @@
       "payload": {
         "id": "nope"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.branches",
@@ -1660,7 +1969,13 @@
       "payload": {
         "id": "$fresh.id"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.branches, not a repository",
@@ -1668,7 +1983,13 @@
       "payload": {
         "id": "$plain.id"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.branches, no such project",
@@ -1676,7 +1997,13 @@
       "payload": {
         "id": "nope"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.list, after the writes",
@@ -1684,7 +2011,13 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: projects.delete",
@@ -1692,8 +2025,16 @@
       "payload": {
         "id": "$demo2.id"
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -1702,7 +2043,13 @@
       "payload": {
         "id": "$demo2.id"
       },
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "projects writes: board.watch, the writes' events",
@@ -1714,14 +2061,29 @@
         }
       },
       "stream": 1,
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "archived_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "pens writes: profiles.list",
       "method": "profiles.list",
       "as": "profiles",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: board.watch, the hello before the writes",
@@ -1731,7 +2093,14 @@
       },
       "stream": 1,
       "as": "before",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.list",
@@ -1739,7 +2108,14 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.create",
@@ -1751,8 +2127,17 @@
         }
       },
       "as": "today",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1767,8 +2152,17 @@
         }
       },
       "as": "parked",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1782,8 +2176,17 @@
         }
       },
       "as": "later",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1795,7 +2198,14 @@
           "name": "TODAY"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.create, a blank name",
@@ -1806,7 +2216,14 @@
           "name": " \t "
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.create, a long name",
@@ -1817,7 +2234,14 @@
           "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.create, no such profile",
@@ -1828,7 +2252,14 @@
           "name": "X"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.update, renamed and moved past the end",
@@ -1840,8 +2271,17 @@
           "index": 9
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1855,8 +2295,17 @@
           "index": 0
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1866,8 +2315,17 @@
         "id": "$later.id",
         "patch": {}
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1879,7 +2337,14 @@
           "name": "parked"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.update, no such pen",
@@ -1890,7 +2355,14 @@
           "active": false
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.penThread",
@@ -1899,8 +2371,17 @@
         "id": "$today.id"
       },
       "as": "todayThread",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 2
     },
     {
@@ -1909,7 +2390,14 @@
       "payload": {
         "id": "$today.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.penThread, no such pen",
@@ -1917,7 +2405,14 @@
       "payload": {
         "id": "nope"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.thread",
@@ -1925,8 +2420,17 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 1
     },
     {
@@ -1935,7 +2439,14 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.thread, no such profile",
@@ -1943,7 +2454,14 @@
       "payload": {
         "profile_id": "nobody"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.update, renamed with its thread",
@@ -1954,8 +2472,17 @@
           "name": "Next week"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 2
     },
     {
@@ -1964,7 +2491,14 @@
       "payload": {
         "id": "$todayThread.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.list, after the changes",
@@ -1972,7 +2506,14 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.delete",
@@ -1980,8 +2521,17 @@
       "payload": {
         "id": "$today.id"
       },
-      "transports": ["ws"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"],
+      "transports": [
+        "ws"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ],
       "events": 2
     },
     {
@@ -1990,7 +2540,14 @@
       "payload": {
         "id": "$today.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: tasks.get, the deleted pen's thread",
@@ -1998,7 +2555,14 @@
       "payload": {
         "id": "$todayThread.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.list, after the delete",
@@ -2006,7 +2570,14 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: pens.list, no such profile",
@@ -2014,7 +2585,14 @@
       "payload": {
         "profile_id": "nobody"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.upload",
@@ -2024,8 +2602,17 @@
         "data": " aGVsbG8=\n"
       },
       "as": "att",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.upload, empty",
@@ -2034,8 +2621,17 @@
         "name": "",
         "data": ""
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.upload, not base64",
@@ -2044,7 +2640,14 @@
         "name": "x.txt",
         "data": "aGk"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.upload, base64url",
@@ -2053,7 +2656,14 @@
         "name": "x.txt",
         "data": "aG-_"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.get",
@@ -2062,7 +2672,14 @@
         "id": "$att.id",
         "name": "$att.name"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.get, a name not cleaned",
@@ -2071,7 +2688,14 @@
         "id": "0123456789abcdef0123456789abcdef",
         "name": "../x"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: attachments.get, no such file",
@@ -2080,7 +2704,14 @@
         "id": "0123456789abcdef0123456789abcdef",
         "name": "x.png"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "pens writes: board.watch, what the writes told the boards",
@@ -2092,14 +2723,31 @@
         }
       },
       "stream": 1,
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "thread_id",
+        "path"
+      ]
     },
     {
       "name": "tasks writes: profiles.list",
       "method": "profiles.list",
       "as": "profiles",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: projects.list",
@@ -2108,8 +2756,18 @@
         "profile_id": "$profiles[name=Default].id"
       },
       "as": "projects",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.list, the demo project",
@@ -2121,8 +2779,18 @@
         }
       },
       "as": "demo",
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: board.watch, the hello before the writes",
@@ -2132,7 +2800,15 @@
       },
       "stream": 1,
       "as": "tasksHello",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: projects.create, a repository for tasks with worktrees",
@@ -2144,9 +2820,19 @@
           "repo_path": "<data-dir>/shop"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "shop",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2158,9 +2844,19 @@
           "title": "  First of the new  "
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "first",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2173,9 +2869,19 @@
           "title": "Release notes"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "described",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2186,7 +2892,10 @@
           "project_id": "$projects[key=DEMO].id",
           "title": "Done already",
           "status": "done",
-          "labels": ["diagram", "plan"],
+          "labels": [
+            "diagram",
+            "plan"
+          ],
           "external_links": [
             {
               "provider": "asana",
@@ -2201,9 +2910,19 @@
           "pen": "Launch"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "done",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 2
     },
     {
@@ -2213,13 +2932,25 @@
         "task": {
           "project_id": "$projects[key=DEMO].id",
           "title": "After the first",
-          "depends_on": ["$first.id"],
+          "depends_on": [
+            "$first.id"
+          ],
           "status": "in_progress"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "after",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2230,9 +2961,19 @@
           "profile_id": "$profiles[name=Default].id"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "scratch",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2244,9 +2985,19 @@
           "title": "Build the cart"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "cart",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2259,9 +3010,19 @@
           "merges_into": "$cart.key"
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "as": "tests",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2274,72 +3035,183 @@
           "start": true
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
       "name": "tasks runs: tasks.send, with no agents",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "Go" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "$first.id",
+        "text": "Go"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.send, queued for the turn's end, with no agents",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "Later", "queue": true },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "$first.id",
+        "text": "Later",
+        "queue": true
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.send, /new with no conversation",
       "method": "tasks.send",
-      "payload": { "id": "$first.id", "text": "/new" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "$first.id",
+        "text": "/new"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.send, no such task",
       "method": "tasks.send",
-      "payload": { "id": "nope", "text": "Go" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "nope",
+        "text": "Go"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.stop, no run",
       "method": "tasks.stop",
-      "payload": { "id": "$first.id" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "$first.id"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.stop, no such task",
       "method": "tasks.stop",
-      "payload": { "id": "nope" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "nope"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.dropQueued, nothing queued",
       "method": "tasks.dropQueued",
-      "payload": { "id": "$first.id" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "$first.id"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
       "name": "tasks runs: tasks.dropQueued, no such task",
       "method": "tasks.dropQueued",
-      "payload": { "id": "nope" },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "payload": {
+        "id": "nope"
+      },
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 0
     },
     {
@@ -2350,7 +3222,15 @@
           "title": "Nowhere"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, no such project",
@@ -2361,7 +3241,15 @@
           "title": "x"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, no such profile",
@@ -2371,7 +3259,15 @@
           "profile_id": "nope"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, no title or description",
@@ -2382,7 +3278,15 @@
           "title": "   "
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, a resolution not done",
@@ -2394,7 +3298,15 @@
           "resolution": "wont_fix"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, a scratch task with a worktree",
@@ -2405,7 +3317,15 @@
           "use_worktree": true
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, a group of no projects",
@@ -2417,7 +3337,15 @@
           "title": "Plan"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, depending on a task that isn't there",
@@ -2426,10 +3354,20 @@
         "task": {
           "project_id": "$projects[key=DEMO].id",
           "title": "x",
-          "depends_on": ["nope"]
+          "depends_on": [
+            "nope"
+          ]
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.create, merging into a task with no worktree",
@@ -2441,7 +3379,15 @@
           "merges_into": "$first.key"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, the title",
@@ -2452,8 +3398,18 @@
           "title": " Renamed "
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2466,8 +3422,18 @@
           "position": 0.5
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2479,12 +3445,24 @@
           "starred": true,
           "reminder": "Look again",
           "remind_at": "2030-01-01T09:00:00Z",
-          "labels": ["plan"],
+          "labels": [
+            "plan"
+          ],
           "description": null
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2497,8 +3475,18 @@
           "resolution": "wont_fix"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2510,8 +3498,18 @@
           "status": "todo"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2523,8 +3521,18 @@
           "status": "in_review"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2536,8 +3544,18 @@
           "status": "ready_for_merge"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2549,8 +3567,18 @@
           "pen": "Next week"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 2
     },
     {
@@ -2562,8 +3590,18 @@
           "pen_id": "$done.pen_id"
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2575,8 +3613,18 @@
           "pen": null
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2588,8 +3636,18 @@
           "merges_into": null
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2599,8 +3657,18 @@
         "id": "$cart.id",
         "patch": {}
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, a blank title",
@@ -2611,7 +3679,15 @@
           "title": "  "
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, no such task",
@@ -2622,7 +3698,15 @@
           "title": "x"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, a resolution not done",
@@ -2633,7 +3717,15 @@
           "resolution": "done"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, depending on itself",
@@ -2641,10 +3733,20 @@
       "payload": {
         "id": "$first.id",
         "patch": {
-          "depends_on": ["$first.id"]
+          "depends_on": [
+            "$first.id"
+          ]
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, a pen that isn't there",
@@ -2655,7 +3757,15 @@
           "pen_id": "nope"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, a scratch task's worktree",
@@ -2666,7 +3776,15 @@
           "use_worktree": true
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, a bad link",
@@ -2684,7 +3802,15 @@
           ]
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, by key (it takes an id)",
@@ -2695,7 +3821,15 @@
           "status": "in_review"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, the todos' hold",
@@ -2706,7 +3840,15 @@
           "status": "in_review"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.update, the todos' hold overridden",
@@ -2718,8 +3860,18 @@
           "todos_override": true
         }
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2728,7 +3880,15 @@
       "payload": {
         "id": "$first.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.delete, the one depended on",
@@ -2736,8 +3896,18 @@
       "payload": {
         "id": "$first.id"
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 2
     },
     {
@@ -2746,7 +3916,15 @@
       "payload": {
         "id": "$first.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.get, its dependant",
@@ -2754,7 +3932,15 @@
       "payload": {
         "id": "$after.id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: tasks.delete, the task merged into",
@@ -2762,8 +3948,18 @@
       "payload": {
         "id": "$cart.id"
       },
-      "transports": ["http"],
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ],
       "events": 1
     },
     {
@@ -2775,7 +3971,15 @@
           "project_id": "$projects[key=DEMO].id"
         }
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: pens.list, after",
@@ -2783,7 +3987,15 @@
       "payload": {
         "profile_id": "$profiles[name=Default].id"
       },
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "tasks writes: board.watch, the writes' events",
@@ -2795,7 +4007,15 @@
         }
       },
       "stream": 1,
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at",
+        "last_activity_at",
+        "done_at",
+        "seq",
+        "<uuid>"
+      ]
     },
     {
       "name": "git.status, a demo task",
@@ -3115,7 +4335,9 @@
           ]
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -3127,7 +4349,9 @@
           "expiry_minutes": 0
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -3146,7 +4370,9 @@
           "reset": true
         }
       },
-      "transports": ["http"],
+      "transports": [
+        "http"
+      ],
       "events": 1
     },
     {
@@ -3155,7 +4381,9 @@
       "payload": {
         "task_id": "nope",
         "request_id": "legacy:1",
-        "choices": ["A"]
+        "choices": [
+          "A"
+        ]
       }
     },
     {
@@ -3164,8 +4392,497 @@
       "payload": {
         "task_id": "$tasks[key=DEMO-3].id",
         "request_id": "legacy:999999",
-        "choices": ["A"],
+        "choices": [
+          "A"
+        ],
         "text": null
+      }
+    },
+    {
+      "name": "automations: profiles.list",
+      "method": "profiles.list",
+      "as": "autoprofiles",
+      "transports": [
+        "http"
+      ]
+    },
+    {
+      "name": "automations: projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "as": "autoprojects",
+      "transports": [
+        "http"
+      ],
+      "ignore": [
+        "id",
+        "scratch_path",
+        "worktrees_root",
+        "created_at",
+        "repo_path",
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "automations.list, a project's",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ]
+    },
+    {
+      "name": "automations.list, a profile's routines",
+      "method": "automations.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ]
+    },
+    {
+      "name": "automations.list, no owner",
+      "method": "automations.list",
+      "payload": {}
+    },
+    {
+      "name": "automations.list, no such project",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "nope"
+      }
+    },
+    {
+      "name": "automations.get, no such automation",
+      "method": "automations.get",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "automations.create, an interval that makes a task",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "  Deps  ",
+          "trigger": {
+            "kind": "interval",
+            "every_minutes": 1440
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "Wire run {{automation}}",
+            "description": "From {{source}}",
+            "task_type": "plan",
+            "status": "backlog"
+          },
+          "active_hours": {
+            "start": "0:00",
+            "end": "23:59",
+            "weekdays": [
+              "Fri",
+              "mon"
+            ]
+          },
+          "budget_usd": 2.5,
+          "precheck": "  "
+        }
+      },
+      "as": "autodeps",
+      "made": {
+        "autodeps": "id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a webhook with filters",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Triage",
+          "secret": "s3cret",
+          "trigger": {
+            "kind": "webhook",
+            "coalesce_key": " {{body.n}} ",
+            "filters": [
+              {
+                "path": " event ",
+                "op": "equals",
+                "value": "issues"
+              },
+              {
+                "path": "labels",
+                "op": "in",
+                "value": "bug, p1"
+              },
+              {
+                "path": "body.x",
+                "op": "exists"
+              }
+            ]
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "#{{body.n}}"
+          }
+        }
+      },
+      "as": "autohook",
+      "made": {
+        "autohook": "id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at",
+        "hook_path"
+      ],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a daily routine",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id",
+        "automation": {
+          "name": "Brief",
+          "enabled": false,
+          "trigger": {
+            "kind": "daily",
+            "time": "16:30, 9:00",
+            "weekdays": [
+              "sun",
+              "SAT"
+            ]
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "Morning brief"
+          }
+        }
+      },
+      "as": "autobrief",
+      "made": {
+        "autobrief": "id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a cron that never matches",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Never",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 0 30 2 *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a cron that can't be read",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Bad",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 25 * * *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a message to no task",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "send_to_task",
+            "task_id": "nope",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a routine's action on a project",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, an unknown label",
+      "method": "automations.create",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "L",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x",
+            "labels": [
+              "nope"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.get",
+      "method": "automations.get",
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ]
+    },
+    {
+      "name": "automations.update, renamed and off",
+      "method": "automations.update",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "Deps, weekly",
+          "enabled": false,
+          "budget_usd": null
+        }
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ],
+      "events": 1
+    },
+    {
+      "name": "automations.update, a bad name",
+      "method": "automations.update",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "  "
+        }
+      }
+    },
+    {
+      "name": "automations.run, by hand while it's off",
+      "method": "automations.run",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "as": "autorun",
+      "made": {
+        "autorun": "id",
+        "autotask": "task_id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at",
+        "last_activity_at",
+        "position"
+      ],
+      "events": 3
+    },
+    {
+      "name": "automations.run, a test delivery the filters leave out",
+      "method": "automations.run",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autohook.id",
+        "payload": {
+          "n": 4
+        },
+        "event": "issues"
+      },
+      "made": {
+        "autofiltered": "id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ],
+      "events": 1
+    },
+    {
+      "name": "automations.runs",
+      "method": "automations.runs",
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at"
+      ]
+    },
+    {
+      "name": "automations.list, a project's, after",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": [
+        "created_at",
+        "updated_at",
+        "next_run_at",
+        "last_run_at",
+        "finished_at",
+        "due_at",
+        "hook_path"
+      ]
+    },
+    {
+      "name": "automations.delete",
+      "method": "automations.delete",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, the routine",
+      "method": "automations.delete",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autobrief.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, again",
+      "method": "automations.delete",
+      "transports": [
+        "http"
+      ],
+      "payload": {
+        "id": "$autobrief.id"
       }
     }
   ]

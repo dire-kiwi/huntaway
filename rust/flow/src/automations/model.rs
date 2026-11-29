@@ -248,7 +248,7 @@ pub fn check_precheck(v: Option<&str>) -> Result<Option<String>, RpcError> {
 pub fn check_budget(v: Option<f64>) -> Result<Option<f64>, RpcError> {
     match v {
         None => Ok(None),
-        Some(v) if v == 0.0 => Ok(None),
+        Some(0.0) => Ok(None),
         Some(v) if v.is_finite() && v > 0.0 && v <= 10_000.0 => Ok(Some(v)),
         Some(_) => bad(
             "budget_usd",

@@ -44,6 +44,9 @@ use super::schedule::{
     parse_time, time_zone_of,
 };
 
+/// Variables over the server's environment (None removes one).
+pub type Env = Vec<(String, Option<String>)>;
+
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// The time now, swappable for tests (`Clock`, `TestClock`).
@@ -1171,11 +1174,7 @@ impl Automations {
     // ---- running one (act.ts) ----
 
     /// Where a precheck runs, and its environment.
-    fn precheck_place(
-        &self,
-        a: &Stored,
-        now: i64,
-    ) -> Result<(String, Vec<(String, Option<String>)>), RunStopped> {
+    fn precheck_place(&self, a: &Stored, now: i64) -> Result<(String, Env), RunStopped> {
         let cant = |e: &str| failed(format!("couldn't run its precheck: {e}"));
         if let Some(project) = &a.row.project_id {
             let p = self
