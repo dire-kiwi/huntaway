@@ -395,11 +395,10 @@ impl SettingsPage {
             method.to_string(),
             name.to_string(),
         );
+        // Sent now (the client sends a change as it's asked for), as the React page's is.
+        let call = client.mutate(&host, &method, payload);
         cx.spawn(async move |this, cx| {
-            let r = client
-                .mutate(&host, &method, payload)
-                .await
-                .map_err(|e| e.to_string());
+            let r = call.await.map_err(|e| e.to_string());
             let _ = this.update(cx, |page, cx| {
                 let a = page.actions.entry(name).or_default();
                 a.busy = false;
