@@ -436,6 +436,105 @@
       "events": 0
     },
     {
+      "name": "tasks.review, no agents on this host",
+      "method": "tasks.review",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.review, a task in Done",
+      "method": "tasks.review",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.review, no such task",
+      "method": "tasks.review",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.extendReview, no review with issues",
+      "method": "tasks.extendReview",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.extendReview, no such task",
+      "method": "tasks.extendReview",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.summarize, no agents on this host",
+      "method": "tasks.summarize",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.summarize, no such task",
+      "method": "tasks.summarize",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, nothing to choose",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "to": "onward"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, no choice",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "to": "  "
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, no such task",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "nope",
+        "to": "close"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeStack, a task in no stack",
+      "method": "tasks.mergeStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeStack, no such task",
+      "method": "tasks.mergeStack",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {

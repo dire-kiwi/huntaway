@@ -15,6 +15,15 @@
 //         "after the turn"; stopped, so its run ends "Stopped by user" and the queued message starts the next run.
 //   TES-3 created without `start`, then sent "" (what moving it to In progress does): its run starts on its start.
 //   TES-4, TES-5 "fake-ask-permission": the agent's permission prompt allowed, and denied with a message.
+// Then (R5.4, R5.5) with automatic reviews and summaries on:
+//   TES-6 "fake-commit fake-review-fixes-once": its run commits and ends In progress for its review; the reviewer finds
+//         an issue, which goes back to its agent (a round of fixes, another commit); reviewed again, it passes, its
+//         changes are summarised, and it moves to In review. Moved to Ready for merge, its agent is asked to merge (the
+//         fake doesn't, with no HUNTAWAY_FAKE_CLAUDE_MERGE: it ends in Needs attention, still merging), then the user
+//         moves it to Done.
+//   TES-7, TES-8 (no agents): TES-8 merges into TES-7, which is closed as not done: TES-8 is held, then sent onward
+//         (`tasks.mergeTarget`).
+// The server may be started with --fake-gh too, so nothing reaches GitHub.
 // It prints (or writes to --out) each task (`tasks.get`) and its thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
 import { execFileSync } from "node:child_process"
@@ -45,7 +54,7 @@ if (args[0] === "--compare") {
   }
   walk(a, b, "")
   // What the Rust host doesn't do yet: the context meter (R3.6) measures each turn's context on the TypeScript host.
-  const known = diffs.filter((d) => /^\.tasks\.\d+\.task\.context:/u.test(d))
+  const known = diffs.filter((d) => /^\.(tasks\.\d+\.task|threads\.\d+\.task|merged)\.context:/u.test(d))
   const real = diffs.filter((d) => !known.includes(d))
   for (const d of known) console.log(`known (R3.6, the context meter): ${d}`)
   for (const d of real) console.log(d)
@@ -138,6 +147,29 @@ const five = create("Ask me again", "fake-ask-permission", true).id
 rpc("permissions.answer", { id: (await prompted("TES-5", five)).id, answer: { decision: "deny", message: "not now" } })
 await until("TES-5", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
 
+// TES-6: a review with a round of fixes, its summary, and its merge.
+rpc("projects.update", { id: project, patch: { auto_review: true, auto_summary: true, review_rounds: 2 } })
+const six = create("Reviewed", "fake-commit fake-review-fixes-once", true).id
+pin(six)
+const settled = (t) =>
+  !t.running && t.review !== null && t.review.state !== "running" && t.summaries.every((x) => x.state !== "running") && t.status !== "in_progress"
+const reviewed = await until("TES-6", "reviewed", (t) => settled(t) && t.review.state === "passed" && t.summaries.length > 0)
+rpc("tasks.update", { id: six, patch: { status: "ready_for_merge" } })
+const asked = (t) => items(t).some((i) => i.type === "user_message" && String(i.text).startsWith('The user moved this task to "Ready for merge".'))
+// The fake doesn't merge: its run ends with the task still merging, in Needs attention.
+await until("TES-6", "asked to merge", (t) => !t.running && asked(t) && t.status === "needs_attention")
+const mergedSix = rpc("tasks.update", { id: six, patch: { status: "done", resolution: "done" } })
+
+// TES-7 and TES-8: what merges into a task closed without being merged is held, then sent onward.
+const seven = create("Target", "Closed", false).id
+const eight = create("Into it", "Held", false).id
+pin(seven)
+pin(eight)
+rpc("tasks.update", { id: eight, patch: { merges_into: seven } })
+rpc("tasks.update", { id: seven, patch: { status: "done", resolution: "not_done" } })
+await until("TES-8", "held", (t) => t.status === "needs_attention")
+const onward = rpc("tasks.mergeTarget", { id: eight, to: "onward" })
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
 const normal = (v) =>
@@ -151,6 +183,9 @@ const normal = (v) =>
           .replace(TIME, "<time>")
           .replace(/stream:[^"]*/u, "stream:<id>")
           .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
+          // Commits: each host's run makes its own.
+          .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
+          .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
       return x
@@ -159,10 +194,17 @@ const normal = (v) =>
 const report = {
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
-  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5"].map((key) => {
+  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5", "TES-6", "TES-7", "TES-8"].map((key) => {
     const t = rpc("tasks.get", { id: key })
     return { task: normal(t), thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })) }
   }),
+  // TES-6's reviewer's and summarizer's threads.
+  threads: [...reviewed.review.reviewers.map((r) => r.thread_id), ...reviewed.summaries.map((x) => x.thread_id)].map((id) => {
+    const t = rpc("tasks.get", { id })
+    return { task: normal(t), thread: normal(rpc("threads.page", { task_id: id, before: 1e9, limit: 200 })) }
+  }),
+  merged: normal(mergedSix),
+  onward: normal(onward),
 }
 const text = `${JSON.stringify(report, null, 2)}\n`
 const out = opt("--out")
