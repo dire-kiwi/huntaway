@@ -122,9 +122,9 @@
         "text": "See @DEMO-1"
       },
       "seed": "tests/parity/ui-seed.sh",
-      "threshold": 3.1,
-      "outside": 0.7,
-      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside: its rows are 27px where Chromium's are 26.75 (huntaway-editor's list). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside, when its rows were 27px where Chromium's are 26.75; G3.4 put them on Chromium's pixels and the codes at Chromium's widths: 1.67%, 0.17% outside (on the plain demo board). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
     },
     {
       "name": "new-task.phone",
