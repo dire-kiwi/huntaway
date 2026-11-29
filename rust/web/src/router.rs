@@ -38,6 +38,7 @@ impl History for BrowserHistory {
             pathname: l.pathname().unwrap_or_else(|_| "/".into()),
             search: l.search().unwrap_or_default(),
             from: state_from(&state),
+            hash: l.hash().unwrap_or_default(),
         }
     }
 

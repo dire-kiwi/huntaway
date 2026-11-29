@@ -216,8 +216,8 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
-    /// Its accessible name (`aria-label`), where nothing else names it.
-    label: SharedString,
+    /// Its accessible name (`aria-label`), where no label names it.
+    aria_label: Option<SharedString>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -303,7 +303,7 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
-            label: SharedString::default(),
+            aria_label: None,
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -336,10 +336,14 @@ impl TextInput {
         self.placeholder = placeholder.into();
         self
     }
-    /// Its accessible name (the React field's `aria-label`).
-    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = label.into();
+    /// `aria-label`: the name a check (or a screen reader) finds it by.
+    pub fn with_aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
         self
+    }
+    /// Its accessible name (the React field's `aria-label`): [`TextInput::with_aria_label`].
+    pub fn with_label(self, label: impl Into<SharedString>) -> Self {
+        self.with_aria_label(label)
     }
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
@@ -1542,6 +1546,7 @@ impl TextInput {
         .handler(move |request, window, cx| {
             let _ = this.update(cx, |input, cx| match request {
                 Request::Focus => input.focus(window, cx),
+                Request::ScrollTo { .. } => {}
                 Request::SetValue { text, selection } => {
                     if input.editable() {
                         if input.buffer.text() != *text {
@@ -1557,9 +1562,13 @@ impl TextInput {
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
         }
-        if !self.label.is_empty() {
-            node = node.name(self.label.clone());
+        if let Some(l) = &self.aria_label {
+            node = node.name(l.clone());
         }
-        node
+        // Its font, as a check reads it from the field (a code box's monospace).
+        node.attr(
+            "style",
+            format!("font-family:\"{}\"", self.style.font_family),
+        )
     }
 }

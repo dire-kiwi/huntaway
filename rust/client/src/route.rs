@@ -459,12 +459,18 @@ pub struct Location {
     pub pathname: String,
     pub search: String,
     pub from: Option<String>,
+    /// The fragment, with its `#` (`#running-a-host`), or empty: a guide's heading.
+    pub hash: String,
 }
 
 impl Location {
-    /// From a path with its query (`/p/x?task=1`).
+    /// From a path with its query and fragment (`/p/x?task=1`, `/guide/hosts#running`).
     pub fn parse(url: &str, from: Option<String>) -> Location {
-        let url = url.split('#').next().unwrap_or("");
+        let (url, hash) = match url.find('#') {
+            Some(i) if i + 1 < url.len() => (&url[..i], &url[i..]),
+            Some(i) => (&url[..i], ""),
+            None => (url, ""),
+        };
         let (pathname, search) = match url.find('?') {
             Some(i) => (&url[..i], &url[i..]),
             None => (url, ""),
@@ -481,11 +487,17 @@ impl Location {
                 search.into()
             },
             from,
+            hash: hash.into(),
         }
     }
 
     pub fn url(&self) -> String {
         format!("{}{}", self.pathname, self.search)
+    }
+
+    /// [`Location::url`] with its fragment.
+    pub fn full(&self) -> String {
+        format!("{}{}{}", self.pathname, self.search, self.hash)
     }
 }
 
@@ -593,7 +605,7 @@ impl Router {
     /// Goes to `url`, in a new history entry or, with `replace`, in place of this one.
     pub fn navigate(&self, url: &str, replace: bool) {
         let was = self.current();
-        if url == was {
+        if url == self.location.with(Location::full) {
             return;
         }
         let was_from = self.location.with(|l| l.from.clone());

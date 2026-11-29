@@ -129,6 +129,50 @@ impl Paragraph {
     pub fn is_empty(&self) -> bool {
         self.atoms.is_empty()
     }
+
+    /// Its text in runs of one colour each, in order (highlighted code's spans).
+    pub fn color_runs(&self) -> Vec<(Hsla, &str)> {
+        let mut out: Vec<(Hsla, Range<usize>)> = Vec::new();
+        for (atom, span) in self.atoms.iter().zip(&self.spans) {
+            let Atom::Text(_, style) = atom else { continue };
+            match out.last_mut() {
+                Some((c, r)) if *c == style.color && r.end == span.start => r.end = span.end,
+                _ => out.push((style.color, span.clone())),
+            }
+        }
+        out.into_iter()
+            .filter_map(|(c, r)| Some((c, self.text.get(r)?)))
+            .filter(|(_, t)| !t.is_empty())
+            .collect()
+    }
+
+    /// Its text in runs of one link each (or of none), in order: what the accessibility tree has of it.
+    pub fn segments(&self) -> Vec<(Option<usize>, &str)> {
+        let mut out: Vec<(Option<usize>, Range<usize>)> = Vec::new();
+        let mut at = 0;
+        for (atom, span) in self.atoms.iter().zip(&self.spans) {
+            let link = match atom {
+                Atom::Text(_, style) | Atom::Icon { style, .. } => style.link,
+                _ => None,
+            };
+            let end = span.end.max(at);
+            match out.last_mut() {
+                Some((l, r)) if *l == link => r.end = end,
+                _ if end > at || link.is_some() => out.push((link, at..end)),
+                _ => {}
+            }
+            at = end;
+        }
+        if at < self.text.len() {
+            match out.last_mut() {
+                Some((None, r)) => r.end = self.text.len(),
+                _ => out.push((None, at..self.text.len())),
+            }
+        }
+        out.into_iter()
+            .filter_map(|(l, r)| Some((l, self.text.get(r)?)))
+            .collect()
+    }
 }
 
 /// White space collapsed as CSS's `white-space: normal` does: line breaks and tabs are spaces, a run of spaces is one,

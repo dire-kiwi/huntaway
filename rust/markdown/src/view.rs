@@ -11,7 +11,7 @@ use gpui::{
     div, px,
 };
 
-use crate::block::{BoxStyle, Cell, Document, LayoutCache, Marker, Node, Row};
+use crate::block::{BoxStyle, Cell, Document, LayoutCache, LinkAttrs, Marker, Node, Row, TextRole};
 use crate::highlight::{self, fence_lang};
 use crate::inline::{Atom, Geometry, Paragraph, RunStyle};
 use crate::links::{DocPath, board_doc_link, shows_url};
@@ -68,6 +68,25 @@ pub struct Options {
     /// A guide's page (index.css's `.guide-prose`): 14.5px text on lines of 1.7, its headings smaller (h1 1.7em, h2
     /// 1.3em with 1.8em above, h3 1.1em), everything else in proportion.
     pub guide: bool,
+    /// The attributes a link's element has on the React page (`href`, `target`), for the accessibility tree; without
+    /// it, [`default_link_attrs`].
+    pub link_attrs: Option<LinkAttrsOf>,
+}
+
+/// [`Options::link_attrs`].
+pub type LinkAttrsOf = Rc<dyn Fn(&LinkTarget) -> Vec<(SharedString, SharedString)>>;
+
+/// A link's attributes as MarkdownView's `<a>` has them: an address opens in a new tab, a board document in the board.
+pub fn default_link_attrs(target: &LinkTarget) -> Vec<(SharedString, SharedString)> {
+    match target {
+        LinkTarget::Url(href) => vec![
+            ("href".into(), href.clone().into()),
+            ("target".into(), "_blank".into()),
+            ("rel".into(), "noreferrer".into()),
+        ],
+        LinkTarget::Doc(doc) => vec![("href".into(), doc.path.clone().into())],
+        LinkTarget::Task(_) | LinkTarget::Footnote(_) | LinkTarget::FootnoteBack(..) => vec![],
+    }
 }
 
 impl Default for Options {
@@ -78,6 +97,7 @@ impl Default for Options {
             resolve_task: None,
             origin: "http://localhost".into(),
             guide: false,
+            link_attrs: None,
         }
     }
 }
@@ -101,6 +121,8 @@ struct Built {
     root: Rc<Node>,
     blocks: Vec<BlockText>,
     links: Vec<LinkTarget>,
+    /// The links' attributes, for the accessibility tree.
+    link_attrs: LinkAttrs,
     cache: LayoutCache,
 }
 
@@ -188,10 +210,21 @@ impl Markdown {
                 marker: None,
                 children,
             };
+            let attrs = self.options.link_attrs.clone();
+            let link_attrs = Rc::new(
+                b.links
+                    .iter()
+                    .map(|l| match &attrs {
+                        Some(f) => f(l),
+                        None => default_link_attrs(l),
+                    })
+                    .collect(),
+            );
             self.built = Some(Built {
                 root: Rc::new(root),
                 blocks: b.blocks,
                 links: b.links,
+                link_attrs,
                 cache: LayoutCache::default(),
             });
         }
@@ -452,13 +485,18 @@ impl Focusable for Markdown {
 impl Render for Markdown {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let built = self.built();
-        let (root, cache) = (built.root.clone(), built.cache.clone());
+        let (root, cache, links) = (
+            built.root.clone(),
+            built.cache.clone(),
+            built.link_attrs.clone(),
+        );
         let doc = Document {
             root,
             cache,
             geometry: self.geometry.clone(),
             selections: Rc::new(self.selections()),
             selection_color: style::selection(),
+            links,
         };
         if let Some(drawn) = self.on_drawn.take() {
             drawn();
@@ -648,7 +686,11 @@ impl Build<'_> {
                     ix.bold_color = None;
                 }
                 let atoms = self.atoms(content, &ix);
-                self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?
+                let mut node = self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?;
+                if let Node::Text { role, .. } = &mut node {
+                    *role = TextRole::Heading(*level);
+                }
+                node
             }
             Block::Quote(blocks) => {
                 let inner = Cx {
@@ -768,6 +810,7 @@ impl Build<'_> {
             para: Rc::new(para),
             index,
             nowrap,
+            role: TextRole::Paragraph,
         }
     }
 
@@ -1073,7 +1116,10 @@ impl Build<'_> {
             None => vec![Atom::Text(text.to_string(), base.clone())],
         };
         let para = Paragraph::new(atoms, base.font(), strut, lh, TextAlign::Left, true);
-        let text = self.text_node(para, "\n\n", (0., 0.), true);
+        let mut text = self.text_node(para, "\n\n", (0., 0.), true);
+        if let Node::Text { role, .. } = &mut text {
+            *role = TextRole::Code(if highlight { fence_lang(lang) } else { None });
+        }
         Node::Box {
             margin,
             style: BoxStyle {

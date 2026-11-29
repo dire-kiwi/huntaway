@@ -139,6 +139,12 @@ pub fn set_page(app: &gpui::Entity<AppState>, cx: &mut gpui::App) {
     cx.set_global(Page(app.downgrade()));
 }
 
+/// The page's storage, for views made without the page's state (a thread's quiz drafts).
+pub fn page_store(cx: &gpui::App) -> Option<huntaway_client::storage::Store> {
+    let app = cx.try_global::<Page>()?.0.upgrade()?;
+    Some(app.read(cx).store.clone())
+}
+
 /// Opens the narrow layout's sidebar drawer (a page header's menu button, `MenuButton`).
 pub fn open_drawer(cx: &mut gpui::App) {
     let Some(app) = cx.try_global::<Page>().and_then(|p| p.0.upgrade()) else {

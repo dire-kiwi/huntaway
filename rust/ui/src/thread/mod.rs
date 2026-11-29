@@ -231,6 +231,11 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// Whether it has nothing to show yet (no items, no requests): where the page shows its empty notice instead.
+    pub fn is_empty(&self) -> bool {
+        !self.entries.iter().any(Entry::in_column)
+    }
+
     /// The task, once the board has it.
     pub fn task(&self) -> Option<&Arc<Task>> {
         self.task.as_ref()
@@ -507,6 +512,24 @@ impl ThreadView {
         let md = self.markdown_view(key, text, cx);
         self.drift_docs.push(md.clone());
         md
+    }
+
+    /// [`Self::markdown`] with its code blocks highlighted (MarkdownView's `code`: a quiz card's prompt).
+    fn markdown_code(&mut self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {
+        if !self.markdowns.borrow().contains_key(key) {
+            let options = Options {
+                highlight_code: true,
+                resolve_task: Some(self.resolver()),
+                ..Options::default()
+            };
+            let md = cx.new(|cx| {
+                let mut md = Markdown::new(SharedString::from(text.to_owned()), options, cx);
+                md.on_link(|target, _window, cx| open_link(target, cx));
+                md
+            });
+            self.markdowns.borrow_mut().insert(key.to_owned(), md);
+        }
+        self.markdown(key, text, cx)
     }
 
     fn markdown_view(&self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {

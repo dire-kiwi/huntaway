@@ -24,6 +24,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, Window, div, prelude::*, px, relative,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_client::query::{Query, QueryOptions};
@@ -242,7 +243,7 @@ pub(crate) fn pill(text: impl Into<SharedString>, bg: Hsla, color: Hsla) -> Div 
         .line_height(px(16.5))
         .bg(bg)
         .text_color(color)
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// "Last sat 5m ago", or "Not sat yet".
@@ -515,7 +516,8 @@ impl LearnPage {
                                             .hover(|s| s.underline())
                                             .cursor_pointer()
                                             .on_click(move |_, _, cx| o1(None, cx))
-                                            .child(huntaway_a11y::text(s.name.clone())),
+                                            .child(s.name.clone())
+                                            .a11y(huntaway_a11y::button(s.name.clone())),
                                     )
                                     .child(pill(status, status_bg, status_fg))
                                     .when(thread.is_some_and(|t| t.running), |d| {
@@ -536,11 +538,11 @@ impl LearnPage {
                                         .text_px(12.)
                                         .line_height(px(18.))
                                         .text_color(theme::faint())
-                                        .child(if s.project_id.is_none() {
+                                        .child(huntaway_a11y::text(if s.project_id.is_none() {
                                             "No project".to_string()
                                         } else {
                                             project.map(|p| p.name.clone()).unwrap_or_default()
-                                        }),
+                                        })),
                                 )
                             })
                             .when(!s.scope.is_empty(), |d| {
@@ -581,8 +583,13 @@ impl LearnPage {
                     .text_px(12.)
                     .line_height(px(18.))
                     .text_color(theme::muted())
-                    .child(levels_text(&s.levels))
-                    .child(last_sat(s, now))
+                    .child({
+                        let t = levels_text(&s.levels);
+                        div()
+                            .child(t.clone())
+                            .a11y(Node::new(Role::Text).text(t).attr("data-testid", "levels"))
+                    })
+                    .child(huntaway_a11y::text(last_sat(s, now)))
                     .child(if guide_at.is_some() {
                         div()
                             .id(SharedString::from(format!("{id}-guide")))
@@ -594,7 +601,8 @@ impl LearnPage {
                             .cursor_pointer()
                             .on_click(move |_, _, cx| o3(Some(""), cx))
                             .child(icon(Icon::BookOpen, 12., theme::accent()))
-                            .child(huntaway_a11y::text("Guide"))
+                            .child("Guide")
+                            .a11y(huntaway_a11y::button("Guide"))
                             .into_any_element()
                     } else {
                         div()
@@ -618,9 +626,14 @@ impl LearnPage {
                             .cursor_pointer()
                             .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                             .child(icon(Icon::FileText, 12., theme::faint()))
-                            .child(huntaway_a11y::text("Docs"))
+                            .child("Docs")
+                            .a11y(
+                                huntaway_a11y::button("Docs")
+                                    .title("The Docs document it refers to"),
+                            )
                     })),
             )
+            .a11y(Node::new(Role::ListItem).name(s.name.clone()))
             .into_any_element()
     }
 
@@ -648,7 +661,10 @@ impl LearnPage {
             for (host, s) in &rows {
                 list = list.child(self.row(host, s, with_project, cx));
             }
-            out.push(list.into_any_element());
+            out.push(
+                list.a11y(Node::new(Role::List).name("Subjects"))
+                    .into_any_element(),
+            );
         } else if !reading && read > 0 {
             let this = cx.entity().downgrade();
             out.push(
@@ -663,13 +679,14 @@ impl LearnPage {
                             .on_click(move |_, window, cx| {
                                 let _ = this.update(cx, |p, cx| p.open_new(window, cx));
                             })
-                            .child(huntaway_a11y::text("New subject")),
+                            .child("New subject")
+                            .a11y(huntaway_a11y::button("New subject")),
                     )
-                    .child(if with_project {
+                    .child(huntaway_a11y::text(if with_project {
                         " starts one: a part of one of your projects, or anything else, small enough to learn in a few sittings, such as “how a rocket engine’s turbopump works”."
                     } else {
                         " starts one: a part of the project to learn in a few sittings, such as “the language” or “how a chart runs”."
-                    })
+                    }))
                     .into_any_element()])
                 .into_any_element(),
             );
@@ -813,10 +830,15 @@ impl Render for LearnPage {
                                     .text_px(12.)
                                     .line_height(px(18.))
                                     .text_color(theme::faint())
-                                    .child(huntaway_a11y::text(format!(
-                                        "Not shown: {name}'s subjects on {names}, which {} Learning. {WHY_WITHOUT}",
-                                        if without.len() == 1 { "hasn't" } else { "haven't" }
-                                    )))
+                                    .child({
+                                        let t = format!(
+                                            "Not shown: {name}'s subjects on {names}, which {} Learning. {WHY_WITHOUT}",
+                                            if without.len() == 1 { "hasn't" } else { "haven't" }
+                                        );
+                                        div().child(t.clone()).a11y(
+                                            Node::new(Role::Paragraph).text(t).attr("data-testid", "hosts-without"),
+                                        )
+                                    })
                                     .into_any_element(),
                             );
                     }
