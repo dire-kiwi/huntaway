@@ -176,7 +176,9 @@ fn page_request(
 fn reader() -> Session {
     Session {
         kind: SessionKind::Device,
-        scopes: &[Scope::Read],
+        scopes: vec![Scope::Read],
+        device_id: None,
+        via_link: None,
     }
 }
 
@@ -398,7 +400,7 @@ async fn a_plugins_pages_render_for_a_session_in_their_slots() {
     let page = |slot, path: &str, task: Option<&str>| {
         let request = page_request("notes", slot, path, task);
         let plugins = b.plugins.clone();
-        async move { plugins.page(&request, &Session::BOARD).await }
+        async move { plugins.page(&request, &Session::board()).await }
     };
     assert_eq!(
         page(PluginSlot::Page, "", None).await.unwrap(),
@@ -429,7 +431,7 @@ async fn a_plugins_pages_render_for_a_session_in_their_slots() {
     );
     let nope = page_request("nope", PluginSlot::Page, "", None);
     assert_eq!(
-        why(b.plugins.page(&nope, &Session::BOARD).await),
+        why(b.plugins.page(&nope, &Session::board()).await),
         ("NotFound".into(), None)
     );
 }
@@ -450,25 +452,25 @@ async fn a_plugins_calls_are_refused_to_a_session_without_the_calls_scope() {
     );
     assert_eq!(
         why(p
-            .call("notes", "delete", json!({ "id": "one" }), &Session::BOARD)
+            .call("notes", "delete", json!({ "id": "one" }), &Session::board())
             .await),
         ("PluginFailed".into(), Some("invalid".into()))
     );
     assert_eq!(
-        p.call("notes", "delete", json!({ "id": 1 }), &Session::BOARD)
+        p.call("notes", "delete", json!({ "id": 1 }), &Session::board())
             .await
             .unwrap(),
         json!({ "deleted": true })
     );
     assert_eq!(
-        p.call("notes", "delete", json!({ "id": 1 }), &Session::BOARD)
+        p.call("notes", "delete", json!({ "id": 1 }), &Session::board())
             .await
             .unwrap(),
         json!({ "deleted": false })
     );
     assert_eq!(
         why(p
-            .call("notes", "toString", json!({}), &Session::BOARD)
+            .call("notes", "toString", json!({}), &Session::board())
             .await),
         ("NotFound".into(), None)
     );
@@ -542,7 +544,7 @@ async fn the_boards_services_let_a_migration_copy_only_the_boards_tables_listed_
         .plugins
         .page(
             &page_request("copier", PluginSlot::Page, "", None),
-            &Session::BOARD,
+            &Session::board(),
         )
         .await
         .unwrap();
@@ -595,7 +597,7 @@ async fn a_plugin_that_dies_answers_a_defect_not_a_plugins_failure() {
         return;
     };
     let request = page_request("dying", PluginSlot::Page, "", None);
-    let (tag, message) = why(b.plugins.page(&request, &Session::BOARD).await);
+    let (tag, message) = why(b.plugins.page(&request, &Session::board()).await);
     assert_eq!(tag, "Defect");
     assert!(message.unwrap().contains("a bug"));
 }

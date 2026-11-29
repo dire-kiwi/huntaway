@@ -8,6 +8,7 @@ use huntaway_protocol::host::{CAPABILITIES, Health, Host, HostInfo, PROTOCOL, Se
 use huntaway_platform::config::{ServerConfig, VERSION};
 use huntaway_platform::identity::Identity;
 
+#[derive(Clone)]
 pub struct About {
     pub health: Health,
     info: HostInfo,

@@ -1378,6 +1378,87 @@ reads, not one transaction. **Danger**: the title, stack title and window models
 creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the
 scripts give titles and pin them).
 
+#### As built in R8.3: settings sync (`huntaway-hosts::settings_sync`)
+
+- **`huntaway-hosts::settings_sync`**: `merge` is `settingsSync/merge.ts` as plain functions (`canon` writes JSON as
+  `JSON.stringify` does with sorted keys, an integral float without `.0`; `merge_entry` answers `None` where the TS
+  answers `local` itself; `entries_problem` counts lengths in UTF-16 code units). `SettingsSync` is `SettingsSync.ts`
+  (`observe`, `entries`, `status`, `merge`, `resolve`, with `bump`, `before_sync`, `observe_in` and `apply`), each pass
+  in one `db.tx`, over a [`Fields`] trait: a `Field` is its name, a `read` and a `write` over the pass's connection
+  (`WriteError::Refused` for a value this host can't take), its `FieldEvent` and `absent_unknown`; `announce` emits in
+  the transaction. Its clock is injectable (`with_clock`). `exchange` is `SettingsSyncExchange.ts`'s pure part:
+  `SyncPeer` (`get` answers the peer's `settingsSync.get` as JSON, `merge`), `exchange_with`, `takes_part`, `synced`,
+  `coalesced` (a channel of one, drained after the 200 ms wait) and `Exchange::new(sync, peers, DELAY)` with
+  `schedule`, `exchange` and `follow(events)` (this host's own changes). Which links are peers, and each one's
+  `board.watch` (`events_only`) that schedules an exchange, are the links' side (R8.1).
+- **`huntaway-store::rows::setting_version`** (`setting_versions` as text columns), and `profile::formerly`/`holds`.
+- **The server's fields** (`rust/server/src/settings_sync/`): fields.ts's `GLOBAL` (with an experiment's switch each),
+  `PROFILE` and `approval_rules`; agentTools.ts's skills, servers and skill sources (`tools.rs`, on the agent tools'
+  rows and checks); boardFields.ts's whole list (`board_fields.rs`: a profile's existence, rename and removal with
+  `profile_former_names` and `holds`, `asana_enabled`, `telemetry`, `telemetry_titles`, `tint`, reviewers and
+  summarizers by config name, the assistant's and threads' config, `tool_switches` with the built-in skills, its configs
+  by name, a config's `show_usage` and `restart_window`). Writes are row writes inside the pass, as the TS's repositories
+  are; `Profiles.folders` is the announce's `after_commit` (a profile sync made gets its scratch folder, one it removed
+  loses its folder). `rpc/settings_sync.rs` serves `settingsSync.get`, `merge` and `resolve` (`Server::settings_sync()`,
+  made on first use); `main.rs` spawns the observer (`settings_sync::spawn_observer`: a look at the start and after
+  each `settings_changed`, `profiles_changed`, `approval_rules`, `agent_tools_changed`).
+- **Checked**: merge.test.ts's cases and properties (every history pair for idempotence, commutativity and settling;
+  20,000 seeded triples of changes made apart for associativity), SettingsSyncExchange.test.ts's schedule (tokio's
+  paused clock), and SettingsSync.test.ts's cases between three boards in memory (`rust/server/tests/settings_sync.rs`,
+  16: all of "a hub and two hosts", skills and servers, a profile's configs, reviewers and options by name; the skill
+  source's clone and the pen are left to the agent tools' and pens' writes). Wire: `tests/parity/wire-cases-sync.json`,
+  37 the same on both hosts, 2 known (a payload error's path, `rpc::decode`'s).
+- **The exchange over the links** (`huntaway-hosts::sync_links`): the peers are the connected links that take part
+  and that this host shares with (`shared_with`: a host that dialled in once its Mesh switch is on); a link that
+  connects (or connects again) schedules an exchange and has its `board.watch` (`events_only`) followed, opened again a
+  second after it ends; `main.rs` spawns it beside the observer.
+- **Not ported as tests**: the skill-source case's clone and `catchUp`, and the "pen" removal case (the fields are).
+
+#### As built in R8.1: links and the relay (`huntaway-hosts`)
+
+- **`seal`** is `SessionSeal.ts`: `<base64url(JSON)>.<base64url(HMAC-SHA256)>`, unpadded, the session in the schema's
+  order, so a seal made on either server opens on the other (checked against node:crypto's, and in every pairing).
+  `huntaway_protocol::session::Session` is now the TS's `SessionShape` (kind, scopes in order, `device_id`,
+  `via_link`; `Session::board()`/`hub()` where it had constants), and `rpc::Server::authorize` takes a sealed session
+  from the upgrade's headers alone, as `AuthLive` does (a request header of the same name spoils it).
+- **`peer`** is an Effect RPC client over a websocket (tokio-tungstenite, `wss://` over rustls): requests with the
+  token in their headers (none when there is no token), chunks acknowledged as they come, `Interrupt` when a stream is
+  dropped, a `Ping` every 20 s and a connection silent for 60 s dead. `PeerClient::over(end, token)` lasts as long as
+  its connection; `PeerClient::reopening(connector, token)` opens a new one whenever a call finds none (a dial-in
+  host's, a `hub` link's).
+- **`pipe`**: `End` (a sink and a stream of `Frame`s), `dial`, `pipe(a, b, { split })` and `split_frame` (UTF-16
+  units, never inside a character). Back-pressure comes with tokio's sinks: each frame is written before the next is
+  read. Neither tungstenite nor axum offers permessage-deflate, so nothing piped is compressed (HE-71).
+- **`connections`** is `LinkConnections.ts` without Effect: the views, the lives, the handoffs of `/api/link/stream`
+  and the dial-in hosts by the RPC connection they attached on (`Call::connection`, a number per websocket or HTTP
+  request) behind one mutex; a `watch` channel is `changes`. Dialled links' loops (back-off 1 s doubling to 30 s), the
+  attach back on a dialled connection (`reverse`), `attach` with the trust rules in their order (`refusal`), `via_hub`
+  (a `hub` link while the hub lets this host reach it back), `self_socket`, `answer`, the profiles watch that drops a
+  dial-in standing in for an assistant host. `stop` writes `last_seen` as the TS's dropped stream does.
+- **`relay`** (tickets, `assertedFor`, `link.ticket`'s `for_dial_in`, the `Guard` and `revoked`), **`hubs`** (`--hub`:
+  hello, the attach stream, each `OpenStream` piped, back-off reset after a minute) and **`links`** (the directory,
+  `link_entry`, `watch` sending only a list that differs, `add` with `host.info` asked over HTTP, `update`, `remove`,
+  `join`, `hello`).
+- **The server**: `crate::hosts_area::HostsArea` (built in `rpc::Server::new`, started in `main.rs` once the server
+  listens: the links it dials, the hubs, the mDNS responder); `rpc/hub.rs` (`hub.hosts.*`), `rpc/link.rs` (`link.hello`,
+  `link.attach`, `link.ticket`), `hosts_routes.rs` (`/api/relay/<ticket>`, `/api/link/stream/<id>`), and
+  `copy_config.rs` (`hub.hosts.copyConfig` through each host's RPCs: this host's by its own registry). A stream that may
+  end in a failure is `Reply::StreamThen(chunks, end)` (`link.attach` ends with `LinkRefused` when the host is dropped).
+- **Checked**: `scripts/hosts-pairs.mjs` runs one scenario in each pairing (ts-ts, ts-rs, rs-ts, rs-rs, hub first):
+  linking by URL and token (a wrong token first), the reverse link, the relay (`host.info`, `profiles.list`, a relayed
+  `link.hello` refused, a used ticket, the refusals), settings sync both ways (`global/default_model` and its entries),
+  rename and uplink, `join`, forgetting, a third server dialling in (`inbound`, the relay to it, its Mesh switch turned
+  on and the hub registered as its `hub` link), and the `links` rows of each server: 32 steps the same in all four
+  pairings once ids, ports, tokens and times are normalised. `rust/server/tests/hosts.rs` has hosts.test.ts's three
+  cases on whole Rust servers in process; `rust/client/tests/huntaway_rs.rs` follows a linked host's board through a
+  huntaway-rs hub's relay with huntaway-client; `tests/parity/wire-cases.json` has 17 `hub.hosts.*`/`link.*` cases, the
+  same on both hosts.
+- **Not yet (R8.2)**: `addSsh`, `sshKey` and SSH links (an `ssh` row is shown offline, "SSH links aren't available on the
+  Rust host yet"), `link.upcalls`/`upcallResult` (`Uplink`, `HostTools`), the mesh's directory (`Mesh`: no `mesh`
+  entries, and `openRelay` to a host only a neighbour links is `NotFound`), paired devices (`hub.devices.*`, a device's
+  session and its relays ending when it is unpaired). `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust
+  host fails with its `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+
 #### As built in R7.13: the plugin host
 
 The open question's proposal ([05](05-risks-and-open.md#open-questions), 5) is what is built: the Rust host runs the

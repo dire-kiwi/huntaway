@@ -274,6 +274,45 @@
       "method": "hub.hosts.watch",
       "stream": 1
     },
+    { "name": "hub.hosts.join", "method": "hub.hosts.join", "payload": { "url": "http://hub.example:7879/" } },
+    { "name": "hub.hosts.copyConfig, one host twice", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "a", "config": "work" } },
+    { "name": "hub.hosts.copyConfig, no config", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b" } },
+    { "name": "hub.hosts.copyConfig, a profile", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b", "profile": "work" } },
+    {
+      "name": "hub.hosts.copyConfig, a host it doesn't link",
+      "method": "hub.hosts.copyConfig",
+      "payload": { "from_host": "nope", "to_host": "b", "config": "work" }
+    },
+    { "name": "hub.hosts.discover, no discovery on a test server", "method": "hub.hosts.discover" },
+    { "name": "hub.hosts.add, not a URL", "method": "hub.hosts.add", "payload": { "url": "hub.example", "token": "t" } },
+    { "name": "hub.hosts.add, no token", "method": "hub.hosts.add", "payload": { "url": "http://127.0.0.1:1", "token": "  " } },
+    { "name": "hub.hosts.update, a link it doesn't have", "method": "hub.hosts.update", "payload": { "id": "nope", "name": "x" } },
+    { "name": "hub.hosts.remove, a link it doesn't have", "method": "hub.hosts.remove", "payload": { "id": "nope" } },
+    { "name": "hub.hosts.openRelay, a host it doesn't link", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope" } },
+    { "name": "hub.hosts.openRelay, a path it doesn't relay", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope", "path": "/api/hooks/x" } },
+    { "name": "hub.hosts.openRelay, no token", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope" }, "token": "none" },
+    {
+      "name": "link.hello, the board token has no link",
+      "method": "link.hello",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null }
+    },
+    {
+      "name": "link.hello, no token",
+      "method": "link.hello",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "token": "none"
+    },
+    {
+      "name": "link.ticket, the board token has no link",
+      "method": "link.ticket",
+      "payload": { "path": "/api/rpc", "session": { "kind": "board", "scopes": ["read"], "device_id": null, "exp": 1 } }
+    },
+    {
+      "name": "link.attach, the board token has no link",
+      "method": "link.attach",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "transports": ["http"]
+    },
     {
       "name": "board.watch, the snapshot",
       "method": "board.watch",

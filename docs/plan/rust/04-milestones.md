@@ -342,6 +342,14 @@ both ways). With it G4.1's compare view ([02-ui.md](02-ui.md)). `dataFolders` (`
 | R8.2 | Dial-in, SSH, devices | `Ssh`, `Uplink`, `HostTools`, `AssistantHost`, `Mesh`, `Devices` and pairing, `mcp/acrossHosts`, `ssh-host` | 1,300 | R8.1, R7.5 | ../08 | The `hosts-*` e2e files |
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
 
+R8.1 is built ([01-crates.md](01-crates.md#as-built-in-r81-links-and-the-relay-huntaway-hosts)): links by URL and
+token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*` but for SSH, up-calls, the
+mesh's directory and devices (R8.2); every pairing of the two servers gives the same answers and tables
+(`scripts/hosts-pairs.mjs`). R8.3 is built: settings sync
+([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync), with its exchange over the
+links), Discovery (`huntaway-hosts::discovery`: the DNS records, the mDNS responder and browser, Tailscale, the hosts
+linked hosts link) and `hub.hosts.copyConfig`.
+
 ## R9: updates, packages, the switch
 
 | Task | Title | Does | Size | Needs | Read | Done when |

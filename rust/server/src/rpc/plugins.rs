@@ -19,11 +19,11 @@ fn reply<A: Serialize>(result: Result<A, Fail>) -> Reply {
 pub fn register(r: &mut Registry) {
     r.method::<p::List, _, _>(|call, ()| async move { success(call.server.plugins().list()) });
     r.method::<p::Page, _, _>(|call, request| async move {
-        let session = call.session.clone().unwrap_or(Session::BOARD);
+        let session = call.session.clone().unwrap_or(Session::board());
         reply(call.server.plugins().page(&request, &session).await)
     });
     r.method::<p::Call, _, _>(|call, request| async move {
-        let session = call.session.clone().unwrap_or(Session::BOARD);
+        let session = call.session.clone().unwrap_or(Session::board());
         let plugins = call.server.plugins();
         reply(
             plugins

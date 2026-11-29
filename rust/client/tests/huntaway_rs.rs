@@ -106,10 +106,12 @@ fn serve(dir: &std::path::Path, port: u16) -> Served {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
                 .await
                 .unwrap();
-            port_tx.send(listener.local_addr().unwrap().port()).unwrap();
-            let app = http::router(std::sync::Arc::new(rpc::Server::new(
-                config, identity, db, board, events,
-            )));
+            let port = listener.local_addr().unwrap().port();
+            port_tx.send(port).unwrap();
+            let server = std::sync::Arc::new(rpc::Server::new(config, identity, db, board, events));
+            // The links it dials, as the composition root starts them once it listens.
+            let _hosts = server.hosts.start(&server.config, &server.identity, port);
+            let app = http::router(server);
             tokio::select! {
                 _ = axum::serve(listener, app) => {}
                 _ = stopped => {}
@@ -236,4 +238,88 @@ fn calls_huntaway_rs_over_http() {
     assert_eq!(exit["exit"]["value"]["host_id"], HOST_ID);
     drop(server);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A board of its own (an empty data folder, migrated on open) with `token` and `host_id`.
+fn empty_folder(name: &str, token: &str, host_id: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("huntaway-client-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("ui")).unwrap();
+    std::fs::write(dir.join("host_id"), format!("{host_id}\n")).unwrap();
+    std::fs::write(dir.join("auth_token"), format!("{token}\n")).unwrap();
+    std::fs::write(
+        dir.join("ui/index.html"),
+        "<!doctype html><title>Huntaway</title>",
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn follows_a_linked_hosts_board_through_a_huntaway_rs_hubs_relay() {
+    const HUB_TOKEN: &str = "a0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0aa0";
+    const HUB_ID: &str = "b1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb1bb";
+    let host_dir = data_folder("relay-host");
+    let hub_dir = empty_folder("relay-hub", HUB_TOKEN, HUB_ID);
+    let mut pool = LocalPool::new();
+    let host = serve(&host_dir, 0);
+    let hub = serve(&hub_dir, 0);
+    // The hub links the host by its URL and board token, as Settings → Hosts does.
+    let line = format!(
+        "{}\n",
+        json!({"_tag": "Request", "id": 0, "tag": "hub.hosts.add",
+            "payload": {"url": format!("http://127.0.0.1:{}", host.port), "token": TOKEN},
+            "headers": [["authorization", format!("Bearer {HUB_TOKEN}")]]})
+    );
+    let body = pool
+        .run_until(NativeHttp.post(&format!("http://127.0.0.1:{}/api/rpc", hub.port), line))
+        .unwrap();
+    let exit: Value = serde_json::from_str(body.lines().next().unwrap()).unwrap();
+    assert_eq!(exit["exit"]["value"]["id"], HOST_ID, "{exit}");
+
+    // A client of the hub: the hub's own board, and the host's through the hub's relay (a ticket per connection,
+    // once the hub's directory says the host is connected).
+    let rt = Rc::new(LocalRuntime(pool.spawner()));
+    let c = Client::new(
+        rt.clone(),
+        Rc::new(NativeConnector { rt }),
+        ClientOptions {
+            server_url: format!("ws://127.0.0.1:{}/api/rpc", hub.port),
+            token: Some(HUB_TOKEN.into()),
+            http: Some(Rc::new(NativeHttp)),
+        },
+    );
+    let board = c.board().clone();
+    let tasks = until(
+        &mut pool,
+        &board,
+        "the linked host's tasks on the merged board",
+        |b| {
+            (b.loaded
+                && b.hosts.iter().any(|h| h.id == HOST_ID && h.connected)
+                && !b.tasks.is_empty())
+            .then(|| b.tasks.len())
+        },
+    );
+    assert!(tasks > 0);
+    let host_board = c
+        .host_board(HOST_ID)
+        .get()
+        .expect("the host's board, relayed");
+    assert_eq!(host_board.host_id, HOST_ID);
+    // A call to the host goes through the relay, with the session the hub sealed for it.
+    let any = host_board.tasks.values().next().unwrap().id.clone();
+    let got = pool
+        .run_until(c.call(HOST_ID, "tasks.get", json!({"id": any})))
+        .unwrap();
+    assert_eq!(got["id"], Value::String(any));
+    let info = pool
+        .run_until(c.call(HOST_ID, "host.info", Value::Null))
+        .unwrap();
+    assert_eq!(info["host_id"], HOST_ID);
+    drop(c);
+    drop(hub);
+    drop(host);
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(hub_dir);
 }

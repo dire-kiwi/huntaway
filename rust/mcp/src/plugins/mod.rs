@@ -179,7 +179,7 @@ fn failed(plugin: &str, f: Failure) -> Fail {
 fn session_json(s: &Session) -> Value {
     json!({
         "kind": s.kind,
-        "device_id": Value::Null,
+        "device_id": s.device_id,
         "scopes": s.scopes.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
     })
 }
