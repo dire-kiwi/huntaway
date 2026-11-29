@@ -65,7 +65,8 @@ export function make_mirror(pull, request, draw) {
   // What the last press was on (null after a key), and the field GPUI's focus was on in the last frame.
   let pressed = null
   let gpuiField = null
-  doc.addEventListener("pointerdown", (e) => (pressed = e.target), true)
+  // (The user's own press: the copy the mirror sends on to the canvas isn't what was pressed.)
+  doc.addEventListener("pointerdown", (e) => e.isTrusted && (pressed = e.target), true)
   doc.addEventListener("keydown", () => (pressed = null), true)
   // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between
   // a script's focus() and its typing (Playwright's fill: focus, select, insert): what it typed went to GPUI's field at

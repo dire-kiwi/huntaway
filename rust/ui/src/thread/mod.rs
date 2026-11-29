@@ -477,8 +477,18 @@ impl ThreadView {
         if new_mid.end < new.len() {
             changed.push(new_mid.end);
         }
+        // Within 80px of its end, it stays pinned there as rows come (Thread.tsx's `pinned`), though a scroll from the
+        // page (a check scrolling a card into view) took it off following its end.
+        let pinned = {
+            let max = f32::from(self.list.max_offset_for_scrollbar().y);
+            let at = -f32::from(self.list.scroll_px_offset_for_scrollbar().y);
+            max - at < 80.
+        };
         if old_mid != new_mid || !old_mid.is_empty() {
             self.list.splice(old_mid, new_mid.len());
+            if pinned && new.len() > old.len() {
+                self.list.set_follow_mode(FollowMode::Tail);
+            }
         }
         for i in changed {
             self.list.remeasure_items(i..i + 1);
@@ -855,20 +865,12 @@ impl Render for ThreadView {
                             .scroller(0., offset, 0., viewport + max)
                             .handler(move |r, window, _| {
                                 if let huntaway_a11y::Request::Scroll { y, .. } = r {
-                                    // A scroll to where it is already doesn't stop it following its end; one that
-                                    // leaves its end in sight (a check scrolling the latest card into view) follows it
-                                    // still, as the page's thread stays pinned.
+                                    // A scroll to where it is already doesn't stop it following its end.
                                     let now = -f32::from(to.scroll_px_offset_for_scrollbar().y);
                                     if (now - y).abs() < 1. {
                                         return;
                                     }
                                     to.set_offset_from_scrollbar(gpui::point(px(0.), px(-y)));
-                                    let max = f32::from(to.max_offset_for_scrollbar().y);
-                                    let shown =
-                                        f32::from(to.viewport_bounds().size.height).max(80.);
-                                    if max - y < shown {
-                                        to.set_follow_mode(gpui::FollowMode::Tail);
-                                    }
                                     window.refresh();
                                 }
                             });
