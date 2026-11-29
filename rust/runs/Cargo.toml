@@ -15,6 +15,9 @@ huntaway-platform = { path = "../platform" }
 huntaway-protocol = { path = "../protocol" }
 huntaway-threads = { path = "../threads" }
 huntaway-agents = { path = "../agents" }
+huntaway-board = { path = "../board" }
+huntaway-shared = { path = "../shared" }
+huntaway-prompts = { path = "../prompts" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

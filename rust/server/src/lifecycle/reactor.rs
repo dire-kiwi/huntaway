@@ -25,6 +25,58 @@ pub fn spawn(areas: Arc<Areas>) -> JoinHandle<()> {
     })
 }
 
+/// [`spawn`], with the permission prompts' part of each change (R4.2): a deleted task's prompts expire, with the
+/// requests to delete it; a thread whose mode changed has what its new mode decides settled (in the background, as an
+/// answer may wait on its run).
+pub fn spawn_with(
+    areas: Arc<Areas>,
+    permissions: Arc<huntaway_runs::permissions::Permissions>,
+) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            let change = areas.changes.take().await;
+            permissions_changed(&permissions, &change);
+            handle(&areas, change);
+            areas.changes.done();
+        }
+    })
+}
+
+/// What a change does to the permission prompts (Reactor.ts's `permissions.expireFor` and `applyMode`).
+pub fn permissions_changed(
+    permissions: &Arc<huntaway_runs::permissions::Permissions>,
+    change: &Change,
+) {
+    use huntaway_runs::permissions::ExpireScope;
+    let Change::TaskChanged { before, after, .. } = change else {
+        return;
+    };
+    match (before.as_deref(), after.as_deref()) {
+        (Some(gone), None) => {
+            for scope in [
+                ExpireScope::Task(gone.id.clone()),
+                ExpireScope::DeletionsOf(gone.id.clone()),
+            ] {
+                if let Err(e) = permissions.expire_for(&scope) {
+                    tracing::error!(
+                        module = "reactor",
+                        "expiring a deleted task's prompts failed: {e:?}"
+                    );
+                }
+            }
+        }
+        (Some(b), Some(a)) if b.permission_mode != a.permission_mode => {
+            let (permissions, id) = (permissions.clone(), a.id.clone());
+            tokio::spawn(async move {
+                if let Err(e) = permissions.apply_mode(&id).await {
+                    tracing::error!(module = "reactor", "applying a thread's mode failed: {e:?}");
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
 /// One change, as `Reactor.handle` does what this host has of it.
 pub fn handle(areas: &Areas, change: Change) {
     match change {

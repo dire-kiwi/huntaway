@@ -228,26 +228,46 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
-    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`. No
-    // waits, prompts or approval rules yet (R4.2, R4.4, R4.5): an ask is refused, and an assistant's board calls too.
+    let server = Arc::new(rpc::Server::new(
+        config,
+        identity,
+        db.clone(),
+        board,
+        events,
+    ));
+    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; an
+    // approval rule's ask goes to the user through the permission prompts (R4.2), and the assistant's board calls are
+    // held to its profile's rules (R4.5). No waits yet (R4.4).
     let mcp = huntaway_mcp::Mcp::new(huntaway_mcp::calls::Parts {
         db: db.clone(),
         dirs: Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION)),
         servers: Arc::new(huntaway_mcp::servers::McpServers::new(VERSION)),
-        hooks: Arc::new(huntaway_mcp::hooks::NoHooks),
-        rules: Arc::new(huntaway_mcp::hooks::UnportedRules { db: db.clone() }),
-        host_id: identity.host_id.clone(),
-        host_name: identity.host_name.clone(),
+        hooks: Arc::new(huntaway_mcp::hooks::PermissionHooks {
+            permissions: server.permissions.clone(),
+        }),
+        rules: Arc::new(huntaway_mcp::hooks::ApprovalRulesOf {
+            rules: server.approval_rules.clone(),
+        }),
+        host_id: server.identity.host_id.clone(),
+        host_name: server.identity.host_name.clone(),
     });
-    let mcp_routes = mcp.router(&identity.token);
-    let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    let mcp_routes = mcp.router(&server.identity.token);
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
     let _thread_pruner = server.threads.spawn_pruner();
     // Startup step 5, then the reactor (lifecycle).
     lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
+    // Recovery's `permissions.expireOrphans`: prompts whose run had ended expire, before runs are re-attached.
+    if let Err(e) = server.permissions.expire_orphans() {
+        tracing::error!(
+            module = "recovery",
+            "expiring orphaned prompts failed: {e:?}"
+        );
+    }
+    let _reactor = lifecycle::reactor::spawn_with(server.areas.clone(), server.permissions.clone());
+    // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
+    let _sweeper = server.permissions.spawn_sweeper();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.

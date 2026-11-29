@@ -21,6 +21,7 @@ pub mod claude;
 pub mod dir;
 pub mod follower;
 pub mod output;
+pub mod permissions;
 pub mod recovery;
 pub mod repo;
 pub mod shim;

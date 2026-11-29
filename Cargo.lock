@@ -2982,8 +2982,11 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "huntaway-agents",
+ "huntaway-board",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
  "libc",

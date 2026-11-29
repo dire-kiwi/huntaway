@@ -538,9 +538,13 @@ async fn an_ask_no_one_can_answer_yet_refuses_the_call() {
 }
 
 #[tokio::test]
-async fn until_the_rules_are_ported_the_assistants_board_calls_are_refused() {
+async fn the_assistants_board_calls_are_held_to_its_profiles_rules() {
     let t = TestMcp::new();
-    let rules = huntaway_mcp::hooks::UnportedRules { db: t.db.clone() };
+    let rules = huntaway_mcp::hooks::ApprovalRulesOf {
+        rules: Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
+            t.db.clone(),
+        )),
+    };
     let agent = t.fake_agent();
     t.exec(
         "UPDATE tasks SET task_type = 'assistant' WHERE id = ?1",
@@ -550,13 +554,21 @@ async fn until_the_rules_are_ported_the_assistants_board_calls_are_refused() {
         t.db.read(|c| huntaway_store::rows::task::get(c, &agent.task_id))
             .unwrap()
             .unwrap();
-    assert!(
-        rules
-            .decide_board_tool(&task, "list_tasks")
-            .unwrap_err()
-            .message
-            .contains("doesn't read them yet")
+    // The defaults are for the Google server: the board's tools are free.
+    assert_eq!(rules.decide_board_tool(&task, "list_tasks").unwrap(), None);
+    t.exec(
+        "UPDATE profiles SET approval_rules = '{\"rules\":[{\"tool\":\"mcp__issue_agent__list_*\",\"decision\":\"never\"}],\"expiry_minutes\":30}' WHERE id = ?1",
+        &[&task.profile_id],
     );
+    let (name, rule) = rules
+        .decide_board_tool(&task, "list_tasks")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (name.as_str(), rule.tool.as_str()),
+        ("mcp__issue_agent__list_tasks", "mcp__issue_agent__list_*")
+    );
+    // Another thread of the profile isn't the assistant's: no rules hold for it.
     let other = t.fake_agent();
     let task =
         t.db.read(|c| huntaway_store::rows::task::get(c, &other.task_id))
