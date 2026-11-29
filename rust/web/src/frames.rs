@@ -64,7 +64,11 @@ fn now() -> f64 {
 
 /// The canvas GPUI draws in, and where it is in the page.
 fn canvas() -> Option<(web_sys::HtmlElement, f32, f32)> {
-    let el: web_sys::HtmlElement = document()?.query_selector("canvas").ok()??.dyn_into().ok()?;
+    let el: web_sys::HtmlElement = document()?
+        .query_selector("canvas")
+        .ok()??
+        .dyn_into()
+        .ok()?;
     let r = el.get_bounding_client_rect();
     Some((el, r.left() as f32, r.top() as f32))
 }
@@ -137,7 +141,8 @@ impl WebFrames {
             &clip,
             "position:absolute;overflow:hidden;pointer-events:auto;visibility:hidden",
         );
-        let iframe: web_sys::HtmlIFrameElement = d.create_element("iframe").ok()?.dyn_into().ok()?;
+        let iframe: web_sys::HtmlIFrameElement =
+            d.create_element("iframe").ok()?.dyn_into().ok()?;
         Self::load(&iframe, doc);
         clip.append_child(&iframe).ok()?;
         layer.append_child(&clip).ok()?;
@@ -229,7 +234,14 @@ impl WebFrames {
                     );
                 }
             } else if active {
-                self.send(scope, id, FrameEvent::Open { url, by_user: false });
+                self.send(
+                    scope,
+                    id,
+                    FrameEvent::Open {
+                        url,
+                        by_user: false,
+                    },
+                );
             }
             return;
         }
@@ -411,10 +423,7 @@ impl FrameHost for WebFrames {
         };
         for (id, f) in s.frames.iter_mut() {
             if f.shown && !s.placed.contains(id) {
-                let _ = f
-                    .clip
-                    .style()
-                    .set_property("visibility", "hidden");
+                let _ = f.clip.style().set_property("visibility", "hidden");
                 f.shown = false;
             }
         }

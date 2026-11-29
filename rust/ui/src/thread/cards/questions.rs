@@ -3,7 +3,9 @@
 //! `threads.skipConnection`) and a quiz question (QuizCard.tsx: `threads.answerQuestion` with the pick, the text, Hint or
 //! I don't know). Each card's data is read from its request as itemModel.ts reads it.
 
-use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px,
+};
 use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
@@ -13,7 +15,9 @@ use serde_json::{Value, json};
 
 use super::super::ThreadView;
 use super::super::model::{field, list_of, shown, str_of};
-use super::{Asked, Pick, Tone, choice, error_line, frame, given, header, id, other_style, outcome, t};
+use super::{
+    Asked, OnPick, Pick, Tone, choice, error_line, frame, given, header, id, other_style, outcome, t,
+};
 
 /// The answer that asks a quiz's agent for a hint, and the one that says the user doesn't know (contracts' learning.ts).
 const QUIZ_HINT: &str = "Hint";
@@ -63,10 +67,17 @@ fn settled(r: &Value, options: &[Asked]) -> (String, Vec<String>, Option<String>
         let given: Vec<String> = field(res, "answers")
             .and_then(Value::as_object)
             .and_then(|a| a.values().next())
-            .map(|v| list_of(Some(v)).iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|v| {
+                list_of(Some(v))
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
-        let (choices, typed): (Vec<String>, Vec<String>) =
-            given.into_iter().partition(|a| options.iter().any(|o| &o.label == a));
+        let (choices, typed): (Vec<String>, Vec<String>) = given
+            .into_iter()
+            .partition(|a| options.iter().any(|o| &o.label == a));
         let text = (!typed.is_empty()).then(|| typed.join("\n"));
         return ("answered".into(), choices, text);
     }
@@ -90,8 +101,14 @@ fn board_question(r: &Value) -> BoardQuestion {
                 let a = field(md, "answer").filter(|a| !a.is_null());
                 (
                     s.to_owned(),
-                    a.map(|a| list_of(field(a, "choices")).iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                        .unwrap_or_default(),
+                    a.map(|a| {
+                        list_of(field(a, "choices"))
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                     a.and_then(|a| str_of(a, "text")).map(str::to_owned),
                 )
             }
@@ -108,7 +125,10 @@ fn board_question(r: &Value) -> BoardQuestion {
             merge: field(md, "merge_approval").and_then(Value::as_bool) == Some(true),
         };
     }
-    let q = list_of(field(r, "questions")).first().cloned().unwrap_or(Value::Null);
+    let q = list_of(field(r, "questions"))
+        .first()
+        .cloned()
+        .unwrap_or(Value::Null);
     let options = options_of(field(&q, "options"));
     let (status, choices, text) = settled(r, &options);
     BoardQuestion {
@@ -125,14 +145,40 @@ fn board_question(r: &Value) -> BoardQuestion {
 
 impl ThreadView {
     /// The board's answer to a question card (`threads.answerQuestion`).
-    fn answer_question(&mut self, card: &str, what: &str, id: i64, choices: Vec<String>, text: Option<String>, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) {
-        let Some(task) = self.task.as_ref().map(|t| t.id.clone()) else { return };
+    #[allow(clippy::too_many_arguments)]
+    fn answer_question(
+        &mut self,
+        card: &str,
+        what: &str,
+        id: i64,
+        choices: Vec<String>,
+        text: Option<String>,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let Some(task) = self.task.as_ref().map(|t| t.id.clone()) else {
+            return;
+        };
         let payload = json!({ "task_id": task, "request_id": format!("legacy:{id}"), "choices": choices, "text": text });
-        self.act(card, what, "threads.answerQuestion", payload, cx, move |v, _, cx| done(v, cx));
+        self.act(
+            card,
+            what,
+            "threads.answerQuestion",
+            payload,
+            cx,
+            move |v, _, cx| done(v, cx),
+        );
     }
 
     /// Picking `label`: the answer at once, unless the question takes several picks (then it's ticked).
-    fn question_pick(&mut self, key: &str, id: i64, multi: bool, label: &str, cx: &mut Context<Self>) {
+    fn question_pick(
+        &mut self,
+        key: &str,
+        id: i64,
+        multi: bool,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) {
         if self.busy(key).is_some() {
             return;
         }
@@ -152,7 +198,11 @@ impl ThreadView {
     /// Send (or Enter): the picks and what's typed.
     fn question_send(&mut self, key: &str, id: i64, picks: bool, cx: &mut Context<Self>) {
         let typed = self.input_text(&format!("{key}/own"), cx).trim().to_owned();
-        let picked = if picks { self.cards.picks.get(key).cloned().unwrap_or_default() } else { vec![] };
+        let picked = if picks {
+            self.cards.picks.get(key).cloned().unwrap_or_default()
+        } else {
+            vec![]
+        };
         let text = (!typed.is_empty()).then_some(typed);
         self.answer_question(key, "send", id, picked, text, cx, |_, _| {});
     }
@@ -160,7 +210,11 @@ impl ThreadView {
     /// Enter in a board question's own answer.
     pub(super) fn question_enter(&mut self, key: &str, cx: &mut Context<Self>) {
         let found = self.model.items.iter().find_map(|r| match &**r {
-            super::super::model::Row::Question { key: k, id, request } if k == key => Some((*id, board_question(request))),
+            super::super::model::Row::Question {
+                key: k,
+                id,
+                request,
+            } if k == key => Some((*id, board_question(request))),
             _ => None,
         });
         let Some((id, q)) = found else { return };
@@ -172,10 +226,20 @@ impl ThreadView {
     }
 
     /// What key `n` does in a board question's card that waits.
-    pub(super) fn question_digit(&self, key: &str, id: i64, request: &Value, n: usize) -> Option<Pick> {
+    pub(super) fn question_digit(
+        &self,
+        key: &str,
+        id: i64,
+        request: &Value,
+        n: usize,
+    ) -> Option<Pick> {
         let q = board_question(request);
         let pending = q.status == "pending" && !self.moved_on(id);
-        let options: Vec<Asked> = q.options.into_iter().filter(|o| !o.label.is_empty()).collect();
+        let options: Vec<Asked> = q
+            .options
+            .into_iter()
+            .filter(|o| !o.label.is_empty())
+            .collect();
         if !pending || options.is_empty() || self.busy(key).is_some() {
             return None;
         }
@@ -198,21 +262,44 @@ impl ThreadView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let q = board_question(request);
-        let options: Vec<Asked> = q.options.iter().filter(|o| !o.label.is_empty()).cloned().collect();
+        let options: Vec<Asked> = q
+            .options
+            .iter()
+            .filter(|o| !o.label.is_empty())
+            .cloned()
+            .collect();
         let moved_on = self.moved_on(id_);
         let pending = q.status == "pending" && !moved_on;
         let busy = self.busy(key).is_some();
         let picked_now = self.cards.picks.get(key).cloned().unwrap_or_default();
-        let shown_picks = if pending { picked_now.clone() } else { q.choices.clone() };
+        let shown_picks = if pending {
+            picked_now.clone()
+        } else {
+            q.choices.clone()
+        };
         let typed = self.input_text(&format!("{key}/own"), cx);
-        let can_send = if q.multi { !picked_now.is_empty() || !typed.trim().is_empty() } else { !typed.trim().is_empty() };
+        let can_send = if q.multi {
+            !picked_now.is_empty() || !typed.trim().is_empty()
+        } else {
+            !typed.trim().is_empty()
+        };
         let pill = match q.status.as_str() {
             "answered" if q.merge => {
                 let ok = q.choices.iter().any(|c| c == "Approve");
-                Some(outcome(if ok { Tone::Good } else { Tone::Bad }, if ok { "approved" } else { "denied" }))
+                Some(outcome(
+                    if ok { Tone::Good } else { Tone::Bad },
+                    if ok { "approved" } else { "denied" },
+                ))
             }
             "answered" => Some(outcome(Tone::Good, "answered")),
-            "replied" => Some(outcome(Tone::Plain, if q.merge { "not answered" } else { "answered in the thread" })),
+            "replied" => Some(outcome(
+                Tone::Plain,
+                if q.merge {
+                    "not answered"
+                } else {
+                    "answered in the thread"
+                },
+            )),
             "replaced" | "expired" => Some(outcome(Tone::Plain, "not answered")),
             "pending" if moved_on => Some(outcome(Tone::Plain, "not answered")),
             _ => None,
@@ -227,6 +314,7 @@ impl ThreadView {
                 "The agent asked"
             })
             .children(pill);
+        self.line(20.25);
         let question = t(13.5, 20.25)
             .semibold()
             .text_color(if pending { theme::fg() } else { theme::muted() })
@@ -234,11 +322,13 @@ impl ThreadView {
         let list = (!options.is_empty()).then(|| {
             let mut list = div().mt(px(8.)).flex().flex_col().gap(px(6.));
             for (i, o) in options.iter().enumerate() {
-                let on_pick: Option<Box<dyn Fn(&mut Window, &mut App)>> = pending.then(|| {
+                self.line(19.5);
+                let on_pick: OnPick = pending.then(|| {
                     let this = self.entity.clone();
                     let (key, label, multi) = (key.to_owned(), o.label.clone(), q.multi);
                     Box::new(move |_: &mut Window, cx: &mut App| {
-                        let _ = this.update(cx, |v, cx| v.question_pick(&key, id_, multi, &label, cx));
+                        let _ =
+                            this.update(cx, |v, cx| v.question_pick(&key, id_, multi, &label, cx));
                     }) as Box<dyn Fn(&mut Window, &mut App)>
                 });
                 list = list.child(choice(
@@ -255,9 +345,15 @@ impl ThreadView {
             list
         });
         let own = (pending && !options.is_empty() && q.other).then(|| {
-            let placeholder = if q.multi { "Something else (optional)" } else { "Or write your own answer" };
+            let placeholder = if q.multi {
+                "Something else (optional)"
+            } else {
+                "Or write your own answer"
+            };
             let input = self.card_input(format!("{key}/own"), window, cx, move |w, cx| {
-                TextInput::new(w, cx).with_style(other_style()).with_placeholder(placeholder)
+                TextInput::new(w, cx)
+                    .with_style(other_style())
+                    .with_placeholder(placeholder)
             });
             let k = key.to_owned();
             div()
@@ -272,7 +368,9 @@ impl ThreadView {
                             .icon(Icon::Send, 13.)
                             .label("Send")
                             .title("Send your answer")
-                            .on_click(cx.listener(move |v, _, _, cx| v.question_send(&k, id_, false, cx))),
+                            .on_click(
+                                cx.listener(move |v, _, _, cx| v.question_send(&k, id_, false, cx)),
+                            ),
                     )
                 })
         });
@@ -288,7 +386,10 @@ impl ThreadView {
                     .on_click(cx.listener(move |v, _, _, cx| v.question_send(&k, id_, true, cx))),
             )
         });
-        let answered_text = (!pending).then(|| q.text.clone()).flatten().map(|text| given(text).mt(px(8.)));
+        let answered_text = (!pending)
+            .then(|| q.text.clone())
+            .flatten()
+            .map(|text| given(text).mt(px(8.)));
         let hint = pending.then(|| {
             t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(if q.merge {
                 "Pick one (keys 1\u{2013}2). To ask the agent about the merge first, reply below: you're asked again once it answers."
@@ -306,29 +407,59 @@ impl ThreadView {
             .children(send_multi)
             .children(answered_text)
             .children(hint)
-            .children(self.cards.errors.get(key).map(|e| div().mt(px(6.)).child(error_line(e))))
+            .children(
+                self.cards
+                    .errors
+                    .get(key)
+                    .map(|e| div().mt(px(6.)).child(error_line(e))),
+            )
             .into_any_element()
     }
 
     // ---------- a connection ----------
 
     /// `ConnectionCard`: the assistant asked to connect something (Google); Check again, Skip, or a reply settles it.
-    pub(super) fn render_connection(&mut self, key: &str, id_: i64, request: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_connection(
+        &mut self,
+        key: &str,
+        id_: i64,
+        request: &Value,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let md = meta(request);
         let connection = shown(field(md, "connection"));
-        let label = if connection == "google" { "Google".to_owned() } else { connection };
+        let label = if connection == "google" {
+            "Google".to_owned()
+        } else {
+            connection
+        };
         let reason = str_of(md, "reason").unwrap_or("").to_owned();
         let res = field(request, "resolution").filter(|v| !v.is_null());
         let answers = res.and_then(|r| field(r, "answers"));
-        let first = |k: &str| answers.and_then(|a| list_of(field(a, k)).first()).and_then(Value::as_str).map(str::to_owned);
+        let first = |k: &str| {
+            answers
+                .and_then(|a| list_of(field(a, k)).first())
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
         let status = match res {
             None => "pending",
             Some(r) if str_of(r, "outcome") == Some("answer") => {
-                if first("q").as_deref() == Some("connected") { "connected" } else { "skipped" }
+                if first("q").as_deref() == Some("connected") {
+                    "connected"
+                } else {
+                    "skipped"
+                }
             }
             Some(r) => {
                 let why = str_of(r, "message").unwrap_or("");
-                if why.starts_with("Replaced") { "replaced" } else if why.starts_with("Expired") { "expired" } else { "replied" }
+                if why.starts_with("Replaced") {
+                    "replaced"
+                } else if why.starts_with("Expired") {
+                    "expired"
+                } else {
+                    "replied"
+                }
             }
         };
         let moved_on = self.moved_on(id_);
@@ -339,7 +470,9 @@ impl ThreadView {
             .as_ref()
             .and_then(|c| str_of(c, "problem").map(str::to_owned))
             .or_else(|| str_of(md, "problem").map(str::to_owned));
-        let still = checked.as_ref().is_some_and(|c| field(c, "connected").and_then(Value::as_bool) != Some(true));
+        let still = checked
+            .as_ref()
+            .is_some_and(|c| field(c, "connected").and_then(Value::as_bool) != Some(true));
         let pill = match status {
             "connected" => Some(outcome(Tone::Good, "connected")),
             "skipped" => Some(outcome(Tone::Plain, "skipped")),
@@ -369,9 +502,16 @@ impl ThreadView {
                         .label("Check again")
                         .on_click(cx.listener(move |v, _, _, cx| {
                             let k = k1.clone();
-                            v.act(&k1, "check", "threads.checkConnection", p1.clone(), cx, move |v, answer, _| {
-                                v.cards.checked.insert(k, answer);
-                            });
+                            v.act(
+                                &k1,
+                                "check",
+                                "threads.checkConnection",
+                                p1.clone(),
+                                cx,
+                                move |v, answer, _| {
+                                    v.cards.checked.insert(k, answer);
+                                },
+                            );
                         })),
                 )
                 .child(
@@ -383,7 +523,14 @@ impl ThreadView {
                         .children(spinner(doing.as_deref() == Some("skip")))
                         .label("Skip")
                         .on_click(cx.listener(move |v, _, _, cx| {
-                            v.act(&k2, "skip", "threads.skipConnection", p2.clone(), cx, |_, _, _| {});
+                            v.act(
+                                &k2,
+                                "skip",
+                                "threads.skipConnection",
+                                p2.clone(),
+                                cx,
+                                |_, _, _| {},
+                            );
                         })),
                 )
         });
@@ -428,7 +575,14 @@ impl ThreadView {
     // ---------- a quiz question ----------
 
     /// Sends a quiz's answer: the pick, the text, or Hint or I don't know.
-    fn quiz_send(&mut self, key: &str, id_: i64, choices: Vec<String>, text: Option<String>, cx: &mut Context<Self>) {
+    fn quiz_send(
+        &mut self,
+        key: &str,
+        id_: i64,
+        choices: Vec<String>,
+        text: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let hint = choices.iter().any(|c| c == QUIZ_HINT);
         let k = key.to_owned();
         self.answer_question(key, "answer", id_, choices, text, cx, move |v, cx| {
@@ -443,7 +597,11 @@ impl ThreadView {
 
     fn quiz_answer(&mut self, key: &str, id_: i64, request: &Value, cx: &mut Context<Self>) {
         let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
-        let options: Vec<String> = list_of(field(&card, "options")).iter().filter_map(Value::as_str).map(str::to_owned).collect();
+        let options: Vec<String> = list_of(field(&card, "options"))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
         let starter = str_of(&card, "starter").unwrap_or("").to_owned();
         let code = is_code(&card);
         if !options.is_empty() {
@@ -462,7 +620,11 @@ impl ThreadView {
     /// Ctrl+Enter in a quiz's answer.
     pub(super) fn quiz_enter(&mut self, key: &str, cx: &mut Context<Self>) {
         let found = self.model.items.iter().find_map(|r| match &**r {
-            super::super::model::Row::Quiz { key: k, id, request } if k == key => Some((*id, request.clone())),
+            super::super::model::Row::Quiz {
+                key: k,
+                id,
+                request,
+            } if k == key => Some((*id, request.clone())),
             _ => None,
         });
         if let Some((id_, request)) = found {
@@ -472,7 +634,14 @@ impl ThreadView {
 
     /// `QuizCard`: a quiz question in a learning thread, its options as chips, or a text or code box; Answer, Hint and
     /// I don't know. The mark the agent gives it later (`learning.subject`) isn't shown yet.
-    pub(super) fn render_quiz(&mut self, key: &str, id_: i64, request: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_quiz(
+        &mut self,
+        key: &str,
+        id_: i64,
+        request: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
         let number = shown(field(&card, "number"));
         let kind = match str_of(&card, "kind").unwrap_or("") {
@@ -486,20 +655,43 @@ impl ThreadView {
             other => other,
         }
         .to_owned();
-        let objectives: Vec<String> = list_of(field(&card, "objectives")).iter().filter_map(Value::as_str).map(str::to_owned).collect();
+        let objectives: Vec<String> = list_of(field(&card, "objectives"))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
         let is_final = field(&card, "final").and_then(Value::as_bool) == Some(true);
         let hint = str_of(&card, "hint").map(str::to_owned);
-        let options: Vec<String> = list_of(field(&card, "options")).iter().filter_map(Value::as_str).map(str::to_owned).collect();
+        let options: Vec<String> = list_of(field(&card, "options"))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
         let starter = str_of(&card, "starter").map(str::to_owned);
         let code = is_code(&card);
         // The prompt without the hint the server writes under it.
-        let text = list_of(field(request, "questions")).first().map(|q| shown(field(q, "question"))).unwrap_or_default();
-        let hint_tail = hint.as_ref().map(|h| format!("\n\n**Hint:** {h}")).unwrap_or_default();
-        let prompt = if !hint_tail.is_empty() && text.ends_with(&hint_tail) { text[..text.len() - hint_tail.len()].to_owned() } else { text };
+        let text = list_of(field(request, "questions"))
+            .first()
+            .map(|q| shown(field(q, "question")))
+            .unwrap_or_default();
+        let hint_tail = hint
+            .as_ref()
+            .map(|h| format!("\n\n**Hint:** {h}"))
+            .unwrap_or_default();
+        let prompt = if !hint_tail.is_empty() && text.ends_with(&hint_tail) {
+            text[..text.len() - hint_tail.len()].to_owned()
+        } else {
+            text
+        };
         let res = field(request, "resolution").filter(|v| !v.is_null());
         let labels: Vec<String> = list_of(field(request, "questions"))
             .first()
-            .map(|q| list_of(field(q, "options")).iter().map(|o| shown(field(o, "label"))).collect())
+            .map(|q| {
+                list_of(field(q, "options"))
+                    .iter()
+                    .map(|o| shown(field(o, "label")))
+                    .collect()
+            })
             .unwrap_or_default();
         let (status, answer) = match res {
             None => ("pending".to_owned(), None),
@@ -507,10 +699,20 @@ impl ThreadView {
                 let given: Vec<String> = field(r, "answers")
                     .and_then(Value::as_object)
                     .and_then(|a| a.values().next())
-                    .map(|v| list_of(Some(v)).iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                    .map(|v| {
+                        list_of(Some(v))
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
                     .unwrap_or_default();
-                let (choices, typed): (Vec<String>, Vec<String>) = given.into_iter().partition(|a| labels.contains(a));
-                ("answered".to_owned(), Some((choices, (!typed.is_empty()).then(|| typed.join("\n")))))
+                let (choices, typed): (Vec<String>, Vec<String>) =
+                    given.into_iter().partition(|a| labels.contains(a));
+                (
+                    "answered".to_owned(),
+                    Some((choices, (!typed.is_empty()).then(|| typed.join("\n")))),
+                )
             }
             Some(r) => {
                 let why = str_of(r, "message").unwrap_or("");
@@ -531,9 +733,18 @@ impl ThreadView {
         let moved_on = self.moved_on(id_);
         let pending = status == "pending" && !moved_on;
         let busy = self.busy(key).is_some();
-        let asked_hint = answer.as_ref().is_some_and(|(c, _)| c.iter().any(|c| c == QUIZ_HINT));
+        let asked_hint = answer
+            .as_ref()
+            .is_some_and(|(c, _)| c.iter().any(|c| c == QUIZ_HINT));
         let pill = match status.as_str() {
-            "answered" => Some(outcome(Tone::Plain, if asked_hint { "hint asked for" } else { "waiting for the mark" })),
+            "answered" => Some(outcome(
+                Tone::Plain,
+                if asked_hint {
+                    "hint asked for"
+                } else {
+                    "waiting for the mark"
+                },
+            )),
             "hinted" => Some(outcome(Tone::Plain, "hint given below")),
             "replied" => Some(outcome(Tone::Plain, "answered in the thread")),
             "unanswered" | "replaced" | "expired" => Some(outcome(Tone::Plain, "not answered")),
@@ -542,7 +753,12 @@ impl ThreadView {
         };
         let head = header(Icon::GraduationCap, pending)
             .mb(px(6.))
-            .child(div().mono().text_color(theme::muted()).child(format!("Q{number}")))
+            .child(
+                div()
+                    .mono()
+                    .text_color(theme::muted())
+                    .child(format!("Q{number}")),
+            )
             .child(format!("\u{b7} {kind}"))
             .map(|d| {
                 if is_final {
@@ -563,7 +779,9 @@ impl ThreadView {
             })
             .children(pill);
         let prompt_md = self.markdown(&format!("{key}/prompt"), &prompt, cx);
-        let hint_md = hint.as_ref().map(|h| self.markdown(&format!("{key}/hint"), h, cx));
+        let hint_md = hint
+            .as_ref()
+            .map(|h| self.markdown(&format!("{key}/hint"), h, cx));
         let picked = self.cards.picks.get(key).and_then(|p| p.first()).cloned();
         let answer_box = pending.then(|| {
             let field_el = if options.is_empty() {
@@ -579,7 +797,10 @@ impl ThreadView {
                             ..InputStyle::textarea()
                         }
                     } else {
-                        InputStyle { min_lines: rows, ..InputStyle::textarea() }
+                        InputStyle {
+                            min_lines: rows,
+                            ..InputStyle::textarea()
+                        }
                     };
                     TextArea::new(w, cx)
                         .with_style(style)
@@ -605,13 +826,20 @@ impl ThreadView {
                             .py(px(4.))
                             .map(|d| {
                                 if on {
-                                    d.border_color(theme::accent()).bg(alpha(theme::accent(), 0.15)).text_color(theme::fg())
+                                    d.border_color(theme::accent())
+                                        .bg(alpha(theme::accent(), 0.15))
+                                        .text_color(theme::fg())
                                 } else {
-                                    d.border_color(theme::line()).bg(theme::raised()).text_color(theme::muted())
+                                    d.border_color(theme::line())
+                                        .bg(theme::raised())
+                                        .text_color(theme::muted())
                                 }
                             })
                             .when(!busy, |d| {
-                                d.hover(|s| s.border_color(theme::line_strong()).text_color(theme::fg())).on_click(cx.listener(
+                                d.hover(|s| {
+                                    s.border_color(theme::line_strong()).text_color(theme::fg())
+                                })
+                                .on_click(cx.listener(
                                     move |v, _, _, cx| {
                                         let p = v.cards.picks.entry(k.clone()).or_default();
                                         if p.first() == Some(&label) {
@@ -658,7 +886,11 @@ impl ThreadView {
                                 .disabled(!can_answer)
                                 .icon(Icon::Send, 12.)
                                 .label("Answer")
-                                .on_click(cx.listener(move |v, _, _, cx| v.quiz_answer(&k1, id_, &r1, cx))),
+                                .on_click(
+                                    cx.listener(move |v, _, _, cx| {
+                                        v.quiz_answer(&k1, id_, &r1, cx)
+                                    }),
+                                ),
                         )
                         .child(
                             Button::new(id(format!("{key}:hint")))
@@ -666,8 +898,12 @@ impl ThreadView {
                                 .disabled(busy)
                                 .icon(Icon::Lightbulb, 12.)
                                 .label("Hint")
-                                .title("The agent gives a hint; a right answer then counts as hinted")
-                                .on_click(cx.listener(move |v, _, _, cx| v.quiz_send(&k2, id_, vec![QUIZ_HINT.into()], None, cx))),
+                                .title(
+                                    "The agent gives a hint; a right answer then counts as hinted",
+                                )
+                                .on_click(cx.listener(move |v, _, _, cx| {
+                                    v.quiz_send(&k2, id_, vec![QUIZ_HINT.into()], None, cx)
+                                })),
                         )
                         .child(
                             Button::new(id(format!("{key}:dunno")))
@@ -676,24 +912,41 @@ impl ThreadView {
                                 .disabled(busy)
                                 .label("I don't know")
                                 .title("The agent explains, and asks it again later")
-                                .on_click(cx.listener(move |v, _, _, cx| v.quiz_send(&k3, id_, vec![QUIZ_DONT_KNOW.into()], None, cx))),
+                                .on_click(cx.listener(move |v, _, _, cx| {
+                                    v.quiz_send(&k3, id_, vec![QUIZ_DONT_KNOW.into()], None, cx)
+                                })),
                         ),
                 )
         });
-        let given_answer = (!pending && !asked_hint).then(|| answer.clone()).flatten().and_then(|(choices, text)| {
-            if choices.iter().any(|c| c == QUIZ_DONT_KNOW) {
-                return Some(t(13., 19.5).mt(px(8.)).italic().text_color(theme::muted()).child("I don't know.").into_any_element());
-            }
-            let all: Vec<String> = choices.into_iter().chain(text).collect();
-            let g = all.join("\n");
-            (!g.is_empty()).then(|| {
-                div()
-                    .mt(px(8.))
-                    .child(t(11.5, 17.25).mb(px(4.)).text_color(theme::faint()).child("Your answer"))
-                    .child(given(g))
-                    .into_any_element()
-            })
-        });
+        let given_answer = (!pending && !asked_hint)
+            .then(|| answer.clone())
+            .flatten()
+            .and_then(|(choices, text)| {
+                if choices.iter().any(|c| c == QUIZ_DONT_KNOW) {
+                    return Some(
+                        t(13., 19.5)
+                            .mt(px(8.))
+                            .italic()
+                            .text_color(theme::muted())
+                            .child("I don't know.")
+                            .into_any_element(),
+                    );
+                }
+                let all: Vec<String> = choices.into_iter().chain(text).collect();
+                let g = all.join("\n");
+                (!g.is_empty()).then(|| {
+                    div()
+                        .mt(px(8.))
+                        .child(
+                            t(11.5, 17.25)
+                                .mb(px(4.))
+                                .text_color(theme::faint())
+                                .child("Your answer"),
+                        )
+                        .child(given(g))
+                        .into_any_element()
+                })
+            });
         frame(pending)
             .child(head)
             .child(div().when(!pending, |d| d.opacity(0.9)).child(prompt_md))
@@ -709,20 +962,30 @@ impl ThreadView {
                         .bg(alpha(tw::amber_500(), 0.06))
                         .px(px(12.))
                         .py(px(8.))
-                        .child(div().mt(px(2.)).flex_none().child(icon(Icon::Lightbulb, 14., tw::amber_300())))
+                        .child(div().mt(px(2.)).flex_none().child(icon(
+                            Icon::Lightbulb,
+                            14.,
+                            tw::amber_300(),
+                        )))
                         .child(div().min_w_0().flex_1().child(h)),
                 )
             })
             .children(answer_box)
             .children(given_answer)
-            .children(self.cards.errors.get(key).map(|e| div().mt(px(6.)).child(error_line(e))))
+            .children(
+                self.cards
+                    .errors
+                    .get(key)
+                    .map(|e| div().mt(px(6.)).child(error_line(e))),
+            )
             .into_any_element()
     }
 }
 
 /// Whether a quiz question is answered in code: a Write or Fix question, or one with starter code.
 fn is_code(card: &Value) -> bool {
-    field(card, "starter").is_some_and(|s| !s.is_null()) || matches!(str_of(card, "kind"), Some("write" | "fix"))
+    field(card, "starter").is_some_and(|s| !s.is_null())
+        || matches!(str_of(card, "kind"), Some("write" | "fix"))
 }
 
 #[cfg(test)]

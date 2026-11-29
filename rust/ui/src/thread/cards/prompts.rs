@@ -17,7 +17,7 @@ use super::super::ThreadView;
 use super::super::model::{PromptData, QUESTION_TOOLS, field, list_of, number_of, shown, str_of};
 use super::super::tools::{tool_input, tool_meta};
 use super::{
-    Asked, Pick, Tone, attention, choice, error_line, frame, given, header, id, other_style,
+    Asked, OnPick, Pick, Tone, attention, choice, error_line, frame, given, header, id, other_style,
     outcome, t, tinted,
 };
 
@@ -118,7 +118,11 @@ fn mode_label(m: &str) -> &str {
 
 /// A plan's title: its first line if that's a heading, without a leading "Plan:".
 fn plan_title(plan: &str) -> String {
-    let first = plan.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let first = plan
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
     if !first.starts_with('#') {
         return String::new();
     }
@@ -179,7 +183,16 @@ impl ThreadView {
                 } else {
                     "Approve an automation?"
                 };
-                return self.approval_card(key, data, div().child(title).into_any_element(), None, false, None, None, cx);
+                return self.approval_card(
+                    key,
+                    data,
+                    div().child(title).into_any_element(),
+                    None,
+                    false,
+                    None,
+                    None,
+                    cx,
+                );
             }
             _ => {}
         }
@@ -282,7 +295,11 @@ impl ThreadView {
                 .into_any_element()
         };
         let buttons = pending.then(|| {
-            let (allow, always, deny) = (self.decide(key, data, "allow"), self.decide(key, data, "allow_always"), self.decide(key, data, "deny"));
+            let (allow, always, deny) = (
+                self.decide(key, data, "allow"),
+                self.decide(key, data, "allow_always"),
+                self.decide(key, data, "deny"),
+            );
             div()
                 .mt(px(12.))
                 .flex()
@@ -326,12 +343,23 @@ impl ThreadView {
     }
 
     /// A button's answer to a prompt with just a decision.
-    fn decide(&self, key: &str, data: &PromptData, decision: &'static str) -> impl Fn(&mut App) + 'static {
+    fn decide(
+        &self,
+        key: &str,
+        data: &PromptData,
+        decision: &'static str,
+    ) -> impl Fn(&mut App) + 'static {
         let this = self.entity.clone();
         let (key, request) = (key.to_owned(), data.request_id.clone());
         move |cx| {
             let _ = this.update(cx, |v, cx| {
-                v.answer_prompt(&key, decision, &request, json!({ "decision": decision }), cx)
+                v.answer_prompt(
+                    &key,
+                    decision,
+                    &request,
+                    json!({ "decision": decision }),
+                    cx,
+                )
             });
         }
     }
@@ -374,7 +402,13 @@ impl ThreadView {
             .collect()
     }
 
-    fn ask_submit(&mut self, key: &str, data: &PromptData, answers: Vec<Vec<String>>, cx: &mut Context<Self>) {
+    fn ask_submit(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        answers: Vec<Vec<String>>,
+        cx: &mut Context<Self>,
+    ) {
         let request = data.request_id.clone();
         self.answer_prompt(
             key,
@@ -387,7 +421,14 @@ impl ThreadView {
 
     /// Picking `label` in question `i`: ticked or not in a question of several picks; else picked, which answers a lone
     /// question outright, and moves on to the next unanswered one.
-    fn ask_pick(&mut self, key: &str, data: &PromptData, i: usize, label: &str, cx: &mut Context<Self>) {
+    fn ask_pick(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        i: usize,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) {
         let questions = questions_of(data);
         let Some(q) = questions.get(i) else { return };
         if self.busy(key).is_some() {
@@ -482,14 +523,28 @@ impl ThreadView {
             format!("{who} asked {n} questions")
         };
         let pill = (!open).then(|| match data.status.as_str() {
-            "allowed" => outcome(Tone::Good, if data.late { "answered by message" } else { "answered" }),
+            "allowed" => outcome(
+                Tone::Good,
+                if data.late {
+                    "answered by message"
+                } else {
+                    "answered"
+                },
+            ),
             "denied" => {
-                let dismissed = data.note.as_deref().is_none_or(|n| n.starts_with("The user dismissed"));
+                let dismissed = data
+                    .note
+                    .as_deref()
+                    .is_none_or(|n| n.starts_with("The user dismissed"));
                 outcome(Tone::Bad, if dismissed { "dismissed" } else { "declined" })
             }
             s => outcome(
                 Tone::Plain,
-                if s == "expired" && moved_on { "not answered".to_owned() } else { s.to_owned() },
+                if s == "expired" && moved_on {
+                    "not answered".to_owned()
+                } else {
+                    s.to_owned()
+                },
             ),
         });
         let head = header(Icon::MessageCircleQuestion, open)
@@ -499,6 +554,7 @@ impl ThreadView {
             .children(pill);
         let mut list = div().flex().flex_col().gap(px(12.));
         for (i, q) in questions.iter().enumerate() {
+            self.line(20.25);
             let picked_now = draft.picked.get(i).cloned().unwrap_or_default();
             let other_name = format!("{key}/other/{i}");
             let other = self.input_text(&other_name, cx);
@@ -543,11 +599,17 @@ impl ThreadView {
                         .child(q.question.clone()),
                 )
                 .when(q.multi && open, |d| {
-                    d.child(t(11., 16.5).flex_none().text_color(theme::faint()).child("pick any"))
+                    d.child(
+                        t(11., 16.5)
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .child("pick any"),
+                    )
                 });
             let mut options = div().flex().flex_col().gap(px(6.));
             for (j, o) in q.options.iter().enumerate() {
-                let on_pick: Option<Box<dyn Fn(&mut Window, &mut App)>> = open.then(|| {
+                self.line(19.5);
+                let on_pick: OnPick = open.then(|| {
                     let this = self.entity.clone();
                     let (key, data, label) = (key.to_owned(), data.clone(), o.label.clone());
                     Box::new(move |_: &mut Window, cx: &mut App| {
@@ -583,7 +645,7 @@ impl ThreadView {
                 div().mt(px(6.)).child(input)
             });
             let typed_given = (!open)
-                .then(|| given_now.as_ref())
+                .then_some(given_now.as_ref())
                 .flatten()
                 .map(|g| {
                     g.iter()
@@ -600,11 +662,14 @@ impl ThreadView {
                     .id(id(format!("{key}:q{i}")))
                     .rounded(px(6.))
                     .when(n > 1, |d| {
-                        d.border_l_2().py(px(2.)).pl(px(10.)).border_color(if active {
-                            theme::accent()
-                        } else {
-                            theme::line()
-                        })
+                        d.border_l_2()
+                            .py(px(2.))
+                            .pl(px(10.))
+                            .border_color(if active {
+                                theme::accent()
+                            } else {
+                                theme::line()
+                            })
                     })
                     .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
                         if open {
@@ -637,7 +702,12 @@ impl ThreadView {
                     .children(other_field)
                     .when_some(typed_given, |d, g| d.child(given(g.join(", ")).mt(px(6.))))
                     .when(none_given, |d| {
-                        d.child(t(12., 18.).mt(px(4.)).text_color(theme::faint()).child("(no answer)"))
+                        d.child(
+                            t(12., 18.)
+                                .mt(px(4.))
+                                .text_color(theme::faint())
+                                .child("(no answer)"),
+                        )
                     }),
             );
         }
@@ -658,7 +728,13 @@ impl ThreadView {
             let (k2, req) = (key.to_owned(), data.request_id.clone());
             let dismiss = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |v, cx| {
-                    v.answer_prompt(&k2, "dismiss", &req, json!({ "decision": "deny", "message": DISMISSED }), cx)
+                    v.answer_prompt(
+                        &k2,
+                        "dismiss",
+                        &req,
+                        json!({ "decision": "deny", "message": DISMISSED }),
+                        cx,
+                    )
                 });
             };
             div()
@@ -696,7 +772,11 @@ impl ThreadView {
                 .child(
                     t(11.5, 17.25)
                         .text_color(theme::faint())
-                        .child(if keys_hint { "Keys 1\u{2013}9 pick an answer." } else { "" }),
+                        .child(if keys_hint {
+                            "Keys 1\u{2013}9 pick an answer."
+                        } else {
+                            ""
+                        }),
                 )
                 .children(self.cards.errors.get(key).map(|e| error_line(e)))
         });
@@ -776,11 +856,22 @@ impl ThreadView {
         let mode = state.mode.clone().unwrap_or(start);
         let title = plan_title(&plan);
         let pill = (!open).then(|| match data.status.as_str() {
-            "allowed" => outcome(Tone::Good, if data.late { "approved by message" } else { "approved" }),
+            "allowed" => outcome(
+                Tone::Good,
+                if data.late {
+                    "approved by message"
+                } else {
+                    "approved"
+                },
+            ),
             "denied" => outcome(Tone::Plain, "kept planning"),
             s => outcome(
                 Tone::Plain,
-                if s == "expired" && moved_on { "not answered".to_owned() } else { s.to_owned() },
+                if s == "expired" && moved_on {
+                    "not answered".to_owned()
+                } else {
+                    s.to_owned()
+                },
             ),
         });
         let head = header(Icon::Map, open)
@@ -790,7 +881,11 @@ impl ThreadView {
                     .flex()
                     .min_w_0()
                     .truncate()
-                    .child(if open { "Plan ready for approval" } else { "Plan" })
+                    .child(if open {
+                        "Plan ready for approval"
+                    } else {
+                        "Plan"
+                    })
                     .when(!title.is_empty(), |d| {
                         d.child(
                             div()
@@ -811,7 +906,8 @@ impl ThreadView {
             cx.notify();
         };
         let body = if expanded {
-            let md = (!plan.is_empty()).then(|| self.markdown(&format!("{key}/plan"), &without_title(&plan), cx));
+            let md = (!plan.is_empty())
+                .then(|| self.markdown(&format!("{key}/plan"), &without_title(&plan), cx));
             let k = key.to_owned();
             div()
                 .relative()
@@ -827,7 +923,11 @@ impl ThreadView {
                         .when(open, |d| d.max_h(px(448.)).overflow_y_scroll())
                         .map(|d| match md {
                             Some(md) => d.child(md),
-                            None => d.child(t(12., 18.).text_color(theme::faint()).child("(The plan is empty.)")),
+                            None => d.child(
+                                t(12., 18.)
+                                    .text_color(theme::faint())
+                                    .child("(The plan is empty.)"),
+                            ),
                         }),
                 )
                 .when(!open, |d| {
@@ -899,7 +999,13 @@ impl ThreadView {
                         .icon(Icon::Check, 13.)
                         .label("Approve")
                         .on_click(cx.listener(move |v, _, _, cx| {
-                            v.answer_prompt(&k, "approve", &req, json!({ "decision": "allow", "mode": chosen }), cx)
+                            v.answer_prompt(
+                                &k,
+                                "approve",
+                                &req,
+                                json!({ "decision": "allow", "mode": chosen }),
+                                cx,
+                            )
                         })),
                 )
                 .child(
@@ -918,7 +1024,8 @@ impl ThreadView {
                                     move |m, _, cx| {
                                         let m = m.to_string();
                                         let _ = this.update(cx, |v, cx| {
-                                            v.cards.plans.entry(k2.clone()).or_default().mode = Some(m);
+                                            v.cards.plans.entry(k2.clone()).or_default().mode =
+                                                Some(m);
                                             cx.notify();
                                         });
                                     }
@@ -937,7 +1044,10 @@ impl ThreadView {
         let form = (open && asking).then(|| {
             let input = self.card_input(format!("{key}/feedback"), window, cx, |w, cx| {
                 TextArea::new(w, cx)
-                    .with_style(InputStyle { min_lines: 3, ..InputStyle::textarea() })
+                    .with_style(InputStyle {
+                        min_lines: 3,
+                        ..InputStyle::textarea()
+                    })
                     .with_keys(Keys {
                         secondary_enter: huntaway_editor::EnterKey::Emit,
                         escape: huntaway_editor::EnterKey::Emit,
@@ -972,7 +1082,9 @@ impl ThreadView {
                                 .disabled(busy)
                                 .icon(Icon::Send, 13.)
                                 .label("Keep planning")
-                                .on_click(cx.listener(move |v, _, _, cx| v.keep_planning(&k, &req, cx))),
+                                .on_click(
+                                    cx.listener(move |v, _, _, cx| v.keep_planning(&k, &req, cx)),
+                                ),
                         )
                         .child(
                             Button::new(id(format!("{key}:cancel")))
@@ -980,7 +1092,9 @@ impl ThreadView {
                                 .ghost()
                                 .disabled(busy)
                                 .label("Cancel")
-                                .on_click(cx.listener(move |v, _, _, cx| set_asking(v, &k2, false, cx))),
+                                .on_click(
+                                    cx.listener(move |v, _, _, cx| set_asking(v, &k2, false, cx)),
+                                ),
                         )
                         .children(self.cards.errors.get(key).map(|e| error_line(e))),
                 )
@@ -1011,8 +1125,17 @@ impl ThreadView {
 
     /// Keep planning: the plan sent back with what the user wrote.
     fn keep_planning(&mut self, key: &str, request: &str, cx: &mut Context<Self>) {
-        let feedback = self.input_text(&format!("{key}/feedback"), cx).trim().to_owned();
-        self.answer_prompt(key, "keep", request, json!({ "decision": "deny", "feedback": feedback }), cx);
+        let feedback = self
+            .input_text(&format!("{key}/feedback"), cx)
+            .trim()
+            .to_owned();
+        self.answer_prompt(
+            key,
+            "keep",
+            request,
+            json!({ "decision": "deny", "feedback": feedback }),
+            cx,
+        );
     }
 
     /// A key pressed in a plan's feedback: Ctrl+Enter sends it, Escape goes back.
@@ -1023,7 +1146,9 @@ impl ThreadView {
             return;
         }
         let request = self.model.items.iter().find_map(|r| match &**r {
-            super::super::model::Row::Permission { key: k, data } if k == key => Some(data.request_id.clone()),
+            super::super::model::Row::Permission { key: k, data } if k == key => {
+                Some(data.request_id.clone())
+            }
             _ => None,
         });
         if let Some(request) = request {
@@ -1064,12 +1189,19 @@ impl ThreadView {
         let pending = data.status == "pending";
         let busy = self.busy(key).is_some();
         let opened = self.cards.opened.contains(key);
-        let ico = ico.unwrap_or(if deletion { Icon::Trash2 } else { Icon::ShieldAlert });
+        let ico = ico.unwrap_or(if deletion {
+            Icon::Trash2
+        } else {
+            Icon::ShieldAlert
+        });
         let shortly = summary.or_else(|| nonempty(field(&data.input, "reason")));
         let has_detail = detail.is_some();
         let answer = (!pending).then(|| {
             let (tone, said) = match data.status.as_str() {
-                "allowed" => (Tone::Good, if deletion { "confirmed" } else { "approved" }.to_owned()),
+                "allowed" => (
+                    Tone::Good,
+                    if deletion { "confirmed" } else { "approved" }.to_owned(),
+                ),
                 "denied" if deletion => (Tone::Bad, "kept".to_owned()),
                 "denied" => (Tone::Bad, "denied".to_owned()),
                 s => (Tone::Plain, s.to_owned()),
@@ -1126,7 +1258,10 @@ impl ThreadView {
             _ => None,
         };
         let buttons = pending.then(|| {
-            let (allow, deny) = (self.decide(key, data, "allow"), self.decide(key, data, "deny"));
+            let (allow, deny) = (
+                self.decide(key, data, "allow"),
+                self.decide(key, data, "deny"),
+            );
             div()
                 .mt(px(12.))
                 .flex()
@@ -1163,18 +1298,35 @@ impl ThreadView {
             .into_any_element()
     }
 
-    fn render_project_approval(&mut self, key: &str, data: &PromptData, cx: &mut Context<Self>) -> AnyElement {
+    fn render_project_approval(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let i = &data.input;
-        let project_name = field(i, "project").map(|p| shown(field(p, "name"))).unwrap_or_default();
+        let project_name = field(i, "project")
+            .map(|p| shown(field(p, "name")))
+            .unwrap_or_default();
         if data.tool_name == "create_project" {
             let readable = field(i, "repo_path").is_some() && field(i, "project").is_some();
             let title = titled("Add the project", &project_name);
             let detail = readable.then(|| creation_detail(i));
             let summary = str_of(i, "repo_path").map(str::to_owned);
-            return self.approval_card(key, data, title, Some(Icon::FolderPlus), false, detail, summary, cx);
+            return self.approval_card(
+                key,
+                data,
+                title,
+                Some(Icon::FolderPlus),
+                false,
+                detail,
+                summary,
+                cx,
+            );
         }
         let changes = list_of(field(i, "changes"));
-        let readable = field(i, "project").is_some() && field(i, "changes").is_some_and(Value::is_array);
+        let readable =
+            field(i, "project").is_some() && field(i, "changes").is_some_and(Value::is_array);
         let title = titled("Change the project", &project_name);
         let detail = readable.then(|| change_detail(i));
         let summary = Some(
@@ -1187,12 +1339,24 @@ impl ThreadView {
         self.approval_card(key, data, title, None, false, detail, summary, cx)
     }
 
-    fn render_deletion(&mut self, key: &str, data: &PromptData, cx: &mut Context<Self>) -> AnyElement {
+    fn render_deletion(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let d = field(&data.input, "delete");
         let name = d
             .map(|d| {
                 let (k, title) = (shown(field(d, "key")), shown(field(d, "title")));
-                format!("{k}{}{title}", if !k.is_empty() && !title.is_empty() { " " } else { "" })
+                format!(
+                    "{k}{}{title}",
+                    if !k.is_empty() && !title.is_empty() {
+                        " "
+                    } else {
+                        ""
+                    }
+                )
             })
             .unwrap_or_default();
         let title = titled("Delete the task", &name);
@@ -1200,12 +1364,19 @@ impl ThreadView {
         self.approval_card(key, data, title, None, true, detail, None, cx)
     }
 
-    fn render_workflow_approval(&mut self, key: &str, data: &PromptData, cx: &mut Context<Self>) -> AnyElement {
+    fn render_workflow_approval(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let i = &data.input;
         let op = str_of(i, "op").unwrap_or("create");
         let w = field(i, "workflow");
         let name = w.map(|w| shown(field(w, "name"))).unwrap_or_default();
-        let project = field(i, "project").map(|p| shown(field(p, "name"))).unwrap_or_default();
+        let project = field(i, "project")
+            .map(|p| shown(field(p, "name")))
+            .unwrap_or_default();
         let what = match op {
             "create" => "Add the workflow",
             "update" => "Change the workflow",
@@ -1227,7 +1398,11 @@ impl ThreadView {
             key,
             data,
             title,
-            Some(if op == "delete" { Icon::Trash2 } else { Icon::Workflow }),
+            Some(if op == "delete" {
+                Icon::Trash2
+            } else {
+                Icon::Workflow
+            }),
             op == "delete",
             None,
             summary,
@@ -1238,10 +1413,23 @@ impl ThreadView {
     // ---------- a Space's sign-ins ----------
 
     /// `SignInsCard`: the sites offered with their cookie counts, ticked as the agent asked; the ticked ones go.
-    fn render_sign_ins(&mut self, key: &str, data: &PromptData, cx: &mut Context<Self>) -> AnyElement {
+    fn render_sign_ins(
+        &mut self,
+        key: &str,
+        data: &PromptData,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let i = &data.input;
-        let s = |a: &str, b: &str| nonempty(field(i, a)).or_else(|| nonempty(field(i, b))).unwrap_or_default();
-        let (space, browser, profile) = (s("space_name", "space"), s("browser_label", "browser"), s("profile_label", "profile"));
+        let s = |a: &str, b: &str| {
+            nonempty(field(i, a))
+                .or_else(|| nonempty(field(i, b)))
+                .unwrap_or_default()
+        };
+        let (space, browser, profile) = (
+            s("space_name", "space"),
+            s("browser_label", "browser"),
+            s("profile_label", "profile"),
+        );
         let offered: Vec<(String, f64, f64, bool)> = list_of(field(i, "offered"))
             .iter()
             .filter_map(|o| {
@@ -1266,7 +1454,12 @@ impl ThreadView {
             .collect();
         let pending = data.status == "pending";
         let busy = self.busy(key).is_some();
-        let ticked = self.cards.picks.entry(key.to_owned()).or_insert(asked.clone()).clone();
+        let ticked = self
+            .cards
+            .picks
+            .entry(key.to_owned())
+            .or_insert(asked.clone())
+            .clone();
         let shown_sites: Vec<_> = offered
             .iter()
             .filter(|o| pending || asked.contains(&o.0))
@@ -1280,10 +1473,7 @@ impl ThreadView {
             };
             outcome(tone, said)
         });
-        let mut rows = div()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(theme::line());
+        let mut rows = div().rounded(px(6.)).border_1().border_color(theme::line());
         for (n, (site, cookies, storage, identity)) in shown_sites.iter().enumerate() {
             let on = ticked.contains(site);
             let (k, site_c) = (key.to_owned(), site.clone());
@@ -1297,21 +1487,31 @@ impl ThreadView {
                     .py(px(6.))
                     .when(n > 0, |d| d.border_t_1().border_color(theme::line()))
                     .when(pending, |d| {
-                        d.child(Checkbox::new(id(format!("{key}:site:{site}")), on).on_change(
-                            move |_, _, cx| {
-                                let _ = this.update(cx, |v, cx| {
-                                    let p = v.cards.picks.entry(k.clone()).or_default();
-                                    if let Some(at) = p.iter().position(|s| *s == site_c) {
-                                        p.remove(at);
-                                    } else {
-                                        p.push(site_c.clone());
-                                    }
-                                    cx.notify();
-                                });
-                            },
-                        ))
+                        d.child(
+                            Checkbox::new(id(format!("{key}:site:{site}")), on).on_change(
+                                move |_, _, cx| {
+                                    let _ = this.update(cx, |v, cx| {
+                                        let p = v.cards.picks.entry(k.clone()).or_default();
+                                        if let Some(at) = p.iter().position(|s| *s == site_c) {
+                                            p.remove(at);
+                                        } else {
+                                            p.push(site_c.clone());
+                                        }
+                                        cx.notify();
+                                    });
+                                },
+                            ),
+                        )
                     })
-                    .child(div().min_w_0().flex_1().truncate().medium().text_color(theme::fg()).child(site.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .medium()
+                            .text_color(theme::fg())
+                            .child(site.clone()),
+                    )
                     .when(*identity, |d| {
                         d.child(
                             t(11., 16.5)
@@ -1324,11 +1524,20 @@ impl ThreadView {
                                 .child("identity"),
                         )
                     })
-                    .child(t(11., 16.5).flex_none().text_color(theme::faint()).child(format!(
-                        "{cookies} cookie{}{}",
-                        if *cookies == 1. { "" } else { "s" },
-                        if *storage > 0. { format!(" \u{b7} {storage} storage") } else { String::new() }
-                    ))),
+                    .child(
+                        t(11., 16.5)
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .child(format!(
+                                "{cookies} cookie{}{}",
+                                if *cookies == 1. { "" } else { "s" },
+                                if *storage > 0. {
+                                    format!(" \u{b7} {storage} storage")
+                                } else {
+                                    String::new()
+                                }
+                            )),
+                    ),
             );
         }
         let count = ticked.len();
@@ -1346,7 +1555,10 @@ impl ThreadView {
                         .primary()
                         .disabled(busy || count == 0)
                         .icon(Icon::Check, 13.)
-                        .label(format!("Bring {count} site{}", if count == 1 { "" } else { "s" }))
+                        .label(format!(
+                            "Bring {count} site{}",
+                            if count == 1 { "" } else { "s" }
+                        ))
                         .on_click(cx.listener(move |v, _, _, cx| {
                             let mut answer = input.clone();
                             let sites = v.cards.picks.get(&k).cloned().unwrap_or_default();
@@ -1355,7 +1567,13 @@ impl ThreadView {
                             } else {
                                 answer = json!({ "sites": sites });
                             }
-                            v.answer_prompt(&k, "allow", &req, json!({ "decision": "allow", "input": answer }), cx)
+                            v.answer_prompt(
+                                &k,
+                                "allow",
+                                &req,
+                                json!({ "decision": "allow", "input": answer }),
+                                cx,
+                            )
                         })),
                 )
                 .child(
@@ -1491,9 +1709,16 @@ fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement> {
 /// time zone isn't known here, so it's the time as the host wrote it (UTC).
 fn clock_time(iso: &str) -> String {
     let hm = iso.split('T').nth(1).unwrap_or("");
-    let (h, m) = (hm.get(0..2).and_then(|h| h.parse::<u32>().ok()), hm.get(3..5));
+    let (h, m) = (
+        hm.get(0..2).and_then(|h| h.parse::<u32>().ok()),
+        hm.get(3..5),
+    );
     match (h, m) {
-        (Some(h), Some(m)) => format!("{}:{m} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" }),
+        (Some(h), Some(m)) => format!(
+            "{}:{m} {}",
+            if h % 12 == 0 { 12 } else { h % 12 },
+            if h < 12 { "AM" } else { "PM" }
+        ),
         _ => iso.to_owned(),
     }
 }
@@ -1554,13 +1779,23 @@ fn json_text(v: &Value) -> String {
 
 fn value_text(f: &str, v: Option<&Value>) -> String {
     match v {
-        None | Some(Value::Null) => if f == "group_name" { "(none)" } else { "(default)" }.into(),
+        None | Some(Value::Null) => if f == "group_name" {
+            "(none)"
+        } else {
+            "(default)"
+        }
+        .into(),
         Some(Value::Bool(b)) => if *b { "On" } else { "Off" }.into(),
         Some(Value::String(s)) if f == "permission_mode" => mode_label(s).to_owned(),
         Some(Value::Object(o)) if f == "status_scripts" => o
             .iter()
             .map(|(status, script)| {
-                format!("# {status}\n{}", script.as_str().map_or_else(|| json_text(script), str::to_owned))
+                format!(
+                    "# {status}\n{}",
+                    script
+                        .as_str()
+                        .map_or_else(|| json_text(script), str::to_owned)
+                )
             })
             .collect::<Vec<_>>()
             .join("\n\n"),
@@ -1592,12 +1827,26 @@ fn block(text: String, to: bool) -> AnyElement {
         .overflow_hidden()
         .rounded(px(6.))
         .border_1()
-        .border_color(if to { alpha(super::attention(), 0.3) } else { theme::line().into() })
+        .border_color(if to {
+            alpha(super::attention(), 0.3)
+        } else {
+            theme::line().into()
+        })
         .bg(rgb(0x0c0c10))
         .p(px(8.))
         .mono()
-        .text_color(if to { rgb(0xc9c9d6).into() } else { theme::faint() })
-        .map(|d| if text.is_empty() { d.text_color(theme::faint()).child("(empty)") } else { d.child(text) })
+        .text_color(if to {
+            rgb(0xc9c9d6)
+        } else {
+            theme::faint()
+        })
+        .map(|d| {
+            if text.is_empty() {
+                d.text_color(theme::faint()).child("(empty)")
+            } else {
+                d.child(text)
+            }
+        })
         .into_any_element()
 }
 
@@ -1606,7 +1855,10 @@ fn change_detail(i: &Value) -> AnyElement {
     let mut list = div().flex().flex_col().gap(px(12.));
     for c in list_of(field(i, "changes")) {
         let f = shown(field(c, "field"));
-        let (from, to) = (value_text(&f, field(c, "from")), value_text(&f, field(c, "to")));
+        let (from, to) = (
+            value_text(&f, field(c, "from")),
+            value_text(&f, field(c, "to")),
+        );
         let needs = field(c, "needs_approval").and_then(Value::as_bool) == Some(true);
         list = list.child(
             div()
@@ -1616,7 +1868,12 @@ fn change_detail(i: &Value) -> AnyElement {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .child(div().medium().text_color(theme::fg()).child(setting_label(&f).to_owned()))
+                        .child(
+                            div()
+                                .medium()
+                                .text_color(theme::fg())
+                                .child(setting_label(&f).to_owned()),
+                        )
                         .when(needs, |d| {
                             d.child(
                                 t(11., 16.5)
@@ -1630,7 +1887,13 @@ fn change_detail(i: &Value) -> AnyElement {
                         }),
                 )
                 .child(if LONG.contains(&f.as_str()) {
-                    div().flex().flex_col().gap(px(6.)).child(block(from, false)).child(block(to, true)).into_any_element()
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(block(from, false))
+                        .child(block(to, true))
+                        .into_any_element()
                 } else {
                     t(12., 18.)
                         .flex()
@@ -1638,7 +1901,13 @@ fn change_detail(i: &Value) -> AnyElement {
                         .items_center()
                         .gap(px(8.))
                         .mono()
-                        .child(div().truncate().text_color(theme::faint()).line_through().child(from))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(theme::faint())
+                                .line_through()
+                                .child(from),
+                        )
                         .child(icon(Icon::ArrowRight, 12., theme::faint()))
                         .child(div().truncate().text_color(theme::fg()).child(to))
                         .into_any_element()
@@ -1659,8 +1928,20 @@ fn detail_row(label: &str, value: AnyElement) -> AnyElement {
         .flex()
         .items_baseline()
         .gap(px(8.))
-        .child(t(12., 18.).w(px(120.)).flex_none().text_color(theme::faint()).child(label.to_owned()))
-        .child(div().min_w_0().flex_1().text_color(theme::fg()).child(value))
+        .child(
+            t(12., 18.)
+                .w(px(120.))
+                .flex_none()
+                .text_color(theme::faint())
+                .child(label.to_owned()),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .text_color(theme::fg())
+                .child(value),
+        )
         .into_any_element()
 }
 
@@ -1679,7 +1960,13 @@ fn creation_detail(i: &Value) -> AnyElement {
                     .child("Doesn't exist yet: it's created, as a git repository with a README."),
             )
         })
-        .when(exists && !git, |d| d.child(t(12., 18.).text_color(theme::faint()).child("Not a git repository.")))
+        .when(exists && !git, |d| {
+            d.child(
+                t(12., 18.)
+                    .text_color(theme::faint())
+                    .child("Not a git repository."),
+            )
+        })
         .into_any_element();
     t(13., 19.5)
         .flex()
@@ -1720,7 +2007,13 @@ fn creation_detail(i: &Value) -> AnyElement {
 fn status_label(s: &str) -> String {
     crate::task::model::STATUSES
         .iter()
-        .find(|(st, _)| serde_json::to_value(st).ok().and_then(|v| v.as_str().map(str::to_owned)).as_deref() == Some(s))
+        .find(|(st, _)| {
+            serde_json::to_value(st)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .as_deref()
+                == Some(s)
+        })
         .map_or_else(|| s.to_owned(), |(_, label)| (*label).to_owned())
 }
 
@@ -1817,7 +2110,13 @@ mod tests {
         assert_eq!(value_text("group_name", None), "(none)");
         assert_eq!(value_text("model", Some(&Value::Null)), "(default)");
         assert_eq!(value_text("auto_review", Some(&json!(true))), "On");
-        assert_eq!(value_text("permission_mode", Some(&json!("acceptEdits"))), "Accept edits");
-        assert_eq!(value_text("copy_files", Some(&json!([".env", "a"]))), "\".env\"\n\"a\"");
+        assert_eq!(
+            value_text("permission_mode", Some(&json!("acceptEdits"))),
+            "Accept edits"
+        );
+        assert_eq!(
+            value_text("copy_files", Some(&json!([".env", "a"]))),
+            "\".env\"\n\"a\""
+        );
     }
 }

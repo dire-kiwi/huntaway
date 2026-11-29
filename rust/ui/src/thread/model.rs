@@ -175,6 +175,8 @@ pub struct ReportData {
 
 /// A row of a conversation (threadModel.ts's `Item`).
 #[derive(Debug, Clone, PartialEq)]
+// A permission prompt's data is the biggest; rows are kept behind `Rc`s.
+#[allow(clippy::large_enum_variant)]
 pub enum Row {
     User {
         key: String,

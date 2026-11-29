@@ -15,12 +15,13 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use gpui::{
-    AnyElement, Context, Div, IntoElement, ParentElement, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, Context, Div, IntoElement, ParentElement, Styled, Window, div, prelude::*, px,
 };
 use huntaway_a2ui::express::processor::Surface;
-use huntaway_a2ui::{Action, Segment, ThreadEntry, ThreadSurfaces, action_message, clicks_of, segments};
 use huntaway_a2ui::thread::BlockView;
+use huntaway_a2ui::{
+    Action, Segment, ThreadEntry, ThreadSurfaces, action_message, clicks_of, segments,
+};
 use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::{Button, Checkbox, Variant};
 use huntaway_widgets::loading::spinner;
@@ -52,6 +53,8 @@ pub(in crate::thread) struct A2ui {
     opened: HashSet<String>,
     /// Each data-bound field: its surface, data path and whether it holds a number.
     bindings: HashMap<String, (String, String, bool)>,
+    /// The fields made read-only, their surface locked.
+    read_only: HashSet<String>,
     /// Where each slider's track was drawn.
     sliders: HashMap<String, gpui::Bounds<gpui::Pixels>>,
 }
@@ -61,7 +64,10 @@ pub(in crate::thread) struct A2ui {
 /// Whether `v` is a value to work out: a data binding or a function call.
 fn is_dynamic(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
-        o.contains_key("@path") || o.contains_key("path") || o.contains_key("@call") || o.contains_key("call")
+        o.contains_key("@path")
+            || o.contains_key("path")
+            || o.contains_key("@call")
+            || o.contains_key("call")
     })
 }
 
@@ -108,10 +114,18 @@ impl Scope<'_> {
         }
         match v {
             Value::Object(o) if is_dynamic(v) => {
-                if let Some(p) = o.get("@path").or_else(|| o.get("path")).and_then(Value::as_str) {
+                if let Some(p) = o
+                    .get("@path")
+                    .or_else(|| o.get("path"))
+                    .and_then(Value::as_str)
+                {
                     return self.get(p);
                 }
-                let name = o.get("@call").or_else(|| o.get("call")).and_then(Value::as_str).unwrap_or("");
+                let name = o
+                    .get("@call")
+                    .or_else(|| o.get("call"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
                 let args = o
                     .get("args")
                     .map(|a| self.resolve_at(a, depth + 1))
@@ -123,7 +137,9 @@ impl Scope<'_> {
                     .map(|(k, v)| (k.clone(), self.resolve_at(v, depth + 1)))
                     .collect(),
             ),
-            Value::Array(a) => Value::Array(a.iter().map(|v| self.resolve_at(v, depth + 1)).collect()),
+            Value::Array(a) => {
+                Value::Array(a.iter().map(|v| self.resolve_at(v, depth + 1)).collect())
+            }
             _ => v.clone(),
         }
     }
@@ -142,7 +158,9 @@ impl Scope<'_> {
         match name {
             "required" => {
                 let v = arg("value");
-                let ok = !(v.is_null() || v.as_str() == Some("") || v.as_array().is_some_and(Vec::is_empty));
+                let ok = !(v.is_null()
+                    || v.as_str() == Some("")
+                    || v.as_array().is_some_and(Vec::is_empty));
                 valid(ok, "This field is required.")
             }
             "regex" => {
@@ -161,30 +179,47 @@ impl Scope<'_> {
                     .or_else(|| v.as_array().map(Vec::len))
                     .unwrap_or(0) as f64;
                 match (num("min"), num("max")) {
-                    (Some(min), _) if len < min => json!({ "valid": false, "message": format!("Minimum length is {}.", js_num(min)) }),
-                    (_, Some(max)) if len > max => json!({ "valid": false, "message": format!("Maximum length is {}.", js_num(max)) }),
+                    (Some(min), _) if len < min => {
+                        json!({ "valid": false, "message": format!("Minimum length is {}.", js_num(min)) })
+                    }
+                    (_, Some(max)) if len > max => {
+                        json!({ "valid": false, "message": format!("Maximum length is {}.", js_num(max)) })
+                    }
                     _ => json!({ "valid": true }),
                 }
             }
             "numeric" => {
                 let v = arg("value");
-                let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
+                let n = v
+                    .as_f64()
+                    .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
                 match (n, num("min"), num("max")) {
-                    (None, _, _) => json!({ "valid": false, "message": "Value must be a valid number." }),
-                    (Some(n), Some(min), _) if n < min => json!({ "valid": false, "message": format!("Minimum value is {}.", js_num(min)) }),
-                    (Some(n), _, Some(max)) if n > max => json!({ "valid": false, "message": format!("Maximum value is {}.", js_num(max)) }),
+                    (None, _, _) => {
+                        json!({ "valid": false, "message": "Value must be a valid number." })
+                    }
+                    (Some(n), Some(min), _) if n < min => {
+                        json!({ "valid": false, "message": format!("Minimum value is {}.", js_num(min)) })
+                    }
+                    (Some(n), _, Some(max)) if n > max => {
+                        json!({ "valid": false, "message": format!("Maximum value is {}.", js_num(max)) })
+                    }
                     _ => json!({ "valid": true }),
                 }
             }
             "email" => {
                 let ok = arg("value").as_str().is_some_and(is_email);
-                valid(ok, "Please enter a valid email address (e.g. user@example.com).")
+                valid(
+                    ok,
+                    "Please enter a valid email address (e.g. user@example.com).",
+                )
             }
             "and" => Value::Bool(list(&arg("values")).iter().all(truthy)),
             "or" => Value::Bool(list(&arg("values")).iter().any(truthy)),
             "not" => Value::Bool(!truthy(&arg("value"))),
             "formatString" => Value::String(self.format_string(&text_of(&arg("value")))),
-            "formatNumber" | "formatCurrency" | "formatDate" => Value::String(text_of(&arg("value"))),
+            "formatNumber" | "formatCurrency" | "formatDate" => {
+                Value::String(text_of(&arg("value")))
+            }
             "pluralize" => {
                 let n = num("value").unwrap_or(0.);
                 let pick = if n == 1. { arg("one") } else { arg("other") };
@@ -226,7 +261,10 @@ impl Scope<'_> {
         let mut errors = vec![];
         for rule in list(props.get("checks").unwrap_or(&Value::Null)) {
             let condition = rule.get("condition").unwrap_or(&rule);
-            let message = rule.get("message").and_then(Value::as_str).map(str::to_owned);
+            let message = rule
+                .get("message")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
             let path_bound = condition.get("@path").is_some() && condition.get("@call").is_none();
             let got = self.resolve(condition);
             let (ok, said) = match got.as_object().filter(|o| o.contains_key("valid")) {
@@ -257,7 +295,10 @@ impl Scope<'_> {
                     Value::String(s) => Some((s.clone(), self.base.to_owned())),
                     Value::Object(o) => Some((
                         o.get("id")?.as_str()?.to_owned(),
-                        o.get("basePath").and_then(Value::as_str).unwrap_or(self.base).to_owned(),
+                        o.get("basePath")
+                            .and_then(Value::as_str)
+                            .unwrap_or(self.base)
+                            .to_owned(),
                     )),
                     _ => None,
                 })
@@ -270,7 +311,11 @@ impl Scope<'_> {
                     return vec![];
                 };
                 let at = abs_path(path, self.base);
-                let n = self.surface.get(&at).and_then(Value::as_array).map_or(0, |a| a.len().min(MAX_CHILDREN));
+                let n = self
+                    .surface
+                    .get(&at)
+                    .and_then(Value::as_array)
+                    .map_or(0, |a| a.len().min(MAX_CHILDREN));
                 (0..n)
                     .map(|i| (cid.to_owned(), format!("{}/{i}", at.trim_end_matches('/'))))
                     .collect()
@@ -291,7 +336,9 @@ fn truthy(v: &Value) -> bool {
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().is_some_and(|n| n != 0. && !n.is_nan()),
         Value::String(s) => !s.is_empty(),
-        Value::Object(o) if o.contains_key("valid") => truthy(o.get("valid").unwrap_or(&Value::Null)),
+        Value::Object(o) if o.contains_key("valid") => {
+            truthy(o.get("valid").unwrap_or(&Value::Null))
+        }
         _ => true,
     }
 }
@@ -321,13 +368,18 @@ fn is_email(s: &str) -> bool {
     let Some((user, domain)) = s.split_once('@') else {
         return false;
     };
-    let user_ok = !user.is_empty() && user.chars().all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c));
+    let user_ok = !user.is_empty()
+        && user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c));
     let Some((host, tld)) = domain.rsplit_once('.') else {
         return false;
     };
     user_ok
         && !host.is_empty()
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
         && tld.len() >= 2
         && tld.chars().all(|c| c.is_ascii_alphabetic())
 }
@@ -465,10 +517,13 @@ fn label(text: &str) -> Option<AnyElement> {
 
 /// A field's first error, once it's not valid.
 fn field_error(valid: bool, errors: &[String]) -> Option<AnyElement> {
-    errors
-        .first()
-        .filter(|_| !valid)
-        .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(e.clone()).into_any_element())
+    errors.first().filter(|_| !valid).map(|e| {
+        div()
+            .text_tw_xs()
+            .text_color(tw::red_400())
+            .child(e.clone())
+            .into_any_element()
+    })
 }
 
 /// A link to media on the web (`MediaLink`): never loaded, as a URL can carry a secret out.
@@ -484,7 +539,11 @@ fn media_link(url: &str, what: &str, said: &str) -> AnyElement {
         .hover(|s| s.underline())
         .when(safe, |d| d.on_click(move |_, _, cx| cx.open_url(&url)))
         .child(icon(Icon::ExternalLink, 13., theme::accent()))
-        .child(if said.is_empty() { what.to_owned() } else { said.to_owned() })
+        .child(if said.is_empty() {
+            what.to_owned()
+        } else {
+            said.to_owned()
+        })
         .into_any_element()
 }
 
@@ -501,7 +560,9 @@ fn data_image(url: &str) -> Option<Arc<gpui::Image>> {
         _ => return None,
     };
     let bytes = if head.ends_with(";base64") {
-        base64::engine::general_purpose::STANDARD.decode(data).ok()?
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .ok()?
     } else {
         data.as_bytes().to_vec()
     };
@@ -516,14 +577,30 @@ impl ThreadView {
             match &**row {
                 Row::Text { key, text } if text.contains("<a2ui>") => {
                     for s in segments(text) {
-                        if let Segment::A2ui { source, closed: true, offset } = s {
-                            entries.push(ThreadEntry::Block { key: format!("{key}@{offset}"), source });
+                        if let Segment::A2ui {
+                            source,
+                            closed: true,
+                            offset,
+                        } = s
+                        {
+                            entries.push(ThreadEntry::Block {
+                                key: format!("{key}@{offset}"),
+                                source,
+                            });
                         }
                     }
                 }
                 Row::User { key, text, .. } if text.contains("```a2ui-action") => {
-                    for (i, c) in clicks_of(text).map(|c| c.clicks).unwrap_or_default().into_iter().enumerate() {
-                        entries.push(ThreadEntry::Action { key: format!("{key}#{i}"), surface_id: c.action.surface_id });
+                    for (i, c) in clicks_of(text)
+                        .map(|c| c.clicks)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .enumerate()
+                    {
+                        entries.push(ThreadEntry::Action {
+                            key: format!("{key}#{i}"),
+                            surface_id: c.action.surface_id,
+                        });
                     }
                 }
                 _ => {}
@@ -542,7 +619,13 @@ impl ThreadView {
     }
 
     /// An agent's reply that has `<a2ui>` blocks (`Reply`), `key` its row's key.
-    pub(super) fn render_reply(&mut self, key: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_reply(
+        &mut self,
+        key: &str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let parts = segments(text);
         if let [Segment::Markdown { .. }] = parts.as_slice() {
             return self.markdown(key, text, cx).into_any_element();
@@ -550,8 +633,14 @@ impl ThreadView {
         let mut out = div().min_w_0().flex().flex_col();
         for p in parts {
             out = match p {
-                Segment::Markdown { text, offset } => out.child(self.markdown(&format!("{key}/md@{offset}"), &text, cx)),
-                Segment::A2ui { source, closed, offset } => out.child(self.a2ui_block(key, offset, &source, closed, window, cx)),
+                Segment::Markdown { text, offset } => {
+                    out.child(self.markdown(&format!("{key}/md@{offset}"), &text, cx))
+                }
+                Segment::A2ui {
+                    source,
+                    closed,
+                    offset,
+                } => out.child(self.a2ui_block(key, offset, &source, closed, window, cx)),
             };
         }
         out.into_any_element()
@@ -569,7 +658,12 @@ impl ThreadView {
     ) -> AnyElement {
         let key = format!("{row}@{offset}");
         if !closed {
-            return self.blocked(&key, "The block has no closing </a2ui> line: the reply ended before it.", source, cx);
+            return self.blocked(
+                &key,
+                "The block has no closing </a2ui> line: the reply ended before it.",
+                source,
+                cx,
+            );
         }
         let ours = self
             .cards
@@ -581,7 +675,12 @@ impl ThreadView {
             // A subagent's reply: its surfaces would be nobody's to answer.
             return code_block(format!("a2ui-src:{key}"), source, 320., false, None);
         }
-        let view = self.cards.a2ui.surfaces.as_ref().and_then(|s| s.block(&key));
+        let view = self
+            .cards
+            .a2ui
+            .surfaces
+            .as_ref()
+            .and_then(|s| s.block(&key));
         let note = |text: &str| {
             div()
                 .my(px(4.))
@@ -600,7 +699,9 @@ impl ThreadView {
                 .border_color(theme::line())
                 .bg(alpha(theme::panel(), 0.4))
                 .into_any_element(),
-            Some(BlockView::Failed { missing: Some(_), .. }) if self.more() => div()
+            Some(BlockView::Failed {
+                missing: Some(_), ..
+            }) if self.more() => div()
                 .my(px(4.))
                 .flex()
                 .flex_wrap()
@@ -619,9 +720,13 @@ impl ThreadView {
                 )
                 .into_any_element(),
             Some(BlockView::Failed { error, .. }) => self.blocked(&key, &error, source, cx),
-            Some(BlockView::Drawn { superseded: true, .. }) => note("Interactive reply updated below"),
+            Some(BlockView::Drawn {
+                superseded: true, ..
+            }) => note("Interactive reply updated below"),
             Some(BlockView::Drawn { removed: true, .. }) => note("Interactive reply removed"),
-            Some(BlockView::Drawn { surfaces, .. }) if surfaces.is_empty() => div().into_any_element(),
+            Some(BlockView::Drawn { surfaces, .. }) if surfaces.is_empty() => {
+                div().into_any_element()
+            }
             Some(BlockView::Drawn { surfaces, .. }) => {
                 let mut out = div().my(px(8.)).flex().flex_col().gap(px(8.));
                 for s in surfaces {
@@ -638,9 +743,15 @@ impl ThreadView {
                     };
                     let drawn = self.a2ui_component(&s.id, &root, "", locked, true, 0, window, cx);
                     let status = if s.sending {
-                        Some((Some(spinner(11., theme::faint()).into_any_element()), "Sending to the agent\u{2026}"))
+                        Some((
+                            Some(spinner(11., theme::faint()).into_any_element()),
+                            "Sending to the agent\u{2026}",
+                        ))
                     } else if s.answered {
-                        Some((Some(icon(Icon::Check, 11., theme::faint()).into_any_element()), "Sent to the agent"))
+                        Some((
+                            Some(icon(Icon::Check, 11., theme::faint()).into_any_element()),
+                            "Sent to the agent",
+                        ))
                     } else {
                         None
                     };
@@ -669,7 +780,13 @@ impl ThreadView {
     }
 
     /// A block that doesn't draw: what's wrong, its source behind a click (`Blocked`).
-    fn blocked(&mut self, key: &str, error: &str, source: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn blocked(
+        &mut self,
+        key: &str,
+        error: &str,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let open = self.cards.a2ui.opened.contains(key);
         let k = key.to_owned();
         t(12.5, 18.75)
@@ -688,7 +805,12 @@ impl ThreadView {
                     .child(icon(Icon::CircleAlert, 13., tw::amber_400()))
                     .child("This interactive reply couldn't be drawn"),
             )
-            .child(div().mt(px(4.)).text_color(theme::muted()).child(error.to_owned()))
+            .child(
+                div()
+                    .mt(px(4.))
+                    .text_color(theme::muted())
+                    .child(error.to_owned()),
+            )
             .child(
                 div()
                     .id(id(format!("{key}:source")))
@@ -701,9 +823,20 @@ impl ThreadView {
                         }
                         cx.notify();
                     }))
-                    .child(format!("{} Its source", if open { "\u{25be}" } else { "\u{25b8}" })),
+                    .child(format!(
+                        "{} Its source",
+                        if open { "\u{25be}" } else { "\u{25b8}" }
+                    )),
             )
-            .when(open, |d| d.child(div().mt(px(6.)).child(code_block(format!("a2ui-src:{key}"), source, 320., false, None))))
+            .when(open, |d| {
+                d.child(div().mt(px(6.)).child(code_block(
+                    format!("a2ui-src:{key}"),
+                    source,
+                    320.,
+                    false,
+                    None,
+                )))
+            })
             .into_any_element()
     }
 
@@ -724,26 +857,39 @@ impl ThreadView {
         if depth > MAX_DEPTH {
             return div().into_any_element();
         }
-        let Some(surface) = self.cards.a2ui.surfaces.as_ref().and_then(|s| s.surface(sid)).cloned() else {
+        let Some(surface) = self
+            .cards
+            .a2ui
+            .surfaces
+            .as_ref()
+            .and_then(|s| s.surface(sid))
+            .cloned()
+        else {
             return div().into_any_element();
         };
         let Some(comp) = surface.components.get(cid).cloned() else {
             return div().into_any_element();
         };
-        let scope = Scope { surface: &surface, base };
+        let scope = Scope {
+            surface: &surface,
+            base,
+        };
         let raw = &comp.properties;
         let prop = |k: &str| raw.get(k).map(|v| scope.resolve(v)).unwrap_or(Value::Null);
         let text = |k: &str| text_of(&prop(k));
         let (valid, errors) = scope.checks(raw);
         let name = format!("a2ui|{sid}|{cid}|{base}");
-        let child = |v: &mut Self, id_: &str, base: &str, window: &mut Window, cx: &mut Context<Self>| {
-            v.a2ui_component(sid, id_, base, locked, actions, depth + 1, window, cx)
-        };
+        let child =
+            |v: &mut Self, id_: &str, base: &str, window: &mut Window, cx: &mut Context<Self>| {
+                v.a2ui_component(sid, id_, base, locked, actions, depth + 1, window, cx)
+            };
         match comp.ty.as_str() {
             "Text" => {
                 let said = text("text");
                 if str_prop(raw, "variant") == "caption" {
-                    grow(div().text_tw_xs().text_color(theme::muted()), raw).child(said).into_any_element()
+                    grow(div().text_tw_xs().text_color(theme::muted()), raw)
+                        .child(said)
+                        .into_any_element()
                 } else {
                     let md = self.markdown(&format!("a2ui/{sid}/{cid}{base}"), &said, cx);
                     grow(div().min_w_0(), raw).child(md).into_any_element()
@@ -768,21 +914,33 @@ impl ThreadView {
                     None => media_link(&url, "Image", &text("description")),
                 }
             }
-            "Icon" => icon(icon_for(&text("name")), 16., theme::muted()).flex_none().into_any_element(),
+            "Icon" => icon(icon_for(&text("name")), 16., theme::muted())
+                .flex_none()
+                .into_any_element(),
             "Video" => media_link(&text("url"), "Video", ""),
             "AudioPlayer" => media_link(&text("url"), "Audio", &text("description")),
             "Row" | "Column" | "List" => {
                 let kids = scope.children(raw.get("children"));
                 let mut d = match comp.ty.as_str() {
-                    "Row" => align(div().flex().min_w_0().flex_wrap().gap(px(8.)), Some(match str_prop(raw, "align") {
-                        "" => "center",
-                        a => a,
-                    })),
-                    "Column" => align(div().flex().flex_col().min_w_0().gap(px(10.)), Some(str_prop(raw, "align"))),
+                    "Row" => align(
+                        div().flex().min_w_0().flex_wrap().gap(px(8.)),
+                        Some(match str_prop(raw, "align") {
+                            "" => "center",
+                            a => a,
+                        }),
+                    ),
+                    "Column" => align(
+                        div().flex().flex_col().min_w_0().gap(px(10.)),
+                        Some(str_prop(raw, "align")),
+                    ),
                     _ => {
                         let horizontal = str_prop(raw, "direction") == "horizontal";
                         align(
-                            div().flex().min_w_0().gap(px(8.)).map(|d| if horizontal { d } else { d.flex_col() }),
+                            div()
+                                .flex()
+                                .min_w_0()
+                                .gap(px(8.))
+                                .map(|d| if horizontal { d } else { d.flex_col() }),
                             Some(str_prop(raw, "align")),
                         )
                     }
@@ -794,7 +952,10 @@ impl ThreadView {
                 grow(d, raw).into_any_element()
             }
             "Card" => {
-                let inner = raw.get("child").and_then(Value::as_str).map(|c| child(self, c, base, window, cx));
+                let inner = raw
+                    .get("child")
+                    .and_then(Value::as_str)
+                    .map(|c| child(self, c, base, window, cx));
                 grow(
                     div()
                         .min_w_0()
@@ -810,15 +971,34 @@ impl ThreadView {
             }
             "Divider" => {
                 if str_prop(raw, "axis") == "vertical" {
-                    div().w(px(1.)).self_stretch().bg(theme::line()).into_any_element()
+                    div()
+                        .w(px(1.))
+                        .self_stretch()
+                        .bg(theme::line())
+                        .into_any_element()
                 } else {
                     grow(div().h(px(1.)).w_full().bg(theme::line()), raw).into_any_element()
                 }
             }
             "Tabs" => {
-                let tabs: Vec<Value> = list(raw.get("tabs").unwrap_or(&Value::Null)).into_iter().filter(Value::is_object).collect();
-                let at = self.cards.a2ui.tabs.get(&name).copied().unwrap_or(0).min(tabs.len().saturating_sub(1));
-                let mut bar = div().mb(px(8.)).flex().gap(px(4.)).border_b_1().border_color(theme::line());
+                let tabs: Vec<Value> = list(raw.get("tabs").unwrap_or(&Value::Null))
+                    .into_iter()
+                    .filter(Value::is_object)
+                    .collect();
+                let at = self
+                    .cards
+                    .a2ui
+                    .tabs
+                    .get(&name)
+                    .copied()
+                    .unwrap_or(0)
+                    .min(tabs.len().saturating_sub(1));
+                let mut bar = div()
+                    .mb(px(8.))
+                    .flex()
+                    .gap(px(4.))
+                    .border_b_1()
+                    .border_color(theme::line());
                 for (i, tab) in tabs.iter().enumerate() {
                     let n = name.clone();
                     bar = bar.child(
@@ -841,7 +1021,9 @@ impl ThreadView {
                                 v.cards.a2ui.tabs.insert(n.clone(), i);
                                 cx.notify();
                             }))
-                            .child(text_of(&scope.resolve(tab.get("title").unwrap_or(&Value::Null)))),
+                            .child(text_of(
+                                &scope.resolve(tab.get("title").unwrap_or(&Value::Null)),
+                            )),
                     );
                 }
                 let shown = tabs
@@ -849,15 +1031,22 @@ impl ThreadView {
                     .and_then(|t| t.get("child"))
                     .and_then(Value::as_str)
                     .map(|c| child(self, c, base, window, cx));
-                grow(div().min_w_0(), raw).child(bar).children(shown).into_any_element()
+                grow(div().min_w_0(), raw)
+                    .child(bar)
+                    .children(shown)
+                    .into_any_element()
             }
             "Modal" => {
-                let trigger = raw
-                    .get("trigger")
-                    .and_then(Value::as_str)
-                    .map(|c| self.a2ui_component(sid, c, base, locked, false, depth + 1, window, cx));
+                let trigger = raw.get("trigger").and_then(Value::as_str).map(|c| {
+                    self.a2ui_component(sid, c, base, locked, false, depth + 1, window, cx)
+                });
                 let open = !locked
-                    && self.cards.a2ui.modal.as_ref().is_some_and(|(s, c, b)| s == sid && c == cid && b == base);
+                    && self
+                        .cards
+                        .a2ui
+                        .modal
+                        .as_ref()
+                        .is_some_and(|(s, c, b)| s == sid && c == cid && b == base);
                 let content = open.then(|| {
                     raw.get("content")
                         .and_then(Value::as_str)
@@ -879,19 +1068,47 @@ impl ThreadView {
                     )
                     .when_some(content, |d, content| {
                         d.child(
-                            huntaway_widgets::modal::Modal::new(id(format!("{name}:modal")), "", move |_, cx| {
-                                let _ = this.update(cx, |v, cx| {
-                                    v.cards.a2ui.modal = None;
-                                    cx.notify();
-                                });
-                            })
+                            huntaway_widgets::modal::Modal::new(
+                                id(format!("{name}:modal")),
+                                "",
+                                move |_, cx| {
+                                    let _ = this.update(cx, |v, cx| {
+                                        v.cards.a2ui.modal = None;
+                                        cx.notify();
+                                    });
+                                },
+                            )
                             .children(content),
                         )
                     })
                     .into_any_element()
             }
             "Button" => {
-                let inner = raw.get("child").and_then(Value::as_str).map(|c| child(self, c, base, window, cx));
+                let child_id = raw.get("child").and_then(Value::as_str);
+                let words = child_id
+                    .and_then(|c| surface.components.get(c))
+                    .filter(|c| c.ty == "Text" && str_prop(&c.properties, "variant") != "caption")
+                    .map(|c| {
+                        text_of(&scope.resolve(c.properties.get("text").unwrap_or(&Value::Null)))
+                    });
+                let inner = match words {
+                    // A Text in a button: one line of the Markdown's paragraph (prose-sm: 14px on 24px, in the
+                    // text colour), which needs no width to lay out.
+                    Some(words) => Some(
+                        huntaway_widgets::text::sized_text(
+                            window,
+                            words,
+                            theme::SANS,
+                            14.,
+                            gpui::FontWeight::NORMAL,
+                        )
+                        .text_size(px(14.))
+                        .line_height(px(24.))
+                        .text_color(theme::fg())
+                        .into_any_element(),
+                    ),
+                    None => child_id.map(|c| child(self, c, base, window, cx)),
+                };
                 let variant = match str_prop(raw, "variant") {
                     "primary" => Variant::Primary,
                     "borderless" => Variant::Ghost,
@@ -905,7 +1122,8 @@ impl ThreadView {
                     .disabled(!valid)
                     .children(inner);
                 if live {
-                    button = button.on_click(cx.listener(move |v, _, _, cx| v.a2ui_dispatch(&s, &c, &b, cx)));
+                    button = button
+                        .on_click(cx.listener(move |v, _, _, cx| v.a2ui_dispatch(&s, &c, &b, cx)));
                 }
                 grow(div().flex(), raw).child(button).into_any_element()
             }
@@ -913,35 +1131,78 @@ impl ThreadView {
                 let variant = str_prop(raw, "variant").to_owned();
                 let value = text("value");
                 let placeholder = text("placeholder");
-                let path = raw.get("value").and_then(|v| v.get("@path").or_else(|| v.get("path"))).and_then(Value::as_str).map(|p| abs_path(p, base));
-                let input = self.a2ui_input(&name, sid, path, variant == "number", &value, locked, window, cx, |w, cx| {
-                    let i = if variant == "longText" {
-                        TextArea::new(w, cx).with_style(InputStyle { min_lines: 3, ..InputStyle::textarea() })
-                    } else {
-                        TextInput::new(w, cx).with_style(InputStyle::field()).with_password(variant == "obscured")
-                    };
-                    i.with_placeholder(placeholder)
-                });
+                let path = raw
+                    .get("value")
+                    .and_then(|v| v.get("@path").or_else(|| v.get("path")))
+                    .and_then(Value::as_str)
+                    .map(|p| abs_path(p, base));
+                let input = self.a2ui_input(
+                    &name,
+                    sid,
+                    path,
+                    variant == "number",
+                    &value,
+                    locked,
+                    window,
+                    cx,
+                    |w, cx| {
+                        let i = if variant == "longText" {
+                            TextArea::new(w, cx).with_style(InputStyle {
+                                min_lines: 3,
+                                ..InputStyle::textarea()
+                            })
+                        } else {
+                            TextInput::new(w, cx)
+                                .with_style(InputStyle::field())
+                                .with_password(variant == "obscured")
+                        };
+                        i.with_placeholder(placeholder)
+                    },
+                );
+                let area = variant == "longText";
                 grow(div().min_w_0().flex().flex_col().gap(px(6.)), raw)
                     .children(label(&text("label")))
-                    .child(input)
+                    // A text area sits on its line's baseline in the label, the line's descent under it.
+                    .child(div().when(area, |d| d.pb(px(5.6))).child(input))
                     .children(field_error(valid, &errors))
                     .into_any_element()
             }
             "DateTimeInput" => {
                 let date = raw.get("enableDate").and_then(Value::as_bool) != Some(false);
                 let time = raw.get("enableTime").and_then(Value::as_bool) == Some(true);
-                let kind = if date && time { "datetime-local" } else if time { "time" } else { "date" };
+                let kind = if date && time {
+                    "datetime-local"
+                } else if time {
+                    "time"
+                } else {
+                    "date"
+                };
                 let shown = for_input(kind, &text("value"));
-                let path = raw.get("value").and_then(|v| v.get("@path").or_else(|| v.get("path"))).and_then(Value::as_str).map(|p| abs_path(p, base));
+                let path = raw
+                    .get("value")
+                    .and_then(|v| v.get("@path").or_else(|| v.get("path")))
+                    .and_then(Value::as_str)
+                    .map(|p| abs_path(p, base));
                 let hint = match kind {
                     "time" => "hh:mm",
                     "date" => "yyyy-mm-dd",
                     _ => "yyyy-mm-ddThh:mm",
                 };
-                let input = self.a2ui_input(&name, sid, path, false, &shown, locked, window, cx, move |w, cx| {
-                    TextInput::new(w, cx).with_style(InputStyle::field()).with_placeholder(hint)
-                });
+                let input = self.a2ui_input(
+                    &name,
+                    sid,
+                    path,
+                    false,
+                    &shown,
+                    locked,
+                    window,
+                    cx,
+                    move |w, cx| {
+                        TextInput::new(w, cx)
+                            .with_style(InputStyle::field())
+                            .with_placeholder(hint)
+                    },
+                );
                 grow(div().min_w_0().flex().flex_col().gap(px(6.)), raw)
                     .children(label(&text("label")))
                     .child(input)
@@ -949,21 +1210,41 @@ impl ThreadView {
                     .into_any_element()
             }
             "CheckBox" => {
+                self.line(19.5);
                 let on = prop("value") == Value::Bool(true);
-                let path = raw.get("value").and_then(|v| v.get("@path").or_else(|| v.get("path"))).and_then(Value::as_str).map(|p| abs_path(p, base));
+                let path = raw
+                    .get("value")
+                    .and_then(|v| v.get("@path").or_else(|| v.get("path")))
+                    .and_then(Value::as_str)
+                    .map(|p| abs_path(p, base));
                 let this = self.entity.clone();
                 let s = sid.to_owned();
-                grow(t(13., 19.5).flex().items_center().gap(px(8.)).text_color(theme::fg()), raw)
-                    .child(Checkbox::new(id(format!("{name}:check")), on).disabled(locked).on_change(move |checked, _, cx| {
+                // A `<label>`: a click anywhere on it ticks the box.
+                grow(
+                    t(13., 19.5)
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_color(theme::fg()),
+                    raw,
+                )
+                .id(id(format!("{name}:label")))
+                .when(!locked, |d| {
+                    d.on_click(move |_, _, cx| {
                         if let Some(path) = &path {
-                            let _ = this.update(cx, |v, cx| v.a2ui_set(&s, path, Value::Bool(checked), cx));
+                            let _ =
+                                this.update(cx, |v, cx| v.a2ui_set(&s, path, Value::Bool(!on), cx));
                         }
-                    }))
-                    .child(text("label"))
-                    .children(field_error(valid, &errors))
-                    .into_any_element()
+                    })
+                })
+                .child(Checkbox::new(id(format!("{name}:check")), on))
+                .child(text("label"))
+                .children(field_error(valid, &errors))
+                .into_any_element()
             }
-            "ChoicePicker" => self.a2ui_choices(&name, sid, raw, &scope, valid, &errors, locked, window, cx),
+            "ChoicePicker" => {
+                self.a2ui_choices(&name, sid, raw, &scope, valid, &errors, locked, window, cx)
+            }
             "Slider" => self.a2ui_slider(&name, sid, raw, &scope, locked, cx),
             other => div()
                 .text_tw_xs()
@@ -988,18 +1269,29 @@ impl ThreadView {
         make: impl FnOnce(&mut Window, &mut Context<TextInput>) -> TextInput,
     ) -> AnyElement {
         let start = value.to_owned();
-        let input = self.card_input(name.to_owned(), window, cx, move |w, cx| make(w, cx).with_text(&start));
+        let input = self.card_input(name.to_owned(), window, cx, move |w, cx| {
+            make(w, cx).with_text(&start)
+        });
         if let Some(path) = path {
-            self.cards.a2ui.bindings.insert(name.to_owned(), (sid.to_owned(), path, number));
+            self.cards
+                .a2ui
+                .bindings
+                .insert(name.to_owned(), (sid.to_owned(), path, number));
         }
         input.update(cx, |i, cx| {
             if !i.is_focused(window) && i.text() != value {
                 i.set_text(value, cx);
             }
-            if i.is_disabled() != locked {
-                i.set_disabled(locked, window, cx);
-            }
         });
+        // Locked, it takes nothing typed (`inert`), but looks as it did: the surface is faded as a whole.
+        if self.cards.a2ui.read_only.contains(name) != locked {
+            input.update(cx, |i, cx| i.set_read_only(locked, cx));
+            if locked {
+                self.cards.a2ui.read_only.insert(name.to_owned());
+            } else {
+                self.cards.a2ui.read_only.remove(name);
+            }
+        }
         input.into_any_element()
     }
 
@@ -1010,7 +1302,9 @@ impl ThreadView {
         };
         let text = self.input_text(name, cx);
         let value = if number && !text.is_empty() {
-            text.trim().parse::<f64>().map_or(Value::String(text.clone()), |n| json!(n))
+            text.trim()
+                .parse::<f64>()
+                .map_or(Value::String(text.clone()), |n| json!(n))
         } else {
             Value::String(text)
         };
@@ -1019,7 +1313,13 @@ impl ThreadView {
 
     /// Writes `value` at `path` of surface `sid`'s data.
     fn a2ui_set(&mut self, sid: &str, path: &str, value: Value, cx: &mut Context<Self>) {
-        if let Some(s) = self.cards.a2ui.surfaces.as_mut().and_then(|all| all.surface_mut(sid)) {
+        if let Some(s) = self
+            .cards
+            .a2ui
+            .surfaces
+            .as_mut()
+            .and_then(|all| all.surface_mut(sid))
+        {
             let _ = s.set(path, Some(value));
         }
         cx.notify();
@@ -1043,18 +1343,30 @@ impl ThreadView {
             .into_iter()
             .filter(Value::is_object)
             .collect();
-        let selected: Vec<String> = list(&scope.resolve(raw.get("value").unwrap_or(&Value::Null))).iter().map(text_of).collect();
+        let selected: Vec<String> = list(&scope.resolve(raw.get("value").unwrap_or(&Value::Null)))
+            .iter()
+            .map(text_of)
+            .collect();
         let multi = str_prop(raw, "variant") == "multipleSelection";
         let chips = str_prop(raw, "displayStyle") == "chips";
-        let path = raw.get("value").and_then(|v| v.get("@path").or_else(|| v.get("path"))).and_then(Value::as_str).map(|p| abs_path(p, scope.base));
+        let path = raw
+            .get("value")
+            .and_then(|v| v.get("@path").or_else(|| v.get("path")))
+            .and_then(Value::as_str)
+            .map(|p| abs_path(p, scope.base));
         let filterable = raw.get("filterable").and_then(Value::as_bool) == Some(true);
         let filter_name = format!("{name}|filter");
         let filter = filterable.then(|| {
             self.card_input(filter_name.clone(), window, cx, |w, cx| {
-                TextInput::new(w, cx).with_style(InputStyle::field()).with_placeholder("Filter")
+                TextInput::new(w, cx)
+                    .with_style(InputStyle::field())
+                    .with_placeholder("Filter")
             })
         });
         let typed = self.input_text(&filter_name, cx).to_lowercase();
+        if chips {
+            self.line(18.75);
+        }
         let mut list_el = if chips {
             div().flex().flex_wrap().gap(px(6.))
         } else {
@@ -1095,19 +1407,24 @@ impl ThreadView {
                         .py(px(4.))
                         .map(|d| {
                             if on {
-                                d.border_color(alpha(theme::accent(), 0.6)).bg(alpha(theme::accent(), 0.15)).text_color(theme::fg())
+                                d.border_color(alpha(theme::accent(), 0.6))
+                                    .bg(alpha(theme::accent(), 0.15))
+                                    .text_color(theme::fg())
                             } else {
-                                d.border_color(theme::line()).bg(theme::panel()).text_color(theme::muted())
+                                d.border_color(theme::line())
+                                    .bg(theme::panel())
+                                    .text_color(theme::muted())
                             }
                         })
                         .when(!locked, |d| {
-                            d.hover(|s| s.text_color(theme::fg())).on_click(cx.listener(move |v, _, _, cx| pick(v, cx)))
+                            d.hover(|s| s.text_color(theme::fg()))
+                                .on_click(cx.listener(move |v, _, _, cx| pick(v, cx)))
                         })
                         .child(said),
                 );
             } else {
                 let mark = if multi {
-                    Checkbox::new(id(format!("{name}:c{i}")), on).disabled(locked).into_any_element()
+                    Checkbox::new(id(format!("{name}:c{i}")), on).into_any_element()
                 } else {
                     // The browser's radio, in the page's dark scheme.
                     div()
@@ -1117,10 +1434,16 @@ impl ThreadView {
                         .map(|d| {
                             if on {
                                 d.bg(theme::accent()).child(
-                                    div().m(px(3.5)).size(px(6.)).rounded_full().bg(gpui::rgb(0x3b3b3b)),
+                                    div()
+                                        .m(px(3.5))
+                                        .size(px(6.))
+                                        .rounded_full()
+                                        .bg(gpui::rgb(0x3b3b3b)),
                                 )
                             } else {
-                                d.border_1().border_color(gpui::rgb(0x858585)).bg(gpui::rgb(0x3b3b3b))
+                                d.border_1()
+                                    .border_color(gpui::rgb(0x858585))
+                                    .bg(gpui::rgb(0x3b3b3b))
                             }
                         })
                         .into_any_element()
@@ -1132,7 +1455,9 @@ impl ThreadView {
                         .items_center()
                         .gap(px(8.))
                         .text_color(theme::fg())
-                        .when(!locked, |d| d.on_click(cx.listener(move |v, _, _, cx| pick(v, cx))))
+                        .when(!locked, |d| {
+                            d.on_click(cx.listener(move |v, _, _, cx| pick(v, cx)))
+                        })
                         .child(mark)
                         .child(said),
                 );
@@ -1141,7 +1466,14 @@ impl ThreadView {
         let legend = text_of(&scope.resolve(raw.get("label").unwrap_or(&Value::Null)));
         grow(div().min_w_0().flex().flex_col().gap(px(6.)), raw)
             .when(!legend.is_empty(), |d| {
-                d.child(div().mb(px(0.)).text_tw_xs().medium().text_color(theme::muted()).child(legend))
+                d.child(
+                    div()
+                        .mb(px(0.))
+                        .text_tw_xs()
+                        .medium()
+                        .text_color(theme::muted())
+                        .child(legend),
+                )
             })
             .children(filter)
             .child(list_el)
@@ -1150,17 +1482,40 @@ impl ThreadView {
     }
 
     /// `Slider`: its label and value, and a track a click or drag sets.
-    fn a2ui_slider(&mut self, name: &str, sid: &str, raw: &Map<String, Value>, scope: &Scope, locked: bool, cx: &mut Context<Self>) -> AnyElement {
-        let n = |k: &str, d: f64| scope.resolve(raw.get(k).unwrap_or(&Value::Null)).as_f64().filter(|v| v.is_finite()).unwrap_or(d);
+    fn a2ui_slider(
+        &mut self,
+        name: &str,
+        sid: &str,
+        raw: &Map<String, Value>,
+        scope: &Scope,
+        locked: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let n = |k: &str, d: f64| {
+            scope
+                .resolve(raw.get(k).unwrap_or(&Value::Null))
+                .as_f64()
+                .filter(|v| v.is_finite())
+                .unwrap_or(d)
+        };
         let (min, max, steps) = (n("min", 0.), n("max", 100.), n("steps", 0.));
         let value_v = scope.resolve(raw.get("value").unwrap_or(&Value::Null));
         let value = value_v.as_f64().unwrap_or(min);
-        let frac = if max > min { ((value - min) / (max - min)).clamp(0., 1.) } else { 0. };
-        let path = raw.get("value").and_then(|v| v.get("@path").or_else(|| v.get("path"))).and_then(Value::as_str).map(|p| abs_path(p, scope.base));
+        let frac = if max > min {
+            ((value - min) / (max - min)).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let path = raw
+            .get("value")
+            .and_then(|v| v.get("@path").or_else(|| v.get("path")))
+            .and_then(Value::as_str)
+            .map(|p| abs_path(p, scope.base));
         let set_at = {
             let (name, s, path) = (name.to_owned(), sid.to_owned(), path.clone());
             move |v: &mut ThreadView, x: gpui::Pixels, cx: &mut Context<ThreadView>| {
-                let (Some(b), Some(path)) = (v.cards.a2ui.sliders.get(&name).copied(), &path) else {
+                let (Some(b), Some(path)) = (v.cards.a2ui.sliders.get(&name).copied(), &path)
+                else {
                     return;
                 };
                 let f = (f32::from(x - b.origin.x) / f32::from(b.size.width)).clamp(0., 1.) as f64;
@@ -1192,7 +1547,16 @@ impl ThreadView {
                 .absolute()
                 .size_full(),
             )
-            .child(div().absolute().top(px(6.)).left_0().right_0().h(px(4.)).rounded_full().bg(theme::line_strong()))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(6.))
+                    .left_0()
+                    .right_0()
+                    .h(px(4.))
+                    .rounded_full()
+                    .bg(theme::line_strong()),
+            )
             .child(
                 div()
                     .absolute()
@@ -1214,12 +1578,19 @@ impl ThreadView {
                     .bg(theme::accent_strong()),
             )
             .when(!locked, |d| {
-                d.on_mouse_down(gpui::MouseButton::Left, cx.listener(move |v, e: &gpui::MouseDownEvent, _, cx| set_down(v, e.position.x, cx)))
-                    .on_mouse_move(cx.listener(move |v, e: &gpui::MouseMoveEvent, _, cx| {
+                d.on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |v, e: &gpui::MouseDownEvent, _, cx| {
+                        set_down(v, e.position.x, cx)
+                    }),
+                )
+                .on_mouse_move(cx.listener(
+                    move |v, e: &gpui::MouseMoveEvent, _, cx| {
                         if e.pressed_button == Some(gpui::MouseButton::Left) {
                             set_at(v, e.position.x, cx)
                         }
-                    }))
+                    },
+                ))
             });
         grow(div().min_w_0().flex().flex_col().gap(px(6.)), raw)
             .child(
@@ -1229,7 +1600,9 @@ impl ThreadView {
                     .text_tw_xs()
                     .medium()
                     .text_color(theme::muted())
-                    .child(text_of(&scope.resolve(raw.get("label").unwrap_or(&Value::Null))))
+                    .child(text_of(
+                        &scope.resolve(raw.get("label").unwrap_or(&Value::Null)),
+                    ))
                     .child(text_of(&value_v)),
             )
             .child(track)
@@ -1239,32 +1612,70 @@ impl ThreadView {
     /// A click on a button of surface `sid`: its event sent to the agent as the user's message (`send`), the surface
     /// locked until the thread has it; a function call (`openUrl`) done here.
     fn a2ui_dispatch(&mut self, sid: &str, cid: &str, base: &str, cx: &mut Context<Self>) {
-        let Some(surface) = self.cards.a2ui.surfaces.as_ref().and_then(|s| s.surface(sid)).cloned() else {
+        let Some(surface) = self
+            .cards
+            .a2ui
+            .surfaces
+            .as_ref()
+            .and_then(|s| s.surface(sid))
+            .cloned()
+        else {
             return;
         };
         let Some(comp) = surface.components.get(cid) else {
             return;
         };
-        let scope = Scope { surface: &surface, base };
+        let scope = Scope {
+            surface: &surface,
+            base,
+        };
         let Some(action) = comp.properties.get("action") else {
             return;
         };
         let Some(event) = action.get("event") else {
             // `functionCall`/`@call`: openUrl is the one that does something.
             let call = action.get("functionCall").unwrap_or(action);
-            if call.get("@call").or_else(|| call.get("call")).and_then(Value::as_str) == Some("openUrl") {
-                let url = text_of(&scope.resolve(call.get("args").and_then(|a| a.get("url")).unwrap_or(&Value::Null)));
+            if call
+                .get("@call")
+                .or_else(|| call.get("call"))
+                .and_then(Value::as_str)
+                == Some("openUrl")
+            {
+                let url = text_of(
+                    &scope.resolve(
+                        call.get("args")
+                            .and_then(|a| a.get("url"))
+                            .unwrap_or(&Value::Null),
+                    ),
+                );
                 if url.starts_with("http://") || url.starts_with("https://") {
                     cx.open_url(&url);
                 }
             }
             return;
         };
-        let name = event.get("name").and_then(Value::as_str).unwrap_or("").to_owned();
-        let context = match scope.resolve(event.get("context").unwrap_or(&json!({}))) {
-            Value::Object(m) => m,
-            _ => Map::new(),
+        let name = event
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        // A binding to data that isn't there is `undefined`, which JSON leaves out.
+        let missing = |v: &Value| {
+            v.get("@path")
+                .or_else(|| v.get("path"))
+                .and_then(Value::as_str)
+                .is_some_and(|p| surface.get(&abs_path(p, base)).is_none())
         };
+        let context: Map<String, Value> = event
+            .get("context")
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .filter(|(_, v)| !missing(v))
+                    .map(|(k, v)| (k.clone(), scope.resolve(v)))
+                    .collect()
+            })
+            .unwrap_or_default();
         // The line the message starts with: the button's text, when it has one.
         let said = comp
             .properties
@@ -1294,7 +1705,9 @@ impl ThreadView {
         cx.notify();
         let (client, host, sid) = (self.client.clone(), self.host.clone(), sid.to_owned());
         cx.spawn(async move |this: gpui::WeakEntity<Self>, cx| {
-            let sent = client.mutate(&host, "tasks.send", json!({ "id": task, "text": text })).await;
+            let sent = client
+                .mutate(&host, "tasks.send", json!({ "id": task, "text": text }))
+                .await;
             if sent.is_err() {
                 let _ = this.update(cx, |v, cx| {
                     if let Some(all) = v.cards.a2ui.surfaces.as_mut() {
@@ -1309,7 +1722,12 @@ impl ThreadView {
 
     /// A user's message that holds clicks on surfaces (`ActionText`): each click, with what it sent when opened, then
     /// the message's other text.
-    pub(in crate::thread) fn render_clicks(&mut self, key: &str, text: &str, cx: &mut Context<Self>) -> Option<(AnyElement, String)> {
+    pub(in crate::thread) fn render_clicks(
+        &mut self,
+        key: &str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<(AnyElement, String)> {
         if !text.contains("```a2ui-action") {
             return None;
         }
@@ -1318,14 +1736,23 @@ impl ThreadView {
         for (i, c) in found.clicks.iter().enumerate() {
             let k = format!("click:{key}#{i}");
             let open = self.cards.a2ui.opened.contains(&k);
-            let said = if c.label.is_empty() { c.action.name.clone() } else { c.label.clone() };
+            let said = if c.label.is_empty() {
+                c.action.name.clone()
+            } else {
+                c.label.clone()
+            };
             let k2 = k.clone();
             let detail = open.then(|| {
                 let lines: Vec<String> = c
                     .action
                     .context
                     .iter()
-                    .map(|(k, v)| format!("{k}: {}", v.as_str().map_or_else(|| v.to_string(), str::to_owned)))
+                    .map(|(k, v)| {
+                        format!(
+                            "{k}: {}",
+                            v.as_str().map_or_else(|| v.to_string(), str::to_owned)
+                        )
+                    })
                     .collect();
                 t(12., 18.)
                     .mt(px(6.))
@@ -1372,7 +1799,10 @@ mod tests {
         assert_eq!(abs_path("x", ""), "/x");
         assert_eq!(for_input("date", "2026-03-14T00:00:00Z"), "2026-03-14");
         assert_eq!(for_input("time", "2026-03-14T09:30:00Z"), "09:30");
-        assert_eq!(for_input("datetime-local", "2026-03-14"), "2026-03-14T00:00");
+        assert_eq!(
+            for_input("datetime-local", "2026-03-14"),
+            "2026-03-14T00:00"
+        );
         assert!(is_email("a.b@example.com"));
         assert!(!is_email("a@b"));
     }
@@ -1381,9 +1811,15 @@ mod tests {
     fn binds_a_surface_as_the_renderer_does() {
         let mut t = ThreadSurfaces::board();
         let src = "surface(\"f\")\n$/form/name = \"Ivan\"\nname = TextField(\"Name\", $/form/name, checks=[?required])\nsend = Button(Text(\"Go\"), action=Event(\"go\", {name: $/form/name}))\nroot = Column([name, send])\n";
-        t.sync(&[ThreadEntry::Block { key: "m@0".into(), source: src.into() }]);
+        t.sync(&[ThreadEntry::Block {
+            key: "m@0".into(),
+            source: src.into(),
+        }]);
         let s = t.surface("f").unwrap().clone();
-        let scope = Scope { surface: &s, base: "" };
+        let scope = Scope {
+            surface: &s,
+            base: "",
+        };
         let name = &s.components["name"].properties;
         assert_eq!(scope.resolve(&name["value"]), json!("Ivan"));
         assert_eq!(scope.checks(name), (true, vec![]));
@@ -1391,21 +1827,50 @@ mod tests {
         assert_eq!(ctx, json!({ "name": "Ivan" }));
         let mut empty = s.clone();
         empty.set("/form/name", Some(json!(""))).unwrap();
-        let scope = Scope { surface: &empty, base: "" };
-        assert_eq!(scope.checks(name), (false, vec!["Required check failed".to_owned()]));
-        assert_eq!(scope.children(Some(&s.components["root"].properties["children"])).len(), 2);
+        let scope = Scope {
+            surface: &empty,
+            base: "",
+        };
+        assert_eq!(
+            scope.checks(name),
+            (false, vec!["Required check failed".to_owned()])
+        );
+        assert_eq!(
+            scope
+                .children(Some(&s.components["root"].properties["children"]))
+                .len(),
+            2
+        );
     }
 
     #[test]
     fn makes_a_templates_children() {
         let mut t = ThreadSurfaces::board();
         let src = "surface(\"l\")\n$/items = [{n: \"a\"}, {n: \"b\"}]\nitem = Text($n)\nroot = List(_template($/items, item))\n";
-        t.sync(&[ThreadEntry::Block { key: "m@0".into(), source: src.into() }]);
+        t.sync(&[ThreadEntry::Block {
+            key: "m@0".into(),
+            source: src.into(),
+        }]);
         let s = t.surface("l").unwrap().clone();
-        let scope = Scope { surface: &s, base: "" };
+        let scope = Scope {
+            surface: &s,
+            base: "",
+        };
         let kids = scope.children(s.components[&s.root_id].properties.get("children"));
-        assert_eq!(kids, vec![("item".to_owned(), "/items/0".to_owned()), ("item".to_owned(), "/items/1".to_owned())]);
-        let inner = Scope { surface: &s, base: "/items/1" };
-        assert_eq!(inner.resolve(&s.components["item"].properties["text"]), json!("b"));
+        assert_eq!(
+            kids,
+            vec![
+                ("item".to_owned(), "/items/0".to_owned()),
+                ("item".to_owned(), "/items/1".to_owned())
+            ]
+        );
+        let inner = Scope {
+            surface: &s,
+            base: "/items/1",
+        };
+        assert_eq!(
+            inner.resolve(&s.components["item"].properties["text"]),
+            json!("b")
+        );
     }
 }

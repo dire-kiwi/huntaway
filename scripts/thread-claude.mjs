@@ -435,12 +435,12 @@ format = ChoicePicker("Format", options=[{label: "CSV", value: "csv"}, {label: "
 archived = CheckBox("Include archived tasks", $/form/archived)
 notes = TextField("Notes", $/form/notes, variant="longText", placeholder="Anything else to know")
 cancel = Button(Text("Cancel"), action=Event("cancel"), variant="borderless")
-send = Button(Text("Export"), action=Event("export", {name: $/form/name, format: $/form/format, archived: $/form/archived, notes: $/form/notes}), variant="primary")
+send = Button(Text("Send the export"), action=Event("export", {name: $/form/name, format: $/form/format, archived: $/form/archived, notes: $/form/notes}), variant="primary")
 summary = Row([Icon("info"), Text("Exports are kept for a week.", variant="caption")])
 root = Card(Column([Text("**Export the board**"), name, format, archived, notes, Divider(), summary, Row([cancel, send], justify="end")]))
 </a2ui>
 
-It runs once you press **Export**.`
+It runs once you press **Send the export**.`
 
 function a2uiThread() {
   text(A2UI)

@@ -515,6 +515,84 @@
       "outside": 0.1,
       "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same scrolled to the top: the page before the window loaded in front of it. Measured 2.52%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
       "replay": ["wheel -30000", "wheel -30000"]
+    },
+    {
+      "name": "thread.permission",
+      "path": "/t/TES-6",
+      "query": {
+        "page": "thread",
+        "task": "TES-6",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A Bash call asked about, waiting: Allow, Always allow, Deny under its command."
+    },
+    {
+      "name": "thread.question",
+      "path": "/t/TES-7",
+      "query": {
+        "page": "thread",
+        "task": "TES-7",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. Claude's AskUserQuestion with two questions, the second of several picks, each with its own answer's field."
+    },
+    {
+      "name": "thread.plan",
+      "path": "/t/TES-8",
+      "query": {
+        "page": "thread",
+        "task": "TES-8",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A plan presented with ExitPlanMode, waiting: the plan as Markdown, Approve into a mode, Keep planning."
+    },
+    {
+      "name": "thread.board-question",
+      "path": "/t/TES-9",
+      "query": {
+        "page": "thread",
+        "task": "TES-9",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. The board's request_user_input: its options, an answer of one's own and Send."
+    },
+    {
+      "name": "thread.a2ui",
+      "path": "/t/TES-10",
+      "query": {
+        "page": "thread",
+        "task": "TES-10",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An interactive reply: Markdown, then a card of a text field, chips, a checkbox, a text area, a divider, an icon and two buttons."
+    },
+    {
+      "name": "thread.html",
+      "path": "/t/TES-11",
+      "query": {
+        "page": "thread",
+        "task": "TES-11",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An agent's HTML page (html_render) in its frame over the canvas, as tall as the page says."
     }
   ]
 }

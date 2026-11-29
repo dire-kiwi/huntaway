@@ -8,10 +8,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use base64::Engine as _;
-use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*,
-    px,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use huntaway_shared::frame_csp::FRAME_CSP;
 use huntaway_shared::html_render::{
     HTML_RENDER_MAX_HEIGHT, HTML_RENDER_MIN_HEIGHT, HTML_RENDER_THEME, html_render_attachment,
@@ -175,7 +172,10 @@ fn live_theme() -> Vec<(String, String)> {
 /// page, and the board's scripts.
 pub fn page_document(html: &str) -> String {
     let theme = live_theme();
-    let pairs: Vec<(&str, &str)> = theme.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let pairs: Vec<(&str, &str)> = theme
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
     format!(
         "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"{FRAME_CSP}\"><script>({NO_WEB_RTC})()</script>\n{}\n<script>({FIT_FRAME})();({LINKS_IN_NEW_TABS})();({ESCAPE_TO_BOARD})();({WHEEL_TO_BOARD})()</script>",
         html_render_page(html, Some(&pairs))
@@ -239,7 +239,13 @@ impl ThreadView {
         let title = str_of(&call.input, "title").unwrap_or("Page").to_owned();
         let asked_height = number_of(field(&call.input, "height")).map(|h| h as f32);
         if !self.cards.pages.pages.contains_key(&kept.id) {
-            self.load_page(&kept.id, &kept.name, &title, asked_height.map_or(120., clamp_height), cx);
+            self.load_page(
+                &kept.id,
+                &kept.name,
+                &title,
+                asked_height.map_or(120., clamp_height),
+                cx,
+            );
         }
         let page = self.cards.pages.pages.get(&kept.id)?.clone();
         Some(match &page.text {
@@ -251,7 +257,9 @@ impl ThreadView {
                 .px(px(12.))
                 .py(px(8.))
                 .text_color(theme::muted())
-                .child(format!("The page \u{201c}{title}\u{201d} isn't there any more."))
+                .child(format!(
+                    "The page \u{201c}{title}\u{201d} isn't there any more."
+                ))
                 .into_any_element(),
             Text::Loading => t(12.5, 18.75)
                 .h(px(asked_height.map_or(40., clamp_height)))
@@ -263,11 +271,20 @@ impl ThreadView {
                 .child(spinner(12., theme::faint()))
                 .child(title)
                 .into_any_element(),
-            Text::Read(doc, html) => self.page_view(&kept.id, &kept.name, &title, &page, doc, html, cx),
+            Text::Read(doc, html) => {
+                self.page_view(&kept.id, &kept.name, &title, &page, doc, html, cx)
+            }
         })
     }
 
-    fn load_page(&mut self, id_: &str, name: &str, title: &str, height: f32, cx: &mut Context<Self>) {
+    fn load_page(
+        &mut self,
+        id_: &str,
+        name: &str,
+        title: &str,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) {
         self.cards.pages.pages.insert(
             id_.to_owned(),
             Page {
@@ -287,7 +304,9 @@ impl ThreadView {
                 .await;
             let text = got.ok().and_then(|a| {
                 let data = str_of(&a, "data")?;
-                let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .ok()?;
                 Some(String::from_utf8_lossy(&bytes).into_owned())
             });
             let _ = this.update(cx, |v, cx| {
@@ -327,7 +346,8 @@ impl ThreadView {
             return self.page_elsewhere(id_, title, html, cx);
         }
         let toolbar = page.hovered || page.toolbar_hovered;
-        let bar = (page.asked.is_some() && !full).then(|| self.link_bar(id_, page.asked.clone().unwrap_or_default(), cx));
+        let bar = (page.asked.is_some() && !full)
+            .then(|| self.link_bar(id_, page.asked.clone().unwrap_or_default(), cx));
         let (k1, k2, k3) = (id_.to_owned(), id_.to_owned(), id_.to_owned());
         let (name, title_c, html_c) = (name.to_owned(), title.to_owned(), html.clone());
         let tools = div()
@@ -367,7 +387,9 @@ impl ThreadView {
         let body = if full {
             div().w_full().h(px(page.height)).into_any_element()
         } else {
-            let mut f = frame(id_.to_owned(), (**doc).clone()).w_full().h(px(page.height));
+            let mut f = frame(id_.to_owned(), (**doc).clone())
+                .w_full()
+                .h(px(page.height));
             if toolbar {
                 f = f.cutout_top_right(4., 4., 62., 34.);
             }
@@ -382,7 +404,13 @@ impl ThreadView {
     }
 
     /// Natively: no frames, so the page opens in the browser.
-    fn page_elsewhere(&mut self, id_: &str, title: &str, html: &Rc<str>, _cx: &mut Context<Self>) -> AnyElement {
+    fn page_elsewhere(
+        &mut self,
+        id_: &str,
+        title: &str,
+        html: &Rc<str>,
+        _cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (html, name) = (html.clone(), format!("{id_}.html"));
         t(12.5, 18.75)
             .flex()
@@ -462,7 +490,11 @@ impl ThreadView {
     }
 
     /// The page shown full screen, over everything: its title, zoom and close, then the page.
-    pub(in crate::thread) fn render_full_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(in crate::thread) fn render_full_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let (page_id, title, zoom) = self.cards.pages.full.clone()?;
         let page = self.cards.pages.pages.get(&page_id)?.clone();
         let Text::Read(doc, _) = &page.text else {
@@ -473,7 +505,10 @@ impl ThreadView {
         let at = ZOOMS.iter().position(|z| *z == zoom).unwrap_or(2);
         let height = page.full_height.unwrap_or(page.height);
         let set_zoom = |z: f32| {
-            move |v: &mut ThreadView, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<ThreadView>| {
+            move |v: &mut ThreadView,
+                  _: &gpui::ClickEvent,
+                  _: &mut Window,
+                  cx: &mut Context<ThreadView>| {
                 if let Some(f) = v.cards.pages.full.as_mut() {
                     f.2 = z;
                 }
@@ -493,7 +528,14 @@ impl ThreadView {
             .items_center()
             .gap(px(4.))
             .text_color(theme::muted())
-            .child(div().min_w_0().flex_1().truncate().text_color(theme::fg()).child(title.clone()))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .text_color(theme::fg())
+                    .child(title.clone()),
+            )
             .child(
                 IconButton::new("full-zoom-out", Icon::Minus, 13.)
                     .title("Zoom out")
@@ -544,44 +586,58 @@ impl ThreadView {
             .bg(theme::bg())
             .p(px(16.))
             .shadow(theme::shadow_2xl(0.5))
-            .child(frame(full_id(&page_id), doc).zoom(zoom).w_full().h(px(height * zoom)));
+            .child(
+                frame(full_id(&page_id), doc)
+                    .zoom(zoom)
+                    .w_full()
+                    .h(px(height * zoom)),
+            );
         Some(
             gpui::deferred(
-                gpui::anchored().position(gpui::point(px(0.), px(0.))).child(
-                    scope.wrap(
-                        div()
-                            .id("full-screen")
-                            .occlude()
-                            .w(viewport.width)
-                            .h(viewport.height)
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(8.))
-                            .bg(black(0.8))
-                            .p(px(16.))
-                            .on_key_down(cx.listener(move |v, e: &gpui::KeyDownEvent, _, cx| {
-                                if e.keystroke.key == "escape" {
-                                    cx.stop_propagation();
-                                    close(v, cx);
-                                }
-                            }))
-                            .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |v, _, _, cx| close(v, cx)))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .min_h_0()
-                                    .flex_1()
-                                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                    .child(bar)
-                                    .children(asked)
-                                    .child(body),
-                            ),
+                gpui::anchored()
+                    .position(gpui::point(px(0.), px(0.)))
+                    .child(
+                        scope.wrap(
+                            div()
+                                .id("full-screen")
+                                .occlude()
+                                .w(viewport.width)
+                                .h(viewport.height)
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(8.))
+                                .bg(black(0.8))
+                                .p(px(16.))
+                                .on_key_down(cx.listener(
+                                    move |v, e: &gpui::KeyDownEvent, _, cx| {
+                                        if e.keystroke.key == "escape" {
+                                            cx.stop_propagation();
+                                            close(v, cx);
+                                        }
+                                    },
+                                ))
+                                .on_mouse_down(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(move |v, _, _, cx| close(v, cx)),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .min_h_0()
+                                        .flex_1()
+                                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                            cx.stop_propagation()
+                                        })
+                                        .child(bar)
+                                        .children(asked)
+                                        .child(body),
+                                ),
+                        ),
                     ),
-                ),
             )
             .priority(20)
             .into_any_element(),
@@ -617,4 +673,3 @@ mod tests {
         assert_eq!(clamp_height(1e9), 20_000.);
     }
 }
-

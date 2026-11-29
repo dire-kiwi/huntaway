@@ -35,10 +35,22 @@ fn remind_label(at: Option<&str>) -> String {
     let v = at.unwrap_or("1d").trim();
     let bare = v.strip_prefix("in ").unwrap_or(v);
     let delay = bare.chars().next().is_some_and(|c| c.is_ascii_digit())
-        && bare.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start().chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && bare
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .trim_start()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
         && !(v.len() > 4 && v[..4].chars().all(|c| c.is_ascii_digit()) && v[4..].starts_with('-'));
     if delay {
-        format!("Remind me {}", if v.starts_with("in ") { v.to_owned() } else { format!("in {v}") })
+        format!(
+            "Remind me {}",
+            if v.starts_with("in ") {
+                v.to_owned()
+            } else {
+                format!("in {v}")
+            }
+        )
     } else {
         format!("Remind me on {v}")
     }
@@ -69,9 +81,18 @@ fn done_label(outcome: &Value) -> String {
 
 impl ThreadView {
     /// `SuggestionsCard`.
-    pub(super) fn render_suggestions(&mut self, key: &str, item_id: &str, data: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_suggestions(
+        &mut self,
+        key: &str,
+        item_id: &str,
+        data: &Value,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rows = list_of(field(data, "suggestions"));
-        let left = rows.iter().filter(|r| field(r, "outcome").is_none_or(Value::is_null)).count();
+        let left = rows
+            .iter()
+            .filter(|r| field(r, "outcome").is_none_or(Value::is_null))
+            .count();
         let n = rows.len();
         let title = shown(field(data, "title"));
         let board = self.client.board().get();
@@ -83,7 +104,11 @@ impl ThreadView {
             let settled = field(row, "outcome").filter(|o| !o.is_null());
             let busy = self.busy(&card).map(str::to_owned);
             let confirm = self.cards.opened.contains(&card);
-            let actions: Vec<String> = list_of(field(row, "actions")).iter().filter_map(Value::as_str).map(str::to_owned).collect();
+            let actions: Vec<String> = list_of(field(row, "actions"))
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
             let remind_at = str_of(row, "remind_at").map(str::to_owned);
             let status = task.as_ref().map(|t| {
                 crate::task::model::STATUSES
@@ -96,19 +121,48 @@ impl ThreadView {
                 .min_w_0()
                 .items_baseline()
                 .gap(px(8.))
-                .child(t(12., 18.).flex_none().mono().text_color(theme::faint()).child(shown(field(row, "key"))))
+                .child(
+                    t(12., 18.)
+                        .flex_none()
+                        .mono()
+                        .text_color(theme::faint())
+                        .child(shown(field(row, "key"))),
+                )
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_color(if settled.is_some() { theme::muted() } else { theme::fg() })
-                        .child(task.as_ref().map_or_else(|| shown(field(row, "title")), |t| t.title.clone())),
+                        .text_color(if settled.is_some() {
+                            theme::muted()
+                        } else {
+                            theme::fg()
+                        })
+                        .child(
+                            task.as_ref()
+                                .map_or_else(|| shown(field(row, "title")), |t| t.title.clone()),
+                        ),
                 )
                 .when_some(status, |d, s| {
-                    d.child(t(11., 16.5).flex_none().rounded(px(4.)).bg(white(0.05)).px(px(6.)).py(px(2.)).text_color(theme::faint()).child(s))
+                    d.child(
+                        t(11., 16.5)
+                            .flex_none()
+                            .rounded(px(4.))
+                            .bg(white(0.05))
+                            .px(px(6.))
+                            .py(px(2.))
+                            .text_color(theme::faint())
+                            .child(s),
+                    )
                 })
                 .when_some(settled, |d, o| {
-                    d.child(outcome(if str_of(o, "choice") == Some("keep") { Tone::Plain } else { Tone::Good }, done_label(o)))
+                    d.child(outcome(
+                        if str_of(o, "choice") == Some("keep") {
+                            Tone::Plain
+                        } else {
+                            Tone::Good
+                        },
+                        done_label(o),
+                    ))
                 });
             let buttons = settled.is_none().then(|| {
                 let mut b = div().mt(px(6.)).flex().flex_wrap().items_center().gap(px(6.));
@@ -165,12 +219,35 @@ impl ThreadView {
                     .when(index > 0, |d| d.border_t_1().border_color(theme::line()))
                     .when(settled.is_some(), |d| d.opacity(0.7))
                     .child(line)
-                    .child(t(12.5, 18.75).mt(px(2.)).text_color(theme::muted()).child(shown(field(row, "reason"))))
-                    .when_some(str_of(row, "message").filter(|_| settled.is_none()).map(str::to_owned), |d, m| {
-                        d.child(t(12., 18.).mt(px(4.)).border_l_2().border_color(theme::line()).pl(px(8.)).text_color(theme::faint()).child(m))
-                    })
+                    .child(
+                        t(12.5, 18.75)
+                            .mt(px(2.))
+                            .text_color(theme::muted())
+                            .child(shown(field(row, "reason"))),
+                    )
+                    .when_some(
+                        str_of(row, "message")
+                            .filter(|_| settled.is_none())
+                            .map(str::to_owned),
+                        |d, m| {
+                            d.child(
+                                t(12., 18.)
+                                    .mt(px(4.))
+                                    .border_l_2()
+                                    .border_color(theme::line())
+                                    .pl(px(8.))
+                                    .text_color(theme::faint())
+                                    .child(m),
+                            )
+                        },
+                    )
                     .children(buttons)
-                    .children(self.cards.errors.get(&card).map(|e| div().mt(px(4.)).child(error_line(e)))),
+                    .children(
+                        self.cards
+                            .errors
+                            .get(&card)
+                            .map(|e| div().mt(px(4.)).child(error_line(e))),
+                    ),
             );
         }
         frame(left > 0)
@@ -181,14 +258,39 @@ impl ThreadView {
                     .items_center()
                     .gap(px(8.))
                     .text_color(theme::faint())
-                    .child(icon(Icon::ListChecks, 14., if left > 0 { attention() } else { theme::faint().into() }))
+                    .child(icon(
+                        Icon::ListChecks,
+                        14.,
+                        if left > 0 {
+                            attention()
+                        } else {
+                            theme::faint().into()
+                        },
+                    ))
                     .child(format!(
                         "The assistant suggests what to do with {}",
-                        if n == 1 { "a task".to_owned() } else { format!("{n} tasks") }
+                        if n == 1 {
+                            "a task".to_owned()
+                        } else {
+                            format!("{n} tasks")
+                        }
                     ))
-                    .child(if left == 0 { outcome(Tone::Good, "all done") } else { outcome(Tone::Plain, format!("{left} to go")) }),
+                    .child(if left == 0 {
+                        outcome(Tone::Good, "all done")
+                    } else {
+                        outcome(Tone::Plain, format!("{left} to go"))
+                    }),
             )
-            .child(t(13.5, 20.25).semibold().text_color(if left > 0 { theme::fg() } else { theme::muted() }).child(title))
+            .child(
+                t(13.5, 20.25)
+                    .semibold()
+                    .text_color(if left > 0 {
+                        theme::fg()
+                    } else {
+                        theme::muted()
+                    })
+                    .child(title),
+            )
             .child(list)
             .into_any_element()
     }

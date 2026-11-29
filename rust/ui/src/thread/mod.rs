@@ -747,39 +747,41 @@ impl Render for ThreadView {
             }
         }))
         .children(full)
-        .child(scope.wrap(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(
-                    list(
-                        state,
-                        cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
-                    )
+        .child(
+            scope.wrap(
+                div()
                     .flex_1()
-                    .h_full(),
-                )
-                .when_some(thumb, |d, (top, height)| {
-                    d.child(
-                        div()
-                            .relative()
-                            .flex_none()
-                            .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
-                            .h_full()
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top(px(top + 2.))
-                                    .left(px(2.))
-                                    .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
-                                    .h(px((height - 4.).max(8.)))
-                                    .rounded_full()
-                                    .bg(theme::scrollbar()),
-                            ),
+                    .min_h_0()
+                    .flex()
+                    .child(
+                        list(
+                            state,
+                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
+                        )
+                        .flex_1()
+                        .h_full(),
                     )
-                }),
-        ))
+                    .when_some(thumb, |d, (top, height)| {
+                        d.child(
+                            div()
+                                .relative()
+                                .flex_none()
+                                .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
+                                .h_full()
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top(px(top + 2.))
+                                        .left(px(2.))
+                                        .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
+                                        .h(px((height - 4.).max(8.)))
+                                        .rounded_full()
+                                        .bg(theme::scrollbar()),
+                                ),
+                        )
+                    }),
+            ),
+        )
     }
 }
 

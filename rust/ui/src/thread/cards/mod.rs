@@ -114,27 +114,58 @@ fn attention() -> Hsla {
 
 /// requestCards.tsx' `Frame`: `rounded-lg border p-3`, waiting `border-line border-l-[3px] border-l-st-attention
 /// bg-panel`, else `border-line bg-panel/60`.
-fn frame(pending: bool) -> Div {
-    let d = div()
-        .relative()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::line())
-        .p(px(12.));
-    if pending {
-        d.border_l(px(3.)).bg(theme::panel()).child(
-            // GPUI draws a box's border in one colour: the left one over it.
-            div()
-                .absolute()
-                .top(px(-1.))
-                .bottom(px(-1.))
-                .left(px(-3.))
-                .w(px(3.))
-                .rounded_l(px(8.))
-                .bg(attention()),
-        )
+fn frame(pending: bool) -> Frame {
+    let inner = div().p(px(12.)).border_color(theme::line());
+    let inner = if pending {
+        // GPUI draws a box's border in one colour: the wide left one is the box behind showing through.
+        inner
+            .rounded_l(px(5.))
+            .rounded_r(px(8.))
+            .border_t_1()
+            .border_r_1()
+            .border_b_1()
+            .pl(px(12.))
+            .bg(theme::panel())
     } else {
-        d.bg(alpha(theme::panel(), 0.6))
+        inner
+            .rounded(px(8.))
+            .border_1()
+            .bg(alpha(theme::panel(), 0.6))
+    };
+    Frame { pending, inner }
+}
+
+/// [`frame`]'s box: its children go in the inner box.
+#[derive(IntoElement)]
+struct Frame {
+    pending: bool,
+    inner: Div,
+}
+
+impl ParentElement for Frame {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.inner.extend(elements)
+    }
+}
+
+impl Styled for Frame {
+    fn style(&mut self) -> &mut gpui::StyleRefinement {
+        self.inner.style()
+    }
+}
+
+impl RenderOnce for Frame {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        if self.pending {
+            div()
+                .rounded(px(8.))
+                .bg(attention())
+                .pl(px(3.))
+                .child(self.inner)
+                .into_any_element()
+        } else {
+            self.inner.into_any_element()
+        }
     }
 }
 
@@ -149,9 +180,7 @@ fn tinted(pending: bool, danger: bool) -> Div {
         (true, true) => d
             .border_color(alpha(tw::red_500(), 0.4))
             .bg(alpha(tw::red_500(), 0.05)),
-        _ => d
-            .border_color(theme::line())
-            .bg(alpha(theme::panel(), 0.6)),
+        _ => d.border_color(theme::line()).bg(alpha(theme::panel(), 0.6)),
     }
 }
 
@@ -232,6 +261,7 @@ struct Asked {
 
 /// requestCards.tsx' `Choice`: a numbered row (its number its key while keys pick in it), ticked when picked; not
 /// clickable once the question's answered (`on_pick` none).
+#[allow(clippy::too_many_arguments)]
 fn choice(
     key: SharedString,
     option: &Asked,
@@ -240,7 +270,7 @@ fn choice(
     multi: bool,
     keys: bool,
     disabled: bool,
-    on_pick: Option<Box<dyn Fn(&mut Window, &mut App)>>,
+    on_pick: OnPick,
 ) -> AnyElement {
     let clickable = on_pick.is_some() && !disabled;
     let mark = div()
@@ -255,7 +285,13 @@ fn choice(
         .mono()
         .text_size(px(11.))
         .line_height(px(16.5))
-        .map(|d| if multi { d.rounded(px(4.)) } else { d.rounded_full() })
+        .map(|d| {
+            if multi {
+                d.rounded(px(4.))
+            } else {
+                d.rounded_full()
+            }
+        })
         .map(|d| {
             if picked {
                 d.border_color(theme::accent())
@@ -351,6 +387,19 @@ impl ThreadView {
         })
     }
 
+    /// A line of `line` px in the card, stacked over the next: what GPUI's whole-pixel line leaves out of Chromium's
+    /// (19.5 is 19 here), told to the row's drift so the rows after it land where Chromium's do.
+    fn line(&self, line: f32) {
+        let gpui = if line.fract() == 0.5 {
+            line.floor()
+        } else {
+            line.round()
+        };
+        if gpui != line {
+            self.drift.add(line - gpui);
+        }
+    }
+
     /// Whether a message has been sent to the agent since message `id` (the card isn't answered any more).
     fn moved_on(&self, id: i64) -> bool {
         self.model.last_sent > id
@@ -444,7 +493,9 @@ impl ThreadView {
         let mut parts = name.splitn(3, '/');
         let (card, field) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
         match field {
-            "feedback" if how == huntaway_editor::Submit::SecondaryEnter => self.plan_key(card, true, cx),
+            "feedback" if how == huntaway_editor::Submit::SecondaryEnter => {
+                self.plan_key(card, true, cx)
+            }
             "other" => self.ask_enter(card, cx),
             "own" => self.question_enter(card, cx),
             "quiz" => self.quiz_enter(card, cx),
@@ -490,6 +541,9 @@ impl ThreadView {
         }
     }
 }
+
+/// What clicking a choice does (none once its question is answered).
+type OnPick = Option<Box<dyn Fn(&mut Window, &mut App)>>;
 
 /// What a key pressed in a card does to the thread.
 type Pick = Box<dyn FnOnce(&mut ThreadView, &mut Window, &mut Context<ThreadView>)>;

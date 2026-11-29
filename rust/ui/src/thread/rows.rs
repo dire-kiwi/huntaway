@@ -1114,8 +1114,11 @@ fn user_bubble(head: AnyElement, rest: &str, auto: bool, drift: &super::text::Dr
                 .when(!rest.is_empty(), |d| {
                     d.child(
                         div().mt(px(6.)).child(
-                            frac_text(rest.to_owned(), Look::new(theme::SANS, 13.5, 20.25, theme::fg()))
-                                .drift(drift),
+                            frac_text(
+                                rest.to_owned(),
+                                Look::new(theme::SANS, 13.5, 20.25, theme::fg()),
+                            )
+                            .drift(drift),
                         ),
                     )
                 }),
