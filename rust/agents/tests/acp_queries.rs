@@ -2,8 +2,6 @@
 //! and `AcpQueries` against a stand-in launcher (a shell script that records what it was given and prints the
 //! listing): the spec in a fresh folder, the config's command line and home, the 10 minutes it keeps them, and why
 //! they can't be listed.
-
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -48,8 +46,7 @@ fn launcher(dir: &Path, out: &str, code: i32, sleep: Option<u32>) -> String {
         "#!/bin/sh\n{{ for a in \"$@\"; do printf '%s\\n' \"[$a]\"; done; echo \"cwd=$(pwd)\"; echo \"home=$GEMINI_HOME\"; cat \"$3\"; echo; }} >> {d}/seen\n{pause}printf '%s\\n' '{out}'\necho \"stderr says why\" >&2\nexit {code}\n"
     );
     let path = dir.join("huntaway");
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(&path, script).unwrap();
     path.to_string_lossy().into_owned()
 }
 

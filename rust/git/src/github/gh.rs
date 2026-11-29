@@ -967,7 +967,6 @@ impl Gh {
 
     /// `<data dir>/gh-shim/gh`, written aside and renamed when it isn't the script already.
     fn write_shim(&self, exe: &str) -> Result<(), GhRefused> {
-        use std::os::unix::fs::PermissionsExt;
         let dir = self.shim_dir();
         let shim = dir.join("gh");
         let script = shim_script(exe);
@@ -977,8 +976,8 @@ impl Gh {
         let tmp = dir.join(format!(".gh-{}", uuid::Uuid::new_v4()));
         (|| -> std::io::Result<()> {
             std::fs::create_dir_all(&dir)?;
-            std::fs::write(&tmp, &script)?;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
+            // Not written by this process: a child forked meanwhile would hold it open, and running it fail.
+            huntaway_platform::proc::write_executable(&tmp, &script)?;
             std::fs::rename(&tmp, &shim)
         })()
         .map_err(|e| refused(format!("couldn't write {}: {e}", shim.display())))

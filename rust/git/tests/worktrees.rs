@@ -141,8 +141,11 @@ async fn a_setup_during_a_teardown_waits_for_it_and_sets_the_worktree_up_again()
 /// A post-checkout hook that waits on `pipe`: `git worktree add` takes a while.
 fn slow_checkout(repo: &str, pipe: &str) {
     let hook = format!("{repo}/.git/hooks/post-checkout");
-    write(&hook, &format!("#!/bin/sh\ncat {pipe} > /dev/null\n"));
-    sh("chmod", &["+x", &hook]);
+    huntaway_platform::proc::write_executable(
+        &hook,
+        format!("#!/bin/sh\ncat {pipe} > /dev/null\n"),
+    )
+    .unwrap();
 }
 
 // HA-262: a task deleted while its worktree was being set up (before the worktree was saved) left the worktree and its

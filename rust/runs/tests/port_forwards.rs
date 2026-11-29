@@ -26,9 +26,7 @@ const CHECK: Duration = Duration::from_millis(50);
 
 fn fake(dir: &Path, name: &str, body: &str) -> String {
     let file = dir.join(name);
-    std::fs::write(&file, format!("#!/bin/bash\n{body}\n")).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(&file, format!("#!/bin/bash\n{body}\n")).unwrap();
     file.to_string_lossy().into_owned()
 }
 
@@ -207,9 +205,14 @@ fn alive(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
+/// How long a real process (tailcat, a fake's script) is waited for: long, as a loaded machine may be slow, and only
+/// spent when it doesn't come.
+const REAL: Duration = Duration::from_secs(60);
+
 /// Whether the process `pid` is gone, waiting for it a while (tailcat's exit is real).
 async fn gone(pid: i32) -> bool {
-    for _ in 0..500 {
+    let deadline = std::time::Instant::now() + REAL;
+    while std::time::Instant::now() < deadline {
         if !alive(pid) {
             return true;
         }
@@ -407,7 +410,8 @@ async fn a_slow_start_doesnt_hold_up_another_ports_and_two_asks_start_one_tailca
     let second = tokio::spawn(async move { f.forward(&t, 5101).await });
     let file = b.dir.path().join("slow.pid");
     let mut pid = 0;
-    for _ in 0..1000 {
+    let deadline = std::time::Instant::now() + REAL;
+    while std::time::Instant::now() < deadline {
         if let Ok(text) = std::fs::read_to_string(&file) {
             pid = text.trim().parse().unwrap();
             break;

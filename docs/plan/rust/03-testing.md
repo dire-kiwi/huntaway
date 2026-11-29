@@ -27,6 +27,16 @@ wall-clock assertions in the unit and service tiers; wait for what the code prod
 of a task) and move time with tokio's paused clock; a dependency is replaced through its trait, never by an
 environment variable read by the code under test.
 
+Tests pass alone and under load (the whole root `cargo test`, several agents building at once):
+
+- A fake program a test writes and runs (a fake gh, claude, codex, docker, a git hook) is written with
+  `huntaway_platform::proc::write_executable`, never `fs::write` and a chmod: a file this process writes is open in
+  every child another test's thread forks meanwhile, and running it then fails with "Text file busy".
+- Where a real process (Chrome, tailcat, a fake's script) is waited for in real time, the wait has a deadline of about
+  a minute, spent only when it doesn't come, and says what it was waiting for.
+- `tokio::select!` picks among ready branches at random: where two outcomes can be ready together (the desktop pane
+  takes a tab and closes its headless page), the branch decides which one it reports.
+
 ## Wire
 
 `tests/parity/wire-cases.json` is a list of RPC calls: a method, its payload, the token (the board's, none, or a wrong

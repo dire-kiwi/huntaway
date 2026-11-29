@@ -333,11 +333,8 @@ async fn deletes_a_pushed_branch_that_couldnt_be_deleted_by_picking_again() {
     let (a, b) = (&f.tasks[0], &f.tasks[1]);
     git(&wt(b), &["push", "-q", "-u", "origin", &branch(b)]);
     let hook = format!("{}/hooks/pre-receive", f.origin);
-    write(&hook, "#!/bin/sh\necho no deleting >&2\nexit 1\n");
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    huntaway_platform::proc::write_executable(&hook, "#!/bin/sh\necho no deleting >&2\nexit 1\n")
+        .unwrap();
     let delete = opts(json!({ "delete_branches": true }));
     let r = x
         .fanout

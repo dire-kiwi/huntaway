@@ -206,7 +206,7 @@ fn with_log(program: String, var: &'static str) -> impl FnOnce(&Path) -> String 
     move |dir: &Path| {
         let wrapper = dir.join("app-server.sh");
         let log = dir.join("sent.jsonl");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &wrapper,
             format!(
                 "#!/bin/sh\n{var}='{}' exec '{program}' \"$@\"\n",
@@ -214,9 +214,6 @@ fn with_log(program: String, var: &'static str) -> impl FnOnce(&Path) -> String 
             ),
         )
         .unwrap();
-        let mut perm = std::fs::metadata(&wrapper).unwrap().permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
-        std::fs::set_permissions(&wrapper, perm).unwrap();
         wrapper.display().to_string()
     }
 }
@@ -229,7 +226,7 @@ async fn old_fake(fields: Value, answer: fn(&Value) -> Value, no_dynamic_tools: 
         let f = dir.join("fake-codex.cjs");
         std::fs::write(&f, FAKE).unwrap();
         let wrapper = dir.join("app-server.sh");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &wrapper,
             format!(
                 "#!/bin/sh\nFAKE_LOG='{}' {} exec node '{}' \"$@\"\n",
@@ -243,9 +240,6 @@ async fn old_fake(fields: Value, answer: fn(&Value) -> Value, no_dynamic_tools: 
             ),
         )
         .unwrap();
-        let mut perm = std::fs::metadata(&wrapper).unwrap().permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
-        std::fs::set_permissions(&wrapper, perm).unwrap();
         wrapper.display().to_string()
     };
     drive(

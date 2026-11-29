@@ -58,7 +58,7 @@ struct Board {
 /// The fake driver as a program of its own over `dir` (its calls logged there).
 fn fake_driver(dir: &Path) -> PathBuf {
     let bin = dir.join("cua-driver");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &bin,
         format!(
             "#!/bin/sh\nHUNTAWAY_FAKE_CUA_DIR='{}' exec '{FAKE}' \"$@\"\n",
@@ -66,8 +66,6 @@ fn fake_driver(dir: &Path) -> PathBuf {
         ),
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     bin
 }
 
