@@ -65,8 +65,12 @@ pub fn nav_item(
             theme::muted()
         })
         .when(active, |d| d.bg(theme::raised()))
-        .when(!active, |d| d.hover(|s| s.bg(white(0.04))))
-        .when(!active && !current, |d| d.hover(|s| s.text_color(theme::fg())))
+        .when(!active, |d| {
+            d.hover(move |s| {
+                let s = s.bg(white(0.04));
+                if current { s } else { s.text_color(theme::fg()) }
+            })
+        })
         .when(current, |d| {
             d.child(
                 div()

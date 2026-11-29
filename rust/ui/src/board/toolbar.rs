@@ -18,7 +18,7 @@ use crate::model::{self, BoardQuery, BoardTasks, FLAGS, KINDS, SortKey, VIEWS, V
 use crate::parts::{icon, text};
 
 /// A control's words (`text-xs`), as wide as Chromium makes them.
-pub fn label(window: &Window, s: &'static str) -> Div {
+pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
     huntaway_widgets::text::sized_text(window, s, theme::SANS, 12., gpui::FontWeight::NORMAL)
 }
 
@@ -1112,12 +1112,12 @@ pub fn filter_bar(
             div()
                 .mr(px(4.))
                 .when(tools, |d| d.ml(px(8.)))
-                .child(format!(
+                .child(self::label(window, format!(
                     "{} of {} task{}",
                     tasks.shown_count,
                     tasks.total,
                     if tasks.total == 1 { "" } else { "s" }
-                ))
+                )))
                 .into_any_element(),
         );
         for s in q.statuses.clone() {
@@ -1125,7 +1125,7 @@ pub fn filter_bar(
                 format!("chip-s-{}", s.as_str()).into(),
                 vec![
                     status_icon(ws(s), 12).into_any_element(),
-                    div().child(model::status_label(s)).into_any_element(),
+                    self::label(window, model::status_label(s)).into_any_element(),
                 ],
                 move |b, cx| {
                     let mut q = b.query.clone();
@@ -1139,7 +1139,7 @@ pub fn filter_bar(
             let label = KINDS.iter().find(|(x, _)| *x == k).map_or("", |x| x.1);
             row.push(chip(
                 format!("chip-k-{label}").into(),
-                vec![div().child(label).into_any_element()],
+                vec![self::label(window, label).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.kinds = model::toggled(&q.kinds, k);
@@ -1152,7 +1152,7 @@ pub fn filter_bar(
             let label = named(&tasks.project_options, &p);
             row.push(chip(
                 format!("chip-p-{p}").into(),
-                vec![div().child(label).into_any_element()],
+                vec![self::label(window, label).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.projects = model::toggled(&q.projects, p.clone());
@@ -1165,7 +1165,7 @@ pub fn filter_bar(
             let label = FLAGS.iter().find(|(x, _)| *x == f).map_or("", |x| x.1);
             row.push(chip(
                 format!("chip-f-{label}").into(),
-                vec![div().child(label).into_any_element()],
+                vec![self::label(window, label).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.flags = model::toggled(&q.flags, f);
@@ -1181,7 +1181,7 @@ pub fn filter_bar(
                 .cursor_pointer()
                 .text_color(theme::muted())
                 .hover(|s| s.text_color(theme::fg()).underline())
-                .child("Clear all")
+                .child(self::label(window, "Clear all"))
                 .on_click(cx.listener(|b, _, _, cx| b.set_query(BoardQuery::default(), cx)))
                 .into_any_element(),
         );

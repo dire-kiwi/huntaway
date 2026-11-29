@@ -29,6 +29,9 @@ pub mod sidebar;
 pub mod token;
 mod vertical;
 
+#[cfg(test)]
+mod tests;
+
 pub use app::AppState;
 pub use huntaway_widgets::theme;
 pub use shell::Shell;

@@ -76,6 +76,11 @@ impl Shell {
         }
     }
 
+    /// The board on show, if the route shows one.
+    pub fn board(&self) -> Option<Entity<TaskBoard>> {
+        self.board.as_ref().map(|(_, b)| b.clone())
+    }
+
     pub fn on_drawn(&mut self, f: impl FnOnce() + 'static) {
         self.on_drawn = Some(Box::new(f));
     }

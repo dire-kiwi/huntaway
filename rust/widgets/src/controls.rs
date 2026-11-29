@@ -372,7 +372,7 @@ pub fn field_box(focused: bool) -> Div {
 }
 
 /// An `<Input>` showing `value`, or its `placeholder` in the faint colour while it's empty. (Typing in it is
-/// [`crate::input::TextInput`]'s; this is its look, for what only shows a value.)
+/// huntaway-editor's `TextInput`'s; this is its look, for what only shows a value.)
 pub fn input(value: &str, placeholder: &str, focused: bool) -> Div {
     field_box(focused)
         .h(px(32.))

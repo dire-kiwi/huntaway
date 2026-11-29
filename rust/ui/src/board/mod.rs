@@ -507,17 +507,18 @@ impl TaskBoard {
         } else {
             vec![]
         };
+        if held.is_empty() {
+            self.commit_move(&task, status, position, &moves, false, unarchive, cx);
+            return;
+        }
+        // Moved anyway from the dialog, once this update is over.
         let view = cx.entity();
-        let go = move |anyway: bool, cx: &mut App| {
+        let go = move |cx: &mut App| {
             view.update(cx, |b, cx| {
-                b.commit_move(&task, status, position, &moves, anyway, unarchive, cx)
+                b.commit_move(&task, status, position, &moves, true, unarchive, cx)
             });
         };
-        if held.is_empty() {
-            go(false, cx);
-        } else {
-            self.ask_todos(&id, status, held, Box::new(move |cx| go(true, cx)), cx);
-        }
+        self.ask_todos(&id, status, held, Box::new(go), cx);
     }
 
     #[allow(clippy::too_many_arguments)]
