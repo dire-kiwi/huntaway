@@ -19,7 +19,7 @@ use gpui::{
 use huntaway_client::board::{Board, HostItem};
 use huntaway_editor::completion::{CompletionItem, Completions, ref_pick, ref_typed};
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
-use huntaway_protocol::domain::{Agent, Project, Status as WireStatus, TaskKind, TaskType};
+use huntaway_protocol::domain::{Agent, Project, Status as WireStatus, Task, TaskKind, TaskType};
 use huntaway_widgets::controls::{Button, Toggle, submit_keys};
 use huntaway_widgets::modal::Modal;
 use huntaway_widgets::status::icon_path;
@@ -34,6 +34,7 @@ use crate::tokens::{
     self, STYLE_PREFIX, STYLE_WORD, Token, all_values, completion_at, find_tokens,
     insert_completion, last_value, resolve_tokens, strip_tokens, style_text,
 };
+use huntaway_a11y::A11yExt as _;
 
 /// Claude's model aliases (`MODEL_ALIASES`), offered by `!` for a Claude config.
 const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
@@ -942,13 +943,24 @@ pub struct NewTask {
     placeholder: String,
     /// The description has been given the keyboard.
     focused: bool,
+    /// The pen it goes in: opened on a pen's tab or row (`pen`).
+    pen: Option<String>,
+    /// HE-120: the other projects it's made in too, as a set across repositories (`AlsoIn`): the list is open, the
+    /// projects picked (by id), and the set's title.
+    also_open: bool,
+    also_in: Vec<String>,
+    set_title: Entity<TextInput>,
     _subs: Vec<gpui::Subscription>,
 }
+
+/// How many other projects a set across repositories takes (the server's `SET_OTHERS_MAX`).
+pub const ALSO_IN_MAX: usize = 7;
 
 impl NewTask {
     pub fn new(
         extras: WeakEntity<Extras>,
         status: Status,
+        pen: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -959,6 +971,7 @@ impl NewTask {
         let source = shared.clone();
         let input = cx.new(|cx| {
             TextArea::new(window, cx)
+                .with_label("Description")
                 .with_style(InputStyle::description())
                 .with_completions(Box::new(move |text, caret| {
                     offer(&source.borrow(), text, caret)
@@ -976,8 +989,26 @@ impl NewTask {
         let base = extras.upgrade().and_then(|e| {
             let e = e.read(cx);
             let profile = e.profile_name()?;
-            task_projects(&e.board, &profile).into_iter().next()
+            let projects = task_projects(&e.board, &profile);
+            // A project's board's new task goes in that project.
+            let own = match &e.scope {
+                Some(crate::model::BoardKind::Project {
+                    host_id,
+                    project_id,
+                }) => projects
+                    .iter()
+                    .find(|p| &*p.host_id == host_id && &p.id == project_id)
+                    .cloned(),
+                _ => None,
+            };
+            own.or_else(|| projects.into_iter().next())
         });
+        let set_title = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .with_placeholder("The set's title")
+                .with_label("Set title")
+        });
+        subs.push(cx.observe(&set_title, |_, _, cx| cx.notify()));
         Self {
             extras,
             input,
@@ -997,8 +1028,52 @@ impl NewTask {
             created: None,
             placeholder: String::new(),
             focused: false,
+            pen,
+            also_open: false,
+            also_in: vec![],
+            set_title,
             _subs: subs,
         }
+    }
+
+    /// The projects a set across repositories can take besides this one (`setProjects`): the profile's others on its
+    /// host, with worktrees, for a code task with a worktree that isn't one of several, starts from nowhere and merges
+    /// into nothing.
+    fn set_projects(&self, facts: &Facts, cx: &App) -> Vec<HostItem<Project>> {
+        let Some(project) = &facts.project else {
+            return vec![];
+        };
+        let ok = facts.code_task
+            && facts.worktree(&self.opts)
+            && facts.named.len() < 2
+            && facts.start_from.is_none()
+            && facts.merges_into.is_none();
+        let Some(e) = self.extras.upgrade().filter(|_| ok) else {
+            return vec![];
+        };
+        e.read(cx)
+            .board
+            .projects
+            .iter()
+            .filter(|p| {
+                p.host_id == project.host_id
+                    && p.profile_id == project.profile_id
+                    && p.id != project.id
+                    && p.use_worktrees
+                    && p.is_git
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The projects picked that it can still take (a `from:` or a scratch task takes them all out).
+    fn also_in(&self, facts: &Facts, cx: &App) -> Vec<String> {
+        let ok = self.set_projects(facts, cx);
+        self.also_in
+            .iter()
+            .filter(|id| ok.iter().any(|p| p.id == **id))
+            .cloned()
+            .collect()
     }
 
     pub fn input(&self) -> &Entity<TextInput> {
@@ -1137,9 +1212,28 @@ impl NewTask {
             facts.named.clone()
         };
         let fanout = (runs.len() > 1).then(new_fanout_id);
+        let also_in = self.also_in(&facts, cx);
+        let set_title = self.set_title.read(cx).text().trim().to_string();
+        if !also_in.is_empty() && set_title.is_empty() {
+            return;
+        }
+        let pen = self.pen.clone();
         let payloads: Vec<Value> = runs
             .iter()
-            .map(|m| facts.payload(&self.opts, m, &self.files, fanout.as_deref()))
+            .map(|m| {
+                let mut p = facts.payload(&self.opts, m, &self.files, fanout.as_deref());
+                // HE-120: a set across repositories, this one its lead, in the pen it's opened in (else the server's
+                // pen named after its title).
+                if !also_in.is_empty() && facts.project.is_some() {
+                    let t = &mut p["task"];
+                    t["also_in"] = json!(also_in);
+                    t["title"] = json!(set_title);
+                    if let Some(pen) = &pen {
+                        t["pen"] = json!(pen);
+                    }
+                }
+                p
+            })
             .collect();
         let host = facts.host_id.clone();
         let kept = facts
@@ -1166,6 +1260,20 @@ impl NewTask {
             }
             let _ = this.update(cx, |d, cx| {
                 d.busy = false;
+                // Made on a pen's tab or row, it goes in the pen (the board says why, if it can't).
+                if let (Some(pen), Some(e)) = (d.pen.clone(), d.extras.upgrade())
+                    && !made.is_empty()
+                {
+                    let tasks: Vec<HostItem<Task>> = made
+                        .iter()
+                        .filter_map(|v| serde_json::from_value::<Task>(v.clone()).ok())
+                        .map(|t| HostItem {
+                            host_id: std::sync::Arc::from(host.as_str()),
+                            item: std::sync::Arc::new(t),
+                        })
+                        .collect();
+                    e.update(cx, |e, cx| e.move_to_pen(tasks, Some(pen), cx));
+                }
                 if let Some(err) = failed {
                     d.err = Some(if made.is_empty() {
                         err
@@ -1526,7 +1634,7 @@ impl Render for NewTask {
         let toggle =
             |id: &'static str, checked: bool, label: &'static str, set: fn(&mut NewTask, bool)| {
                 let this = this.clone();
-                Toggle::new(id, checked, label).on_change(move |v, _, cx| {
+                Toggle::new(id, checked, huntaway_a11y::text(label)).on_change(move |v, _, cx| {
                     let _ = this.update(cx, |d, cx| {
                         set(d, v);
                         cx.notify();
@@ -1582,7 +1690,126 @@ impl Render for NewTask {
         } else {
             format!("Create {}", facts.noun)
         };
+        let set_projects = self.set_projects(&facts, cx);
+        let also_in = self.also_in(&facts, cx);
+        // Cleared once it can't be a set (a `from:`, a scratch task, no worktree), and of a project it can't take, so
+        // taking that out again doesn't bring them back.
+        if also_in.len() != self.also_in.len() {
+            self.also_in = also_in.clone();
+        }
+        // A set's tasks, branch and pen are named after its title, so it needs one.
+        let set_blocked = !also_in.is_empty() && self.set_title.read(cx).text().trim().is_empty();
+        let also_open = !set_projects.is_empty() && (self.also_open || !also_in.is_empty());
+        let also_group = (also_open && facts.project.is_some()).then(|| {
+            let full = also_in.len() >= ALSO_IN_MAX;
+            let picked: Vec<&HostItem<Project>> = set_projects
+                .iter()
+                .filter(|p| also_in.contains(&p.id))
+                .collect();
+            let here = facts.project.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+            let names = picked.iter().map(|p| p.name.clone()).collect::<Vec<_>>().join(", ");
+            let pen_words = match &self.pen {
+                Some(p) => format!("the {p} pen"),
+                None => "a pen named after it".into(),
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(theme::line())
+                .bg(theme::panel())
+                .px(px(10.))
+                .py(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .mr(px(4.))
+                                .text_px(12.)
+                                .text_color(theme::muted())
+                                .child(huntaway_a11y::text("Also in")),
+                        )
+                        .children(set_projects.iter().map(|p| {
+                            let on = also_in.contains(&p.id);
+                            let off = !on && full;
+                            let title = if off {
+                                format!("A set takes {ALSO_IN_MAX} other projects at most")
+                            } else {
+                                p.repo_path.clone()
+                            };
+                            let (this, id) = (this.clone(), p.id.clone());
+                            div()
+                                .id(SharedString::from(format!("also-{}", p.id)))
+                                .child(huntaway_a11y::open(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                        .pressed(on)
+                                        .disabled(off)
+                                        .title(title.clone()),
+                                ))
+                                .tooltip(huntaway_widgets::tooltip::text(title))
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .h(px(24.))
+                                .max_w(px(224.))
+                                .px(px(6.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .text_px(12.)
+                                .map(|d| {
+                                    if on {
+                                        d.border_color(theme::alpha(theme::accent(), 0.5))
+                                            .bg(theme::alpha(theme::accent(), 0.15))
+                                            .text_color(theme::fg())
+                                    } else {
+                                        d.border_color(theme::line()).text_color(theme::muted())
+                                    }
+                                })
+                                .when(off, |d| d.opacity(0.4))
+                                .when(!off, |d| d.cursor_pointer())
+                                .when(on, |d| d.child(icon(Icon::Check, 11., theme::accent())))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .font_family(theme::MONO)
+                                        .text_px(11.)
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text(p.key.clone())),
+                                )
+                                .child(div().truncate().child(huntaway_a11y::text(p.name.clone())))
+                                .on_click(move |_, _, cx| {
+                                    let id = id.clone();
+                                    let _ = this.update(cx, |d, cx| {
+                                        if let Some(i) = d.also_in.iter().position(|x| *x == id) {
+                                            d.also_in.remove(i);
+                                        } else if d.also_in.len() < ALSO_IN_MAX {
+                                            d.also_in.push(id);
+                                        }
+                                        cx.notify();
+                                    });
+                                })
+                        })),
+                )
+                .when(!picked.is_empty(), |d| {
+                    d.child(self.set_title.clone()).child(
+                        div()
+                            .text_px(12.)
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(format!(
+                                "Makes a task in {here} and in {names}, with this title and description, all on one branch and in {pen_words}. This one leads: only its agent starts, and it works in all of their worktrees."
+                            ))),
+                    )
+                })
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Also in"))
+        });
         let busy = self.busy || !self.uploading.is_empty();
+        let has_content = has_content && !set_blocked;
         let submit_click = submit.clone();
         let cancel = close.clone();
 
@@ -1674,6 +1901,15 @@ impl Render for NewTask {
                     .when(facts.host_agents, |d| {
                         d.child(toggle("start-now", self.opts.start, "Start agent now", |d, v| d.opts.start = v))
                     })
+                    // HE-120: a task in other projects too, as a set across repositories.
+                    .when(!set_projects.is_empty(), |d| {
+                        d.child(toggle("also-in", also_open, "Also in other projects", |d, v| {
+                            d.also_open = v;
+                            if !v {
+                                d.also_in.clear();
+                            }
+                        }))
+                    })
                     .child(
                         div()
                             // `-my-1`; on a line of its own (a phone), Chromium gives it its whole 28px line under the toggles.
@@ -1688,78 +1924,90 @@ impl Render for NewTask {
                             .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click)),
                     ),
             )
-            .child(
-                div()
-                    .mt(px(-12.))
-                    .mx(px(if narrow { -12. } else { -16. }))
-                    .mb(px(if narrow { -12. } else { -16. }))
-                    .px(px(if narrow { 12. } else { 16. }))
-                    .pt(px(12.))
-                    .pb(px(if narrow { 12. } else { 16. }))
-                    .bg(theme::panel())
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .when_some(self.err.clone(), |d, e| {
-                        d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
-                    })
-                    .child(
-                        div()
-                            .mx(px(-16.))
-                            .px(px(16.))
-                            .pt(px(16.))
-                            .border_t_1()
-                            .border_color(theme::line())
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .mr_auto()
-                                    .flex()
-                                    .min_w_0()
-                                    .items_center()
-                                    .gap(px(12.))
-                                    .child(toggle("add-another", self.opts.add_another, "Add another", |d, v| {
-                                        d.opts.add_another = v
-                                    }))
-                                    .when_some(self.created.clone(), |d, (key, title)| {
-                                        d.child(
-                                            div()
-                                                .truncate()
-                                                .text_tw_xs()
-                                                .text_color(theme::muted())
-                                                .id("created")
-                                                .tooltip(huntaway_widgets::tooltip::text(title))
-                                                .child(huntaway_a11y::text(format!("Created {key}"))),
-                                        )
-                                    }),
-                            )
-                            .child(Button::new("cancel").ghost().label("Cancel").on_click(move |_, w, cx| cancel(w, cx)))
-                            .child(
-                                Button::new("create")
-                                    .primary()
-                                    .disabled(busy || !has_content)
-                                    // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
-                                    .child(
-                                        huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
-                                            .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
+            .children(also_group);
+        // Its buttons stay at its foot (`ModalFooter`, sticky): a dialog taller than the window scrolls under them.
+        let footer =
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .when_some(self.err.clone(), |d, e| {
+                    d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
+                })
+                .child(
+                    div()
+                        .mx(px(-16.))
+                        .px(px(16.))
+                        .pt(px(16.))
+                        .border_t_1()
+                        .border_color(theme::line())
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .mr_auto()
+                                .flex()
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(12.))
+                                .child(toggle(
+                                    "add-another",
+                                    self.opts.add_another,
+                                    "Add another",
+                                    |d, v| d.opts.add_another = v,
+                                ))
+                                .when_some(self.created.clone(), |d, (key, title)| {
+                                    d.child(
+                                        div()
+                                            .truncate()
+                                            .text_tw_xs()
+                                            .text_color(theme::muted())
+                                            .id("created")
+                                            .tooltip(huntaway_widgets::tooltip::text(title))
+                                            .child(huntaway_a11y::text(format!("Created {key}"))),
                                     )
-                                    // The keys, but on a touch screen (`touch:hidden`).
-                                    .when(!huntaway_widgets::touch(), |b| {
-                                        b.child(
-                                            div()
-                                                .text_px(11.)
-                                                .line_height(px(16.5))
-                                                .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
-                                                .child(submit_keys()),
-                                        )
-                                    })
-                                    .on_click(move |_, w, cx| submit_click(w, cx)),
-                            ),
-                    ),
-            );
+                                }),
+                        )
+                        .child(
+                            Button::new("cancel")
+                                .ghost()
+                                .label("Cancel")
+                                .on_click(move |_, w, cx| cancel(w, cx)),
+                        )
+                        .child(
+                            Button::new("create")
+                                .primary()
+                                .disabled(busy || !has_content)
+                                // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
+                                .child(
+                                    huntaway_widgets::text::sized_text(
+                                        window,
+                                        label,
+                                        theme::SANS,
+                                        13.,
+                                        FontWeight::NORMAL,
+                                    )
+                                    .when(busy || !has_content, |d| {
+                                        d.text_color(gpui::white().opacity(0.5))
+                                    }),
+                                )
+                                // The keys, but on a touch screen (`touch:hidden`).
+                                .when(!huntaway_widgets::touch(), |b| {
+                                    b.child(
+                                        div()
+                                            .text_px(11.)
+                                            .line_height(px(16.5))
+                                            .text_color(gpui::white().opacity(
+                                                if busy || !has_content { 0.3 } else { 0.6 },
+                                            ))
+                                            .child(submit_keys()),
+                                    )
+                                })
+                                .on_click(move |_, w, cx| submit_click(w, cx)),
+                        ),
+                );
 
         // Chromium's line of 14px text, which places it in the header's row.
         let title = div()
@@ -1767,6 +2015,7 @@ impl Render for NewTask {
             .child(huntaway_a11y::styled(title));
         Modal::new("new-task", title, close)
             .max_width(576.)
+            .footer(footer, 12.)
             .keep_on_backdrop(has_content)
             .on_submit(submit)
             .child(body)

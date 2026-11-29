@@ -1485,6 +1485,9 @@ impl Render for TaskBoard {
         } else {
             None
         };
+        let lanes = extras
+            .as_ref()
+            .and_then(|e| crate::lanes::lanes(e, cx).map(|l| (e.clone(), l)));
         let body: AnyElement = match view {
             View::Triage => div()
                 .p(px(32.))
@@ -1517,6 +1520,15 @@ impl Render for TaskBoard {
                         ))
                         .into_any_element()
                 }),
+            // G2.3 hook: the Active and Inactive views' rows of pens (lanes.rs).
+            View::List if lanes.is_some() => {
+                let (e, l) = lanes.as_ref().expect("lanes");
+                crate::lanes::list_lanes(e, l, &tasks, &env, true, window, cx)
+            }
+            View::Board if lanes.is_some() && !narrow => {
+                let (e, l) = lanes.as_ref().expect("lanes");
+                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, cx)
+            }
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
             View::Board if narrow => {
                 column::narrow_columns(self, &tasks, &env, window, cx).into_any_element()
@@ -1554,7 +1566,13 @@ impl Render for TaskBoard {
             .min_h_0()
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|b, e: &gpui::MouseDownEvent, _, cx| b.lasso_down(e, cx)),
+                cx.listener(|b, e: &gpui::MouseDownEvent, window, cx| {
+                    // The lasso's picks are the board's, which Escape lets go: it takes the keyboard.
+                    if e.modifiers.control {
+                        window.focus(&b.focus, cx);
+                    }
+                    b.lasso_down(e, cx)
+                }),
             )
             .on_mouse_move(cx.listener(|b, e: &gpui::MouseMoveEvent, _, cx| b.lasso_move(e, cx)))
             .on_mouse_up(
@@ -1563,6 +1581,12 @@ impl Render for TaskBoard {
             )
             .child(header)
             .children(pen_bar)
+            // G2.3 hook: why a change of pens failed.
+            .children(
+                extras
+                    .as_ref()
+                    .and_then(|e| crate::pens::error_bar(e, narrow, cx)),
+            )
             .children(filter_bar)
             .when_some(self.drop_err.clone(), |d, err| {
                 d.child(
@@ -1592,7 +1616,7 @@ impl Render for TaskBoard {
             .child(body)
             .children(toolbar::overlays(self, &tasks, &env, window, cx))
             .children(lasso::lasso_path(self))
-            .children(lasso::selection_bar(picked, narrow, self.app.clone()))
+            .children(lasso::selection_bar(picked, narrow, self.app.clone(), cx))
             .children(
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),

@@ -123,10 +123,12 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    // In a scroller, a node is placed in its content: where it is plus how far the scroller is scrolled.
+    // In a scroller, a node is placed in its content: where it is plus how far the scroller is scrolled. A node's
+    // "style" attribute is what its element shows of its own (a pen label's colour), after its place.
     const [sx, sy] = parent.scroll ?? [0, 0]
     r.scroll = n.sc ?? null
-    let css = `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px`
+    const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
+    let css = `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px${own ? `;${own}` : ""}`
     if (r.scroll) css += `;overflow:auto;--sw:${r.scroll[2]}px;--sh:${r.scroll[3]}px`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
@@ -149,7 +151,7 @@ export function make_mirror(pull, request, draw) {
       )
     if (n.t === "a") wanted.set("href", "#")
     if (r.scroll) wanted.set("data-a11y-scroll", true)
-    for (const [k, v] of n.a ?? []) wanted.set(k, v)
+    for (const [k, v] of n.a ?? []) if (k !== "style") wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
@@ -391,7 +393,17 @@ export function make_mirror(pull, request, draw) {
   const taskOf = (e) => (e.dataTransfer?.types.includes("text/task-id") ? e.dataTransfer.getData("text/task-id") : "")
   const pointer = (type, x, y, buttons) =>
     canvas()?.dispatchEvent(
-      new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons }),
+      new PointerEvent(type, {
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons,
+      }),
     )
   const dragTask = (id, e) => {
     const src = [...root.querySelectorAll("[data-task]")].find((el) => el.getAttribute("data-task") === id)

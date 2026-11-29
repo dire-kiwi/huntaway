@@ -32,6 +32,18 @@ pub struct MenuItem {
     pub status: Option<crate::Status>,
     pub items: Option<Vec<MenuItem>>,
     pub on_select: Option<OnSelect>,
+    /// What goes before the label (a pen's fence in its colour, a colour's swatch), and a faint count after it.
+    pub lead: Option<Lead>,
+    pub after: Option<SharedString>,
+}
+
+/// What a menu item has before its label.
+#[derive(Clone)]
+pub enum Lead {
+    /// An icon in a colour (`<Fence size={13} style={{ color }} />`).
+    Icon(Icon, gpui::Hsla),
+    /// A round swatch of a colour (`h-3 w-3 rounded-full`).
+    Swatch(gpui::Hsla),
 }
 
 impl MenuItem {
@@ -63,6 +75,15 @@ impl MenuItem {
     }
     pub fn on_select(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(f));
+        self
+    }
+    pub fn lead(mut self, lead: Lead) -> Self {
+        self.lead = Some(lead);
+        self
+    }
+    /// A faint word after the label (a pen's count).
+    pub fn after(mut self, text: impl Into<SharedString>) -> Self {
+        self.after = Some(text.into());
         self
     }
 }
@@ -379,7 +400,32 @@ impl ContextMenu {
                 Node::new(Role::MenuItemRadio).checked(item.checked)
             }
             .focused(l.focused == Some(place) && self.focused_level() == level);
+            let lead = item.lead.clone().map(|l| {
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(19.5))
+                    .child(match l {
+                        Lead::Icon(i, c) => icon(i, 13., c).into_any_element(),
+                        Lead::Swatch(c) => {
+                            div().size(px(12.)).rounded_full().bg(c).into_any_element()
+                        }
+                    })
+            });
             let label = match item.status {
+                _ if lead.is_some() || item.after.is_some() => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(lead)
+                    .child(crate::a11y::text(item.label.clone()))
+                    .children(
+                        item.after
+                            .clone()
+                            .map(|a| div().text_color(theme::faint()).child(crate::a11y::text(a))),
+                    )
+                    .into_any_element(),
                 Some(s) => div()
                     .flex()
                     .items_center()

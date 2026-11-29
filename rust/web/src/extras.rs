@@ -78,6 +78,7 @@ pub fn start(
     let extras = cx.new(|_| {
         let mut e = Extras::new(client.clone(), now_ms);
         e.keep_in(store);
+        e.app = Some(app.downgrade());
         e
     });
     app.update(cx, |a, cx| {

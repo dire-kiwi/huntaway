@@ -55,6 +55,14 @@ pub struct Extras {
     pub error: Option<String>,
     /// The time relative times count from (fixed for screenshots).
     pub now_ms: Option<i64>,
+    /// The page's state (its router and stores), set by the page as it makes this.
+    pub app: Option<gpui::WeakEntity<crate::app::AppState>>,
+    /// A pen tab's menu, its colours, or the inactive pens (Pens.tsx's `menu`).
+    pub menu: Option<Entity<huntaway_widgets::menu::ContextMenu>>,
+    /// A pen's deletion, asked.
+    pub confirm: Option<Entity<huntaway_widgets::modal::ConfirmModal>>,
+    /// The pen's row a dragged task is over, in the Active and Inactive views (its key).
+    pub lane_over: Option<String>,
 }
 
 impl Extras {
@@ -72,6 +80,10 @@ impl Extras {
             new_task: None,
             error: None,
             now_ms,
+            app: None,
+            menu: None,
+            confirm: None,
+            lane_over: None,
         }
     }
 
@@ -119,8 +131,9 @@ impl Extras {
 
     pub fn set_board(&mut self, board: Board, cx: &mut Context<Self>) {
         self.board = board;
-        // A pen tab that's gone shows All.
-        if !self.pen_tab.is_empty()
+        // A pen tab that's gone shows All (once the board has come: a tab kept over a reload waits for its pens).
+        if self.board.loaded
+            && !self.pen_tab.is_empty()
             && !pens::is_pen_view(&self.pen_tab)
             && !self.tabs().iter().any(|t| t.key == self.pen_tab)
         {
@@ -177,7 +190,17 @@ impl Extras {
     /// Sets the board shown (no change, no redraw).
     pub fn set_scope(&mut self, kind: &BoardKind, cx: &mut Context<Self>) {
         if self.scope.as_ref() != Some(kind) {
+            let was = match &self.scope {
+                Some(BoardKind::Profile { name, .. }) => Some(name.clone()),
+                _ => None,
+            };
             self.scope = Some(kind.clone());
+            // A profile's board opens on the tab it was last on (`ia.pen.<profile>`).
+            if let BoardKind::Profile { name, .. } = kind
+                && was.as_deref() != Some(name.as_str())
+            {
+                self.pen_tab = self.saved_tab(name, cx).unwrap_or_default();
+            }
             cx.notify();
         }
     }
@@ -242,6 +265,9 @@ impl Extras {
     }
 
     pub fn pick_tab(&mut self, key: String, cx: &mut Context<Self>) {
+        if let Some(profile) = self.profile_name().filter(|_| self.on_profile_board()) {
+            self.save_tab(&profile, &key, cx);
+        }
         self.pen_tab = key;
         cx.notify();
     }
@@ -322,9 +348,11 @@ impl Extras {
         }
     }
 
+    /// Asks for a pen's name: to rename `renaming`, to put `tasks` in a new pen of it (`useNewPen`), or to make one.
     pub fn start_naming(
         &mut self,
         renaming: Option<PenTab>,
+        tasks: Vec<T>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -339,8 +367,16 @@ impl Extras {
         });
         input.update(cx, |i, cx| i.focus(window, cx));
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
+        // Enter saves it, as the form's submit does.
+        cx.subscribe(&input, |e, _, ev: &huntaway_editor::InputEvent, cx| {
+            if matches!(ev, huntaway_editor::InputEvent::Submit(_)) {
+                e.save_naming(cx);
+            }
+        })
+        .detach();
         self.naming = Some(Naming {
             renaming,
+            tasks,
             input,
             busy: false,
             error: None,
@@ -364,6 +400,14 @@ impl Extras {
         };
         let name = naming.input.read(cx).text().trim().to_string();
         if name.is_empty() || naming.busy {
+            return;
+        }
+        // Tasks into a new pen of the name: why it failed shows on the board, and the dialog closes either way.
+        if !naming.tasks.is_empty() {
+            let tasks = std::mem::take(&mut naming.tasks);
+            self.naming = None;
+            self.move_to_pen(tasks, Some(name), cx);
+            cx.notify();
             return;
         }
         let Some(client) = self.client.clone() else {
@@ -409,11 +453,16 @@ impl Extras {
         naming.error = None;
         cx.notify();
         let key = pens::pen_key(&name);
+        // A new pen's tab shows; a renamed one's does if it was showing.
+        let show = match &naming.renaming {
+            None => true,
+            Some(t) => t.key == self.pen_tab,
+        };
         cx.spawn(async move |this, cx| {
             let mut failed = None;
             for (host, method, payload) in calls {
                 if let Err(e) = client.mutate(&host, method, payload).await {
-                    failed.get_or_insert(e.to_string());
+                    failed.get_or_insert(crate::task::model::error_text(&e).unwrap_or_default());
                 }
             }
             let _ = this.update(cx, |e, cx| {
@@ -426,7 +475,9 @@ impl Extras {
                     }
                     None => {
                         e.naming = None;
-                        e.pen_tab = key;
+                        if show {
+                            e.pick_tab(key, cx);
+                        }
                     }
                 }
                 cx.notify();
@@ -513,10 +564,28 @@ pub fn graph(
     ))
 }
 
-/// Opens the new task dialog, for a task in column `status`.
+/// Opens the new task dialog, for a task in column `status`: on a pen's tab, for a task in its pen.
 pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
+    let pen = {
+        let e = this.read(cx);
+        (e.on_profile_board() && !pens::is_pen_view(&e.pen_tab))
+            .then(|| e.tabs().into_iter().find(|t| t.key == e.pen_tab))
+            .flatten()
+            .map(|t| t.name)
+    };
+    open_new_task_in(this, status, pen, window, cx);
+}
+
+/// Opens the new task dialog for a task in column `status` and in pen `pen` (a pen's row's +).
+pub fn open_new_task_in(
+    this: &Entity<Extras>,
+    status: Status,
+    pen: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let weak = this.downgrade();
-    let dialog = cx.new(|cx| NewTask::new(weak, status, window, cx));
+    let dialog = cx.new(|cx| NewTask::new(weak, status, pen, window, cx));
     this.update(cx, |e, cx| {
         e.new_task = Some(dialog);
         cx.notify();
@@ -531,6 +600,12 @@ pub fn overlays(this: &Entity<Extras>, cx: &App) -> Vec<AnyElement> {
         out.push(div().child(d.clone()).into_any_element());
     }
     out.extend(pens::name_modal(this, cx));
+    if let Some(m) = &e.menu {
+        out.push(huntaway_widgets::menu::ContextMenu::overlay(m, cx).into_any_element());
+    }
+    if let Some(c) = &e.confirm {
+        out.push(div().child(c.clone()).into_any_element());
+    }
     out
 }
 

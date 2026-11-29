@@ -10,16 +10,22 @@ use gpui::{
     AnyElement, App, Entity, Hsla, IntoElement, ParentElement, Rgba, SharedString, Styled, Window,
     div, prelude::*, px, rgb,
 };
+use huntaway_a11y::{Node, Role};
 use huntaway_client::board::{Board, HostItem};
+use huntaway_client::storage::PEN_TAB;
 use huntaway_editor::TextInput;
 use huntaway_protocol::domain::{Pen, PenColor, Task, TaskKind, TaskType};
 use huntaway_widgets::controls::Button;
-use huntaway_widgets::modal::{Modal, modal_footer};
+use huntaway_widgets::menu::{ContextMenu, Lead, MenuClosed, MenuItem};
+use huntaway_widgets::modal::{ConfirmModal, Modal, modal_footer};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, white};
 use huntaway_widgets::{Icon, icon};
+use serde_json::{Value, json};
 
 use crate::extras::Extras;
+use crate::stacks::T;
+use gpui::Context;
 
 /// The Active view under All (HA-292): every task in an active pen, in a row for each. A pen's key is trimmed, so it
 /// never starts with a space as these do.
@@ -246,6 +252,543 @@ pub fn pen_label(board: &Board, host: &str, t: &Task) -> Option<PenLabel> {
     })
 }
 
+// ---- what the board does with pens (penModel.ts) ------------------------------------------------------------------
+
+impl Extras {
+    /// The page's state, if it's still there.
+    pub fn app_state(&self) -> Option<Entity<crate::app::AppState>> {
+        self.app.as_ref()?.upgrade()
+    }
+
+    /// The tab a profile's board was last on (`ia.pen.<profile>`).
+    pub fn saved_tab(&self, profile: &str, cx: &App) -> Option<String> {
+        let app = self.app_state()?;
+        PEN_TAB.of(profile).get(&app.read(cx).store)
+    }
+
+    /// Keeps the tab a profile's board shows (All keeps none).
+    pub fn save_tab(&self, profile: &str, key: &str, cx: &App) {
+        if let Some(app) = self.app_state() {
+            PEN_TAB
+                .of(profile)
+                .set(&app.read(cx).store, (!key.is_empty()).then_some(key));
+        }
+    }
+
+    /// The pens' rows collapsed to their headers on the profile's board (`ia.pen.collapsed.<profile>`).
+    pub fn collapsed_lanes(&self, cx: &App) -> HashSet<String> {
+        let (Some(app), Some(profile)) = (self.app_state(), self.profile_name()) else {
+            return HashSet::new();
+        };
+        app.read(cx)
+            .store
+            .raw(&format!("ia.pen.collapsed.{profile}"))
+            .and_then(|j| serde_json::from_str::<Vec<String>>(&j).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .collect()
+    }
+
+    /// Collapses a pen's row to its header, or opens it again.
+    pub fn toggle_lane(&mut self, key: &str, cx: &mut Context<Self>) {
+        let (Some(app), Some(profile)) = (self.app_state(), self.profile_name()) else {
+            return;
+        };
+        let mut list: Vec<String> = app
+            .read(cx)
+            .store
+            .raw(&format!("ia.pen.collapsed.{profile}"))
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default();
+        match list.iter().position(|k| k == key) {
+            Some(i) => {
+                list.remove(i);
+            }
+            None => list.push(key.to_string()),
+        }
+        let text = serde_json::to_string(&list).unwrap_or_default();
+        app.read(cx)
+            .store
+            .set_raw(&format!("ia.pen.collapsed.{profile}"), Some(&text));
+        cx.notify();
+    }
+
+    /// Says why a change of pens failed, under the tab bar (and over a project's board).
+    pub fn fail(&mut self, msg: String, cx: &mut Context<Self>) {
+        self.error = Some(msg);
+        cx.notify();
+    }
+
+    /// Runs `calls` side by side, and once all have tried, says why the first that failed did (`allTried`, `attempt`).
+    fn attempt(&mut self, calls: Vec<(String, &'static str, Value)>, cx: &mut Context<Self>) {
+        let Some(client) = self.client.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let tries = calls.into_iter().map(|(host, method, payload)| {
+                let client = client.clone();
+                async move { client.mutate(&host, method, payload).await }
+            });
+            let results = futures::future::join_all(tries).await;
+            if let Some(e) = results.into_iter().find_map(Result::err) {
+                let msg = crate::task::model::error_text(&e).unwrap_or_default();
+                let _ = this.update(cx, |e, cx| e.fail(msg, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Moves `tasks` into pen `name` (made on a host that has none by it), or with `None` out of their pens
+    /// (`moveToPen`).
+    pub fn move_to_pen(&mut self, tasks: Vec<T>, name: Option<String>, cx: &mut Context<Self>) {
+        let calls = tasks
+            .iter()
+            .filter(|t| can_pen(t))
+            .filter_map(|t| {
+                let pen = match &name {
+                    None => None,
+                    Some(n) => match self.board.pens.iter().find(|p| {
+                        p.host_id == t.host_id
+                            && p.profile_id == t.profile_id
+                            && pen_key(&p.name) == pen_key(n)
+                    }) {
+                        Some(p) => Some(Some(p.id.clone())),
+                        None => Some(None),
+                    },
+                };
+                // Already there: nothing to do.
+                let same = match (&name, &pen) {
+                    (None, _) => t.pen_id.is_none(),
+                    (Some(_), Some(Some(id))) => t.pen_id.as_deref() == Some(id.as_str()),
+                    _ => false,
+                };
+                (!same).then(|| {
+                    (
+                        t.host_id.to_string(),
+                        "tasks.update",
+                        json!({"id": t.id, "patch": {"pen": name}}),
+                    )
+                })
+            })
+            .collect();
+        self.attempt(calls, cx);
+    }
+
+    /// Does `patch` (a name, `active`, a colour) to each of the tab's pens (`changeTab`).
+    pub fn change_tab(&mut self, tab: &PenTab, patch: Value, cx: &mut Context<Self>) {
+        let calls = tab
+            .pens
+            .iter()
+            .map(|p| {
+                (
+                    p.host_id.to_string(),
+                    "pens.update",
+                    json!({"id": p.id, "patch": patch}),
+                )
+            })
+            .collect();
+        self.attempt(calls, cx);
+    }
+
+    /// Moves a tab to place `to` among `tabs` (inactive ones too), on each host its pens are on (`moveTab`).
+    pub fn move_tab(&mut self, tabs: &[PenTab], tab: &PenTab, to: usize, cx: &mut Context<Self>) {
+        let mut order: Vec<&PenTab> = tabs.iter().filter(|t| t.key != tab.key).collect();
+        order.insert(to.min(order.len()), tab);
+        let calls = tab
+            .pens
+            .iter()
+            .map(|p| {
+                let index = order
+                    .iter()
+                    .flat_map(|t| t.pens.iter().filter(|x| x.host_id == p.host_id))
+                    .position(|x| x.id == p.id)
+                    .unwrap_or(0);
+                (
+                    p.host_id.to_string(),
+                    "pens.update",
+                    json!({"id": p.id, "patch": {"index": index}}),
+                )
+            })
+            .collect();
+        self.attempt(calls, cx);
+    }
+
+    /// The profile on each connected host, the board's own host first (`byHost`).
+    fn profile_hosts(&self) -> Vec<(String, String)> {
+        let Some(name) = self.profile_name() else {
+            return vec![];
+        };
+        let mut out: Vec<(String, String, bool)> = self
+            .board
+            .profiles
+            .iter()
+            .filter(|p| p.name == name)
+            .filter_map(|p| {
+                let h = self.board.hosts.iter().find(|h| *h.id == *p.host_id)?;
+                h.connected
+                    .then(|| (p.host_id.to_string(), p.id.clone(), h.local))
+            })
+            .collect();
+        out.sort_by_key(|(_, _, local)| !*local);
+        out.into_iter().map(|(h, p, _)| (h, p)).collect()
+    }
+
+    /// Opens the thread `method` answers (`pens.thread`, `pens.penThread`) beside the board.
+    fn open_thread(
+        &mut self,
+        host: String,
+        method: &'static str,
+        payload: Value,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(client), Some(app)) = (self.client.clone(), self.app_state()) else {
+            return;
+        };
+        cx.spawn(
+            async move |this, cx| match client.mutate(&host, method, payload).await {
+                Ok(t) => {
+                    if let Some(id) = t["id"].as_str() {
+                        app.update(cx, |a, cx| a.open_task(id, cx));
+                    }
+                }
+                Err(e) => {
+                    let msg = crate::task::model::error_text(&e).unwrap_or_default();
+                    let _ = this.update(cx, |e, cx| e.fail(msg, cx));
+                }
+            },
+        )
+        .detach();
+    }
+
+    /// Opens the profile's pens thread, made the first time (`openPensThread`).
+    pub fn open_pens_thread(&mut self, cx: &mut Context<Self>) {
+        match self.profile_hosts().into_iter().next() {
+            Some((host, profile)) => {
+                self.open_thread(host, "pens.thread", json!({"profile_id": profile}), cx)
+            }
+            None => self.fail("No host with this profile is connected".into(), cx),
+        }
+    }
+
+    /// Opens a tab's pen's own thread, made the first time (`openPenThread`).
+    pub fn open_pen_thread(&mut self, tab: &PenTab, cx: &mut Context<Self>) {
+        let local = self.board.local_host_id.clone();
+        let pen = tab
+            .pens
+            .iter()
+            .find(|p| Some(p.host_id.to_string()) == local)
+            .or(tab.pens.first());
+        if let Some(p) = pen {
+            self.open_thread(
+                p.host_id.to_string(),
+                "pens.penThread",
+                json!({"id": p.id}),
+                cx,
+            );
+        }
+    }
+
+    fn show_menu(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        title: Option<SharedString>,
+        items: Vec<MenuItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = cx.new(|cx| ContextMenu::new(at, title, items, window, cx));
+        cx.subscribe(&menu, |e, _, _: &MenuClosed, cx| {
+            e.menu = None;
+            cx.notify();
+        })
+        .detach();
+        self.menu = Some(menu);
+        cx.notify();
+    }
+
+    /// A tab's menu (`tabMenu`): its thread, rename, colour, active, its place, delete.
+    pub fn open_tab_menu(
+        &mut self,
+        tab: PenTab,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = cx.entity();
+        let tabs = self.tabs();
+        let i = tabs.iter().position(|t| t.key == tab.key).unwrap_or(0);
+        let mut items = vec![];
+        {
+            let (this, tab) = (this.clone(), tab.clone());
+            items.push(
+                MenuItem::new("Open its thread")
+                    .on_select(move |_, cx| this.update(cx, |e, cx| e.open_pen_thread(&tab, cx))),
+            );
+        }
+        {
+            let (this, tab) = (this.clone(), tab.clone());
+            items.push(
+                MenuItem::new("Rename…")
+                    .divider()
+                    .on_select(move |window, cx| {
+                        let tab = tab.clone();
+                        this.update(cx, |e, cx| e.start_naming(Some(tab), vec![], window, cx))
+                    }),
+            );
+        }
+        {
+            // The menu closes as an item is picked, so the colours open in a menu of their own where it was.
+            let (this, tab) = (this.clone(), tab.clone());
+            items.push(MenuItem::new("Colour…").on_select(move |window, cx| {
+                let tab = tab.clone();
+                let this2 = this.clone();
+                window.defer(cx, move |window, cx| {
+                    this2.update(cx, |e, cx| e.open_color_menu(tab, at, window, cx))
+                });
+            }));
+        }
+        {
+            let (this, tab) = (this.clone(), tab.clone());
+            items.push(
+                MenuItem::new(if tab.active {
+                    "Mark inactive"
+                } else {
+                    "Mark active"
+                })
+                .on_select(move |_, cx| {
+                    let tab = tab.clone();
+                    this.update(cx, |e, cx| {
+                        if tab.active && e.pen_tab == tab.key {
+                            e.pick_tab(String::new(), cx);
+                        }
+                        e.change_tab(&tab, json!({"active": !tab.active}), cx)
+                    })
+                }),
+            );
+        }
+        if i > 0 {
+            let (this, tab, tabs) = (this.clone(), tab.clone(), tabs.clone());
+            items.push(
+                MenuItem::new("Move left")
+                    .divider()
+                    .on_select(move |_, cx| {
+                        this.update(cx, |e, cx| e.move_tab(&tabs, &tab, i - 1, cx))
+                    }),
+            );
+        }
+        if i + 1 < tabs.len() {
+            let (this, tab, tabs) = (this.clone(), tab.clone(), tabs.clone());
+            let item = MenuItem::new("Move right").on_select(move |_, cx| {
+                this.update(cx, |e, cx| e.move_tab(&tabs, &tab, i + 1, cx))
+            });
+            items.push(if i == 0 { item.divider() } else { item });
+        }
+        {
+            let (this, tab) = (this.clone(), tab.clone());
+            items.push(
+                MenuItem::new("Delete…")
+                    .divider()
+                    .danger()
+                    .on_select(move |_, cx| {
+                        let tab = tab.clone();
+                        this.update(cx, |e, cx| e.ask_delete_tab(tab, cx))
+                    }),
+            );
+        }
+        self.show_menu(at, Some(tab.name.clone().into()), items, window, cx);
+    }
+
+    /// The menu of a tab's colours (`colorMenu`): picking one gives it to each of its pens.
+    pub fn open_color_menu(
+        &mut self,
+        tab: PenTab,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = cx.entity();
+        let items = PEN_COLORS
+            .iter()
+            .map(|&(c, name)| {
+                let (this, tab) = (this.clone(), tab.clone());
+                let label: String = name[..1].to_uppercase() + &name[1..];
+                MenuItem::new(label)
+                    .lead(Lead::Swatch(pen_rgb(c).0.into()))
+                    .checked(tab.color == c)
+                    .on_select(move |_, cx| {
+                        this.update(cx, |e, cx| e.change_tab(&tab, json!({"color": name}), cx))
+                    })
+            })
+            .collect();
+        self.show_menu(
+            at,
+            Some(format!("The {} pen's colour", tab.name).into()),
+            items,
+            window,
+            cx,
+        );
+    }
+
+    /// The inactive pens, to mark one active again and show it.
+    pub fn open_inactive_menu(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = cx.entity();
+        let tabs = self.tabs();
+        let counts = self.counts(&tabs);
+        let items = tabs
+            .iter()
+            .filter(|t| !t.active)
+            .map(|t| {
+                let (this, tab) = (this.clone(), t.clone());
+                MenuItem::new(t.name.clone())
+                    .lead(Lead::Icon(Icon::CirclePlay, theme::fg().into()))
+                    .after(counts.get(&t.key).copied().unwrap_or(0).to_string())
+                    .on_select(move |_, cx| {
+                        let tab = tab.clone();
+                        this.update(cx, |e, cx| {
+                            e.change_tab(&tab, json!({"active": true}), cx);
+                            e.pick_tab(tab.key.clone(), cx);
+                        })
+                    })
+            })
+            .collect();
+        self.show_menu(at, Some("Mark a pen active".into()), items, window, cx);
+    }
+
+    /// Asks before deleting a tab's pens, then deletes them; back to All if it was showing.
+    pub fn ask_delete_tab(&mut self, tab: PenTab, cx: &mut Context<Self>) {
+        let n = self
+            .counts(std::slice::from_ref(&tab))
+            .get(&tab.key)
+            .copied()
+            .unwrap_or(0);
+        let body = format!(
+            "{}{}",
+            if n > 0 {
+                "Its tasks aren't deleted: they stay on the board, in no pen."
+            } else {
+                "It has no tasks."
+            },
+            if tab.pens.iter().any(|p| p.thread_id.is_some()) {
+                " Its own thread is deleted with it."
+            } else {
+                ""
+            }
+        );
+        let this = cx.entity();
+        let close = this.clone();
+        let client = self.client.clone();
+        let modal = cx.new(|_| {
+            ConfirmModal::new(
+                format!("Delete the {} pen?", tab.name),
+                vec![body.into()],
+                "Delete pen",
+                move |window, cx| {
+                    let (client, tab, this) = (client.clone(), tab.clone(), this.clone());
+                    window.spawn(cx, async move |cx| {
+                        let Some(client) = client else {
+                            return Err("Not connected to a server".to_string());
+                        };
+                        let tries =
+                            tab.pens.iter().map(|p| {
+                                let client = client.clone();
+                                let (host, id) = (p.host_id.to_string(), p.id.clone());
+                                async move {
+                                    client.mutate(&host, "pens.delete", json!({"id": id})).await
+                                }
+                            });
+                        let results = futures::future::join_all(tries).await;
+                        if let Some(e) = results.into_iter().find_map(Result::err) {
+                            return Err(crate::task::model::error_text(&e).unwrap_or_default());
+                        }
+                        cx.update(|_, cx| {
+                            this.update(cx, |e, cx| {
+                                if e.pen_tab == tab.key {
+                                    e.pick_tab(String::new(), cx);
+                                }
+                            })
+                        })
+                        .ok();
+                        Ok(())
+                    })
+                },
+                move |_, cx| {
+                    close.update(cx, |e, cx| {
+                        e.confirm = None;
+                        cx.notify();
+                    })
+                },
+            )
+            .danger()
+        });
+        self.confirm = Some(modal);
+        cx.notify();
+    }
+}
+
+/// The picked tasks' pen menu (`PenMenu`): their pens, each "Pen: <name>", New pen…, Out of their pens; picking one
+/// lets them go.
+pub fn open_picked_pen_menu(
+    this: &Entity<Extras>,
+    at: gpui::Point<gpui::Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(app) = this.read(cx).app_state() else {
+        return;
+    };
+    let picked: Vec<String> = app.read(cx).picked.iter().cloned().collect();
+    let Some(first) = picked
+        .iter()
+        .find_map(|id| this.read(cx).board.tasks.get(id))
+        .cloned()
+    else {
+        return;
+    };
+    let items = pen_items(this, &first, &picked, "Pen: ", cx)
+        .into_iter()
+        .map(|mut i| {
+            i.divider = false;
+            let select = i.on_select.take();
+            let app = app.clone();
+            i.on_select(move |window, cx| {
+                if let Some(f) = &select {
+                    f(window, cx);
+                }
+                app.update(cx, |a, cx| a.set_picked([], cx));
+            })
+        })
+        .collect();
+    let n = picked.len();
+    this.update(cx, |e, cx| {
+        e.show_menu(
+            at,
+            Some(format!("Put {n} task{} in a pen", if n == 1 { "" } else { "s" }).into()),
+            items,
+            window,
+            cx,
+        )
+    });
+}
+
+/// The pens' colours, as the server names them (`PEN_COLOR_NAMES`).
+pub const PEN_COLORS: [(PenColor, &str); 10] = [
+    (PenColor::Blue, "blue"),
+    (PenColor::Orange, "orange"),
+    (PenColor::Green, "green"),
+    (PenColor::Pink, "pink"),
+    (PenColor::Violet, "violet"),
+    (PenColor::Teal, "teal"),
+    (PenColor::Amber, "amber"),
+    (PenColor::Red, "red"),
+    (PenColor::Lime, "lime"),
+    (PenColor::Indigo, "indigo"),
+];
+
 /// A tab of the bar: `h-8 border-b-2 px-2.5 text-[12.5px]`, the accent under the picked one.
 fn tab_frame(id: impl Into<SharedString>, selected: bool) -> gpui::Stateful<gpui::Div> {
     div()
@@ -279,7 +822,9 @@ fn count(n: usize) -> impl IntoElement {
 }
 
 /// The profile board's tab bar (`PenTabs`): All, its Active and Inactive views, then a tab for each active pen and
-/// the one picked; the button that makes a pen; the inactive pens, the picked pen's thread and the pens thread.
+/// the one picked; the button that makes a pen; the inactive pens, the picked pen's thread and the pens thread. A task
+/// dropped on a tab goes into its pen (on All, out of its pen); right-clicked (or clicked again), a pen's tab has its
+/// menu.
 pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyElement {
     let e = this.read(cx);
     let tabs = e.tabs();
@@ -293,22 +838,82 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
     let picked = tabs.iter().find(|t| t.key == selected).cloned();
     let narrow = huntaway_widgets::narrow(window);
     let n = |k: &str| counts.get(k).copied().unwrap_or(0);
-
-    let pick = |key: String| {
-        let this = this.clone();
-        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-            this.update(cx, |e, cx| e.pick_tab(key.clone(), cx));
-        }
+    let profile = e.profile_name().unwrap_or_default();
+    // The pens whose own threads are running, and the profile's pens thread.
+    let running = |t: &PenTab| {
+        t.pens.iter().any(|p| {
+            p.thread_id
+                .as_deref()
+                .and_then(|id| e.board.tasks.get(id))
+                .is_some_and(|th| th.running && th.host_id == p.host_id)
+        })
     };
+    let ids = profile_ids(&e.board, &profile);
+    let pens_running = e.board.tasks.values().any(|t| {
+        t.task_type == Some(TaskType::Pens)
+            && t.running
+            && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
+    });
+
     let tab = |key: &str, label: &str, pen: Option<&PenTab>| {
         let sel = selected == key;
+        let title = match pen {
+            Some(p) => format!(
+                "The {} pen: drop a task here to put it in it; right-click (or click it again) for more",
+                p.name
+            ),
+            None => "Every task: drop one here to take it out of its pen".into(),
+        };
+        let (on_click, on_menu, on_drop) = {
+            let (a, b, c) = (this.clone(), this.clone(), this.clone());
+            let (key, pen) = (key.to_string(), pen.cloned());
+            let (pen_b, pen_c) = (pen.clone(), pen.clone());
+            let click = move |ev: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                let (key, pen) = (key.clone(), pen.clone());
+                a.update(cx, |e, cx| match pen {
+                    // The open pen's tab opens its menu, for touch screens, which have no right-click.
+                    Some(p) if e.pen_tab == key => e.open_tab_menu(p, ev.position(), window, cx),
+                    _ => e.pick_tab(key, cx),
+                })
+            };
+            let menu = move |ev: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                if let Some(p) = pen_b.clone() {
+                    cx.stop_propagation();
+                    b.update(cx, |e, cx| e.open_tab_menu(p, ev.position, window, cx));
+                }
+            };
+            let drop = move |d: &crate::board::card::DraggedTask, _: &mut Window, cx: &mut App| {
+                let name = pen_c.as_ref().map(|p| p.name.clone());
+                c.update(cx, |e, cx| {
+                    if let Some(t) = e.board.tasks.get(&d.id).cloned() {
+                        e.move_to_pen(vec![t], name, cx);
+                    }
+                });
+            };
+            (click, menu, drop)
+        };
         tab_frame(format!("pen-tab-{key}"), sel)
+            .child(huntaway_a11y::open(
+                Node::new(Role::Tab)
+                    .key(format!("pen-tab:{key}"))
+                    .selected(sel)
+                    .title(title.clone()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title))
             .px(px(10.))
             .text_px(12.5)
             .line_height(px(18.75))
             .when(pen.is_some_and(|p| !p.active), |d| d.italic())
+            .drag_over::<crate::board::card::DraggedTask>(|s, _, _, _| {
+                s.bg(alpha(theme::accent(), 0.15))
+            })
+            .on_drop(on_drop)
             .when_some(pen, |d, p| {
-                d.child(icon(Icon::Fence, 12., pen_rgb(p.color).0))
+                d.child(if running(p) {
+                    huntaway_widgets::status::running_dot().into_any_element()
+                } else {
+                    icon(Icon::Fence, 12., pen_rgb(p.color).0).into_any_element()
+                })
             })
             .child(
                 div()
@@ -317,42 +922,55 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
                     .child(huntaway_a11y::text(label.to_string())),
             )
             .child(count(n(key)))
-            .on_click(pick(key.to_string()))
+            .on_click(on_click)
+            .on_mouse_down(gpui::MouseButton::Right, on_menu)
     };
-    let view = |key: &str, label: &str, i: Icon| {
-        tab_frame(format!("pen-view-{}", key.trim()), selected == key)
+    let view = |key: &str, label: &str, i: Icon, title: &str| {
+        let sel = selected == key;
+        let pick = {
+            let (this, key) = (this.clone(), key.to_string());
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                this.update(cx, |e, cx| e.pick_tab(key.clone(), cx));
+            }
+        };
+        tab_frame(format!("pen-view-{}", key.trim()), sel)
+            .child(huntaway_a11y::open(
+                Node::new(Role::Tab)
+                    .key(format!("pen-view:{}", key.trim()))
+                    .selected(sel)
+                    .title(title.to_string()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title.to_string()))
             .px(px(8.))
             .text_px(12.)
             .line_height(px(18.))
-            .child(icon(
-                i,
-                12.,
-                if selected == key {
-                    theme::fg()
-                } else {
-                    theme::muted()
-                },
-            ))
+            .child(icon(i, 12., if sel { theme::fg() } else { theme::muted() }))
             .child(huntaway_a11y::text(label.to_string()))
             .child(count(n(key)))
-            .on_click(pick(key.to_string()))
+            .on_click(pick)
     };
-    let thread_button = |id: &str, ic: Icon, label: String| {
-        Button::new(SharedString::from(id.to_string()))
+    let thread_button = |id: &str, ic: Option<Icon>, label: String, title: String| {
+        let mut b = Button::new(SharedString::from(id.to_string()))
             .ghost()
             .small()
-            .icon(ic, if ic == Icon::CirclePause { 13. } else { 14. })
-            .when(!narrow || id == "inactive-pens", |b| b.label(label))
+            .title(title);
+        if let Some(ic) = ic {
+            b = b.icon(ic, if ic == Icon::CirclePause { 13. } else { 14. });
+        }
+        b.when(!narrow || id == "inactive-pens", |b| b.label(label))
     };
     let new_pen = {
         let this = this.clone();
         move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
-            this.update(cx, |e, cx| e.start_naming(None, window, cx));
+            this.update(cx, |e, cx| e.start_naming(None, vec![], window, cx));
         }
     };
 
     div()
         .id("pen-tabs")
+        .child(huntaway_a11y::open(
+            Node::new(Role::TabList).name(format!("{profile}'s pens")),
+        ))
         .flex()
         .flex_none()
         .items_end()
@@ -364,22 +982,35 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
         .overflow_x_scroll()
         .child(tab("", "All", None))
         .when(!tabs.is_empty(), |d| {
-            d.child(view(ACTIVE_VIEW, "Active", Icon::CirclePlay))
-                .child(view(INACTIVE_VIEW, "Inactive", Icon::CirclePause))
-                .child(
-                    div()
-                        .flex_none()
-                        .mx(px(4.))
-                        .mb(px(8.))
-                        .h(px(16.))
-                        .w(px(1.))
-                        .bg(theme::line()),
-                )
+            d.child(view(
+                ACTIVE_VIEW,
+                "Active",
+                Icon::CirclePlay,
+                "Every task in an active pen, in a row for each pen",
+            ))
+            .child(view(
+                INACTIVE_VIEW,
+                "Inactive",
+                Icon::CirclePause,
+                "Every task in an inactive pen, in a row for each pen",
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    .mx(px(4.))
+                    .mb(px(8.))
+                    .h(px(16.))
+                    .w(px(1.))
+                    .bg(theme::line()),
+            )
         })
         .children(shown.iter().map(|t| tab(&t.key, &t.name, Some(t))))
         .child(
             div()
                 .id("new-pen")
+                .child(huntaway_a11y::open(
+                    Node::new(Role::Button).name("New pen").title("New pen"),
+                ))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -401,40 +1032,133 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
                 .gap(px(4.))
                 .pb(px(4.))
                 .when(inactive > 0, |d| {
-                    d.child(thread_button(
-                        "inactive-pens",
-                        Icon::CirclePause,
-                        format!("{inactive} inactive"),
-                    ))
+                    let this = this.clone();
+                    d.child(
+                        thread_button(
+                            "inactive-pens",
+                            Some(Icon::CirclePause),
+                            format!("{inactive} inactive"),
+                            "The inactive pens: pick one to mark it active".into(),
+                        )
+                        .on_click(move |ev, window, cx| {
+                            this.update(cx, |e, cx| e.open_inactive_menu(ev.position(), window, cx))
+                        }),
+                    )
                 })
                 .when_some(picked, |d, p| {
-                    d.child(thread_button(
-                        "pen-thread",
-                        Icon::MessageSquare,
-                        format!("{} thread", p.name),
-                    ))
+                    let this = this.clone();
+                    let run = running(&p);
+                    let title = format!(
+                        "The {} pen's own thread: ask how its tasks are going, add tasks to it, or have it start and chase them",
+                        p.name
+                    );
+                    let label = format!("{} thread", p.name);
+                    d.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .when(run, |d| d.child(huntaway_widgets::status::running_dot()))
+                            .child(
+                                thread_button(
+                                    "pen-thread",
+                                    (!run).then_some(Icon::MessageSquare),
+                                    label,
+                                    title,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let p = p.clone();
+                                    this.update(cx, |e, cx| e.open_pen_thread(&p, cx))
+                                }),
+                            ),
+                    )
                 })
-                .child(thread_button(
-                    "pens-thread",
-                    Icon::MessagesSquare,
-                    "Pens thread".into(),
-                )),
+                .child({
+                    let this = this.clone();
+                    div()
+                        .flex()
+                        .items_center()
+                        .when(pens_running, |d| d.child(huntaway_widgets::status::running_dot()))
+                        .child(
+                            thread_button(
+                                "pens-thread",
+                                (!pens_running).then_some(Icon::MessagesSquare),
+                                "Pens thread".into(),
+                                "The pens thread: tell its agent what you're working on, and it sets up the pens for it".into(),
+                            )
+                            .on_click(move |_, _, cx| {
+                                this.update(cx, |e, cx| e.open_pens_thread(cx))
+                            }),
+                        )
+                }),
         )
         .into_any_element()
 }
 
+/// Why a change of pens failed, in a bar of its own (with Dismiss) under the tab bar, or over a board without one.
+pub fn error_bar(this: &Entity<Extras>, narrow: bool, cx: &App) -> Option<AnyElement> {
+    let err = this.read(cx).error.clone()?;
+    let this = this.clone();
+    Some(
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .border_b_1()
+            .border_color(theme::line())
+            .bg(alpha(theme::tw::red_500(), 0.1))
+            .px(px(if narrow { 12. } else { 20. }))
+            .py(px(6.))
+            .text_px(12.5)
+            .text_color(theme::tw::red_300())
+            .child(div().flex_1().min_w_0().child(huntaway_a11y::text(err)))
+            .child(
+                div()
+                    .id("pen-error-dismiss")
+                    .cursor_pointer()
+                    .text_color(theme::faint())
+                    .hover(|s| s.text_color(theme::fg()))
+                    .child(huntaway_a11y::open(huntaway_a11y::button("Dismiss")))
+                    .child("Dismiss")
+                    .on_click(move |_, _, cx| {
+                        this.update(cx, |e, cx| {
+                            e.error = None;
+                            cx.notify();
+                        })
+                    }),
+            )
+            .into_any_element(),
+    )
+}
+
 /// The label over a card whose task is in a pen (`CardPenLabel`): the pen's name in its colour, on a tab that sits on
-/// the card's top edge. Clicking it opens the pen's tab.
+/// the card's top edge. Clicking it opens the pen's tab: on a profile's board, there; else on the profile's board.
 pub fn card_label(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyElement> {
     let e = this.read(cx);
     let t = e.board.tasks.get(task_id)?;
     let label = pen_label(&e.board, &t.host_id, t)?;
     let (text, bg, border) = pen_style(label.color, 16.);
     let key = label.key.clone();
+    let profile = profile_of_pen(&e.board, &t.host_id, t);
     let this = this.clone();
+    let color = {
+        let c: Rgba = text.into();
+        format!(
+            "color:rgb({}, {}, {})",
+            (c.r * 255.).round(),
+            (c.g * 255.).round(),
+            (c.b * 255.).round()
+        )
+    };
     Some(
         div()
             .id(SharedString::from(format!("pen-label-{task_id}")))
+            .child(huntaway_a11y::open(
+                Node::new(Role::Button)
+                    .title(format!("In the {} pen: click to open its tab", label.name))
+                    .attr("data-pen-label", label.name.clone())
+                    .attr("style", color),
+            ))
             .ml(px(8.))
             .flex()
             .flex_none()
@@ -450,32 +1174,166 @@ pub fn card_label(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyE
             .px(px(6.))
             .text_px(10.5)
             .line_height(px(15.))
+            .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(text)
             .cursor_pointer()
             .child(icon(Icon::Fence, 10., text))
             .child(div().truncate().child(huntaway_a11y::text(label.name)))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
-                this.update(cx, |e, cx| e.pick_tab(key.clone(), cx));
+                this.update(cx, |e, cx| {
+                    if e.on_profile_board() {
+                        e.pick_tab(key.clone(), cx);
+                    } else if let (Some(profile), Some(app)) = (profile.clone(), e.app_state()) {
+                        // Open on the profile's board, on the pen's tab.
+                        e.save_tab(&profile, &key, cx);
+                        app.update(cx, |a, cx| {
+                            a.go(&huntaway_client::route::Route::Profile { profile }, cx)
+                        });
+                    }
+                });
             })
             .into_any_element(),
     )
 }
 
+/// The name of the profile of the pen a task is in.
+fn profile_of_pen(board: &Board, host: &str, t: &Task) -> Option<String> {
+    let pen_id = t.pen_id.as_deref()?;
+    let pen = board
+        .pens
+        .iter()
+        .find(|p| &*p.host_id == host && p.id == pen_id)?;
+    board
+        .profiles
+        .iter()
+        .find(|x| x.host_id == pen.host_id && x.id == pen.profile_id)
+        .map(|x| x.name.clone())
+}
+
+/// The tabs of the profile a task is in (`tabsFor`).
+fn tabs_for(board: &Board, t: &HostItem<Task>) -> Vec<PenTab> {
+    let Some(name) = board
+        .profiles
+        .iter()
+        .find(|p| p.host_id == t.host_id && p.id == t.profile_id)
+        .map(|p| p.name.clone())
+    else {
+        return vec![];
+    };
+    pen_tabs(
+        &board.pens,
+        &profile_ids(board, &name),
+        board.local_host_id.as_deref(),
+    )
+}
+
+/// The items that move a task into one of its profile's pens (the active ones, and the one it's in), out of its pen,
+/// or into a new one: all the `picked` tasks if it's one of several, else just it (`penItems`). `prefix` goes before
+/// each pen's name ("Pen: " in the picked tasks' menu).
+pub fn pen_items(
+    this: &Entity<Extras>,
+    task: &crate::model::HTask,
+    picked: &[String],
+    prefix: &str,
+    cx: &App,
+) -> Vec<MenuItem> {
+    if !can_pen(task) {
+        return vec![];
+    }
+    let e = this.read(cx);
+    let among = picked.len() > 1 && picked.iter().any(|id| *id == task.id);
+    let targets: Vec<T> = if among {
+        picked
+            .iter()
+            .filter_map(|id| e.board.tasks.get(id).cloned())
+            .collect()
+    } else {
+        vec![task.clone()]
+    };
+    let suffix = if among {
+        format!(" ({} picked)", targets.len())
+    } else {
+        String::new()
+    };
+    let tabs = tabs_for(&e.board, task);
+    let current = tabs
+        .iter()
+        .find(|tab| in_tab(tab, &task.host_id, task))
+        .cloned();
+    let mut items: Vec<MenuItem> = tabs
+        .iter()
+        .filter(|t| t.active || Some(&t.key) == current.as_ref().map(|c| &c.key))
+        .enumerate()
+        .map(|(i, t)| {
+            let (this, targets, name) = (this.clone(), targets.clone(), t.name.clone());
+            let item = MenuItem::new(format!("{prefix}{}{suffix}", t.name))
+                .lead(Lead::Icon(Icon::Fence, pen_rgb(t.color).0.into()))
+                .checked(!among && Some(&t.key) == current.as_ref().map(|c| &c.key))
+                .on_select(move |_, cx| {
+                    let (targets, name) = (targets.clone(), name.clone());
+                    this.update(cx, |e, cx| e.move_to_pen(targets, Some(name), cx))
+                });
+            if i == 0 { item.divider() } else { item }
+        })
+        .collect();
+    {
+        let (this, targets) = (this.clone(), targets.clone());
+        let item = MenuItem::new(format!("New pen…{suffix}")).on_select(move |window, cx| {
+            let targets = targets.clone();
+            this.update(cx, |e, cx| e.start_naming(None, targets, window, cx))
+        });
+        items.push(if items.is_empty() {
+            item.divider()
+        } else {
+            item
+        });
+    }
+    let any_in = if among {
+        targets.iter().any(|t| t.pen_id.is_some())
+    } else {
+        current.is_some()
+    };
+    if any_in {
+        let label = if among {
+            "their pens".to_string()
+        } else {
+            current
+                .as_ref()
+                .map_or("its pen".into(), |c| c.name.clone())
+        };
+        let (this, targets) = (this.clone(), targets.clone());
+        items.push(
+            MenuItem::new(format!("Out of {label}{suffix}")).on_select(move |_, cx| {
+                let targets = targets.clone();
+                this.update(cx, |e, cx| e.move_to_pen(targets, None, cx))
+            }),
+        );
+    }
+    items
+}
+
 /// The card menu's Pen submenu for `task` (Pens.tsx's `penMenu`): its pens, New pen…, Out of its pen; for the picked
-/// tasks when `task` is one of them. HOOK(G2.3, the pens' card menu): empty until it's built.
+/// tasks when `task` is one of them.
 pub fn card_menu(
-    _this: &Entity<Extras>,
-    _task: &crate::model::HTask,
-    _picked: &[String],
-    _cx: &App,
-) -> Vec<huntaway_widgets::menu::MenuItem> {
-    vec![]
+    this: &Entity<Extras>,
+    task: &crate::model::HTask,
+    picked: &[String],
+    cx: &App,
+) -> Vec<MenuItem> {
+    let mut items = pen_items(this, task, picked, "", cx);
+    // Only New pen… keeps a line above it in the submenu.
+    for (n, i) in items.iter_mut().enumerate() {
+        i.divider = n > 0 && i.label.starts_with("New pen");
+    }
+    items
 }
 
 /// The pen being named: a new one, or `renaming` one.
 pub struct Naming {
     pub renaming: Option<PenTab>,
+    /// The tasks a new pen of the name takes (a card's or the picked ones' New pen…).
+    pub tasks: Vec<crate::stacks::T>,
     pub input: Entity<TextInput>,
     pub busy: bool,
     pub error: Option<String>,
@@ -485,9 +1343,11 @@ pub struct Naming {
 pub fn name_modal(this: &Entity<Extras>, cx: &App) -> Option<AnyElement> {
     let e = this.read(cx);
     let naming = e.naming.as_ref()?;
-    let title = match &naming.renaming {
-        Some(t) => format!("Rename the {} pen", t.name),
-        None => "New pen".into(),
+    let title = match (&naming.renaming, naming.tasks.len()) {
+        (Some(t), _) => format!("Rename the {} pen", t.name),
+        (None, 0) => "New pen".into(),
+        (None, 1) => "Put the task in a new pen".into(),
+        (None, n) => format!("Put {n} tasks in a new pen"),
     };
     let action = if naming.renaming.is_some() {
         "Rename"
