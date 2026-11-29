@@ -161,11 +161,9 @@ export const GPUI_ARGS = [
  * page is the one whose script loads huntaway_web.js (rust/web/index.html).
  */
 export const mirrored = (page) =>
-  page.waitForFunction(
-    () => Number(document.body?.dataset.a11y) > 0 || ![...document.scripts].some((s) => s.textContent.includes("huntaway_web.js")),
-    null,
-    { timeout: 30000 },
-  )
+  page.waitForFunction(() => Number(document.body?.dataset.a11y) > 0 || ![...document.scripts].some((s) => s.textContent.includes("huntaway_web.js")), null, {
+    timeout: 30000,
+  })
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
