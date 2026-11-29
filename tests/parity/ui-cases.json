@@ -1300,6 +1300,70 @@
       "threshold": 1.0,
       "outside": 0.1,
       "why": "R7.2: Settings → Skills and MCP's Add from git dialog (SourceAdder). Measured 0.62%, 0.03% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "project.workflows",
+      "path": "/",
+      "replay": [
+        "click Demo",
+        "click Project settings",
+        "click Workflows"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a project's settings, Workflows: the project's switch, the presets and three workflows (one on), on a `--demo --no-agents` server with tests/parity/workflows-seed.sh run on it. Measured TBD"
+    },
+    {
+      "name": "project.workflows.canvas",
+      "path": "/",
+      "replay": [
+        "click Demo",
+        "click Project settings",
+        "click Workflows",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "click Work, pull request and review"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow with no automation in the canvas editor at 100%, its first column selected. Measured TBD"
+    },
+    {
+      "name": "project.workflows.canvas.zoomed",
+      "path": "/",
+      "replay": [
+        "click Demo",
+        "click Project settings",
+        "click Workflows",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "click Work, pull request and review",
+        "click Zoom out",
+        "click Zoom out"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: the same workflow zoomed out twice (64%): the nodes, their text and the lines laid out times the zoom. Measured TBD"
+    },
+    {
+      "name": "task.workflow-run",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": {
+        "page": "task",
+        "task": "DEMO-1"
+      },
+      "replay": [
+        "wheel 0",
+        "wheel 0",
+        "click Opinion"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow's run in its task's tab (WorkflowTabView): the reviewer that failed at once with no agents, and Run again; the details' list of the project's workflows beside it. Measured TBD"
     }
   ]
 }

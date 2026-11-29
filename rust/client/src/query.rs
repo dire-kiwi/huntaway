@@ -183,6 +183,18 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
             counted(&board.automations, key)
         }
         "automations.runs" => counted(&board.automations, id),
+        // G5.3: a project's workflows, on its `workflows_changed`; a task's runs, on its `workflow_runs_changed` and its
+        // project's `workflows_changed` (`workflowsAtom`, `workflowRunsAtom`).
+        "workflows.list" => counted(&board.workflows, text(payload.get("project_id"))),
+        "workflows.runsOfTask" => {
+            let t = text(payload.get("task_id"));
+            let project = task(t).and_then(|t| t.project_id.clone()).unwrap_or_default();
+            format!(
+                "{}:{}",
+                counted(&board.workflow_runs, t),
+                counted(&board.workflows, &project)
+            )
+        }
         _ => return None,
     })
 }
