@@ -15,6 +15,7 @@
 //         "after the turn"; stopped, so its run ends "Stopped by user" and the queued message starts the next run.
 //   TES-3 created without `start`, then sent "" (what moving it to In progress does): its run starts on its start.
 //   TES-4, TES-5 "fake-ask-permission": the agent's permission prompt allowed, and denied with a message.
+//   TES-6 "out-of-usage": the config out of usage until its reset, then `tasks.waitForLimit`.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
@@ -135,6 +136,13 @@ const five = create("Ask me again", "fake-ask-permission", true).id
 rpc("permissions.answer", { id: (await prompted("TES-5", five)).id, answer: { decision: "deny", message: "not now" } })
 await until("TES-5", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
 
+// TES-6: its agent runs out of usage ("out-of-usage": a rate limit event and a turn refused for the limit), so the task
+// notes when it resets; "Carry on then" (`tasks.waitForLimit`) has it wait for the reset (R3.6).
+const six = create("Out of usage", "out-of-usage", true).id
+pin(six)
+await until("TES-6", "out of usage", (t) => !t.running && t.limit_reset_at !== null && t.status === "needs_attention")
+const waited = rpc("tasks.waitForLimit", { id: six })
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
 const normal = (v) =>
@@ -156,7 +164,8 @@ const normal = (v) =>
 const report = {
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
-  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5"].map((key) => {
+  waited: normal({ waiting: waited.waiting, status: waited.status, limit_reset_at: waited.limit_reset_at }),
+  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5", "TES-6"].map((key) => {
     const t = rpc("tasks.get", { id: key })
     return {
       task: normal(t),
