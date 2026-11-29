@@ -63,6 +63,7 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod push;
+pub mod settings_sync;
 pub mod spaces;
 pub mod speech;
 pub mod task_documents;
@@ -134,6 +135,7 @@ pub fn registry() -> Registry {
     task_documents::register(&mut r);
     push::register(&mut r);
     telemetry::register(&mut r);
+    settings_sync::register(&mut r);
     r
 }
 
@@ -159,6 +161,8 @@ pub struct Server {
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// R7.5: the assistant area, made on first use (`assistant()`).
     assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
+    /// R8.3: settings sync, made on first use (`settings_sync()`).
+    settings_sync: std::sync::OnceLock<Arc<huntaway_hosts::settings_sync::SettingsSync>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -512,6 +516,7 @@ impl Server {
             flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
             assistant: std::sync::OnceLock::new(),
+            settings_sync: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -527,6 +532,12 @@ impl Server {
                 self.areas.clone(),
             ))
         })
+    }
+
+    /// Settings sync (R8.3): this host's side, over the server's fields (`crate::settings_sync`).
+    pub fn settings_sync(&self) -> &Arc<huntaway_hosts::settings_sync::SettingsSync> {
+        self.settings_sync
+            .get_or_init(|| Arc::new(crate::settings_sync::settings_sync(self)))
     }
 
     /// The automations (R7.3): on the system's clock, in the host's time zone.

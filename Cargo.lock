@@ -3124,6 +3124,7 @@ dependencies = [
  "huntaway-protocol",
  "huntaway-runs",
  "huntaway-store",
+ "indexmap",
  "libc",
  "p256",
  "rand_core 0.6.4",

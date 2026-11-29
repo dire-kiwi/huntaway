@@ -1377,6 +1377,39 @@ reads, not one transaction. **Danger**: the title, stack title and window models
 creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the
 scripts give titles and pin them).
 
+#### As built in R8.3: settings sync (`huntaway-hosts::settings_sync`)
+
+- **`huntaway-hosts::settings_sync`**: `merge` is `settingsSync/merge.ts` as plain functions (`canon` writes JSON as
+  `JSON.stringify` does with sorted keys, an integral float without `.0`; `merge_entry` answers `None` where the TS
+  answers `local` itself; `entries_problem` counts lengths in UTF-16 code units). `SettingsSync` is `SettingsSync.ts`
+  (`observe`, `entries`, `status`, `merge`, `resolve`, with `bump`, `before_sync`, `observe_in` and `apply`), each pass
+  in one `db.tx`, over a [`Fields`] trait: a `Field` is its name, a `read` and a `write` over the pass's connection
+  (`WriteError::Refused` for a value this host can't take), its `FieldEvent` and `absent_unknown`; `announce` emits in
+  the transaction. Its clock is injectable (`with_clock`). `exchange` is `SettingsSyncExchange.ts`'s pure part:
+  `SyncPeer` (`get` answers the peer's `settingsSync.get` as JSON, `merge`), `exchange_with`, `takes_part`, `synced`,
+  `coalesced` (a channel of one, drained after the 200 ms wait) and `Exchange::new(sync, peers, DELAY)` with
+  `schedule`, `exchange` and `follow(events)` (this host's own changes). Which links are peers, and each one's
+  `board.watch` (`events_only`) that schedules an exchange, are the links' side (R8.1).
+- **`huntaway-store::rows::setting_version`** (`setting_versions` as text columns), and `profile::formerly`/`holds`.
+- **The server's fields** (`rust/server/src/settings_sync/`): fields.ts's `GLOBAL` (with an experiment's switch each),
+  `PROFILE` and `approval_rules`; agentTools.ts's skills, servers and skill sources (`tools.rs`, on the agent tools'
+  rows and checks); boardFields.ts's whole list (`board_fields.rs`: a profile's existence, rename and removal with
+  `profile_former_names` and `holds`, `asana_enabled`, `telemetry`, `telemetry_titles`, `tint`, reviewers and
+  summarizers by config name, the assistant's and threads' config, `tool_switches` with the built-in skills, its configs
+  by name, a config's `show_usage` and `restart_window`). Writes are row writes inside the pass, as the TS's repositories
+  are; `Profiles.folders` is the announce's `after_commit` (a profile sync made gets its scratch folder, one it removed
+  loses its folder). `rpc/settings_sync.rs` serves `settingsSync.get`, `merge` and `resolve` (`Server::settings_sync()`,
+  made on first use); `main.rs` spawns the observer (`settings_sync::spawn_observer`: a look at the start and after
+  each `settings_changed`, `profiles_changed`, `approval_rules`, `agent_tools_changed`).
+- **Checked**: merge.test.ts's cases and properties (every history pair for idempotence, commutativity and settling;
+  20,000 seeded triples of changes made apart for associativity), SettingsSyncExchange.test.ts's schedule (tokio's
+  paused clock), and SettingsSync.test.ts's cases between three boards in memory (`rust/server/tests/settings_sync.rs`,
+  16: all of "a hub and two hosts", skills and servers, a profile's configs, reviewers and options by name; the skill
+  source's clone and the pen are left to the agent tools' and pens' writes). Wire: `tests/parity/wire-cases-sync.json`,
+  37 the same on both hosts, 2 known (a payload error's path, `rpc::decode`'s).
+- **Not ported here**: the per-link exchange's wiring (R8.1), `CopyConfig` (R8.1, it needs the links' clients). The
+  skill-source case's clone and `catchUp`, and the "pen" removal case, aren't ported as tests (the fields are).
+
 ## The toolchain and Cranelift
 
 ```toml

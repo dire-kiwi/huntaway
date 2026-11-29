@@ -330,6 +330,9 @@ tab), built with G5.2, and Settings → Notifications' permission and push with 
 | R8.2 | Dial-in, SSH, devices | `Ssh`, `Uplink`, `HostTools`, `AssistantHost`, `Mesh`, `Devices` and pairing, `mcp/acrossHosts`, `ssh-host` | 1,300 | R8.1, R7.5 | ../08 | The `hosts-*` e2e files |
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
 
+R8.3's settings sync is built ([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync)):
+`huntaway-hosts::settings_sync`, the server's fields and `settingsSync.*`; the exchange's peers come with R8.1's links.
+
 ## R9: updates, packages, the switch
 
 | Task | Title | Does | Size | Needs | Read | Done when |

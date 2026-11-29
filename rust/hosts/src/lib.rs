@@ -21,3 +21,4 @@ pub mod pipe;
 pub mod push;
 pub mod relay;
 pub mod seal;
+pub mod settings_sync;

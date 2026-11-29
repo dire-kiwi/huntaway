@@ -479,6 +479,10 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
     // task's documents and skills folders, and a deleted project's tasks' documents, removed.
     let _sources = server.agent_tools.spawn_catching_up();
+    let _settings_sync = huntaway_server::settings_sync::spawn_observer(
+        server.settings_sync().clone(),
+        &server.events,
+    );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();

@@ -147,7 +147,10 @@ pub fn upsert(c: &Connection, link: &NewLink<'_>) -> Result<()> {
 }
 
 pub fn rename(c: &Connection, id: &str, name: &str) -> Result<()> {
-    c.execute("UPDATE links SET name = ?2 WHERE id = ?1", params![id, name])?;
+    c.execute(
+        "UPDATE links SET name = ?2 WHERE id = ?1",
+        params![id, name],
+    )?;
     Ok(())
 }
 
@@ -239,11 +242,17 @@ mod tests {
         let c = db();
         upsert(&c, &link("a", LinkMode::Inbound, None)).unwrap();
         let a = get(&c, "a").unwrap().unwrap();
-        assert_eq!((a.mode, a.mesh, a.uplink), (LinkMode::Inbound, false, false));
+        assert_eq!(
+            (a.mode, a.mesh, a.uplink),
+            (LinkMode::Inbound, false, false)
+        );
         // One it dials replaces how it's reached, and keeps the switch.
         upsert(&c, &link("a", LinkMode::Outbound, Some("http://x"))).unwrap();
         let a = get(&c, "a").unwrap().unwrap();
-        assert_eq!((a.mode, a.url.as_deref(), a.token.as_deref()), (LinkMode::Outbound, Some("http://x"), Some("tok")));
+        assert_eq!(
+            (a.mode, a.url.as_deref(), a.token.as_deref()),
+            (LinkMode::Outbound, Some("http://x"), Some("tok"))
+        );
         // A dial-in of that id later changes only its name.
         upsert(&c, &link("a", LinkMode::Inbound, None)).unwrap();
         assert_eq!(get(&c, "a").unwrap().unwrap().mode, LinkMode::Outbound);
