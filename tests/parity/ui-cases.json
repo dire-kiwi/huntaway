@@ -1036,9 +1036,9 @@
         "ia.notifications": "{\"mode\":\"notify\",\"events\":{\"attention\":true,\"review\":true,\"merge\":false,\"done\":false},\"count\":true}"
       },
       "seed": "tests/parity/push-seed.sh",
-      "threshold": 3,
-      "outside": 0.5,
-      "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (headless Chromium's is \"default\", so Enable shows), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). B is the GPUI shell at the same path"
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (the test server hands out an open token, so both pages say it's a preview), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). Measured 2.01%, 0.48% outside text and icons: the rest is a pixel the permission's note puts under it (Chromium's box starts on a half pixel). B is the GPUI shell at the same path"
     },
     {
       "name": "settings.host.telemetry",
@@ -1046,9 +1046,9 @@
       "size": "1600x1500",
       "replay": ["click Configure"],
       "seed": "tests/parity/telemetry-seed.sh",
-      "threshold": 3,
-      "outside": 0.5,
-      "why": "R7.11: a host's page with its telemetry set (telemetry-seed.sh: a ClickHouse on a closed port, a user and a saved password, warnings, no agents' events): Sending, 0 waiting while nothing is queued. On a `--demo` server of its own, tall enough for the Telemetry section. B is the GPUI shell at the same path"
+      "threshold": 2.6,
+      "outside": 0.3,
+      "why": "R7.11: a host's page with its telemetry set (telemetry-seed.sh: a ClickHouse on a closed port, a user and a saved password, warnings, no agents' events): Sending, 0 waiting while nothing is queued, then Retrying with its error once the minute's metrics are. On a `--demo` server of its own (with push-seed.sh's, which this screen doesn't show), tall enough for the Telemetry section. Measured 1.95%, 0.13% outside text and icons (Sending); 2.16%, 0.21% (Retrying). B is the GPUI shell at the same path"
     },
     {
       "name": "project.general",

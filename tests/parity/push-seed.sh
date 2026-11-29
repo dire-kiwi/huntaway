@@ -28,4 +28,4 @@ rpc hub.push.subscribe "$(payload http://127.0.0.1:9/push/pixel "Pixel on Androi
 firefox=$(rpc hub.push.subscribe "$(payload http://127.0.0.1:9/push/firefox "Firefox on Linux" '{"review":false,"replies":true}')" |
   node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).id)')
 # A test push to it fails (nothing listens on port 9), so the list shows its last error.
-rpc hub.push.test "{\"id\":\"$firefox\"}" > /dev/null || true
+rpc hub.push.test "{\"id\":\"$firefox\"}" > /dev/null 2>&1 || true
