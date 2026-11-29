@@ -64,6 +64,8 @@ export interface PromptContext {
    * `learning-builder` subagent on it. null (or unset) for any other.
    */
   readonly builder?: string | null | undefined
+  /** HE-138: for a learning thread, the other projects its subject reads (not archived), in the order given. */
+  readonly learningProjects?: ReadonlyArray<Pick<Project, "id" | "name" | "key" | "repo_path">> | undefined
   /** HE-118: for a task of a set across repositories, the set as it is now (the lead first); null (or unset) for any other. */
   readonly set?: SetBrief | null | undefined
   /** Where a task with its own branch opens its pull request, if its repository is on GitHub. null until plan task 4.4 (`Gh`) reads the remotes. */

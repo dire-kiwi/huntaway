@@ -88,6 +88,7 @@ const ownPrompt: { readonly [Tag in ThreadKind["_tag"]]: (kind: ThreadKind, c: P
       project: c.project,
       acp: c.acp === true,
       builder: c.codex ? null : c.builder,
+      reads: c.learningProjects,
     }),
   Review: underTask("review"),
   Summary: underTask("summary"),
