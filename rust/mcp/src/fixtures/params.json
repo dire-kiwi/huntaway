@@ -1,0 +1,8589 @@
+[
+ {
+  "server": "huntaway",
+  "tools": [
+   {
+    "name": "request_user_input",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "question",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "options",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "label",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "description",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           }
+          ],
+          "index": []
+         }
+        ],
+        "checks": [
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 9
+          },
+          "expected": "a value with a length of at most 9"
+         }
+        ]
+       }
+      },
+      {
+       "name": "multi_select",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "allow_other",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "finish_work",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [],
+     "index": [
+      {
+       "type": "never",
+       "expected": "never"
+      }
+     ]
+    }
+   },
+   {
+    "name": "request_connection",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "connection",
+       "optional": false,
+       "schema": {
+        "type": "union",
+        "expected": "\"google\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"google\"",
+          "value": "google"
+         }
+        ]
+       }
+      },
+      {
+       "name": "reason",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "track_work",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "title",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "note",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"working\" | \"waiting_user\" | \"waiting_task\" | \"done\" | \"failed\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"working\"",
+          "value": "working"
+         },
+         {
+          "type": "literal",
+          "expected": "\"waiting_user\"",
+          "value": "waiting_user"
+         },
+         {
+          "type": "literal",
+          "expected": "\"waiting_task\"",
+          "value": "waiting_task"
+         },
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         },
+         {
+          "type": "literal",
+          "expected": "\"failed\"",
+          "value": "failed"
+         }
+        ]
+       }
+      },
+      {
+       "name": "task",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "url",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "untrack_work",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "ids",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "done",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_tracked_work",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "wait",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "reason",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "seconds",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         },
+         {
+          "id": "none"
+         }
+        ]
+       }
+      },
+      {
+       "name": "tasks",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "last_seen",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [],
+        "index": [
+         {
+          "type": "union",
+          "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\" | object",
+          "members": [
+           {
+            "type": "union",
+            "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+            "members": [
+             {
+              "type": "literal",
+              "expected": "\"backlog\"",
+              "value": "backlog"
+             },
+             {
+              "type": "literal",
+              "expected": "\"todo\"",
+              "value": "todo"
+             },
+             {
+              "type": "literal",
+              "expected": "\"in_progress\"",
+              "value": "in_progress"
+             },
+             {
+              "type": "literal",
+              "expected": "\"needs_attention\"",
+              "value": "needs_attention"
+             },
+             {
+              "type": "literal",
+              "expected": "\"in_review\"",
+              "value": "in_review"
+             },
+             {
+              "type": "literal",
+              "expected": "\"ready_for_merge\"",
+              "value": "ready_for_merge"
+             },
+             {
+              "type": "literal",
+              "expected": "\"done\"",
+              "value": "done"
+             }
+            ]
+           },
+           {
+            "type": "object",
+            "expected": "object",
+            "props": [
+             {
+              "name": "status",
+              "optional": true,
+              "schema": {
+               "type": "union",
+               "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+               "members": [
+                {
+                 "type": "literal",
+                 "expected": "\"backlog\"",
+                 "value": "backlog"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"todo\"",
+                 "value": "todo"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"in_progress\"",
+                 "value": "in_progress"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"needs_attention\"",
+                 "value": "needs_attention"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"in_review\"",
+                 "value": "in_review"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"ready_for_merge\"",
+                 "value": "ready_for_merge"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"done\"",
+                 "value": "done"
+                }
+               ]
+              }
+             },
+             {
+              "name": "review",
+              "optional": true,
+              "schema": {
+               "type": "union",
+               "expected": "\"running\" | \"passed\" | \"issues\" | \"failed\" | \"stopped\" | null",
+               "members": [
+                {
+                 "type": "union",
+                 "expected": "\"running\" | \"passed\" | \"issues\" | \"failed\" | \"stopped\"",
+                 "members": [
+                  {
+                   "type": "literal",
+                   "expected": "\"running\"",
+                   "value": "running"
+                  },
+                  {
+                   "type": "literal",
+                   "expected": "\"passed\"",
+                   "value": "passed"
+                  },
+                  {
+                   "type": "literal",
+                   "expected": "\"issues\"",
+                   "value": "issues"
+                  },
+                  {
+                   "type": "literal",
+                   "expected": "\"failed\"",
+                   "value": "failed"
+                  },
+                  {
+                   "type": "literal",
+                   "expected": "\"stopped\"",
+                   "value": "stopped"
+                  }
+                 ]
+                },
+                {
+                 "type": "null",
+                 "expected": "null"
+                }
+               ]
+              }
+             }
+            ],
+            "index": []
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "pull_request",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "string | number",
+        "members": [
+         {
+          "type": "string",
+          "expected": "string"
+         },
+         {
+          "type": "number",
+          "expected": "number",
+          "checks": [
+           {
+            "id": "isFinite",
+            "expected": "a finite number"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "pull_request_events",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "union",
+          "expected": "\"checks_failed\" | \"checks_passed\" | \"comments\" | \"conflicts\"",
+          "members": [
+           {
+            "type": "literal",
+            "expected": "\"checks_failed\"",
+            "value": "checks_failed"
+           },
+           {
+            "type": "literal",
+            "expected": "\"checks_passed\"",
+            "value": "checks_passed"
+           },
+           {
+            "type": "literal",
+            "expected": "\"comments\"",
+            "value": "comments"
+           },
+           {
+            "type": "literal",
+            "expected": "\"conflicts\"",
+            "value": "conflicts"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "command",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "background_wait",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "waiting",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_projects",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_tasks",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"backlog\"",
+          "value": "backlog"
+         },
+         {
+          "type": "literal",
+          "expected": "\"todo\"",
+          "value": "todo"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_progress\"",
+          "value": "in_progress"
+         },
+         {
+          "type": "literal",
+          "expected": "\"needs_attention\"",
+          "value": "needs_attention"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_review\"",
+          "value": "in_review"
+         },
+         {
+          "type": "literal",
+          "expected": "\"ready_for_merge\"",
+          "value": "ready_for_merge"
+         },
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         }
+        ]
+       }
+      },
+      {
+       "name": "subproject",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "include_assistant",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "pen",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "get_task",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "get_task_field",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "field",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "offset",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isGreaterThanOrEqualTo",
+          "payload": {
+           "minimum": 0
+          },
+          "expected": "a value greater than or equal to 0"
+         }
+        ]
+       }
+      },
+      {
+       "name": "limit",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isBetween",
+          "payload": {
+           "minimum": 1,
+           "maximum": 4000
+          },
+          "expected": "a value between 1 and 4000"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "create_task",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "title",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "description",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"backlog\"",
+          "value": "backlog"
+         },
+         {
+          "type": "literal",
+          "expected": "\"todo\"",
+          "value": "todo"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_progress\"",
+          "value": "in_progress"
+         },
+         {
+          "type": "literal",
+          "expected": "\"needs_attention\"",
+          "value": "needs_attention"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_review\"",
+          "value": "in_review"
+         },
+         {
+          "type": "literal",
+          "expected": "\"ready_for_merge\"",
+          "value": "ready_for_merge"
+         },
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         }
+        ]
+       }
+      },
+      {
+       "name": "resolution",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"done\" | \"not_done\" | \"wont_fix\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         },
+         {
+          "type": "literal",
+          "expected": "\"not_done\"",
+          "value": "not_done"
+         },
+         {
+          "type": "literal",
+          "expected": "\"wont_fix\"",
+          "value": "wont_fix"
+         }
+        ]
+       }
+      },
+      {
+       "name": "use_worktree",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "model",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "effort",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"minimal\"",
+          "value": "minimal"
+         },
+         {
+          "type": "literal",
+          "expected": "\"low\"",
+          "value": "low"
+         },
+         {
+          "type": "literal",
+          "expected": "\"medium\"",
+          "value": "medium"
+         },
+         {
+          "type": "literal",
+          "expected": "\"high\"",
+          "value": "high"
+         },
+         {
+          "type": "literal",
+          "expected": "\"xhigh\"",
+          "value": "xhigh"
+         },
+         {
+          "type": "literal",
+          "expected": "\"max\"",
+          "value": "max"
+         },
+         {
+          "type": "literal",
+          "expected": "\"ultra\"",
+          "value": "ultra"
+         }
+        ]
+       }
+      },
+      {
+       "name": "start",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "subproject",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "labels",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "union",
+          "expected": "\"plan\" | \"artifact\" | \"diagram\"",
+          "members": [
+           {
+            "type": "literal",
+            "expected": "\"plan\"",
+            "value": "plan"
+           },
+           {
+            "type": "literal",
+            "expected": "\"artifact\"",
+            "value": "artifact"
+           },
+           {
+            "type": "literal",
+            "expected": "\"diagram\"",
+            "value": "diagram"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "type",
+       "optional": true,
+       "schema": {
+        "type": "literal",
+        "expected": "\"scratch\"",
+        "value": "scratch"
+       }
+      },
+      {
+       "name": "depends_on",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "start_from",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "merges_into",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "starred",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "remind_at",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reminder",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "pen",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "also_in",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "update_task",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "title",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "description",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"backlog\"",
+          "value": "backlog"
+         },
+         {
+          "type": "literal",
+          "expected": "\"todo\"",
+          "value": "todo"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_progress\"",
+          "value": "in_progress"
+         },
+         {
+          "type": "literal",
+          "expected": "\"needs_attention\"",
+          "value": "needs_attention"
+         },
+         {
+          "type": "literal",
+          "expected": "\"in_review\"",
+          "value": "in_review"
+         },
+         {
+          "type": "literal",
+          "expected": "\"ready_for_merge\"",
+          "value": "ready_for_merge"
+         },
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         }
+        ]
+       }
+      },
+      {
+       "name": "resolution",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"done\" | \"not_done\" | \"wont_fix\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"done\"",
+          "value": "done"
+         },
+         {
+          "type": "literal",
+          "expected": "\"not_done\"",
+          "value": "not_done"
+         },
+         {
+          "type": "literal",
+          "expected": "\"wont_fix\"",
+          "value": "wont_fix"
+         }
+        ]
+       }
+      },
+      {
+       "name": "pr_url",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "preview_url",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "labels",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "union",
+          "expected": "\"plan\" | \"artifact\" | \"diagram\"",
+          "members": [
+           {
+            "type": "literal",
+            "expected": "\"plan\"",
+            "value": "plan"
+           },
+           {
+            "type": "literal",
+            "expected": "\"artifact\"",
+            "value": "artifact"
+           },
+           {
+            "type": "literal",
+            "expected": "\"diagram\"",
+            "value": "diagram"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "model",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "effort",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\" | \"\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"minimal\"",
+          "value": "minimal"
+         },
+         {
+          "type": "literal",
+          "expected": "\"low\"",
+          "value": "low"
+         },
+         {
+          "type": "literal",
+          "expected": "\"medium\"",
+          "value": "medium"
+         },
+         {
+          "type": "literal",
+          "expected": "\"high\"",
+          "value": "high"
+         },
+         {
+          "type": "literal",
+          "expected": "\"xhigh\"",
+          "value": "xhigh"
+         },
+         {
+          "type": "literal",
+          "expected": "\"max\"",
+          "value": "max"
+         },
+         {
+          "type": "literal",
+          "expected": "\"ultra\"",
+          "value": "ultra"
+         },
+         {
+          "type": "literal",
+          "expected": "\"\"",
+          "value": ""
+         }
+        ]
+       }
+      },
+      {
+       "name": "remerge",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "depends_on",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "start_from",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "merges_into",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "starred",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "remind_at",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reminder",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "pen",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "delete_task",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "delete_branch",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_pens",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "create_pen",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "name",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "active",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "color",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"blue\" | \"orange\" | \"green\" | \"pink\" | \"violet\" | \"teal\" | \"amber\" | \"red\" | \"lime\" | \"indigo\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"blue\"",
+          "value": "blue"
+         },
+         {
+          "type": "literal",
+          "expected": "\"orange\"",
+          "value": "orange"
+         },
+         {
+          "type": "literal",
+          "expected": "\"green\"",
+          "value": "green"
+         },
+         {
+          "type": "literal",
+          "expected": "\"pink\"",
+          "value": "pink"
+         },
+         {
+          "type": "literal",
+          "expected": "\"violet\"",
+          "value": "violet"
+         },
+         {
+          "type": "literal",
+          "expected": "\"teal\"",
+          "value": "teal"
+         },
+         {
+          "type": "literal",
+          "expected": "\"amber\"",
+          "value": "amber"
+         },
+         {
+          "type": "literal",
+          "expected": "\"red\"",
+          "value": "red"
+         },
+         {
+          "type": "literal",
+          "expected": "\"lime\"",
+          "value": "lime"
+         },
+         {
+          "type": "literal",
+          "expected": "\"indigo\"",
+          "value": "indigo"
+         }
+        ]
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "update_pen",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pen",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "active",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "color",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"blue\" | \"orange\" | \"green\" | \"pink\" | \"violet\" | \"teal\" | \"amber\" | \"red\" | \"lime\" | \"indigo\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"blue\"",
+          "value": "blue"
+         },
+         {
+          "type": "literal",
+          "expected": "\"orange\"",
+          "value": "orange"
+         },
+         {
+          "type": "literal",
+          "expected": "\"green\"",
+          "value": "green"
+         },
+         {
+          "type": "literal",
+          "expected": "\"pink\"",
+          "value": "pink"
+         },
+         {
+          "type": "literal",
+          "expected": "\"violet\"",
+          "value": "violet"
+         },
+         {
+          "type": "literal",
+          "expected": "\"teal\"",
+          "value": "teal"
+         },
+         {
+          "type": "literal",
+          "expected": "\"amber\"",
+          "value": "amber"
+         },
+         {
+          "type": "literal",
+          "expected": "\"red\"",
+          "value": "red"
+         },
+         {
+          "type": "literal",
+          "expected": "\"lime\"",
+          "value": "lime"
+         },
+         {
+          "type": "literal",
+          "expected": "\"indigo\"",
+          "value": "indigo"
+         }
+        ]
+       }
+      },
+      {
+       "name": "index",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isGreaterThanOrEqualTo",
+          "payload": {
+           "minimum": 0
+          },
+          "expected": "a value greater than or equal to 0"
+         }
+        ]
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "delete_pen",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pen",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "send_to_task",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "message",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "suggest_task_actions",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "title",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "suggestions",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "task",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "reason",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "actions",
+            "optional": false,
+            "schema": {
+             "type": "array",
+             "expected": "array",
+             "elements": [],
+             "rest": [
+              {
+               "type": "union",
+               "expected": "\"done\" | \"wont_fix\" | \"merge\" | \"remind\" | \"backlog\" | \"start\" | \"message\" | \"delete\"",
+               "members": [
+                {
+                 "type": "literal",
+                 "expected": "\"done\"",
+                 "value": "done"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"wont_fix\"",
+                 "value": "wont_fix"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"merge\"",
+                 "value": "merge"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"remind\"",
+                 "value": "remind"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"backlog\"",
+                 "value": "backlog"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"start\"",
+                 "value": "start"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"message\"",
+                 "value": "message"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"delete\"",
+                 "value": "delete"
+                }
+               ]
+              }
+             ],
+             "checks": [
+              {
+               "id": "isMinLength",
+               "payload": {
+                "minLength": 1
+               },
+               "expected": "a value with a length of at least 1"
+              },
+              {
+               "id": "isMaxLength",
+               "payload": {
+                "maxLength": 4
+               },
+               "expected": "a value with a length of at most 4"
+              }
+             ]
+            }
+           },
+           {
+            "name": "remind_at",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "message",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           }
+          ],
+          "index": []
+         }
+        ],
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 30
+          },
+          "expected": "a value with a length of at most 30"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "a2ui_rules",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "a2ui_check",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "text",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "get_project",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "update_project",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "key",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "base_branch",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "model",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "start_prompt",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "review_prompt",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "merge_prompt",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "auto_review",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "review_rounds",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isBetween",
+          "payload": {
+           "minimum": 0,
+           "maximum": 20
+          },
+          "expected": "a value between 0 and 20"
+         }
+        ]
+       }
+      },
+      {
+       "name": "group_name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reviewers",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "array | null",
+        "members": [
+         {
+          "type": "array",
+          "expected": "array",
+          "elements": [],
+          "rest": [
+           {
+            "type": "object",
+            "expected": "object",
+            "props": [
+             {
+              "name": "claude_config_id",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "model",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "effort",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "prompt",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "skills",
+              "optional": true,
+              "schema": {
+               "type": "array",
+               "expected": "array",
+               "elements": [],
+               "rest": [
+                {
+                 "type": "string",
+                 "expected": "string"
+                }
+               ]
+              }
+             }
+            ],
+            "index": []
+           }
+          ],
+          "checks": [
+           {
+            "id": "isMaxLength",
+            "payload": {
+             "maxLength": 6
+            },
+            "expected": "a value with a length of at most 6"
+           }
+          ]
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "permission_mode",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"default\" | \"acceptEdits\" | \"auto\" | \"plan\" | \"dontAsk\" | \"bypassPermissions\" | \"\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"default\"",
+          "value": "default"
+         },
+         {
+          "type": "literal",
+          "expected": "\"acceptEdits\"",
+          "value": "acceptEdits"
+         },
+         {
+          "type": "literal",
+          "expected": "\"auto\"",
+          "value": "auto"
+         },
+         {
+          "type": "literal",
+          "expected": "\"plan\"",
+          "value": "plan"
+         },
+         {
+          "type": "literal",
+          "expected": "\"dontAsk\"",
+          "value": "dontAsk"
+         },
+         {
+          "type": "literal",
+          "expected": "\"bypassPermissions\"",
+          "value": "bypassPermissions"
+         },
+         {
+          "type": "literal",
+          "expected": "\"\"",
+          "value": ""
+         }
+        ]
+       }
+      },
+      {
+       "name": "setup_script",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "teardown_script",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "copy_files",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "link_folders",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status_script",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "status_scripts",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [],
+        "index": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo_path",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "move_repo",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "use_worktrees",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "worktrees_root",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "use_workflows",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "auto_summary",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "summarizer",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "object | null",
+        "members": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "claude_config_id",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "model",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "effort",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           }
+          ],
+          "index": []
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "summarizers",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "array | null",
+        "members": [
+         {
+          "type": "array",
+          "expected": "array",
+          "elements": [],
+          "rest": [
+           {
+            "type": "object",
+            "expected": "object",
+            "props": [
+             {
+              "name": "claude_config_id",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "model",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "effort",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "name",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             },
+             {
+              "name": "skills",
+              "optional": true,
+              "schema": {
+               "type": "array",
+               "expected": "array",
+               "elements": [],
+               "rest": [
+                {
+                 "type": "string",
+                 "expected": "string"
+                }
+               ]
+              }
+             },
+             {
+              "name": "prompt",
+              "optional": true,
+              "schema": {
+               "type": "string",
+               "expected": "string"
+              }
+             }
+            ],
+            "index": []
+           }
+          ]
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "create_project",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "repo_path",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_automations",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "routines",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "create_automation",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "trigger",
+       "optional": false,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "kind",
+          "optional": false,
+          "schema": {
+           "type": "union",
+           "expected": "\"interval\" | \"daily\" | \"cron\" | \"at\" | \"webhook\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"interval\"",
+             "value": "interval"
+            },
+            {
+             "type": "literal",
+             "expected": "\"daily\"",
+             "value": "daily"
+            },
+            {
+             "type": "literal",
+             "expected": "\"cron\"",
+             "value": "cron"
+            },
+            {
+             "type": "literal",
+             "expected": "\"at\"",
+             "value": "at"
+            },
+            {
+             "type": "literal",
+             "expected": "\"webhook\"",
+             "value": "webhook"
+            }
+           ]
+          }
+         },
+         {
+          "name": "expr",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "at",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "every_minutes",
+          "optional": true,
+          "schema": {
+           "type": "number",
+           "expected": "number",
+           "checks": [
+            {
+             "id": "isInt",
+             "expected": "an integer"
+            }
+           ]
+          }
+         },
+         {
+          "name": "time",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "weekdays",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "union",
+             "expected": "\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\"",
+             "members": [
+              {
+               "type": "literal",
+               "expected": "\"mon\"",
+               "value": "mon"
+              },
+              {
+               "type": "literal",
+               "expected": "\"tue\"",
+               "value": "tue"
+              },
+              {
+               "type": "literal",
+               "expected": "\"wed\"",
+               "value": "wed"
+              },
+              {
+               "type": "literal",
+               "expected": "\"thu\"",
+               "value": "thu"
+              },
+              {
+               "type": "literal",
+               "expected": "\"fri\"",
+               "value": "fri"
+              },
+              {
+               "type": "literal",
+               "expected": "\"sat\"",
+               "value": "sat"
+              },
+              {
+               "type": "literal",
+               "expected": "\"sun\"",
+               "value": "sun"
+              }
+             ]
+            }
+           ]
+          }
+         },
+         {
+          "name": "filters",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "path",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "op",
+               "optional": false,
+               "schema": {
+                "type": "union",
+                "expected": "\"equals\" | \"not_equals\" | \"starts_with\" | \"contains\" | \"in\" | \"not_in\" | \"exists\" | \"not_exists\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"equals\"",
+                  "value": "equals"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_equals\"",
+                  "value": "not_equals"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"starts_with\"",
+                  "value": "starts_with"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"contains\"",
+                  "value": "contains"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in\"",
+                  "value": "in"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_in\"",
+                  "value": "not_in"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"exists\"",
+                  "value": "exists"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_exists\"",
+                  "value": "not_exists"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "value",
+               "optional": true,
+               "schema": {
+                "type": "unknown",
+                "expected": "unknown"
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         },
+         {
+          "name": "coalesce_seconds",
+          "optional": true,
+          "schema": {
+           "type": "number",
+           "expected": "number",
+           "checks": [
+            {
+             "id": "isInt",
+             "expected": "an integer"
+            }
+           ]
+          }
+         },
+         {
+          "name": "coalesce_key",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "action",
+       "optional": false,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "kind",
+          "optional": false,
+          "schema": {
+           "type": "union",
+           "expected": "\"create_task\" | \"send_to_task\" | \"message_assistant\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"create_task\"",
+             "value": "create_task"
+            },
+            {
+             "type": "literal",
+             "expected": "\"send_to_task\"",
+             "value": "send_to_task"
+            },
+            {
+             "type": "literal",
+             "expected": "\"message_assistant\"",
+             "value": "message_assistant"
+            }
+           ]
+          }
+         },
+         {
+          "name": "mode",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"fresh\" | \"thread\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"fresh\"",
+             "value": "fresh"
+            },
+            {
+             "type": "literal",
+             "expected": "\"thread\"",
+             "value": "thread"
+            }
+           ]
+          }
+         },
+         {
+          "name": "title",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "description",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "task_type",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"scratch\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"scratch\"",
+             "value": "scratch"
+            }
+           ]
+          }
+         },
+         {
+          "name": "labels",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "union",
+             "expected": "\"plan\" | \"artifact\" | \"diagram\"",
+             "members": [
+              {
+               "type": "literal",
+               "expected": "\"plan\"",
+               "value": "plan"
+              },
+              {
+               "type": "literal",
+               "expected": "\"artifact\"",
+               "value": "artifact"
+              },
+              {
+               "type": "literal",
+               "expected": "\"diagram\"",
+               "value": "diagram"
+              }
+             ]
+            }
+           ]
+          }
+         },
+         {
+          "name": "claude_config_id",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "model",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "effort",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"minimal\"",
+             "value": "minimal"
+            },
+            {
+             "type": "literal",
+             "expected": "\"low\"",
+             "value": "low"
+            },
+            {
+             "type": "literal",
+             "expected": "\"medium\"",
+             "value": "medium"
+            },
+            {
+             "type": "literal",
+             "expected": "\"high\"",
+             "value": "high"
+            },
+            {
+             "type": "literal",
+             "expected": "\"xhigh\"",
+             "value": "xhigh"
+            },
+            {
+             "type": "literal",
+             "expected": "\"max\"",
+             "value": "max"
+            },
+            {
+             "type": "literal",
+             "expected": "\"ultra\"",
+             "value": "ultra"
+            }
+           ]
+          }
+         },
+         {
+          "name": "status",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"todo\" | \"backlog\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"todo\"",
+             "value": "todo"
+            },
+            {
+             "type": "literal",
+             "expected": "\"backlog\"",
+             "value": "backlog"
+            }
+           ]
+          }
+         },
+         {
+          "name": "start",
+          "optional": true,
+          "schema": {
+           "type": "boolean",
+           "expected": "boolean"
+          }
+         },
+         {
+          "name": "task_id",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "message",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "enabled",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "generate_secret",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "routines",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "active_hours",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "object | null",
+        "members": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "start",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "end",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "weekdays",
+            "optional": true,
+            "schema": {
+             "type": "array",
+             "expected": "array",
+             "elements": [],
+             "rest": [
+              {
+               "type": "union",
+               "expected": "\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\"",
+               "members": [
+                {
+                 "type": "literal",
+                 "expected": "\"mon\"",
+                 "value": "mon"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"tue\"",
+                 "value": "tue"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"wed\"",
+                 "value": "wed"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"thu\"",
+                 "value": "thu"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"fri\"",
+                 "value": "fri"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"sat\"",
+                 "value": "sat"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"sun\"",
+                 "value": "sun"
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "index": []
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "precheck",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "string | null",
+        "members": [
+         {
+          "type": "string",
+          "expected": "string"
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "budget_usd",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "number | null",
+        "members": [
+         {
+          "type": "number",
+          "expected": "number",
+          "checks": [
+           {
+            "id": "isFinite",
+            "expected": "a finite number"
+           }
+          ]
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "update_automation",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "automation_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "trigger",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "kind",
+          "optional": false,
+          "schema": {
+           "type": "union",
+           "expected": "\"interval\" | \"daily\" | \"cron\" | \"at\" | \"webhook\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"interval\"",
+             "value": "interval"
+            },
+            {
+             "type": "literal",
+             "expected": "\"daily\"",
+             "value": "daily"
+            },
+            {
+             "type": "literal",
+             "expected": "\"cron\"",
+             "value": "cron"
+            },
+            {
+             "type": "literal",
+             "expected": "\"at\"",
+             "value": "at"
+            },
+            {
+             "type": "literal",
+             "expected": "\"webhook\"",
+             "value": "webhook"
+            }
+           ]
+          }
+         },
+         {
+          "name": "expr",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "at",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "every_minutes",
+          "optional": true,
+          "schema": {
+           "type": "number",
+           "expected": "number",
+           "checks": [
+            {
+             "id": "isInt",
+             "expected": "an integer"
+            }
+           ]
+          }
+         },
+         {
+          "name": "time",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "weekdays",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "union",
+             "expected": "\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\"",
+             "members": [
+              {
+               "type": "literal",
+               "expected": "\"mon\"",
+               "value": "mon"
+              },
+              {
+               "type": "literal",
+               "expected": "\"tue\"",
+               "value": "tue"
+              },
+              {
+               "type": "literal",
+               "expected": "\"wed\"",
+               "value": "wed"
+              },
+              {
+               "type": "literal",
+               "expected": "\"thu\"",
+               "value": "thu"
+              },
+              {
+               "type": "literal",
+               "expected": "\"fri\"",
+               "value": "fri"
+              },
+              {
+               "type": "literal",
+               "expected": "\"sat\"",
+               "value": "sat"
+              },
+              {
+               "type": "literal",
+               "expected": "\"sun\"",
+               "value": "sun"
+              }
+             ]
+            }
+           ]
+          }
+         },
+         {
+          "name": "filters",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "path",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "op",
+               "optional": false,
+               "schema": {
+                "type": "union",
+                "expected": "\"equals\" | \"not_equals\" | \"starts_with\" | \"contains\" | \"in\" | \"not_in\" | \"exists\" | \"not_exists\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"equals\"",
+                  "value": "equals"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_equals\"",
+                  "value": "not_equals"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"starts_with\"",
+                  "value": "starts_with"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"contains\"",
+                  "value": "contains"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in\"",
+                  "value": "in"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_in\"",
+                  "value": "not_in"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"exists\"",
+                  "value": "exists"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"not_exists\"",
+                  "value": "not_exists"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "value",
+               "optional": true,
+               "schema": {
+                "type": "unknown",
+                "expected": "unknown"
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         },
+         {
+          "name": "coalesce_seconds",
+          "optional": true,
+          "schema": {
+           "type": "number",
+           "expected": "number",
+           "checks": [
+            {
+             "id": "isInt",
+             "expected": "an integer"
+            }
+           ]
+          }
+         },
+         {
+          "name": "coalesce_key",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "action",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "kind",
+          "optional": false,
+          "schema": {
+           "type": "union",
+           "expected": "\"create_task\" | \"send_to_task\" | \"message_assistant\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"create_task\"",
+             "value": "create_task"
+            },
+            {
+             "type": "literal",
+             "expected": "\"send_to_task\"",
+             "value": "send_to_task"
+            },
+            {
+             "type": "literal",
+             "expected": "\"message_assistant\"",
+             "value": "message_assistant"
+            }
+           ]
+          }
+         },
+         {
+          "name": "mode",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"fresh\" | \"thread\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"fresh\"",
+             "value": "fresh"
+            },
+            {
+             "type": "literal",
+             "expected": "\"thread\"",
+             "value": "thread"
+            }
+           ]
+          }
+         },
+         {
+          "name": "title",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "description",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "task_type",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"scratch\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"scratch\"",
+             "value": "scratch"
+            }
+           ]
+          }
+         },
+         {
+          "name": "labels",
+          "optional": true,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "union",
+             "expected": "\"plan\" | \"artifact\" | \"diagram\"",
+             "members": [
+              {
+               "type": "literal",
+               "expected": "\"plan\"",
+               "value": "plan"
+              },
+              {
+               "type": "literal",
+               "expected": "\"artifact\"",
+               "value": "artifact"
+              },
+              {
+               "type": "literal",
+               "expected": "\"diagram\"",
+               "value": "diagram"
+              }
+             ]
+            }
+           ]
+          }
+         },
+         {
+          "name": "claude_config_id",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "model",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "effort",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"minimal\"",
+             "value": "minimal"
+            },
+            {
+             "type": "literal",
+             "expected": "\"low\"",
+             "value": "low"
+            },
+            {
+             "type": "literal",
+             "expected": "\"medium\"",
+             "value": "medium"
+            },
+            {
+             "type": "literal",
+             "expected": "\"high\"",
+             "value": "high"
+            },
+            {
+             "type": "literal",
+             "expected": "\"xhigh\"",
+             "value": "xhigh"
+            },
+            {
+             "type": "literal",
+             "expected": "\"max\"",
+             "value": "max"
+            },
+            {
+             "type": "literal",
+             "expected": "\"ultra\"",
+             "value": "ultra"
+            }
+           ]
+          }
+         },
+         {
+          "name": "status",
+          "optional": true,
+          "schema": {
+           "type": "union",
+           "expected": "\"todo\" | \"backlog\"",
+           "members": [
+            {
+             "type": "literal",
+             "expected": "\"todo\"",
+             "value": "todo"
+            },
+            {
+             "type": "literal",
+             "expected": "\"backlog\"",
+             "value": "backlog"
+            }
+           ]
+          }
+         },
+         {
+          "name": "start",
+          "optional": true,
+          "schema": {
+           "type": "boolean",
+           "expected": "boolean"
+          }
+         },
+         {
+          "name": "task_id",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         },
+         {
+          "name": "message",
+          "optional": true,
+          "schema": {
+           "type": "string",
+           "expected": "string"
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "enabled",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "generate_secret",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "remove_secret",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "rotate_url",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "routines",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "active_hours",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "object | null",
+        "members": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "start",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "end",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "weekdays",
+            "optional": true,
+            "schema": {
+             "type": "array",
+             "expected": "array",
+             "elements": [],
+             "rest": [
+              {
+               "type": "union",
+               "expected": "\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\"",
+               "members": [
+                {
+                 "type": "literal",
+                 "expected": "\"mon\"",
+                 "value": "mon"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"tue\"",
+                 "value": "tue"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"wed\"",
+                 "value": "wed"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"thu\"",
+                 "value": "thu"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"fri\"",
+                 "value": "fri"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"sat\"",
+                 "value": "sat"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"sun\"",
+                 "value": "sun"
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "index": []
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "precheck",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "string | null",
+        "members": [
+         {
+          "type": "string",
+          "expected": "string"
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "budget_usd",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "number | null",
+        "members": [
+         {
+          "type": "number",
+          "expected": "number",
+          "checks": [
+           {
+            "id": "isFinite",
+            "expected": "a finite number"
+           }
+          ]
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "delete_automation",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "automation_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "routines",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "run_automation",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "automation_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "payload",
+       "optional": true,
+       "schema": {
+        "type": "unknown",
+        "expected": "unknown"
+       }
+      },
+      {
+       "name": "event",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "routines",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_workflows",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "create_workflow",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "graph",
+       "optional": false,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "nodes",
+          "optional": false,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "id",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "kind",
+               "optional": false,
+               "schema": {
+                "type": "union",
+                "expected": "\"column\" | \"trigger\" | \"condition\" | \"agent\" | \"split\" | \"send_to_task\" | \"open_pr\" | \"text\" | \"task\" | \"project_prompt\" | \"compose\" | \"join\" | \"switch\" | \"set_status\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"column\"",
+                  "value": "column"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"trigger\"",
+                  "value": "trigger"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"condition\"",
+                  "value": "condition"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"agent\"",
+                  "value": "agent"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"split\"",
+                  "value": "split"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"send_to_task\"",
+                  "value": "send_to_task"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"open_pr\"",
+                  "value": "open_pr"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"text\"",
+                  "value": "text"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"task\"",
+                  "value": "task"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"project_prompt\"",
+                  "value": "project_prompt"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"compose\"",
+                  "value": "compose"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"join\"",
+                  "value": "join"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"switch\"",
+                  "value": "switch"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"set_status\"",
+                  "value": "set_status"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "on",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"manual\" | \"status\" | \"finished\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"manual\"",
+                  "value": "manual"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"status\"",
+                  "value": "status"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"finished\"",
+                  "value": "finished"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "status",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"backlog\"",
+                  "value": "backlog"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"todo\"",
+                  "value": "todo"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in_progress\"",
+                  "value": "in_progress"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"needs_attention\"",
+                  "value": "needs_attention"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in_review\"",
+                  "value": "in_review"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"ready_for_merge\"",
+                  "value": "ready_for_merge"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"done\"",
+                  "value": "done"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "check",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"changed\" | \"has_commits\" | \"has_pr\" | \"task_type\" | \"label\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"changed\"",
+                  "value": "changed"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"has_commits\"",
+                  "value": "has_commits"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"has_pr\"",
+                  "value": "has_pr"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"task_type\"",
+                  "value": "task_type"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"label\"",
+                  "value": "label"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "value",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "name",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "prompt",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "output",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"text\" | \"verdict\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"text\"",
+                  "value": "text"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"verdict\"",
+                  "value": "verdict"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "claude_config_id",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "model",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "effort",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"minimal\"",
+                  "value": "minimal"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"low\"",
+                  "value": "low"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"medium\"",
+                  "value": "medium"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"high\"",
+                  "value": "high"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"xhigh\"",
+                  "value": "xhigh"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"max\"",
+                  "value": "max"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"ultra\"",
+                  "value": "ultra"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "skills",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "string",
+                  "expected": "string"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "disabled_mcp_servers",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "string",
+                  "expected": "string"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "tab",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "input_only",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "keep_conversation",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "weights",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "number",
+                  "expected": "number",
+                  "checks": [
+                   {
+                    "id": "isFinite",
+                    "expected": "a finite number"
+                   },
+                   {
+                    "id": "isBetween",
+                    "payload": {
+                     "minimum": 0,
+                     "maximum": 1000
+                    },
+                    "expected": "a value between 0 and 1000"
+                   }
+                  ]
+                 }
+                ],
+                "checks": [
+                 {
+                  "id": "isMinLength",
+                  "payload": {
+                   "minLength": 2
+                  },
+                  "expected": "a value with a length of at least 2"
+                 },
+                 {
+                  "id": "isMaxLength",
+                  "payload": {
+                   "maxLength": 8
+                  },
+                  "expected": "a value with a length of at most 8"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "each_run",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "done_when",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"run_end\" | \"finish\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"run_end\"",
+                  "value": "run_end"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"finish\"",
+                  "value": "finish"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "title",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "body",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "draft",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "text",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "which",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"start\" | \"review\" | \"merge\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"start\"",
+                  "value": "start"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"review\"",
+                  "value": "review"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"merge\"",
+                  "value": "merge"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "template",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "separator",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "count",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isInt",
+                  "expected": "an integer"
+                 },
+                 {
+                  "id": "isBetween",
+                  "payload": {
+                   "minimum": 1,
+                   "maximum": 8
+                  },
+                  "expected": "a value between 1 and 8"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "message",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "max_rounds",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isInt",
+                  "expected": "an integer"
+                 },
+                 {
+                  "id": "isBetween",
+                  "payload": {
+                   "minimum": 0,
+                   "maximum": 20
+                  },
+                  "expected": "a value between 0 and 20"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "join",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"any\" | \"all\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"any\"",
+                  "value": "any"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"all\"",
+                  "value": "all"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "label",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "x",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isFinite",
+                  "expected": "a finite number"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "y",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isFinite",
+                  "expected": "a finite number"
+                 }
+                ]
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         },
+         {
+          "name": "edges",
+          "optional": false,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "from",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "port",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "to",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "input",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "enabled",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "update_workflow",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "workflow_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "graph",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [
+         {
+          "name": "nodes",
+          "optional": false,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "id",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "kind",
+               "optional": false,
+               "schema": {
+                "type": "union",
+                "expected": "\"column\" | \"trigger\" | \"condition\" | \"agent\" | \"split\" | \"send_to_task\" | \"open_pr\" | \"text\" | \"task\" | \"project_prompt\" | \"compose\" | \"join\" | \"switch\" | \"set_status\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"column\"",
+                  "value": "column"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"trigger\"",
+                  "value": "trigger"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"condition\"",
+                  "value": "condition"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"agent\"",
+                  "value": "agent"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"split\"",
+                  "value": "split"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"send_to_task\"",
+                  "value": "send_to_task"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"open_pr\"",
+                  "value": "open_pr"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"text\"",
+                  "value": "text"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"task\"",
+                  "value": "task"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"project_prompt\"",
+                  "value": "project_prompt"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"compose\"",
+                  "value": "compose"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"join\"",
+                  "value": "join"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"switch\"",
+                  "value": "switch"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"set_status\"",
+                  "value": "set_status"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "on",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"manual\" | \"status\" | \"finished\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"manual\"",
+                  "value": "manual"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"status\"",
+                  "value": "status"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"finished\"",
+                  "value": "finished"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "status",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"backlog\" | \"todo\" | \"in_progress\" | \"needs_attention\" | \"in_review\" | \"ready_for_merge\" | \"done\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"backlog\"",
+                  "value": "backlog"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"todo\"",
+                  "value": "todo"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in_progress\"",
+                  "value": "in_progress"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"needs_attention\"",
+                  "value": "needs_attention"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"in_review\"",
+                  "value": "in_review"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"ready_for_merge\"",
+                  "value": "ready_for_merge"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"done\"",
+                  "value": "done"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "check",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"changed\" | \"has_commits\" | \"has_pr\" | \"task_type\" | \"label\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"changed\"",
+                  "value": "changed"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"has_commits\"",
+                  "value": "has_commits"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"has_pr\"",
+                  "value": "has_pr"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"task_type\"",
+                  "value": "task_type"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"label\"",
+                  "value": "label"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "value",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "name",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "prompt",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "output",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"text\" | \"verdict\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"text\"",
+                  "value": "text"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"verdict\"",
+                  "value": "verdict"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "claude_config_id",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "model",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "effort",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"minimal\"",
+                  "value": "minimal"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"low\"",
+                  "value": "low"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"medium\"",
+                  "value": "medium"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"high\"",
+                  "value": "high"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"xhigh\"",
+                  "value": "xhigh"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"max\"",
+                  "value": "max"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"ultra\"",
+                  "value": "ultra"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "skills",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "string",
+                  "expected": "string"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "disabled_mcp_servers",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "string",
+                  "expected": "string"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "tab",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "input_only",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "keep_conversation",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "weights",
+               "optional": true,
+               "schema": {
+                "type": "array",
+                "expected": "array",
+                "elements": [],
+                "rest": [
+                 {
+                  "type": "number",
+                  "expected": "number",
+                  "checks": [
+                   {
+                    "id": "isFinite",
+                    "expected": "a finite number"
+                   },
+                   {
+                    "id": "isBetween",
+                    "payload": {
+                     "minimum": 0,
+                     "maximum": 1000
+                    },
+                    "expected": "a value between 0 and 1000"
+                   }
+                  ]
+                 }
+                ],
+                "checks": [
+                 {
+                  "id": "isMinLength",
+                  "payload": {
+                   "minLength": 2
+                  },
+                  "expected": "a value with a length of at least 2"
+                 },
+                 {
+                  "id": "isMaxLength",
+                  "payload": {
+                   "maxLength": 8
+                  },
+                  "expected": "a value with a length of at most 8"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "each_run",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "done_when",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"run_end\" | \"finish\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"run_end\"",
+                  "value": "run_end"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"finish\"",
+                  "value": "finish"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "title",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "body",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "draft",
+               "optional": true,
+               "schema": {
+                "type": "boolean",
+                "expected": "boolean"
+               }
+              },
+              {
+               "name": "text",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "which",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"start\" | \"review\" | \"merge\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"start\"",
+                  "value": "start"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"review\"",
+                  "value": "review"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"merge\"",
+                  "value": "merge"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "template",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "separator",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "count",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isInt",
+                  "expected": "an integer"
+                 },
+                 {
+                  "id": "isBetween",
+                  "payload": {
+                   "minimum": 1,
+                   "maximum": 8
+                  },
+                  "expected": "a value between 1 and 8"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "message",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "max_rounds",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isInt",
+                  "expected": "an integer"
+                 },
+                 {
+                  "id": "isBetween",
+                  "payload": {
+                   "minimum": 0,
+                   "maximum": 20
+                  },
+                  "expected": "a value between 0 and 20"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "join",
+               "optional": true,
+               "schema": {
+                "type": "union",
+                "expected": "\"any\" | \"all\"",
+                "members": [
+                 {
+                  "type": "literal",
+                  "expected": "\"any\"",
+                  "value": "any"
+                 },
+                 {
+                  "type": "literal",
+                  "expected": "\"all\"",
+                  "value": "all"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "label",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "x",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isFinite",
+                  "expected": "a finite number"
+                 }
+                ]
+               }
+              },
+              {
+               "name": "y",
+               "optional": true,
+               "schema": {
+                "type": "number",
+                "expected": "number",
+                "checks": [
+                 {
+                  "id": "isFinite",
+                  "expected": "a finite number"
+                 }
+                ]
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         },
+         {
+          "name": "edges",
+          "optional": false,
+          "schema": {
+           "type": "array",
+           "expected": "array",
+           "elements": [],
+           "rest": [
+            {
+             "type": "object",
+             "expected": "object",
+             "props": [
+              {
+               "name": "from",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "port",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "to",
+               "optional": false,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              },
+              {
+               "name": "input",
+               "optional": true,
+               "schema": {
+                "type": "string",
+                "expected": "string"
+               }
+              }
+             ],
+             "index": []
+            }
+           ]
+          }
+         }
+        ],
+        "index": []
+       }
+      },
+      {
+       "name": "enabled",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "delete_workflow",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "workflow_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reason",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "run_workflow",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "workflow_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "task_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "project_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "profile",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "submit_review",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "verdict",
+       "optional": false,
+       "schema": {
+        "type": "union",
+        "expected": "\"pass\" | \"needs_fixes\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"pass\"",
+          "value": "pass"
+         },
+         {
+          "type": "literal",
+          "expected": "\"needs_fixes\"",
+          "value": "needs_fixes"
+         }
+        ]
+       }
+      },
+      {
+       "name": "summary",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "serious_issues",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "minor_issues",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "learning_get",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [],
+     "index": [
+      {
+       "type": "never",
+       "expected": "never"
+      }
+     ]
+    }
+   },
+   {
+    "name": "learning_set",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "subject",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "guide",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "string | null",
+        "members": [
+         {
+          "type": "string",
+          "expected": "string"
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "commit",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "string | null",
+        "members": [
+         {
+          "type": "string",
+          "expected": "string"
+         },
+         {
+          "type": "null",
+          "expected": "null"
+         }
+        ]
+       }
+      },
+      {
+       "name": "objectives",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "id",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "text",
+            "optional": true,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "core",
+            "optional": true,
+            "schema": {
+             "type": "boolean",
+             "expected": "boolean"
+            }
+           },
+           {
+            "name": "refs",
+            "optional": true,
+            "schema": {
+             "type": "array",
+             "expected": "array",
+             "elements": [],
+             "rest": [
+              {
+               "type": "string",
+               "expected": "string"
+              }
+             ]
+            }
+           },
+           {
+            "name": "kinds",
+            "optional": true,
+            "schema": {
+             "type": "array",
+             "expected": "array",
+             "elements": [],
+             "rest": [
+              {
+               "type": "union",
+               "expected": "\"pick\" | \"find\" | \"read\" | \"explain\" | \"predict\" | \"fix\" | \"write\"",
+               "members": [
+                {
+                 "type": "literal",
+                 "expected": "\"pick\"",
+                 "value": "pick"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"find\"",
+                 "value": "find"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"read\"",
+                 "value": "read"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"explain\"",
+                 "value": "explain"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"predict\"",
+                 "value": "predict"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"fix\"",
+                 "value": "fix"
+                },
+                {
+                 "type": "literal",
+                 "expected": "\"write\"",
+                 "value": "write"
+                }
+               ]
+              }
+             ]
+            }
+           },
+           {
+            "name": "check",
+            "optional": true,
+            "schema": {
+             "type": "union",
+             "expected": "string | null",
+             "members": [
+              {
+               "type": "string",
+               "expected": "string"
+              },
+              {
+               "type": "null",
+               "expected": "null"
+              }
+             ]
+            }
+           },
+           {
+            "name": "retired",
+            "optional": true,
+            "schema": {
+             "type": "boolean",
+             "expected": "boolean"
+            }
+           }
+          ],
+          "index": []
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "quiz_ask",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "prepared",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "kind",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"pick\" | \"find\" | \"read\" | \"explain\" | \"predict\" | \"fix\" | \"write\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"pick\"",
+          "value": "pick"
+         },
+         {
+          "type": "literal",
+          "expected": "\"find\"",
+          "value": "find"
+         },
+         {
+          "type": "literal",
+          "expected": "\"read\"",
+          "value": "read"
+         },
+         {
+          "type": "literal",
+          "expected": "\"explain\"",
+          "value": "explain"
+         },
+         {
+          "type": "literal",
+          "expected": "\"predict\"",
+          "value": "predict"
+         },
+         {
+          "type": "literal",
+          "expected": "\"fix\"",
+          "value": "fix"
+         },
+         {
+          "type": "literal",
+          "expected": "\"write\"",
+          "value": "write"
+         }
+        ]
+       }
+      },
+      {
+       "name": "prompt",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "expected",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "objectives",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "options",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "starter",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "language",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "check",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "final",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "commit",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "quiz_prepare",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "kind",
+       "optional": false,
+       "schema": {
+        "type": "union",
+        "expected": "\"pick\" | \"find\" | \"read\" | \"explain\" | \"predict\" | \"fix\" | \"write\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"pick\"",
+          "value": "pick"
+         },
+         {
+          "type": "literal",
+          "expected": "\"find\"",
+          "value": "find"
+         },
+         {
+          "type": "literal",
+          "expected": "\"read\"",
+          "value": "read"
+         },
+         {
+          "type": "literal",
+          "expected": "\"explain\"",
+          "value": "explain"
+         },
+         {
+          "type": "literal",
+          "expected": "\"predict\"",
+          "value": "predict"
+         },
+         {
+          "type": "literal",
+          "expected": "\"fix\"",
+          "value": "fix"
+         },
+         {
+          "type": "literal",
+          "expected": "\"write\"",
+          "value": "write"
+         }
+        ]
+       }
+      },
+      {
+       "name": "prompt",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "expected",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "objectives",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "options",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "starter",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "language",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "check",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "final",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "commit",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "quiz_hint",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "hint",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "quiz_mark",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "question",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "mark",
+       "optional": false,
+       "schema": {
+        "type": "union",
+        "expected": "\"correct\" | \"partly\" | \"wrong\" | \"unanswered\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"correct\"",
+          "value": "correct"
+         },
+         {
+          "type": "literal",
+          "expected": "\"partly\"",
+          "value": "partly"
+         },
+         {
+          "type": "literal",
+          "expected": "\"wrong\"",
+          "value": "wrong"
+         },
+         {
+          "type": "literal",
+          "expected": "\"unanswered\"",
+          "value": "unanswered"
+         }
+        ]
+       }
+      },
+      {
+       "name": "feedback",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "hinted",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "answer",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "contested",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "expected",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "learning_finish",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "summary",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "paused",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "guide_publish",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pages",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "guide_answer",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "comment",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "answer",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "html_preview",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "html",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 2000000
+          },
+          "expected": "a value with a length of at most 2000000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "width",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "html_render",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "title",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 200
+          },
+          "expected": "a value with a length of at most 200"
+         }
+        ]
+       }
+      },
+      {
+       "name": "html",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 2000000
+          },
+          "expected": "a value with a length of at most 2000000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "height",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   }
+  ]
+ },
+ {
+  "server": "gh",
+  "tools": [
+   {
+    "name": "pr_create",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "title",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "body",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "base",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "head",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "draft",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_view",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "comments",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_list",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "state",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"open\" | \"closed\" | \"merged\" | \"all\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"open\"",
+          "value": "open"
+         },
+         {
+          "type": "literal",
+          "expected": "\"closed\"",
+          "value": "closed"
+         },
+         {
+          "type": "literal",
+          "expected": "\"merged\"",
+          "value": "merged"
+         },
+         {
+          "type": "literal",
+          "expected": "\"all\"",
+          "value": "all"
+         }
+        ]
+       }
+      },
+      {
+       "name": "head",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "base",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "author",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "search",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "limit",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isBetween",
+          "payload": {
+           "minimum": 1,
+           "maximum": 1000
+          },
+          "expected": "a value between 1 and 1000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_checks",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_diff",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "name_only",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_comment",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "body",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_edit",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "title",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "body",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "base",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "pr_merge",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pr",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "method",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"merge\" | \"squash\" | \"rebase\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"merge\"",
+          "value": "merge"
+         },
+         {
+          "type": "literal",
+          "expected": "\"squash\"",
+          "value": "squash"
+         },
+         {
+          "type": "literal",
+          "expected": "\"rebase\"",
+          "value": "rebase"
+         }
+        ]
+       }
+      },
+      {
+       "name": "auto",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "delete_branch",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "issue_view",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "issue",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "comments",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "issue_list",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "state",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"open\" | \"closed\" | \"all\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"open\"",
+          "value": "open"
+         },
+         {
+          "type": "literal",
+          "expected": "\"closed\"",
+          "value": "closed"
+         },
+         {
+          "type": "literal",
+          "expected": "\"all\"",
+          "value": "all"
+         }
+        ]
+       }
+      },
+      {
+       "name": "label",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "assignee",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "search",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "limit",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isBetween",
+          "payload": {
+           "minimum": 1,
+           "maximum": 1000
+          },
+          "expected": "a value between 1 and 1000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "issue_create",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "title",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "body",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "labels",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "issue_comment",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "issue",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "body",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "run_list",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "branch",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "workflow",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "limit",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         },
+         {
+          "id": "isBetween",
+          "payload": {
+           "minimum": 1,
+           "maximum": 1000
+          },
+          "expected": "a value between 1 and 1000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "run_view",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "run_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "log_failed",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "api",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "endpoint",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "method",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"GET\" | \"POST\" | \"PATCH\" | \"PUT\" | \"DELETE\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"GET\"",
+          "value": "GET"
+         },
+         {
+          "type": "literal",
+          "expected": "\"POST\"",
+          "value": "POST"
+         },
+         {
+          "type": "literal",
+          "expected": "\"PATCH\"",
+          "value": "PATCH"
+         },
+         {
+          "type": "literal",
+          "expected": "\"PUT\"",
+          "value": "PUT"
+         },
+         {
+          "type": "literal",
+          "expected": "\"DELETE\"",
+          "value": "DELETE"
+         }
+        ]
+       }
+      },
+      {
+       "name": "fields",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [],
+        "index": [
+         {
+          "type": "unknown",
+          "expected": "unknown"
+         }
+        ]
+       }
+      },
+      {
+       "name": "jq",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "paginate",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "gh",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "args",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "git_push",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "remote",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "branch",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "force_with_lease",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "repo",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dir",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   }
+  ]
+ },
+ {
+  "server": "desktop",
+  "tools": [
+   {
+    "name": "health",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "apps",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "windows",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "app",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "on_screen_only",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "read",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "window_id",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "query",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "since",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "max_elements",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "max_depth",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "include_screenshot",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "screen",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "window_id",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "zoom",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "window_id",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "x1",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "y1",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "x2",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "y2",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "verify",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "window_id",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "expect",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [],
+          "index": [
+           {
+            "type": "unknown",
+            "expected": "unknown"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "name": "include_screenshot",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "op_status",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "op_id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "act",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "pid",
+       "optional": false,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "window_id",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "steps",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "object",
+          "expected": "object",
+          "props": [
+           {
+            "name": "tool",
+            "optional": false,
+            "schema": {
+             "type": "string",
+             "expected": "string"
+            }
+           },
+           {
+            "name": "args",
+            "optional": true,
+            "schema": {
+             "type": "object",
+             "expected": "object",
+             "props": [],
+             "index": [
+              {
+               "type": "unknown",
+               "expected": "unknown"
+              }
+             ]
+            }
+           }
+          ],
+          "index": []
+         }
+        ],
+        "checks": [
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 64
+          },
+          "expected": "a value with a length of at most 64"
+         }
+        ]
+       }
+      },
+      {
+       "name": "observe",
+       "optional": true,
+       "schema": {
+        "type": "unknown",
+        "expected": "unknown"
+       }
+      },
+      {
+       "name": "delivery_mode",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"background\" | \"foreground\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"background\"",
+          "value": "background"
+         },
+         {
+          "type": "literal",
+          "expected": "\"foreground\"",
+          "value": "foreground"
+         }
+        ]
+       }
+      },
+      {
+       "name": "delay_ms",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      },
+      {
+       "name": "op_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "launch",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "name",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "launch_path",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "bundle_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "urls",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "additional_arguments",
+       "optional": true,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      },
+      {
+       "name": "op_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "clipboard",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "text",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "op_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   }
+  ]
+ },
+ {
+  "server": "spaces",
+  "tools": [
+   {
+    "name": "list_spaces",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "create_space",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "name",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "reuse",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "start_space",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "stop_space",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "delete_space",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_bash",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "command",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "timeout",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isInt",
+          "expected": "an integer"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_list_tools",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "tool",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_call_tool",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "tool",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "args",
+       "optional": true,
+       "schema": {
+        "type": "object",
+        "expected": "object",
+        "props": [],
+        "index": [
+         {
+          "type": "unknown",
+          "expected": "unknown"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_view",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_sign_in",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "url",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "sign_in",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "session",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "target_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "tab_id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "space_request_sign_ins",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "space",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "sites",
+       "optional": false,
+       "schema": {
+        "type": "array",
+        "expected": "array",
+        "elements": [],
+        "rest": [
+         {
+          "type": "string",
+          "expected": "string"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   }
+  ]
+ },
+ {
+  "server": "browser",
+  "tools": [
+   {
+    "name": "navigate",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "url",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "go",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"back\" | \"forward\" | \"reload\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"back\"",
+          "value": "back"
+         },
+         {
+          "type": "literal",
+          "expected": "\"forward\"",
+          "value": "forward"
+         },
+         {
+          "type": "literal",
+          "expected": "\"reload\"",
+          "value": "reload"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "snapshot",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "click",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "ref",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "x",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "y",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "double",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "type",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "text",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "ref",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "clear",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      },
+      {
+       "name": "submit",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "press",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "key",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "hover",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "ref",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "scroll",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "ref",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "dy",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      },
+      {
+       "name": "dx",
+       "optional": true,
+       "schema": {
+        "type": "number",
+        "expected": "number",
+        "checks": [
+         {
+          "id": "isFinite",
+          "expected": "a finite number"
+         }
+        ]
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "evaluate",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "expression",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "screenshot",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "close",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   }
+  ]
+ }
+]
