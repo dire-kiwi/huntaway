@@ -1355,7 +1355,7 @@ impl Render for TaskBoard {
             // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
                 .as_ref()
-                .and_then(|e| crate::extras::graph(e, px(width), cx))
+                .and_then(|e| crate::extras::graph(e, px(width), window, cx))
                 .unwrap_or_else(|| {
                     div()
                         .p(px(32.))

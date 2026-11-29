@@ -1474,6 +1474,8 @@ impl Render for NewTask {
                 .id(SharedString::from(id))
                 .flex_none()
                 .w(w + px(0.001))
+                // The `<button>`'s line: the mono `<code>` in it makes it 18.25px, not 11.5px's 17.25.
+                .h(px(18.25))
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .child(StyledText::new(text).with_runs(runs))
@@ -1670,7 +1672,9 @@ impl Render for NewTask {
                     })
                     .child(
                         div()
-                            .my(px(-4.))
+                            // `-my-1`; on a line of its own (a phone), Chromium puts it a whole gap under the toggles.
+                            .mt(px(if narrow { 0. } else { -4. }))
+                            .mb(px(-4.))
                             .ml_auto()
                             .flex()
                             .items_center()
