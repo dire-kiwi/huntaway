@@ -223,7 +223,19 @@ impl Scroller {
     pub fn set_offset(&self, offset: gpui::Point<Pixels>) {
         match self {
             Scroller::Handle(h) => h.set_offset(offset),
-            Scroller::List(l) => l.set_offset_from_scrollbar(offset),
+            Scroller::List(l) => {
+                // A scroll to where it is already doesn't stop it following its end; one that leaves its end in sight (a
+                // check scrolling the latest card into view) follows it still, as the page's thread stays pinned.
+                let now = l.scroll_px_offset_for_scrollbar();
+                if (now.y - offset.y).abs() < gpui::px(1.) {
+                    return;
+                }
+                l.set_offset_from_scrollbar(offset);
+                let max = l.max_offset_for_scrollbar().y;
+                if max + offset.y < l.viewport_bounds().size.height.max(gpui::px(80.)) {
+                    l.set_follow_mode(gpui::FollowMode::Tail);
+                }
+            }
         }
     }
 }
