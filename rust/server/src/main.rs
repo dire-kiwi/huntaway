@@ -20,7 +20,7 @@ use huntaway_platform::lag::Lag;
 use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
 use huntaway_server::board::Board;
 use huntaway_server::seed::Seeder;
-use huntaway_server::{http, rpc};
+use huntaway_server::{http, lifecycle, rpc};
 
 #[derive(Parser)]
 #[command(
@@ -205,6 +205,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
+    // Startup step 5, then the reactor (lifecycle).
+    lifecycle::recovery::run(&server.areas);
+    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

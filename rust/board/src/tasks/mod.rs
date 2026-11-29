@@ -10,6 +10,7 @@
 pub mod checks;
 pub mod columns;
 pub mod decide;
+pub mod dependencies;
 pub mod facts;
 pub mod lanes;
 pub mod pen_checks;
