@@ -5,11 +5,14 @@
 #
 #   tests/parity/runs-flow.sh [claude|codex|acp] [--keep]
 #
-# Exits 1 when they differ (runs-flow.mjs --compare prints where). --keep leaves the folders and the reports.
+# Exits 1 when they differ (runs-flow.mjs --compare prints where). --keep leaves the folders and the reports. With
+# HUNTAWAY_FAKES=rust the fake codex and ACP agent are rust/testing's (tests/parity/fakes.sh).
 set -euo pipefail
 shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=tests/parity/fakes.sh
+. "$root/tests/parity/fakes.sh"
 test_server=$root/scripts/test-server.sh
 agent=${1:-claude}
 keep=""
@@ -29,7 +32,7 @@ trap cleanup EXIT
 # host <ts|rust>: the flow on a fresh server of that host, its report in $work/<host>.json.
 host() {
   local name=$1 env=$work/$1-env
-  local args=(--seed --fake-claude --fake-gh --codex-bin "$root/packages/testing/bin/fake-codex")
+  local args=(--seed --fake-claude --fake-gh --codex-bin "$fake_codex")
   [[ $name == rust ]] && args+=(--rust)
   "$test_server" "${args[@]}" > "$env"
   dirs+=("$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")")

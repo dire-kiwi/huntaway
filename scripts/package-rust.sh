@@ -19,10 +19,11 @@
 #                               library, which isn't in the package: TRANSCRIBE_LIBRARY names it (the
 #                               @transcribe-cpp/<os>-<arch> package's libtranscribe), else voice input says it has none
 #   <out dir>/build.json        {"version": …, "commit": …, "server": "rust"}: what the server reports itself as
-#   <out dir>/ui/               apps/web/dist (pnpm build, which this runs): the React UI the Rust server serves at /
+#   <out dir>/ui/               apps/web/dist (pnpm build, which this runs): the React UI, which the server serves to a
+#                               page whose `huntaway_ui` cookie says `react` (G6.3: kept one release as the way back)
 #   <out dir>/web/              rust/web/dist (rust/web/build.sh, which this runs; wasm-opt -Oz on its wasm when
-#                               wasm-opt is on the PATH): the GPUI board, served as static files until the GPUI build
-#                               is served at / (G6.3). HUNTAWAY_PACKAGE_WEB=0 leaves it out
+#                               wasm-opt is on the PATH): the GPUI board, which the server serves at / (G6.3).
+#                               HUNTAWAY_PACKAGE_WEB=0 leaves it out, and the React app is served at / instead
 #   <out dir>/skills/           skills/: the board's built-in skills
 #   <out dir>/plugin-host/      apps/plugin-host compiled to .js (src/main.js), with its production node_modules (the
 #                               docs plugin, effect, @huntaway/plugin compiled to .js): the Node program huntaway-rs
