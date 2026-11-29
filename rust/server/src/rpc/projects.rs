@@ -77,14 +77,34 @@ pub fn register(r: &mut Registry) {
         },
     );
     // projects.branches and projects.removeMergedWorktrees are served by the git area (rpc/git.rs).
+    // `SetupThread.start`: the project's setup thread, a new one sent the user's message (kept as the project's thread
+    // even if its agent can't start, to try again from).
     r.unary(
         projects::SetupThread::TAG,
         projects::SetupThread::SCOPE,
-        |_call, _p: SetupThreadPayload| async move {
-            unavailable(
-                "projects.setupThread",
-                "a setup thread runs an agent, which comes with runs (R3)",
-            )
+        |call, p: SetupThreadPayload| async move {
+            let (task, fresh) = match board(call.server.areas.projects_setup_task(&p.id).await) {
+                Ok(made) => made,
+                Err(e) => return answer::<()>(Err(e)),
+            };
+            let Some(runs) = call.server.runs().filter(|_| fresh) else {
+                return answer::<_>(Ok(task));
+            };
+            let message = p.message.unwrap_or_default();
+            match runs
+                .runs
+                .send(
+                    &task.id,
+                    huntaway_runs::queue::Outgoing::user(message.trim()),
+                )
+                .await
+            {
+                Ok(t) => answer::<_>(Ok(t)),
+                Err(e) => match e.to_rpc() {
+                    Ok(error) => fail(error),
+                    Err(defect) => super::die(defect),
+                },
+            }
         },
     );
 }

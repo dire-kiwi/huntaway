@@ -2982,6 +2982,41 @@
       "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
     },
     {
+      "name": "projects writes: projects.setupThread, a folder that isn't a repository",
+      "method": "projects.setupThread",
+      "payload": {
+        "id": "$plain.id",
+        "message": " Call the branch trunk "
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "archived_at", "seq", "<uuid>"],
+      "events": 2
+    },
+    {
+      "name": "projects writes: projects.setupThread, again: the thread it has",
+      "method": "projects.setupThread",
+      "payload": {
+        "id": "$plain.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.setupThread, a folder ready for worktrees",
+      "method": "projects.setupThread",
+      "payload": {
+        "id": "$fresh.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.setupThread, no such project",
+      "method": "projects.setupThread",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
       "name": "projects writes: projects.list, after the writes",
       "method": "projects.list",
       "payload": {
@@ -3017,7 +3052,7 @@
         }
       },
       "stream": 1,
-      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "archived_at", "seq", "<uuid>"]
     },
     {
       "name": "pens writes: profiles.list",
