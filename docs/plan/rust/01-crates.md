@@ -1,0 +1,231 @@
+# 1. Crates: the workspace, the toolchain, where each area goes
+
+Where every part of the TypeScript code goes in Rust, how big it is, and what it is built with. Sizes are non-test
+lines of TypeScript at `6679c77d`, counted as in [the README](README.md#what-was-checked-and-how).
+
+## The workspace
+
+One Cargo workspace at the root, beside the pnpm workspace, which stays until the TypeScript server and the React app
+are retired (R9.5, G6.3).
+
+```
+Cargo.toml                  the workspace; members rust/*; shared dependency versions in [workspace.dependencies]
+rust-toolchain.toml         nightly-2026-11-08; rustc-codegen-cranelift-preview, rust-src, clippy, rustfmt; wasm32-unknown-unknown
+.cargo/config.toml          Cranelift for the dev profile; the web profiles on LLVM; sccache as now
+rust/
+  shim/          ia-shim                 unchanged
+  shared/        huntaway-shared         packages/shared: no tokio, builds for wasm32
+  protocol/      huntaway-protocol       packages/contracts: the types, the errors, the RPC groups, the events, the thread protocol and its reducer, NDJSON framing; builds for wasm32
+  a2ui/          huntaway-a2ui           packages/a2ui: splitting a reply, the catalogs, the macros and builder; builds for wasm32
+  store/         huntaway-store          SQLite, the named migrations, backups, the data folder and the serde types of every file in it
+  platform/      huntaway-platform       the rest of platform/: config, identity, events, changes, locks, processes, secrets, telemetry, lag
+  prompts/       huntaway-prompts        prompts/: every prompt's text, byte for byte
+  board/         huntaway-board          settings, profiles, projects, tasks, threads
+  git/           huntaway-git            git, github
+  agents/        huntaway-agents         agents/: the Claude, Codex and ACP drivers and translators, agent tools, titles, tokens
+  runs/          huntaway-runs           runs, permissions
+  flow/          huntaway-flow           review, merge, workflows, automations
+  assistant/     huntaway-assistant      docs (task documents), assistant, lsp, learning
+  mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins
+  hosts/         huntaway-hosts          push, hosts
+  machine/       huntaway-machine        terminal, desktop, spaces, browser, speech
+  update/        huntaway-update         update, analytics
+  server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
+  hooks/         huntaway-hooks          bins approval-hook, gh-hook, gh-run: huntaway-shared and std only
+  speech-worker/ huntaway-speech-worker  bin: transcribe.cpp in a process of its own, as speech-worker.ts is
+  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bins fake-claude, fake-gh (R9.5)
+  client/        huntaway-client         packages/client and apps/web/src/state: sessions, the board, threads, queries and mutations
+  widgets/       huntaway-widgets        the UI's primitives: controls, text input, menus, lists, Markdown, highlighted code
+  editor/        huntaway-editor         the code editor that replaces Monaco (02-ui.md)
+  term/          huntaway-term           the terminal view that replaces xterm.js (02-ui.md)
+  ui/            huntaway-ui             the views: one module per folder of apps/web/src/components
+  web/           huntaway-web            the wasm entry on gpui_web: the browser's side (routes, storage, sockets, frames, the accessibility mirror)
+  desktop/       huntaway-desktop        the native app on gpui_platform, replacing apps/desktop (open question)
+```
+
+The six named in the README (`shim`, `store`, `protocol`, `server`, `ui`, `web`) are being made now; the rest are
+proposed here and each comes with the first task that needs it.
+
+### Dependency order
+
+Cargo refuses a cycle between crates, so the order of [06-server.md](../06-server.md#dependency-order) is the crate
+graph: a crate depends only on crates above it in this list.
+
+```
+shared · protocol · a2ui          no tokio, no file system: also built for wasm32
+store · platform · prompts
+board            settings · profiles · projects · tasks · threads
+git              git · github
+agents
+runs             runs · permissions
+flow             review · merge · workflows · automations
+assistant        docs · assistant · lsp · learning
+mcp              mcp · plugins
+hosts            push · hosts
+machine          terminal · desktop · spaces · browser · speech
+update           update · analytics
+server           board (the snapshot) · lifecycle · rpc · http · cli
+```
+
+Inside a crate the TypeScript order still holds (in `huntaway-flow`, `review` is below `merge`): a structural test
+(`rust/server/tests/structure.rs`, over `cargo metadata` and the `use` lines) fails on an import that goes up. How an
+area reaches upward is unchanged: it puts a record on `Changes`, and `lifecycle::Reactor` in `huntaway-server` acts on
+it ([06-server.md](../06-server.md#how-an-area-reaches-upward-changes-and-the-reactor)).
+
+### The shape of an area
+
+An Effect service becomes a struct behind an `Arc`, built once in the composition root (`huntaway-server`'s `main.rs`,
+in the order `Main.ts` builds layers) and handed to the services that need it. What the Effect code got from the
+environment is a trait object, so tests replace it as they replace a layer now:
+
+| Effect                                               | Rust                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Context.Service` and its `Layer`                    | A struct with `new(deps…)`; a trait where tests swap it (`Clock`, `Spawner`, `HttpClient`, `Fs`) |
+| `Effect.fn`, tagged errors                           | `async fn` returning `Result<T, E>`, `E` a `thiserror` enum whose variants are the contract's tags |
+| `Schema` structs                                     | `serde` structs in `huntaway-protocol`, field for field                                     |
+| `FiberMap`, `forkScoped`, the server's `Scope`       | `tokio::task::JoinSet`s and `tokio_util::sync::CancellationToken`s owned by the service     |
+| `KeyedLock`                                          | The same service over `tokio::sync::Mutex`es in a map, dropped when nobody holds or waits   |
+| `Clock`, `TestClock`                                 | A `Clock` trait; tests run on `tokio::time::pause()` and advance it                          |
+| `Db.tx`                                              | A closure over a `rusqlite::Transaction` on the database's thread; no `await` inside it      |
+
+The five patterns of [01-architecture.md](../01-architecture.md#the-five-patterns) are unchanged: decide (pure),
+commit (one transaction), publish, reconcile; one lock per entity; what must survive a restart is in the database or
+the run folder; tasks belong to the service that started them; time, processes and the network are swappable.
+
+## The toolchain and Cranelift
+
+```toml
+# rust-toolchain.toml
+[toolchain]
+channel = "nightly-2026-11-08"
+components = ["rustc-codegen-cranelift-preview", "rust-src", "clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
+```
+
+```toml
+# .cargo/config.toml (added to what is there: sccache, the test runner, split debuginfo)
+[unstable]
+codegen-backend = true
+
+[profile.dev]
+codegen-backend = "cranelift"       # native debug builds and every `cargo test`
+
+[profile.release]
+codegen-backend = "llvm"            # what ships
+
+[profile.web-dev]                   # `cargo build --profile web-dev --target wasm32-unknown-unknown`
+inherits = "dev"
+codegen-backend = "llvm"            # Cranelift has no wasm32 backend
+
+[profile.web]                       # the web UI a release serves
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+```
+
+- **Which builds use Cranelift**: `cargo build`, `cargo test`, `cargo run` on the host's own target (x86_64 or
+  aarch64 Linux, macOS). That is what agents and CI compile most often.
+- **Which use LLVM**: `--release` (packages, the measurements), and both wasm32 profiles. `scripts/test-server.sh
+  --rust` builds the server with Cranelift and the web UI with `web-dev`.
+- **A crate that Cranelift cannot compile** (an `std::arch` intrinsic it does not implement, which fails at run time
+  with "llvm intrinsic not supported") gets `[profile.dev.package.<crate>] codegen-backend = "llvm"`, with a comment
+  naming the intrinsic. R0.1 builds the whole graph (including `wgpu`, `ring` or `aws-lc`, `rusqlite`'s C) once both
+  ways and lists the overrides it needed. That per-package override works is to be checked there.
+- `ia-shim` keeps its own edition and its one dependency; it builds with the workspace's toolchain.
+
+## The server's areas
+
+Every folder of `apps/server/src`, with its size and where it goes. "Programs" are what the area runs, unchanged
+from the TypeScript server unless said.
+
+| Area (`apps/server/src/`) | Lines | Crate::module | Rust libraries; programs it runs |
+| --- | ---: | --- | --- |
+| `platform/` | 4,052 | `huntaway-store` (`Db`, `Migrations`, `Backup`, `columns`, `DataDir`, the identity files), `huntaway-platform` (the rest) | `rusqlite` (`bundled`, `backup`), `tokio`, `serde_json`, `tracing`, `clap` for `ServerConfig`'s flags; `reqwest` with `socks` for the SOCKS check; `/proc` read directly for `procFds` |
+| `prompts/` | 2,398 | `huntaway-prompts` | None: text in `include_str!` files, filled by plain functions |
+| `settings/` | 373 | `huntaway-board::settings` | — |
+| `profiles/` | 2,255 | `huntaway-board::profiles` | `reqwest` (Asana); `claude` for the login check |
+| `projects/` | 820 | `huntaway-board::projects` | — |
+| `tasks/` | 4,604 | `huntaway-board::tasks` | — (`decide.ts`, 605 lines, stays a pure function with its table of cases) |
+| `threads/` | 1,544 | `huntaway-board::threads` | — |
+| `git/` | 6,299 | `huntaway-git::git` | `git`, the CLI, through `Proc` |
+| `github/` | 3,648 | `huntaway-git::github` | `gh`, the CLI; `reqwest` for GraphQL where the TypeScript calls it directly |
+| `agents/` | 17,476 | `huntaway-agents` (`claude`, `codex`, `acp`, `agent_tools`, `titles`, `tokens`, `stack_titles`) | `claude`, `codex app-server`, ACP agents. 3,175 of the lines are `claude/fixtures/launchSpecs.ts`, test data, which becomes JSON in `packages/testing/fixtures/` that both suites read |
+| `runs/` | 7,414 | `huntaway-runs::runs` | `ia-shim`; `notify` (inotify) or polling for following `out.jsonl`, as `RunFollower` does |
+| `permissions/` | 2,165 | `huntaway-runs::permissions` | — |
+| `review/` | 2,226 | `huntaway-flow::review` | — |
+| `merge/` | 1,365 | `huntaway-flow::merge` | — |
+| `workflows/` | 3,473 | `huntaway-flow::workflows` | — |
+| `automations/` | 3,394 | `huntaway-flow::automations` | `croner` for schedules, checked against the cases of `schedule.ts` (which uses Effect's `Cron`), `jiff` for time zones |
+| `docs/` | 299 | `huntaway-assistant::documents` | — |
+| `assistant/` | 3,341 | `huntaway-assistant::assistant` | `reqwest` (Google) |
+| `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |
+| `learning/` | 2,515 | `huntaway-assistant::learning` | — |
+| `mcp/` | 6,644 | `huntaway-mcp` (`tool_calls`, `transport`, `tools`, `wait`) | Hand-written JSON-RPC, as now; tool input schemas written out as JSON and checked against the TypeScript server's `tools/list` (not `rmcp`, for the reasons Effect's `McpServer` was not used: [14-dropped-and-open.md](../14-dropped-and-open.md#decisions-taken-in-this-plan)) |
+| `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process (open question, [02-ui.md](02-ui.md#plugin-pages) and [05](05-risks-and-open.md#open-questions)) |
+| `push/` | 1,028 | `huntaway-hosts::push` | `p256` (ECDH, ECDSA for VAPID), `hkdf`, `aes-gcm`, `sha2`: RFC 8291 and 8292 as `push/crypto.ts` |
+| `hosts/` | 5,258 | `huntaway-hosts::hosts` | `tokio-tungstenite` for dialled links, `ssh` (the CLI), `socket2` for mDNS's multicast interface, `if-addrs`; DNS messages by hand as `discovery/dns.ts` |
+| `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); `rustix` or `nix` `openpty`, which **replaces the Python helper** (`python3` stops being needed) |
+| `desktop/` | 1,653 | `huntaway-machine::desktop` | `cua-driver` |
+| `spaces/` | 3,860 | `huntaway-machine::spaces` | `docker` (the CLI); Teleport: `rusty-leveldb`, `snap`, `aes` and `cbc` and `pbkdf2` for Chromium's cookies, `oo7` for the keyring |
+| `browser/` | 2,404 | `huntaway-machine::browser` | Chrome over `--remote-debugging-pipe` (fds 3 and 4 through `command-fds`), CDP by hand as `cdp.ts`, `zip` for Chrome for Testing |
+| `speech/`, `speech-worker.ts` | 623 | `huntaway-machine::speech`, and the worker `huntaway-speech-worker` | transcribe.cpp built by `cmake` in the worker crate and bound with `bindgen`; the same GGUF models and catalog. The worker stays a process of its own, so a crash in native code does not end the server |
+| `update/` | 2,249 | `huntaway-update::update` | `reqwest` (GitHub releases), `tar`, `flate2`, `semver`; `systemctl` |
+| `analytics/` | 791 | `huntaway-update::analytics` | — |
+| `hooks/` | 300 | `huntaway-hooks` | std and `huntaway-shared` only, no tokio: a hook starts in a few milliseconds rather than 25 to 60 |
+| `board/` | 85 | `huntaway-server::board` | — |
+| `lifecycle/` | 506 | `huntaway-server::lifecycle` | — |
+| `rpc/` | 1,473 | `huntaway-server::rpc` | `axum` (`ws`), the NDJSON framing of `huntaway-protocol` |
+| `http/` | 528 | `huntaway-server::http` | `axum`, `tower-http` (static files, compression) |
+| `cli/` | 5,023 | `huntaway-server::cli` | `clap`. 4,402 of the lines are `import-legacy`, which is not ported (below) |
+| `Main.ts`, `ReadOnlyMain.ts`, `bin.ts`, `serve.ts`, `entry.ts` | 1,714 | `huntaway-server` (`main.rs`, `read_only.rs`, `cli/`) | — |
+| `mcp-stdio.ts`, `codex-run.ts`, `acp-run.ts` | 314 | `huntaway-server` subcommands (`mcp-stdio`, `codex-run`, `acp-run`) | The adapters' own logic is in `huntaway-agents` |
+| **Total** | **105,581** | | Plus 908 lines of test helpers in `tests/` folders (`mcp/tools/tests/`, `github/tests/`…), which go with the tests: 106,489 in all |
+
+The migrations folder (21 files, 1,260 lines, about 63 `CREATE TABLE`s) goes to `huntaway-store` (below).
+
+## The packages
+
+| Package | Lines | Crate | Notes |
+| --- | ---: | --- | --- |
+| `packages/contracts` | 8,286 | `huntaway-protocol` | 248 RPCs in 41 files under `src/rpc/`, the domain types, `BoardEvent`, the thread protocol (805 lines) and its reducer, which the client needs too |
+| `packages/shared` | 2,119 | `huntaway-shared` | Approval-rule matching, the shell reader, gh's argument rules, `browserUrl`, `frameCsp`, `htmlRender`, keys. Used by the hooks, the server and the UI |
+| `packages/a2ui` | 3,437 | `huntaway-a2ui` | The macros and builder (ported from A2UI's Python SDK to TypeScript, now to Rust), the catalogs, `a2ui_check`'s rules. The React renderer (`@a2ui/react`) is replaced by views in `huntaway-ui` |
+| `packages/client` | 3,027 | `huntaway-client` | With `apps/web/src/state` (975) |
+| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-claude` and `fake-gh` |
+| `packages/plugin` | 606 | — | A plugin is TypeScript on Effect; see the plugin host |
+| `rust/shim` | 135 | `ia-shim` | Unchanged |
+
+## The database and the data folder
+
+`huntaway-store` opens what the TypeScript server made and makes what it would make. The rules, each with a test in
+`rust/store/tests/`:
+
+- **The same SQLite.** `rusqlite` with `bundled`, at a SQLite no older than the one Node bundles (3.54.0 under Node
+  26.12 on this machine), so neither side meets a file format the other cannot read. The same pragmas on every
+  connection as `platform/Db.ts`: `foreign_keys = ON`, `synchronous = NORMAL`, `journal_size_limit = 33554432`,
+  WAL, a five-second busy timeout; the files 0600.
+- **The same migrations, by name.** Each TypeScript file under `apps/server/migrations/` has a Rust migration of the
+  same name (`2026-11-12-initial` and the rest), recorded in the same `migrations (name, applied_at)` table; a name a
+  newer build recorded is left alone, as now. Until the TypeScript server is retired, **a schema change is a migration
+  in both servers in one pull request**, and the schema-parity test (each side migrates an empty database; their
+  `sqlite_schema` rows are compared, normalised for whitespace) fails otherwise.
+- **The same rows.** Every column is written as the TypeScript writes it: times as `DateTime`'s encoding (ISO 8601,
+  milliseconds, `Z`), JSON columns as `JSON.stringify` would (no spaces, keys in the schema's order), booleans as
+  integers, ids in the contract's forms. A table of cases per column family is the test.
+- **The same files.** `auth_token`, `hub_token`, `import.json`, `runs/<id>/{spec.json, run.json, out.jsonl,
+  input.jsonl, mcp.json, mcp-run.json, codex.json, acp.json}`, the tmux socket, attachments, `speech/models/`,
+  `browser/`, `plugins/<id>/plugin.db`, `app/state.json` (shared with the desktop shell) and the rest `DataDir` names:
+  their serde types are in `huntaway-store::files`, field order and optional fields as the TypeScript writes them.
+  JSON is compared as values, not bytes, except where a reader depends on bytes (`out.jsonl`'s offsets are the shim's).
+- **One host at a time.** The Rust host takes the same guard the TypeScript one does against a second server on the
+  folder, so the two are never started on one folder together.
+
+## What is not ported
+
+| What | Lines | Why; what instead |
+| --- | ---: | --- |
+| `import-legacy` (`cli/importLegacy/`) | 4,402 | It imports a `huntaway-legacy` board once, on the switch to the Effect server. A machine still on the legacy board switches with the TypeScript server first. `huntaway-rs import-legacy` says so |
+| The read-only server for a rehearsal (`ReadOnlyMain.ts`) | 451 | Ported late (R9.4), because a rehearsal folder is one of the formats a host must honour. Until then the Rust host refuses a folder whose `import.json` says `rehearsal`, naming the TypeScript server |
+| Running plugins in the server's process | — | A plugin is TypeScript on the server's `effect`. The Rust host runs them in a Node process of their own (R7.13), or the docs plugin is ported (open question) |
+| `codex-run`'s and `acp-run`'s TypeScript | (in `agents/`) | Ported: they become subcommands of `huntaway-rs`, started under the shim as now |
