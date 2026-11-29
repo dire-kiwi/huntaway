@@ -2,7 +2,8 @@
 // as the board's editors use it. Put where the board looks for one (a repository's
 // `node_modules/.bin/typescript-language-server`, say) by a test.
 //
-// - `initialize`: it serves hovers, definitions and completions, and takes whole documents.
+// - `initialize`: it serves hovers, definitions and completions, and takes whole documents. Its answer's `serverInfo`
+//   says the root it was given (`root`).
 // - A document opened or changed: `textDocument/publishDiagnostics` with an error on each line containing `fake-error`
 //   ("fake-lsp: an error here"), none otherwise.
 // - `textDocument/hover`: "fake-lsp hover: <the word under the position>" (nothing off a word).
@@ -52,7 +53,7 @@ const handle = (message: Json): void => {
         id,
         result: {
           capabilities: { textDocumentSync: 1, hoverProvider: true, definitionProvider: true, completionProvider: { triggerCharacters: ["."] } },
-          serverInfo: { name: "fake-lsp" },
+          serverInfo: { name: "fake-lsp", root: params["rootUri"] ?? null },
         },
       })
       return

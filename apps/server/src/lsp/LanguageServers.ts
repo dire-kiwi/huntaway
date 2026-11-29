@@ -8,6 +8,8 @@ import type { LanguageServerTicket } from "@huntaway/contracts"
 import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { frame, UNFRAMED, unframe } from "./framing.ts"
+import { rooted } from "./initialize.ts"
+import type { Roots } from "./initialize.ts"
 import { majorOf, serverFor } from "./servers.ts"
 import type { Candidate, ServerSpec } from "./servers.ts"
 
@@ -39,6 +41,8 @@ interface Ticket {
   readonly cwd: string
   readonly name: string
   readonly expires: number
+  /** What the server is told of where it works, whatever its client says. */
+  readonly roots: Roots
 }
 
 /** How a session ended: the server exited, the socket closed, the client went silent. */
@@ -109,16 +113,12 @@ export class LanguageServers extends Context.Service<LanguageServers, LanguageSe
         if (found === null) return yield* none(`This host has no language server for ${spec.name}: install ${spec.install}`)
         const ticket = Array.from(yield* random.randomBytes(24), (b) => b.toString(16).padStart(2, "0")).join("")
         const now = yield* Clock.currentTimeMillis
-        const entry: Ticket = { ...found, cwd: dirs.repo, name: spec.name, expires: now + TICKET_MS }
+        const repoUri = yield* uriOf(dirs.repo)
+        const workUri = yield* uriOf(dirs.work)
+        const roots: Roots = { repo: dirs.repo, repoUri, workUri, options: spec.options?.(dirs) ?? null }
+        const entry: Ticket = { ...found, cwd: dirs.repo, name: spec.name, expires: now + TICKET_MS, roots }
         yield* Ref.update(tickets, (m) => new Map([...[...m].filter(([, t]) => t.expires > now), [ticket, entry]]))
-        const given: LanguageServerTicket = {
-          ticket,
-          id: spec.id,
-          name: spec.name,
-          repo_uri: yield* uriOf(dirs.repo),
-          work_uri: yield* uriOf(dirs.work),
-          options: spec.options?.(dirs) ?? null,
-        }
+        const given: LanguageServerTicket = { ticket, id: spec.id, name: spec.name, languages: spec.languages, repo_uri: repoUri, work_uri: workUri }
         return given
       })
 
@@ -175,7 +175,7 @@ export class LanguageServers extends Context.Service<LanguageServers, LanguageSe
               Effect.gen(function* () {
                 yield* Ref.set(heard, yield* Clock.currentTimeMillis)
                 const text = typeof data === "string" ? data : new TextDecoder().decode(data)
-                if (text !== LSP_PING) yield* Queue.offer(writes, frame(text))
+                if (text !== LSP_PING) yield* Queue.offer(writes, frame(rooted(text, t.roots)))
               })
             const input = reader.pull.pipe(
               Effect.flatMap((frames) => Effect.forEach(frames, take, { concurrency: 1, discard: true })),

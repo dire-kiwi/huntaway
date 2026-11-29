@@ -255,19 +255,20 @@ export interface NewGuideQuestion extends Schema.Schema.Type<typeof NewGuideQues
 
 /**
  * What opens a language server's socket once, within a minute (`/api/lsp/<ticket>`: a text frame is one JSON-RPC
- * message of the Language Server Protocol, either way), and what its client needs to start it: the folders it works
- * in, as `file://` addresses on the host, and the options the board has for it.
+ * message of the Language Server Protocol, either way), and what its client needs to know of it: the folders it works
+ * in, as `file://` addresses on the host. The host itself tells the server those folders and its options (it writes
+ * them into the client's `initialize`), so a client need not know them.
  */
 export const LanguageServerTicket = Schema.Struct({
   ticket: Schema.String,
   /** The server: `typescript`, and its name as shown ("TypeScript"). */
   id: Schema.String,
   name: Schema.String,
+  /** The languages it serves, as the protocol names them: what its client opens in it. */
+  languages: Schema.Array(Schema.String),
   /** The project's repository, and the subject's thread's folder. */
   repo_uri: Schema.String,
   work_uri: Schema.String,
-  /** Its `initializationOptions`. */
-  options: Schema.Unknown,
 })
 export interface LanguageServerTicket extends Schema.Schema.Type<typeof LanguageServerTicket> {}
 

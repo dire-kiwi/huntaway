@@ -110,9 +110,11 @@ describe.skipIf(shim === null)("a subject's guide on a whole server", () => {
               Effect.map((frames) => frames.map((f) => parse(typeof f === "string" ? f : new TextDecoder().decode(f))).find(fits)),
               Effect.repeat({ until: (m) => m !== undefined }),
             )
-          yield* writer.write(text({ jsonrpc: "2.0", id: 1, method: "initialize", params: { processId: null, rootUri: ticket.repo_uri, capabilities: {} } }))
+          yield* writer.write(text({ jsonrpc: "2.0", id: 1, method: "initialize", params: { processId: null, rootUri: null, capabilities: {} } }))
           const hello = yield* next((m) => field(m, "id") === 1)
           assert.strictEqual(field(hello, "result", "serverInfo", "name"), "fake-lsp")
+          // The host said where it works, though its client named another root.
+          assert.strictEqual(field(hello, "result", "serverInfo", "root"), ticket.repo_uri)
           // A ping is the board's own, not the protocol's: the server never sees it.
           yield* writer.write("ping")
           const uri = `${ticket.repo_uri}/src/run.ts`

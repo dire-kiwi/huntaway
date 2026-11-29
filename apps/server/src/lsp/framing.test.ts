@@ -1,9 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Option, Schema } from "effect"
 import { frame, UNFRAMED, unframe } from "./framing.ts"
+import { rooted } from "./initialize.ts"
 import { majorOf, serverFor } from "./servers.ts"
 
 // The Language Server Protocol's framing over a server's stdio, and the servers the board knows (HE-137).
 
+const parsed = (json: string): unknown => Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(Schema.Unknown))(json))
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 const bytes = (s: string) => new TextEncoder().encode(s)
 
@@ -51,5 +54,52 @@ describe("the language servers the board knows", () => {
     assert.strictEqual(majorOf('{ "name": "typescript", "version": "7.0.2" }'), 7)
     assert.strictEqual(majorOf('{"version":"5.9.3"}'), 5)
     assert.isNull(majorOf("{}"))
+  })
+})
+
+describe("a client's initialize request", () => {
+  const roots = { repo: "/r", repoUri: "file:///r", workUri: "file:///w", options: { cargo: { targetDir: "/w/t" } } }
+
+  it("is given the host's folders and options, whatever it says of them", () => {
+    const sent = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{"x":1}}}'
+    assert.deepStrictEqual(parsed(rooted(sent, roots)), {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        processId: null,
+        capabilities: { x: 1 },
+        rootUri: "file:///r",
+        rootPath: "/r",
+        workspaceFolders: [
+          { uri: "file:///r", name: "repository" },
+          { uri: "file:///w", name: "folder" },
+        ],
+        initializationOptions: { cargo: { targetDir: "/w/t" } },
+      },
+    })
+    // A server with no options of the board's keeps what its client gave.
+    const kept = parsed(rooted('{"id":1,"method":"initialize","params":{"initializationOptions":{"a":1}}}', { ...roots, options: null }))
+    assert.deepInclude(kept, {
+      params: {
+        initializationOptions: { a: 1 },
+        rootUri: "file:///r",
+        rootPath: "/r",
+        workspaceFolders: [
+          { uri: "file:///r", name: "repository" },
+          { uri: "file:///w", name: "folder" },
+        ],
+      },
+    })
+  })
+
+  it("leaves every other message as it is", () => {
+    for (const other of [
+      '{"jsonrpc":"2.0","method":"initialized","params":{}}',
+      '{"id":2,"method":"textDocument/hover","params":{"text":"initialize"}}',
+      "not json initialize",
+    ]) {
+      assert.strictEqual(rooted(other, roots), other)
+    }
   })
 })
