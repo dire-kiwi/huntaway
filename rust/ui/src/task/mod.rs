@@ -24,6 +24,7 @@ use gpui::{
     MouseButton, ParentElement, Pixels, Render, SharedString, Styled, Window, div,
     linear_color_stop, linear_gradient, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
@@ -200,6 +201,8 @@ pub struct TaskView {
     share: f32,
     dragging: Option<Bounds<Pixels>>,
     root: Measured,
+    /// Its width as the frame it's in lays it out (the side panel's, the dialog's), known before it's measured.
+    frame_width: Option<f32>,
     title_box: Measured,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
@@ -282,6 +285,7 @@ impl TaskView {
             share,
             dragging: None,
             root: Measured::default(),
+            frame_width: None,
             title_box: Measured::default(),
             controls_need: (String::new(), 0.),
             sought: None,
@@ -322,6 +326,12 @@ impl TaskView {
             self.mode = mode;
             cx.notify();
         }
+    }
+
+    /// The width the frame it's in gives it (inside its borders): what it lays itself out for from the frame it's put
+    /// there, rather than for the width it had before (a dialog collapsed into the side panel).
+    pub fn set_frame_width(&mut self, width: Option<f32>) {
+        self.frame_width = width;
     }
 
     /// The task as the board has it, else as `tasks.get` found it.
@@ -486,6 +496,11 @@ impl TaskView {
                     height: Some(px(28.)),
                     ..InputStyle::field()
                 })
+                // Escape ends the rename (TitleEditor's), not the panel.
+                .with_keys(huntaway_editor::Keys {
+                    escape: huntaway_editor::EnterKey::Emit,
+                    ..huntaway_editor::Keys::field()
+                })
         });
         input.update(cx, |i, cx| {
             let all = huntaway_editor::Selection {
@@ -640,7 +655,18 @@ impl Render for TaskView {
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
-        let width = self.root.get().map(|b| f32::from(b.size.width));
+        let width = self
+            .frame_width
+            .or_else(|| self.root.get().map(|b| f32::from(b.size.width)));
+        // Its first frame only measures it: what it shows depends on its width (a column beside the tab, the
+        // controls beside the title), which React's layout knows as it first draws.
+        if width.is_none() {
+            return div()
+                .relative()
+                .size_full()
+                .child(self.root.measure())
+                .into_any_element();
+        }
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
         let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
@@ -780,6 +806,10 @@ impl TaskView {
                     })
                     .child(self.title_box.measure())
                     .child(huntaway_a11y::text(SharedString::from(task.title.clone())))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1))
+                            .title("Double-click to rename"),
+                    )
                     .into_any_element()
             }
         };
@@ -955,6 +985,7 @@ impl TaskView {
             .child(row)
             .children(second)
             .children(err)
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Banner))
             .into_any_element()
     }
 
@@ -1553,7 +1584,8 @@ impl TaskView {
                 .flex_1()
                 .h_full()
                 .when(pane && !f.wide, |d| d.hidden())
-                .child(main),
+                .child(main)
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Main)),
         );
         // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
         if self.desktop {
@@ -1662,6 +1694,11 @@ impl TaskView {
             );
         }
         if side {
+            // `<aside>`: beside the Details tab the rest of the details, else the key items (`data-key-items`).
+            let mut aside = huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary);
+            if f.shown != "details" {
+                aside = aside.attr("data-key-items", "");
+            }
             let col = if f.shown == "details" {
                 self.details_side(task, &f.board, window, cx)
             } else if let Some(aside) = self.aside.clone() {
@@ -1682,7 +1719,8 @@ impl TaskView {
                     .h_full()
                     .border_l_1()
                     .border_color(theme::line())
-                    .bg(alpha(theme::panel(), 0.4)),
+                    .bg(alpha(theme::panel(), 0.4))
+                    .a11y(aside),
             );
         }
         body.into_any_element()

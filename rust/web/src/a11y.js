@@ -286,10 +286,28 @@ export function make_mirror(pull, request, draw) {
   requestAnimationFrame(tick)
 
   // Events on the mirror go on to the canvas.
+  // A press goes to where its element is now: GPUI may have laid the page out again since the mirror last took a frame
+  // (a pill that came in front of the tabs), and a script's click aimed at the element's box as the mirror showed it.
+  // The frame is drawn and taken as the press starts, and the press (to its release) moves as the element did.
+  let shift = null
   const send = (e) => {
     const c = canvas()
     if (!c) return true
-    return c.dispatchEvent(new e.constructor(e.type, e))
+    if (e.type === "pointerdown") {
+      const r = recOf(e.target)
+      const before = r?.el.getBoundingClientRect()
+      settle()
+      const after = r?.el.isConnected ? r.el.getBoundingClientRect() : null
+      shift = before && after ? [after.left - before.left, after.top - before.top] : null
+    }
+    const [dx, dy] = shift ?? [0, 0]
+    if (e.type === "pointerup" || e.type === "pointercancel") shift = null
+    if (!dx && !dy) return c.dispatchEvent(new e.constructor(e.type, e))
+    const init = {}
+    for (const k of ["bubbles", "cancelable", "composed", "detail", "screenX", "screenY", "button", "buttons", "ctrlKey", "shiftKey", "altKey", "metaKey"])
+      init[k] = e[k]
+    for (const k of ["pointerId", "width", "height", "pressure", "tiltX", "tiltY", "pointerType", "isPrimary"]) init[k] = e[k]
+    return c.dispatchEvent(new e.constructor(e.type, { ...init, clientX: e.clientX + dx, clientY: e.clientY + dy }))
   }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {

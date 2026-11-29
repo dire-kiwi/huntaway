@@ -492,8 +492,79 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
         )
     };
     match (node, &laid.kind) {
-        (Node::Text { para, .. }, LaidKind::Text(_)) => {
-            leaf(&para.text, origin, laid.width, laid.height)
+        (Node::Text { para, .. }, LaidKind::Text(l)) => {
+            // Its links as links (`<a>`), between runs of its other text, as the DOM has them.
+            let mut links: Vec<(usize, std::ops::Range<usize>, Bounds<Pixels>)> = Vec::new();
+            for line in &l.lines {
+                for fr in &line.frags {
+                    let link = match &fr.kind {
+                        inline::FragKind::Text { style, .. }
+                        | inline::FragKind::Icon { style, .. } => style.link,
+                        _ => None,
+                    };
+                    let Some(link) = link else { continue };
+                    let b = Bounds::new(
+                        point(px(origin.x + fr.x), px(origin.y + line.top)),
+                        size(px(fr.width), px(l.line_height)),
+                    );
+                    match links.last_mut() {
+                        Some((at, range, _)) if *at == link && range.end <= fr.range.start + 1 => {
+                            range.end = fr.range.end;
+                        }
+                        _ => links.push((link, fr.range.clone(), b)),
+                    }
+                }
+            }
+            if links.is_empty() {
+                leaf(&para.text, origin, laid.width, laid.height);
+                return;
+            }
+            let all = Bounds::new(
+                point(px(origin.x), px(origin.y)),
+                size(px(laid.width), px(laid.height)),
+            );
+            let p = huntaway_a11y::begin(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph),
+                all,
+                window,
+            );
+            // A run of text at the box of its fragments (not over the links, which a click must reach).
+            let text = |range: std::ops::Range<usize>| {
+                let t = para.text.get(range.clone()).unwrap_or_default();
+                if t.is_empty() {
+                    return;
+                }
+                let mut b: Option<Bounds<Pixels>> = None;
+                for line in &l.lines {
+                    for fr in &line.frags {
+                        if fr.range.start < range.end && fr.range.end > range.start {
+                            let f = Bounds::new(
+                                point(px(origin.x + fr.x), px(origin.y + line.top)),
+                                size(px(fr.width), px(l.line_height)),
+                            );
+                            b = Some(b.map_or(f, |b| b.union(&f)));
+                        }
+                    }
+                }
+                huntaway_a11y::leaf(
+                    huntaway_a11y::text_node(t.to_string()),
+                    b.unwrap_or(all),
+                    window,
+                );
+            };
+            let mut at = 0;
+            for (_, range, b) in links {
+                text(at..range.start);
+                huntaway_a11y::leaf(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Link)
+                        .text(para.text.get(range.clone()).unwrap_or_default().to_string()),
+                    b,
+                    window,
+                );
+                at = range.end;
+            }
+            text(at..para.text.len());
+            huntaway_a11y::end(p);
         }
         (
             Node::Box {
@@ -644,7 +715,14 @@ impl Element for Document {
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         link_boxes(&self.root, &laid, o, &mut boxes);
         if huntaway_a11y::enabled() {
+            // `<div className="prose-chat">` round the document, as MarkdownView's.
+            let doc = huntaway_a11y::begin(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("class", "prose-chat"),
+                bounds,
+                window,
+            );
             a11y_text(&self.root, &laid, o, window);
+            huntaway_a11y::end(doc);
         }
         let links = boxes
             .into_iter()

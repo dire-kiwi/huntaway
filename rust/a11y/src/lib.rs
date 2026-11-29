@@ -440,7 +440,7 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
 /// isn't inside is closed first: its parent element ended without a [`close`].
 fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
-    let clip = bounds.intersect(&window.content_mask().bounds);
+    let masked = bounds.intersect(&window.content_mask().bounds);
     let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     let group = node.group.take();
     TREE.with(|t| {
@@ -462,6 +462,17 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
             }
             t.stack.pop();
         }
+        // In a scrolled box, what's scrolled out of it is where it is in its content (the mirror's box scrolls as far,
+        // and clips it), as a DOM element scrolled out of view is: a check finds it, and scrolls it into view.
+        let scrolled = t.stack.iter().any(|&i| t.nodes[i].node.scroll.is_some());
+        let clip = if scrolled && masked.size.width > gpui::px(0.) {
+            Bounds::new(
+                gpui::point(masked.origin.x, bounds.origin.y),
+                gpui::size(masked.size.width, bounds.size.height),
+            )
+        } else {
+            masked
+        };
         if let Some(group) = group {
             match t.groups.last().copied() {
                 Some(g) if t.stack.last() == Some(&g) => {
@@ -531,6 +542,19 @@ fn pop_to(index: usize) {
 pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
     if enabled() {
         let at = push(node, bounds, window);
+        pop_to(at);
+    }
+}
+
+/// Records `node` at `bounds` from an element's prepaint, open for the nodes recorded until [`end`] with what this
+/// returns (a Markdown paragraph and its links). `None` while recording is off.
+pub fn begin(node: Node, bounds: Bounds<Pixels>, window: &Window) -> Option<usize> {
+    enabled().then(|| push(node, bounds, window))
+}
+
+/// Ends the node [`begin`] recorded.
+pub fn end(at: Option<usize>) {
+    if let Some(at) = at {
         pop_to(at);
     }
 }

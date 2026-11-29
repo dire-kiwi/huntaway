@@ -31,7 +31,27 @@ fn paths(tree: &Tree) -> Vec<String> {
         let key = match &placed.node.key {
             Some(k) => format!("k:{k}"),
             None => {
-                let kind = format!("{:?}", placed.node.role);
+                let role = placed.node.role;
+                // A control is kept by what it's called among its siblings, so one that comes in before it (a pill in
+                // front of the tabs) doesn't take its element, which a click aimed at it would then reach.
+                let named = matches!(
+                    role,
+                    Role::Button
+                        | Role::Link
+                        | Role::Tab
+                        | Role::MenuItem
+                        | Role::MenuItemCheckbox
+                        | Role::MenuItemRadio
+                        | Role::Option
+                        | Role::Checkbox
+                        | Role::Radio
+                        | Role::Switch
+                        | Role::ComboBox
+                );
+                let kind = match placed.node.label().filter(|_| named) {
+                    Some(l) => format!("{role:?}:{}", l.chars().take(40).collect::<String>()),
+                    None => format!("{role:?}"),
+                };
                 let n = counts[parent].entry(kind.clone()).or_default();
                 *n += 1;
                 format!("{kind}{n}")

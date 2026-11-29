@@ -15,6 +15,7 @@ pub mod card;
 pub mod column;
 pub mod lasso;
 pub mod list;
+pub mod title;
 pub mod toolbar;
 
 use std::collections::HashSet;
@@ -98,6 +99,8 @@ pub struct TaskBoard {
     pub drop_err: Option<String>,
     pub lasso: Option<Lasso>,
     pub confirm: Option<Entity<ConfirmModal>>,
+    /// Set title…'s dialog, while a task is renamed from its menu.
+    pub renaming: Option<title::Renaming>,
     /// Where each card was drawn (`card:<id>`) and each column (`column:<status>`).
     pub places: Places,
     focus: FocusHandle,
@@ -166,6 +169,7 @@ impl TaskBoard {
             drop_err: None,
             lasso: None,
             confirm: None,
+            renaming: None,
             places: Places::default(),
             focus: cx.focus_handle(),
             _subscriptions: subs,
@@ -815,6 +819,7 @@ impl TaskBoard {
         if unarchive && let Some(at) = done_at {
             patch["done_at"] = json!(at);
         }
+        self.drop_err = None;
         let host = task.host_id.to_string();
         let run = self
             .app
@@ -915,6 +920,18 @@ impl TaskBoard {
         } else {
             (key, vec![MenuItem::new("Move to").submenu(moves), star])
         };
+        // Set title… (`titleItem`).
+        {
+            let (view, task) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Set title…")
+                    .divider()
+                    .on_select(move |window, cx| {
+                        let t = task.clone();
+                        view.update(cx, |b, cx| b.start_renaming(t, window, cx))
+                    }),
+            );
+        }
         // The tasks made from its prompt, compared (R7.14).
         let siblings = crate::sets::fanout_of(self.app.read(cx).board.tasks.values(), &task).len();
         if siblings > 1 {
@@ -1452,6 +1469,7 @@ impl Render for TaskBoard {
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
             .children(confirm)
+            .children(self.title_modal(cx))
             .children(extra_overlays)
     }
 }
