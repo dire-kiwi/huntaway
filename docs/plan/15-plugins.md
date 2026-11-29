@@ -72,10 +72,21 @@ within a few milliseconds without a layout). It shows the HTML in a frame as doc
 images are `data:`/`blob:` URLs, data comes through the bridge), WebRTC taken away. The frame's `:root` has the
 board's theme as its own CSS variables (`--color-*`, `--font-*`), and `window.huntaway` is the bridge:
 
-- `huntaway.call(method, payload)` → a promise of the plugin's call's result, over `plugins.call` on its host;
+- `huntaway.call(method, payload, { host }?)` → a promise of the plugin's call's result, over `plugins.call` on its
+  host, or on `host`, one of `hosts()`' (HE-139; any other is refused in the board);
+- `huntaway.hosts()` → a promise of the hosts the plugin runs on (HE-139): the frame's own first (`self: true`), then
+  every other connected host whose `plugins.list` has it running, in the board's order, each `{ id, name, self,
+  profiles: [{ id, name }] }` (its own profiles: hosts match profiles by name, and a plugin keys its data by id);
+  `huntaway.onHosts(listener)` is given the list again when it changes (`pluginPeers`, `pluginPeersAtom`);
 - `huntaway.navigate(path)` and `huntaway.openTask(id)`, after the user's own click in the frame;
-- `huntaway.onEvent(listener)` for the plugin's events;
+- `huntaway.onEvent(listener, { everyHost }?)` for the plugin's events, `listener(event, host)`: the frame's host's,
+  or with `everyHost` those of every host `hosts()` lists (HE-139);
 - `huntaway.context`: `{ host, plugin, slot, path, task_id }`.
+
+HE-139 is for the docs plugin's Docs page, which lists the documents of one host's profile: with these it can list
+those of the profile of the same name on every host the board shows, each opening on its own host (`/docs/<that
+host's profile id>/d/<slug>/`, below). The plugin's side is the docs project's (a call that lists a profile's
+documents, and its home merging the hosts' lists).
 
 Links in the page follow the documents' rules: the board's own paths open in the board (after a click), others in a
 new tab. A `settings` or `task` frame is as tall as its page. A plugin page's links that name a path are best absolute
@@ -102,7 +113,7 @@ HE-99: the phone app (`apps/mobile`, [09-frontend.md](09-frontend.md#the-phone-a
 `page` slot as a screen of its own (`app/page.tsx`; the docs plugin's home is the Docs tab), the `task` slot in a
 task's Details, and not `settings`. `components/pluginFrame.tsx` is the web's `PluginFrame` over again: `plugins.page`
 on `pluginHost`'s host (now in `packages/client/src/logic/plugins.ts`, for both apps), read again on the plugin's
-events, and the same bridge (`call`, `navigate`, `openTask`, `onEvent`, `context`).
+events, and the same bridge (`call`, `hosts`, `onHosts`, `navigate`, `openTask`, `onEvent`, `context`).
 
 - **The frame** is a web view (`react-native-webview`, `components/frameView.tsx`) given the page as text, at
   `about:blank`: no origin, and no storage, cookies, cache, files, geolocation or second window. The page is built by
@@ -237,4 +248,5 @@ renderers' itself, HE-63, HE-114 and HE-136: check that the lockfile has it, and
 - `@huntaway/plugin` published as a tarball on releases, so a plugin outside this repository has its types.
 - A plugin's pages on another host than
   the page's own other than by a profile's id in the path (the frame takes a `host`; the menu shows the page's own
-  host's), plugins in backups, and a plugin's Settings section on the phone.
+  host's; a page reaches the plugin on other hosts through the bridge since HE-139), plugins in backups, and a
+  plugin's Settings section on the phone.

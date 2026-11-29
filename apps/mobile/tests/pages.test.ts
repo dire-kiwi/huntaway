@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { runInNewContext } from "node:vm"
 import { transformWithOxc } from "vite"
 import { FRAME_CSP } from "@huntaway/shared"
 import { deliverScript, frameDocument, frameMessage } from "../src/logic/frame"
@@ -113,11 +114,57 @@ describe("a plugin's page in its frame", () => {
     }),
   )
 
+  // HE-139: the bridge run in a web view's stead (a context with what it touches), to see it reach other hosts.
+  it.effect("asks which hosts the plugin runs on, calls it on one, and hears every host's events if asked", () =>
+    Effect.gen(function* () {
+      const frame: Record<string, unknown> = { addEventListener: () => undefined, URL, Blob, setTimeout, parent: null }
+      frame.window = frame
+      /** Runs `code` in the frame's page. */
+      const run = (code: string): unknown => runInNewContext(code, frame)
+      /** What `code` in the page settles to: its value, or its error's message. */
+      const settled = (code: string) =>
+        Effect.promise(() => Promise.resolve(run(`(${code}).then(function (v) { return v }, function (e) { return e.message })`)))
+      // What the page posts to the app, as the app reads it.
+      run(`var sent = []; var ReactNativeWebView = { postMessage: function (text) { sent.push(JSON.parse(text)) } }`)
+      run(page.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "")
+      const last = () => run("sent[sent.length - 1]")
+
+      run(`var hosts = huntaway.hosts()`)
+      expect(last()).toEqual({ iaPlugin: { kind: "hosts", id: 1 } })
+      run(`__huntawayDeliver({ iaPluginReply: { id: 1, ok: true, value: [{ id: "h" }, { id: "laptop" }] } })`)
+      expect(yield* settled("hosts")).toEqual([{ id: "h" }, { id: "laptop" }])
+
+      run(`var there = huntaway.call("doc.list", { profile: "p2" }, { host: "laptop" })`)
+      expect(last()).toEqual({ iaPlugin: { kind: "call", id: 2, method: "doc.list", payload: { profile: "p2" }, host: "laptop" } })
+      run(`__huntawayDeliver({ iaPluginReply: { id: 2, ok: false, error: "no profile p2" } })`)
+      expect(yield* settled("there")).toBe("no profile p2")
+      // Its own host is no `host` at all, as before.
+      run(`huntaway.call("doc.list", null, { host: "h" })`)
+      expect(last()).toEqual({ iaPlugin: { kind: "call", id: 3, method: "doc.list", payload: null } })
+
+      run(`
+        var own = [], every = [], told = [];
+        huntaway.onEvent(function (event) { own.push(event) });
+        huntaway.onEvent(function (event, host) { every.push([event, host]) }, { everyHost: true });
+        huntaway.onHosts(function (list) { told.push(list) });
+        __huntawayDeliver({ iaPluginEvent: { topic: "documents" }, host: "laptop" });
+        __huntawayDeliver({ iaPluginEvent: { topic: "comments" }, host: "h" });
+        __huntawayDeliver({ iaPluginHosts: [{ id: "h" }] });
+      `)
+      expect(run("own")).toEqual([{ topic: "comments" }])
+      expect(run("every")).toEqual([
+        [{ topic: "documents" }, "laptop"],
+        [{ topic: "comments" }, "h"],
+      ])
+      expect(run("told")).toEqual([[{ id: "h" }]])
+    }),
+  )
+
   it("gives its scripts arguments that can't close them", () => {
     const sly = frameDocument("", { vars: "", context: { ...context, path: "</script><script>alert(1)</script>" }, base: "", report: true })
     expect(sly).not.toContain("</script><script>alert(1)")
     expect(sly).toContain("overflow:hidden}")
-    expect(deliverScript({ iaPluginEvent: { topic: "</script>" } })).not.toContain("</script>")
+    expect(deliverScript({ iaPluginEvent: { topic: "</script>" }, host: "h" })).not.toContain("</script>")
   })
 
   it("takes the bridge's messages for what they are, and nothing else", () => {
@@ -128,6 +175,16 @@ describe("a plugin's page in its frame", () => {
       payload: { a: 1 },
     })
     expect(frameMessage({ iaPlugin: { kind: "call", id: "3", method: "x" } })).toBeNull()
+    // HE-139: a call on another host the plugin runs on, and which hosts those are.
+    expect(frameMessage({ iaPlugin: { kind: "call", id: 4, method: "doc.list", payload: null, host: "laptop" } })).toEqual({
+      kind: "call",
+      id: 4,
+      method: "doc.list",
+      payload: null,
+      host: "laptop",
+    })
+    expect(frameMessage({ iaPlugin: { kind: "hosts", id: 5 } })).toEqual({ kind: "hosts", id: 5 })
+    expect(frameMessage({ iaPlugin: { kind: "hosts" } })).toBeNull()
     expect(frameMessage({ iaPlugin: { kind: "navigate", path: "/docs/p1" } })).toEqual({ kind: "navigate", path: "/docs/p1" })
     // A board path, never another site's.
     expect(frameMessage({ iaPlugin: { kind: "navigate", path: "//example.com/x" } })).toBeNull()

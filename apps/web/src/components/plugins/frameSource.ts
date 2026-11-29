@@ -3,6 +3,8 @@
 // or the board's own storage. Its :root has the board's theme as CSS variables (`--color-bg`, `--font-sans`…), and
 // `window.huntaway` is the bridge to the board: `call` a method of the plugin on its host, `navigate` to a board path,
 // `openTask`, `onEvent` for the plugin's events, and `context` (the plugin, the slot, the path, the task).
+// HE-139: and the plugin on the board's other hosts: `hosts()` (and `onHosts`) says which run it, with their profiles,
+// `call(method, payload, { host })` calls it on one of them, and `onEvent(listener, { everyHost: true })` hears them all.
 import { frameDoc } from "../task/htmlFrame"
 import { toJson } from "../ui/json"
 
@@ -29,26 +31,40 @@ export function boardVars(root: Element = document.documentElement): string {
 
 /**
  * The bridge, as source in the frame, before the page's own scripts. Messages to the board are `{iaPlugin: {kind, …}}`:
- * `call` (answered with `{iaPluginReply: {id, ok, value | error}}`), `navigate`, `openTask`, and `height` when the board
- * sizes the frame to its page (`report`). The board sends the plugin's events as `{iaPluginEvent: event}`.
+ * `call` (with the `host` to call it on, if not the frame's; answered with `{iaPluginReply: {id, ok, value | error}}`),
+ * `hosts` (answered the same way), `navigate`, `openTask`, and `height` when the board sizes the frame to its page
+ * (`report`). The board sends the plugin's events as `{iaPluginEvent: event, host}`, and the hosts it runs on again as
+ * `{iaPluginHosts: hosts}` when they change.
  */
 function bridge(context: FrameContext, report: boolean) {
   type Waiting = { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  type Listener = (event: unknown, host: string) => void
   const waiting = new Map<number, Waiting>()
-  const listeners: Array<(event: unknown) => void> = []
+  const listeners: Array<{ listener: Listener; everyHost: boolean }> = []
+  const hostListeners: Array<(hosts: unknown) => void> = []
   let next = 0
   // It runs as source in the frame, so everything it uses is in it.
   const board = parent
   const post = (message: Record<string, unknown>) => board.postMessage({ iaPlugin: message }, "*")
+  const ask = (message: Record<string, unknown>): Promise<unknown> => {
+    next += 1
+    const id = next
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+    waiting.set(id, { resolve, reject })
+    post({ ...message, id })
+    return promise
+  }
   const huntaway = {
     context,
-    call(method: string, payload?: unknown): Promise<unknown> {
-      next += 1
-      const id = next
-      const { promise, resolve, reject } = Promise.withResolvers<unknown>()
-      waiting.set(id, { resolve, reject })
-      post({ kind: "call", id, method, payload: payload ?? null })
-      return promise
+    call(method: string, payload?: unknown, options?: { host?: string }): Promise<unknown> {
+      const host = options?.host
+      return ask({ kind: "call", method, payload: payload ?? null, ...(typeof host === "string" && host !== context.host && { host }) })
+    },
+    hosts(): Promise<unknown> {
+      return ask({ kind: "hosts" })
+    },
+    onHosts(listener: (hosts: unknown) => void) {
+      hostListeners.push(listener)
     },
     navigate(path: string) {
       post({ kind: "navigate", path })
@@ -56,8 +72,8 @@ function bridge(context: FrameContext, report: boolean) {
     openTask(id: string) {
       post({ kind: "openTask", id })
     },
-    onEvent(listener: (event: unknown) => void) {
-      listeners.push(listener)
+    onEvent(listener: Listener, options?: { everyHost?: boolean }) {
+      listeners.push({ listener, everyHost: options?.everyHost === true })
     },
   }
   Object.assign(window, { huntaway })
@@ -72,7 +88,11 @@ function bridge(context: FrameContext, report: boolean) {
         else w.reject(new Error(String(reply.error)))
       }
     }
-    if (e.data.iaPluginEvent) for (const listener of listeners) listener(e.data.iaPluginEvent)
+    if (e.data.iaPluginEvent) {
+      const host = typeof e.data.host === "string" ? e.data.host : context.host
+      for (const l of listeners) if (l.everyHost || host === context.host) l.listener(e.data.iaPluginEvent, host)
+    }
+    if (Array.isArray(e.data.iaPluginHosts)) for (const listener of hostListeners) listener(e.data.iaPluginHosts)
   })
   if (report) {
     const tell = () => post({ kind: "height", height: Math.ceil(document.documentElement.getBoundingClientRect().height) })
