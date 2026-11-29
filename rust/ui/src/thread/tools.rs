@@ -364,11 +364,11 @@ fn diff_box(
                         .h(px(h))
                         .text_color(color)
                         .when_some(bg, |d, bg| d.bg(bg))
-                        .child(if text.is_empty() {
+                        .child(huntaway_a11y::text(if text.is_empty() {
                             " ".to_owned()
                         } else {
                             text
-                        })
+                        }))
                 }),
         )
         .into_any_element()

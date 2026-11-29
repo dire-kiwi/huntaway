@@ -283,7 +283,10 @@ impl Render for TaskPanel {
                     .on_mouse_down_out({
                         let this = this.clone();
                         move |e, _, cx| {
-                            let from = (e.button == MouseButton::Left)
+                            // A click in a dialog over the page (one of the task's, a page full screen) isn't
+                            // outside it.
+                            let from = (e.button == MouseButton::Left
+                                && !huntaway_widgets::modal::overlay_shown())
                                 .then(|| this.read(cx).keeps(cx))
                                 .filter(|keep| !keep)
                                 .map(|_| this.read(cx).href());

@@ -341,6 +341,11 @@ impl TextInput {
         self.name = Some(name.into());
         self
     }
+    /// Names it for the accessibility mirror (an `aria-label`): [`Self::with_name`].
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.name = Some(label.into());
+        self
+    }
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
         self

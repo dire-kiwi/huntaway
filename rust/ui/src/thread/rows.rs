@@ -1059,7 +1059,7 @@ impl ThreadView {
                     .px(px(20.))
                     .pt(px(24.))
                     .text_color(theme::muted())
-                    .child(why.to_owned()),
+                    .child(huntaway_a11y::text(why.to_owned())),
             )
             .child(
                 t(12., 18.)
