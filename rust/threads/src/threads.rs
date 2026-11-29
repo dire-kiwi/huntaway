@@ -605,6 +605,27 @@ impl Threads {
         })
     }
 
+    /// `append_from_agent` in the caller's transaction (a permission prompt's request rewritten with its row, R4.2).
+    pub fn append_in(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &str,
+        events: Vec<NewEvent>,
+    ) -> Result<Vec<SavedEvent>> {
+        Self::check(tx, task)?;
+        let at = self.now();
+        self.commit(
+            tx,
+            task,
+            AgentWrite {
+                events,
+                metas: ItemMetas::new(),
+            },
+            &at,
+            None,
+        )
+    }
+
     /// An agent's output that needs a write number (`legacy:<n>:<block>` ids for a Claude message's blocks, a turn's
     /// result): `make` is given the next one, taken in the same transaction, and its items and requests get it.
     pub fn write_from_agent(

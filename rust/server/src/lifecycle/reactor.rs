@@ -18,10 +18,16 @@ use huntaway_protocol::domain::Status;
 use tokio::task::JoinHandle;
 
 /// Starts the reactor's loop on `areas`' changes. It runs until the handle is aborted (the server's end).
-pub fn spawn(areas: Arc<Areas>, terminals: Arc<Terminals>) -> JoinHandle<()> {
+pub fn spawn(
+    areas: Arc<Areas>,
+    terminals: Arc<Terminals>,
+    permissions: Arc<huntaway_runs::permissions::Permissions>,
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             let change = areas.changes.take().await;
+            // R4.2: a deleted task's prompts expire; a thread whose mode changed has its prompts settled.
+            permissions_changed(&permissions, &change);
             let ends = terminals_end(&change);
             handle(&areas, change);
             // 6.1: its terminals end with it.
@@ -46,6 +52,41 @@ pub fn terminals_end(change: &Change) -> Option<String> {
             Some(a.id.clone())
         }
         _ => None,
+    }
+}
+
+/// What a change does to the permission prompts (Reactor.ts's `permissions.expireFor` and `applyMode`).
+pub fn permissions_changed(
+    permissions: &Arc<huntaway_runs::permissions::Permissions>,
+    change: &Change,
+) {
+    use huntaway_runs::permissions::ExpireScope;
+    let Change::TaskChanged { before, after, .. } = change else {
+        return;
+    };
+    match (before.as_deref(), after.as_deref()) {
+        (Some(gone), None) => {
+            for scope in [
+                ExpireScope::Task(gone.id.clone()),
+                ExpireScope::DeletionsOf(gone.id.clone()),
+            ] {
+                if let Err(e) = permissions.expire_for(&scope) {
+                    tracing::error!(
+                        module = "reactor",
+                        "expiring a deleted task's prompts failed: {e:?}"
+                    );
+                }
+            }
+        }
+        (Some(b), Some(a)) if b.permission_mode != a.permission_mode => {
+            let (permissions, id) = (permissions.clone(), a.id.clone());
+            tokio::spawn(async move {
+                if let Err(e) = permissions.apply_mode(&id).await {
+                    tracing::error!(module = "reactor", "applying a thread's mode failed: {e:?}");
+                }
+            });
+        }
+        _ => {}
     }
 }
 
@@ -99,7 +140,21 @@ mod tests {
             huntaway_platform::events::Events::new(),
         )));
         let terminals = crate::rpc::terminals(&config, &db);
-        let reactor = spawn(areas.clone(), terminals);
+        let threads = crate::rpc::threads::service(
+            db.clone(),
+            Arc::new(huntaway_platform::events::Events::new()),
+        );
+        let rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
+            db.clone(),
+        ));
+        let permissions = Arc::new(huntaway_runs::permissions::Permissions::new(
+            db.clone(),
+            threads,
+            areas.changes.clone(),
+            rules,
+            huntaway_store::datadir::DataDir::at(dir.path()),
+        ));
+        let reactor = spawn(areas.clone(), terminals, permissions);
         areas.changes.idle().await;
         for _ in 0..3 {
             areas.changes.offer(Change::TaskChanged {

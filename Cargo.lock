@@ -2869,6 +2869,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-hooks"
+version = "0.1.0"
+dependencies = [
+ "huntaway-shared",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "huntaway-machine"
 version = "0.1.0"
 dependencies = [
@@ -2978,8 +2987,11 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "huntaway-agents",
+ "huntaway-board",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
  "libc",
@@ -3005,6 +3017,7 @@ dependencies = [
  "httpdate",
  "huntaway-board",
  "huntaway-git",
+ "huntaway-hooks",
  "huntaway-machine",
  "huntaway-mcp",
  "huntaway-platform",

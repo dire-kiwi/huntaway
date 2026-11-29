@@ -1,0 +1,26 @@
+[package]
+name = "huntaway-hooks"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The hook commands an agent CLI runs for a tool call (apps/server/src/hooks): approval-hook, gh-hook and gh-run, with huntaway-shared and std only, so each starts in a few milliseconds"
+
+[[bin]]
+name = "approval-hook"
+path = "src/bin/approval-hook.rs"
+
+[[bin]]
+name = "gh-hook"
+path = "src/bin/gh-hook.rs"
+
+[[bin]]
+name = "gh-run"
+path = "src/bin/gh-run.rs"
+
+[dependencies]
+huntaway-shared = { path = "../shared" }
+# huntaway-shared's own: the hooks read and write JSON as it does.
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
