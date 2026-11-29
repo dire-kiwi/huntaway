@@ -2726,9 +2726,12 @@ name = "huntaway-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-client",
+ "huntaway-protocol",
  "image",
  "log",
  "serde",
@@ -2743,11 +2746,10 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "huntaway-client",
  "huntaway-ui",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 

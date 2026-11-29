@@ -11,6 +11,7 @@ use gpui::{
 
 pub mod board;
 pub mod data;
+pub mod live;
 pub mod theme;
 mod vertical;
 

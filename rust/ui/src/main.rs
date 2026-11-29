@@ -1,8 +1,10 @@
 //! The board in a native window, for development:
 //!
 //!   cargo run -p huntaway-ui [-- <fixture.json>]
+//!   cargo run -p huntaway-ui -- --server http://127.0.0.1:<port> --token <token>
 //!
-//! It shows the committed fixture (fixtures/demo-board.json) unless given another file in the same shape. Built with
+//! It shows the committed fixture (fixtures/demo-board.json) unless given another file in the same shape, or, with
+//! `--server`, that server's board, live (over its websocket, huntaway-client's native connector). Built with
 //! `--features screenshot`, `-- [<fixture.json>] --screenshot <out.png> [--size 1600x900] [--scale 1] [--now <ms>]`
 //! draws it offscreen and saves it instead of opening a window.
 
@@ -10,6 +12,8 @@ fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut fixture = None;
     let mut shot = Shot::default();
+    let mut server = None;
+    let mut token = None;
     while let Some(arg) = args.next() {
         let mut value = || {
             args.next()
@@ -26,6 +30,8 @@ fn main() -> anyhow::Result<()> {
             }
             "--scale" => shot.scale = value()?.parse()?,
             "--now" => shot.now = Some(value()?.parse()?),
+            "--server" => server = Some(value()?),
+            "--token" => token = Some(value()?),
             path => fixture = Some(std::fs::read_to_string(path)?),
         }
     }
@@ -36,8 +42,16 @@ fn main() -> anyhow::Result<()> {
     }
     gpui_platform::application()
         .with_assets(huntaway_ui::Assets)
-        .run(move |cx| {
-            huntaway_ui::open_board_window(cx, Some(board), shot.now);
+        .run(move |cx| match server {
+            Some(url) => {
+                let view = huntaway_ui::open_board_window(cx, None, shot.now);
+                let url = huntaway_client::runtime::rpc_ws_url(&url);
+                let client = huntaway_ui::live::connect(cx, url, token);
+                huntaway_ui::live::follow(client, view, |_| {}, cx);
+            }
+            None => {
+                huntaway_ui::open_board_window(cx, Some(board), shot.now);
+            }
         });
     Ok(())
 }

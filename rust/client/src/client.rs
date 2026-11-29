@@ -56,6 +56,9 @@ struct Slot {
     _watch: Option<TaskGuard>,
 }
 
+/// A thread the client keeps, and the timer that drops it once nothing has held it for a while.
+type KeptThread = (Rc<Thread>, Option<TaskGuard>);
+
 struct Inner {
     rt: Rt,
     connector: Rc<dyn Connector>,
@@ -77,7 +80,7 @@ struct Inner {
     next: Cell<u64>,
     live: RefCell<Vec<LiveTaskChange>>,
     queries: RefCell<Option<Rc<Queries>>>,
-    threads: RefCell<HashMap<(String, String), (Rc<Thread>, Option<TaskGuard>)>>,
+    threads: RefCell<HashMap<(String, String), KeptThread>>,
     tasks: RefCell<Vec<TaskGuard>>,
 }
 
@@ -968,13 +971,11 @@ mod tests {
         assert_eq!(title(&c, "task-1").as_deref(), Some("A task"));
     }
 
-    fn moving() -> (
-        Rc<TestRuntime>,
-        FakeHost,
-        Client,
-        oneshot::Sender<Result<Value, Value>>,
-        Rc<RefCell<Option<Result<Value, CallError>>>>,
-    ) {
+    /// A move's answer, given by the test; and what the move gave, once it has.
+    type Answer = oneshot::Sender<Result<Value, Value>>;
+    type Done = Rc<RefCell<Option<Result<Value, CallError>>>>;
+
+    fn moving() -> (Rc<TestRuntime>, FakeHost, Client, Answer, Done) {
         let rt = TestRuntime::new();
         let a = FakeHost::new(&rt, "host-a");
         let (tx, rx) = oneshot::channel::<Result<Value, Value>>();

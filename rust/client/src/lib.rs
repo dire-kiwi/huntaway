@@ -11,13 +11,14 @@
 //! - [`thread`]: a task's thread window from `threads.watch`, its older pages.
 //! - [`query`]: reads that aren't in the board, mutations, and what reads them again.
 //! - [`client`]: the hub's session and the hosts it links (through its relay), and their boards: what a UI holds.
-//! - [`route`], [`storage`], [`auth`]: the page's routes, its stored preferences and drafts under the React app's
-//!   keys, and the board token.
+//! - [`route`], [`storage`], [`auth`], [`page`]: the page's routes, its stored preferences and drafts under the React app's
+//!   keys, the board token, and its title.
 
 pub mod auth;
 pub mod board;
 pub mod client;
 pub mod observable;
+pub mod page;
 pub mod query;
 pub mod route;
 pub mod runtime;

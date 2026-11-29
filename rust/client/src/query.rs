@@ -417,11 +417,10 @@ mod tests {
     use crate::testing::fixtures::{snapshot, task};
     use serde_json::json;
 
-    fn setup() -> (
-        Rc<TestRuntime>,
-        Rc<Queries>,
-        Rc<RefCell<Vec<(String, String, Value)>>>,
-    ) {
+    /// The calls the queries made: host, method and payload.
+    type Calls = Rc<RefCell<Vec<(String, String, Value)>>>;
+
+    fn setup() -> (Rc<TestRuntime>, Rc<Queries>, Calls) {
         let rt = TestRuntime::new();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let c = calls.clone();
