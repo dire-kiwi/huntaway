@@ -218,19 +218,43 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
-    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`. No
-    // waits, prompts or approval rules yet (R4.2, R4.4, R4.5): an ask is refused, and an assistant's board calls too.
+    let (host_id, host_name, token) = (
+        identity.host_id.clone(),
+        identity.host_name.clone(),
+        identity.token.clone(),
+    );
+    let agent_env = config.agent_env();
+    let server = Arc::new(rpc::Server::new(
+        config,
+        identity,
+        db.clone(),
+        board,
+        events,
+    ));
+    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; the
+    // board's tools over its areas (R4.3, R4.4), their links to the runs, prompts, reviews and pull requests the
+    // ones of `NoLinks` until those come. No prompts or approval rules yet (R4.2, R4.5): an ask is refused, and an
+    // assistant's board calls too.
+    let dirs = Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION));
+    let tools = huntaway_mcp::board::Board::new(huntaway_mcp::board::BoardParts {
+        areas: server.areas.clone(),
+        threads: server.threads.clone(),
+        dirs: dirs.clone(),
+        host_name: host_name.clone(),
+        links: Arc::new(huntaway_mcp::board::NoLinks),
+        agent_env,
+    });
     let mcp = huntaway_mcp::Mcp::new(huntaway_mcp::calls::Parts {
         db: db.clone(),
-        dirs: Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION)),
+        dirs,
         servers: Arc::new(huntaway_mcp::servers::McpServers::new(VERSION)),
-        hooks: Arc::new(huntaway_mcp::hooks::NoHooks),
+        hooks: tools.hooks(Arc::new(huntaway_mcp::hooks::NoHooks)),
         rules: Arc::new(huntaway_mcp::hooks::UnportedRules { db: db.clone() }),
-        host_id: identity.host_id.clone(),
-        host_name: identity.host_name.clone(),
+        host_id,
+        host_name,
     });
-    let mcp_routes = mcp.router(&identity.token);
-    let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    huntaway_mcp::board::register(&mcp.servers, &tools);
+    let mcp_routes = mcp.router(&token);
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.

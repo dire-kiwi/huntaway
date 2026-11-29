@@ -1,222 +1,1944 @@
 {
   "runs": {
-    "thread": { "task": "thread", "mcp_run": {} },
-    "review": { "task": "review", "mcp_run": { "review": true } },
-    "learning": { "task": "learning", "mcp_run": { "learning": true } },
-    "plan": { "task": "plan", "mcp_run": {} },
-    "assistant": { "task": "assistant", "mcp_run": {} },
-    "in_process": { "task": "thread", "mcp_run": { "in_process": true } },
-    "machine": { "task": "thread", "mcp_run": { "desktop": true, "spaces": true, "browser": true, "github_account": "acme.ghe.com/Octo-Cat" } },
-    "ended": { "task": "thread", "mcp_run": {}, "ended": true },
-    "bare": { "task": "thread" }
+    "thread": {
+      "task": "thread",
+      "mcp_run": {}
+    },
+    "review": {
+      "task": "review",
+      "mcp_run": {
+        "review": true
+      }
+    },
+    "learning": {
+      "task": "learning",
+      "mcp_run": {
+        "learning": true
+      }
+    },
+    "plan": {
+      "task": "plan",
+      "mcp_run": {}
+    },
+    "assistant": {
+      "task": "assistant",
+      "mcp_run": {}
+    },
+    "in_process": {
+      "task": "thread",
+      "mcp_run": {
+        "in_process": true
+      }
+    },
+    "machine": {
+      "task": "thread",
+      "mcp_run": {
+        "desktop": true,
+        "spaces": true,
+        "browser": true,
+        "github_account": "acme.ghe.com/Octo-Cat"
+      }
+    },
+    "ended": {
+      "task": "thread",
+      "mcp_run": {},
+      "ended": true
+    },
+    "bare": {
+      "task": "thread"
+    }
   },
   "cases": [
     {
       "name": "initialize",
-      "runs": ["thread", "machine"],
-      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-11-25", "capabilities": {} } }
+      "runs": [
+        "thread",
+        "machine"
+      ],
+      "servers": [
+        "huntaway",
+        "gh",
+        "desktop",
+        "spaces",
+        "browser"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {}
+        }
+      }
     },
     {
       "name": "initialize without a protocol",
-      "runs": ["thread"],
-      "servers": ["huntaway", "gh"],
-      "body": { "jsonrpc": "2.0", "id": "i", "method": "initialize" }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway",
+        "gh"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": "i",
+        "method": "initialize"
+      }
     },
     {
       "name": "tools/list",
-      "runs": ["thread", "review", "learning", "plan", "machine"],
-      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
-      "body": { "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+      "runs": [
+        "thread",
+        "review",
+        "learning",
+        "plan",
+        "machine"
+      ],
+      "servers": [
+        "huntaway",
+        "gh",
+        "desktop",
+        "spaces",
+        "browser"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      }
     },
-    { "name": "ping", "runs": ["thread"], "servers": ["huntaway", "gh"], "body": { "jsonrpc": "2.0", "id": 3, "method": "ping" } },
+    {
+      "name": "ping",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway",
+        "gh"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "ping"
+      }
+    },
     {
       "name": "an unknown method",
-      "runs": ["thread"],
-      "servers": ["huntaway", "gh"],
-      "body": { "jsonrpc": "2.0", "id": 4, "method": "resources/list" }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway",
+        "gh"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "resources/list"
+      }
     },
-    { "name": "a notification", "runs": ["thread"], "servers": ["huntaway"], "body": { "jsonrpc": "2.0", "method": "notifications/initialized" } },
-    { "name": "a response", "runs": ["thread"], "servers": ["huntaway"], "body": { "jsonrpc": "2.0", "id": 9, "result": {} } },
-    { "name": "a batch", "runs": ["thread"], "servers": ["huntaway"], "body": [{ "jsonrpc": "2.0", "id": 1, "method": "ping" }] },
-    { "name": "not JSON", "runs": ["thread"], "servers": ["huntaway"], "raw": "{" },
-    { "name": "not a message", "runs": ["thread"], "servers": ["huntaway"], "body": "ping" },
-    { "name": "a GET without Last-Event-ID", "runs": ["thread"], "servers": ["huntaway"], "method": "GET" },
-    { "name": "a DELETE", "runs": ["thread"], "servers": ["huntaway"], "method": "DELETE" },
-    { "name": "a PUT", "runs": ["thread"], "servers": ["huntaway"], "method": "PUT", "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" } },
+    {
+      "name": "a notification",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "name": "a response",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {}
+      }
+    },
+    {
+      "name": "a batch",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "body": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "ping"
+        }
+      ]
+    },
+    {
+      "name": "not JSON",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "raw": "{"
+    },
+    {
+      "name": "not a message",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "body": "ping"
+    },
+    {
+      "name": "a GET without Last-Event-ID",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "method": "GET"
+    },
+    {
+      "name": "a DELETE",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "method": "DELETE"
+    },
+    {
+      "name": "a PUT",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "method": "PUT",
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      }
+    },
     {
       "name": "no secret, the board token, another run's",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "auths": ["none", "board", "other"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "auths": [
+        "none",
+        "board",
+        "other"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      }
     },
     {
       "name": "a server the board hasn't",
-      "runs": ["thread"],
-      "servers": ["nope", "Gh", "a-b"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "nope",
+        "Gh",
+        "a-b"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      }
     },
     {
       "name": "the docs plugin's server",
-      "runs": ["thread"],
-      "servers": ["docs"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" },
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "docs"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      },
       "known": "the Rust host runs no plugins (R7.13): their servers are not found"
     },
     {
       "name": "a run whose launch recorded no servers",
-      "runs": ["bare"],
-      "servers": ["huntaway", "gh"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+      "runs": [
+        "bare"
+      ],
+      "servers": [
+        "huntaway",
+        "gh"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      }
     },
     {
       "name": "a run that calls the board on its output",
-      "runs": ["in_process"],
-      "servers": ["huntaway", "gh", "desktop"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+      "runs": [
+        "in_process"
+      ],
+      "servers": [
+        "huntaway",
+        "gh",
+        "desktop"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      }
     },
     {
       "name": "a run launched without the machine's servers",
-      "runs": ["thread"],
-      "servers": ["desktop", "spaces", "browser"],
-      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "desktop",
+        "spaces",
+        "browser"
+      ],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      }
     },
     {
       "name": "an unknown tool",
-      "runs": ["thread"],
-      "servers": ["huntaway", "gh", "desktop"],
-      "call": { "name": "no_such_tool", "arguments": {} }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway",
+        "gh",
+        "desktop"
+      ],
+      "call": {
+        "name": "no_such_tool",
+        "arguments": {}
+      }
     },
-    { "name": "no tool named", "runs": ["thread"], "servers": ["huntaway"], "call": { "arguments": {} } },
-    { "name": "a guessed argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": { "task": "DEMO-1" } } },
-    { "name": "a missing argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": {} } },
-    { "name": "a blank argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "create_task", "arguments": { "title": "" } } },
-    { "name": "arguments that aren't an object", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": ["x"] } },
-    { "name": "an argument of the wrong type", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": { "task_id": 5 } } },
+    {
+      "name": "no tool named",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "arguments": {}
+      }
+    },
+    {
+      "name": "a guessed argument",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task": "DEMO-1"
+        }
+      }
+    },
+    {
+      "name": "a missing argument",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "a blank argument",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": ""
+        }
+      }
+    },
+    {
+      "name": "arguments that aren't an object",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": [
+          "x"
+        ]
+      }
+    },
+    {
+      "name": "an argument of the wrong type",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": 5
+        }
+      }
+    },
     {
       "name": "a nested argument of the wrong type",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "wait", "arguments": { "reason": "r", "last_seen": { "DEMO-1": { "status": "nope" } } } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "r",
+          "last_seen": {
+            "DEMO-1": {
+              "status": "nope"
+            }
+          }
+        }
+      }
     },
     {
       "name": "a literal the tool doesn't take",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "list_tasks", "arguments": { "status": "sideways" } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "status": "sideways"
+        }
+      }
     },
     {
       "name": "a number out of range",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "get_task_field", "arguments": { "task_id": "DEMO-1", "field": "description", "limit": 0 } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "field": "description",
+          "limit": 0
+        }
+      }
     },
     {
       "name": "too many items",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
       "call": {
         "name": "request_user_input",
         "arguments": {
           "question": "q",
           "options": [
-            { "label": "a" },
-            { "label": "b" },
-            { "label": "c" },
-            { "label": "d" },
-            { "label": "e" },
-            { "label": "f" },
-            { "label": "g" },
-            { "label": "h" },
-            { "label": "i" },
-            { "label": "j" }
+            {
+              "label": "a"
+            },
+            {
+              "label": "b"
+            },
+            {
+              "label": "c"
+            },
+            {
+              "label": "d"
+            },
+            {
+              "label": "e"
+            },
+            {
+              "label": "f"
+            },
+            {
+              "label": "g"
+            },
+            {
+              "label": "h"
+            },
+            {
+              "label": "i"
+            },
+            {
+              "label": "j"
+            }
           ]
         }
       }
     },
-    { "name": "a gh tool's wrong argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "pr": 5 } } },
-    { "name": "a gh tool's guessed argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "number": 5 } } },
-    { "name": "a desktop tool's wrong argument", "runs": ["machine"], "servers": ["desktop"], "call": { "name": "read", "arguments": { "pid": "x" } } },
+    {
+      "name": "a gh tool's wrong argument",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "gh"
+      ],
+      "call": {
+        "name": "pr_view",
+        "arguments": {
+          "pr": 5
+        }
+      }
+    },
+    {
+      "name": "a gh tool's guessed argument",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "gh"
+      ],
+      "call": {
+        "name": "pr_view",
+        "arguments": {
+          "number": 5
+        }
+      }
+    },
+    {
+      "name": "a desktop tool's wrong argument",
+      "runs": [
+        "machine"
+      ],
+      "servers": [
+        "desktop"
+      ],
+      "call": {
+        "name": "read",
+        "arguments": {
+          "pid": "x"
+        }
+      }
+    },
     {
       "name": "a reviewer's change",
-      "runs": ["review"],
-      "servers": ["huntaway"],
-      "call": { "name": "create_task", "arguments": { "title": "Not for reviewers" } }
+      "runs": [
+        "review"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Not for reviewers"
+        }
+      }
     },
     {
       "name": "a planner's change",
-      "runs": ["plan"],
-      "servers": ["huntaway"],
-      "call": { "name": "create_task", "arguments": { "title": "Not in plan mode" } }
+      "runs": [
+        "plan"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Not in plan mode"
+        }
+      }
     },
     {
       "name": "a learning tool's wrong argument",
-      "runs": ["learning"],
-      "servers": ["huntaway"],
-      "call": { "name": "quiz_mark", "arguments": { "question": 5, "correct": "yes" } }
+      "runs": [
+        "learning"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "quiz_mark",
+        "arguments": {
+          "question": 5,
+          "correct": "yes"
+        }
+      }
     },
     {
       "name": "an ended run's call",
-      "runs": ["ended"],
-      "servers": ["huntaway", "gh"],
-      "call": { "name": "list_projects", "arguments": {} }
+      "runs": [
+        "ended"
+      ],
+      "servers": [
+        "huntaway",
+        "gh"
+      ],
+      "call": {
+        "name": "list_projects",
+        "arguments": {}
+      }
     },
     {
       "name": "a host the board doesn't link",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "get_task", "arguments": { "task_id": "DEMO-1", "host": "elsewhere" } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "host": "elsewhere"
+        }
+      }
     },
-    { "name": "a2ui_rules", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "a2ui_rules", "arguments": {} } },
+    {
+      "name": "a2ui_rules",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "a2ui_rules",
+        "arguments": {}
+      }
+    },
     {
       "name": "a2ui_check",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nsurface(\"s\")\nroot = Text(\"Hi\")\n</a2ui>" } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "a2ui_check",
+        "arguments": {
+          "text": "<a2ui>\nsurface(\"s\")\nroot = Text(\"Hi\")\n</a2ui>"
+        }
+      }
     },
     {
       "name": "a2ui_check of nonsense",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nroot = (\n</a2ui>" } }
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "a2ui_check",
+        "arguments": {
+          "text": "<a2ui>\nroot = (\n</a2ui>"
+        }
+      }
     },
     {
       "name": "an assistant's board call",
-      "runs": ["assistant"],
-      "servers": ["huntaway"],
-      "call": { "name": "a2ui_rules", "arguments": {} },
+      "runs": [
+        "assistant"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "a2ui_rules",
+        "arguments": {}
+      },
       "known": "the approval rules aren't read on the Rust host yet (R4.5): an assistant's board calls are refused, closed rather than open"
     },
     {
-      "name": "a board tool the Rust host doesn't run yet",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
-      "call": { "name": "list_projects", "arguments": {} },
-      "known": "the board's tools come with R4.3: until then each answers that it isn't available on the Rust host"
+      "name": "list_projects",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_projects",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "list_projects of every board",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_projects",
+        "arguments": {
+          "profile": "all"
+        }
+      }
+    },
+    {
+      "name": "list_projects of a profile the board hasn't",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_projects",
+        "arguments": {
+          "profile": "nope"
+        }
+      }
+    },
+    {
+      "name": "get_project without a project",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_project",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "get_project by key",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_project",
+        "arguments": {
+          "project_id": "DEMO"
+        }
+      }
+    },
+    {
+      "name": "get_project by name, in another case",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_project",
+        "arguments": {
+          "project_id": "demo"
+        }
+      }
+    },
+    {
+      "name": "get_project that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_project",
+        "arguments": {
+          "project_id": "NOPE"
+        }
+      }
+    },
+    {
+      "name": "list_tasks of a project",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "project_id": "DEMO"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks of every project",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "project_id": "all"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks by status",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "project_id": "all",
+          "status": "in_review"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks with a null status",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "project_id": "DEMO",
+          "status": null
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks in no pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "project_id": "all",
+          "pen": "none"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks in a pen that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "pen": "nope"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks of a subproject",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "subproject": "DEMO-1"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_tasks with the assistant",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "include_assistant": true
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "DEMO-1"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task in another case",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "demo-3"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "DEMO-999"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task of no key",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "nonsense"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task of the assistant",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "A-1"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task of a profile's board",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "Default:DEMO-2"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task_field",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "field": "description"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task_field paged",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-2",
+          "field": "description",
+          "offset": 5,
+          "limit": 20
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task_field as JSON",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-2",
+          "field": "review"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task_field that isn't one",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "field": "nope"
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task_field with a null limit",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "field": "title",
+          "limit": null
+        }
+      },
+      "ignore": [
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "list_pens",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_pens",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "track_work of a thread",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "track_work",
+        "arguments": {
+          "title": "x"
+        }
+      }
+    },
+    {
+      "name": "list_tracked_work of a thread",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tracked_work",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "untrack_work of a thread",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "untrack_work",
+        "arguments": {
+          "done": true
+        }
+      }
+    },
+    {
+      "name": "request_connection of a thread",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "request_connection",
+        "arguments": {
+          "connection": "google",
+          "reason": "mail"
+        }
+      }
+    },
+    {
+      "name": "suggest_task_actions of a thread",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "suggest_task_actions",
+        "arguments": {
+          "suggestions": [
+            {
+              "task": "DEMO-1",
+              "reason": "r",
+              "actions": [
+                "done"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "background_wait with none going",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "background_wait",
+        "arguments": {
+          "task_id": "b5o2nmhr9"
+        }
+      }
+    },
+    {
+      "name": "wait too long for nothing",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "nothing",
+          "seconds": 60
+        }
+      }
+    },
+    {
+      "name": "wait on a task that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "r",
+          "tasks": [
+            "DEMO-999"
+          ]
+        }
+      }
+    },
+    {
+      "name": "wait with a last_seen not watched",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "r",
+          "tasks": [
+            "DEMO-1"
+          ],
+          "last_seen": {
+            "DEMO-2": "todo"
+          }
+        }
+      }
+    },
+    {
+      "name": "wait on a task seen otherwise",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "r",
+          "tasks": [
+            "DEMO-1"
+          ],
+          "last_seen": {
+            "DEMO-1": "backlog"
+          }
+        }
+      }
+    },
+    {
+      "name": "wait a second",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "wait",
+        "arguments": {
+          "reason": "a moment",
+          "seconds": 1
+        }
+      }
+    },
+    {
+      "name": "finish_work",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "finish_work",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "update_project with a blank name",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO",
+          "name": " "
+        }
+      }
+    },
+    {
+      "name": "update_project with nothing",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO"
+        }
+      }
+    },
+    {
+      "name": "update_project with a status that isn't one",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO",
+          "status_scripts": {
+            "nope": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "update_project with move_repo alone",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO",
+          "move_repo": true
+        }
+      }
+    },
+    {
+      "name": "create_project of a relative folder",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_project",
+        "arguments": {
+          "repo_path": "some/where"
+        }
+      }
+    },
+    {
+      "name": "delete_task of its own task",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "delete_task",
+        "arguments": {
+          "task_id": "443846af-da95-43a8-8dc8-7eab5b309c07"
+        }
+      }
+    },
+    {
+      "name": "delete_task of the assistant",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "delete_task",
+        "arguments": {
+          "task_id": "A-1"
+        }
+      }
+    },
+    {
+      "name": "delete_task that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "delete_task",
+        "arguments": {
+          "task_id": "DEMO-999"
+        }
+      }
+    },
+    {
+      "name": "send_to_task on a host with no agents",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "send_to_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "message": "hello"
+        }
+      }
+    },
+    {
+      "name": "send_to_task of its own task",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "send_to_task",
+        "arguments": {
+          "task_id": "443846af-da95-43a8-8dc8-7eab5b309c07",
+          "message": "hello"
+        }
+      }
+    },
+    {
+      "name": "update_pen that isn't there",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_pen",
+        "arguments": {
+          "pen": "nope",
+          "active": false
+        }
+      }
+    },
+    {
+      "name": "update_project of what needs no approval",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO",
+          "start_prompt": "Be brief.",
+          "review_rounds": 2
+        }
+      }
+    },
+    {
+      "name": "create_task not started",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Made by mcp-diff",
+          "project_id": "DEMO",
+          "start": false,
+          "labels": [
+            "plan"
+          ]
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "create_task started on a host with no agents",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Started by mcp-diff",
+          "project_id": "DEMO",
+          "depends_on": [
+            "DEMO-1"
+          ]
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "create_task in the backlog",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Backlog by mcp-diff",
+          "project_id": "DEMO",
+          "status": "backlog",
+          "starred": true
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "create_task scratch",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "Scratch by mcp-diff",
+          "type": "scratch",
+          "start": false
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "create_task with a bad reminder",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "No",
+          "project_id": "DEMO",
+          "remind_at": "someday"
+        }
+      }
+    },
+    {
+      "name": "create_task with a bad pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_task",
+        "arguments": {
+          "title": "No",
+          "project_id": "DEMO",
+          "pen": "   "
+        }
+      }
+    },
+    {
+      "name": "update_task",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "title": "Renamed by mcp-diff",
+          "starred": true
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "update_task to in_progress on a host with no agents",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-12",
+          "status": "in_progress"
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "create_pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "create_pen",
+        "arguments": {
+          "name": "Diff pen",
+          "color": "teal"
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "update_task into the pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-2",
+          "pen": "Diff pen"
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "list_tasks of the pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_tasks",
+        "arguments": {
+          "pen": "Diff pen"
+        }
+      },
+      "ignore": [
+        "<uuid>",
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "update_pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "update_pen",
+        "arguments": {
+          "pen": "diff pen",
+          "active": false,
+          "index": 0
+        }
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "list_pens after",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "list_pens",
+        "arguments": {}
+      },
+      "ignore": [
+        "<uuid>"
+      ]
+    },
+    {
+      "name": "delete_pen",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "delete_pen",
+        "arguments": {
+          "pen": "Diff pen"
+        }
+      }
+    },
+    {
+      "name": "get_task of what was made",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task",
+        "arguments": {
+          "task_id": "DEMO-2"
+        }
+      },
+      "ignore": [
+        "<uuid>",
+        "<data-dir>"
+      ]
+    },
+    {
+      "name": "get_task of its own thread, with what it made",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "call": {
+        "name": "get_task_field",
+        "arguments": {
+          "task_id": "443846af-da95-43a8-8dc8-7eab5b309c07",
+          "field": "created_tasks"
+        }
+      },
+      "ignore": [
+        "<uuid>",
+        "<data-dir>"
+      ]
     },
     {
       "name": "an error on an event stream",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
       "accept": "application/json, text/event-stream",
-      "call": { "name": "no_such_tool", "arguments": {} }
+      "call": {
+        "name": "no_such_tool",
+        "arguments": {}
+      }
     },
     {
       "name": "an error on an event stream, with progress",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
       "accept": "application/json, text/event-stream",
-      "call": { "name": "get_task", "arguments": {}, "_meta": { "progressToken": "p1" } }
+      "call": {
+        "name": "get_task",
+        "arguments": {},
+        "_meta": {
+          "progressToken": "p1"
+        }
+      }
     },
     {
       "name": "a reconnect for a call the board never got",
-      "runs": ["thread"],
-      "servers": ["huntaway"],
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
       "method": "GET",
       "lastEventId": "huntaway.c0.OQ.InAi"
     },
-    { "name": "a reconnect for a garbled event id", "runs": ["thread"], "servers": ["huntaway"], "method": "GET", "lastEventId": "nonsense" },
-    { "name": "a reconnect on another server", "runs": ["thread"], "servers": ["gh"], "method": "GET", "lastEventId": "huntaway.c0.OQ" }
+    {
+      "name": "a reconnect for a garbled event id",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "huntaway"
+      ],
+      "method": "GET",
+      "lastEventId": "nonsense"
+    },
+    {
+      "name": "a reconnect on another server",
+      "runs": [
+        "thread"
+      ],
+      "servers": [
+        "gh"
+      ],
+      "method": "GET",
+      "lastEventId": "huntaway.c0.OQ"
+    }
   ]
 }
