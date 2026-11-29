@@ -21,7 +21,7 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
 use serde_json::{Value, json};
 
-use super::hosts::{host_version, status_of};
+use super::hosts::status_of;
 use super::parts::{Para, Rich, can_run_agents, card, dot, error_line, time_ago};
 use super::{SettingsPage, View, header};
 
@@ -48,7 +48,7 @@ fn mode_label(m: &str) -> &str {
 
 /// A section of the page: its heading and the line under it (`text-[13px] font-semibold`, `mb-1`).
 fn section(title: &str, about: Option<Para>, body: AnyElement) -> AnyElement {
-    div()
+    section_box()
         .child(section_title(title))
         .children(about.map(|a| div().mb(px(12.)).child(a)))
         .child(body)
@@ -58,11 +58,25 @@ fn section(title: &str, about: Option<Para>, body: AnyElement) -> AnyElement {
 /// A section's heading: 13px semibold on Chromium's 19.5px line, 4px over what follows.
 pub fn section_title(title: &str) -> gpui::Div {
     div()
+        .relative()
+        // Its text is the node's own (a span in it would be what `h2:text-is(…)` finds, not the heading).
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(2)).text(title.to_string()),
+        ))
         .mb(px(4.))
         .h(px(19.5))
         .text_px(13.)
         .semibold()
-        .child(huntaway_a11y::text(title.to_string()))
+        .child(title.to_string())
+}
+
+/// A `<section>` of the page, holding its heading and what's under it.
+pub fn section_box() -> gpui::Div {
+    div()
+        .relative()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Region,
+        )))
 }
 
 /// The muted paragraph under a section's heading.
@@ -220,7 +234,7 @@ impl SettingsPage {
                 .text_px(12.5)
                 .text_color(theme::muted())
                 .child(div().h(px(18.75)).child(huntaway_a11y::text(info)))
-                .children(host_version(&board, &host, 0.))
+                .children(self.host_version_line(&board, &host, 0., cx))
                 .when(host.connected && !agents, |d| {
                     d.child(about(
                         "Board only: this host can't run agents (no claude or ia-shim). New projects go on hosts that can.",
@@ -282,6 +296,8 @@ impl SettingsPage {
             }
             if host.local {
                 sections.push(self.render_server(&board, true, window, cx));
+            } else {
+                sections.push(self.remote_server(&host.id, window, cx));
             }
             // G5.5: the host's Spaces (HostSpaces.tsx), last.
             sections.extend(self.host_spaces(&host, window, cx));
@@ -312,7 +328,7 @@ impl SettingsPage {
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |p, cx| {
                                     let hub = p.client.board().get().local_host_id.unwrap_or_default();
-                                    p.ask(
+                                    p.ask_then(
                                         format!("Remove {name}"),
                                         format!(
                                             "Remove {name} from this board? Its projects, threads and agents stay on that host."
@@ -322,6 +338,9 @@ impl SettingsPage {
                                         hub,
                                         "hub.hosts.remove",
                                         json!({"id": id}),
+                                        |p, cx| {
+                                            p.go(super::View::Settings { tab: Some("hosts".into()) }, true, cx)
+                                        },
                                         cx,
                                     )
                                 });
@@ -927,7 +946,7 @@ impl SettingsPage {
         let action = self.action(&name);
         let this = cx.entity().downgrade();
         Some(
-            div()
+            section_box()
                 .child(section_title("SOCKS proxy"))
                 .child(
                     div().mb(px(12.)).child(

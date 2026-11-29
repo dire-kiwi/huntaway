@@ -36,6 +36,7 @@ pub mod desktop;
 pub mod documents;
 pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).
+pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
@@ -46,10 +47,12 @@ pub mod live;
 pub mod model;
 pub mod new_project;
 pub mod new_task;
+pub mod notifier;
 pub mod parts;
 pub mod pens;
 pub mod plugins;
 pub mod push;
+pub mod restart;
 // G3.5: a task's review, summaries, rewinding and context.
 pub mod review;
 pub mod sets;

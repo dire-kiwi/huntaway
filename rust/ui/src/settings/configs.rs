@@ -1,12 +1,13 @@
 //! Settings → Agent configs (ClaudeConfigs.tsx): every host's Claude Code, Codex and ACP agent configs shown together
 //! by name, each with Show usage and Restart 5h window (`configs.update`), Edit (the config's form, `ConfigForm`) and
 //! Delete; a host's own list for its page (`HostClaudeConfigs`); and the config picker of a profile's form
-//! (`ConfigPicker`). Copy login (hosts/CopyLoginModal.tsx, `hub.hosts.copyConfig`) isn't ported yet.
+//! (`ConfigPicker`). Copy login is copy_login.rs's (hosts/CopyLoginModal.tsx).
 
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
     WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_editor::{InputStyle, TextInput};
 use huntaway_protocol::domain::{Agent, AgentConfig};
@@ -171,7 +172,11 @@ impl SettingsPage {
                             .py(px(10.))
                             .text_px(13.)
                             .medium()
-                            .child(huntaway_a11y::text(name.clone())),
+                            .child(name.clone())
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                    .text(name.clone()),
+                            ),
                     )
                     .children(rows.iter().map(|c| {
                         let label = host_name(board, &c.host_id);
@@ -237,10 +242,10 @@ impl SettingsPage {
                 ),
                 Some(vec![
                     div()
-                        .child(
+                        .child(huntaway_a11y::text(
                             "A config is a Claude Code, Codex or ACP agent config directory on a host, with its own \
                              login, settings and history. A thread's config decides which agent runs it.",
-                        )
+                        ))
                         .into_any_element(),
                     help_code(&[
                         (
@@ -469,7 +474,15 @@ impl SettingsPage {
                                 .ghost()
                                 .title("Copy this login and settings to another host")
                                 .icon(Icon::Copy, 12.)
-                                .label("Copy login"),
+                                .label("Copy login")
+                                .on_click({
+                                    let (this, host, cfg) = (this.clone(), host.to_string(), c.clone());
+                                    move |_, window, cx| {
+                                        let _ = this.update(cx, |p, cx| {
+                                            p.open_copy_login(host.clone(), cfg.clone(), window, cx)
+                                        });
+                                    }
+                                }),
                         )
                     })
                     .child(Button::new(SharedString::from(format!("{name}-edit"))).small().ghost().label("Edit").on_click(

@@ -68,11 +68,10 @@ fn frame_json(tree: &Tree) -> String {
             let (tag, role) = n.role.tag();
             let shows =
                 placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
-            let b = if shows {
-                placed.clip
-            } else {
-                gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.)))
-            };
+            // A node that doesn't show at all (scrolled out of its list, past a dialog's fold) keeps its own box, as the
+            // React page's element does (Playwright calls it visible), but takes no pointer events, so it can't stand
+            // over what does show there.
+            let b = if shows { placed.clip } else { placed.bounds };
             let mut v = json!({
                 "p": path,
                 "u": placed.parent.map_or(-1, |p| p as i64),
@@ -124,19 +123,19 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
-            // Where it is when its scroller has it out of view (or partly), and the scroller's box: the mirror puts
-            // it there, as a page's scrolled-out element still has its box, and scrolls it into view to act on it.
-            if placed.clip != placed.bounds {
-                let r = |b: gpui::Bounds<gpui::Pixels>| {
+            if !shows {
+                set("hid", true.into());
+                // The box of what it's drawn inside (its scroller, as its content mask has it), which a press or a
+                // page's scroll to it wheels until it shows.
+                set(
+                    "m",
                     json!([
-                        f32::from(b.origin.x),
-                        f32::from(b.origin.y),
-                        f32::from(b.size.width),
-                        f32::from(b.size.height)
-                    ])
-                };
-                set("b", r(placed.bounds));
-                set("m", r(placed.mask));
+                        f32::from(placed.mask.origin.x),
+                        f32::from(placed.mask.origin.y),
+                        f32::from(placed.mask.size.width),
+                        f32::from(placed.mask.size.height)
+                    ]),
+                );
             }
             if !n.attrs.is_empty() {
                 set(

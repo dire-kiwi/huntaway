@@ -17,6 +17,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_client::query::{Query, QueryOptions, QueryState};
@@ -33,16 +34,22 @@ use serde_json::Value;
 mod archived;
 pub(crate) mod assistant;
 mod configs;
+mod copy_login;
 mod experiments;
 pub use experiments::offer_old_ui; // G6.3
 mod host_page;
+pub(crate) mod host_update;
 mod hosts;
+mod hosts_add;
 mod network;
 pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profiles;
+mod releases;
+pub use releases::{ShellUpdater, set_shell_updater};
 mod project;
+mod project_tools;
 mod reviewers;
 mod server;
 mod shortcuts;
@@ -64,6 +71,8 @@ pub enum View {
         project_id: String,
         tab: Option<String>,
     },
+    /// A board with no profiles yet (Onboarding.tsx): the welcome page, at any route but the settings'.
+    Onboarding,
 }
 
 impl View {
@@ -92,6 +101,7 @@ impl View {
                 project_id: project_id.clone(),
                 tab: tab.clone(),
             },
+            View::Onboarding => Route::Settings { tab: None },
         }
     }
 }
@@ -212,6 +222,13 @@ pub enum Dialog {
     Source(Entity<tool_editors::SourceForm>),
     /// G5.5: a profile's site sign-ins (SiteSignIns.tsx).
     SiteSignIns(Entity<crate::spaces::sign_ins::SiteSignIns>),
+    /// Settings → Hosts' Add host and Connect from elsewhere (hosts/AddHost.tsx).
+    AddHost(Entity<hosts_add::AddHostForm>),
+    Join(Entity<hosts_add::JoinForm>),
+    /// Copy login (hosts/CopyLoginModal.tsx).
+    CopyLogin(Entity<copy_login::CopyLoginForm>),
+    /// Rebuild & restart, Update, Roll back (server/RestartModal.tsx).
+    Restart(Entity<crate::restart::RestartDialog>),
 }
 
 /// The settings page (Settings.tsx), a host's page (HostPage.tsx) or a project's settings (ProjectSettings.tsx).
@@ -235,6 +252,8 @@ pub struct SettingsPage {
     pub focus: gpui::FocusHandle,
     /// G5.5: the plugins' sections of Settings → Plugins, each a page of the plugin's in a frame.
     pub plugin_frames: crate::plugins::PluginFrames,
+    /// The welcome page's profile form, on the host it makes the profile on.
+    pub onboarding: Option<(String, Entity<profiles::ProfileForm>)>,
     _follow: Task<()>,
 }
 
@@ -289,6 +308,7 @@ impl SettingsPage {
             confirm: None,
             on_drawn: None,
             local: parts::Local::default(),
+            onboarding: None,
             focus: cx.focus_handle(),
             _follow: follow,
         }
@@ -376,11 +396,10 @@ impl SettingsPage {
             method.to_string(),
             name.to_string(),
         );
+        // Sent now (the client sends a change as it's asked for), as the React page's is.
+        let call = client.mutate(&host, &method, payload);
         cx.spawn(async move |this, cx| {
-            let r = client
-                .mutate(&host, &method, payload)
-                .await
-                .map_err(|e| e.to_string());
+            let r = call.await.map_err(|e| e.to_string());
             let _ = this.update(cx, |page, cx| {
                 let a = page.actions.entry(name).or_default();
                 a.busy = false;
@@ -432,9 +451,38 @@ impl SettingsPage {
         payload: Value,
         cx: &mut Context<Self>,
     ) {
+        self.ask_then(
+            title,
+            body,
+            action,
+            danger,
+            host,
+            method,
+            payload,
+            |_, _| {},
+            cx,
+        )
+    }
+
+    /// As [`SettingsPage::ask`], with `then` once the change has been made (a host's page going back to the hosts).
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_then(
+        &mut self,
+        title: impl Into<SharedString>,
+        body: impl Into<SharedString>,
+        action: impl Into<SharedString>,
+        danger: bool,
+        host: String,
+        method: &'static str,
+        payload: Value,
+        then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let client = self.client.clone();
         let this = cx.entity().downgrade();
         let close = this.clone();
+        let then = std::rc::Rc::new(then);
+        let after = this.clone();
         let modal = cx.new(|_| {
             let m = ConfirmModal::new(
                 title,
@@ -442,12 +490,17 @@ impl SettingsPage {
                 action,
                 move |_, cx| {
                     let (client, host, payload) = (client.clone(), host.clone(), payload.clone());
-                    cx.spawn(async move |_| {
-                        client
+                    let (after, then) = (after.clone(), then.clone());
+                    cx.spawn(async move |cx| {
+                        let r = client
                             .mutate(&host, method, payload)
                             .await
                             .map(|_| ())
-                            .map_err(|e| e.to_string())
+                            .map_err(|e| e.to_string());
+                        if r.is_ok() {
+                            let _ = after.update(cx, |p, cx| then(p, cx));
+                        }
+                        r
                     })
                 },
                 move |_, cx| {
@@ -470,6 +523,7 @@ impl SettingsPage {
             View::Project { project_id, tab } => {
                 self.render_project_settings(&project_id, tab.as_deref(), window, cx)
             }
+            View::Onboarding => self.render_onboarding(window, cx),
         }
     }
 
@@ -516,12 +570,14 @@ impl SettingsPage {
                             .w(px(1.))
                             .h_full()
                             .bg(theme::line())
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                             .into_any_element()
                     } else {
                         div()
                             .pt(px(8.))
                             .px(px(10.))
                             .child(div().h(px(1.)).bg(theme::line()))
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                             .into_any_element()
                     },
                 ));
@@ -543,7 +599,9 @@ impl SettingsPage {
                     .role(gpui::Role::Tab)
                     .aria_selected(active)
                     .child(huntaway_a11y::open(
-                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab)
+                            .selected(active)
+                            .attr("id", format!("settings-tab-{}", t.id())),
                     ))
                     .relative()
                     .h_full()
@@ -617,6 +675,7 @@ impl SettingsPage {
                 .w(px(192.))
                 .child(parts::stack(0., 2., items))
         };
+        let nav = nav.a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::TabList).name("Settings"));
         page_frame(
             window,
             header(
@@ -648,9 +707,10 @@ impl SettingsPage {
                             div()
                                 .id("settings-tab-panel")
                                 .role(gpui::Role::TabPanel)
-                                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-                                    huntaway_a11y::Role::TabPanel,
-                                )))
+                                .child(huntaway_a11y::open(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)
+                                        .attr("id", "settings-tab-panel"),
+                                ))
                                 .min_w_0()
                                 .flex_1()
                                 .child(panel),
@@ -683,6 +743,29 @@ impl SettingsPage {
             Tab::Experiments => self.render_experiments(board, window, cx),
         }
     }
+}
+
+/// The release Update restarts onto (for the restart dialog and the sidebar).
+pub fn server_staged_release(status: &Value) -> Option<String> {
+    server::staged_release(status)
+}
+
+/// A paragraph of runs, `true` ones in the mono and the text colour, as the page's `<span className="font-mono">`s.
+pub fn rich_para(parts: &[(bool, &str)]) -> AnyElement {
+    let mut r = parts::Rich::new();
+    for (code, t) in parts {
+        r = if *code {
+            r.mono(t, theme::fg())
+        } else {
+            r.sans(t, theme::muted())
+        };
+    }
+    r.para(13., 19.5).into_any_element()
+}
+
+/// A line of red text for an error (`text-xs text-red-400`).
+pub fn error_text_line(text: String) -> gpui::Div {
+    parts::error_line(text)
 }
 
 /// A page's header bar (`h-12 border-b px-5`), with the narrow layout's menu button first.
@@ -738,6 +821,10 @@ impl Render for SettingsPage {
             Some(Dialog::Server(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Source(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::SiteSignIns(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::AddHost(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Join(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::CopyLogin(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Restart(e)) => Some(e.clone().into_any_element()),
             None => None,
         };
         div()

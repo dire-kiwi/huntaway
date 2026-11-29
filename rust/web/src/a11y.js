@@ -54,6 +54,25 @@ export function make_mirror(pull, request, draw) {
   let owner = null
   let refocusing = false
   doc.addEventListener("pointerdown", () => (owner = null), true)
+  // What the last press was on (null after a key), and the field GPUI's focus was on in the last frame.
+  let pressed = null
+  let gpuiField = null
+  doc.addEventListener("pointerdown", (e) => (pressed = e.target), true)
+  doc.addEventListener("keydown", () => (pressed = null), true)
+  // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between
+  // a script's focus() and its typing (Playwright's fill: focus, select, insert): what it typed went to GPUI's field at
+  // its caret, in front of the text it was replacing. The owner's mirror takes it straight back, as the next frame's
+  // update would.
+  doc.addEventListener(
+    "focusin",
+    (e) => {
+      if (refocusing || !owner || !owner.el.isConnected || e.target !== ime()) return
+      refocusing = true
+      owner.el.focus({ preventScroll: true })
+      refocusing = false
+    },
+    true,
+  )
 
   const recOf = (t) => {
     for (let el = t; el && el !== root; el = el.parentNode) {
@@ -67,7 +86,12 @@ export function make_mirror(pull, request, draw) {
     const done = request(r.path, kind, text, start, end)
     // `window.huntawayA11yDebug = true` logs what the mirror asks of GPUI.
     if (window.huntawayA11yDebug) console.log("a11y", kind, r.path, JSON.stringify(text), done)
-    if (!done) pending.push([r.path, kind, text, start, end])
+    // Not taken yet: the frames GPUI draws meanwhile don't count against it (a field's focus asked during an event
+    // GPUI was still handling would be given back to the IME textarea before GPUI had it).
+    if (!done) {
+      r.asked = Infinity
+      pending.push([r, [r.path, kind, text, start, end]])
+    }
   }
 
   function make(n) {
@@ -119,22 +143,14 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    // Scrolled out of its scroller, it keeps its box (as a page's element does, which a check finds visible and
-    // scrolls into view to act on): `reveal` is where it is and the scroller's box.
-    let { w, h } = n
-    r.reveal = null
-    if (n.b && n.m && (!w || !h)) {
-      const [bx, by, bw, bh] = n.b
-      const [mx, my, mw, mh] = n.m
-      if (bw > 0 && bh > 0 && mw >= 24 && mh >= 24) {
-        w = bw
-        h = bh
-        r.reveal = { x: bx, y: by, w: bw, h: bh, mask: { x: mx, y: my, w: mw, h: mh } }
-      }
-    }
+    r.w = n.w
+    r.h = n.h
+    r.hid = !!n.hid
+    // What it's drawn inside (its scroller), where it doesn't show: a scroll to it wheels there.
+    r.mask = n.hid && n.m ? { x: n.m[0], y: n.m[1], w: n.m[2], h: n.m[3] } : null
     // A node's own `style` (a highlighted run's colour, which a check reads) after where it is.
     const own = n.a?.find(([k]) => k === "style")?.[1]
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${w}px;height:${h}px${own ? `;${own}` : ""}`
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${n.hid ? ";pointer-events:none" : ""}${own ? `;${own}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -229,6 +245,15 @@ export function make_mirror(pull, request, draw) {
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
     if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
+    // A field GPUI gave the keyboard to by itself (a page shortcut such as "/", Tab, a dialog's first field) has the
+    // page's focus too, as the React page's field would (document.activeElement is it); one pressed on keeps it with
+    // the IME textarea, which a user's typing goes through.
+    const field = [...recs.values()].find((r) => r.field && r.focused && r.el.isConnected) ?? null
+    if (field && field !== gpuiField && !owner && !(pressed instanceof Node && field.el.contains(pressed))) {
+      owner = field
+      field.asked = frame
+    }
+    gpuiField = field
     const a = doc.activeElement
     if (owner && owner.focused && a !== owner.el) {
       refocusing = true
@@ -254,7 +279,9 @@ export function make_mirror(pull, request, draw) {
 
   function tick() {
     while (pending.length) {
-      if (!request(...pending[0])) break
+      const [r, args] = pending[0]
+      if (!request(...args)) break
+      r.asked = frame
       pending.shift()
     }
     const json = pull(frame)
@@ -271,14 +298,9 @@ export function make_mirror(pull, request, draw) {
     if (!c) return true
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
-  const wheel = (m, deltaX, deltaY) =>
-    canvas()?.dispatchEvent(
-      new WheelEvent("wheel", { clientX: m.x + m.w / 2, clientY: m.y + m.h / 2, deltaX, deltaY, deltaMode: 0, bubbles: true, cancelable: true }),
-    )
-  // A press on an element scrolled out of its scroller scrolls it in (the wheel over the scroller, which GPUI
-  // draws at once, as `settle` has it) and lands where it is then; the rest of the gesture is moved as far.
+  // A press goes where its element is after GPUI's latest frame (an answer came, rows moved since the mirror took
+  // its frame in); the rest of the gesture is moved as far.
   let shift = null
-  const moved = (e) => new e.constructor(e.type, { ...pointerInit(e), clientX: e.clientX + shift.dx, clientY: e.clientY + shift.dy })
   const pointerInit = (e) => ({
     bubbles: true,
     cancelable: true,
@@ -293,20 +315,7 @@ export function make_mirror(pull, request, draw) {
     altKey: e.altKey,
     metaKey: e.metaKey,
   })
-  function reveal(r, e) {
-    const b = r.reveal
-    const m = b.mask
-    const pad = Math.min(24, m.h / 4)
-    const dy = b.y + b.h > m.y + m.h ? b.y + b.h - (m.y + m.h) + pad : b.y < m.y ? b.y - m.y - pad : 0
-    const padX = Math.min(24, m.w / 4)
-    const dx = b.x + b.w > m.x + m.w ? b.x + b.w - (m.x + m.w) + padX : b.x < m.x ? b.x - m.x - padX : 0
-    if (!dx && !dy) return false
-    wheel(m, dx, dy)
-    const box = r.el.getBoundingClientRect()
-    shift = { dx: box.left + box.width / 2 - e.clientX, dy: box.top + box.height / 2 - e.clientY }
-    canvas()?.dispatchEvent(moved(e))
-    return true
-  }
+  const moved = (e) => new e.constructor(e.type, { ...pointerInit(e), clientX: e.clientX + shift.dx, clientY: e.clientY + shift.dy })
   for (const type of ["pointermove", "pointerup", "pointercancel"])
     doc.addEventListener(
       type,
@@ -322,26 +331,34 @@ export function make_mirror(pull, request, draw) {
       },
       true,
     )
+  // A press on a field's label (not on a control in it) gives the field the keyboard once it's released, as a click
+  // on a <label> does (the click itself lands on the canvas, which captures the pointer).
+  let labelled = null
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
       if (type === "pointerdown") {
         shift = null
-        const r = recOf(e.target)
-        // GPUI may have drawn since the mirror took its frame in (an answer came, rows moved): the press goes where
-        // the element pressed is now.
+        const t = e.target
+        let label = null
+        for (let el = t instanceof Element ? t : null; el && el !== root; el = el.parentElement) {
+          if (el.matches("input, textarea, button, [role]")) break
+          if (el.tagName === "LABEL") {
+            label = el
+            break
+          }
+        }
+        labelled = label?.querySelector("input:not([type=checkbox]):not([type=radio]), textarea") ?? null
+        const r = recOf(t)
         const was = r?.el.getBoundingClientRect()
         // The page scrolled the mirror's layer to show it, and its scroll event hasn't come yet: the layer goes back
-        // now, and the press lands where the element is then (below).
-        if (root.scrollTop || root.scrollLeft) {
-          root.scrollTop = 0
-          root.scrollLeft = 0
-        }
+        // now (below, the scroll it asked for), and the press lands where the element is then.
+        const [dx, dy] = [root.scrollLeft, root.scrollTop]
+        if (dx || dy) scrolled(dx, dy)
         settle()
         if (r && was && r.el.isConnected) {
           const now = r.el.getBoundingClientRect()
           if (now.width && (now.left !== was.left || now.top !== was.top)) shift = { dx: now.left - was.left, dy: now.top - was.top }
         }
-        if (r?.reveal && reveal(r, e)) return
         if (shift) {
           canvas()?.dispatchEvent(moved(e))
           return
@@ -349,24 +366,10 @@ export function make_mirror(pull, request, draw) {
       }
       send(e)
     })
-  // An element out of the window's view is scrolled into it by its page (a check's click): the mirror's layer is what
-  // scrolls, which is put back as the scroller most of the elements now in view are in scrolls as far.
-  root.addEventListener("scroll", () => {
-    const dy = root.scrollTop
-    const dx = root.scrollLeft
-    if (!dx && !dy) return
-    root.scrollTop = 0
-    root.scrollLeft = 0
-    const by = new Map()
-    for (const r of recs.values()) {
-      const v = r.reveal
-      if (!v || v.y + v.h < dy || v.y > dy + innerHeight) continue
-      const k = `${v.mask.x},${v.mask.y},${v.mask.w},${v.mask.h}`
-      by.set(k, { n: (by.get(k)?.n ?? 0) + 1, m: v.mask })
-    }
-    let best = null
-    for (const v of by.values()) if (!best || v.n > best.n) best = v
-    if (best) wheel(best.m, dx, dy)
+  doc.addEventListener("pointerup", () => {
+    const field = labelled
+    labelled = null
+    if (field?.isConnected) field.focus({ preventScroll: true })
   })
   root.addEventListener("pointerover", (e) => {
     if (root.contains(e.relatedTarget)) return
@@ -400,6 +403,39 @@ export function make_mirror(pull, request, draw) {
   root.addEventListener("contextmenu", (e) => {
     e.preventDefault()
     send(e)
+  })
+  // A node that doesn't show (scrolled out of its list) keeps its box, past the window or its list's edge, so a script
+  // scrolling it into view (Playwright's click, scrollIntoView) scrolls the mirror, which doesn't scroll at all: GPUI is
+  // sent that scroll as the wheel over the nearest of its ancestors that shows, and draws it where it now is.
+  function scrolled(dx, dy) {
+    root.scrollLeft = 0
+    root.scrollTop = 0
+    const inView = (r) => r.x - dx < innerWidth && r.x + r.w - dx > 0 && r.y - dy < innerHeight && r.y + r.h - dy > 0
+    let target = null
+    for (const r of recs.values())
+      if (r.hid && r.el.isConnected && inView(r)) {
+        target = r
+        break
+      }
+    // Over what it's drawn inside (its scroller, as its content mask has it), else the nearest of its ancestors that
+    // shows.
+    let box = target?.mask ?? null
+    for (let el = target?.el.parentElement; !box && el && el !== root; el = el.parentElement) {
+      const r = byEl.get(el)
+      if (r && !r.hid) box = r
+    }
+    box ??= { x: 0, y: 0, w: innerWidth, h: innerHeight }
+    const x = Math.min(Math.max(box.x + box.w / 2, 1), innerWidth - 1)
+    const y = Math.min(Math.max(box.y + box.h / 2, 1), innerHeight - 1)
+    // GPUI scrolls what the pointer is over, as it last moved.
+    const at = { clientX: x, clientY: y, bubbles: true, cancelable: true }
+    canvas()?.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true }))
+    canvas()?.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy, deltaMode: 0 }))
+  }
+  root.addEventListener("scroll", () => {
+    const [dx, dy] = [root.scrollLeft, root.scrollTop]
+    if (!dx && !dy) return
+    scrolled(dx, dy)
   })
   root.addEventListener(
     "wheel",

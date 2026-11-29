@@ -5,8 +5,8 @@
 //! The sections: General (project/GeneralTab.tsx), Agents (AgentsTab.tsx), Worktrees (WorktreesTab.tsx), Prompts
 //! (PromptsTab.tsx: the prompts, and the system prompt as `projects.systemPrompt` gives it for a task), Review
 //! (ReviewTab.tsx), Pull requests (PullRequestsTab.tsx), Status scripts (StatusScriptsTab.tsx) and Automations
-//! (Automations.tsx: the crate's `automations` module, G5.3). Not ported yet: the project's Skills and MCP
-//! (AgentTools.tsx), the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
+//! (Automations.tsx: the crate's `automations` module, G5.3); Skills and MCP is project_tools.rs' (AgentTools.tsx).
+//! Not ported yet: the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
 //! the system prompt's options, and Remove merged worktrees' list; Workflows are G5.3's. Archive and Delete ask first,
 //! as on the React page.
 
@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
@@ -354,6 +355,7 @@ impl SettingsPage {
                         .pt(px(8.))
                         .px(px(10.))
                         .child(div().h(px(1.)).bg(theme::line()))
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                         .into_any_element(),
                 ));
             }
@@ -368,7 +370,10 @@ impl SettingsPage {
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
                         .child(huntaway_a11y::open(
-                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab)
+                                .selected(active)
+                                .attr("id", format!("project-tab-{}", s.id))
+                                .attr("aria-controls", "project-tab-panel"),
                         ))
                         .relative()
                         .size_full()
@@ -429,7 +434,13 @@ impl SettingsPage {
                                     .bottom_0()
                                     .flex()
                                     .items_center()
-                                    .child(super::parts::dot(6., theme::accent())),
+                                    .child(
+                                        super::parts::dot(6., theme::accent()).a11y(
+                                            huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                                .name("Unsaved changes")
+                                                .title("Unsaved changes"),
+                                        ),
+                                    ),
                             )
                         })
                         .into_any_element(),
@@ -440,11 +451,17 @@ impl SettingsPage {
             .id("project-tabs")
             .flex_none()
             .w(px(192.))
-            .child(super::parts::stack(0., 2., items));
+            .child(super::parts::stack(0., 2., items))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::TabList)
+                    .name("Project settings")
+                    .attr("aria-orientation", "vertical"),
+            );
 
         let body: Vec<AnyElement> = match current.id {
             "general" => self.project_general(&board, &item, &project, &form, window, cx),
             "agents" => self.project_agents(&board, &host, &form, window, cx),
+            "tools" => self.project_tools(&host, project_id, window, cx),
             "worktrees" => self.project_worktrees(&project, &form, window, cx),
             "prompts" => self.project_prompts(&host, project_id, &form, window, cx),
             "review" => self.project_review(&board, &host, &form, window, cx),
@@ -489,9 +506,10 @@ impl SettingsPage {
         let panel = div()
             .id("project-tab-panel")
             .role(gpui::Role::TabPanel)
-            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-                huntaway_a11y::Role::TabPanel,
-            )))
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)
+                    .attr("id", "project-tab-panel"),
+            ))
             .min_w_0()
             .flex_1()
             .flex()
@@ -1736,7 +1754,12 @@ impl SettingsPage {
                             .py(px(8.))
                             .text_px(12.5)
                             .text_color(if text.is_some() { theme::fg() } else { theme::faint() })
-                            .child(text.unwrap_or_else(|| "Loading…".into()))
+                            .child({
+                                let shown: SharedString = text.unwrap_or_else(|| "Loading…".into()).into();
+                                div()
+                                    .child(shown.clone())
+                                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Pre).name("System prompt").text(shown))
+                            })
                             .into_any_element(),
                     },
                 ],

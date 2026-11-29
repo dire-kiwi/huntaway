@@ -108,9 +108,9 @@ The React build is kept for one release as the way back, then removed with the T
 
 - The pairing results and the failures with their reasons: [03-testing.md](03-testing.md#the-switch-r95-and-g63) and
   [04-milestones.md](04-milestones.md#r9-updates-packages-the-switch).
-- A project's system prompt preview (`projects.systemPrompt`) isn't ported: the React app on the Rust host shows it
-  unavailable (the only one of `apps/web/tests/ui`'s 120 files that fails on the Rust host). A folder's setup thread
-  (`projects.setupThread`) is (HE-141).
+- A project's system prompt preview (`projects.systemPrompt`) and a folder's setup thread (`projects.setupThread`)
+  are served on the Rust host since HE-141's later passes: every file of `apps/web/tests/ui` passes with the React app
+  on it.
 - The wire's `known` cases and what the Rust host answers `Unavailable`: [03-testing.md](03-testing.md#wire)
   (`node scripts/wire-diff.mjs --fail-missing` prints them).
 - The command line: `import-legacy`, `--wizard` and `--completions`' scripts aren't ported (R9.3,
