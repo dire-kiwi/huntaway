@@ -67,17 +67,20 @@ release ships `huntaway-desktop` ([02-ui.md](02-ui.md#as-built-the-desktop-app-g
 place: that one starts the `huntaway` beside it (a Rust release's when packaged with `HUNTAWAY_PACKAGE_DESKTOP=1`).
 It has no tray, menu, badge, notifications or deep links yet, so the Electron app stays the one shipped until it has.
 
-## The UI: the GPUI build at `/`, React behind a cookie
+## The UI: React at `/` until the GPUI UI is done, the GPUI build behind a cookie
 
-Both servers serve the GPUI web build (`web/` of a release, `rust/web/dist` of a checkout, `HUNTAWAY_WEB_DIR`) at
-`/`, with the page's own origin as its host (no `?server=` needed). A browser whose `huntaway_ui` cookie is `react`
-gets the React app (`ui/`, `apps/web/dist`, `--ui-dir`) instead. Each build's files are served whichever the cookie
+Both servers serve the React app (`ui/`, `apps/web/dist`, `--ui-dir`) at `/`, and the GPUI web build (`web/` of a
+release, `rust/web/dist` of a checkout, `HUNTAWAY_WEB_DIR`) to a browser whose `huntaway_ui` cookie is `gpui`, with
+the page's own origin as its host (no `?server=` needed). The plan's G6.3 makes the GPUI build the default; that waits
+for its "done when" (the GPUI+Rust pairing passing the UI checks whole, `tests/parity/pairings.json`), because the
+default is what every host's board shows once it updates. Flipping it is the one-line `default_from` /
+`defaultUi` change in rust/server/src/ui.rs and apps/server/src/http/routes.ts. Each build's files are served whichever the cookie
 names, so a page loaded before a switch keeps working, and every answer says `Vary: Cookie`.
 
 - **Per browser**: Settings → Experiments → *Use the new UI*, in both UIs. Switched off in the GPUI one, it sets
   `huntaway_ui=react` (a year, the whole host) and reloads into the React app; switched on in the React one, it sets
   `huntaway_ui=gpui` and reloads into the GPUI one. The React app shows it only where the host has the GPUI build.
-- **Per host**: `HUNTAWAY_UI=react` in the server's environment makes the React app the default for browsers with no
+- **Per host**: `HUNTAWAY_UI=gpui` in the server's environment makes the GPUI build the default for browsers with no
   cookie (a cookie still picks). `install-service` keeps it in the unit.
 - A host with no GPUI build (a release packaged with `HUNTAWAY_PACKAGE_WEB=0`, a checkout that never ran
   `rust/web/build.sh`) serves the React app at `/`, and one with no React build the GPUI one.

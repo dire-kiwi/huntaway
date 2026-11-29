@@ -102,7 +102,8 @@ describe("the UI's precompressed files", () => {
   })
 })
 
-// G6.3: the GPUI build at `/`, the React app behind the `huntaway_ui` cookie (docs/plan/rust/06-switch.md).
+// G6.3: the React app at `/` by default, the GPUI build behind the `huntaway_ui` cookie or `HUNTAWAY_UI=gpui`
+// (docs/plan/rust/06-switch.md).
 const release = mkdtempSync(`${tmpdir()}/huntaway-release-`)
 mkdirSync(`${release}/ui/assets`, { recursive: true })
 mkdirSync(`${release}/web`)
@@ -119,12 +120,12 @@ const both = (env: Record<string, string> = {}) =>
   )
 
 describe("the UI switch", () => {
-  it.effect("serves the GPUI build beside the React one, and the React one to a page whose cookie asks", () =>
+  it.effect("serves the React app, and the GPUI build beside it to a page whose cookie asks", () =>
     Effect.gen(function* () {
       const html = { accept: "text/html" }
-      const gpui = yield* get("/board/p1", html)
-      assert.include(gpui.text, "GPUI")
-      assert.strictEqual(gpui.headers["vary"], "Cookie")
+      const react = yield* get("/board/p1", html)
+      assert.include(react.text, "React")
+      assert.strictEqual(react.headers["vary"], "Cookie")
       assert.include((yield* get("/", { ...html, cookie: "a=1; huntaway_ui=gpui" })).text, "GPUI")
       assert.include((yield* get("/board/p1", { ...html, cookie: "a=1; huntaway_ui=react" })).text, "React")
       // Each build's files, whichever the page asked for: a page loaded before a switch keeps working.
@@ -134,11 +135,11 @@ describe("the UI switch", () => {
     }).pipe(Effect.provide(both())),
   )
 
-  it.effect("makes React the default with HUNTAWAY_UI=react", () =>
+  it.effect("makes the GPUI build the default with HUNTAWAY_UI=gpui", () =>
     Effect.gen(function* () {
-      assert.include((yield* get("/", { accept: "text/html" })).text, "React")
-      assert.include((yield* get("/", { accept: "text/html", cookie: "huntaway_ui=gpui" })).text, "GPUI")
-    }).pipe(Effect.provide(both({ HUNTAWAY_UI: "react" }))),
+      assert.include((yield* get("/", { accept: "text/html" })).text, "GPUI")
+      assert.include((yield* get("/", { accept: "text/html", cookie: "huntaway_ui=react" })).text, "React")
+    }).pipe(Effect.provide(both({ HUNTAWAY_UI: "gpui" }))),
   )
 
   it.effect("serves the React app where there is no GPUI build", () =>

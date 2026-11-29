@@ -317,9 +317,14 @@ async fn serves_the_http_edge_as_the_ts_server() {
     );
     assert_eq!(preflight.headers()["access-control-max-age"], "86400");
 
-    // G6.3: the GPUI build at `/`, the React app to a page whose `huntaway_ui` cookie asks for it, and each build's
-    // files whichever the page asks for.
-    let gpui = get("/settings", &[("accept", "text/html")]).await.unwrap();
+    // G6.3: the React app at `/` by default, the GPUI build to a page whose `huntaway_ui` cookie asks for it, and each
+    // build's files whichever the page asks for.
+    let gpui = get(
+        "/settings",
+        &[("accept", "text/html"), ("cookie", "a=1; huntaway_ui=gpui")],
+    )
+    .await
+    .unwrap();
     assert_eq!(gpui.headers()["vary"], "Cookie");
     assert_eq!(gpui.text().await.unwrap(), "<title>GPUI</title>");
     let cookie = ("cookie", "a=1; huntaway_ui=react");
