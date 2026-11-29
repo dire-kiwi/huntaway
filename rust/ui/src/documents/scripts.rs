@@ -430,9 +430,12 @@ mod tests {
             "</style>\n<h1>Dark mode</h1>\n<script>(function iaForm(saved, readOnly, key)"
         ));
         assert!(page.contains("})({}, true, null)</script>"));
-        // The sizer is a string in the script, which can't close it.
-        assert!(!page.contains("(\"(function noWebRtc() {\\n  for (const name of [\\\"RTCPeerConnection\\\", \\\"webkitRTCPeerConnection\\\"]) Reflect.deleteProperty(window, name)\\n  window.trustedTypes?.createPolicy(\\\"default\\\", { createHTML: (s) => s, createScript: (s) => s, createScriptURL: (s) => s })\\n  const blobs = new Map()\\n</"));
-        assert!(page.contains("}, false)</script>\n<script>(function iaDiagrams()"));
+        // The board's frame: its <ia-html>s ask the board to open links, and open no popups.
+        assert!(page.contains("})(\"(function noWebRtc() {"));
+        assert!(page.contains("()\", false)</script>\n<script>(function iaDiagrams()"));
+        // A download: its <ia-html>s size themselves and may open popups.
         assert!(themed_plan("x", true, false).contains("})(\"(function fitFrame() {"));
+        // A string in a script can't close it.
+        assert_eq!(script_json("a</script>"), "\"a\\u003c/script>\"");
     }
 }

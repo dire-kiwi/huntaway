@@ -269,14 +269,17 @@ struct Diagram {
     width: Rc<std::cell::Cell<f32>>,
 }
 
+/// Work the page does for a string, answered later: what it made, or why it couldn't.
+pub type AsyncFn<T> = Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<T, String>>>;
+
 /// What draws Mermaid in the page (rust/web's mermaid.js glue, `renderMermaid` and `withPlanDiagrams`): a diagram's
 /// SVG, an SVG's image (a PNG and its size in CSS pixels), and a plan with its diagrams baked in for its download.
 /// Without it (natively) a diagram shows its source.
 #[derive(Clone)]
 pub struct Mermaid {
-    pub svg: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
-    pub raster: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
-    pub bake: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
+    pub svg: AsyncFn<String>,
+    pub raster: AsyncFn<(Vec<u8>, f32, f32)>,
+    pub bake: AsyncFn<String>,
 }
 
 thread_local! {

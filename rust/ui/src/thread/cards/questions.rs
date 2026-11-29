@@ -919,12 +919,13 @@ impl ThreadView {
             })
         });
         // What's picked: this card's, else the question's draft.
-        if pending && !options.is_empty() && !self.cards.picks.contains_key(key) {
-            if let Some(d) =
+        if pending
+            && !options.is_empty()
+            && !self.cards.picks.contains_key(key)
+            && let Some(d) =
                 read_draft(store.as_ref(), &question_id).filter(|d| options.contains(d))
-            {
-                self.cards.picks.insert(key.to_owned(), vec![d]);
-            }
+        {
+            self.cards.picks.insert(key.to_owned(), vec![d]);
         }
         let picked = self.cards.picks.get(key).and_then(|p| p.first()).cloned();
         let answer_box = pending.then(|| {
