@@ -74,6 +74,8 @@ pub enum Role {
     List,
     ListItem,
     Image,
+    /// A picture the React app draws with `<img>`: its name is its `alt`.
+    Img,
     Separator,
     ProgressBar,
     Table,
@@ -134,6 +136,7 @@ impl Role {
             List => ("ul", None),
             ListItem => ("li", None),
             Image => ("div", Some("img")),
+            Img => ("img", None),
             Separator => ("div", Some("separator")),
             ProgressBar => ("div", Some("progressbar")),
             Table => ("div", Some("table")),

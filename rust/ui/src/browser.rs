@@ -5,7 +5,7 @@
 //! Chrome going, and the desktop app taking the page. The pane's size is the page's (sent a moment after it stops
 //! changing); the pointer, wheel, keys and pasted text go back as JSON, in the page's coordinates.
 //!
-//! The desktop app's own `<webview>` (BrowserWebview.tsx) has no counterpart: every client streams the host's page.
+//! The desktop app's own `<webview>` (BrowserWebview.tsx) is [`crate::webview`].
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -153,6 +153,7 @@ impl BrowserStream {
         let address = cx.new(|cx| {
             TextInput::new(window, cx)
                 .with_placeholder("Address, or a port on localhost")
+                .with_label("Address")
                 .with_style(address_style(false, true))
         });
         let sub = cx.subscribe_in(
@@ -609,7 +610,7 @@ impl BrowserStream {
 
 /// The address field: `h-7 rounded-md border bg-panel px-2.5 font-mono text-[12px]`, its placeholder in the sans
 /// (drawn in the sans while the field is empty); a red border for an address that isn't one.
-fn address_style(bad: bool, empty: bool) -> InputStyle {
+pub(crate) fn address_style(bad: bool, empty: bool) -> InputStyle {
     let mut s = InputStyle::field();
     s.font_family = if empty { theme::SANS } else { theme::MONO }.into();
     s.font_size = px(12.);
@@ -643,7 +644,7 @@ fn jpeg_size(b: &[u8]) -> Option<(f32, f32)> {
 }
 
 /// NoPage: what the pane shows with no page yet.
-fn no_page(children: Option<AnyElement>) -> AnyElement {
+pub(crate) fn no_page(children: Option<AnyElement>) -> AnyElement {
     div()
         .size_full()
         .flex()

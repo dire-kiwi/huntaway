@@ -24,6 +24,7 @@ use gpui::{
     MouseButton, ParentElement, Pixels, Render, SharedString, Styled, Window, div,
     linear_color_stop, linear_gradient, prelude::*, px,
 };
+use huntaway_a11y::A11yExt;
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
@@ -186,6 +187,9 @@ pub struct TaskView {
     terminals: Vec<(String, Entity<terminal::TerminalPane>)>,
     open_tools: Vec<(String, String)>,
     browser_stream: Option<(String, Entity<crate::browser::BrowserStream>)>,
+    /// HE-62: the desktop app's own browser of a task on its host, by `<host>:<task>`: kept, closed and off-screen,
+    /// once it was opened (`keptFor`), so its page stays for the agent.
+    browser_webview: Option<(String, Entity<crate::webview::BrowserWebview>)>,
     desktop_pane: Option<(String, Entity<crate::desktop::DesktopPane>)>,
     desktop_status: Option<(String, huntaway_client::query::Query, gpui::Task<()>)>,
     activate: bool,
@@ -270,6 +274,7 @@ impl TaskView {
             terminals: vec![],
             open_tools: vec![],
             browser_stream: None,
+            browser_webview: None,
             desktop_pane: None,
             desktop_status: None,
             activate: false,
@@ -1271,6 +1276,14 @@ impl TaskView {
                     14.,
                     if browser { theme::fg() } else { theme::muted() },
                 ))
+                .a11y(pane_node(
+                    if browser {
+                        "Close the browser"
+                    } else {
+                        "The task's browser, beside the thread"
+                    },
+                    browser,
+                ))
                 .into_any_element()
         });
         // G3.6: the desktop view's button, on a host whose agents may use its desktop.
@@ -1286,6 +1299,14 @@ impl TaskView {
                         "What the agent sees on the host's desktop"
                     }))
                     .on_click(move |_, _, cx| d.update(cx, |v, cx| v.toggle_desktop(cx)))
+                    .a11y(pane_node(
+                        if desktop {
+                            "Close the desktop view"
+                        } else {
+                            "What the agent sees on the host's desktop"
+                        },
+                        desktop,
+                    ))
                     .into_any_element()
             });
         }
@@ -1335,6 +1356,12 @@ impl TaskView {
                 let is_open = open.contains(&t.id);
                 let this = this.clone();
                 let tool = t.clone();
+                let title: SharedString = if is_open {
+                    format!("{} (open)", t.command)
+                } else {
+                    format!("Open {} in a terminal", t.command)
+                }
+                .into();
                 group = group.child(
                     div()
                         .id(SharedString::from(format!("tool-{}", t.id)))
@@ -1362,15 +1389,12 @@ impl TaskView {
                             )
                         })
                         .child(huntaway_a11y::text(t.name.clone()))
-                        .tooltip(huntaway_widgets::tooltip::text(if is_open {
-                            format!("{} (open)", t.command)
-                        } else {
-                            format!("Open {} in a terminal", t.command)
-                        }))
+                        .tooltip(huntaway_widgets::tooltip::text(title.clone()))
                         .on_click(move |_, _, cx| {
                             let tool = tool.clone();
                             this.update(cx, |v, cx| v.show_tool(tool, cx))
-                        }),
+                        })
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title)),
                 );
             }
             group.into_any_element()
@@ -1612,12 +1636,41 @@ impl TaskView {
                         }),
                 );
             }
-            // G3.6: the host's page, streamed (made when the pane opens, gone when it closes).
             let stream_key = format!("{}:{}", task.host_id, task.id);
-            if self
-                .browser_stream
-                .as_ref()
-                .is_none_or(|(k, _)| *k != stream_key)
+            // HE-62: in the desktop app, for a task on its host, the app's own browser.
+            let local = crate::webview::local(cx, &self.client, &task.host_id);
+            if local
+                && self
+                    .browser_webview
+                    .as_ref()
+                    .is_none_or(|(k, _)| *k != stream_key)
+            {
+                let closer = cx.entity().downgrade();
+                let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                    let _ = closer.update(cx, |v, cx| {
+                        v.browser = false;
+                        cx.notify();
+                    });
+                });
+                let (client, store) = (self.client.clone(), self.store.clone());
+                let (host, id, preview) = (
+                    task.host_id.to_string(),
+                    task.id.clone(),
+                    task.preview_url.clone(),
+                );
+                let pane = cx.new(|cx| {
+                    crate::webview::BrowserWebview::new(
+                        client, store, &host, &id, preview, on_close, window, cx,
+                    )
+                });
+                self.browser_webview = Some((stream_key.clone(), pane));
+            }
+            // G3.6: the host's page, streamed (made when the pane opens, gone when it closes).
+            if !local
+                && self
+                    .browser_stream
+                    .as_ref()
+                    .is_none_or(|(k, _)| *k != stream_key)
             {
                 let closer = cx.entity().downgrade();
                 let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
@@ -1638,13 +1691,24 @@ impl TaskView {
                         client, store, &host, &id, preview, on_close, window, cx,
                     )
                 });
-                self.browser_stream = Some((stream_key, stream));
+                self.browser_stream = Some((stream_key.clone(), stream));
             }
-            let pane = self
-                .browser_stream
-                .as_ref()
-                .map(|(_, s)| s.clone().into_any_element())
-                .unwrap_or_else(|| div().into_any_element());
+            let proxy = f
+                .board
+                .host_settings
+                .get(&*task.host_id)
+                .and_then(|s| s.socks_proxy.clone().flatten());
+            let pane = match (&self.browser_webview, &self.browser_stream) {
+                (Some((k, w)), _) if local && *k == stream_key => {
+                    w.update(cx, |w, cx| {
+                        w.set_proxy(proxy);
+                        w.show(cx)
+                    });
+                    w.clone().into_any_element()
+                }
+                (_, Some((_, s))) if !local => s.clone().into_any_element(),
+                _ => div().into_any_element(),
+            };
             body = body.child(
                 div()
                     .min_w_0()
@@ -1655,6 +1719,13 @@ impl TaskView {
                     .when(!f.wide, |d| d.flex_1())
                     .child(pane),
             );
+        } else if let Some((k, w)) = &self.browser_webview {
+            // Closed, the desktop app's page is kept off-screen for its task (another task's view has none).
+            if *k == format!("{}:{}", task.host_id, task.id) {
+                w.update(cx, |w, _| w.hide());
+            } else {
+                self.browser_webview = None;
+            }
         }
         if side {
             let col = if f.shown == "details" {
@@ -1863,6 +1934,13 @@ impl OrEmpty for Option<AnyView> {
 
 /// BrowserButton and DesktopButton: an IconButton (28px, its border inside) with `border border-line bg-panel`, raised
 /// while its pane is open.
+/// BrowserButton's and DesktopButton's `<button title aria-pressed>`.
+fn pane_node(title: &'static str, open: bool) -> huntaway_a11y::Node {
+    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .title(title)
+        .pressed(open)
+}
+
 fn pane_button(
     id: &'static str,
     glyph: Icon,
