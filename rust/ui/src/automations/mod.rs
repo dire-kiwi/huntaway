@@ -340,6 +340,7 @@ impl SettingsPage {
             .flex_1()
             .flex()
             .flex_col()
+            .h_full()
             .cursor_pointer()
             .on_click({
                 let edit = edit.clone();
@@ -555,6 +556,7 @@ impl SettingsPage {
             .child(
                 div()
                     .flex()
+                    .h(px(37.))
                     .items_center()
                     .gap(px(12.))
                     .child(toggle)

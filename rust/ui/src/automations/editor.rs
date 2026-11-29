@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
@@ -16,7 +16,7 @@ use huntaway_protocol::domain::{Status, TaskKind};
 use huntaway_widgets::controls::{Button, Field, IconButton, Toggle, submit_keys};
 use huntaway_widgets::modal::{ConfirmModal, Modal, modal_footer};
 use huntaway_widgets::select::{Select, SelectOption};
-use huntaway_widgets::text::TextStyles;
+use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme::{self, tw};
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
@@ -62,13 +62,26 @@ pub struct AutomationEditor {
 }
 
 /// `text-xs font-medium text-muted`: a box's heading.
-fn small_label(text: &'static str) -> gpui::Div {
-    div()
-        .flex_none()
+fn small_label(window: &Window, text: &'static str) -> gpui::Div {
+    sized_text(window, text, theme::SANS, 12., FontWeight::MEDIUM)
         .text_tw_xs()
         .medium()
         .text_color(theme::muted())
-        .child(text)
+}
+
+/// An icon button beside a `w-full` input: the input's width pushes it under its own 28px, to 25 (flex-shrink).
+fn shrunk(button: IconButton) -> gpui::Div {
+    div()
+        .flex_none()
+        .w(px(25.))
+        .flex()
+        .justify_center()
+        .child(button)
+}
+
+/// A word of a line of the form, as wide as Chromium makes it.
+fn word(window: &Window, text: &'static str) -> gpui::Div {
+    sized_text(window, text, theme::SANS, 13., FontWeight::NORMAL)
 }
 
 /// A box of the form (`space-y-3 rounded-lg border border-line/70 p-3`).
@@ -317,6 +330,7 @@ impl AutomationEditor {
     /// The segmented control (`Segmented`): a row of options in a bordered box, the picked one raised.
     fn segmented(
         &self,
+        window: &Window,
         id: &'static str,
         value: &str,
         options: &[(&'static str, &'static str)],
@@ -359,7 +373,13 @@ impl AutomationEditor {
                             cx.notify();
                         });
                     })
-                    .child(*label)
+                    .child(sized_text(
+                        window,
+                        *label,
+                        theme::SANS,
+                        12.5,
+                        FontWeight::NORMAL,
+                    ))
             }))
             .into_any_element()
     }
@@ -431,12 +451,12 @@ impl AutomationEditor {
             .child(
                 div()
                     .absolute()
-                    .right(px(10.))
+                    .right(px(16.))
                     .top_0()
                     .bottom_0()
                     .flex()
                     .items_center()
-                    .child(icon(Icon::Clock, 13., theme::fg())),
+                    .child(icon(Icon::Clock, 12., theme::fg())),
             )
             .into_any_element()
     }
@@ -452,7 +472,7 @@ impl AutomationEditor {
             let input = self.time_input(
                 &format!("time-{id}"),
                 &time,
-                112.,
+                110.,
                 move |e, t| {
                     if let Some(r) = e.times.iter_mut().find(|r| r.0 == id) {
                         r.1 = t;
@@ -583,7 +603,7 @@ impl AutomationEditor {
                         .items_center()
                         .gap(px(8.))
                         .text_px(13.)
-                        .child("Every")
+                        .child(word(window, "Every"))
                         .child(div().w(px(80.)).flex_none().child(every))
                         .child(
                             Select::new(
@@ -631,9 +651,9 @@ impl AutomationEditor {
                                 .items_center()
                                 .gap(px(8.))
                                 .text_px(13.)
-                                .child("At")
+                                .child(word(window, "At"))
                                 .child(times)
-                                .child("on")
+                                .child(word(window, "on"))
                                 .children(days),
                         )
                         .child(note(format!(
@@ -710,7 +730,7 @@ impl AutomationEditor {
                                 .items_center()
                                 .gap(px(8.))
                                 .text_px(13.)
-                                .child("At")
+                                .child(word(window, "At"))
                                 .child(
                                     div().relative().w(px(240.)).child(at).child(
                                         div()
@@ -762,8 +782,8 @@ impl AutomationEditor {
         let mono12 = || {
             let mut s = InputStyle::field();
             s.font_family = theme::MONO.into();
-            s.font_size = px(12.);
-            s.line_height = px(18.);
+            s.font_size = px(13.);
+            s.line_height = px(19.5);
             s
         };
         let faint = theme::faint();
@@ -817,7 +837,7 @@ impl AutomationEditor {
                     .items_center()
                     .gap(px(8.))
                     .child(div().flex_1().min_w_0().child(shown))
-                    .child(
+                    .child(shrunk(
                         IconButton::new(
                             "webhook-copy",
                             if self.copied { Icon::Check } else { Icon::Copy },
@@ -841,14 +861,14 @@ impl AutomationEditor {
                                 .detach();
                             });
                         }),
-                    )
-                    .child(
+                    ))
+                    .child(shrunk(
                         IconButton::new("webhook-rotate", Icon::RefreshCw, 13.)
                             .title("Make a new URL (the old one stops working)")
                             .on_click(move |_, _, cx| {
                                 let _ = rotate.update(cx, |e, cx| e.ask_rotate(cx));
                             }),
-                    )
+                    ))
                     .into_any_element()
             }
             None => note("Shown here once it's saved.").into_any_element(),
@@ -1142,23 +1162,28 @@ impl AutomationEditor {
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .child(small_label("Only when"))
+                .child(small_label(window, "Only when"))
                 .child(div().flex().gap(px(8.)).children(simple))
                 .children(filter_rows)
                 .child(
                     div().flex().items_center().gap(px(12.)).child(add).child(
-                        div().text_px(12.).line_height(px(18.)).child(
-                            Rich::new()
-                                .sans(
-                                    "Lists are comma-separated; each condition has to hold. ",
-                                    faint,
-                                )
-                                .mono("event", faint)
-                                .sans(" is GitHub's X-GitHub-Event, ", faint)
-                                .mono("labels", faint)
-                                .sans(" the issue's or pull request's labels.", faint)
-                                .build(),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_px(12.)
+                            .line_height(px(18.))
+                            .child(
+                                Rich::new()
+                                    .sans(
+                                        "Lists are comma-separated; each condition has to hold. ",
+                                        faint,
+                                    )
+                                    .mono("event", faint)
+                                    .sans(" is GitHub's X-GitHub-Event, ", faint)
+                                    .mono("labels", faint)
+                                    .sans(" the issue's or pull request's labels.", faint)
+                                    .build(),
+                            ),
                     ),
                 )
                 .into_any_element(),
@@ -1368,7 +1393,7 @@ impl AutomationEditor {
         let model = if self.custom_model {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
-            style.font_size = px(12.);
+            style.font_size = px(13.);
             style.height = Some(px(28.));
             let input = self.input(
                 "model",
@@ -1521,7 +1546,7 @@ impl AutomationEditor {
                 .gap(px(8.))
                 .text_px(13.)
                 .text_color(theme::muted())
-                .child("Put it in")
+                .child(word(window, "Put it in"))
                 .child(
                     Select::new(
                         "automation-status",
@@ -1621,7 +1646,7 @@ impl AutomationEditor {
                 )
             })
             .collect();
-        tasks.sort_by(|a, b| b.1.cmp(&a.1));
+        tasks.sort_by_key(|a| std::cmp::Reverse(a.1));
         let key = self.owner.project_key.clone();
         let mut options = vec![SelectOption::new("", "Pick a task…")];
         options.extend(tasks.into_iter().map(|(id, n, title, done)| {
@@ -1706,11 +1731,11 @@ impl AutomationEditor {
                     .gap(px(8.))
                     .pl(px(4.))
                     .text_px(13.)
-                    .child("From")
+                    .child(word(window, "From"))
                     .child(from)
-                    .child("to")
+                    .child(word(window, "to"))
                     .child(to)
-                    .child("on")
+                    .child(word(window, "on"))
                     .children(days)
                     .child(note("A scheduled run waits for them; a delivery outside them is skipped. No day picked means every day.").w_full()),
             )
@@ -1719,8 +1744,8 @@ impl AutomationEditor {
         };
         let mut mono = InputStyle::field();
         mono.font_family = theme::MONO.into();
-        mono.font_size = px(12.);
-        mono.line_height = px(18.);
+        mono.font_size = px(13.);
+        mono.line_height = px(19.5);
         let precheck = self.input(
             "precheck",
             &self.d.precheck.clone(),
@@ -1743,7 +1768,7 @@ impl AutomationEditor {
         );
         let faint = theme::faint();
         section()
-            .child(small_label("Before each run"))
+            .child(small_label(window, "Before each run"))
             .child(
                 div()
                     .flex()
@@ -1774,10 +1799,10 @@ impl AutomationEditor {
 fn area_style(rows: usize) -> InputStyle {
     let mut style = InputStyle::textarea();
     style.font_family = theme::MONO.into();
-    style.font_size = px(12.);
-    style.line_height = px(18.);
+    style.font_size = px(13.);
+    style.line_height = px(19.5);
     style.min_lines = rows;
-    style.max_height = Some(px(18. * rows as f32 + 18.));
+    style.max_height = Some(px(19.5 * rows as f32 + 18.));
     style
 }
 
@@ -1852,6 +1877,7 @@ impl Render for AutomationEditor {
             })
         };
         let when = self.segmented(
+            window,
             "automation-when",
             self.d.when,
             &[
@@ -1866,6 +1892,7 @@ impl Render for AutomationEditor {
         );
         let when_fields = self.when_fields(window, cx);
         let does = self.segmented(
+            window,
             "automation-does",
             self.d.does,
             &[
@@ -1953,7 +1980,7 @@ impl Render for AutomationEditor {
                             .flex()
                             .items_center()
                             .gap(px(12.))
-                            .child(small_label("When"))
+                            .child(small_label(window, "When"))
                             .child(when),
                     )
                     .children(when_fields),
@@ -1965,7 +1992,7 @@ impl Render for AutomationEditor {
                             .flex()
                             .items_center()
                             .gap(px(12.))
-                            .child(small_label("Do"))
+                            .child(small_label(window, "Do"))
                             .child(does),
                     )
                     .children(do_fields),
@@ -1988,11 +2015,6 @@ impl Render for AutomationEditor {
             )
             .children(self.confirm.clone())
     }
-}
-
-#[allow(dead_code)]
-fn _colors() -> Hsla {
-    theme::fg().into()
 }
 
 #[cfg(test)]

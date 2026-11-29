@@ -156,8 +156,8 @@ impl TestDelivery {
         let body = pretty(delivery.as_ref().map_or(&example(), |d| &d.body));
         let mut mono = InputStyle::field();
         mono.font_family = theme::MONO.into();
-        mono.font_size = px(12.);
-        mono.line_height = px(18.);
+        mono.font_size = px(13.);
+        mono.line_height = px(19.5);
         self.event = Some(cx.new(|cx| {
             TextInput::new(window, cx)
                 .with_style(mono)
@@ -166,10 +166,10 @@ impl TestDelivery {
         }));
         let mut area = InputStyle::textarea();
         area.font_family = theme::MONO.into();
-        area.font_size = px(12.);
-        area.line_height = px(18.);
+        area.font_size = px(13.);
+        area.line_height = px(19.5);
         area.min_lines = 14;
-        area.max_height = Some(px(18. * 14. + 18.));
+        area.max_height = Some(px(19.5 * 14. + 18.));
         self.body = Some(cx.new(|cx| {
             TextArea::new(window, cx)
                 .with_style(area)

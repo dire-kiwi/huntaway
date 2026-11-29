@@ -385,6 +385,9 @@ Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experime
 a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
+G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
+half is not.
 
 ## G6: the UI switch
 
