@@ -890,8 +890,7 @@
       "call": {
         "name": "list_projects",
         "arguments": {}
-      },
-      "known": "the board's tools come with R4.3: until then each answers that it isn't available on the Rust host"
+      }
     },
     {
       "name": "an error on an event stream",
