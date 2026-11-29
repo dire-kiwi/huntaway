@@ -102,10 +102,14 @@ pub struct MergeRequestInput<'a> {
     pub merge_prompt: Option<&'a str>,
     /// Where its work goes (`TaskBase.taskBase`).
     pub base: Option<&'a str>,
+    /// 6.6: its project's workflow's Ready for merge prompt, in place of the project's merge prompt
+    /// (`WorkflowFacts.mergeInstructions`).
+    pub workflow_instructions: Option<String>,
+    /// 6.6: how the agent says it's merged when the workflow moves it to Done (`WorkflowFacts.mergeFinish`).
+    pub workflow_finish: Option<String>,
 }
 
-/// The merge request (`merge_request` and what follows it), or why it can't be made. Workflows' merge prompts (6.6)
-/// come with R7.4.
+/// The merge request (`merge_request` and what follows it), or why it can't be made.
 pub fn merge_request_text(rows: &[Task], input: &MergeRequestInput<'_>) -> Result<String, String> {
     let task = input.task;
     let stacked = if task.merges_into.is_some() {
@@ -117,8 +121,15 @@ pub fn merge_request_text(rows: &[Task], input: &MergeRequestInput<'_>) -> Resul
         approved: task.merge_approval == Some(TaskMergeApproval::Approved),
         what: merge_what_into(task.branch.as_deref(), input.base),
         stacked,
-        instructions: project_merge(input.merge_prompt),
-        merged: MERGE_DONE.to_owned(),
+        // A project's workflow that moves a merged task to Done has its own prompt and finish (6.6).
+        instructions: input
+            .workflow_instructions
+            .clone()
+            .unwrap_or_else(|| project_merge(input.merge_prompt)),
+        merged: input
+            .workflow_finish
+            .clone()
+            .unwrap_or_else(|| MERGE_DONE.to_owned()),
     });
     // A level of a stack merging as one run: the lane is the stack's until its last level.
     if let Some(run) = &task.stack_run {

@@ -5,11 +5,8 @@
 //! folder, no process), its lines handed to `ClaudeOutput` and its end to `RunEnds`. The reactor is the test's own:
 //! the server's workflow steps (`on_status` for a move, `step_ended`, `release`, `work_done`, `supersede`).
 //!
-//! **Decided**: this host's `RunEnds` doesn't read the workflows' facts yet (the `WorkflowFacts` seam is in crates
-//! outside the workflows area), so a run of the task's agent that ends with a column's work due is the test's own
-//! (`agent_finishes`): it reads `finish_due` as RunEnds would, leaves the task in its column, and hands the engine its
-//! `WorkflowWorkDone`. The cases of RunEnds' own hold (its todo-list nudge, `asks_finish` with no `finish_work`) aren't
-//! ported here.
+//! A run of the task's agent ends through `RunEnds` (`agent_finishes`), which reads the workflows' facts through the
+//! board's `WorkflowFacts` seam, as the prompts and the merge request do.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,6 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use huntaway_agents::prompts::Prompts;
 use huntaway_board::Areas;
+use huntaway_flow::merge::gate::MergeGate;
+use huntaway_flow::merge::merges::Merges;
 use huntaway_flow::review::reviews::{Reviews, outcome_of};
 use huntaway_flow::review::summaries::Summaries;
 use huntaway_flow::workflows::graph::RunState;
@@ -137,6 +136,9 @@ struct World {
     engine: Arc<WorkflowEngine>,
     workflows: Arc<Workflows>,
     held: Held,
+    prompts: Arc<Prompts>,
+    gate: Arc<MergeGate>,
+    merges: Arc<Merges>,
     scripted: Arc<Mutex<HashSet<String>>>,
     _reactor: tokio::task::JoinHandle<()>,
 }
@@ -174,6 +176,7 @@ impl World {
             },
         ));
         let prompts = Arc::new(Prompts::new(db.clone(), tmp.path(), tmp.path(), None));
+        prompts.set_areas(areas.clone());
         let background = Arc::new(NoBackground);
         let changes = areas.changes.clone();
         let input = RunInput::new(
@@ -222,7 +225,7 @@ impl World {
             db.clone(),
             dir.clone(),
             threads.clone(),
-            prompts,
+            prompts.clone(),
             requests.clone(),
             background.clone(),
             None,
@@ -316,6 +319,20 @@ impl World {
             readers: readers.clone(),
             summaries,
         });
+        let gate = Arc::new(MergeGate {
+            areas: areas.clone(),
+            runs: runs.clone(),
+            base: base.clone(),
+            threads: threads.clone(),
+            readers: readers.clone(),
+        });
+        let merges = Arc::new(Merges {
+            areas: areas.clone(),
+            runs: runs.clone(),
+            gate: gate.clone(),
+            base: base.clone(),
+            threads: threads.clone(),
+        });
         let engine = WorkflowEngine::new(WorkflowParts {
             areas: areas.clone(),
             runs: runs.clone(),
@@ -336,8 +353,13 @@ impl World {
         let held: Held = Arc::new(Mutex::new(vec![]));
         let scripted: Arc<Mutex<HashSet<String>>> = Arc::default();
         let reactor = tokio::spawn({
-            let (areas, ends, reviews, engine) =
-                (areas.clone(), ends.clone(), reviews.clone(), engine.clone());
+            let (areas, ends, reviews, engine, merges) = (
+                areas.clone(),
+                ends.clone(),
+                reviews.clone(),
+                engine.clone(),
+                merges.clone(),
+            );
             let (held, scripted) = (held.clone(), scripted.clone());
             async move {
                 loop {
@@ -347,7 +369,7 @@ impl World {
                     {
                         held.lock().unwrap().push(change);
                     } else {
-                        react(&ends, &reviews, &engine, change).await;
+                        react(&ends, &reviews, &engine, &merges, change).await;
                     }
                     areas.changes.done();
                 }
@@ -366,6 +388,9 @@ impl World {
             engine,
             workflows,
             held,
+            prompts,
+            gate,
+            merges,
             scripted,
             _reactor: reactor,
         }
@@ -692,11 +717,18 @@ impl World {
         self.settle().await;
     }
 
-    /// A run of the task's agent ends, its work done (with `finish_work` if `finished`), the task in In progress before.
-    /// With a column's work due (`finish_due`), the task stays in its column and the engine takes it on, as RunEnds does
-    /// with the workflows' facts; else the run ends through `RunEnds`.
+    /// A run of the task's agent ends, its work done (with `finish_work` if `finished`), the task in In progress before
+    /// (`agentFinishes`): through `RunEnds`, which reads the workflows' facts.
     async fn agent_finishes(&self, finished: bool) -> Agent {
-        self.set_task(TASK, "status = 'in_progress', running = 1");
+        self.agent_finishes_with(finished, None).await
+    }
+
+    /// The same with the task's todo list `todos` (as JSON).
+    async fn agent_finishes_with(&self, finished: bool, todos: Option<Value>) -> Agent {
+        let todos = todos
+            .map(|t| format!(", todos = {}", quote(&t.to_string())))
+            .unwrap_or_default();
+        self.set_task(TASK, &format!("status = 'in_progress', running = 1{todos}"));
         let agent = self.agent(TASK, RunKind::Prompt);
         if finished {
             self.sql(&format!(
@@ -704,42 +736,7 @@ impl World {
                 agent.id
             ));
         }
-        let due = self.engine.finish_due(&self.task(TASK)).unwrap();
-        match due {
-            None => self.ends(&agent, None).await,
-            Some(due) => {
-                self.output(&agent, &[result()]).await;
-                self.sql(&format!(
-                    "UPDATE runs SET status = 'exited' WHERE id = '{}'; UPDATE tasks SET running = 0 WHERE id = '{TASK}'",
-                    agent.id
-                ));
-                if due.asks_finish && !finished {
-                    self.set_task(
-                        TASK,
-                        &format!(
-                            "status = 'needs_attention', attention_reason = {}",
-                            quote(&huntaway_flow::workflows::graph::unfinished_reason(
-                                due.status
-                            ))
-                        ),
-                    );
-                } else {
-                    self.engine
-                        .work_done(
-                            TASK,
-                            Some(&WorkflowDue {
-                                workflow_id: due.workflow_id,
-                                node: due.node,
-                                run_id: due.run_id,
-                            }),
-                            false,
-                        )
-                        .await
-                        .unwrap();
-                }
-                self.settle().await;
-            }
-        }
+        self.ends(&agent, None).await;
         agent
     }
 
@@ -776,7 +773,13 @@ impl World {
     }
 }
 
-async fn react(ends: &RunEnds, reviews: &Reviews, engine: &Arc<WorkflowEngine>, change: Change) {
+async fn react(
+    ends: &RunEnds,
+    reviews: &Reviews,
+    engine: &Arc<WorkflowEngine>,
+    merges: &Merges,
+    change: Change,
+) {
     match change {
         Change::RunExited {
             run,
@@ -827,6 +830,10 @@ async fn react(ends: &RunEnds, reviews: &Reviews, engine: &Arc<WorkflowEngine>, 
             cause,
             ..
         } => {
+            // The merge queue moves on (the server's reactor, before the workflows' step).
+            merges
+                .task_changed(before.as_deref(), after.as_deref())
+                .await;
             let Some(a) = after else { return };
             if before.as_ref().map(|b| b.status) != Some(a.status) {
                 engine
@@ -1145,10 +1152,99 @@ async fn a_stopped_finished_run_moves_the_task_on_unless_its_agent_started_again
     );
 }
 
+fn finish_then_backlog() -> Value {
+    json!({
+        "nodes": [
+            { "id": "work", "kind": "column", "status": "in_progress", "done_when": "finish" },
+            { "id": "out", "kind": "column", "status": "backlog" },
+        ],
+        "edges": [{ "from": "work", "port": "done", "to": "out" }],
+    })
+}
+
+fn pending(text: &str) -> Option<Value> {
+    Some(json!([{ "text": text, "status": "pending" }]))
+}
+
 #[tokio::test]
-async fn a_column_whose_prompt_waits_for_finish_work_says_so_and_takes_the_task_on() {
-    // triggers.test.ts' "in another column": its prompt ends with the column's note; the run that says its work is
-    // done moves the task on (the todo-list half is RunEnds', not ported).
+async fn an_unfinished_todo_list_holds_the_task_from_its_workflow() {
+    let w = World::new();
+    w.workable(Setup {
+        status: Some("in_progress"),
+        ..Default::default()
+    });
+    let wf = w.review(finish_then_backlog());
+    // Its agent is asked to finish the list (that run fails to launch here), and the workflow doesn't start.
+    w.agent_finishes_with(true, pending("Add tests")).await;
+    assert!(w.runs_of(&wf).is_empty());
+    // Complete, it goes on.
+    w.agent_finishes_with(true, Some(json!([]))).await;
+    let t = w.task(TASK);
+    assert_eq!(t.status, Status::Backlog);
+    assert_eq!(t.project_id.as_deref(), Some(PROJECT));
+}
+
+// A merge approved or denied on its card didn't start the workflows of the column that moved the task to.
+#[tokio::test]
+async fn deciding_a_merge_starts_the_workflows_of_the_column_it_moves_the_task_to() {
+    let w = World::new();
+    w.workable(Setup {
+        status: Some("needs_attention"),
+        task: vec![
+            ("merging", "1".into()),
+            ("merge_approval", "'pending'".into()),
+        ],
+        ..Default::default()
+    });
+    let wf = w.review(json!({
+        "nodes": [
+            { "id": "t", "kind": "trigger", "on": "status", "status": "in_review" },
+            { "id": "c", "kind": "condition", "check": "has_pr" },
+        ],
+        "edges": [{ "from": "t", "port": "out", "to": "c" }],
+    }));
+    // Its summary run has ended, and the card waits for the user's answer.
+    let after = w
+        .gate
+        .decide(TASK, false)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(after.status, Status::InReview);
+    w.settle().await;
+    assert_eq!(w.latest(&wf).state, WorkflowRunState::Done);
+}
+
+// finish_work belongs to the run that called it, so the agent asked to finish its list after saying its work is done
+// is asked to say so again, in that run.
+#[tokio::test]
+async fn a_task_held_for_its_todo_list_is_asked_to_say_its_work_is_done_again() {
+    let w = World::new();
+    w.workable(Setup {
+        status: Some("in_progress"),
+        ..Default::default()
+    });
+    w.review(finish_then_backlog());
+    // It says its work is done with an item unfinished: it's held, and asked to finish the list, then to say so.
+    w.agent_finishes_with(true, pending("Add tests")).await;
+    let asked = w.last_sent(TASK);
+    assert!(
+        asked.starts_with("Your todo list still has unfinished items"),
+        "{asked}"
+    );
+    assert!(asked.contains("call `finish_work`"), "{asked}");
+    assert!(
+        asked.contains("The board then moves the task to Backlog"),
+        "{asked}"
+    );
+    // That run's launch fails here; the agent's next run finishes the list and says so: the workflow takes it on.
+    w.agent_finishes_with(true, Some(json!([]))).await;
+    assert_eq!(w.task(TASK).status, Status::Backlog);
+}
+
+// The same for a column other than In progress whose prompt waits for finish_work: the reminder ends with that
+// column's note, and the run that finishes the list and says so moves the task on.
+#[tokio::test]
+async fn a_task_held_for_its_todo_list_in_another_column_is_asked_for_that_columns_finish_work() {
     let w = World::new();
     w.workable(Setup {
         status: Some("todo"),
@@ -1169,9 +1265,17 @@ async fn a_column_whose_prompt_waits_for_finish_work_says_so_and_takes_the_task_
     assert!(asked.starts_with("Check the CI."), "{asked}");
     // The prompt's launch fails here: the workflow still waits.
     assert_eq!(w.latest(&wf).state, WorkflowRunState::Running);
-    let due = w.engine.finish_due(&w.task(TASK)).unwrap().unwrap();
-    assert!(due.asks_finish && due.note.contains(note) && due.run_id.is_some());
-    w.agent_finishes(true).await;
+    // It says its work is done with an item unfinished: held, and asked to finish the list, then to say so.
+    w.agent_finishes_with(true, pending("Fix CI")).await;
+    let asked = w.last_sent(TASK);
+    assert!(
+        asked.starts_with("Your todo list still has unfinished items"),
+        "{asked}"
+    );
+    assert!(asked.contains(note), "{asked}");
+    assert_eq!(w.latest(&wf).state, WorkflowRunState::Running);
+    // The next run finishes the list and says so: the workflow takes it on.
+    w.agent_finishes_with(true, Some(json!([]))).await;
     assert_eq!(w.task(TASK).status, Status::Backlog);
     assert_eq!(w.latest(&wf).state, WorkflowRunState::Done);
 }
@@ -2194,23 +2298,27 @@ async fn an_edge_into_a_column_moves_the_task_and_the_next_run_starts_from_there
 
 #[tokio::test]
 async fn a_columns_prompt_is_the_start_prompt_and_says_what_the_board_does_next() {
+    // Through the reader the engine registered with the board (`engine.facts`), as the prompts read it.
     let w = World::new();
     w.workable(Setup::default());
+    let facts = w.areas.workflow_facts().expect("the engine's reader");
     let t = w.task(TASK);
-    assert_eq!(w.engine.start_instructions(&t).unwrap(), None);
+    assert_eq!(facts.start_instructions(&t), None);
+    let first = w.prompts.start(TASK, "", vec![]).unwrap();
+    assert!(!first.contains("Build Fix the thing."), "{first}");
     let wf = w.review(lifecycle(json!({})));
-    let text = w.engine.start_instructions(&t).unwrap().unwrap_or_default();
+    let text = facts.start_instructions(&t).unwrap_or_default();
     assert!(text.starts_with("Build Fix the thing."), "{text}");
     assert!(text.contains("end your turn with a summary of what you did. The board then pushes your branch and opens its pull request"), "{text}");
     assert!(text.contains("and moves the task to In review."), "{text}");
-    assert!(
-        w.engine.board_opens_pr(&t).unwrap(),
-        "the agent isn't told to open it"
-    );
+    assert!(facts.board_opens_pr(&t), "the agent isn't told to open it");
     assert_eq!(
-        w.engine.merge_instructions(&t).unwrap().as_deref(),
+        facts.merge_instructions(&t).as_deref(),
         Some("Squash it into X-1.")
     );
+    // The task's first prompt is the column's.
+    let first = w.prompts.start(TASK, "", vec![]).unwrap();
+    assert!(first.contains(&text), "{first}");
     // A blank prompt is the project's start prompt; waiting for finish_work says how.
     w.update(
         &wf,
@@ -2218,7 +2326,7 @@ async fn a_columns_prompt_is_the_start_prompt_and_says_what_the_board_does_next(
         None,
     )
     .await;
-    let blank = w.engine.start_instructions(&t).unwrap().unwrap_or_default();
+    let blank = facts.start_instructions(&t).unwrap_or_default();
     assert!(
         blank.starts_with("Start working on this task.\n\nWhen the work you were asked for here is complete, call `finish_work`"),
         "{blank}"
@@ -2226,9 +2334,9 @@ async fn a_columns_prompt_is_the_start_prompt_and_says_what_the_board_does_next(
     // Off, it's the project's again.
     w.update(&wf, None, Some(false)).await;
     let t = w.task(TASK);
-    assert_eq!(w.engine.start_instructions(&t).unwrap(), None);
-    assert_eq!(w.engine.merge_instructions(&t).unwrap(), None);
-    assert!(!w.engine.board_opens_pr(&t).unwrap());
+    assert_eq!(facts.start_instructions(&t), None);
+    assert_eq!(facts.merge_instructions(&t), None);
+    assert!(!facts.board_opens_pr(&t));
 }
 
 #[tokio::test]
@@ -2660,18 +2768,22 @@ fn four_columns(edges: Value) -> Value {
 }
 
 impl World {
-    /// The task's merge run ended having said it's merged with `finish_work`, as RunEnds leaves it with the workflows'
-    /// facts (`merges_to_done`): out of the queue in Ready for merge, its run finished, and `WorkflowWorkDone` with
-    /// `merge_finished` for the engine.
-    async fn merge_said(&self) {
-        let agent = self.agent(TASK, RunKind::Prompt);
-        self.sql(&format!(
-            "UPDATE runs SET status = 'exited', finished = 1 WHERE id = '{}';
-             UPDATE tasks SET status = 'ready_for_merge', merging = 0, running = 0, attention_reason = NULL WHERE id = '{TASK}'",
-            agent.id
-        ));
-        self.engine.work_done(TASK, None, true).await.unwrap();
-        self.settle().await;
+    /// The agent of `id`, merging in Ready for merge, ends its run, having said it's merged with `finish_work` if
+    /// `said` (`mergeEnds`): through `RunEnds`, which reads the workflows' `merges_to_done`.
+    async fn merge_ends_of(&self, id: &str, said: bool) {
+        self.set_task(id, "status = 'ready_for_merge', merging = 1, running = 1");
+        let agent = self.agent(id, RunKind::Prompt);
+        if said {
+            self.sql(&format!(
+                "UPDATE runs SET finished = 1 WHERE id = '{}'",
+                agent.id
+            ));
+        }
+        self.ends(&agent, None).await;
+    }
+
+    async fn merge_ends(&self, said: bool) {
+        self.merge_ends_of(TASK, said).await;
     }
 }
 
@@ -2769,7 +2881,7 @@ async fn a_merge_the_agent_says_is_done_is_moved_to_done_by_the_workflow() {
         "{finish}"
     );
     // It says so: out of the merge queue, and the workflow moves it to Done.
-    w.merge_said().await;
+    w.merge_ends(true).await;
     let t = w.task(TASK);
     assert_eq!((t.status, t.merging), (Status::Done, false));
     assert!(huntaway_board::tasks::checks::merged(&t));
@@ -2780,6 +2892,17 @@ async fn a_merge_the_agent_says_is_done_is_moved_to_done_by_the_workflow() {
         .map(|r| r.state)
         .collect();
     assert_eq!(merged, [WorkflowRunState::Done], "once for the merge");
+    // It doesn't: Needs attention, saying how it should have.
+    w.set_task(TASK, "resolution = NULL, done_at = NULL");
+    w.merge_ends(false).await;
+    let t = w.task(TASK);
+    assert_eq!(
+        (t.status, t.attention_reason.as_deref()),
+        (
+            Status::NeedsAttention,
+            Some("The agent finished without saying the task is merged (with finish_work)")
+        )
+    );
     // Run by hand on a task waiting to merge, the step into Done fails: only the run after a merge moves a task there.
     w.set_task(
         TASK,
@@ -2798,6 +2921,87 @@ async fn a_merge_the_agent_says_is_done_is_moved_to_done_by_the_workflow() {
     );
     let t = w.task(TASK);
     assert_eq!((t.status, t.merging), (Status::ReadyForMerge, true));
+    // With the workflow off, finish_work alone isn't a merge: the board's own merge wants the task set done.
+    w.update(&wf, None, Some(false)).await;
+    w.merge_ends(true).await;
+    assert_eq!(
+        w.task(TASK).attention_reason.as_deref(),
+        Some("The agent finished without marking the task merged"),
+        "without the workflow it's the board's merge"
+    );
+}
+
+// The merge slot came free as the agent said its task was merged, before the workflow moved it to Done, so a task
+// stacked on it, next in the queue, was told to merge onto the merged task's branch.
+#[tokio::test]
+async fn a_merge_its_workflow_moves_to_done_holds_the_slot_until_it_does() {
+    let w = World::new();
+    let dir = w.workable(Setup::default());
+    w.review(to_done());
+    let d = dir.display();
+    w.sql(&format!(
+        "INSERT INTO tasks (id, profile_id, project_id, number, title, description, status, use_worktree, worktree_state,
+           worktree_path, branch, base_branch, start_from, merging, position, last_activity_at, created_at, updated_at)
+         VALUES ('t2', 'p', '{PROJECT}', 2, 'Stacked on it', '', 'ready_for_merge', 1, 'ready', '{d}', 'ia/x-2', 'ia/x-1',
+           '{{\"type\":\"task\",\"task_id\":\"{TASK}\"}}', 1, 1e9, '{AT}', '{AT}', '{AT}')"
+    ));
+    // A, merged but not moved yet, holds the slot: B isn't asked to merge until the workflow has moved A to Done, and
+    // then merges where A went, as A is merged.
+    w.merge_ends(true).await;
+    assert_eq!(w.task(TASK).status, Status::Done);
+    let asked = w.sent("t2");
+    assert_eq!(asked.len(), 1, "{}", asked.join("\n---\n"));
+    assert!(
+        asked[0].contains("which is merged already, so merge it into `main`"),
+        "{}",
+        asked[0]
+    );
+    assert!(!asked[0].contains("isn't merged yet"), "{}", asked[0]);
+}
+
+// Any task in Ready for merge out of the queue held the merge slot, so one made straight in that column stopped every
+// later merge in its project. Then: a workflow's Ready for merge prompt is the merge request's, with how to finish.
+#[tokio::test]
+async fn a_task_made_in_ready_for_merge_doesnt_hold_the_merge_slot() {
+    let w = World::new();
+    w.workable(Setup::default());
+    let made: huntaway_protocol::contracts::NewTask = serde_json::from_value(
+        json!({ "project_id": PROJECT, "title": "Made there", "status": "ready_for_merge" }),
+    )
+    .unwrap();
+    let a = w.areas.tasks_create(&made, &Actor::User).await.unwrap();
+    assert_eq!((a.status, a.merging), (Status::ReadyForMerge, false));
+    // B queued to merge behind it: it's asked to merge.
+    w.set_task(TASK, "status = 'ready_for_merge', merging = 1");
+    w.merges.reconcile_lane(Some(PROJECT)).await;
+    w.settle().await;
+    let asked = w.sent(TASK).first().cloned().unwrap_or_default();
+    assert!(
+        asked.starts_with("The user moved this task to \"Ready for merge\""),
+        "{asked}"
+    );
+    assert!(!asked.contains("call `finish_work`"), "{asked}");
+    // A workflow's Ready for merge prompt is the request's, with how to say it's merged when it moves it to Done.
+    w.review(json!({
+        "nodes": [
+            { "id": "merge", "kind": "column", "status": "ready_for_merge", "prompt": "Squash it into {{task.key}}." },
+            { "id": "done", "kind": "column", "status": "done" },
+        ],
+        "edges": [{ "from": "merge", "port": "done", "to": "done" }],
+    }));
+    w.set_task(
+        TASK,
+        "status = 'in_review', merging = 0, running = 0, attention_reason = NULL",
+    );
+    w.set_task(TASK, "status = 'ready_for_merge', merging = 1");
+    w.merges.reconcile_lane(Some(PROJECT)).await;
+    w.settle().await;
+    let asked = w.last_sent(TASK);
+    assert!(asked.contains("Squash it into X-1."), "{asked}");
+    assert!(
+        asked.contains("Once it is merged, call `finish_work`"),
+        "{asked}"
+    );
 }
 
 #[tokio::test]

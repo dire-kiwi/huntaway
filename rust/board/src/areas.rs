@@ -25,6 +25,9 @@ pub struct Areas {
     pub no_agents: bool,
     /// R5.5: the merge area's reader of the git and GitHub facts a task's change needs (`MergeFacts.register`).
     pub merge_facts: std::sync::RwLock<Option<Arc<dyn crate::tasks::facts::MergeFactsReader>>>,
+    /// R7.4: the workflows area's reader of what a task's prompts, run's end and merge need of its workflows
+    /// (`WorkflowFacts.register`).
+    workflow_facts: std::sync::RwLock<Option<Arc<dyn crate::workflow_facts::WorkflowFactsReader>>>,
 }
 
 impl Areas {
@@ -38,12 +41,32 @@ impl Areas {
             proc: Proc::new(),
             no_agents,
             merge_facts: std::sync::RwLock::new(None),
+            workflow_facts: std::sync::RwLock::new(None),
         }
     }
 
     /// The merge area's reader of a change's git facts, from now on (`MergeFacts.register`).
     pub fn register_merge_facts(&self, reader: Arc<dyn crate::tasks::facts::MergeFactsReader>) {
         *self.merge_facts.write().unwrap_or_else(|e| e.into_inner()) = Some(reader);
+    }
+
+    /// The workflows area's reader of a task's workflows, from now on (`WorkflowFacts.register`).
+    pub fn register_workflow_facts(
+        &self,
+        reader: Arc<dyn crate::workflow_facts::WorkflowFactsReader>,
+    ) {
+        *self
+            .workflow_facts
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = Some(reader);
+    }
+
+    /// The workflows area's reader, once it registered one: None is a project with no workflow.
+    pub fn workflow_facts(&self) -> Option<Arc<dyn crate::workflow_facts::WorkflowFactsReader>> {
+        self.workflow_facts
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Over a database in memory and a data folder in `root`, for tests.

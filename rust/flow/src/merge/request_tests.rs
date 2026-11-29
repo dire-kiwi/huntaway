@@ -22,6 +22,8 @@ fn text(rows: &[Task], t: &Task, base: Option<&str>) -> String {
             task: t,
             merge_prompt: None,
             base,
+            workflow_instructions: None,
+            workflow_finish: None,
         },
     ) {
         Ok(s) => s,
