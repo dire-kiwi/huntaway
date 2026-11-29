@@ -36,6 +36,7 @@ pub(crate) mod assistant;
 mod configs;
 mod copy_login;
 mod experiments;
+pub use experiments::offer_old_ui; // G6.3
 mod host_page;
 pub(crate) mod host_update;
 mod hosts;

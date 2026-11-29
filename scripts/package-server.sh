@@ -8,7 +8,11 @@
 #   <out dir>/huntaway          apps/server/bin/huntaway, which runs server/src/entry.js (and so bin.js) with the Node in node/
 #   <out dir>/build.json        {"version": …, "commit": …}: what the server reports itself as
 #   <out dir>/ia-shim           target/release/ia-shim (cargo build --release --locked -p ia-shim, which this runs)
-#   <out dir>/ui/               apps/web/dist (pnpm build, which this runs)
+#   <out dir>/ui/               apps/web/dist (pnpm build, which this runs): the React app, which the server serves to a
+#                               page whose `huntaway_ui` cookie says `react` (G6.3: kept one release as the way back)
+#   <out dir>/web/              rust/web/dist (rust/web/build.sh, which this runs; wasm-opt -Oz on its wasm when
+#                               wasm-opt is on the PATH): the GPUI board, which the server serves at / (G6.3).
+#                               HUNTAWAY_PACKAGE_WEB=0 leaves it out, and the React app is served at / instead
 #   <out dir>/skills/           skills/: the board's built-in skills (HE-129, agents/BuiltinSkills.ts), each a folder
 #                               with its SKILL.md
 #   <out dir>/node/bin/node     <node binary> (default: the node on PATH; the binary a version manager's shim runs),
@@ -50,6 +54,16 @@ started=$(date +%s)
 
 (cd "$root" && pnpm build > /dev/null)
 (cd "$root" && cargo build --release --locked -p ia-shim --quiet)
+# G6.3: the GPUI web build, as scripts/package-rust.sh makes it.
+if [[ ${HUNTAWAY_PACKAGE_WEB:-1} != 0 ]]; then
+  "$root/rust/web/build.sh" > /dev/null
+  if command -v wasm-opt > /dev/null; then
+    wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
+      "$root/rust/web/dist/huntaway_web_bg.wasm" -o "$root/rust/web/dist/huntaway_web_bg.wasm"
+  else
+    echo "package-server: no wasm-opt on the PATH: web/'s wasm is wasm-bindgen's, not optimized further" >&2
+  fi
+fi
 
 rm -rf "$out"
 mkdir -p "$out/server" "$out/node/bin"
@@ -60,6 +74,7 @@ trap 'rm -rf "$scratch"' EXIT
 cp "$server/bin/huntaway" "$out/huntaway"
 cp "$root/target/release/ia-shim" "$out/ia-shim"
 cp -R "$root/apps/web/dist" "$out/ui"
+[[ ${HUNTAWAY_PACKAGE_WEB:-1} != 0 ]] && cp -R "$root/rust/web/dist" "$out/web"
 cp -R "$root/skills" "$out/skills"
 printf '{ "version": "%s", "commit": "%s" }\n' "$version" "$commit" > "$out/build.json"
 
