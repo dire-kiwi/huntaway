@@ -787,27 +787,32 @@ impl Spaces {
         .await
         .map_err(|_| unavailable("spacesd isn't answering"))?;
         let ticket = answer.map_err(unavailable)?;
-        let relay = hex(24);
-        let now = now_ms();
-        let expires = now + VIEW_SECONDS * 1000;
-        {
-            let mut state = self.lock();
-            state.relays.retain(|_, r| r.expires > now);
-            state.relays.insert(
-                relay.clone(),
-                Relay {
-                    id: id.to_owned(),
-                    port,
-                    expires,
-                },
-            );
-        }
+        let (relay, expires) = self.open_relay(id, port);
         Ok(SpaceView {
             relay_path: format!("/api/spaces/v/{relay}/viewer/"),
             direct_port: space_of(&c, None)?.direct.then_some(i64::from(port)),
             fragment: format!("#ticket={}", encode_uri_component(&ticket.ticket)),
             expires_at: iso_ms(expires),
         })
+    }
+
+    /// A relay ticket for Space `id`'s spacesd on `port`, for an hour (and many requests: the viewer makes many), with
+    /// when it expires (ms). `view` makes one once spacesd has given a viewer ticket.
+    pub fn open_relay(&self, id: &str, port: u16) -> (String, i64) {
+        let relay = hex(24);
+        let now = now_ms();
+        let expires = now + VIEW_SECONDS * 1000;
+        let mut state = self.lock();
+        state.relays.retain(|_, r| r.expires > now);
+        state.relays.insert(
+            relay.clone(),
+            Relay {
+                id: id.to_owned(),
+                port,
+                expires,
+            },
+        );
+        (relay, expires)
     }
 
     /// Waits for what is being done to the Space in the background (making or starting it) to end; the Space then.
