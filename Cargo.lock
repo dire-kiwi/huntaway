@@ -2785,11 +2785,13 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "futures-util",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-shared",
  "huntaway-store",
  "regex",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

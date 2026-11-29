@@ -1,79 +1,168 @@
 {
   "ignore": ["boot", "boot_id", "started_at", "fiberId"],
   "cases": [
-    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    {
+      "name": "profiles.list",
+      "method": "profiles.list",
+      "as": "profiles"
+    },
     {
       "name": "analytics.report",
       "method": "analytics.report",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01T00:00:00.000Z", "to": "2100-01-01T00:00:00.000Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
     },
     {
       "name": "analytics.report, times with zones and fractions",
       "method": "analytics.report",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01 00:00:00.5+13:00", "to": "2099-12-31T23:59:59.123456z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01 00:00:00.5+13:00",
+        "to": "2099-12-31T23:59:59.123456z"
+      }
     },
     {
       "name": "analytics.report, an empty range",
       "method": "analytics.report",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2000-01-01T00:00:00Z", "to": "2000-01-02T00:00:00Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2000-01-01T00:00:00Z",
+        "to": "2000-01-02T00:00:00Z"
+      }
     },
     {
       "name": "analytics.report, from not a time",
       "method": "analytics.report",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "yesterday", "to": "2100-01-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "yesterday",
+        "to": "2100-01-01T00:00:00Z"
+      }
     },
     {
       "name": "analytics.report, to not a time",
       "method": "analytics.report",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01T00:00:00Z", "to": "2026-13-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2026-13-01T00:00:00Z"
+      }
     },
     {
       "name": "analytics.report, no such profile",
       "method": "analytics.report",
-      "payload": { "profile_id": "nobody", "from": "2026-01-01T00:00:00Z", "to": "2100-01-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
     },
     {
       "name": "analytics.report, no such profile and a bad time",
       "method": "analytics.report",
-      "payload": { "profile_id": "nobody", "from": "now", "to": "2100-01-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "nobody",
+        "from": "now",
+        "to": "2100-01-01T00:00:00Z"
+      }
     },
-    { "name": "analytics.report, no range", "method": "analytics.report", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    {
+      "name": "analytics.report, no range",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
     {
       "name": "analytics.contextStats",
       "method": "analytics.contextStats",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01T00:00:00.000Z", "to": "2100-01-01T00:00:00.000Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
     },
     {
       "name": "analytics.contextStats, to not a time",
       "method": "analytics.contextStats",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01T00:00:00Z", "to": "soon" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "soon"
+      }
     },
     {
       "name": "analytics.contextStats, no such profile",
       "method": "analytics.contextStats",
-      "payload": { "profile_id": "nobody", "from": "2026-01-01T00:00:00Z", "to": "2100-01-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
     },
     {
       "name": "analytics.tokenStats",
       "method": "analytics.tokenStats",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2026-01-01T00:00:00.000Z", "to": "2100-01-01T00:00:00.000Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
     },
     {
       "name": "analytics.tokenStats, an empty range",
       "method": "analytics.tokenStats",
-      "payload": { "profile_id": "$profiles[name=Default].id", "from": "2000-01-01T00:00:00Z", "to": "2000-01-02T00:00:00Z" }
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2000-01-01T00:00:00Z",
+        "to": "2000-01-02T00:00:00Z"
+      }
     },
     {
       "name": "analytics.tokenStats, no such profile",
       "method": "analytics.tokenStats",
-      "payload": { "profile_id": "nobody", "from": "2026-01-01T00:00:00Z", "to": "2100-01-01T00:00:00Z" }
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
     },
     {
       "name": "analytics.diskUsage",
       "method": "analytics.diskUsage",
-      "payload": { "profile_id": "$profiles[name=Default].id" },
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
       "ignore": ["elapsed_ms", "database", "filesystem"]
     },
-    { "name": "analytics.diskUsage, no such profile", "method": "analytics.diskUsage", "payload": { "profile_id": "nobody" } }
+    {
+      "name": "analytics.diskUsage, no such profile",
+      "method": "analytics.diskUsage",
+      "payload": {
+        "profile_id": "nobody"
+      }
+    },
+    {
+      "name": "host.usage",
+      "method": "host.usage",
+      "payload": {}
+    },
+    {
+      "name": "host.usage, kept",
+      "method": "host.usage",
+      "payload": {
+        "refresh": false
+      }
+    },
+    {
+      "name": "host.usage, refreshed",
+      "method": "host.usage",
+      "payload": {
+        "refresh": true
+      }
+    }
   ]
 }
