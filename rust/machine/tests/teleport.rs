@@ -313,7 +313,7 @@ async fn reads_a_current_firefox_and_sends_what_sites_lists() {
     assert_eq!(entries[1]["sha256"], sum);
     assert_eq!(entries[1]["byte_len"], cookies_bytes.len());
 
-    assert_eq!(t.imports(SPACE).unwrap(), [r.import.clone()]);
+    assert_eq!(t.imports(SPACE).unwrap(), std::slice::from_ref(&r.import));
 }
 
 /// A `v10`/`v11` value as Chrome writes it: the prefix, then AES-128-CBC over (from version 24) the host_key's SHA-256
@@ -612,7 +612,7 @@ async fn removes_a_teleport_and_one_the_space_wiped_already() {
     assert_eq!(t.imports(SPACE).unwrap().len(), 2);
 
     t.remove(&a.import.import_id).await.unwrap();
-    assert_eq!(spacesd.wiped(), [a.import.import_id.clone()]);
+    assert_eq!(spacesd.wiped(), std::slice::from_ref(&a.import.import_id));
     // Removed already: the board doesn't have it any more.
     assert_eq!(
         t.remove(&a.import.import_id).await.unwrap_err(),

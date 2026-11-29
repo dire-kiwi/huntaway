@@ -25,8 +25,10 @@ pub(crate) fn latin1(b: &[u8]) -> String {
 /// UTF-16LE text as `TextDecoder("utf-16le")` decodes it: bad units and an odd last byte as U+FFFD.
 fn utf16le(b: &[u8]) -> String {
     let units: Vec<u16> = b
-        .chunks_exact(2)
-        .map(|p| u16::from_le_bytes([p[0], p[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| u16::from_le_bytes(*p))
         .collect();
     let mut s = String::from_utf16_lossy(&units);
     if b.len() % 2 == 1 {
