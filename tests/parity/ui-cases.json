@@ -1508,6 +1508,71 @@
       "threshold": 1.0,
       "outside": 0.2,
       "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers). Measured 0.50%, 0.08% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "spaces.section",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000"],
+      "mask": [".max-w-2xl.space-y-8 > section:not(:last-child)"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.25,
+      "why": "G5.5: a host's Spaces section (HostSpaces.tsx) at the foot of its page: a running Space's row, New Space, the agents' switch. The page's other sections are masked (`mask`): theirs are settings.host's. The `wheel 0` steps give spaces.status time to answer before the page is scrolled. Measured 1.01%, 0.16% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.viewer",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Open\""],
+      "mask": ["iframe"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.45,
+      "outside": 0.05,
+      "why": "G5.5: a Space's viewer (SpaceViewer): New window, and spacesd's viewer through the host's relay in a frame, masked (the fake spacesd has no viewer page; the GPUI page's frame loads the same address). Measured 0.96%, 0.02% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-ins",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.4,
+      "outside": 0.15,
+      "why": "G5.5: Settings → Profiles' Site sign-ins for the Default profile (SiteSignInsModal). Measured 0.90%, 0.07% outside: a line of its paragraph wraps a word sooner (Chromium's line is 538.5px of 542). On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-in-form",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins", "click Add sign-in"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 0.5,
+      "outside": 0.1,
+      "why": "G5.5: Add a site sign-in (SignInForm) over the list. Measured 0.20%, 0.04% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.new",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click New Space"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.2,
+      "why": "G5.5: New Space (NewSpaceModal), the host's Default config picked. Measured 1.25%, 0.10% outside, the page behind the dialog blurred on the React page (backdrop-blur), which GPUI can't. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.space-sign-in",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Sign in\"", "wheel 0", "wheel 0"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.5: a Space's Sign in (SpaceSignInModal) with the host's saved sign-in picked. Measured 1.36%, 0.06% outside, the page behind it blurred on the React page. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.teleport",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click Bring sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 2.0,
+      "outside": 0.1,
+      "why": "G5.5: Bring sign-ins (BringSignInsModal) with the fake Chromium profile: its sites (github.com ticked as signed in, google.com an identity provider), the wipe-after, Brought in. Measured 1.58%, 0.06% outside: over the dialogs' 1.5% because the React page blurs the host page behind it (backdrop-blur), which GPUI can't; the dialog's own share is 0.58%. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
     }
   ]
 }

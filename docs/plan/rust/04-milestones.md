@@ -477,6 +477,10 @@ forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project
 G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
 a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
 half is not.
+G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
+a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
+`spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop
+blur).
 
 ## G6: the UI switch
 
