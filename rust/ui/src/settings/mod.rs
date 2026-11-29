@@ -42,6 +42,7 @@ pub mod parts;
 mod plugins;
 mod profiles;
 mod project;
+mod reviewers;
 mod server;
 mod shortcuts;
 mod telemetry;

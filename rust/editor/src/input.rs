@@ -216,6 +216,9 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
+    /// Its accessible name and title (`aria-label`, `title`), where the page's field has them.
+    label: Option<SharedString>,
+    title: Option<SharedString>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -301,6 +304,8 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
+            label: None,
+            title: None,
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -329,6 +334,18 @@ impl TextInput {
         self.buffer.set_text(text);
         self
     }
+    /// Its accessible name (`aria-label`).
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Its `title`.
+    pub fn with_title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
     pub fn with_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
         self
@@ -1548,6 +1565,12 @@ impl TextInput {
         });
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
+        }
+        if let Some(l) = &self.label {
+            node = node.name(l.clone());
+        }
+        if let Some(t) = &self.title {
+            node = node.title(t.clone());
         }
         node
     }
