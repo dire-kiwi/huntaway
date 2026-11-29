@@ -10,10 +10,12 @@
 //! - [`hooks`]: what the dispatcher asks of the areas above it (waits, permissions, approval rules).
 //! - [`transport`]: over HTTP (`/api/mcp/<run>/<server>`), in process for Claude runs (`mcp_message`), and Codex's
 //!   dynamic tools.
-//! - [`builtin`]: every built-in server's tools, stubs until their areas come. [`stdio`]: the `mcp-stdio` bridge.
+//! - [`builtin`]: every built-in server's tools, stubs until their areas come. [`automations`]: the automation tools
+//!   (R7.3), put in their stubs' places by the composition root. [`stdio`]: the `mcp-stdio` bridge.
 //!
 //! [`Mcp`] is the area as the composition root builds it.
 
+pub mod automations;
 pub mod board;
 pub mod builtin;
 pub mod calls;
@@ -26,6 +28,7 @@ pub mod repo;
 pub mod servers;
 pub mod stdio;
 pub mod tool;
+pub mod tools;
 pub mod transport;
 
 use std::sync::Arc;

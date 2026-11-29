@@ -41,3 +41,9 @@ pub use observable::Observable;
 pub use runtime::{Connector, HttpPost, Runtime};
 pub use session::{Session, SessionState, SessionView};
 pub use wire::CallError;
+
+/// `n` random bytes from the platform's secure source (`crypto.getRandomValues` in the browser).
+#[cfg(not(target_family = "wasm"))]
+pub use native::random_bytes;
+#[cfg(target_family = "wasm")]
+pub use web::random_bytes;

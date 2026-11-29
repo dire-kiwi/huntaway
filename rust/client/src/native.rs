@@ -31,6 +31,27 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// `n` random bytes from the system's source (a webhook's signing secret): `/dev/urandom`, else the keys std draws from
+/// the system for its hash maps.
+pub fn random_bytes(n: usize) -> Vec<u8> {
+    use std::hash::{BuildHasher, Hasher};
+    use std::io::Read;
+    let mut out = vec![0u8; n];
+    if std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut out))
+        .is_ok()
+    {
+        return out;
+    }
+    for (i, chunk) in out.chunks_mut(8).enumerate() {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_usize(i);
+        let len = chunk.len();
+        chunk.copy_from_slice(&h.finish().to_le_bytes()[..len]);
+    }
+    out
+}
+
 /// A runtime on a `LocalPool`'s spawner (tests and tools; the UI uses GPUI's executors).
 pub struct LocalRuntime(pub LocalSpawner);
 

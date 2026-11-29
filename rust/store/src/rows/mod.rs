@@ -10,9 +10,11 @@
 
 pub mod agent_config;
 pub mod approval_log;
+pub mod automation;
 pub mod checkpoint;
 pub mod document;
 pub mod json;
+pub mod learning;
 pub mod migration;
 pub mod pen;
 pub mod permission;

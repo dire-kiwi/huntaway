@@ -3343,6 +3343,363 @@
         "choices": ["A"],
         "text": null
       }
+    },
+    {
+      "name": "automations: profiles.list",
+      "method": "profiles.list",
+      "as": "autoprofiles",
+      "transports": ["http"]
+    },
+    {
+      "name": "automations: projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "as": "autoprojects",
+      "transports": ["http"],
+      "ignore": ["id", "scratch_path", "worktrees_root", "created_at", "repo_path", "<uuid>"]
+    },
+    {
+      "name": "automations.list, a project's",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, a profile's routines",
+      "method": "automations.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, no owner",
+      "method": "automations.list",
+      "payload": {}
+    },
+    {
+      "name": "automations.list, no such project",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "nope"
+      }
+    },
+    {
+      "name": "automations.get, no such automation",
+      "method": "automations.get",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "automations.create, an interval that makes a task",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "  Deps  ",
+          "trigger": {
+            "kind": "interval",
+            "every_minutes": 1440
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "Wire run {{automation}}",
+            "description": "From {{source}}",
+            "task_type": "plan",
+            "status": "backlog"
+          },
+          "active_hours": {
+            "start": "0:00",
+            "end": "23:59",
+            "weekdays": ["Fri", "mon"]
+          },
+          "budget_usd": 2.5,
+          "precheck": "  "
+        }
+      },
+      "as": "autodeps",
+      "made": {
+        "autodeps": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a webhook with filters",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Triage",
+          "secret": "s3cret",
+          "trigger": {
+            "kind": "webhook",
+            "coalesce_key": " {{body.n}} ",
+            "filters": [
+              {
+                "path": " event ",
+                "op": "equals",
+                "value": "issues"
+              },
+              {
+                "path": "labels",
+                "op": "in",
+                "value": "bug, p1"
+              },
+              {
+                "path": "body.x",
+                "op": "exists"
+              }
+            ]
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "#{{body.n}}"
+          }
+        }
+      },
+      "as": "autohook",
+      "made": {
+        "autohook": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "hook_path"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a daily routine",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id",
+        "automation": {
+          "name": "Brief",
+          "enabled": false,
+          "trigger": {
+            "kind": "daily",
+            "time": "16:30, 9:00",
+            "weekdays": ["sun", "SAT"]
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "Morning brief"
+          }
+        }
+      },
+      "as": "autobrief",
+      "made": {
+        "autobrief": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a cron that never matches",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Never",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 0 30 2 *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a cron that can't be read",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Bad",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 25 * * *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a message to no task",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "send_to_task",
+            "task_id": "nope",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a routine's action on a project",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, an unknown label",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "L",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x",
+            "labels": ["nope"]
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.get",
+      "method": "automations.get",
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.update, renamed and off",
+      "method": "automations.update",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "Deps, weekly",
+          "enabled": false,
+          "budget_usd": null
+        }
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.update, a bad name",
+      "method": "automations.update",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "  "
+        }
+      }
+    },
+    {
+      "name": "automations.run, by hand while it's off",
+      "method": "automations.run",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "as": "autorun",
+      "made": {
+        "autorun": "id",
+        "autotask": "task_id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "last_activity_at", "position"],
+      "events": 3
+    },
+    {
+      "name": "automations.run, a test delivery the filters leave out",
+      "method": "automations.run",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autohook.id",
+        "payload": {
+          "n": 4
+        },
+        "event": "issues"
+      },
+      "made": {
+        "autofiltered": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.runs",
+      "method": "automations.runs",
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, a project's, after",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "hook_path"]
+    },
+    {
+      "name": "automations.delete",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, the routine",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autobrief.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, again",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autobrief.id"
+      }
     }
   ]
 }

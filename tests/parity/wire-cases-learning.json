@@ -1,0 +1,235 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId", "created_at", "updated_at", "last_activity_at", "ticket"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id" }, "as": "projects" },
+    {
+      "name": "learning.subjects, while the experiment is off",
+      "method": "learning.subjects",
+      "payload": { "project_id": "$projects[key=DEMO].id" }
+    },
+    {
+      "name": "learning.guide, while the experiment is off",
+      "method": "learning.guide",
+      "payload": { "id": "nope" }
+    },
+    {
+      "name": "host.updateSettings, learning on",
+      "method": "host.updateSettings",
+      "payload": { "patch": { "experiments": ["learning"] } },
+      "transports": ["http"],
+      "events": 1
+    },
+    { "name": "learning.subjects, none yet", "method": "learning.subjects", "payload": { "project_id": "$projects[key=DEMO].id" } },
+    { "name": "learning.subjects, neither", "method": "learning.subjects", "payload": {} },
+    {
+      "name": "learning.subjects, both",
+      "method": "learning.subjects",
+      "payload": { "project_id": "$projects[key=DEMO].id", "profile_id": "$profiles[name=Default].id" }
+    },
+    { "name": "learning.subjects, no such project", "method": "learning.subjects", "payload": { "project_id": "nope" } },
+    { "name": "learning.subjects, no such profile", "method": "learning.subjects", "payload": { "profile_id": "nobody" } },
+    {
+      "name": "learning.create",
+      "method": "learning.create",
+      "payload": {
+        "subject": {
+          "project_id": "$projects[key=DEMO].id",
+          "name": " Charts ",
+          "scope": " how a chart runs ",
+          "guide": " charts-doc ",
+          "model": " haiku ",
+          "build_model": " opus "
+        }
+      },
+      "transports": ["http"],
+      "as": "charts",
+      "made": { "charts": "id", "charts thread": "task_id" },
+      "events": 2
+    },
+    {
+      "name": "learning.create, a name the project has",
+      "method": "learning.create",
+      "payload": { "subject": { "project_id": "$projects[key=DEMO].id", "name": "CHARTS" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, no name",
+      "method": "learning.create",
+      "payload": { "subject": { "project_id": "$projects[key=DEMO].id", "name": "  " } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, a name too long",
+      "method": "learning.create",
+      "payload": {
+        "subject": {
+          "project_id": "$projects[key=DEMO].id",
+          "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, neither project nor profile",
+      "method": "learning.create",
+      "payload": { "subject": { "name": "Rockets" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, no such project",
+      "method": "learning.create",
+      "payload": { "subject": { "project_id": "nope", "name": "Rockets" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, no such profile",
+      "method": "learning.create",
+      "payload": { "subject": { "profile_id": "nobody", "name": "Rockets" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, another profile than the project's",
+      "method": "learning.create",
+      "payload": { "subject": { "project_id": "$projects[key=DEMO].id", "profile_id": "nobody", "name": "Rockets" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.create, of no project",
+      "method": "learning.create",
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "Rockets", "scope": "the turbopump" } },
+      "transports": ["http"],
+      "as": "rockets",
+      "made": { "rockets": "id", "rockets thread": "task_id" },
+      "events": 2
+    },
+    {
+      "name": "learning.create, of no project, a name taken",
+      "method": "learning.create",
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "rockets" } },
+      "transports": ["http"]
+    },
+    { "name": "learning.subjects, the project's", "method": "learning.subjects", "payload": { "project_id": "$projects[key=DEMO].id" } },
+    { "name": "learning.subjects, the profile's", "method": "learning.subjects", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    { "name": "learning.subject", "method": "learning.subject", "payload": { "id": "$charts.id" } },
+    { "name": "learning.subject, no such subject", "method": "learning.subject", "payload": { "id": "nope" } },
+    { "name": "tasks.get, the subject's thread", "method": "tasks.get", "payload": { "id": "$charts.task_id" } },
+    {
+      "name": "learning.update, known before the rule says so",
+      "method": "learning.update",
+      "payload": { "id": "$charts.id", "patch": { "status": "known" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.update, of no project, to a project's subject's name",
+      "method": "learning.update",
+      "payload": { "id": "$rockets.id", "patch": { "name": "charts" } },
+      "transports": ["http"],
+      "events": 2
+    },
+    {
+      "name": "learning.update, a name taken",
+      "method": "learning.update",
+      "payload": { "id": "$charts.id", "patch": { "name": "Charts" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.update",
+      "method": "learning.update",
+      "payload": {
+        "id": "$charts.id",
+        "patch": { "name": " Charts again ", "scope": " more ", "guide": " ", "commit": "abc123", "status": "paused", "build_model": null }
+      },
+      "transports": ["http"],
+      "events": 2
+    },
+    {
+      "name": "learning.update, its own name in another case",
+      "method": "learning.update",
+      "payload": { "id": "$charts.id", "patch": { "name": "charts AGAIN" } },
+      "transports": ["http"],
+      "events": 2
+    },
+    { "name": "tasks.get, the thread renamed", "method": "tasks.get", "payload": { "id": "$charts.task_id" } },
+    { "name": "learning.update, no such subject", "method": "learning.update", "payload": { "id": "nope", "patch": {} }, "transports": ["http"] },
+    { "name": "learning.guide", "method": "learning.guide", "payload": { "id": "$charts.id" } },
+    { "name": "learning.guide, no such subject", "method": "learning.guide", "payload": { "id": "nope" } },
+    {
+      "name": "learning.ask, a page the guide hasn't",
+      "method": "learning.ask",
+      "payload": { "id": "$charts.id", "question": { "page": "index", "text": "Why?" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.ask, no question",
+      "method": "learning.ask",
+      "payload": { "id": "$charts.id", "question": { "page": "index", "text": "  " } },
+      "transports": ["http"]
+    },
+    { "name": "learning.reply, no such question", "method": "learning.reply", "payload": { "id": "nope", "text": "x" }, "transports": ["http"] },
+    { "name": "learning.resolve, no such question", "method": "learning.resolve", "payload": { "id": "nope", "resolved": true }, "transports": ["http"] },
+    { "name": "learning.removeComment, no such question", "method": "learning.removeComment", "payload": { "id": "nope" }, "transports": ["http"] },
+    {
+      "name": "learning.file, a path outside its root",
+      "method": "learning.file",
+      "payload": { "id": "$charts.id", "file": { "root": "repo", "path": "../secret" } }
+    },
+    {
+      "name": "learning.file, a repository's .git",
+      "method": "learning.file",
+      "payload": { "id": "$charts.id", "file": { "root": "repo", "path": ".git/config" } }
+    },
+    {
+      "name": "learning.file, a file that isn't there",
+      "method": "learning.file",
+      "payload": { "id": "$charts.id", "file": { "root": "work", "path": "exercises/none.ts" } }
+    },
+    {
+      "name": "learning.file, a repository file of a subject of no project",
+      "method": "learning.file",
+      "payload": { "id": "$rockets.id", "file": { "root": "repo", "path": "a.ts" } }
+    },
+    {
+      "name": "learning.saveFile, a file that isn't there",
+      "method": "learning.saveFile",
+      "payload": { "id": "$charts.id", "file": { "root": "work", "path": "none.ts" }, "content": "x" },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.resetFile, a path outside its root",
+      "method": "learning.resetFile",
+      "payload": { "id": "$charts.id", "file": { "root": "work", "path": "a/../../b" } },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.languageServer, a language the board knows none for",
+      "method": "learning.languageServer",
+      "payload": { "id": "$charts.id", "language": "markdown" },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.languageServer, rust",
+      "method": "learning.languageServer",
+      "payload": { "id": "$rockets.id", "language": "rust" },
+      "transports": ["http"]
+    },
+    {
+      "name": "learning.languageServer, no such subject",
+      "method": "learning.languageServer",
+      "payload": { "id": "nope", "language": "rust" },
+      "transports": ["http"]
+    },
+    { "name": "learning.remove", "method": "learning.remove", "payload": { "id": "$charts.id" }, "transports": ["http"], "events": 2 },
+    { "name": "learning.subject, removed", "method": "learning.subject", "payload": { "id": "$charts.id" } },
+    { "name": "learning.remove, no such subject", "method": "learning.remove", "payload": { "id": "nope" }, "transports": ["http"] },
+    { "name": "learning.remove, of no project", "method": "learning.remove", "payload": { "id": "$rockets.id" }, "transports": ["http"], "events": 2 },
+    { "name": "learning.subjects, after", "method": "learning.subjects", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    {
+      "name": "host.updateSettings, learning off",
+      "method": "host.updateSettings",
+      "payload": { "patch": { "experiments": [] } },
+      "transports": ["http"],
+      "events": 1
+    }
+  ]
+}

@@ -41,6 +41,7 @@ pub mod admin;
 pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
+pub mod automations;
 pub mod board;
 pub mod browser;
 pub mod catalog;
@@ -49,6 +50,8 @@ pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
+pub mod learning;
+pub mod learning_guide;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -110,6 +113,9 @@ pub fn registry() -> Registry {
     approval_rules::register(&mut r);
     analytics::register(&mut r);
     browser::register(&mut r);
+    automations::register(&mut r);
+    learning::register(&mut r);
+    learning_guide::register(&mut r);
     r
 }
 
@@ -129,6 +135,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// R7.3: the automations, made on first use (`automations()`).
+    automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -140,6 +148,8 @@ pub struct Server {
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
     pub questions: Arc<huntaway_runs::permissions::questions::Questions>,
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
+    /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
+    pub learning: Arc<huntaway_assistant::learning::Learning>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -374,7 +384,15 @@ impl Server {
             db.clone(),
             threads.clone(),
         ));
+        let learning = Arc::new(huntaway_assistant::learning::Learning::new(
+            areas.clone(),
+            threads.clone(),
+            Arc::new(huntaway_assistant::lsp::LanguageServers::new(
+                config.agent_env(),
+            )),
+        ));
         Server {
+            learning,
             permissions,
             questions,
             approval_rules,
@@ -391,6 +409,7 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            automations: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -405,6 +424,24 @@ impl Server {
                 self.threads.clone(),
                 self.areas.clone(),
             ))
+        })
+    }
+
+    /// The automations (R7.3): on the system's clock, in the host's time zone.
+    pub fn automations(&self) -> &Arc<huntaway_flow::automations::Automations> {
+        self.automations.get_or_init(|| {
+            huntaway_flow::automations::Automations::new(huntaway_flow::automations::Parts {
+                db: self.db.clone(),
+                areas: self.areas.clone(),
+                clock: Arc::new(huntaway_flow::automations::service::SystemClock),
+                zone: huntaway_flow::automations::schedule::host_zone(),
+                agent_env: self.config.agent_env(),
+                home: self.config.home.clone(),
+                host_id: self.identity.host_id.clone(),
+                host_name: self.identity.host_name.clone(),
+                permissions: Some(self.permissions.clone()),
+                threads: self.threads.clone(),
+            })
         })
     }
 

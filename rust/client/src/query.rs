@@ -173,6 +173,16 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
             counted(&board.learning, key)
         }
         "learning.subject" | "learning.guide" => counted(&board.learning, id),
+        // The latest `automations_changed` about the owner (a project, or a profile's routines), or the automation.
+        "automations.list" => {
+            let key = payload
+                .get("project_id")
+                .and_then(Value::as_str)
+                .or_else(|| payload.get("profile_id").and_then(Value::as_str))
+                .unwrap_or("");
+            counted(&board.automations, key)
+        }
+        "automations.runs" => counted(&board.automations, id),
         _ => return None,
     })
 }
@@ -519,6 +529,51 @@ mod tests {
             None,
         ));
         assert!(q.is_empty());
+    }
+
+    #[test]
+    fn automations_are_read_again_on_their_owners_or_their_own_automations_changed() {
+        let (rt, q, calls) = setup();
+        let before = board(task(json!({})));
+        let list = q.query(
+            "h",
+            "automations.list",
+            json!({"project_id": "project-1"}),
+            QueryOptions::default(),
+            Some(&before),
+        );
+        let runs = q.query(
+            "h",
+            "automations.runs",
+            json!({"id": "a2"}),
+            QueryOptions::default(),
+            Some(&before),
+        );
+        rt.run();
+        assert_eq!(calls.borrow().len(), 2);
+        // Another project's automation: neither is read again.
+        let other = apply_board_event(
+            &before,
+            &json!({"type": "automations_changed", "seq": 5, "project_id": "project-2", "automation_id": "a9"}),
+        )
+        .unwrap()
+        .unwrap();
+        q.board_changed("h", &other);
+        rt.run();
+        assert_eq!(calls.borrow().len(), 2);
+        // The project's a1: the list, not a2's runs.
+        let changed = apply_board_event(
+            &other,
+            &json!({"type": "automations_changed", "seq": 6, "project_id": "project-1", "automation_id": "a1"}),
+        )
+        .unwrap()
+        .unwrap();
+        q.board_changed("h", &changed);
+        rt.run();
+        let methods: Vec<String> = calls.borrow().iter().map(|c| c.1.clone()).collect();
+        assert_eq!(methods.last().map(String::as_str), Some("automations.list"));
+        assert_eq!(methods.len(), 3);
+        drop((list, runs));
     }
 
     #[test]

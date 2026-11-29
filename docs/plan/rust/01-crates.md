@@ -294,6 +294,53 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`;
   the pane's pixels are the TS host's, 0 differ). A profile the TS host wrote is the Rust host's: a page's
   `localStorage` mark made through the TS host's pane is the one the Rust host's pane shows on a copy of its folder.
+#### As built in R7.6: learning and language servers
+
+`huntaway-assistant` (`rust/assistant`, made by R7.6 with `learning` and `lsp`; `documents` and `assistant` come with
+R7.2 and R7.5) is `apps/server/src/learning` and `apps/server/src/lsp`; its rows are `huntaway-store::rows::learning`
+(the six learning tables of [16-learning.md](../16-learning.md#data), `LearningRepo.ts` and `GuideRepo.ts`'s reads and
+writes, their statuses, kinds and marks as stored text).
+
+- **`learning::Learning`** is one struct for `Learning.ts`, `Quiz.ts`, `Guide.ts` and `GuideFiles.ts` (`service`,
+  `quiz`, `guide`, `files`), over the board's `Areas` (a thread is a task row, made with `tasks::repo::insert` in the
+  subject's transaction, renamed with `tasks_change`, deleted with `tasks_delete` after its run is aborted, as
+  `tasks.delete` does), `Threads` (a quiz card is a question request with `metadata.quiz`) and the runs (`set_runs`: the
+  start message and a guide's questions are sent with `Runs::send`; without the runs, or refused, they wait). `decide`
+  is the rule, with every case of `decide.test.ts`; `guide_text` and `text` are `guideText.ts` and `text.ts`. Every
+  method reads `experiment_learning` first. JavaScript's `trim`, `length` and `slice` are `js` (UTF-16 units).
+  `localeCompare` for pages' names is ICU's root order roughly (punctuation, digits, letters, then case).
+- **The hooks where the TypeScript has them**: `Questions::on_quiz_answer` (huntaway-runs; the learning area's
+  `QuizAnswers`, registered by `runs_area.rs`) says what a quiz card's answer sends the agent and records it once sent;
+  the launch (`LaunchFacts::builder_of`) and the prompt (`Prompts`' `builder`) read a learning thread's
+  `build_model` (`rows::learning::build_model_of_thread`, `TaskRepo.learningBuildModel`), so HE-134's `--agents`
+  builder and its paragraph are given.
+- **The tools** are `huntaway-mcp::tools::learning` (`mcp/tools/learning.ts`), added in their stubs' places with
+  `McpServers::add` in `main.rs`: their definitions stay huntaway-prompts' `tools.json`. `quiz_ask`, `quiz_hint` and
+  `guide_answer`'s reopened card set the run's `attention`.
+- **`lsp::LanguageServers`**: `open` (the candidates of `servers.ts`, looked for with `sh -c 'command -v'` in the
+  agents' environment, the repository's `node_modules/.bin` first; a ticket of 24 random bytes, a minute, once),
+  `redeem`, and `serve` over a stream of `FromClient` frames and a sink of `ToClient` ones (so the axum websocket of
+  `GET /api/lsp/<ticket>` in `http.rs`, and a test, are the same to it): `framing` cuts the server's output into
+  messages, `initialize::rooted` gives the client's `initialize` the host's folders and options, `ping` is never passed
+  on, a client silent two minutes is closed 1001, a server that stops closes 1011 with the last line of its stderr.
+- **Composition**: `rpc::Server::learning` (built in `Server::new` with the agents' environment for the language
+  servers), `rpc/learning.rs` and `rpc/learning_guide.rs`.
+- **Checked**: the cases of `decide.test.ts`, `guideText.test.ts` and `framing.test.ts` beside the code; those of
+  `Learning.test.ts`, `Guide.test.ts` and `mcp/tools/learning.test.ts` on the area in `rust/assistant/tests/learning.rs`
+  (without runs); `tests/parity/wire-cases-learning.json` (every `learning.*` method and its refusals, with their
+  events: 77 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
+  `setup` switches Learning on, makes the learning run's task a subject's thread and writes its guide's files: every
+  tool and its refusals, 45 the same, the cards in the thread the same but for the threads crate's key order in
+  `thread_events`); `scripts/lsp-relay.mjs` (a ticket, the socket, `initialize`, a hover, `shutdown`, how it
+  closed, the ticket again: the fake server and clangd the same on both hosts; this machine's `rust-analyzer` is a
+  rustup proxy without the component, so both close 1011 with the same reason); and `scripts/learning-e2e.mjs`
+  (the TypeScript fake claude's `fake-quiz fake-guide` on each host from new to known, a hint, an "I don't know" and a
+  question on the guide on the way: the records and guides the same).
+- **Not ported**: `fake-quiz` in the Rust `fake-claude` (the e2e runs the TypeScript fake against both hosts); the
+  read-only server's `Unavailable` learning handlers (the Rust host has no read-only mode yet, R9.4); the built-in
+  `learning-guide` and `learning-quiz` skills given to every learning thread (`AgentTools`, R7.2); a run's report of
+  them. A question's `expected`/`check` kept out of a thread's tool calls is the threads crate's (`keyless`, already
+  there).
 
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
@@ -324,7 +371,7 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   before following, then the task's `steerable`, `RunInput::rearm`, and the tasks `idle_running` finds (Needs
   attention, "Interrupted by server restart").
 - **`fake-claude`** (`src/bin/fake-claude.rs`): packages/testing's `fake-claude.ts` in Rust, every knob and marker but
-  `fake-quiz` (learning's, which comes with it). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
+  `fake-quiz` (learning's: R7.6's `scripts/learning-e2e.mjs` runs the TypeScript fake on the Rust host). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
   21 scenarios (`tests/fixtures/fake-claude`, recorded by `rust/runs/scripts/record-fake-claude.mjs`). A
   `fake-dev-server` shell is `fake-claude __fake_dev_server` (a listener), not Node.
 
@@ -646,9 +693,10 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   **`prompts::Prompts`**, `Prompts.ts`: the `PromptContext` gathered from the rows), `claude_launch`, the run's
   `config_dir` and effort recorded. A Codex or ACP config is refused (R6.1, R6.2). Not ported: the assistant's
   workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
-  (HE-118), a learning subject's builder, telemetry's environment, the project's agent tools (R7.2), restacks and
+  (HE-118), telemetry's environment, the project's agent tools (R7.2), restacks and
   relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
-  `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). The hooks' launcher is
+  `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). R7.6 added a learning subject's
+  builder (`builder_of`). The hooks' launcher is
   `HUNTAWAY_EXE`, else the server's own binary (`huntaway-rs approval-hook`). The prompts leave the stack facts, a set's brief and workflows out (as the TypeScript does with those
   areas off).
 - **`service::Runs`** (`Runs.ts`): `send` (with `/output-style`, `/new`, `/plan`), `send_queued`, `stop`, `abort`,
@@ -722,12 +770,12 @@ the server half of `agents/rules.ts`):
 - The rows are `huntaway_store::rows::permission` (`PromptRow`, `ExpireScope`, the statements) and
   `rows::approval_log` (the log, and `profiles.approval_rules`). `Threads::append_in(tx, …)` writes a prompt's request
   in its row's transaction.
-- Served: `permissions.*`, `approvalRules.*`, `threads.answerQuestion`. huntaway-mcp's `hooks::PermissionHooks` and
+- Served: `permissions.*`, `approvalRules.*`, `threads.answerQuestion` (a quiz card's answer is the learning area's
+  from R7.6: `Questions::on_quiz_answer`). huntaway-mcp's `hooks::PermissionHooks` and
   `hooks::ApprovalRulesOf` are the server's `McpHooks` and `Rules` (`NoHooks` and `NoRules` stay for tests). The
   reactor (`lifecycle::reactor::spawn_with`) expires a deleted task's prompts and the requests to delete it, and
   applies a changed mode.
-- Not ported: telemetry's `permission` event (R7.11); HE-128's quiz cards, which `Questions::answer` answers as any
-  card until the learning area (R7.6) registers its answerer; the Codex answer's shape (`promptAnswer`, R6.1, behind
+- Not ported: telemetry's `permission` event (R7.11); the Codex answer's shape (`promptAnswer`, R6.1, behind
   `RunLink::respond_codex`).
 
 **`huntaway-hooks`** (`rust/hooks`; `apps/server/src/hooks`): `approval-hook`, `gh-hook` and `gh-run`, with
@@ -762,6 +810,48 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   compared on a seeded board with a task's worktree, a stray worktree, a folder that isn't one and a hard link, each
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
+
+#### As built in R7.3: automations (`huntaway-flow::automations`)
+
+- **`huntaway-flow`** (`rust/flow`) is made with `automations` (review, merge and workflows join it, below it in the
+  TypeScript order). Rows are `huntaway-store`'s `rows::automation` (AutomationRepo.ts's statements); the trigger,
+  action and active hours stay JSON text, read leniently by `model::stored_trigger`/`stored_action` (stored.ts), and
+  written with sorted keys (`delivery::sorted_json`, JavaScript's integer keys first) as the TypeScript writes them.
+- **Cron without `croner`.** schedule.ts uses Effect's `Cron`, not croner, so `automations::cron` is Effect's rules
+  ported (its segment parser and its error texts word for word, `and` for a day field that starts with `*`, Sunday as
+  0 or 7, names) with schedule.ts's `cronNext` on top: the first matching wall time after a moment, up to four years
+  ahead; a wall time in a daylight-saving gap runs where `Cron.next` moves it (on by the gap's length) if that matches
+  too, else at the gap's end; one that happens twice, at the first. Zones are `jiff` (`schedule::host_zone()` is the
+  system's, as `zoneMakeLocal`); the arithmetic is on naive milliseconds as schedule.ts's is. Checked: schedule.test.ts's
+  cases, and 1056 zone × trigger × start cases (six zones incl. Lord Howe's half-hour shift, 22 triggers, eight starts
+  around the 2026 changes, twelve runs each) recorded from the TypeScript host by `rust/flow/scripts/cron-fixture.mjs`
+  (`src/automations/fixtures/next-runs.json`): all the same.
+- **The service** is `automations::Automations` (built over `Parts`: the database, `Areas` for creating and deleting
+  tasks, a `Clock`, the zone, the agents' environment, the permission prompts and the threads), made once on first use
+  by `Server::automations()`. Its modules follow the TypeScript's files: `service.rs` (Automations.ts, act.ts,
+  receive.ts), `routines.rs`, `scheduler.rs`, `webhooks.rs`, `precheck.rs` (bash in a process group of its own, killed
+  after 120 s), `host.rs` (RoutineHost.ts's row-based default), `approvals.rs` (AutomationApprovals.ts). Messages go
+  through a `Messenger` trait (`RunsMessenger` over `Runs::send`, set by `main.rs` once the runs area is built; tests use
+  a fake that records them), and why a send was refused is `SendFail::why`, act.ts's `why` (a `SendRefused`'s reason
+  literal, as the TypeScript's run detail says it). Tests move a `TestClock`.
+- **Wiring**: `rpc/automations.rs` (`automations.*`); `POST /api/hooks/{id}/{token}` in `http.rs` (its own 1 MiB limit
+  and 413); `Automations::spawn_loops()` from `main.rs` after recovery (`Scheduler.loop`: interrupted runs marked, a pass
+  every 5 s, pruning hourly); the reactor's `RunExited` step after `RunEnds` (`Routines.runEnded`: the automation runs
+  the run took the messages of record its cost split between them, and a routine thread reports to the assistant). The
+  board tools `list/create/update/delete/run_automation` are `huntaway_mcp::automations::register`, called by `main.rs`
+  after `Mcp::new` (`McpServers::add` in their stubs' places); they resolve projects and a message's task as resolve.ts
+  does (no `G-`/`S-`/`A-` keys, no linked hosts).
+- **Checked**: 23 of Automations.test.ts's and Routines.test.ts's cases (`rust/flow/tests/automations.rs`: schedules
+  across a restart, a database error part way, missed times, active hours, webhooks with untrusted values, tokens,
+  signatures, rates, replays, coalescing, ping, too many waiting, run now and test deliveries, pruning, templates,
+  routines' at, owner, fresh threads and reports, prechecks, budget); 25 wire-diff cases (33 calls, the same bytes as the
+  TS host, `--fail-missing` 0 over the whole file); 17 mcp-diff cases for the tools (the refusals and lists; approvals
+  wait for the user and aren't diffed); on a running Rust host with fake-claude, a signed delivery that makes and starts
+  a task (its run charged to the automation run), the 401, 413 and 404, and an `at` fired by the scheduler.
+- **Not here**: the assistant's launch reading unread routine reports (`Routines.unreadReports`/`markRead`) and the
+  assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
+  TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
+  (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
 
 ## The toolchain and Cranelift
 
@@ -827,7 +917,7 @@ from the TypeScript server unless said.
 | `review/` | 2,226 | `huntaway-flow::review` | — |
 | `merge/` | 1,365 | `huntaway-flow::merge` | — |
 | `workflows/` | 3,473 | `huntaway-flow::workflows` | — |
-| `automations/` | 3,394 | `huntaway-flow::automations` | `croner` for schedules, checked against the cases of `schedule.ts` (which uses Effect's `Cron`), `jiff` for time zones |
+| `automations/` | 3,394 | `huntaway-flow::automations` | Effect's `Cron` rules ported (not `croner`), checked against `schedule.ts`' cases and the TypeScript host's next runs; `jiff` for time zones ([as built](#as-built-in-r73-automations-huntaway-flowautomations)) |
 | `docs/` | 299 | `huntaway-assistant::documents` | — |
 | `assistant/` | 3,341 | `huntaway-assistant::assistant` | `reqwest` (Google) |
 | `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |
