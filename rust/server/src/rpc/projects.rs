@@ -1,18 +1,16 @@
 //! `projects.*` (apps/server/src/rpc/projects.ts): `projects.list` from the board's reads; `projects.get` looks at the
 //! folder again first (`Projects.refreshGit`), as the setup page asks while it isn't ready; the writes are
-//! `huntaway-board`'s (`projects` module); `projects.systemPrompt` is huntaway-agents' `Prompts::preview`. What needs
-//! agents or worktrees answers `Unavailable` with what
-//! "<method> on the Rust host", which wire-diff.mjs reports as not served yet.
+//! `huntaway-board`'s (`projects` module); `projects.systemPrompt` is huntaway-agents' `Prompts::preview`;
+//! `projects.setupThread` makes the setup thread's task (`projects::setup`) and sends it the user's message.
 
 use huntaway_protocol::domain::ProjectsList;
-use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::Method;
 use huntaway_protocol::rpc::projects::{
     self, CreatePayload, DeletePayload, GetPayload, SetupThreadPayload, SystemPromptPayload,
     UpdatePayload,
 };
 
-use super::{Registry, Reply, answer, fail};
+use super::{Registry, answer, fail};
 use crate::board::Fail;
 
 /// The board crate's failure as the server's.
@@ -20,14 +18,6 @@ fn board<A>(r: Result<A, huntaway_board::Fail>) -> Result<A, Fail> {
     r.map_err(|e| match e {
         huntaway_board::Fail::Error(e) => Fail::Error(e),
         huntaway_board::Fail::Defect(d) => Fail::Defect(d),
-    })
-}
-
-/// A method this host doesn't serve yet: `Unavailable`, as wire-diff.mjs recognises it.
-fn unavailable(method: &str, reason: &str) -> Reply {
-    fail(RpcError::Unavailable {
-        what: format!("{method} on the Rust host"),
-        reason: reason.into(),
     })
 }
 
