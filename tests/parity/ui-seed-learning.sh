@@ -10,8 +10,8 @@
 # The seeded project's repository gets `src/add.c`; Learning is switched on; a subject "Adding numbers" is made whose
 # scope has the fake quiz write and publish its guide (packages/testing/bin/fake-quiz.ts: two pages, an exercise's
 # editor on `work:exercises/first.ts`, and on the second page an editor on `repo:src/add.c` at lines 4-6), set two
-# objectives and ask its first question. Its id is written to the env file as HUNTAWAY_TEST_SUBJECT, which the cases'
-# paths name.
+# objectives and ask its first question; a third page with a Mermaid diagram is put in. Its id is written to the env
+# file as HUNTAWAY_TEST_SUBJECT, which the cases' paths name. The hover screen needs clangd on the machine.
 set -euo pipefail
 
 env=${1:?usage: ui-seed-learning.sh <test-server env file>}
@@ -49,6 +49,18 @@ for _ in $(seq 1 120); do
   sleep 0.5
 done
 [[ $pages -gt 0 ]] || { echo "ui-seed-learning.sh: the fake quiz published no guide" >&2; exit 1; }
+
+# A third page with a Mermaid diagram (the fake quiz writes none), put in this test server's own database: the
+# learn.guide.diagram screen.
+node -e '
+const { DatabaseSync } = require("node:sqlite")
+const db = new DatabaseSync(process.argv[1])
+db.prepare("INSERT OR REPLACE INTO learning_guide_pages (subject_id, path, title, position, content, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+  process.argv[2], "diagram", "A diagram", 2,
+  "# A diagram\n\nHow a chart moves:\n\n```mermaid\ngraph LR\n  Idle --> Running\n  Running --> Done\n```\n\nThat is all.\n",
+  new Date().toISOString(),
+)
+' "$HUNTAWAY_TEST_DATA_DIR/board.db" "$subject"
 
 echo "export HUNTAWAY_TEST_SUBJECT=$subject" >> "$env"
 echo "subject $subject: $pages guide pages, $asked question(s)"

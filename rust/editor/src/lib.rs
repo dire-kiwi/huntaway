@@ -8,8 +8,10 @@
 //!   a maximum length, soft wrap, scrolling to the caret, the React inputs' looks ([`InputStyle`]).
 //! - Enter, its modified forms and Escape as the owner chooses ([`Keys`]), told with [`InputEvent`].
 //! - A completion list at the caret with the owner's items ([`completion`]).
+//! - G4.3: the code editor in place of Monaco ([`code::CodeEditor`]) and a language server client over the host's
+//!   socket ([`lsp::LspClient`]).
 //!
-//! Call [`bind_keys`] once at start.
+//! Call [`bind_keys`] (and [`code::bind_code_keys`]) once at start.
 
 pub mod buffer;
 pub mod code;

@@ -142,7 +142,8 @@ try {
     await page.mouse.move(700, 381)
     await page.waitForTimeout(3000)
     await page.screenshot({ path: path.join(out, `hover-${side}.png`) })
-    if (side === "a") console.log(`Monaco's hover: ${JSON.stringify(await page.evaluate(() => document.querySelector(".monaco-hover-content")?.innerText ?? null))}`)
+    if (side === "a")
+      console.log(`Monaco's hover: ${JSON.stringify(await page.evaluate(() => document.querySelector(".monaco-hover-content")?.innerText ?? null))}`)
     await context.close()
   }
 } finally {

@@ -1300,6 +1300,68 @@
       "threshold": 1.0,
       "outside": 0.1,
       "why": "R7.2: Settings → Skills and MCP's Add from git dialog (SourceAdder). Measured 0.62%, 0.03% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "learn.project",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn",
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: a project's Learn page: its subject, with its levels, last sitting, guide, status and Continue. Measured 0.47%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.profile",
+      "path": "/profile/test/learn",
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: the profile's Learn page, its project's subject named under it. Measured 0.46%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.subject",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}",
+      "mask": ["main"],
+      "threshold": 2.5,
+      "outside": 0.4,
+      "why": "G4.3: a subject's page: its thread's task view with the subject beside it (levels, build model, objectives, Remove). The thread and its composer (`main`) are G3.2's and G3.4's, compared on their screens, and masked here. Measured 1.64%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide",
+      "actions": [{ "wait": 2000 }],
+      "threshold": 2.7,
+      "outside": 1.3,
+      "why": "G4.3: the guide's first page: its pages beside it, a folded answer, and the exercise's code editor (huntaway-editor's CodeEditor, Monaco on the React page). Measured 1.81%, 0.87% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.editor",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [{ "wait": 2000 }],
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.3: a code editor on a repository file (src/add.c) at its lines, with clangd's status. Monaco underlines `<stdio.h>` (clangd's document link), which the GPUI editor doesn't. Measured 0.84%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.hover",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [{ "wait": 3000 }, { "move": [700, 381] }, { "wait": 3000 }],
+      "threshold": 2.0,
+      "outside": 0.4,
+      "why": "G4.3: clangd's hover on `add` open over the editor, the same text in both. Needs clangd on the machine. Measured 1.07%, 0.13% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.diagram",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/diagram",
+      "actions": [{ "wait": 3000 }],
+      "threshold": 2.0,
+      "outside": 0.6,
+      "why": "G4.3: a guide page's Mermaid diagram, drawn by the page's mermaid.js as an image on both. Measured 1.18%, 0.39% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new",
+      "path": "/profile/test/learn",
+      "replay": ["click New subject"],
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers). Measured 0.50%, 0.08% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
     }
   ]
 }

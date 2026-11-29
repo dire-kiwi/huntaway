@@ -421,6 +421,31 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
 
+### Learning and the code editor
+
+G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
+`tests/parity/ui-seed-learning.sh` run on it, which writes `src/add.c`, switches Learning on, makes a subject whose
+fake quiz publishes a guide of two pages (an exercise's editor; an editor on `repo:src/add.c` at lines 4-6) and asks,
+puts in a third page with a Mermaid diagram, and writes the subject's id to the env file as `HUNTAWAY_TEST_SUBJECT`.
+ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^learn\.'`).
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `learn.project` (a project's Learn page) | 0.47–0.49 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.profile` (the profile's) | 0.46–0.48 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.subject` (the thread's task view and the subject's column; the thread, `main`, masked) | 1.64–1.70 % | 2.5 % | 0.10–0.11 % | 0.4 % |
+| `learn.guide` (the first page: a folded answer, the exercise's editor) | 1.81–1.83 % | 2.7 % | 0.87 % | 1.3 % |
+| `learn.guide.editor` (an editor on a repository file at its lines, clangd's status) | 0.84–0.86 % | 1.5 % | 0.10 % | 0.3 % |
+| `learn.guide.hover` (clangd's hover open; needs clangd) | 1.07–1.09 % | 2.0 % | 0.13 % | 0.4 % |
+| `learn.guide.diagram` (a Mermaid diagram by the page's mermaid.js) | 1.18–1.20 % | 2.0 % | 0.39 % | 0.6 % |
+| `learn.new` (New subject) | 0.50–0.53 % | 1.0 % | 0.08 % | 0.2 % |
+
+Behaviour: `node rust/editor/parity/code-editor.mjs --env <that env>` types the same keys into the `src/add.c` editor
+on both pages (Enter, an `if` with its brackets and braces, a call with a string, a comment at Home, Shift+Tab, a pair
+taken back by Backspace, Tab) as a person types them (Monaco decides what a key does from tokens it works out a moment
+after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
+opens clangd's hover on `add` in both: the same text.
+
 ## Tools for agents
 
 | Tool | Change |

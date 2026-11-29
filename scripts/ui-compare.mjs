@@ -42,6 +42,8 @@
 // B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
 // scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page); and `steps`, ui-check.mjs's steps
 // (click, type, press…) run on the React page only, after opening its path, and `seed`, the script that made its data.
+// `${NAME}` in a screen's path (or a query value) is the env file's `export NAME=…`: what a seed script made (a subject's
+// id, ui-seed-learning.sh's HUNTAWAY_TEST_SUBJECT).
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
 // replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
