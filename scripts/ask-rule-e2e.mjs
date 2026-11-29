@@ -5,8 +5,8 @@
 // called again and allowed, it runs. What each host answered along the way (the prompt as `permissions.pending` lists it,
 // the task's attention, the answers, the MCP responses, the action log) is compared, ids and times normalised.
 //
-//   node tests/parity/ask-rule-e2e.mjs            # starts a TypeScript and a Rust test server on copies of one demo board
-//   node tests/parity/ask-rule-e2e.mjs --keep     # and leaves them running
+//   node scripts/ask-rule-e2e.mjs            # starts a TypeScript and a Rust test server on copies of one demo board
+//   node scripts/ask-rule-e2e.mjs --keep     # and leaves them running
 //
 // The servers run no agents: the run is a row and a folder, as scripts/mcp-diff.mjs makes them. Exits 1 on a difference.
 
@@ -18,7 +18,7 @@ import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 
-const root = fileURLToPath(new URL("../..", import.meta.url))
+const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const huntaway = path.join(root, "apps/server/bin/huntaway")
 const AT = "2026-11-30T00:00:00.000Z"

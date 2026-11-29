@@ -186,8 +186,21 @@ built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's a
 requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
 key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
 `OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
-waits, prompts and approval rules behind `McpHooks`/`Rules` with R4.2, R4.4 and R4.5 (until then an ask is refused and
-an assistant's board calls too); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
+waits behind `McpHooks` with R4.4 (the prompts and approval rules came with R4.2 and R4.5); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
+
+R4.2 and R4.5 were done in HE-141 ahead of R3.4 ([01-crates.md](01-crates.md#as-built-in-r42-and-r45-permissions-questions-approval-rules-and-the-hooks)):
+`huntaway_runs::permissions` (Permissions, Questions, UserMessages, ApprovalRules), `permissions.*`,
+`approvalRules.*` and `threads.answerQuestion` served, huntaway-mcp's real hooks, and `huntaway-hooks`' three
+binaries. Checked: Permissions.test.ts (32 cases), Questions.test.ts (6), ApprovalRules.test.ts (6) and the hooks'
+tests ported; `wire-diff.mjs` on the demo board (24 cases, the same but 2 known: a nested value's decode is worded by
+serde), on prompts fake-claude raised on a TypeScript host and read and answered on both (`wire-cases-permissions.json`
+with `tests/parity/permissions-setup.sh`, 38 the same), an ask rule end to end over MCP on both hosts
+(`scripts/ask-rule-e2e.mjs`, the same), `mcp-diff.mjs`'s "an assistant's board call" the same now, and the hooks
+on the same stdin as the TypeScript launcher's (`scripts/hooks-diff.mjs`, 36 of 36; `rust/hooks/tests/golden.rs`
+holds the binaries to the captured answers, and the median start under 5 ms). Left for R3.4: the `RunLink` (a decision
+written on the run's input, a late answer's message), `AgentRequests` handing `can_use_tool` lines on, `tasks.send`
+through `UserMessages`, and so the end to end with a real fake-claude run on the Rust host, which this checks with its
+own harness (the tests hand `on_control` the line, and the assistant line goes through `ClaudeOutput`).
 
 ## R5: git, GitHub, review, merge
 

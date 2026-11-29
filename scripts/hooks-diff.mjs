@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The hook commands on both hosts (HE-141, R4.5; docs/plan/rust/03-testing.md): each case of hook-cases.json run
+// The hook commands on both hosts (HE-141, R4.5; docs/plan/rust/03-testing.md): each case of tests/parity/hook-cases.json run
 // through the TypeScript launcher (`apps/server/bin/huntaway <hook> …`) and through the Rust server's binary
 // (`target/debug/huntaway-rs <hook> …`, which `cargo build -p huntaway-server` makes), with the same arguments,
 // environment and stdin; their exit codes, stdout and stderr compared byte for byte.
 //
-//   node tests/parity/hooks-diff.mjs [--rust <binary>] [--write-golden] [--quiet]
+//   node scripts/hooks-diff.mjs [--rust <binary>] [--write-golden] [--quiet]
 //
 // --rust names another binary that takes the hooks as its first argument (default target/debug/huntaway-rs; this
 // crate's own binaries are `target/debug/{approval-hook,gh-hook,gh-run}`, taken with --rust-bins). --write-golden
@@ -19,7 +19,8 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const here = dirname(fileURLToPath(import.meta.url))
-const root = join(here, "..", "..")
+const root = join(here, "..")
+const parity = join(root, "tests/parity")
 const args = process.argv.slice(2)
 const opt = (name) => {
   const i = args.indexOf(name)
@@ -30,7 +31,7 @@ const rustBins = args.includes("--rust-bins")
 const quiet = args.includes("--quiet")
 const ts = join(root, "apps/server/bin/huntaway")
 const fakeGh = join(root, "packages/testing/bin/fake-gh")
-const cases = JSON.parse(readFileSync(join(here, "hook-cases.json"), "utf8"))
+const cases = JSON.parse(readFileSync(join(parity, "hook-cases.json"), "utf8"))
 
 /** A fresh fake GitHub: the gh to run, and where gh-run makes its config folders. */
 const fakeGitHub = (dir) => {
@@ -45,7 +46,7 @@ const fakeGitHub = (dir) => {
 const run = (command, c) => {
   const dir = mkdtempSync(join(tmpdir(), "huntaway-hooks-diff-"))
   try {
-    const env = { PATH: process.env.PATH, HOME: dir, ...(c.hook === "gh-run" ? fakeGitHub(dir) : {}), ...(c.env ?? {}) }
+    const env = { PATH: process.env.PATH, HOME: dir, ...(c.hook === "gh-run" ? fakeGitHub(dir) : {}), ...c.env }
     const [program, ...pre] = command(c.hook)
     const out = spawnSync(program, [...pre, ...(c.args ?? [])], { input: c.stdin ?? "", encoding: "utf8", env })
     return { status: out.status, stdout: out.stdout, stderr: out.stderr }
@@ -76,7 +77,7 @@ for (const c of cases.cases) {
   for (const k of diffs) console.log(`  ${k}:\n    ts:   ${JSON.stringify(a[k])}\n    rust: ${JSON.stringify(b[k])}`)
 }
 if (args.includes("--write-golden")) {
-  writeFileSync(join(here, "hooks-golden.json"), `${JSON.stringify(golden, null, 2)}\n`)
+  writeFileSync(join(parity, "hooks-golden.json"), `${JSON.stringify(golden, null, 2)}\n`)
   console.log(`wrote ${golden.length} cases to tests/parity/hooks-golden.json`)
 } else {
   console.log(`${same} same, ${differ} differ`)

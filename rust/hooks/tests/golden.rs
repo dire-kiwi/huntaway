@@ -1,5 +1,5 @@
 //! The hooks' binaries held to what the TypeScript launcher answered for the same arguments, environment and stdin
-//! (tests/parity/hook-cases.json, captured into tests/parity/hooks-golden.json by `node tests/parity/hooks-diff.mjs
+//! (tests/parity/hook-cases.json, captured into tests/parity/hooks-golden.json by `node scripts/hooks-diff.mjs
 //! --write-golden`): the exit code, stdout and stderr, byte for byte. gh-run's cases run against packages/testing's
 //! fake gh, which needs Node: without it they are left out. And a hook's start: the median of 20 under 5 ms (R4.5).
 

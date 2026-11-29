@@ -122,6 +122,14 @@ Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own 
 `rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
 the recorded listings, without Node.
 
+## Hooks
+
+`scripts/hooks-diff.mjs` runs each case of `tests/parity/hook-cases.json` (approval-hook, gh-hook, gh-run against
+packages/testing's fake gh) through the TypeScript launcher and through `target/debug/huntaway-rs <hook>` (or, with
+`--rust-bins`, the hooks' own binaries) and compares exit codes, stdout and stderr byte for byte; `--write-golden` saves
+the TypeScript's answers to `tests/parity/hooks-golden.json`, which `rust/hooks/tests/golden.rs` holds the binaries to
+without Node (gh-run's cases need Node for the fake gh, and are left out without it).
+
 ## Folder
 
 The folder is the format that matters most, because no importer stands between the two servers. `folder-swap.sh`:
