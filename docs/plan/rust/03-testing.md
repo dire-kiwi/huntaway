@@ -278,6 +278,18 @@ Archive, workflows, settings sections, the docs, guide and learning pages), text
 (element-typed children, unwrapped `StyledText`, canvas-painted charts), React class names and styles the checks read
 (`.animate-slide-in-right`, `.fixed.inset-3`, `div.rounded-xl`), and React DOM details the mirror doesn't give
 (`#archived-tasks`, `[data-thread]`, `[data-merge-work]`, `[data-pen-label]`, a filter menu's `menuitemcheckbox`).
+
+The changes, code, review and merge files since (HE-141, one change): `changes`, `code`, `lineComments`, `compare`,
+`mergeWork`, `mergesInto`, `fixChecks`, `previewChecks`, `reviewerOptions`, `summarizers`, `worktreeSetup`,
+`githubCreate`, `asanaLinks`, `fanout`, `fanoutCodex` and `fanoutConfigs` pass on GPUI + TypeScript and GPUI + Rust
+(and `worktreeSetup` on React + Rust, with the Rust host's `projects.setupThread`). What they needed besides the
+views' nodes: the mirror keeps a scrolled-out element's box and scrolls it into its scroller to act on it (02-ui.md),
+a line of code's pieces as spans at their columns with the highlighter's colours (`code/spans.rs`), the Add project
+dialog (`new_project.rs`), the Asana picker (`asana.rs`), New task's harnesses, fan-outs and drafts (`harnesses.rs`),
+the merge-work marks and merges-into badges (`board/merge_badges.rs`, `board/reads.rs`) and sections
+(`task/merges.rs`), a project's own reviewers and summarizers (`settings/reviewers.rs`) and the worktree setup page
+(`worktree_setup.rs`). `githubClone` passes but for its last test, which runs the React app's Vite dev server (its
+StrictMode) and so has no GPUI counterpart: it stays out of the GPUI pairings.
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
@@ -591,10 +603,10 @@ beside it), so either cookie gets it.
 **The React+Rust pairing**, `HUNTAWAY_IMPL=rust pnpm test:ui` (every file, the React app on the Rust host through the
 launcher): 118 of 120 files, 352 of 354 tests, which `tests/parity/pairings.json`'s `react-rust` now lists (the 109
 above, and `asanaLinks`, `compare`, `confirmErrors`, `githubClone`, `hostPage`, `stacks` and the three workflows files,
-which the hosts' later work made pass). The two that fail need RPCs the Rust host answers `Unavailable`:
-`systemPromptPreview.test.mjs` (`projects.systemPrompt`, the project's prompt preview) and `worktreeSetup.test.mjs`
-(`projects.setupThread`, a folder's setup thread). They are R9.5's "done when" left: the pairing whole once those two
-are ported.
+which the hosts' later work made pass), and since `worktreeSetup.test.mjs` (`projects.setupThread`, ported in HE-141's
+changes and review work). The one that fails needs an RPC the Rust host answers `Unavailable`:
+`systemPromptPreview.test.mjs` (`projects.systemPrompt`, the project's prompt preview). It is R9.5's "done when" left:
+the pairing whole once it is ported.
 
 ## Tools for agents
 

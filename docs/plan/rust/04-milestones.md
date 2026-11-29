@@ -171,8 +171,7 @@ R3.4 and R3.5 are done in HE-141 for Claude runs ([01-crates.md](01-crates.md#as
 Prompts service in huntaway-agents. Checked: the pure cases (26), 35 of `Runs.test.ts`/`RunEnds.test.ts`, the same
 tasks and threads as the TypeScript host for a scripted flow (`rust/runs/scripts/runs-flow.mjs`) and for a run across the
 switch both ways (`tests/parity/runs-swap.sh`), wire cases, and the React app against the Rust host by hand (start,
-thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `SetupThread` (its RPC, `projects.setupThread`, isn't
-served), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
+thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
 isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
 the TypeScript server only), and what each area left out says in 01-crates.md.
 
@@ -448,8 +447,9 @@ R9.5's code is built in HE-141; the switch on each machine is the user's ([06-sw
   two `HUNTAWAY_NODE` cases (48 of 50) with `HUNTAWAY_IMPL=rust`, after fixing a steer written twice; wire-diff (1069
   same, 0 missing), mcp-diff, folder-swap, hosts-pairs, runs-flow (Claude, Codex, ACP) and runs-swap (every mode) the
   same; cli-diff 89 same and 3 known; the rehearsal check passing with 5 reads the Rust host doesn't serve on a
-  rehearsal. The React+Rust pairing (`HUNTAWAY_IMPL=rust pnpm test:ui`): 118 of 120 files; the two others need
-  `projects.systemPrompt` and `projects.setupThread`, which the Rust host answers `Unavailable` (its "done when" left).
+  rehearsal. The React+Rust pairing (`HUNTAWAY_IMPL=rust pnpm test:ui`): 119 of 120 files; the other needs
+  `projects.systemPrompt`, which the Rust host answers `Unavailable` (its "done when" left). `projects.setupThread` is
+  served (`huntaway-board`'s `projects::setup`, the server's `rpc/projects.rs`), with wire cases.
 - **Not done**: the TypeScript server's removal (one release after the switch: [06-switch.md](06-switch.md#the-last-step-one-release-later)),
   and publishing the Rust package under the `huntaway-server` name, which moves every release host onto it.
 

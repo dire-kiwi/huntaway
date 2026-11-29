@@ -247,17 +247,64 @@
       "uiState.test.mjs",
       "workflowPresets.test.mjs",
       "workflows.test.mjs",
-      "workflowWires.test.mjs"
+      "workflowWires.test.mjs",
+      "worktreeSetup.test.mjs"
     ]
   },
   "gpui-ts": {
     "ui": "gpui",
     "host": "ts",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "asanaLinks.test.mjs",
+      "board.test.mjs",
+      "changes.test.mjs",
+      "code.test.mjs",
+      "compare.test.mjs",
+      "fanout.test.mjs",
+      "fanoutCodex.test.mjs",
+      "fanoutConfigs.test.mjs",
+      "fixChecks.test.mjs",
+      "githubCreate.test.mjs",
+      "hideProjects.test.mjs",
+      "lineComments.test.mjs",
+      "liveUpdates.test.mjs",
+      "mergesInto.test.mjs",
+      "mergeWork.test.mjs",
+      "planTheme.test.mjs",
+      "previewChecks.test.mjs",
+      "profileBoard.test.mjs",
+      "reviewerOptions.test.mjs",
+      "select.test.mjs",
+      "summarizers.test.mjs",
+      "worktreeSetup.test.mjs"
+    ]
   },
   "gpui-rust": {
     "ui": "gpui",
     "host": "rust",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "asanaLinks.test.mjs",
+      "board.test.mjs",
+      "changes.test.mjs",
+      "code.test.mjs",
+      "compare.test.mjs",
+      "fanout.test.mjs",
+      "fanoutCodex.test.mjs",
+      "fanoutConfigs.test.mjs",
+      "fixChecks.test.mjs",
+      "githubCreate.test.mjs",
+      "hideProjects.test.mjs",
+      "lineComments.test.mjs",
+      "liveUpdates.test.mjs",
+      "mergesInto.test.mjs",
+      "mergeWork.test.mjs",
+      "planTheme.test.mjs",
+      "previewChecks.test.mjs",
+      "profileBoard.test.mjs",
+      "reviewerOptions.test.mjs",
+      "select.test.mjs",
+      "summarizers.test.mjs",
+      "worktreeSetup.test.mjs"
+    ]
   }
 }
