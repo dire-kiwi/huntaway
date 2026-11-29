@@ -221,6 +221,18 @@ impl WebFrames {
             let Some((scope, id)) = self.frame_of(&source, true) else {
                 return;
             };
+            // G5.5: a plugin page's link to the board's own page opens in the board (PluginFrame.tsx).
+            if let Some(path) = self.board_path(scope, &id, &url) {
+                self.send(
+                    scope,
+                    id,
+                    FrameEvent::Board {
+                        path,
+                        by_user: user_active(),
+                    },
+                );
+                return;
+            }
             if !openable(&url) {
                 return;
             }
@@ -248,6 +260,18 @@ impl WebFrames {
         let Some((scope, id)) = self.frame_of(&source, false) else {
             return;
         };
+        let plugin = get("iaPlugin");
+        if plugin.is_object() {
+            let message = js_sys::JSON::stringify(&plugin)
+                .ok()
+                .and_then(|s| s.as_string())
+                .and_then(|s| serde_json::from_str(&s).ok());
+            if let Some(message) = message {
+                let by_user = user_active();
+                self.send(scope, id, FrameEvent::Plugin { message, by_user });
+            }
+            return;
+        }
         if let Some(h) = get("iaHtmlHeight").as_f64() {
             self.send(scope, id, FrameEvent::Height(h as f32));
         } else if get("iaKey").as_string().as_deref() == Some("Escape") {
@@ -255,6 +279,19 @@ impl WebFrames {
         } else if let Some(wheel) = get("iaWheel").dyn_ref::<js_sys::Array>() {
             self.wheel(scope, &id, wheel);
         }
+    }
+
+    /// A link `url` of frame `id` that is the board's own page, in a frame whose board links are the board's: its path
+    /// with its query and hash.
+    fn board_path(&self, scope: u64, id: &SharedString, url: &str) -> Option<String> {
+        let inner = self.inner.borrow();
+        let f = inner.scopes.get(&scope)?.frames.get(id)?;
+        if !f.doc.board_links {
+            return None;
+        }
+        let at = web_sys::Url::new(url).ok()?;
+        let origin = web_sys::window()?.location().origin().ok()?;
+        (at.origin() == origin).then(|| format!("{}{}{}", at.pathname(), at.search(), at.hash()))
     }
 
     /// Whether the board has the user's activation from their own click or key in the frame (`followsFrameInput`).
@@ -448,6 +485,16 @@ impl FrameHost for WebFrames {
             }
         }
         let _ = web_sys::Url::revoke_object_url(&url);
+    }
+
+    fn post(&self, scope: u64, id: &SharedString, message: &str) {
+        let inner = self.inner.borrow();
+        let Some(f) = inner.scopes.get(&scope).and_then(|s| s.frames.get(id)) else {
+            return;
+        };
+        if let (Some(w), Ok(m)) = (f.iframe.content_window(), js_sys::JSON::parse(message)) {
+            let _ = w.post_message(&m, "*");
+        }
     }
 
     fn close(&self, scope: u64) {

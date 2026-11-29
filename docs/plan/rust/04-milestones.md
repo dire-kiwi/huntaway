@@ -274,6 +274,11 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
 
+R7.13 is built ([01-crates.md](01-crates.md#as-built-in-r713-the-plugin-host)): the open question's proposal, a Node
+plugin host (`apps/plugin-host`) the Rust host starts, with `huntaway-mcp::plugins` on the server's side;
+`plugins.list` and the docs plugin's MCP server are no longer known differences, and folder-swap carries a plugin's
+data both ways. Its UI half (the plugins' pages and settings sections) is G5.5's
+([02-ui.md](02-ui.md#as-built-plugin-pages-g55)).
 R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.

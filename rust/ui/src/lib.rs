@@ -39,6 +39,7 @@ pub mod model;
 pub mod new_task;
 pub mod parts;
 pub mod pens;
+pub mod plugins;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;

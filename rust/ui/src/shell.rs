@@ -38,6 +38,8 @@ pub struct Shell {
     /// G5.1/G5.2: the settings, a host's page or a project's settings, kept while the route stays on one of them (it
     /// follows the route between them itself).
     settings: Option<Entity<crate::settings::SettingsPage>>,
+    /// G5.5: a plugin's page, kept while the route stays on one.
+    plugin_page: Option<Entity<crate::plugins::PluginPage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -84,6 +86,7 @@ impl Shell {
             board: None,
             analytics: None,
             settings: None,
+            plugin_page: None,
             task_panel: None,
             any_page_panel: false,
             panel_drawn: None,
@@ -334,6 +337,26 @@ impl Shell {
             {
                 self.board = None;
                 self.settings_page(route, cx).into_any_element()
+            }
+            // G5.5: a plugin's page.
+            Route::Plugin { .. } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let page = match &self.plugin_page {
+                    Some(p) => p.clone(),
+                    None => {
+                        let (app, drawn) = (self.app.clone(), self.on_drawn.take());
+                        let page = cx.new(|cx| {
+                            let mut p = crate::plugins::PluginPage::new(app, cx);
+                            if let Some(f) = drawn {
+                                p.on_drawn(f);
+                            }
+                            p
+                        });
+                        self.plugin_page = Some(page.clone());
+                        page
+                    }
+                };
+                page.into_any_element()
             }
             other => {
                 self.board = None;
@@ -616,11 +639,19 @@ impl Render for Shell {
         }
         let settings_route =
             crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
+        let plugin_route =
+            matches!(route, Route::Plugin { .. }) && self.app.read(cx).client.is_some();
+        if !plugin_route {
+            self.plugin_page = None;
+        }
         if !settings_route {
             self.settings = None;
-            if let Some(drawn) = self.on_drawn.take() {
-                window.on_next_frame(move |_, _| drawn());
-            }
+        }
+        if !settings_route
+            && !plugin_route
+            && let Some(drawn) = self.on_drawn.take()
+        {
+            window.on_next_frame(move |_, _| drawn());
         }
         if board.profiles.is_empty() {
             return root

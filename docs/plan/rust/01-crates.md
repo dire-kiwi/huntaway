@@ -170,7 +170,8 @@ wire type's fields), adding what the wire adds; they move to `huntaway-board` wi
 server makes itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
 rows and publish its events, checked against folders the TS server made (`rust/server/tests/seed.rs`); they move to
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
-`settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
+`settings_sync_since` (the TS server writes them when it next starts on the folder). The docs plugin's database is the
+plugin host's to make (R7.13).
 
 #### As built in R7.10: speech
 
@@ -889,6 +890,57 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
   with the demo config pointed at an empty folder first), the same bytes over both transports.
 
+#### As built in R7.13: the plugin host
+
+The open question's proposal ([05](05-risks-and-open.md#open-questions), 5) is what is built: the Rust host runs the
+TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-kiwi/docs-huntaway`) and the example
+`notes` plugin run unchanged, at the cost of Node (and `pnpm install`) on the host.
+
+- **The plugin host** is `apps/plugin-host` (`huntaway-plugin-host`), a workspace package because it needs the
+  plugins and Effect installed beside it: the docs plugin at the same tarball URL as `apps/server`'s, `@huntaway/plugin`,
+  `effect`, `@effect/platform-node` and `@effect/sql-sqlite-node` (its `installed.ts` is `apps/server/src/plugins/
+  installed.ts`'s list, with `notes` on a demo board as `InstalledLive` has it: a plugin added there is added here).
+  `src/main.ts` is an entry point (vite.config.ts' entry list, and `runtime.test.ts`'s); `src/start.ts` is the TS
+  server's `start.ts` and `host.ts` where they touch the plugin's folder and database (`<data>/plugins/<id>/` 0700,
+  `plugin.db` 0600 in WAL, its migrations recorded in its own `migrations` table, `huntaway_secrets`, `files/`), so a
+  folder moves between the two hosts; `src/Plugins.ts` starts them in order (a bad id, a failed migration or `make`
+  listed with its error, as `Plugins.ts`), and runs pages, calls, tools (with their `offer`), instructions and routes
+  (an Effect `HttpRouter.toWebHandler` of every plugin's routes); `src/wire.ts` is the line.
+- **The line**: NDJSON on the child's stdin and stdout, its log on stderr (logged by the server as `plugins`). Either
+  side asks `{id, method, params}` and is answered `{id, ok}` or `{id, err: {reason, message, defect?}}`. The server
+  asks `start` (the data folder, host id and name: the answer is each plugin's `plugins.list` entry, whether it has
+  pages, its MCP server's listed tools, which have an `offer`, `preApproved` and `maxRequestBytes`, its calls' scopes
+  and its routes), `page`, `call`, `tool`, `instructions`, `offer` and `route`. The plugins ask for `PluginHost`'s
+  services: `boardUrl`, `profiles`, `profile`, `task` (`TaskRefs.resolve`), `project`, `sendToTask` (the runs area,
+  `source: "board"`), `emit` (a `plugin` board event), and `importable`/`importRows` for `PluginImport` (the board's
+  `IMPORTABLE` tables read by the Rust host, a BLOB as `{"$blob": <base64>}`).
+- **`huntaway-mcp::plugins`** is `Plugins.ts`: `peer` (the line, over any reader and writer), `services` (the board's
+  services, `run_context`/`caller_context`: what a plugin is told of a run, `IMPORTABLE`), and `Plugins` (`start`
+  spawns `node apps/plugin-host/src/main.ts [--demo]` from the checkout: `HUNTAWAY_NODE`, `HUNTAWAY_PLUGIN_HOST` name
+  others; `list`, `page`, `call` with the call's scope checked here, `route_for` and `route`). Each plugin's MCP server
+  is defined on `McpServers` (`define`, `DefinedServer`: its title, instructions and offers per run, `preApproved`,
+  its body limit; `defined()` is what launches serve runs, `known` includes them, `answer_for` answers
+  `initialize`/`tools/list` for the run and `resources/list`/`prompts/list` with none) and its tools added as
+  `RegisteredTool`s that run on the plugin host for an agent of this host (`ownThread`), through the dispatcher.
+- **The server**: `plugins_area.rs` starts it once the port is bound (`boardUrl` is the Public URL setting, else
+  `http://127.0.0.1:<bound port>`) and before recovery; `rpc/plugins.rs`; `http.rs` answers `/plugins/<id><path>` for a
+  running plugin's route (the board token unless the route is `public`), else the UI as before; `runs_area.rs` serves
+  runs the plugins' servers. A plugin that dies (not a `PluginError`) answers a defect: `plugins.page`/`call` a `Die`,
+  a tool a defect.
+- **Not ported**: restarting a plugin host that stopped (the host then runs no plugins until it restarts, and says
+  so in its log), and a host without Node or without `pnpm install` runs none. A plugin page's defect over the
+  websocket: the TS server answers an RPC `Defect` message there and its socket answers nothing more for that request
+  (seen in folder-swap with a malformed document); the Rust host answers an `Exit` with a `Die`.
+- **Checked**: `rust/mcp/tests/plugins.rs`, the cases of `Plugins.test.ts` (each plugin's database and migrations,
+  the server through the dispatcher with its event and refusals, instructions and offers per run, pages per slot,
+  calls' scopes, plugins that can't start, secrets, `PluginImport`), a route, and a plugin that dies, on the real plugin
+  host with `apps/plugin-host/tests/plugins.ts`'s plugins (skipped, saying so, where Node or `pnpm install` isn't: CI's
+  plain `cargo test`); the line in `plugins/tests.rs`. On the wire, `plugins.list` (its known difference gone) and
+  `plugins.page`/`plugins.call` (the docs plugin's pages, settings, a plugin or slot or call it hasn't) in
+  `wire-cases.json`; mcp-diff's docs server (its known difference gone: `tools/list`, `initialize` with the run's
+  instructions for three kinds of run, `resources/list`, `prompts/list`, calls and their refusals); folder-swap with a
+  board's legacy documents copied by the Rust host's plugin host and read by the TS host.
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -959,7 +1011,7 @@ from the TypeScript server unless said.
 | `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |
 | `learning/` | 2,515 | `huntaway-assistant::learning` | — |
 | `mcp/` | 6,644 | `huntaway-mcp` (`tool_calls`, `transport`, `tools`, `wait`) | Hand-written JSON-RPC, as now; tool input schemas written out as JSON and checked against the TypeScript server's `tools/list` (not `rmcp`, for the reasons Effect's `McpServer` was not used: [14-dropped-and-open.md](../14-dropped-and-open.md#decisions-taken-in-this-plan)) |
-| `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process (open question, [02-ui.md](02-ui.md#plugin-pages) and [05](05-risks-and-open.md#open-questions)) |
+| `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process, `apps/plugin-host` ([as built in R7.13](#as-built-in-r713-the-plugin-host)) |
 | `push/` | 1,028 | `huntaway-hosts::push` | `p256` (ECDH, ECDSA for VAPID), `hkdf`, `aes-gcm`, `sha2`: RFC 8291 and 8292 as `push/crypto.ts` |
 | `hosts/` | 5,258 | `huntaway-hosts::hosts` | `tokio-tungstenite` for dialled links, `ssh` (the CLI), `socket2` for mDNS's multicast interface, `if-addrs`; DNS messages by hand as `discovery/dns.ts` |
 | `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); libc's `openpty`, which **replaces the Python helper** (`python3` stops being needed; as built in R7.1, above) |
@@ -1071,5 +1123,5 @@ frame with `\n`.
 | --- | ---: | --- |
 | `import-legacy` (`cli/importLegacy/`) | 4,402 | It imports a `huntaway-legacy` board once, on the switch to the Effect server. A machine still on the legacy board switches with the TypeScript server first. `huntaway-rs import-legacy` says so |
 | The read-only server for a rehearsal (`ReadOnlyMain.ts`) | 451 | Ported late (R9.4), because a rehearsal folder is one of the formats a host must honour. Until then the Rust host refuses a folder whose `import.json` says `rehearsal`, naming the TypeScript server |
-| Running plugins in the server's process | — | A plugin is TypeScript on the server's `effect`. The Rust host runs them in a Node process of their own (R7.13), or the docs plugin is ported (open question) |
+| Running plugins in the server's process | — | A plugin is TypeScript on the server's `effect`. The Rust host runs them in a Node process of their own, the plugin host ([R7.13](#as-built-in-r713-the-plugin-host)) |
 | `codex-run`'s and `acp-run`'s TypeScript | (in `agents/`) | Ported: they become subcommands of `huntaway-rs`, started under the shim as now |

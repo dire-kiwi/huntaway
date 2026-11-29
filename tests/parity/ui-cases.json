@@ -967,9 +967,31 @@
     {
       "name": "settings.plugins",
       "path": "/settings/plugins",
-      "threshold": 2.2,
-      "outside": 1.5,
-      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.95%, 0.97% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is the GPUI shell at the same path"
+      "threshold": 1.9,
+      "outside": 0.9,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes, each with its own section of settings in a frame as tall as its page (G5.5). On an unseeded `--demo` server. Measured 1.65%, 0.63% outside text and icons (1.95% and 0.97% before G5.5 drew the frames): text edges, and the cards' bottom edges a pixel apart as each frame's height rounds. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "plugin.docs",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "mask": ["iframe"],
+      "threshold": 1.0,
+      "why": "G5.5: the docs plugin's first page (a redirect to the Default profile's documents) under its header, the frame left out (`mask`): what's outside the frame. On an unseeded `--demo` server. Measured 0.76% of what's left, 0.02% outside text and icons: text edges and the sidebar's status bar"
+    },
+    {
+      "name": "plugin.docs.frame",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "threshold": 0.5,
+      "why": "G5.5: the same page with the frame: the plugin's HTML in the frames layer, drawn by Chromium in both. Measured 0.15%, 0.00% outside text and icons"
+    },
+    {
+      "name": "plugin.notes",
+      "path": "/notes",
+      "steps": ["wait css=iframe", "sleep 1500"],
+      "threshold": 0.5,
+      "why": "G5.5: the example notes plugin's page, with its frame (the board's theme in the frame's :root). Measured 0.15%, 0.00% outside text and icons"
     },
     {
       "name": "settings.assistant",

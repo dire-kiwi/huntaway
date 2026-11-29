@@ -64,7 +64,7 @@ took, so `board.watch` with `events_only` before an area's writes gives its `hel
 `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
 answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
-A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
+A case can be a `known` difference, with why (`plugins.list` was one until R7.13 ran the plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
 writes the TypeScript side's messages, one `{case, transport, sent, got, events}` a line, for fixtures under
@@ -127,7 +127,8 @@ caller (a thread, a review, a learning thread, plan mode, a run with the machine
 transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
 kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
-the docs plugin's server (no plugins on the Rust host, R7.13) and an assistant's board call (the approval rules, R4.5).
+an assistant's board call (the approval rules, R4.5); the docs plugin's server was one until R7.13 (now its
+`tools/list`, `initialize` per kind of run, `resources/list`, `prompts/list` and calls are the same).
 Since R4.3/R4.4 the cases call the board's tools too (78 of them): every read tool on the demo board, the thread tools'
 refusals, the assistant's tracked work and suggestions, `request_user_input`'s card, waits on the fake GitHub's pull
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
