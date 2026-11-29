@@ -24,8 +24,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # Releases 9.9.9, 9.10.0 (the highest), 10.0.0-rc.1 (a prerelease) and 9.11.0 (a draft): each one's huntaway answers
 # --version as that release, else prints HUNTAWAY_RELEASE_UPDATES and then its arguments, one per line.
 mkdir -p "$tmp/build" "$tmp/assets" "$tmp/bin"
-release() { # <version> <prerelease> <draft> [<the version its huntaway says>]
-  top=huntaway-server-$1-$platform
+release() { # <version> <prerelease> <draft> [<the version its huntaway says>]; $pkg: the package (huntaway-server)
+  top=${pkg:-huntaway-server}-$1-$platform
   mkdir -p "$tmp/build/$top"
   cat > "$tmp/build/$top/huntaway" <<EOF
 #!/bin/sh
@@ -104,6 +104,17 @@ check "$odd" 7879 --data-dir "$odd"
 check "$tmp/home/.local/share/huntaway-effect" 7879 --version v10.0.0-rc.1
 [ "$(readlink "$tmp/servers/current")" = 10.0.0-rc.1 ] || fail "current doesn't point at 10.0.0-rc.1"
 out=$(run --version 9.11.0 2>&1) && fail "installed a draft: $out"
+# --rust (HE-141): the release's Rust server, beside the TypeScript one, with release updates off; installing the
+# TypeScript one again is the way back.
+{ jq '.[]' "$tmp/releases.json"; pkg=huntaway-rs-server release 9.10.0 false false; } | jq -s . > "$tmp/r" && mv "$tmp/r" "$tmp/releases.json"
+out=$(run --rust) || fail "the installer failed with --rust: $out"
+[ "$(readlink "$tmp/servers/current")" = rs-9.10.0 ] || fail "current doesn't point at rs-9.10.0: $(readlink "$tmp/servers/current")"
+serve=$(printf '%s\n' "$out" | sed -n 's/^  \(.* serve .*\) …$/\1/p')
+got=$(sh -c "$serve" 2>&1) || fail "$serve didn't run: $got"
+printf '%s\n' "$got" | grep -qxF 'updates=' || fail "release updates on for the Rust server: $serve gave: $got"
+out=$(run --version 9.10.0) || fail "the installer failed going back: $out"
+printf '%s\n' "$out" | grep -q 'already installed' || fail "9.10.0 wasn't kept installed: $out"
+[ "$(readlink "$tmp/servers/current")" = 9.10.0 ] || fail "current isn't back at 9.10.0: $(readlink "$tmp/servers/current")"
 # A tarball that isn't what GitHub's digest says is refused, and nothing of it is installed.
 echo tampered > "$tmp/build/huntaway-server-9.9.9-$platform/extra"
 tar -C "$tmp/build" -czf "$tmp/assets/huntaway-server-9.9.9-$platform.tar.gz" "huntaway-server-9.9.9-$platform"

@@ -35,6 +35,7 @@ mod archived;
 pub(crate) mod assistant;
 mod configs;
 mod experiments;
+pub use experiments::offer_old_ui; // G6.3
 mod host_page;
 mod hosts;
 mod network;

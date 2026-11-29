@@ -66,6 +66,7 @@ are also in [05-risks-and-open.md](05-risks-and-open.md#open-questions).
 | [03-testing.md](03-testing.md) | The parity tiers (wire, folder, ported cases, screens), the screen list and thresholds, the test tools, how CI runs them |
 | [04-milestones.md](04-milestones.md) | The tasks, each one agent and one pull request: what it needs, reads, and what "done" means; the UI screen by screen with its threshold |
 | [05-risks-and-open.md](05-risks-and-open.md) | What to check early, the risks, the open questions for the user, what was not verified |
+| [06-switch.md](06-switch.md) | How a machine switches from the TypeScript host to the Rust host and back, the UI's switch, what to check after, what is still different |
 
 An implementer reads this page, then [01-crates.md](01-crates.md) for the crate their task is in, then the Effect
 plan's page for the area ([06-server.md](../06-server.md), [07-agents.md](../07-agents.md),

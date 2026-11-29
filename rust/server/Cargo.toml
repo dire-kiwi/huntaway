@@ -52,5 +52,7 @@ getrandom = "0.3"
 serde_path_to_error = "0.1"
 
 [dev-dependencies]
+# rust/testing's fakes (fake-ssh for tests/hosts.rs), and whether to use them or Node's.
+huntaway-testing = { path = "../testing" }
 tempfile = "3"
 regex = "1"

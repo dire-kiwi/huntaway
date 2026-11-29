@@ -2,9 +2,9 @@
 //! driven in-process over `acp_run` as adapter.test.ts drives `node acp-run.ts`: a reply, permissions asked on the
 //! output and answered on the input, a question, an interrupt, a message held during a turn, a session continued, a
 //! signed-out agent, the model listing, an agent that dies, and the run's secrets. Every line it writes is a JSON
-//! object. Skipped (with a message) where there is no `node`.
+//! object. The fake is rust/testing's port of it with `HUNTAWAY_FAKES=rust` or no `node` (`cargo build -p
+//! huntaway-testing`); skipped (with a message) without either.
 
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,26 +14,27 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
 
-fn has_node() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
+/// rust/testing's fake-acp, else packages/testing's (a Node program); None without it.
+fn fake_acp_at() -> Option<std::path::PathBuf> {
+    if huntaway_testing::rust_fakes() {
+        return huntaway_testing::bin("fake-acp");
+    }
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/testing/bin/fake-acp");
+    Some(std::fs::canonicalize(&p).unwrap_or(p))
 }
 
 fn fake_acp() -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/testing/bin/fake-acp");
-    std::fs::canonicalize(&p)
-        .unwrap_or(p)
+    fake_acp_at()
+        .expect("a fake-acp")
         .to_string_lossy()
         .into_owned()
 }
 
-macro_rules! needs_node {
+macro_rules! needs_fake {
     () => {
-        if !has_node() {
-            eprintln!("skipped: no node on the PATH for fake-acp");
+        if fake_acp_at().is_none() {
+            eprintln!("skipped: no fake-acp (node, or cargo build -p huntaway-testing)");
             return;
         }
     };
@@ -257,7 +258,7 @@ fn with_board(prompt: &str, fields: Value, env: Vec<(&'static str, &'static str)
 
 #[tokio::test]
 async fn a_turn_the_session_started_the_model_and_mode_set_the_instructions_first_the_reply() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             fields: json!({"model": "fake-pro", "effort": "high", "mode": "bypassPermissions", "system_prompt": "Be brief."}),
@@ -323,7 +324,7 @@ async fn a_turn_the_session_started_the_model_and_mode_set_the_instructions_firs
 
 #[tokio::test]
 async fn a_permission_is_asked_on_the_output_and_answered_on_the_input() {
-    needs_node!();
+    needs_fake!();
     let run = |decision: &'static str| {
         drive(
             with_board("fake-ask-permission fake-edit", json!({}), vec![]),
@@ -396,7 +397,7 @@ async fn a_permission_is_asked_on_the_output_and_answered_on_the_input() {
 
 #[tokio::test]
 async fn without_the_board_permissions_are_refused_or_allowed_in_a_mode_that_asks_nothing() {
-    needs_node!();
+    needs_fake!();
     let refused = drive(
         Drive {
             stdin: "fake-ask-permission".into(),
@@ -427,7 +428,7 @@ async fn without_the_board_permissions_are_refused_or_allowed_in_a_mode_that_ask
 
 #[tokio::test]
 async fn a_question_is_asked_as_codexs_and_answered_with_the_option_chosen() {
-    needs_node!();
+    needs_fake!();
     let r = drive(with_board("fake-question", json!({}), vec![]), |v| {
         let mut acts = vec![];
         if v["method"] == "item/tool/requestUserInput" {
@@ -457,7 +458,7 @@ fn interrupt() -> Act {
 
 #[tokio::test]
 async fn an_interrupt_cancels_the_turn_which_ends_interrupted_its_open_request_no_longer_wanted() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         with_board(
             "fake-ask-permission fake-until-interrupted",
@@ -497,7 +498,7 @@ async fn an_interrupt_cancels_the_turn_which_ends_interrupted_its_open_request_n
 
 #[tokio::test]
 async fn a_message_during_a_turn_is_held_and_starts_the_next_one_echoed_then() {
-    needs_node!();
+    needs_fake!();
     let mut ended = 0;
     let r = drive(with_board("fake-ask-permission", json!({}), vec![]), move |v| {
         let mut acts = vec![];
@@ -559,7 +560,7 @@ async fn a_message_during_a_turn_is_held_and_starts_the_next_one_echoed_then() {
 
 #[tokio::test]
 async fn a_session_is_resumed_else_loaded_else_started_again_with_a_warning() {
-    needs_node!();
+    needs_fake!();
     let fields = json!({"session_id": "sess-old", "system_prompt": "Be brief."});
     let go = |env: Vec<(&'static str, &'static str)>| {
         drive(
@@ -603,7 +604,7 @@ async fn a_session_is_resumed_else_loaded_else_started_again_with_a_warning() {
 
 #[tokio::test]
 async fn a_continued_session_left_in_yolo_is_taken_out_of_it_or_the_run_fails_before_a_turn() {
-    needs_node!();
+    needs_fake!();
     let go = |fields: Value, env: Vec<(&'static str, &'static str)>, stdin: &str| {
         drive(
             Drive {
@@ -704,7 +705,7 @@ async fn a_continued_session_left_in_yolo_is_taken_out_of_it_or_the_run_fails_be
 
 #[tokio::test]
 async fn a_model_the_agent_lists_is_set_whatever_its_name_claudes_it_doesnt_is_the_agents_own() {
-    needs_node!();
+    needs_fake!();
     let env = vec![("FAKE_ACP_MODELS", "gemini-3,claude-opus-4-6")];
     let go = |model: &str| {
         drive(
@@ -740,7 +741,7 @@ async fn a_model_the_agent_lists_is_set_whatever_its_name_claudes_it_doesnt_is_t
 
 #[tokio::test]
 async fn a_signed_out_agent_fails_the_run_with_how_to_sign_in() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             env: vec![("FAKE_ACP_SIGNED_OUT", "1")],
@@ -761,7 +762,7 @@ async fn a_signed_out_agent_fails_the_run_with_how_to_sign_in() {
 
 #[tokio::test]
 async fn list_models_the_models_and_efforts_or_exit_3_for_a_sign_in() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             list_models: true,
@@ -803,7 +804,7 @@ async fn list_models_the_models_and_efforts_or_exit_3_for_a_sign_in() {
 
 #[tokio::test]
 async fn an_agent_that_exits_before_answering_fails_the_run_with_its_stderr() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             fields: json!({"program": "sh", "args": ["-c", "read line; echo 'it broke' >&2; exit 4"]}),
@@ -824,7 +825,7 @@ async fn an_agent_that_exits_before_answering_fails_the_run_with_its_stderr() {
 
 #[tokio::test]
 async fn an_agent_that_dies_mid_turn_its_request_no_longer_wanted_the_turn_failed_then_the_run() {
-    needs_node!();
+    needs_fake!();
     let r = drive(with_board("fake-crash", json!({}), vec![]), none).await;
     assert_eq!(r.code, 1);
     let resolved: Vec<&Value> = by_method(&r.out, Some("serverRequest/resolved"))
@@ -853,7 +854,7 @@ async fn an_agent_that_dies_mid_turn_its_request_no_longer_wanted_the_turn_faile
 
 #[tokio::test]
 async fn a_cancelled_prompt_the_agent_answers_with_an_error_ends_interrupted() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         with_board(
             "fake-until-interrupted",
@@ -878,7 +879,7 @@ async fn a_cancelled_prompt_the_agent_answers_with_an_error_ends_interrupted() {
 
 #[tokio::test]
 async fn an_agent_that_ignores_its_cancel_is_killed_with_what_it_started() {
-    needs_node!();
+    needs_fake!();
     let mut d = with_board(
         "fake-child fake-until-interrupted",
         json!({}),
@@ -922,7 +923,7 @@ async fn an_agent_that_ignores_its_cancel_is_killed_with_what_it_started() {
 
 #[tokio::test]
 async fn at_its_end_the_agents_input_is_closed_so_it_can_exit_by_itself() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             stdin: "Hello".into(),
@@ -937,7 +938,7 @@ async fn at_its_end_the_agents_input_is_closed_so_it_can_exit_by_itself() {
 
 #[tokio::test]
 async fn the_mcp_servers_secrets_dont_reach_the_output_nor_its_stderr() {
-    needs_node!();
+    needs_fake!();
     let secret = "s3cr3t-run-token-0123456789";
     let r = drive(
         Drive {
@@ -967,7 +968,7 @@ async fn the_mcp_servers_secrets_dont_reach_the_output_nor_its_stderr() {
 
 #[tokio::test]
 async fn an_agent_without_http_mcp_gets_the_boards_servers_through_mcp_stdio() {
-    needs_node!();
+    needs_fake!();
     let servers = json!([
         {"type": "http", "name": "huntaway", "url": "http://127.0.0.1:1/api/mcp/r/huntaway", "headers": [{"name": "Authorization", "value": "Bearer abc"}]},
         {"name": "notes", "command": "notes-mcp", "args": ["x"], "env": [{"name": "A", "value": "b"}]},
@@ -1003,7 +1004,7 @@ async fn an_agent_without_http_mcp_gets_the_boards_servers_through_mcp_stdio() {
 
 #[tokio::test]
 async fn the_input_must_start_with_the_prompt_and_a_spec_must_be_one() {
-    needs_node!();
+    needs_fake!();
     let r = drive(
         Drive {
             fields: json!({"input": true}),

@@ -27,5 +27,7 @@ chrono = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
+# Where the fakes are (rust/testing's fake-codex, fake-acp, fake-app-server), and whether to use them or Node's.
+huntaway-testing = { path = "../testing" }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }

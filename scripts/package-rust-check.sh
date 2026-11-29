@@ -7,7 +7,8 @@
 # - `huntaway --version` prints `huntaway <version>` (default: build.json's), which a host installing it checks, with
 #   no HUNTAWAY_IMPL in the environment (the package's launcher runs huntaway-rs by itself);
 # - the packaged server starts on 127.0.0.1, on a free port (--port 0), on a fresh data folder under $TMPDIR, with no
-#   agents, answers /api/health with this version and build.json's commit, serves the UI from ui/, and starts the
+#   agents, answers /api/health with this version and build.json's commit, serves the UI (web/'s GPUI build at /, ui/'s
+#   React app behind the `huntaway_ui=react` cookie, G6.3), and starts the
 #   plugin host from plugin-host/ (its docs plugin says it started), where there is a Node for it;
 # - the approval hook answers through the packaged huntaway (huntaway-rs approval-hook), and the hook program beside it.
 # It stops the server it started, by its PID, whatever happens, and removes its data folder.
@@ -56,6 +57,13 @@ echo "health: $health"
 grep -q "\"version\":\"$version\"" <<< "$health" || fail "/api/health doesn't report version $version"
 grep -q "\"commit\":\"$commit\"" <<< "$health" || fail "/api/health doesn't report build.json's commit $commit"
 curl -fsS "$url/" | grep -qi '<html' || { cat "$tmp/log" >&2; fail "$url/ doesn't serve the UI (ui/index.html)"; }
+# G6.3: the GPUI build at / where the package has it, the React app behind the `huntaway_ui=react` cookie.
+react=$(curl -fsS -H 'cookie: huntaway_ui=react' "$url/")
+cmp -s <(printf '%s' "$react") <(printf '%s' "$(cat "$rel/ui/index.html")") || fail "$url/ with huntaway_ui=react isn't ui/index.html"
+if [[ -d $rel/web ]]; then
+  cmp -s <(printf '%s' "$(curl -fsS "$url/")") <(printf '%s' "$(cat "$rel/web/index.html")") || fail "$url/ isn't web/index.html (the GPUI build)"
+  echo "ui: the GPUI build at /, the React app behind huntaway_ui=react"
+fi
 node=$rel/node/bin/node
 [[ -x $node ]] || node=$(command -v node || true)
 if [[ -n $node ]] && "$node" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)'; then

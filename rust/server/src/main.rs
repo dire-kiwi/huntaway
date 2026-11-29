@@ -20,7 +20,7 @@ use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
 use huntaway_server::board::Board;
 use huntaway_server::cli::{self, Run};
 use huntaway_server::seed::Seeder;
-use huntaway_server::{http, lifecycle, rpc, telemetry_cli};
+use huntaway_server::{http, lifecycle, rpc, telemetry_cli, ui};
 use huntaway_store::datadir::files::ImportRecord;
 use huntaway_update::supervisor::Supervisor;
 
@@ -313,8 +313,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .ensure_profiles(&config.profiles)
         .map_err(StartupError)?;
     seeder.profile_folders().map_err(StartupError)?;
-    let ui = config.ui_root();
-    if !ui.join("index.html").is_file() {
+    let (ui, web, _) = ui::builds_of(&config);
+    if !ui.join("index.html").is_file() && !web.join("index.html").is_file() {
         tracing::warn!(
             "no built UI in {}/: run pnpm build, or give --ui-dir",
             ui.display()

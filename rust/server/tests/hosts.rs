@@ -810,16 +810,16 @@ async fn the_hub_sends_a_profiles_assistant_to_its_host() {
     );
 }
 
-/// Node, for scripts/fake-ssh.mjs: `HUNTAWAY_NODE`, else `node` on PATH; None (the test is skipped, saying so)
-/// where there's none.
-fn node() -> Option<String> {
+/// The stand-in ssh's command line: rust/testing's fake-ssh (with `HUNTAWAY_FAKES=rust`, or no node; `cargo build -p
+/// huntaway-testing`), else scripts/fake-ssh.mjs under `HUNTAWAY_NODE`, else `node` on PATH; None (the test is
+/// skipped, saying so) without either.
+fn fake_ssh() -> Option<String> {
+    if huntaway_testing::rust_fakes() {
+        return huntaway_testing::bin("fake-ssh").map(|p| format!("'{}'", p.display()));
+    }
     let node = std::env::var("HUNTAWAY_NODE").unwrap_or_else(|_| "node".into());
-    std::process::Command::new(&node)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|_| node)
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fake-ssh.mjs");
+    huntaway_testing::has_node().then(|| format!("{node} '{}'", script.display()))
 }
 
 /// A port nothing listens on now.
@@ -833,11 +833,11 @@ fn free_port() -> u16 {
 
 // hosts.test.ts's SSH case: a hub links a host over SSH, the forced command (this build's `ssh-host`) gives its token,
 // and the hub follows it through a tunnel; ssh runs as the specification says. The stand-in ssh is
-// scripts/fake-ssh.mjs: no sshd, no key installed anywhere.
+// rust/testing's fake-ssh or scripts/fake-ssh.mjs (`fake_ssh`): no sshd, no key installed anywhere.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
-    let Some(node) = node() else {
-        eprintln!("skipped: no node for scripts/fake-ssh.mjs");
+    let Some(ssh) = fake_ssh() else {
+        eprintln!("skipped: no fake ssh (node, or cargo build -p huntaway-testing)");
         return;
     };
     let root = tempfile::tempdir().unwrap();
@@ -846,17 +846,15 @@ async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
     // `ssh-host` reads the board token from the data folder.
     std::fs::write(host_dir.join("auth_token"), "host-token-6\n").unwrap();
     let host = serve(&host_dir, "host-token-6", None, &[], None);
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let fake = root.path().join("ssh");
     let env = root.path().join("fake-ssh.env");
     let log = root.path().join("fake-ssh.log");
     std::fs::write(
         &fake,
         format!(
-            "#!/bin/sh\nFAKE_SSH_ENV={} FAKE_SSH_LOG={} exec {node} {} \"$@\"\n",
+            "#!/bin/sh\nFAKE_SSH_ENV={} FAKE_SSH_LOG={} exec {ssh} \"$@\"\n",
             env.display(),
             log.display(),
-            checkout.join("scripts/fake-ssh.mjs").display()
         ),
     )
     .unwrap();

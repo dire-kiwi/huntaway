@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, Response, StatusCode, header};
+use huntaway_platform::config::ServerConfig;
 
 /// The types of the files the build compresses (`compressibleTypes` in routes.ts).
 fn compressible_type(extension: &str) -> Option<&'static str> {
@@ -147,11 +148,147 @@ fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The UI's answer to a GET of `url` (a path and query).
-pub async fn serve(root: &Path, method: &Method, url: &str, headers: &HeaderMap) -> Response<Body> {
-    if !root.join("index.html").is_file() {
-        return text(StatusCode::NOT_FOUND, "no UI here: run pnpm build".into());
+/// G6.3 (docs/plan/rust/06-switch.md): the cookie that picks the UI a browser gets, for the one release the React app
+/// is kept as the way back: `react` for the React app, `gpui` for the GPUI one (routes.ts `UI_COOKIE`).
+pub const UI_COOKIE: &str = "huntaway_ui";
+
+/// Which build a page gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiBuild {
+    React,
+    Gpui,
+}
+
+impl UiBuild {
+    /// `HUNTAWAY_UI`'s: `gpui` makes the GPUI build the default, anything else the React app (React stays the default
+    /// until the GPUI UI passes the UI checks whole, G6.3's "done when").
+    pub fn default_from(value: Option<&str>) -> UiBuild {
+        if value == Some("gpui") {
+            UiBuild::Gpui
+        } else {
+            UiBuild::React
+        }
     }
+}
+
+/// The UI a request's `Cookie` headers ask for with `huntaway_ui`, if they do (routes.ts `cookieUi`).
+pub fn cookie_ui(headers: &HeaderMap) -> Option<UiBuild> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|part| {
+            let (name, value) = part.split_once('=')?;
+            if name.trim() != UI_COOKIE {
+                return None;
+            }
+            match value.trim() {
+                "react" => Some(UiBuild::React),
+                "gpui" => Some(UiBuild::Gpui),
+                _ => None,
+            }
+        })
+}
+
+/// The two builds (routes.ts `StaticUi`, G6.3): the React app and the GPUI web build, and which one a page with no
+/// cookie gets.
+pub struct Builds<'a> {
+    pub react: &'a Path,
+    pub web: &'a Path,
+    pub default: UiBuild,
+}
+
+/// The server's builds, as routes.ts finds them: the React app at `ui_root` (`--ui-dir`, else apps/web/dist; a
+/// release's `ui/`); the GPUI web build at `HUNTAWAY_WEB_DIR`, else the `web/` beside a given UI folder (a release's),
+/// else the checkout's rust/web/dist; `HUNTAWAY_UI=gpui` makes the GPUI build the default (React is, until G6.3 is done).
+pub fn builds_of(config: &ServerConfig) -> (PathBuf, PathBuf, UiBuild) {
+    let var = |name: &str| {
+        config
+            .huntaway_env
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    let web = match (
+        var("HUNTAWAY_WEB_DIR").filter(|v| !v.is_empty()),
+        &config.ui_dir,
+    ) {
+        (Some(dir), _) => PathBuf::from(dir),
+        (None, Some(ui)) => ui.parent().unwrap_or(Path::new("/")).join("web"),
+        (None, None) => config
+            .source_dir
+            .clone()
+            .or_else(huntaway_platform::config::this_checkout)
+            .map(|c| c.join("rust/web/dist"))
+            .unwrap_or_else(|| PathBuf::from("rust/web/dist")),
+    };
+    (
+        config.ui_root(),
+        web,
+        UiBuild::default_from(var("HUNTAWAY_UI")),
+    )
+}
+
+/// The UI's answer to a GET of `url` (a path and query): from the build the page's `huntaway_ui` cookie names, else the
+/// default one; a build that isn't there gives way to the other, and a file the chosen build doesn't have is looked for
+/// in the other, so a page loaded before a switch still gets its own files. `Vary: Cookie` on every answer.
+pub async fn serve(
+    builds: &Builds<'_>,
+    method: &Method,
+    url: &str,
+    headers: &HeaderMap,
+) -> Response<Body> {
+    let wanted = cookie_ui(headers).unwrap_or(builds.default);
+    let order = match wanted {
+        UiBuild::React => [builds.react, builds.web],
+        UiBuild::Gpui => [builds.web, builds.react],
+    };
+    let mut answer: Option<Response<Body>> = None;
+    for root in order {
+        if !root.join("index.html").is_file() {
+            continue;
+        }
+        match serve_in(root, method, url, headers).await {
+            Ok(r) => {
+                answer = Some(r);
+                break;
+            }
+            Err(not_found) => {
+                answer.get_or_insert(*not_found);
+            }
+        }
+    }
+    let Some(mut r) = answer else {
+        return text(StatusCode::NOT_FOUND, "no UI here: run pnpm build".into());
+    };
+    let vary = match r.headers().get(header::VARY).and_then(|v| v.to_str().ok()) {
+        Some(v) => format!("{v}, Cookie"),
+        None => "Cookie".into(),
+    };
+    if let Ok(vary) = HeaderValue::from_str(&vary) {
+        r.headers_mut().insert(header::VARY, vary);
+    }
+    // The builds this server has, for a page's "Use the new UI" switch (apps/web/src/state/uiBuild.ts; routes.ts).
+    let has = |root: &Path| root.join("index.html").is_file();
+    let built: Vec<&str> = [(builds.react, "react"), (builds.web, "gpui")]
+        .into_iter()
+        .filter(|(root, _)| has(root))
+        .map(|(_, name)| name)
+        .collect();
+    if let Ok(v) = HeaderValue::from_str(&built.join(",")) {
+        r.headers_mut().insert("x-huntaway-ui-builds", v);
+    }
+    r
+}
+
+/// One build's answer: `Err` with the 404 when it has no such file.
+async fn serve_in(
+    root: &Path,
+    method: &Method,
+    url: &str,
+    headers: &HeaderMap,
+) -> Result<Response<Body>, Box<Response<Body>>> {
     let (pathname, query) = match url.find('?') {
         Some(i) => (&url[..i], &url[i..]),
         None => (url, ""),
@@ -215,9 +352,9 @@ pub async fn serve(root: &Path, method: &Method, url: &str, headers: &HeaderMap)
                     "no-cache"
                 }),
             );
-            r
+            Ok(r)
         }
-        Err(not_found) => *not_found,
+        Err(not_found) => Err(not_found),
     }
 }
 
@@ -397,6 +534,23 @@ mod tests {
         assert_eq!(resolve(root, "/../../etc/passwd"), None);
         assert_eq!(resolve(root, "/%2e%2e/etc/passwd"), None);
         assert_eq!(resolve(root, "/a%00b"), None);
+    }
+
+    #[test]
+    fn the_cookie_picks_the_build() {
+        let with = |cookie: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(header::COOKIE, HeaderValue::from_str(cookie).unwrap());
+            cookie_ui(&h)
+        };
+        assert_eq!(with("x=1; huntaway_ui=react; y=2"), Some(UiBuild::React));
+        assert_eq!(with("huntaway_ui=gpui"), Some(UiBuild::Gpui));
+        assert_eq!(with("huntaway_ui=other"), None);
+        assert_eq!(with("my_huntaway_ui=react"), None);
+        assert_eq!(cookie_ui(&HeaderMap::new()), None);
+        assert_eq!(UiBuild::default_from(Some("react")), UiBuild::React);
+        assert_eq!(UiBuild::default_from(None), UiBuild::React);
+        assert_eq!(UiBuild::default_from(Some("gpui")), UiBuild::Gpui);
     }
 
     #[test]

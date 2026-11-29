@@ -13,9 +13,10 @@
 //   --allow-error <regex>   don't fail on page and console errors that match (repeatable)
 //   --chromium <path>       default $CHROMIUM, else /usr/bin/chromium, else Playwright's own browser
 //                           (`pnpm exec playwright-core install chromium` at the top of the checkout)
-//   --ui gpui               the server serves the GPUI build (rust/web/dist, --ui-dir): the browser gets WebGPU and
-//                           WebGL on SwiftShader, and `goto` waits for the accessibility mirror's first frame, which the
-//                           steps find things in (HE-141)
+//   --ui react|gpui         which UI: the page is opened with that `huntaway_ui` cookie, which picks the build a
+//                           server gives at / (G6.3: the GPUI one unless it says react). Default react. With gpui the
+//                           browser gets WebGPU and WebGL on SwiftShader, and `goto` waits for the accessibility
+//                           mirror's first frame, which the steps find things in (HE-141)
 //
 // Steps (a <target> is a CSS or Playwright selector if it starts with # . [ // or css= text= role= and so on,
 // or tag[...]; anything else is text, matched case-insensitively against what's shown, then against
@@ -159,7 +160,7 @@ export const mirrored = (page) => page.waitForFunction(() => Number(document.bod
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
- * Options: url, token, size ("1900x1000"), touch (a touch screen), timeout (ms), allowErrors (regexes), chromium (path),
+ * Options: url, token, size ("1900x1000"), touch (a touch screen), ui ("react" or "gpui": the `huntaway_ui` cookie, default react), timeout (ms), allowErrors (regexes), chromium (path),
  * log (function), browser (one from `launch` to open a context of its own in, which `close` closes instead of the browser),
  * onMiss (an async function run each time a way of matching a target finds nothing, for ui-check's own tests).
  */
@@ -168,7 +169,8 @@ export async function open({
   token = "",
   size = "1900x1000",
   touch = false,
-  timeout = 5000,
+  // $HUNTAWAY_UI_STEP_TIMEOUT: CI's GPUI pairings, where the page renders WebGPU in software (SwiftShader) on 4 CPUs.
+  timeout = Number(process.env.HUNTAWAY_UI_STEP_TIMEOUT) || 5000,
   allowErrors = [],
   chromium = defaultChromium(),
   log = console.log,
@@ -181,6 +183,8 @@ export async function open({
   const [width, height] = parseSize(size)
   const browser = shared ?? (await launch(chromium, { ui }))
   const context = await browser.newContext({ viewport: { width, height }, ...(touch && { hasTouch: true, isMobile: true }) })
+  // G6.3: the servers give the GPUI build at / unless the `huntaway_ui` cookie asks for the React app, which steps drive.
+  await context.addCookies([{ name: "huntaway_ui", value: ui, url: base }])
   // Signed in before the app's first script runs, so any page can be opened directly. Init scripts run in
   // every frame, and plans render in a sandboxed frame where touching localStorage throws: only the app's own page.
   if (token)

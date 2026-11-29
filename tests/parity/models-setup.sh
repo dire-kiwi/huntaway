@@ -7,16 +7,18 @@
 #
 #   node scripts/wire-diff.mjs --ts <ts env> --rust <rust env> --cases tests/parity/wire-cases-models.json
 #
-# and stop both with `scripts/test-server.sh stop <data dir>` (each env file's HUNTAWAY_TEST_DATA_DIR).
+# and stop both with `scripts/test-server.sh stop <data dir>` (each env file's HUNTAWAY_TEST_DATA_DIR). With
+# HUNTAWAY_FAKES=rust the fakes are rust/testing's (tests/parity/fakes.sh).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${TMPDIR:-/tmp}/models-setup.$$
 mkdir -p "$out"
-fakes=$root/packages/testing/bin
-export PATH="$fakes:$PATH"
-"$root/scripts/test-server.sh" --seed --no-agents --codex-bin "$fakes/fake-codex" > "$out/ts-env"
+# shellcheck source=tests/parity/fakes.sh
+. "$root/tests/parity/fakes.sh"
+export PATH="$fakes_dir:$PATH"
+"$root/scripts/test-server.sh" --seed --no-agents --codex-bin "$fake_codex" > "$out/ts-env"
 # shellcheck disable=SC1091
 . "$out/ts-env"
-"$root/scripts/test-server.sh" --rust --no-agents --codex-bin "$fakes/fake-codex" --from="$HUNTAWAY_TEST_DATA_DIR" > "$out/rust-env"
+"$root/scripts/test-server.sh" --rust --no-agents --codex-bin "$fake_codex" --from="$HUNTAWAY_TEST_DATA_DIR" > "$out/rust-env"
 echo "ts=$out/ts-env"
 echo "rust=$out/rust-env"
