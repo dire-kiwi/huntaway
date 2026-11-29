@@ -34,7 +34,21 @@ const toolsOf = async (...modules) => {
   for (const m of modules) for (const v of Object.values(await import(join(src, m)))) if (Tool.isUserDefined(v) && !found.includes(v)) found.push(v)
   return found
 }
-const boardModules = ["a2ui", "automations", "connections", "learning", "pens", "projects", "questions", "review", "suggestions", "tasks", "tracking", "wait", "workflows"]
+const boardModules = [
+  "a2ui",
+  "automations",
+  "connections",
+  "learning",
+  "pens",
+  "projects",
+  "questions",
+  "review",
+  "suggestions",
+  "tasks",
+  "tracking",
+  "wait",
+  "workflows",
+]
 const board = await toolsOf(...boardModules.map((m) => `mcp/tools/${m}.ts`), "browser/renderTools.ts")
 const ranked = BOARD_TOOLS.map((name) => board.find((t) => t.name === name) ?? assert.fail(`the board's tool ${name}`))
 const { GH_TOOLS } = await import(join(src, "mcp", "tools", "gh.ts"))
@@ -52,7 +66,8 @@ const check = (filter, where) => {
   const expected = filter.annotations?.expected
   if (representation === undefined) {
     // A filter only for the JSON Schema (wait's `shownBounds`): it must pass anything.
-    for (const v of [0, -1, 1e9, 1.5, "", "x", true, null, [], {}]) assert.ok(filter.run(v, undefined, {}) === true || filter.run(v, undefined, {}) === undefined, `${where}: an opaque filter that fails ${v}`)
+    for (const v of [0, -1, 1e9, 1.5, "", "x", true, null, [], {}])
+      assert.ok(filter.run(v, undefined, {}) === true || filter.run(v, undefined, {}) === undefined, `${where}: an opaque filter that fails ${v}`)
     return { id: "none" }
   }
   const id = representation.id.replace(/^effect\/schema\//, "")
@@ -167,7 +182,7 @@ const wrongs = (n) => {
   if (n.type === "literal") out.push(`${n.value}x`)
   if (n.type === "union") for (const m of n.members) out.push(...wrongs(m).slice(6))
   if (n.type === "array" && n.rest.length > 0) for (const w of wrongs(n.rest[0])) out.push([valid(n.rest[0]), w])
-  if (n.type === "object" && n.index.length > 0) for (const w of wrongs(n.index[0])) out.push({ k: w, "7": valid(n.index[0]) })
+  if (n.type === "object" && n.index.length > 0) for (const w of wrongs(n.index[0])) out.push({ k: w, 7: valid(n.index[0]) })
   return out
 }
 
@@ -224,4 +239,6 @@ mkdirSync(join(crate, "src", "fixtures"), { recursive: true })
 mkdirSync(join(crate, "tests", "fixtures"), { recursive: true })
 writeFileSync(join(crate, "src", "fixtures", "params.json"), `${JSON.stringify(catalog, null, 1)}\n`)
 writeFileSync(join(crate, "tests", "fixtures", "decode.json"), `[\n${cases.map((c) => JSON.stringify(c)).join(",\n")}\n]\n`)
-console.log(`${catalog.reduce((n, s) => n + s.tools.length, 0)} tools' parameters, ${cases.length} decoding cases (${cases.filter((c) => c[3] !== null).length} errors) written`)
+console.log(
+  `${catalog.reduce((n, s) => n + s.tools.length, 0)} tools' parameters, ${cases.length} decoding cases (${cases.filter((c) => c[3] !== null).length} errors) written`,
+)

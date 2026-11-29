@@ -57,8 +57,18 @@ function parseArgs(argv) {
     else if (a === "--keep") o.keep = true
     else if (a === "--quiet") o.quiet = true
     else if (a === "-h" || a === "--help") {
-      const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1)
-      console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith("//"))).join("\n"))
+      const lines = fs
+        .readFileSync(fileURLToPath(import.meta.url), "utf8")
+        .split("\n")
+        .slice(1)
+      console.log(
+        lines
+          .slice(
+            0,
+            lines.findIndex((l) => !l.startsWith("//")),
+          )
+          .join("\n"),
+      )
       process.exit(0)
     } else usage(`unknown argument ${a}`)
   }
@@ -121,14 +131,25 @@ function addRuns(dir, runs) {
     const profile = db.prepare("SELECT id FROM profiles ORDER BY created_at LIMIT 1").get()?.id
     if (!profile) throw new Error(`no profile in ${dir}`)
     const insertTask = (id, extra) => {
-      const cols = { id, profile_id: profile, title: `mcp-diff ${id}`, status: "in_progress", running: 1, last_activity_at: AT, created_at: AT, updated_at: AT, ...extra }
+      const cols = {
+        id,
+        profile_id: profile,
+        title: `mcp-diff ${id}`,
+        status: "in_progress",
+        running: 1,
+        last_activity_at: AT,
+        created_at: AT,
+        updated_at: AT,
+        ...extra,
+      }
       const names = Object.keys(cols)
       db.prepare(`INSERT INTO tasks (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...Object.values(cols))
       return id
     }
     const thread = insertTask(runId("task thread"), {})
     const assistant =
-      db.prepare("SELECT id FROM tasks WHERE profile_id = ? AND task_type = 'assistant'").get(profile)?.id ?? insertTask(runId("task assistant"), { task_type: "assistant" })
+      db.prepare("SELECT id FROM tasks WHERE profile_id = ? AND task_type = 'assistant'").get(profile)?.id ??
+      insertTask(runId("task assistant"), { task_type: "assistant" })
     const tasks = {
       thread,
       review: insertTask(runId("task review"), { kind: "review", parent_id: thread }),
@@ -163,14 +184,17 @@ const runSecret = (token, run) => crypto.createHmac("sha256", token).update(`mcp
 /** Every request of a case: one for each run, server and auth. */
 function expand(c) {
   const out = []
-  for (const run of c.runs) for (const server of c.servers) for (const auth of c.auths ?? ["run"]) out.push({ ...c, run, server, auth, label: `${c.name} [${run} ${server}${auth === "run" ? "" : ` ${auth}`}]` })
+  for (const run of c.runs)
+    for (const server of c.servers)
+      for (const auth of c.auths ?? ["run"]) out.push({ ...c, run, server, auth, label: `${c.name} [${run} ${server}${auth === "run" ? "" : ` ${auth}`}]` })
   return out
 }
 
 async function send(host, r) {
   const run = runId(r.run)
   const headers = { accept: r.accept ?? "application/json" }
-  const secret = r.auth === "run" ? runSecret(host.token, run) : r.auth === "board" ? host.token : r.auth === "other" ? runSecret(host.token, runId("plan")) : null
+  const secret =
+    r.auth === "run" ? runSecret(host.token, run) : r.auth === "board" ? host.token : r.auth === "other" ? runSecret(host.token, runId("plan")) : null
   if (secret !== null) headers.authorization = `Bearer ${secret}`
   if (r.lastEventId !== undefined) headers["last-event-id"] = r.lastEventId
   const body = r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body
@@ -231,7 +255,8 @@ function differences(a, b, at = "") {
   if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
     const ka = Object.keys(a)
     const kb = Object.keys(b)
-    if (!Array.isArray(a) && ka.join() !== kb.join() && ka.toSorted().join() === kb.toSorted().join()) return [{ at: at || "(root)", a: `keys ${ka.join(",")}`, b: `keys ${kb.join(",")}` }]
+    if (!Array.isArray(a) && ka.join() !== kb.join() && ka.toSorted().join() === kb.toSorted().join())
+      return [{ at: at || "(root)", a: `keys ${ka.join(",")}`, b: `keys ${kb.join(",")}` }]
     const out = []
     for (const k of new Set([...ka, ...kb])) out.push(...differences(a[k], b[k], `${at}${Array.isArray(a) ? `[${k}]` : `.${k}`}`))
     return out

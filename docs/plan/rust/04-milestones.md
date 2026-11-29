@@ -124,6 +124,16 @@ the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before go
 | R4.4 | Approvals and wait | `Approvals` and the tools that always ask; `Wait`, `wait/`, `background_wait` | 1,400 | R4.3 | ../07 `wait` | Their cases |
 | R4.5 | Approval rules and hooks | `huntaway-shared` (approval rules, the shell reader, gh's rules); `ApprovalRules`; `huntaway-hooks`' three binaries, which the launcher runs | 3,000 (`packages/shared`, `agents/ApprovalRules`, `rules`, `hooks/`) | R4.2 | ../06 Hook commands | `hooks.test.ts` in `e2e-rust`; a hook's median start under 5 ms |
 
+R4.1 was done in HE-141 ahead of R3.2–R3.5 ([01-crates.md](01-crates.md#as-built-in-r41-the-mcp-dispatcher-huntaway-mcp)):
+`huntaway-mcp` with the dispatcher, `mcp_calls`, the HTTP, control and Codex transports, the `mcp-stdio` bridge, every
+built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's argument check; mounted in `huntaway-rs`;
+`tools/list` the TypeScript's for every server and audience, and `scripts/mcp-diff.mjs` the same on both hosts (93
+requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
+key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
+`OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
+waits, prompts and approval rules behind `McpHooks`/`Rules` with R4.2, R4.4 and R4.5 (until then an ask is refused and
+an assistant's board calls too); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
+
 ## R5: git, GitHub, review, merge
 
 | Task | Title | Does | Size | Needs | Read | Done when |

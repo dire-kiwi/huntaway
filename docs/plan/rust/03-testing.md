@@ -9,6 +9,7 @@ answers, files and pixels with the reference directly.
 | Tier | Where | Runs | Checks |
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
+| MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
@@ -66,6 +67,26 @@ takes as missing too. `huntaway-rs methods` lists the catalog: each method's tag
 `unavailable`. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host
 serves, so one that stops answering fails, and a cases file of methods still to come can be run without it to see
 what is left (`tests/parity/wire-cases-later.json`: the reads of R1.4's groups that reach unported areas).
+
+## MCP
+
+The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
+against a TypeScript and a Rust test server on copies of one demo board, to which it adds the same runs (a task of each
+kind, a live run of it, its folder's `mcp-run.json`) once both have started, so the runs' ids and secrets are the same
+on both. A case is a request (`body`, `raw` text, or a `tools/call`'s `call`; a method, an `accept`, a
+`Last-Event-ID`) to each of its `servers` for each of its `runs` and `auths`; what is compared is the status, the
+content type, `allow` and the body as JSON text (an event stream as its events, keepalives and progress left out, the
+call's id in an event id as `<call>`). The cases cover `initialize` and `tools/list` for every server and every kind of
+caller (a thread, a review, a learning thread, plan mode, a run with the machine's servers and a GitHub account), the
+transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
+kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
+too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
+the docs plugin's server (no plugins on the Rust host, R7.13), an assistant's board call (the approval rules, R4.5),
+and a board tool's real answer (R4.3). As R4.3 and later port tools, their calls join the cases and leave `known`.
+
+Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own messages for thousands of arguments
+`rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
+the recorded listings, without Node.
 
 ## Folder
 

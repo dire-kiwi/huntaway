@@ -106,7 +106,12 @@
       "servers": ["huntaway"],
       "call": { "name": "list_tasks", "arguments": { "status": "sideways" } }
     },
-    { "name": "a number out of range", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task_field", "arguments": { "task_id": "DEMO-1", "field": "description", "limit": 0 } } },
+    {
+      "name": "a number out of range",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "get_task_field", "arguments": { "task_id": "DEMO-1", "field": "description", "limit": 0 } }
+    },
     {
       "name": "too many items",
       "runs": ["thread"],
@@ -115,15 +120,36 @@
         "name": "request_user_input",
         "arguments": {
           "question": "q",
-          "options": [{ "label": "a" }, { "label": "b" }, { "label": "c" }, { "label": "d" }, { "label": "e" }, { "label": "f" }, { "label": "g" }, { "label": "h" }, { "label": "i" }, { "label": "j" }]
+          "options": [
+            { "label": "a" },
+            { "label": "b" },
+            { "label": "c" },
+            { "label": "d" },
+            { "label": "e" },
+            { "label": "f" },
+            { "label": "g" },
+            { "label": "h" },
+            { "label": "i" },
+            { "label": "j" }
+          ]
         }
       }
     },
     { "name": "a gh tool's wrong argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "pr": 5 } } },
     { "name": "a gh tool's guessed argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "number": 5 } } },
     { "name": "a desktop tool's wrong argument", "runs": ["machine"], "servers": ["desktop"], "call": { "name": "read", "arguments": { "pid": "x" } } },
-    { "name": "a reviewer's change", "runs": ["review"], "servers": ["huntaway"], "call": { "name": "create_task", "arguments": { "title": "Not for reviewers" } } },
-    { "name": "a planner's change", "runs": ["plan"], "servers": ["huntaway"], "call": { "name": "create_task", "arguments": { "title": "Not in plan mode" } } },
+    {
+      "name": "a reviewer's change",
+      "runs": ["review"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_task", "arguments": { "title": "Not for reviewers" } }
+    },
+    {
+      "name": "a planner's change",
+      "runs": ["plan"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_task", "arguments": { "title": "Not in plan mode" } }
+    },
     {
       "name": "a learning tool's wrong argument",
       "runs": ["learning"],
@@ -149,7 +175,12 @@
       "servers": ["huntaway"],
       "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nsurface(\"s\")\nroot = Text(\"Hi\")\n</a2ui>" } }
     },
-    { "name": "a2ui_check of nonsense", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nroot = (\n</a2ui>" } } },
+    {
+      "name": "a2ui_check of nonsense",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nroot = (\n</a2ui>" } }
+    },
     {
       "name": "an assistant's board call",
       "runs": ["assistant"],
