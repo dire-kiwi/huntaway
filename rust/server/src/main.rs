@@ -440,6 +440,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .map_err(|e| StartupError(e.to_string()))?
         .port();
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
+    let _hosts = server.hosts.start(&server.config, &server.identity, port);
     server.telemetry.set_port(port);
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.

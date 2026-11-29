@@ -20,6 +20,8 @@ pub mod board;
 pub mod board_links;
 pub mod flow_area;
 pub mod git_area;
+pub mod hosts_area;
+pub mod hosts_routes;
 pub mod http;
 pub mod lifecycle;
 pub mod profiles;
