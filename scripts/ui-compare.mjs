@@ -68,8 +68,18 @@ function parseArgs(argv) {
     else if (a === "--chromium") o.chromium = next()
     else if (a === "--fixture") o.fixture = true
     else if (a === "-h" || a === "--help") {
-      const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1)
-      console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith("//"))).join("\n"))
+      const lines = fs
+        .readFileSync(fileURLToPath(import.meta.url), "utf8")
+        .split("\n")
+        .slice(1)
+      console.log(
+        lines
+          .slice(
+            0,
+            lines.findIndex((l) => !l.startsWith("//")),
+          )
+          .join("\n"),
+      )
       process.exit(0)
     } else throw new Error(`unknown argument ${a}`)
   }
@@ -150,19 +160,24 @@ function watchErrors(page, name) {
 }
 
 /** The share of pixels of A and B more than `tolerance` apart, and diff.png, worked out in the browser's own canvas. */
+const dataUrl = (f) => `data:image/png;base64,${fs.readFileSync(f).toString("base64")}`
+const percent = (n, of) => `${((100 * n) / of).toFixed(2)}%`
+
 async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], scale = 1) {
   const page = await browser.newPage()
-  const data = (f) => `data:image/png;base64,${fs.readFileSync(f).toString("base64")}`
   const result = await page.evaluate(
-    async ({ a, b, tolerance, glyphs, scale }) => {
-      const load = (src) =>
-        new Promise((resolve, reject) => {
-          const img = new Image()
-          img.onload = () => resolve(img)
-          img.onerror = reject
-          img.src = src
-        })
-      const [ia, ib] = await Promise.all([load(a), load(b)])
+    async ({ a, b, tol, boxes, k }) => {
+      const [ia, ib] = await Promise.all(
+        [a, b].map(
+          (src) =>
+            new Promise((resolve, reject) => {
+              const img = new Image()
+              img.addEventListener("load", () => resolve(img), { once: true })
+              img.addEventListener("error", reject, { once: true })
+              img.src = src
+            }),
+        ),
+      )
       const w = Math.max(ia.width, ib.width)
       const h = Math.max(ia.height, ib.height)
       const pixels = (img) => {
@@ -176,11 +191,11 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
       const out = new ImageData(w, h)
       // The pixels A draws text or icons on (padded by a pixel), in device pixels.
       const masked = new Uint8Array(w * h)
-      for (const [x, y, rw, rh] of glyphs) {
-        const x0 = Math.max(0, Math.floor((x - 1) * scale))
-        const y0 = Math.max(0, Math.floor((y - 1) * scale))
-        const x1 = Math.min(w, Math.ceil((x + rw + 1) * scale))
-        const y1 = Math.min(h, Math.ceil((y + rh + 1) * scale))
+      for (const [x, y, rw, rh] of boxes) {
+        const x0 = Math.max(0, Math.floor((x - 1) * k))
+        const y0 = Math.max(0, Math.floor((y - 1) * k))
+        const x1 = Math.min(w, Math.ceil((x + rw + 1) * k))
+        const y1 = Math.min(h, Math.ceil((y + rh + 1) * k))
         for (let yy = y0; yy < y1; yy++) masked.fill(1, yy * w + x0, yy * w + x1)
       }
       let differ = 0
@@ -191,7 +206,7 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
         const grey = (pa[i] + pa[i + 1] + pa[i + 2]) / 3
         const inside = masked[i / 4]
         if (!inside) outside++
-        if (d > tolerance) {
+        if (d > tol) {
           differ++
           if (!inside) differOutside++
           // Over text or an icon in A: dark red; elsewhere bright red, the further apart the brighter.
@@ -208,7 +223,7 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
       return { differ, differOutside, outside, total: w * h, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
     },
-    { a: data(aFile), b: data(bFile), tolerance, glyphs, scale },
+    { a: dataUrl(aFile), b: dataUrl(bFile), tol: tolerance, boxes: glyphs, k: scale },
   )
   await page.close()
   fs.writeFileSync(diffFile, Buffer.from(result.png, "base64"))
@@ -232,7 +247,9 @@ async function main() {
 
   // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
   // canvas screenshots blank). $UI_COMPARE_ARGS (space-separated) replaces these flags.
-  const args = process.env.UI_COMPARE_ARGS ? process.env.UI_COMPARE_ARGS.split(" ") : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader"]
+  const args = process.env.UI_COMPARE_ARGS
+    ? process.env.UI_COMPARE_ARGS.split(" ")
+    : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader"]
   if (o.scale !== 1) args.push(`--force-device-scale-factor=${o.scale}`, `--window-size=${width},${height}`)
   const browser = await playwright().chromium.launch({ ...launchOptions(o.chromium), args })
   const failed = []
@@ -300,9 +317,8 @@ async function main() {
 
     const r = await diff(browser, path.join(o.out, "a.png"), path.join(o.out, "b.png"), path.join(o.out, "diff.png"), o.tolerance, glyphs, o.scale)
     if (r.size[0] !== r.size[2] || r.size[1] !== r.size[3]) console.warn(`  the shots differ in size: A ${r.size[0]}x${r.size[1]}, B ${r.size[2]}x${r.size[3]}`)
-    const pct = (n, of) => `${((100 * n) / of).toFixed(2)}%`
-    console.log(`mismatch: ${pct(r.differ, r.total)} (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)
-    console.log(`  outside text and icons: ${pct(r.differOutside, r.outside)} (${r.differOutside} of ${r.outside} pixels)`)
+    console.log(`mismatch: ${percent(r.differ, r.total)} (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)
+    console.log(`  outside text and icons: ${percent(r.differOutside, r.outside)} (${r.differOutside} of ${r.outside} pixels)`)
     console.log(`wrote ${path.join(o.out, "a.png")}, b.png, diff.png`)
   } finally {
     await browser.close()

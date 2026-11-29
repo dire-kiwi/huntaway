@@ -311,7 +311,8 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
     let plugins = fixture
         .plugins
         .iter()
-        .filter(|p| p.nav.is_some() && p.error.is_none());
+        .filter(|p| p.nav.is_some() && p.error.is_none())
+        .collect::<Vec<_>>();
     let projects = snap
         .projects
         .iter()
@@ -393,14 +394,10 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
                 .overflow_y_scroll()
                 .mt(px(16.))
                 .px(px(8.))
-                // The plugins' pages.
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .pb(px(14.))
-                        .children(plugins.map(|p| {
+                // The plugins' pages; the web's block is `empty:hidden`, so none leaves no gap.
+                .when(!plugins.is_empty(), |d| {
+                    d.child(div().flex().flex_col().gap(px(2.)).pb(px(14.)).children(
+                        plugins.iter().map(|p| {
                             nav_item(
                                 SharedString::from(format!("plugin-{}", p.id)),
                                 icon("blocks", 15., theme::muted()),
@@ -408,8 +405,9 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
                                 false,
                                 None,
                             )
-                        })),
-                )
+                        }),
+                    ))
+                })
                 .child(
                     div()
                         .flex()
