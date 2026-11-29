@@ -364,13 +364,13 @@ impl SettingsPage {
             "Phones",
             Some(vec![
                 div()
-                    .child(
+                    .child(huntaway_a11y::text(
                         "The Huntaway phone app finds this board on the same network and pairs with it by a PIN shown \
                          here. A paired phone sees the board and works its tasks (answers prompts, sends messages, \
                          starts and stops them) on this host and every host it links, but can't change settings, open \
                          terminals or link hosts. A PIN is good for 5 minutes, one phone and 5 wrong tries. Unpair a \
                          phone to cut it off at once.",
-                    )
+                    ))
                     .into_any_element(),
             ]),
             children,

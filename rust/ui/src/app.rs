@@ -102,6 +102,10 @@ impl AppState {
             cx.notify();
             return Task::ready(Ok(()));
         };
+        // Before the request: the task's event reaches every tab before the answer does (`noteMove`).
+        if let Some(status) = patch["status"].as_str() {
+            crate::notifier::note_move(&self.store, host, id, status);
+        }
         let (host, id) = (host.to_owned(), id.to_owned());
         cx.spawn(async move |_, _| {
             client

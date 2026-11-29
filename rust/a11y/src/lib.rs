@@ -97,6 +97,8 @@ pub enum Role {
     Pre,
     /// `<code>`.
     Code,
+    /// `<strong>`: bold words in a paragraph (a release's notes).
+    Strong,
 }
 
 impl Role {
@@ -162,6 +164,7 @@ impl Role {
             ColumnHeader => ("div", Some("columnheader")),
             Pre => ("pre", None),
             Code => ("code", None),
+            Strong => ("strong", None),
         }
     }
 
@@ -262,6 +265,13 @@ impl Node {
     }
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text = Some(text.into());
+        self
+    }
+    /// Its text, where it has some.
+    pub fn map_text(mut self, text: Option<SharedString>) -> Self {
+        if text.is_some() {
+            self.text = text;
+        }
         self
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {

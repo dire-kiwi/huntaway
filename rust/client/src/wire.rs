@@ -94,15 +94,48 @@ impl CallError {
 impl std::fmt::Display for CallError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            // As the React page says a host's tagged error (apps/web/src/state/mutation.ts, `errorText`): they have no
+            // message of their own, what they say is in their fields.
             CallError::Failed(e) => match e.get("_tag").and_then(Value::as_str) {
-                Some(tag) => match e
-                    .get("message")
-                    .or_else(|| e.get("reason"))
-                    .and_then(Value::as_str)
-                {
-                    Some(m) => write!(f, "{tag}: {m}"),
-                    None => f.write_str(tag),
-                },
+                Some(tag) => {
+                    let text = |k: &str| e.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+                    let (what, id, field, reason, detail) = (
+                        text("what"),
+                        text("id"),
+                        text("field"),
+                        text("reason"),
+                        text("detail"),
+                    );
+                    match tag {
+                        "NotFound" => write!(
+                            f,
+                            "No {}{} here.",
+                            what.unwrap_or("such thing"),
+                            id.map(|i| format!(" {i}")).unwrap_or_default()
+                        ),
+                        "Invalid" => match field {
+                            Some(field) => write!(f, "{field}: {}", reason.unwrap_or("not valid")),
+                            None => f.write_str(reason.unwrap_or("Not valid.")),
+                        },
+                        "Conflict" => f.write_str(
+                            detail
+                                .or(reason)
+                                .unwrap_or("It conflicts with the board as it is now."),
+                        ),
+                        "Unavailable" => {
+                            if let Some(w) = what {
+                                let mut c = w.chars();
+                                let first = c
+                                    .next()
+                                    .map(|c| c.to_uppercase().to_string())
+                                    .unwrap_or_default();
+                                write!(f, "{first}{}: ", c.as_str())?;
+                            }
+                            f.write_str(reason.unwrap_or("not available"))
+                        }
+                        _ => f.write_str(text("message").or(reason).or(detail).unwrap_or(tag)),
+                    }
+                }
                 None => write!(f, "{e}"),
             },
             CallError::Died(d) => match d.as_str() {
