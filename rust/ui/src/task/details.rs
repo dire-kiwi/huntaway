@@ -738,7 +738,11 @@ impl TaskView {
         };
         let mut out = vec![];
         if model::merge_queued(task) {
-            out.push(boxed("Queued to merge. Another task in this project is merging; this one starts when it's done.".into()));
+            // G2.3: a stack level waits for the one below it (`useStackWait`).
+            let board = self.client.board().get();
+            out.push(boxed(crate::stacks::stack_wait(task, &board).unwrap_or_else(|| {
+                "Queued to merge. Another task in this project is merging; this one starts when it's done.".into()
+            })));
         }
         if model::merge_awaits_approval(task) {
             out.push(boxed(if task.running {
@@ -983,6 +987,27 @@ impl TaskView {
         }
         if fx.learning_thread {
             out.push(section("Learning thread", None, Some(note("A learning subject's thread: one lasting conversation in which its agent teaches you the subject and questions you on it.").into_any_element())).into_any_element());
+        }
+        // G2.3: the task a stack level lands after (`StackedOnSection`).
+        if crate::stacks::stacked_below_id(task).is_some() {
+            let router = self.router.clone();
+            out.push(
+                section(
+                    crate::stacks::stacked_on_title(task),
+                    None,
+                    Some(crate::stacks::stacked_on_section(
+                        task,
+                        board,
+                        &self.client,
+                        move |id, _, _| {
+                            if let Some(r) = &router {
+                                r.open_task(id, None, false);
+                            }
+                        },
+                    )),
+                )
+                .into_any_element(),
+            );
         }
         if task.kind == TaskKind::Task && !fx.group_task && !fx.scratch && !fx.lasting {
             out.push(
@@ -2292,6 +2317,24 @@ impl TaskView {
                 "Depends on",
                 None,
                 Some(self.dependencies(task, board, true, cx)),
+            ));
+        }
+        // G2.3: the task a stack level lands after (`StackedOnSection`).
+        if crate::stacks::stacked_below_id(task).is_some() {
+            let router = self.router.clone();
+            col = col.child(section(
+                crate::stacks::stacked_on_title(task),
+                None,
+                Some(crate::stacks::stacked_on_section(
+                    task,
+                    board,
+                    &self.client,
+                    move |id, _, _| {
+                        if let Some(r) = &router {
+                            r.open_task(id, None, false);
+                        }
+                    },
+                )),
             ));
         }
         if fx.code && (task.branch.is_some() || task.worktree_error.is_some()) {

@@ -58,6 +58,8 @@ pub enum BinShown {
     Closed,
     Hover,
     Pinned,
+    /// A task dragged over its label opened it: it closes as the drag ends (`Bin`'s `over`).
+    Dragged,
 }
 
 /// The lasso being drawn: its points (window positions), what was picked before, and whether it adds to that.
@@ -90,6 +92,8 @@ pub struct TaskBoard {
     pub merge_button: Measured,
     pub reminders_popover: Measured,
     pub merge_popover: Measured,
+    /// Where a press outside a pinned bin's popover was: let go there, it's a click, which closes it (a drag isn't).
+    pub bin_press: Option<Point<Pixels>>,
     pub tabs_scroll: gpui::ScrollHandle,
     /// The list view's scroller, and whether it is to go to the archived tasks once drawn (`toggleArchived`'s scroll).
     pub list_scroll: gpui::ScrollHandle,
@@ -168,6 +172,7 @@ impl TaskBoard {
             merge_button: Measured::default(),
             reminders_popover: Measured::default(),
             merge_popover: Measured::default(),
+            bin_press: None,
             tabs_scroll: gpui::ScrollHandle::new(),
             list_scroll: gpui::ScrollHandle::new(),
             hits_scroll: gpui::ScrollHandle::new(),
@@ -552,6 +557,7 @@ impl TaskBoard {
             .filter(|t| t.status == status)
             .and_then(|t| t.before);
         self.dragging = None;
+        self.end_bin_drag();
         let Some(task) = self.task(&d.id, cx) else {
             cx.notify();
             return;
@@ -844,7 +850,7 @@ impl TaskBoard {
 
     // ---- menus -------------------------------------------------------------------------------------------------------
 
-    fn show_menu(
+    pub(crate) fn show_menu(
         &mut self,
         at: Point<Pixels>,
         title: Option<SharedString>,
@@ -1490,7 +1496,18 @@ impl Render for TaskBoard {
             // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
                 .as_ref()
-                .and_then(|e| crate::extras::graph(e, px(width), window, cx))
+                .and_then(|e| {
+                    // Every task shown, in the order of the statuses (`shownTasks`).
+                    let mut shown: Vec<HTask> = tasks
+                        .shown_statuses
+                        .iter()
+                        .flat_map(|s| tasks.shown(*s).iter().cloned())
+                        .collect();
+                    if self.query.shows_status(Status::Done) {
+                        shown.extend(tasks.shown_archived.iter().cloned());
+                    }
+                    crate::extras::graph(e, shown, &env, px(width), window, cx)
+                })
                 .unwrap_or_else(|| {
                     div()
                         .p(px(32.))
@@ -1529,14 +1546,7 @@ impl Render for TaskBoard {
         div()
             .id("task-board")
             .track_focus(&self.focus)
-            // Escape closes the Filter menu (`useDismiss`), and goes no further.
-            .on_key_down(cx.listener(|b, e: &gpui::KeyDownEvent, _, cx| {
-                if e.keystroke.key == "escape" && b.filter_open {
-                    b.filter_open = false;
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
+            .on_key_down(cx.listener(|b, e: &gpui::KeyDownEvent, _, cx| b.bins_key(e, cx)))
             .relative()
             .flex()
             .flex_col()

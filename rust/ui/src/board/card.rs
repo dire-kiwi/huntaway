@@ -270,10 +270,209 @@ fn dependency_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElemen
     )
 }
 
-/// G2.3's badges: a stack level's (`StackedOnBadge`, `LevelsBadge`), what it merges into and what merges into it
-/// (`MergesIntoBadge`, `IncomingBadge`), its fan-out (`FanoutBadge`) and set (`SetBadge`, `useSetWait`). None yet.
-pub fn stack_badges(_t: &HTask, _env: &CardEnv, _compact: bool) -> Vec<AnyElement> {
-    vec![]
+/// G2.3's badges: a stack level's (board/StackedOn.tsx's `StackedOnBadge`, `LevelsBadge`). What it merges into and
+/// what merges into it (`MergesIntoBadge`, `IncomingBadge`), its fan-out (`FanoutBadge`) and set (`SetBadge`) aren't
+/// drawn here yet.
+pub fn stack_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
+    stacked_on_badge(t, env, compact)
+        .into_iter()
+        .chain(levels_badge(t, env, compact))
+        .collect()
+}
+
+/// A task's key as a stack badge names it: its project's prefix and number.
+fn short_key(board: &Board, t: &HTask) -> (String, i64) {
+    let prefix = project_of(board, t).map_or_else(|| "T".to_string(), |p| p.key.clone());
+    (prefix, t.number)
+}
+
+/// Its status as a stack badge says it: "merged", "closed", else its column's name (`statusLabel`).
+fn stack_status_label(t: &HTask) -> &'static str {
+    if crate::stacks::is_merged(t) {
+        "merged"
+    } else if t.status == Status::Done {
+        "closed"
+    } else {
+        model::status_label(t.status)
+    }
+}
+
+/// On a stack level's card: the task it lands after ("after SHOP-1", "stacked on SHOP-1" on GitHub), and once it's in
+/// Ready for merge that it waits for it; that it's being restacked, or couldn't be; or that the one below was closed or
+/// deleted (`StackedOnBadge`). Opens the task below.
+fn stacked_on_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
+    use huntaway_protocol::domain::TaskRestack;
+    let below_id = crate::stacks::stacked_below_id(t);
+    let below = below_id.and_then(|id| env.board.tasks.get(id));
+    let open = t.status != Status::Done;
+    #[derive(PartialEq)]
+    enum St {
+        Restack,
+        Conflict,
+        Deleted,
+        Merged,
+        Closed,
+        Open,
+    }
+    let st = if open && t.restack == Some(TaskRestack::Due) {
+        St::Restack
+    } else if open && t.restack == Some(TaskRestack::Conflict) {
+        St::Conflict
+    } else if below_id.is_none() {
+        return None;
+    } else if let Some(b) = below {
+        if crate::stacks::is_merged(b) {
+            St::Merged
+        } else if b.status == Status::Done {
+            St::Closed
+        } else {
+            St::Open
+        }
+    } else {
+        St::Deleted
+    };
+    if st == St::Merged || !open {
+        return None;
+    }
+    let github = t.github_stack.is_some();
+    let key = below.map(|b| {
+        let (p, n) = short_key(&env.board, b);
+        format!("{p}-{n}")
+    });
+    let short = below.map(|b| {
+        let (p, n) = short_key(&env.board, b);
+        if compact && !env.wide {
+            n.to_string()
+        } else {
+            format!("{p}-{n}")
+        }
+    });
+    let held = matches!(st, St::Closed | St::Deleted);
+    let waits = st == St::Open && t.status == Status::ReadyForMerge;
+    let short = short.unwrap_or_default();
+    let label = match st {
+        St::Restack => "restacking".to_string(),
+        St::Conflict => "restack conflict".to_string(),
+        St::Deleted => "below deleted".to_string(),
+        St::Closed => format!("{short} closed"),
+        _ if waits => format!("waits for {short}"),
+        _ if github => format!("stacked on {short}"),
+        _ => format!("after {short}"),
+    };
+    let by = if github { "GitHub" } else { "the board" };
+    let below_title = below.map(|b| b.title.clone()).unwrap_or_default();
+    let k = key.clone().unwrap_or_else(|| "The task below".into());
+    let title = match st {
+        St::Restack => format!("{k} is merged: {by} is restacking this onto where it went"),
+        St::Conflict => format!("{k} is merged, but the board couldn't restack this onto where it went: its agent is asked to"),
+        St::Deleted => "The task this landed after was deleted: its merge waits until you choose where it goes now (in its sidebar)".into(),
+        St::Closed => format!("{k} ({below_title}), which this lands after, was closed without being merged: its merge waits until you choose where it goes now (in its sidebar)"),
+        _ if github => format!(
+            "Stacked on {k} ({below_title}) on GitHub: its pull request is in a GitHub stack with {k}'s, and it merges after it{}. Once {k} is merged, GitHub restacks it.",
+            if waits { ", which it waits for" } else { "" }
+        ),
+        _ => format!(
+            "Lands after {k} ({below_title}): its pull request targets that branch, and it merges after {k}{}. It's an ordinary pull request, not in a stack on GitHub: the board restacks it once {k} is merged.",
+            if waits { ", which it waits for" } else { "" }
+        ),
+    };
+    let color: Hsla = if held || st == St::Conflict {
+        theme::status(huntaway_widgets::Status::NeedsAttention).into()
+    } else {
+        theme::muted().into()
+    };
+    let (app, below) = (env.app.clone(), below.map(|b| b.id.clone()));
+    Some(
+        card_badge(color)
+            .id(SharedString::from(format!("stacked-on-{}", t.id)))
+            .child(huntaway_a11y::open(
+                Node::new(Role::Button).title(title.clone()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title))
+            .cursor_pointer()
+            .child(icon(
+                if github {
+                    "layers"
+                } else {
+                    "arrow-up-from-line"
+                },
+                11.,
+                color,
+            ))
+            .child(huntaway_a11y::text(label))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                if let Some(id) = &below {
+                    app.update(cx, |a, cx| a.open_task(id, cx));
+                }
+            })
+            .into_any_element(),
+    )
+}
+
+/// On the card of a task others land after: how many ("1 after", "2 stacked" when all are on GitHub), each with where
+/// it stands in its title (`LevelsBadge`).
+fn levels_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
+    if t.status == Status::Done {
+        return None;
+    }
+    let mut levels: Vec<&HTask> = env
+        .board
+        .tasks
+        .values()
+        .filter(|x| {
+            x.host_id == t.host_id
+                && crate::stacks::stacked_below_id(x) == Some(t.id.as_str())
+                && x.status != Status::Done
+        })
+        .collect();
+    if levels.is_empty() {
+        return None;
+    }
+    levels.sort_by_key(|x| x.number);
+    let stacked = levels.iter().all(|x| x.github_stack.is_some());
+    let title = format!(
+        "Landing after this task:\n{}",
+        levels
+            .iter()
+            .map(|x| {
+                let (p, n) = short_key(&env.board, x);
+                format!(
+                    "{p}-{n} {} ({}{})",
+                    x.title,
+                    stack_status_label(x),
+                    if x.github_stack.is_some() {
+                        ", stacked on it on GitHub"
+                    } else {
+                        ""
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let word = if stacked { " stacked" } else { " after" };
+    let muted = theme::muted();
+    Some(
+        card_badge(muted)
+            .id(SharedString::from(format!("levels-{}", t.id)))
+            .child(huntaway_a11y::open(
+                Node::new(Role::Text).title(title.clone()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title))
+            .child(icon(
+                if stacked {
+                    "layers"
+                } else {
+                    "arrow-up-from-line"
+                },
+                11.,
+                muted,
+            ))
+            .child(huntaway_a11y::text(levels.len().to_string()))
+            .children(words(env, compact, word))
+            .into_any_element(),
+    )
 }
 
 /// G2.3's mark of a task whose merge has work of its own (board/MergeWork.tsx's `MergeWorkMark`). None yet.

@@ -87,6 +87,9 @@ pub enum Role {
     /// An icon (`<svg>`), with the class React's lucide icon has (`lucide lucide-square`), for checks that find a
     /// button by its icon.
     Icon,
+    /// An SVG `<path>` (a line drawn between two things, as the graph's arrows are): a box of no role, found by its
+    /// tag and attributes (`marker-end`).
+    Path,
 }
 
 impl Role {
@@ -146,6 +149,7 @@ impl Role {
             Pre => ("pre", None),
             Code => ("code", None),
             Icon => ("svg", None),
+            Path => ("path", None),
         }
     }
 

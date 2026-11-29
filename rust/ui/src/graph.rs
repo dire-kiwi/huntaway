@@ -15,6 +15,7 @@ use huntaway_widgets::status::{running_dot, status_icon};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha};
 
+use crate::board::card::CardEnv;
 use crate::extras::Extras;
 use crate::stacks::{T, stacked_below_id, status_of};
 
@@ -50,6 +51,16 @@ impl EdgeKind {
             EdgeKind::Depends => alpha(theme::status(Status::NeedsAttention), 0.55),
             EdgeKind::Merges => alpha(theme::status(Status::Done), 0.55),
             EdgeKind::Stacked => alpha(theme::status(Status::InReview), 0.6),
+        }
+    }
+
+    /// Its name in the React view's marker ids (`arrow-depends`).
+    fn id(self) -> &'static str {
+        match self {
+            EdgeKind::Created => "created",
+            EdgeKind::Depends => "depends",
+            EdgeKind::Merges => "merges",
+            EdgeKind::Stacked => "stacked",
         }
     }
 
@@ -442,8 +453,40 @@ pub fn layout(shown: &[T], all: &indexmap::IndexMap<String, T>) -> Layout {
     }
 }
 
-/// A task as the graph shows it (`Node`): its status in its left border, its key and labels, its title.
-fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
+/// A task as the graph shows it (`Node`): its status in its left border, its key and labels, its title. A click opens
+/// it, a right-click its card's menu (Ctrl and a right-click pick it, as a card's do), and one on the board is
+/// `data-task` (`useSelectable`).
+fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpui::Div> {
+    let picked = !ghost && env.picked.contains(&task.id);
+    let open = env.open.as_deref() == Some(task.id.as_str());
+    let mut a11y = if ghost {
+        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+            .key(format!("ghost:{}", task.id))
+            .title(format!("{} (not on this board)", task.title))
+    } else {
+        let mut n = crate::board::card::task_node(task, picked).title(task.title.clone());
+        n.role = huntaway_a11y::Role::Button;
+        n
+    };
+    if open {
+        a11y = a11y.attr("aria-current", "true");
+    }
+    let (app, view) = (env.app.clone(), env.view.clone());
+    let id = task.id.clone();
+    let on_open = {
+        let id = id.clone();
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            app.update(cx, |a, cx| a.open_task(&id, cx));
+        }
+    };
+    let on_menu = move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+        // Ctrl + right-click is the lasso's.
+        if e.modifiers.control {
+            return;
+        }
+        cx.stop_propagation();
+        view.update(cx, |b, cx| b.open_card_menu(&id, e.position, window, cx));
+    };
     let st = status_of(task);
     let mut tags: Vec<&'static str> = Vec::new();
     if task.task_type == Some(TaskType::Scratch) {
@@ -466,6 +509,12 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
     let working = task.running && !task.background_work.as_ref().is_some_and(|b| b.idle);
     div()
         .id(SharedString::from(format!("graph-node-{}", task.id)))
+        .child(huntaway_a11y::open(a11y))
+        .when(!ghost, |d| {
+            d.child(env.places.measure(format!("card:{}", task.id)))
+        })
+        .on_click(on_open)
+        .on_mouse_down(gpui::MouseButton::Right, on_menu)
         .relative()
         .flex()
         .flex_col()
@@ -481,7 +530,13 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
             theme::line().into()
         })
         .when(ghost, |d| d.border_dashed().opacity(0.55))
-        .bg(theme::panel_2())
+        .map(|d| {
+            if open {
+                d.bg(theme::raised())
+            } else {
+                d.bg(theme::panel_2())
+            }
+        })
         .pl(px(10.))
         .pr(px(10.))
         .py(px(6.))
@@ -528,6 +583,41 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
                 })
                 .child(huntaway_a11y::text(task.title.clone())),
         )
+        .when(open, |d| d.child(ring(alpha(theme::accent(), 0.6), 1.)))
+        .when(picked, |d| d.child(ring(theme::accent().into(), 2.)))
+}
+
+/// A ring inside a node's edge (`ring-1`, and `[data-selected]`'s outline).
+fn ring(color: Hsla, width: f32) -> gpui::Div {
+    div()
+        .absolute()
+        .top(px(-1.))
+        .bottom(px(-1.))
+        .left(px(-3.))
+        .right(px(-1.))
+        .rounded(px(6.))
+        .border(px(width))
+        .border_color(color)
+}
+
+/// Each edge as a node of the mirror, as the React view's `<path marker-end="url(#arrow-<kind>)">` (its box the
+/// curve's).
+fn edge_nodes(bounds: Bounds<Pixels>, edges: &[(EdgeKind, f32, f32, f32, f32)], window: &Window) {
+    if !huntaway_a11y::enabled() {
+        return;
+    }
+    let o = bounds.origin;
+    for (i, &(kind, x1, y1, x2, y2)) in edges.iter().enumerate() {
+        let (l, t) = (x1.min(x2), y1.min(y2));
+        let b = Bounds::new(
+            o + point(px(l), px(t)),
+            gpui::size(px((x1 - x2).abs()), px((y1 - y2).abs().max(1.))),
+        );
+        let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Path)
+            .key(format!("edge:{i}"))
+            .attr("marker-end", format!("url(#arrow-{})", kind.id()));
+        huntaway_a11y::leaf(node, b, window);
+    }
 }
 
 fn paint_edges(
@@ -569,6 +659,7 @@ fn paint_edges(
 pub fn graph_view(
     this: &Entity<Extras>,
     tasks: &[T],
+    env: &CardEnv,
     width: Pixels,
     window: &Window,
     cx: &App,
@@ -711,7 +802,10 @@ pub fn graph_view(
         }))
         .child(
             canvas(
-                |_, _, _| {},
+                {
+                    let edges = edges.clone();
+                    move |b, window, _| edge_nodes(b, &edges, window)
+                },
                 move |b, _, window, _| paint_edges(b, edges, window),
             )
             .absolute()
@@ -720,7 +814,7 @@ pub fn graph_view(
             .size_full(),
         )
         .children(l.placed.iter().map(|p| {
-            node(&p.task, key(&p.task), p.ghost)
+            node(&p.task, key(&p.task), p.ghost, env)
                 .absolute()
                 .left(px(PAD + p.x))
                 .top(px(PAD + p.y))
@@ -774,7 +868,7 @@ pub fn graph_view(
                             .flex()
                             .flex_wrap()
                             .gap(px(8.))
-                            .children(unlinked.iter().map(|t| node(t, key(t), false).w(px(col_w)).h(px(NODE_H)))),
+                            .children(unlinked.iter().map(|t| node(t, key(t), false, env).w(px(col_w)).h(px(NODE_H)))),
                     ),
             )
         })

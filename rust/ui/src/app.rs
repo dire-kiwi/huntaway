@@ -102,6 +102,10 @@ impl AppState {
             cx.notify();
             return Task::ready(Ok(()));
         };
+        // Shown moved at once, as the React board's optimistic move is, rather than once the client's pending move has
+        // gone round its board (a frame or more later, by when the host may have answered).
+        self.board = with_patch(&self.board, host, id, &patch);
+        cx.notify();
         let (host, id) = (host.to_owned(), id.to_owned());
         cx.spawn(async move |_, _| {
             client
