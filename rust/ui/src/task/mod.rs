@@ -1191,52 +1191,65 @@ impl TaskView {
                     let active = *t == shown;
                     let this = this.clone();
                     let pick = t.clone();
-                    bar = bar.child(
-                        div()
-                            .id(SharedString::from(format!("tab-{t}")))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(6.))
-                            .rounded(px(6.))
-                            .px(px(if narrow { 6. } else { 10. }))
-                            .py(px(if narrow { 6. } else { 4. }))
-                            .text_px(12.)
-                            .line_height(px(18.))
-                            .when(active, |d| d.bg(theme::raised()).text_color(theme::fg()))
-                            .when(!active, |d| {
-                                d.text_color(theme::muted())
-                                    .hover(|s| s.text_color(theme::fg()))
-                            })
-                            .when_some(
-                                review_dot.clone().filter(|_| t == "review"),
-                                |d, (tone, title)| d.child(crate::review::dot(tone, title)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    // G5.3: a workflow's tab has the workflow icon before its name.
-                                    .when(t.starts_with("wf:"), |d| {
-                                        d.child(icon(Icon::Workflow, 11., theme::faint()))
-                                    })
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .w(px(*w + 0.001))
-                                            .whitespace_nowrap()
-                                            .child(huntaway_a11y::text(SharedString::from(
-                                                tab_label(t),
-                                            ))),
-                                    ),
-                            )
-                            .on_click(move |_, _, cx| {
-                                let pick = pick.clone();
-                                this.update(cx, |v, cx| v.select_tab(pick, cx))
-                            }),
-                    );
+                    bar =
+                        bar.child(
+                            div()
+                                .id(SharedString::from(format!("tab-{t}")))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(6.))
+                                .rounded(px(6.))
+                                .px(px(if narrow { 6. } else { 10. }))
+                                .py(px(if narrow { 6. } else { 4. }))
+                                .text_px(12.)
+                                .line_height(px(18.))
+                                .when(active, |d| d.bg(theme::raised()).text_color(theme::fg()))
+                                .when(!active, |d| {
+                                    d.text_color(theme::muted())
+                                        .hover(|s| s.text_color(theme::fg()))
+                                })
+                                .when_some(
+                                    review_dot.clone().filter(|_| t == "review"),
+                                    |d, (tone, title)| d.child(crate::review::dot(tone, title)),
+                                )
+                                .child({
+                                    let wf = t.starts_with("wf:");
+                                    let label = tab_label(t);
+                                    // React's text: the tab's own (CSS capitalizes it), or a workflow tab's name in a
+                                    // span titled as one.
+                                    let source = if wf { label.clone() } else { t.clone() };
+                                    div()
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .gap(px(4.))
+                                        .when(wf, |d| {
+                                            d.child(huntaway_a11y::open(
+                                                huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                                    .title("A workflow's tab"),
+                                            ))
+                                            // G5.3: a workflow's tab has the workflow icon before its name.
+                                            .child(icon(Icon::Workflow, 11., theme::faint()))
+                                        })
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .w(px(*w + 0.001))
+                                                .whitespace_nowrap()
+                                                .child(SharedString::from(label))
+                                                .a11y(huntaway_a11y::text_node(source)),
+                                        )
+                                })
+                                .on_click(move |_, _, cx| {
+                                    let pick = pick.clone();
+                                    this.update(cx, |v, cx| v.select_tab(pick, cx))
+                                })
+                                .a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                        .key(format!("tab-{t}")),
+                                ),
+                        );
                 }
                 bar.into_any_element()
             }

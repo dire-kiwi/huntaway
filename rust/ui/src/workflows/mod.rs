@@ -22,6 +22,7 @@ pub mod presets;
 pub mod run;
 pub mod steps;
 pub mod text;
+mod tools;
 
 use std::rc::Rc;
 
@@ -43,6 +44,7 @@ use serde_json::json;
 use crate::settings::SettingsPage;
 use crate::settings::parts::error_line;
 use editor::{Opened, WorkflowEditor};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use presets::{PRESETS, PresetSource};
 
 /// What the section keeps while it shows.
@@ -152,7 +154,7 @@ impl SettingsPage {
             Toggle::new(
                 "use-workflows",
                 project.use_workflows,
-                "Use workflows instead of the board's default",
+                huntaway_a11y::text("Use workflows instead of the board's default"),
             )
             .on_change(move |on, _, cx| {
                 let _ = this.update(cx, |p, cx| {
@@ -192,6 +194,7 @@ impl SettingsPage {
                 .bg(theme::alpha(theme::raised(), 0.4))
                 .p(px(10.))
                 .child(toggle_field(use_workflows, help))
+                .a11y(Node::new(Role::Generic).attr("data-testid", "use-workflows"))
                 .into_any_element(),
         ];
         let mut presets = div().flex().flex_wrap().gap(px(8.));
@@ -363,8 +366,9 @@ impl SettingsPage {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(text::graph_text(&w.graph)),
-            );
+                    .child(huntaway_a11y::text(text::graph_text(&w.graph))),
+            )
+            .a11y(Node::new(Role::Button));
         let delete = {
             let (this, id, host, name) = (this, id.clone(), host.to_string(), w.name.clone());
             Button::new(SharedString::from(format!("workflow-delete-{id}")))

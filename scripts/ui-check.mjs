@@ -178,7 +178,8 @@ export async function open({
   token = "",
   size = "1900x1000",
   touch = false,
-  timeout = 5000,
+  // $HUNTAWAY_UI_STEP_TIMEOUT: CI's GPUI pairings, where the page renders WebGPU in software (SwiftShader) on 4 CPUs.
+  timeout = Number(process.env.HUNTAWAY_UI_STEP_TIMEOUT) || 5000,
   allowErrors = [],
   chromium = defaultChromium(),
   log = console.log,

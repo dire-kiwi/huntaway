@@ -50,6 +50,7 @@ export function make_mirror(pull, request, draw) {
   const ime = () => doc.querySelector("body > textarea")
   const focusIme = () => ime()?.focus({ preventScroll: true })
   const recs = new Map() // path -> rec
+  const scrollers = new Set() // the recs of scrolled boxes
   const byEl = new WeakMap() // element -> rec
   let frame = 0
   const pending = [] // requests GPUI was too busy to take
@@ -86,6 +87,10 @@ export function make_mirror(pull, request, draw) {
       text: null,
       value: undefined,
       field: n.fd,
+      scroller: !!n.sc,
+      // The scroll last given it: a scroll of its own (a check's scrollIntoView) is GPUI's to make.
+      st: 0,
+      sl: 0,
       focused: false,
       asked: -1,
       x: 0,
@@ -101,8 +106,25 @@ export function make_mirror(pull, request, draw) {
       })
       el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
     }
+    if (r.scroller) {
+      scrollers.add(r)
+      el.addEventListener("scroll", () => {
+        if (scrolledBy(r)) settle()
+      })
+    }
     byEl.set(el, r)
     return r
+  }
+
+  // Whether the page scrolled a scrolled box's mirror (a check's scrollIntoView) since it was last given GPUI's
+  // scroll: if so, GPUI's box is asked to scroll there.
+  function scrolledBy(r) {
+    const el = r.el
+    if (!el.isConnected || (Math.abs(el.scrollTop - r.st) < 1 && Math.abs(el.scrollLeft - r.sl) < 1)) return false
+    r.st = el.scrollTop
+    r.sl = el.scrollLeft
+    ask(r, "scroll", "", Math.max(0, Math.round(el.scrollLeft)), Math.max(0, Math.round(el.scrollTop)))
+    return true
   }
 
   function setAttr(r, name, value) {
@@ -122,24 +144,27 @@ export function make_mirror(pull, request, draw) {
 
   function apply(r, n, parent) {
     r.x = n.x
-    // A scrolling element's children are placed in its content, which it scrolls as GPUI's is scrolled.
-    r.y = n.st != null ? n.y - n.st : n.y
-    r.scroll = n.st != null ? { top: n.st, height: n.sh } : null
-    // A node's own `style` attribute (a colour, a font) goes after where it's placed; a run of text flows inline.
-    const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
-    const css =
-      (n.il
-        ? "position:static;display:inline"
-        : `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden" : "")) +
-      (own ? `;${own}` : "")
+    r.y = n.y
+    // A scrolled box's children are placed in its scrolled content: from its corner less its scroll.
+    r.gsl = r.scroller ? n.sc[0] : 0
+    r.gst = r.scroller ? n.sc[1] : 0
+    r.ox = n.x - r.gsl
+    r.oy = n.y - r.gst
+    // A node's `style` attribute is what the React element's inline style has that a check reads (a canvas's
+    // `transform`): it comes after the box, on an element whose own children don't depend on it.
+    const extra = (n.a ?? []).find(([k]) => k === "style")?.[1]
+    const scroll = r.scroller ? ";overflow:auto;scrollbar-width:none" : ""
+    // A run of text in its parent's (a paragraph's span) flows inline, unplaced, so the parent's innerText reads as
+    // its text does.
+    const box = n.il ? "position:static;display:inline" : `left:${n.x - parent.ox}px;top:${n.y - parent.oy}px;width:${n.w}px;height:${n.h}px`
+    const css = `${box}${scroll}${extra ? `;${extra}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
     }
     const wanted = new Map()
     if (n.ro) wanted.set("role", n.ro)
-    // An <img>'s name is its alt text.
-    if (n.n != null) wanted.set(n.t === "img" ? "alt" : "aria-label", n.n)
+    if (n.n != null) wanted.set("aria-label", n.n)
     if (n.ti != null) wanted.set("title", n.ti)
     if (n.ph != null) wanted.set("placeholder", n.ph)
     const state = (attr, v) => v != null && wanted.set(attr, String(v))
@@ -181,47 +206,13 @@ export function make_mirror(pull, request, draw) {
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
   }
 
-  // A scrolling element's mirror: as tall inside as its content (a spacer), scrolled as GPUI's is; scrolled by the page
-  // (an element scrolled into view in it), it asks GPUI's to scroll there.
-  const scrollers = new Set()
-  function scrollTo(r) {
-    if (!r.spacer) {
-      r.spacer = doc.createElement("div")
-      r.spacer.setAttribute("aria-hidden", "true")
-      r.el.addEventListener("scroll", syncScrolls)
-    }
-    scrollers.add(r)
-    if (r.spacer.parentNode !== r.el) r.el.append(r.spacer)
-    r.spacer.setAttribute("style", `left:0;top:0;width:1px;height:${r.scroll.height}px;pointer-events:none`)
-    // Only when GPUI's has moved: the page's own scroll waits here for GPUI's to follow it.
-    if (r.applied !== r.scroll.top) {
-      r.applied = r.scroll.top
-      r.el.scrollTop = r.scroll.top
-    }
-  }
-
-  // The scrolling elements the page scrolled (the scroll event comes at the next animation frame, after a press that
-  // follows at once): GPUI's are scrolled to match, and drawn now, so a press lands on what GPUI shows there.
-  function syncScrolls() {
-    let moved = false
-    for (const r of scrollers) {
-      if (!r.el.isConnected) scrollers.delete(r)
-      else if (Math.abs(r.el.scrollTop - r.applied) > 0.5) {
-        ask(r, "scroll", String(r.el.scrollTop))
-        r.applied = r.el.scrollTop
-        moved = true
-      }
-    }
-    if (moved) settle()
-  }
-
   function update(json) {
     const tree = JSON.parse(json)
     frame = tree.frame
     const placed = []
     const seen = new Set()
     const cursor = new Map() // parent element -> the child last put in it
-    const top = { el: root, x: 0, y: 0, text: null }
+    const top = { el: root, x: 0, y: 0, ox: 0, oy: 0, text: null }
     for (const n of tree.nodes) {
       let path = n.p
       while (seen.has(path)) path += "'"
@@ -244,12 +235,27 @@ export function make_mirror(pull, request, draw) {
       cursor.set(parent.el, r.el)
       placed.push(r)
     }
-    for (const r of placed) if (r.scroll) scrollTo(r)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()
         recs.delete(path)
+        scrollers.delete(r)
       }
+    // Scrolled as GPUI has them, now that their content is in; one the page scrolled since is GPUI's to follow.
+    let again = false
+    for (const r of placed)
+      if (r.scroller) {
+        if (scrolledBy(r)) {
+          again = true
+          continue
+        }
+        if (Math.abs(r.el.scrollTop - r.gst) >= 1) r.el.scrollTop = r.gst
+        if (Math.abs(r.el.scrollLeft - r.gsl) >= 1) r.el.scrollLeft = r.gsl
+        // Where the browser put it (its content may end sooner than GPUI's): its scroll event is its own.
+        r.st = r.el.scrollTop
+        r.sl = r.el.scrollLeft
+      }
+    if (again) queueMicrotask(settle)
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
@@ -279,10 +285,14 @@ export function make_mirror(pull, request, draw) {
   for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
 
   function tick() {
+    // A scroll the page made (its scroll event may come after a check has acted on it) goes to GPUI first.
+    let scrolled = false
+    for (const r of scrollers) scrolled = scrolledBy(r) || scrolled
     while (pending.length) {
       if (!request(...pending[0])) break
       pending.shift()
     }
+    if (scrolled) draw()
     const json = pull(frame)
     if (json) update(json)
     const c = canvas()
@@ -291,15 +301,103 @@ export function make_mirror(pull, request, draw) {
   }
   requestAnimationFrame(tick)
 
+  // All a pointer event was made with, to make it again at another point.
+  const eventInit = (e) => ({
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: e.clientX,
+    clientY: e.clientY,
+    screenX: e.screenX,
+    screenY: e.screenY,
+    button: e.button,
+    buttons: e.buttons,
+    detail: e.detail,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+    pointerId: e.pointerId,
+    pointerType: e.pointerType,
+    isPrimary: e.isPrimary,
+    pressure: e.pressure,
+    width: e.width,
+    height: e.height,
+  })
+  // What a pointer event was made with, to make it again at another point.
+  const pointerInit = (e) => ({
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    pointerId: e.pointerId || 1,
+    pointerType: e.pointerType || "mouse",
+    isPrimary: true,
+    button: e.button,
+    buttons: e.type === "pointerdown" ? ([1, 4, 2][e.button] ?? 1) : e.buttons,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+  })
   // Events on the mirror go on to the canvas.
+  // A scroll the page made since the last frame (a check scrolling an element into view, then pressing on it before
+  // the next animation frame) is GPUI's before the press is, so the press lands where it was aimed.
+  const syncScroll = () => {
+    let scrolled = false
+    for (const r of scrollers) scrolled = scrolledBy(r) || scrolled
+    if (scrolled) settle()
+  }
+  // How far the element a press began on moved as GPUI's latest frame came in (the mirror shows the frame before
+  // until its next animation frame, and a check aims at what it shows): the press and its moves and release go to
+  // GPUI that much further, so they land on the element as they would in a React page's synchronously updated DOM.
+  let aim = null
   const send = (e) => {
     const c = canvas()
     if (!c) return true
-    return c.dispatchEvent(new e.constructor(e.type, e))
+    const r = e.type === "pointerdown" ? recOf(e.target) : null
+    const a = r?.el.getBoundingClientRect()
+    if (e.type === "pointerdown" || e.type === "wheel" || e.type === "contextmenu") syncScroll()
+    if (e.type === "pointerdown") {
+      aim = null
+      if (r) {
+        settle()
+        if (r.el.isConnected) {
+          const b = r.el.getBoundingClientRect()
+          if (Math.abs(b.left - a.left) >= 0.5 || Math.abs(b.top - a.top) >= 0.5) aim = { dx: b.left - a.left, dy: b.top - a.top }
+        }
+      }
+    }
+    const moved = aim && e.type.startsWith("pointer")
+    const copy = moved ? new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy }) : new e.constructor(e.type, e)
+    if (e.type === "pointerup" || e.type === "pointercancel") aim = null
+    return c.dispatchEvent(copy)
   }
+  // The press's moves and release go to the canvas itself once it has captured the pointer: they're aimed the same.
+  for (const type of ["pointermove", "pointerup", "pointercancel"])
+    window.addEventListener(
+      type,
+      (e) => {
+        const c = canvas()
+        if (!aim || !e.isTrusted || !c || e.target !== c) return
+        e.stopImmediatePropagation()
+        const copy = new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy })
+        if (type !== "pointermove") aim = null
+        c.dispatchEvent(copy)
+      },
+      true,
+    )
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
-      syncScrolls()
+      // A script's event with no point (`locator.dispatchEvent("pointerdown")`) lands at the element's centre.
+      if (!e.isTrusted && e.clientX === 0 && e.clientY === 0) {
+        const r = recOf(e.target)
+        const c = canvas()
+        if (!r || !c) return
+        const box = r.el.getBoundingClientRect()
+        const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+        c.dispatchEvent(new e.constructor(e.type, { ...pointerInit(e), ...at }))
+        return
+      }
       send(e)
     })
   root.addEventListener("pointerover", (e) => {
@@ -316,6 +414,7 @@ export function make_mirror(pull, request, draw) {
     if (e.detail === 0) {
       const r = recOf(t)
       if (!r) return
+      syncScroll()
       const box = r.el.getBoundingClientRect()
       const at = {
         clientX: box.left + box.width / 2,

@@ -240,6 +240,8 @@ pub struct TextInput {
     blink: Option<Task<()>>,
     /// Whether it had the keyboard when last told or drawn.
     was_focused: bool,
+    /// Attributes its accessibility node has besides its text (`type="number"`, an `aria-label`).
+    a11y_attrs: Vec<(SharedString, SharedString)>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -322,11 +324,22 @@ impl TextInput {
             caret_shown: true,
             blink: None,
             was_focused: false,
+            a11y_attrs: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
 
     // Set up.
+
+    /// An attribute of its accessibility node, as the React element has it (`type="number"`, `aria-label`).
+    pub fn with_a11y_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        self.a11y_attrs.push((name.into(), value.into()));
+        self
+    }
 
     pub fn with_text(mut self, text: &str) -> Self {
         self.buffer.set_text(text);
@@ -440,8 +453,11 @@ impl TextInput {
         placeholder: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
-        self.placeholder = placeholder.into();
-        cx.notify();
+        let placeholder = placeholder.into();
+        if placeholder != self.placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
     }
     pub fn set_style(&mut self, style: InputStyle, cx: &mut Context<Self>) {
         self.style = style;
@@ -1185,6 +1201,7 @@ impl TextInput {
                 window.prevent_default();
                 cx.stop_propagation();
             })
+            .child(huntaway_a11y::open(Node::new(Role::ListBox)))
             .when_some(menu.completions.title.clone(), |d, title| {
                 d.child(
                     div()
@@ -1228,6 +1245,11 @@ impl TextInput {
                         }
                     }))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick(i, cx)))
+                    .child(huntaway_a11y::open(
+                        Node::new(Role::Option)
+                            .name(format!("{} {}", item.code, item.label))
+                            .selected(lit),
+                    ))
                     .when_some(item.icon.clone(), |d, (path, color)| {
                         d.child(
                             svg()
@@ -1546,7 +1568,6 @@ impl TextInput {
         .handler(move |request, window, cx| {
             let _ = this.update(cx, |input, cx| match request {
                 Request::Focus => input.focus(window, cx),
-                Request::ScrollTo { .. } => {}
                 Request::SetValue { text, selection } => {
                     if input.editable() {
                         if input.buffer.text() != *text {
@@ -1566,9 +1587,13 @@ impl TextInput {
             node = node.name(l.clone());
         }
         // Its font, as a check reads it from the field (a code box's monospace).
-        node.attr(
+        node = node.attr(
             "style",
             format!("font-family:\"{}\"", self.style.font_family),
-        )
+        );
+        for (k, v) in &self.a11y_attrs {
+            node = node.attr(k.clone(), v.clone());
+        }
+        node
     }
 }

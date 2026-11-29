@@ -59,12 +59,14 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
 /// The frame's nodes as a11y.js reads them.
 fn frame_json(tree: &Tree) -> String {
     let paths = paths(tree);
-    // Whether each node is inside a scrolling node's, where it's placed whole, as it is in the content.
-    let mut scrolled = vec![false; tree.nodes.len()];
-    for (i, placed) in tree.nodes.iter().enumerate() {
-        scrolled[i] = placed
+    // Whether each node is inside a scrolled box: its mirror is at its whole box, which the box's mirror clips and
+    // scrolls, as a React page's element is in its scrolled box.
+    let mut scrolled: Vec<bool> = Vec::with_capacity(tree.nodes.len());
+    for placed in &tree.nodes {
+        let inside = placed
             .parent
             .is_some_and(|p| scrolled[p] || tree.nodes[p].node.scroll.is_some());
+        scrolled.push(inside);
     }
     let nodes: Vec<Value> = tree
         .nodes
@@ -99,6 +101,10 @@ fn frame_json(tree: &Tree) -> String {
             if let Some(r) = role {
                 set("ro", r.into());
             }
+            if let Some(s) = &n.scroll {
+                let o = s.offset();
+                set("sc", json!([-f32::from(o.x), -f32::from(o.y)]));
+            }
             if let Some(t) = input_type(n.role, n.password) {
                 set("ty", t.into());
             }
@@ -130,10 +136,6 @@ fn frame_json(tree: &Tree) -> String {
             }
             if n.inline {
                 set("il", true.into());
-            }
-            if let Some((top, height)) = n.scroll {
-                set("st", top.into());
-                set("sh", height.into());
             }
             if n.disabled {
                 set("d", true.into());
@@ -186,11 +188,11 @@ pub fn install(cx: &mut App) {
     });
     let request = Closure::<dyn FnMut(String, String, String, u32, u32) -> bool>::new(
         move |path: String, kind: String, text: String, start: u32, end: u32| {
+            if kind == "scroll" {
+                return scroll(&app, window, &path, start as f32, end as f32);
+            }
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
-                "scroll" => Request::ScrollTo {
-                    top: text.parse().unwrap_or(0.),
-                },
                 _ => Request::SetValue {
                     text,
                     selection: start as usize..end as usize,
@@ -203,6 +205,35 @@ pub fn install(cx: &mut App) {
     pull.forget();
     request.forget();
     draw.forget();
+}
+
+/// Scrolls the box of the node at `path` in the last frame to (`x`, `y`), as its mirror was scrolled. False while
+/// the app is busy.
+fn scroll(
+    app: &Rc<RefCell<AsyncApp>>,
+    window: AnyWindowHandle,
+    path: &str,
+    x: f32,
+    y: f32,
+) -> bool {
+    let handle = huntaway_a11y::with_tree(|tree| {
+        let paths = paths(tree);
+        let at = paths
+            .iter()
+            .position(|p| p == path.trim_end_matches('\''))?;
+        tree.nodes[at].node.scroll.clone()
+    });
+    let Some(handle) = handle else {
+        return true;
+    };
+    let Ok(mut app) = app.try_borrow_mut() else {
+        return false;
+    };
+    app.update_window(window, |_, window, _| {
+        handle.set_offset(gpui::point(gpui::px(-x), gpui::px(-y)));
+        window.refresh();
+    })
+    .is_ok()
 }
 
 /// Gives `request` to the handler of the node at `path` in the last frame. False while the app is busy (a11y.js asks
