@@ -862,6 +862,8 @@ impl Render for Shell {
             .children(compare)
             // The Add project dialog (settings/NewProjectModal.tsx), over everything.
             .children(crate::new_project::dialog())
+            // An Asana task being picked (task/ExternalLinks.tsx's AsanaPicker), over everything.
+            .children(crate::asana::picker())
             .into_any_element()
     }
 }

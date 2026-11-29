@@ -21,6 +21,8 @@ use huntaway_client::storage::Store;
 // G5.4: the Analytics page (its tabs and charts) and the sidebar's usage panel.
 pub mod analytics;
 pub mod app;
+// HE-141: Asana links' picker.
+pub mod asana;
 // G3.7: the profile's assistant (its page, its Memory, Brief, Routines and Actions tabs, its tracked work).
 pub mod assistant;
 pub mod board;
