@@ -1672,9 +1672,9 @@ impl Render for NewTask {
                     })
                     .child(
                         div()
-                            // `-my-1`; on a line of its own (a phone), Chromium puts it a whole gap under the toggles.
+                            // `-my-1`; on a line of its own (a phone), Chromium gives it its whole 28px line under the toggles.
                             .mt(px(if narrow { 0. } else { -4. }))
-                            .mb(px(-4.))
+                            .mb(px(if narrow { 0. } else { -4. }))
                             .ml_auto()
                             .flex()
                             .items_center()

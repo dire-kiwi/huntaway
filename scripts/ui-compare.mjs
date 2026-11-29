@@ -458,7 +458,8 @@ async function compareScreen(o, env, served, screen) {
       )
 
     // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
-    const ui = screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, touch: !!screen.touch, browser, log: () => {} }) : null
+    const ui =
+      screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, touch: !!screen.touch, browser, log: () => {} }) : null
     const a = ui ? ui.page : await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)

@@ -540,7 +540,8 @@ G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-au
 a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
 workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
 canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
-G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
+G5.5 is built: the guide (Guide.tsx, [02-ui.md](02-ui.md#as-built-the-guide-g55): `guide*`, 3.31 % to 5.34 %, 0.01 % to
+0.03 % outside text, over the text screens' 3 % for lines broken inside inline code and glyph edges), the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
 a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
 `spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop
 blur).
@@ -552,6 +553,12 @@ blur).
 | G6.1 | Phone layout | Every screen at 390×844 with touch; long press, touch scrolling | — | G5 | every screen's phone state | The phone screens under threshold |
 | G6.2 | Desktop app | `huntaway-desktop` in place of Electron (open question) | 3,300 (`apps/desktop`) | G5, R9.2 | the progress page | `Servers`' cases; a window on a started server |
 | G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
+
+G6.1, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-phone-layout-g61)): touch, the swipe between columns and a
+long press, the drawer from every page's menu button, and the phone layouts of the board, its list, menus and search,
+the settings, analytics, the task, the composer, New task, the graph and the guide; 36 phone cases
+([03-testing.md](03-testing.md#the-phone)), measured 1.16 % to 7.99 % (glyph edges on text-dense phone screens; outside
+text 0 % to 3.55 %). Left: the screens 02-ui.md lists, and a card menu's unbuilt items.
 
 ## Order at a glance
 
