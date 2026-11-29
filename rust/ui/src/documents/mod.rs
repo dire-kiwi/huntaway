@@ -7,8 +7,8 @@
 //! (`htmlFrame.ts`, G0.3/G3.3's, not on this branch yet), and a Mermaid diagram is drawn by Mermaid in the browser
 //! (G4.3's "Mermaid through the host"). Until then the preview says so and offers the source, which is drawn here as
 //! the React page's Source view is; Download (the browser's `download()`) isn't reachable from huntaway-ui yet, so it
-//! copies the source instead. The agent's last reply over the composer (`Summary`, from the thread's items) isn't
-//! shown yet.
+//! copies the source instead. The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the
+//! composer (G3.5), in the Markdown's own 14px rather than the React one's 12.5px.
 
 use std::rc::Rc;
 
@@ -113,6 +113,40 @@ pub fn wrap_pre(text: &str, cols: usize) -> Vec<String> {
     out
 }
 
+/// What the agent last said, as the server's `last_assistant_text` finds it, from the thread's items (`lastReply`): its
+/// latest assistant message in the main conversation, its text blocks (items of their own, `legacy:<message>:<block>`)
+/// joined, or a turn's result text no message said.
+pub fn last_reply(items: &[std::sync::Arc<serde_json::Value>]) -> Option<String> {
+    let said: Vec<&serde_json::Value> = items
+        .iter()
+        .map(|i| &**i)
+        .filter(|i| {
+            i["type"] == "assistant_message"
+                && i.get("parent_id").is_none_or(|p| p.is_null() || p == "")
+        })
+        .collect();
+    let last = said.last()?;
+    let id = |i: &serde_json::Value| i["id"].as_str().unwrap_or("").to_owned();
+    let text = |i: &serde_json::Value| i["text"].as_str().unwrap_or("").to_owned();
+    let joined = match message_of(&id(last)) {
+        None => text(last),
+        Some(of) => said
+            .iter()
+            .filter(|i| message_of(&id(i)).as_deref() == Some(of.as_str()))
+            .map(|i| text(i))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    (!joined.is_empty()).then_some(joined)
+}
+
+/// The message a thread item's id (`legacy:<message>[:<block>]`) is of.
+fn message_of(id: &str) -> Option<String> {
+    let rest = id.strip_prefix("legacy:")?;
+    let n = rest.split(':').next()?;
+    (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then(|| n.to_owned())
+}
+
 /// Where the document view goes: the thread, for the whole conversation.
 pub type ShowThread = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -132,6 +166,11 @@ pub struct DocumentView {
     show_thread: ShowThread,
     /// The width the source is laid out in, as last drawn.
     source_width: Rc<std::cell::Cell<f32>>,
+    /// G3.5: the task's thread, for the agent's last reply (`Summary`), whether it's shown, and its Markdown.
+    thread: Option<huntaway_client::client::ThreadHandle>,
+    show_reply: bool,
+    reply: Option<gpui::Entity<huntaway_markdown::Markdown>>,
+    _follow: Vec<gpui::Task<()>>,
 }
 
 impl DocumentView {
@@ -146,6 +185,31 @@ impl DocumentView {
     ) -> Self {
         let doc = Self::read(&client, &host, &task.id, label, None, cx);
         let composer = crate::task::composer_view(&client, &host, task, None, window, cx);
+        // The thread's items, for the agent's last reply; and the board, for whether it's running.
+        let thread = client.thread(&host, &task.id);
+        let mut follow = vec![];
+        if let Some(t) = &thread {
+            let view = t.view.clone();
+            follow.push(cx.spawn(async move |this, cx| {
+                use futures::StreamExt;
+                let mut changes = view.changes();
+                while changes.next().await.is_some() {
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            }));
+        }
+        let board = client.board().clone();
+        follow.push(cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            let mut changes = board.changes();
+            while changes.next().await.is_some() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        }));
         DocumentView {
             client,
             host,
@@ -158,6 +222,10 @@ impl DocumentView {
             composer,
             show_thread,
             source_width: Rc::new(std::cell::Cell::new(1200.)),
+            thread,
+            show_reply: false,
+            reply: None,
+            _follow: follow,
         }
     }
 
@@ -557,6 +625,53 @@ impl Render for DocumentView {
         let header = self.header(doc.as_deref(), running, cx);
         let body = self.body(loaded, inset, window, cx);
         let show = self.show_thread.clone();
+        // The agent's last reply covers the bottom of the document, so it's closed until asked for.
+        let reply = (!running)
+            .then(|| {
+                self.thread
+                    .as_ref()
+                    .and_then(|t| t.view.get().snap.map(|s| s.items.clone()))
+            })
+            .flatten()
+            .and_then(|items| last_reply(&items));
+        let show_reply = self.show_reply;
+        let reply_box = reply.as_ref().filter(|_| show_reply).map(|text| {
+            let md = match &self.reply {
+                Some(md) => {
+                    if md.read(cx).source() != text.as_str() {
+                        let t = SharedString::from(text.clone());
+                        md.update(cx, |md, cx| md.set_source(t, cx));
+                    }
+                    md.clone()
+                }
+                None => {
+                    let t = SharedString::from(text.clone());
+                    let md = cx.new(|cx| {
+                        huntaway_markdown::Markdown::new(
+                            t,
+                            huntaway_markdown::Options::default(),
+                            cx,
+                        )
+                    });
+                    self.reply = Some(md.clone());
+                    md
+                }
+            };
+            div().mx_auto().w_full().max_w(px(768.)).px(px(20.)).child(
+                div()
+                    .id("doc-reply")
+                    .max_h(px(112.))
+                    .overflow_y_scroll()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::line())
+                    .bg(theme::panel())
+                    .px(px(12.))
+                    .py(px(8.))
+                    .child(md),
+            )
+        });
+        let toggle = cx.entity().downgrade();
         let row = div()
             .mx_auto()
             .w_full()
@@ -578,10 +693,42 @@ impl Render for DocumentView {
                         .child(if waiting { "Waiting…" } else { "Working…" }),
                 )
             })
+            .when(reply.is_some(), |d| {
+                d.child(
+                    div()
+                        .id("doc-summary")
+                        .ml_auto()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .hover(|s| s.text_color(theme::fg()))
+                        .tooltip(huntaway_widgets::tooltip::text(if show_reply {
+                            "Hide the agent's last reply"
+                        } else {
+                            "Show the agent's last reply"
+                        }))
+                        .child(icon(
+                            if show_reply {
+                                Icon::ChevronDown
+                            } else {
+                                Icon::ChevronUp
+                            },
+                            12.,
+                            theme::muted(),
+                        ))
+                        .child("Summary")
+                        .on_click(move |_, _, cx| {
+                            let _ = toggle.update(cx, |d, cx| {
+                                d.show_reply = !d.show_reply;
+                                cx.notify();
+                            });
+                        }),
+                )
+            })
             .child(
                 div()
                     .id("doc-thread")
-                    .ml_auto()
+                    .when(reply.is_none(), |d| d.ml_auto())
                     .flex()
                     .items_center()
                     .gap(px(4.))
@@ -590,7 +737,11 @@ impl Render for DocumentView {
                     .child("Thread")
                     .on_click(move |_, w, cx| show(w, cx)),
             );
-        let overlay = div().flex_none().child(row).child(self.composer.clone());
+        let overlay = div()
+            .flex_none()
+            .children(reply_box)
+            .child(row)
+            .child(self.composer.clone());
         div()
             .relative()
             .size_full()
@@ -645,6 +796,32 @@ mod tests {
         assert_eq!(wrap_pre("abc   def", 3), ["abc   ", "def"]);
         let line = "  <div class=\"card\"><h4>A second stylesheet <span class=\"pill grey\">not chosen</span></h4>Swapping whole stylesheets doubles what has to be kept in step, and flashes on load.</div>";
         assert_eq!(wrap_pre(line, 188).len(), 1);
+    }
+
+    #[test]
+    fn the_last_reply_is_the_latest_messages_blocks_joined() {
+        let item = |v: serde_json::Value| std::sync::Arc::new(v);
+        let items = vec![
+            item(
+                serde_json::json!({"type": "assistant_message", "id": "legacy:3:0", "text": "old"}),
+            ),
+            item(
+                serde_json::json!({"type": "assistant_message", "id": "legacy:5:0", "text": "one"}),
+            ),
+            item(serde_json::json!({"type": "tool_call", "id": "legacy:5:1"})),
+            item(
+                serde_json::json!({"type": "assistant_message", "id": "legacy:5:2", "text": "two"}),
+            ),
+            item(
+                serde_json::json!({"type": "assistant_message", "id": "legacy:6:0", "text": "sub", "parent_id": "t1"}),
+            ),
+        ];
+        assert_eq!(last_reply(&items).as_deref(), Some("one\ntwo"));
+        let items = vec![item(
+            serde_json::json!({"type": "assistant_message", "id": "a1", "text": "plain"}),
+        )];
+        assert_eq!(last_reply(&items).as_deref(), Some("plain"));
+        assert_eq!(last_reply(&[]), None);
     }
 
     #[test]

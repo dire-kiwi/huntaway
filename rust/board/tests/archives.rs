@@ -217,8 +217,7 @@ async fn on_a_mac_copies_a_claude_login_out_of_the_keychain_and_into_it() {
     let h = tempfile::tempdir().unwrap();
     let home = h.path().to_string_lossy().into_owned();
     let security = format!("{home}/security");
-    write(&security, &fake_security(&home));
-    std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(&security, fake_security(&home)).unwrap();
     let archives = ConfigArchives::new(
         t.db.clone(),
         &home,

@@ -621,7 +621,6 @@ struct Recorded {
 
 impl Recorded {
     fn new(dir: &Path, state: &Value) -> Recorded {
-        use std::os::unix::fs::PermissionsExt;
         std::fs::create_dir_all(dir.join("cache")).unwrap();
         std::fs::create_dir_all(dir.join("data")).unwrap();
         std::fs::write(dir.join("github.json"), state.to_string()).unwrap();
@@ -632,8 +631,7 @@ impl Recorded {
             env!("CARGO_BIN_EXE_fake-gh")
         );
         let bin = dir.join("gh");
-        std::fs::write(&bin, script).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        huntaway_platform::proc::write_executable(&bin, script).unwrap();
         Recorded {
             dir: dir.to_owned(),
         }

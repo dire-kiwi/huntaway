@@ -59,6 +59,9 @@ pub struct Board {
     pub reach: Reach,
     pub links: Arc<dyn Links>,
     pub waits: Arc<waits::Wait>,
+    /// The dispatcher's calls across hosts, once the composition root gives them (R8.2): what `track_work` asks of
+    /// the other hosts for a task that isn't here.
+    pub across: std::sync::OnceLock<Arc<crate::across::Across>>,
     /// R7.14: changing a project's folder (`update_project` with a `repo_path`), once the composition root gives it.
     pub relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
 }
@@ -94,8 +97,14 @@ impl Board {
             reach,
             links: parts.links,
             waits,
+            across: std::sync::OnceLock::new(),
             relocation: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Gives the board's tools the dispatcher's calls across hosts (once).
+    pub fn set_across(&self, across: Arc<crate::across::Across>) {
+        let _ = self.across.set(across);
     }
 
     /// The hooks the dispatcher calls (`Wait.hooks`): a board call ends the run's wait, a call given up on ends its

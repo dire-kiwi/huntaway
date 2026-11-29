@@ -62,7 +62,7 @@ pub fn is_unavailable(reply: &Reply, tag: &str) -> bool {
 }
 
 /// Decodes `payload` as the contract's payload of `tag`, worded as Effect words a refusal.
-fn decode_payload(tag: &str, payload: &Value) -> Result<(), String> {
+pub fn decode_payload(tag: &str, payload: &Value) -> Result<(), String> {
     macro_rules! groups {
         ($($group:ident),* $(,)?) => {
             $(

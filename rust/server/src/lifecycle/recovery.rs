@@ -4,8 +4,8 @@
 //! tasks whose dependencies merged; with no runs area, found and left waiting), the reviews and summaries left running
 //! (`Reviews.reconcileAll`), the runs whose tokens weren't counted (`Tokens.countPending`) and the stack titles' pass a
 //! minute on (`StackTitles.resume`, R3.6), then 4.8's restacks that were due (`Restack.resume`) and the stack levels to
-//! link on GitHub (`GhStacks.linkAll`, in the background). The rest join with their areas: worktrees in flux (R5),
-//! workflow runs (R7).
+//! link on GitHub (`GhStacks.linkAll`, in the background), and the workflow runs a restart interrupted
+//! (`WorkflowEngine.resume`, R7.4, after the reviews). The rest join with their areas: worktrees in flux (R5).
 
 use huntaway_board::Areas;
 
@@ -31,6 +31,13 @@ pub async fn run(
             // 4.6: reviews and summaries left running whose threads have no run going end as their runs did.
             if let Some(flow) = flow {
                 flow.reviews.reconcile_all().await;
+                // 6.6: workflow runs a restart interrupted go on (`WorkflowEngine.resume`).
+                if let Err(e) = flow.engine.resume().await {
+                    tracing::error!(
+                        module = "recovery",
+                        "resuming the workflow runs failed: {e:?}"
+                    );
+                }
             }
             // The runs that ended and weren't counted (R3.6).
             runs.tokens.count_pending(None).await;

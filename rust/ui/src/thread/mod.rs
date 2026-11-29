@@ -14,13 +14,14 @@
 //!
 //! The cards (G3.3) are [`cards`]': the request cards (permissions, questions, plans, the board's approvals, quizzes,
 //! connections), the assistant's suggestions, interactive (A2UI) replies and HTML pages (in frames, crate::frames).
-//! Not done: rewinding from a user message (G3.5's
-//! turns), attachments under a user message, a published document's link under its call, revealing a subagent in the
+//! Rewinding from a user message is G3.5's ([`rewind`]: the mark beside it, on the task's `checkpoints.turns`).
+//! Not done: attachments under a user message, a published document's link under its call, revealing a subagent in the
 //! main thread from elsewhere, folding finished turns (the experiment; [`model::finished_turns`] is ported and drawn when
 //! `fold_turns` is set), selecting text across rows (each Markdown row selects its own).
 
 mod cards;
 pub mod model;
+mod rewind;
 mod rows;
 mod text;
 pub mod tools;
@@ -147,6 +148,8 @@ pub struct ThreadView {
     settling: bool,
     sub_scroll: gpui::ScrollHandle,
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// G3.5: the task's turns, for the user messages' rewind marks.
+    turns: rewind::ThreadTurns,
     _follow: Vec<gpui::Task<()>>,
 }
 
@@ -218,6 +221,7 @@ impl ThreadView {
             settling: false,
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
+            turns: Default::default(),
             _follow: vec![follow, frames],
         }
     }
@@ -277,6 +281,7 @@ impl ThreadView {
                     }
                 }));
         }
+        self.follow_turns(cx);
         if changed {
             self.rebuild(cx);
         }

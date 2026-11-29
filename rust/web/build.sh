@@ -34,7 +34,7 @@ wasm-bindgen --target web --no-typescript --out-dir "$dist" "$root/target/wasm32
 cp "$here/index.html" "$dist/"
 cp "$root/rust/widgets/assets/logo.svg" "$dist/icon.svg"
 # G4.3: the page's Mermaid (rust/web/src/mermaid.rs loads it when a guide's diagram asks), apps/web's own copy.
-mermaid=$(ls -d "$root"/node_modules/.pnpm/mermaid@*/node_modules/mermaid/dist/mermaid.min.js 2> /dev/null | head -1)
+mermaid=$(ls -d "$root"/node_modules/.pnpm/mermaid@*/node_modules/mermaid/dist/mermaid.min.js 2> /dev/null | head -1 || true)
 if [[ -n $mermaid ]]; then cp "$mermaid" "$dist/"; else echo "build.sh: no mermaid.min.js (pnpm install): diagrams show their source" >&2; fi
 # The React app's service worker, unchanged (push notifications, R7.11), and the icons its notifications name.
 cp "$root/apps/web/public/sw.js" "$root/apps/web/public/icon-192.png" "$root/apps/web/public/badge-96.png" "$dist/"

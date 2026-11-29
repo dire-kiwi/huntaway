@@ -16,11 +16,15 @@
 
 pub mod about;
 pub mod assistant_area;
+pub mod assistant_host;
 pub mod board;
 pub mod board_links;
+pub mod cli;
 pub mod copy_config;
+pub mod devices;
 pub mod flow_area;
 pub mod git_area;
+pub mod host_tools;
 pub mod hosts_area;
 pub mod hosts_routes;
 pub mod http;

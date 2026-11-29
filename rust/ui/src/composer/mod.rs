@@ -17,7 +17,11 @@
 //! The platform hands in what GPUI doesn't give: the page's storage ([`set_store`]), a file picker, the files pasted or
 //! dropped ([`take_files`], [`drag_over`]) and the microphone. rust/web gives the browser's.
 //!
-//! Not here (other tasks'): `/rewind` and the rewind note (G3.5), the Changes tab's line comments that go with a
+//! `/rewind` (and picking it from the `/` menu) opens the task's rewinding (G3.5, [`crate::review::rewind`]), which the
+//! composer draws, with the note over the box while the agent's next run takes its conversation back; a rewind that
+//! took the conversation back puts the message rewound to in front of the draft ([`rewound`]).
+//!
+//! Not here (other tasks'): the Changes tab's line comments that go with a
 //! message (G4.1), a Codex or ACP config's own models (`configs.models`; Claude's aliases are offered), Settings →
 //! Voice from the microphone's "Set up dictation" (its title says where), and downloading a file attached.
 
@@ -211,6 +215,24 @@ pub fn composer_view(
     view.into()
 }
 
+/// After a rewind that took the conversation back (`rewound`): the message rewound to goes into the task's draft, ahead
+/// of what's there, to edit and send again. Not the board's own messages (a review's issues, say).
+pub fn rewound(
+    host: &str,
+    task_id: &str,
+    r: &huntaway_protocol::rpc::checkpoints::RewindResult,
+    conversation: bool,
+    cx: &mut App,
+) {
+    let text = r.message.text.as_deref().map(str::trim).unwrap_or("");
+    if !conversation || r.message.auto || text.is_empty() {
+        return;
+    }
+    let (text, files) = model::split_attachments(text);
+    let draft = draft_of(host, task_id, &store(), cx);
+    draft.update(cx, |d, cx| d.put_in_front(&text, files, cx));
+}
+
 /// Dictation's phase.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -272,6 +294,8 @@ pub struct Composer {
     synced: String,
     shown_placeholder: String,
     pub(crate) me: WeakEntity<Composer>,
+    /// The task's rewinding (`/rewind`, a thread's marks), drawn here.
+    rewind: Entity<crate::review::rewind::RewindFlow>,
     _subs: Vec<Subscription>,
     _tasks: Vec<gpui::Task<()>>,
 }
@@ -302,7 +326,9 @@ impl Composer {
                 .with_text(&text)
                 .with_completions(source)
         });
+        let rewind = crate::review::rewind::rewind_of(&client, host, &task.id, cx);
         let subs = vec![
+            cx.observe(&rewind, |_, _, cx| cx.notify()),
             cx.subscribe_in(&input, window, Self::on_input),
             cx.observe_in(&draft, window, |this, draft, window, cx| {
                 let text = draft.read(cx).text.clone();
@@ -378,6 +404,7 @@ impl Composer {
             synced: text,
             shown_placeholder: String::new(),
             me: cx.entity().downgrade(),
+            rewind,
             _subs: subs,
             _tasks: vec![follow, watch_store],
         };
@@ -564,7 +591,17 @@ impl Composer {
         (all, items, open, waiting)
     }
 
+    /// `/rewind`: the message goes, and the list of messages to go back to before opens.
+    fn run_rewind(&mut self, cx: &mut Context<Self>) {
+        self.draft.update(cx, |d, cx| d.set_text("", cx));
+        self.rewind.update(cx, |f, cx| f.open_picker(cx));
+    }
+
     fn pick_skill(&mut self, item: &SkillItem, window: &mut Window, cx: &mut Context<Self>) {
+        if item.runs() {
+            self.run_rewind(cx);
+            return;
+        }
         let text = model::skill_pick(item);
         self.input.update(cx, |i, cx| i.set_text(&text, cx));
         self.input.update(cx, |i, cx| i.focus(window, cx));
@@ -637,9 +674,8 @@ impl Composer {
         let task = self.task();
         let d = self.draft.read(cx);
         let text = d.text.clone();
-        if text.trim_start().starts_with("/rewind") && text.trim() == "/rewind" {
-            self.err = Some("Rewinding isn't in this app yet.".into());
-            cx.notify();
+        if crate::review::model::is_rewind_command(&text) {
+            self.run_rewind(cx);
             return;
         }
         let files = d.files.clone();
@@ -1102,6 +1138,7 @@ impl Render for Composer {
             )
         });
         let recording = matches!(self.phase, Phase::Recording | Phase::Starting);
+        let note = self.rewind.update(cx, |f, cx| f.note(&task, cx));
         div()
             .id("composer")
             .flex_none()
@@ -1156,10 +1193,12 @@ impl Render for Composer {
                     .mx_auto()
                     .w_full()
                     .max_w(px(768.))
+                    .children(note)
                     .when_some(shown_err, |d, e| d.child(parts::error_line(e)))
                     .child(box_),
             )
             .children(lightbox)
+            .child(self.rewind.clone())
     }
 }
 

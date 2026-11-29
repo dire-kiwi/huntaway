@@ -5,8 +5,9 @@
 //! written (so the card stays where it is), and the column written, with a `TaskChanged` for the reactor.
 //!
 //! Not here, with their areas: the wait its agent was in (`RunWaits`, R4.4), its tokens (`Tokens`, R3.6), its dev
-//! servers (`DevServers`, R3.7), the pull request it may have opened (`PullRequests.findLater`, R5.3) and the
-//! workflows' columns (`WorkflowFacts`, R7.x: no column holds a task for its run, and no merge moves to Done). With no
+//! servers (`DevServers`, R3.7) and the pull request it may have opened (`PullRequests.findLater`, R5.3). The
+//! workflows' columns are the board's `WorkflowFacts` (R7.4), read before the task's lock, as the reader reads on
+//! connections of its own: none without the workflows area. With no
 //! reviews area ([`RunEnds::reviews`] false: tests that build none), a task its project reviews goes on to In review
 //! unreviewed; the server's is the flow area's `Reviews` (R5.4).
 
@@ -16,6 +17,7 @@ use huntaway_board::Areas;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::lanes::held_reason_of;
 use huntaway_board::tasks::repo;
+use huntaway_board::workflow_facts::{FinishDue as WorkflowDue, with_due_finish};
 use huntaway_board::{Fail, now};
 use huntaway_git::TaskBase;
 use huntaway_git::checkpoints::{Checkpoints, StartedRun, TurnRun};
@@ -62,6 +64,15 @@ struct Ended {
     queued: Option<String>,
 }
 
+/// What the project's workflows make of a run's end (`WorkflowFacts.finishDue`, `mergeFinish`).
+#[derive(Default)]
+struct WorkflowEnd {
+    /// The column that takes the task on once its run's work is done.
+    due: Option<WorkflowDue>,
+    /// Its workflow moves the merging task to Done once its agent says it's merged.
+    merges_to_done: bool,
+}
+
 pub struct RunEnds {
     pub areas: Arc<Areas>,
     pub runs: Arc<Runs>,
@@ -84,6 +95,31 @@ pub struct RunEnds {
 type R<T> = Result<T, RunsError>;
 
 impl RunEnds {
+    /// 6.6: the column of the project's workflows that takes the task on once its run ends, and whether its workflow
+    /// moves it to Done once merged: none without the workflows area.
+    fn workflow_end(&self, task: &str) -> WorkflowEnd {
+        let Some(facts) = self.areas.workflow_facts() else {
+            return WorkflowEnd::default();
+        };
+        let Ok(Some(t)) = self.areas.db.read(|c| repo::get(c, task)) else {
+            return WorkflowEnd::default();
+        };
+        if t.kind != TaskKind::Task {
+            return WorkflowEnd::default();
+        }
+        if t.merging {
+            WorkflowEnd {
+                due: None,
+                merges_to_done: facts.merge_finish(&t).is_some(),
+            }
+        } else {
+            WorkflowEnd {
+                due: facts.finish_due(&t),
+                merges_to_done: false,
+            }
+        }
+    }
+
     fn notice(&self, task: &str, level: NoticeLevel, text: &str, detail: Option<&str>) {
         if let Err(e) = self.threads.notice(task, level, text, detail) {
             tracing::debug!(module = "runs", "task={task} a notice: {e}");
@@ -97,6 +133,7 @@ impl RunEnds {
         plan_only: bool,
         detached: bool,
         was_nudged: bool,
+        workflow: &WorkflowEnd,
     ) -> R<Option<Ended>> {
         let no_agents = self.areas.no_agents;
         let reviews = self.reviews;
@@ -147,8 +184,11 @@ impl RunEnds {
                 limit_wait: profile.as_ref().is_some_and(|p| p.limit_wait),
                 config_name: config_name.unwrap_or_else(|| "Its config".into()),
                 merge_held,
-                merges_to_done: false,
-                finish_due: None,
+                merges_to_done: workflow.merges_to_done,
+                finish_due: workflow.due.as_ref().map(|d| crate::finish::FinishDue {
+                    status: d.status,
+                    asks_finish: d.asks_finish,
+                }),
                 plan_only,
                 nudged: was_nudged,
                 end_of_merge_queue: repo::end_position(
@@ -200,10 +240,17 @@ impl RunEnds {
     }
 
     /// Ask the agent to finish its todo list; one that can't be asked needs attention. `hops`: the run's.
-    async fn nudge(&self, task: &str, items: &[Todo], hops: i64) {
+    async fn nudge(&self, task: &str, items: &[Todo], due: Option<&WorkflowDue>, hops: i64) {
         let n = nudge_notice(items);
         self.notice(task, n.level, &n.text, n.detail.as_deref());
-        let text = todo_nudge(&todo_items(items));
+        let mut text = todo_nudge(&todo_items(items));
+        // 6.6: `finish_work` is the run's that called it, so the run this message starts is told again how to say it's
+        // done.
+        if let Some(facts) = self.areas.workflow_facts()
+            && let Ok(Some(row)) = self.areas.db.read(|c| repo::get(c, task))
+        {
+            text = with_due_finish(&*facts, &row, due, &text);
+        }
         let sent = self
             .runs
             .send(
@@ -466,13 +513,15 @@ impl RunEnds {
                 .as_ref()
                 .map(|m| (m.text.as_str(), m.auto == Some(true))),
         );
+        // 6.6: what the project's workflows make of the run's end, read before the task's lock (not in its transaction).
+        let workflow = self.workflow_end(&change.task);
         let first = {
             let _held = self
                 .areas
                 .locks
                 .lock(LockKey::Task(change.task.clone()))
                 .await;
-            self.record_end(change, plan_only, detached, was_nudged)
+            self.record_end(change, plan_only, detached, was_nudged, &workflow)
         };
         let first = match first {
             Ok(Some(f)) => f,
@@ -550,7 +599,8 @@ impl RunEnds {
         };
         self.offer(before, after);
         if let Some(items) = &decision.nudge {
-            self.nudge(&run.task_id, items, run.hops).await;
+            self.nudge(&run.task_id, items, workflow.due.as_ref(), run.hops)
+                .await;
         }
         // 4.6: the task stays in In progress while it's reviewed (HE-66); the reactor starts the review.
         if decision.review {
@@ -559,11 +609,16 @@ impl RunEnds {
             });
         }
         // 6.6: the workflow column that held the task goes on from there, or its workflow moves the merged task.
-        if decision.merge_finished {
+        if (decision.work_done && workflow.due.is_some()) || decision.merge_finished {
+            let due = workflow.due.filter(|_| decision.work_done);
             self.areas.changes.offer(Change::WorkflowWorkDone {
                 task: run.task_id.clone(),
-                due: None,
-                merge_finished: true,
+                due: due.map(|d| huntaway_platform::changes::WorkflowDue {
+                    workflow_id: d.workflow_id,
+                    node: d.node,
+                    run_id: d.run_id,
+                }),
+                merge_finished: decision.merge_finished,
             });
         }
         // HE-118: after the lead's own move, the set's tasks it worked in follow it.

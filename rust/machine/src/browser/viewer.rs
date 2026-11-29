@@ -333,7 +333,15 @@ pub async fn relay_viewer(
                 break None;
             }
             // 1012, "service restart": the viewer asks for a new ticket, which opens the task's page again where it was.
-            _ = tab.gone.wait() => break Some(Outgoing::Close(1012, "the page closed".into())),
+            // The pane taking the tab closes the headless page just after: when both are ready the viewer is told it
+            // was taken (select! picks either; the TS's race has `taken` first).
+            _ = tab.gone.wait() => {
+                if tab.taken.fired() {
+                    r.say(BrowserServerFrame::Desktop).await;
+                    break None;
+                }
+                break Some(Outgoing::Close(1012, "the page closed".into()));
+            }
             _ = closed.closed() => break Some(Outgoing::Close(1012, "the page closed".into())),
             _ = async { tokio::time::sleep_until(still.unwrap_or_else(Instant::now)).await }, if still.is_some() => {
                 r.still_at = None;

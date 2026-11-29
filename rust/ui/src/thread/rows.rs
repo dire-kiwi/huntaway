@@ -106,11 +106,15 @@ impl ThreadView {
                 text,
                 auto,
                 steered,
-            } => match self.render_clicks(user_key, text, cx) {
-                // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
-                Some((clicks, rest)) => user_bubble(clicks, &rest, *auto, &self.drift),
-                None => user_message(text, *auto, *steered, &self.drift),
-            },
+            } => {
+                // G3.5: beside a message that started a turn, rewinding to before it (or that it was rewound).
+                let mark = self.rewind_mark(user_key, window, cx);
+                match self.render_clicks(user_key, text, cx) {
+                    // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
+                    Some((clicks, rest)) => user_bubble(clicks, &rest, *auto, &self.drift, mark),
+                    None => user_message(text, *auto, *steered, &self.drift, mark),
+                }
+            }
             Row::Text { key, text } if !text.contains("<a2ui>") => {
                 self.markdown(key, text, cx).into_any_element()
             }
@@ -750,7 +754,7 @@ impl ThreadView {
                 .into_any_element(),
         ];
         if !sub.prompt.is_empty() {
-            kids.push(user_message(&sub.prompt, false, false, &self.drift));
+            kids.push(user_message(&sub.prompt, false, false, &self.drift, None));
         }
         kids.extend(self.subagent_items(sub, result.as_ref(), true, window, cx));
         div()
@@ -1052,11 +1056,19 @@ fn split_paragraphs(text: &str) -> Vec<String> {
 }
 
 /// A user's message (ItemList.tsx's `user` row): a bubble on the right; an automatic one muted, in italics.
-fn user_message(text: &str, auto: bool, steered: bool, drift: &super::text::Drift) -> AnyElement {
+fn user_message(
+    text: &str,
+    auto: bool,
+    steered: bool,
+    drift: &super::text::Drift,
+    mark: Option<AnyElement>,
+) -> AnyElement {
     let _ = steered;
     div()
+        .group("user-row")
         .flex()
         .justify_end()
+        .children(mark)
         .child(
             div()
                 .max_w(gpui::relative(0.85))
@@ -1090,11 +1102,19 @@ fn user_message(text: &str, auto: bool, steered: bool, drift: &super::text::Drif
 }
 
 /// A user's message whose text is `head` (the clicks on interactive replies in it) and then `rest`.
-fn user_bubble(head: AnyElement, rest: &str, auto: bool, drift: &super::text::Drift) -> AnyElement {
+fn user_bubble(
+    head: AnyElement,
+    rest: &str,
+    auto: bool,
+    drift: &super::text::Drift,
+    mark: Option<AnyElement>,
+) -> AnyElement {
     let rest = rest.trim();
     div()
+        .group("user-row")
         .flex()
         .justify_end()
+        .children(mark)
         .child(
             t(13.5, 20.25)
                 .max_w(gpui::relative(0.85))

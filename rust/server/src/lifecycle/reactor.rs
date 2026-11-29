@@ -10,8 +10,9 @@
 //! stacks (a pull request set); R5.4's reviews (`ReviewFinished`, `ReviewDue`, `PromptStarted`, a task entering In
 //! review) and R5.5's merge targets, merge queue and stack threads (the flow area's, in the TypeScript's order); after
 //! a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or
-//! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7). The rest
-//! joins with its area: workflows, status scripts, temp folders (`TaskTmp`), telemetry (the `match` below names each).
+//! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7); R7.4's
+//! workflows (`ReviewFinished`, `WorkflowWorkDone`, `WorkflowRunSettled`, `PromptStarted`, `ProjectChanged`, a move). The rest
+//! joins with its area: status scripts, temp folders (`TaskTmp`), telemetry (the `match` below names each).
 
 use std::sync::Arc;
 
@@ -260,6 +261,20 @@ pub async fn handle(r: &Reactor, change: Change) {
                 {
                     flow.reviews.reconcile(&a.id).await;
                 }
+                // 6.6 (R7.4): the task entered a column: runs waiting at the one it left stop, and its new column's
+                // workflows start.
+                if moved
+                    && let Err(e) = flow
+                        .engine
+                        .on_status(before.as_deref(), Some(a), &cause)
+                        .await
+                {
+                    tracing::error!(
+                        module = "reactor",
+                        "task={} its workflows' step: {e:?}",
+                        a.id
+                    );
+                }
             }
             if let Some(flow) = &r.flow {
                 // HE-105: the stack threads stay with their stacks, under each one's bottom; one with no stack left
@@ -325,7 +340,8 @@ pub async fn handle(r: &Reactor, change: Change) {
             }
         }
         // 4.6: a reviewer's (or summarizer's) run ended: its part of the review, and once every part has, the review's
-        // outcome (a round of fixes, the task left for the user, or summaries). A workflow step's is R7.4's.
+        // outcome (a round of fixes, the task left for the user, or summaries); 6.6: a workflow's agent step's thread:
+        // its step's output, and the run goes on.
         Change::ReviewFinished {
             thread,
             run,
@@ -348,6 +364,17 @@ pub async fn handle(r: &Reactor, change: Change) {
                     "thread={thread} a review's part ending: {e:?}"
                 );
             }
+            if let Some(flow) = &r.flow
+                && let Err(e) = flow
+                    .engine
+                    .step_ended(&thread, &run, &outcome, attention.as_deref())
+                    .await
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "thread={thread} a workflow step's end: {e:?}"
+                );
+            }
         }
         // 4.6: a task's agent finished with a review due, the task left in In progress for it (HE-66).
         Change::ReviewDue { task } => {
@@ -355,15 +382,45 @@ pub async fn handle(r: &Reactor, change: Change) {
                 flow.reviews.held(&task).await;
             }
         }
-        // 4.6: the agent is changing the work under review: its review and summaries in progress stop (a workflow's
-        // runs with R7.4).
+        // 4.6: the agent is changing the work under review: its review and summaries in progress stop; 6.6: so do its
+        // workflows' runs, but those waiting for its work at a column.
         Change::PromptStarted { task, .. } => {
             if let Some(flow) = &r.flow {
                 flow.reviews.supersede(&task).await;
+                if let Err(e) = flow.engine.supersede(&task).await {
+                    tracing::error!(
+                        module = "reactor",
+                        "task={task} its workflows' supersede: {e:?}"
+                    );
+                }
             }
         }
-        // Workflows (R7.4).
-        Change::WorkflowWorkDone { .. } | Change::WorkflowRunSettled { .. } => {}
+        // 6.6: the workflow column that held the task goes on from there, or its workflow moves the merged task to Done.
+        Change::WorkflowWorkDone {
+            task,
+            due,
+            merge_finished,
+        } => {
+            if let Some(flow) = &r.flow
+                && let Err(e) = flow
+                    .engine
+                    .work_done(&task, due.as_ref(), merge_finished)
+                    .await
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "task={task} its workflow's work done: {e:?}"
+                );
+            }
+        }
+        // 6.6: a workflow run ended: a task it held in its column moves on.
+        Change::WorkflowRunSettled { run, why, .. } => {
+            if let Some(flow) = &r.flow
+                && let Err(e) = flow.engine.release(&run, why.as_deref()).await
+            {
+                tracing::error!(module = "reactor", "run={run} its release: {e:?}");
+            }
+        }
         // R5.3: a project's preview template changed: its tasks' previews of their pull requests follow it.
         Change::ProjectChanged { before, after } => {
             if let Some(git) = &r.git
@@ -377,6 +434,29 @@ pub async fn handle(r: &Reactor, change: Change) {
                         &after.id,
                     )
                     .await;
+            }
+            // 6.6: a project that starts using workflows has its Review tab's reviews moved into one.
+            if after.use_workflows
+                && !before.use_workflows
+                && let Some(flow) = &r.flow
+            {
+                let row = r
+                    .areas
+                    .db
+                    .read(|c| huntaway_store::rows::project::get(c, &after.id));
+                match row {
+                    Ok(Some(p)) => {
+                        if let Err(e) = flow.workflows.move_review_settings(&p) {
+                            tracing::error!(
+                                module = "reactor",
+                                "project={} moving its reviews: {e:?}",
+                                p.id
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => tracing::error!(module = "reactor", "reading a project: {e:?}"),
+                }
             }
         }
     }

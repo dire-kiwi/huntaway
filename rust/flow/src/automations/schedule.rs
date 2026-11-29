@@ -22,6 +22,15 @@ pub fn host_zone() -> Zone {
     TimeZone::system()
 }
 
+#[cfg(test)]
+mod zone_name_tests {
+    #[test]
+    fn utc_aliases_read_as_javascript_names_them() {
+        assert_eq!(super::js_zone_name("Etc/UTC"), "UTC");
+        assert_eq!(super::js_zone_name("Pacific/Auckland"), "Pacific/Auckland");
+    }
+}
+
 /// A local date and time, with its weekday (0 is Sunday).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parts {
@@ -206,8 +215,19 @@ pub fn day_time_text(zone: &Zone, t: i64) -> String {
 /// The host's time zone as the settings show it: its name, and its offset at `t`.
 pub fn time_zone_of(zone: &Zone, t: i64) -> HostTimeZone {
     HostTimeZone {
-        name: zone.iana_name().map(str::to_owned),
+        name: zone.iana_name().map(js_zone_name),
         offset: offset_text(offset_at(zone, t)),
+    }
+}
+
+/// A zone's name as JavaScript's `Intl` gives it (`resolvedOptions().timeZone`): ECMA-402 names every UTC alias
+/// "UTC" (a host whose /etc/localtime is Etc/UTC, as CI runners are, reads "UTC" on the TS host).
+fn js_zone_name(name: &str) -> String {
+    match name {
+        "Etc/UTC" | "Etc/UCT" | "Etc/GMT" | "Etc/GMT0" | "Etc/GMT+0" | "Etc/GMT-0"
+        | "Etc/Greenwich" | "Etc/Universal" | "Etc/Zulu" | "GMT" | "GMT0" | "GMT+0" | "GMT-0"
+        | "Greenwich" | "UCT" | "Universal" | "Zulu" => "UTC".to_owned(),
+        other => other.to_owned(),
     }
 }
 

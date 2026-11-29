@@ -56,11 +56,22 @@ pub struct ThreadPlaceholder {
     pub composer: gpui::AnyView,
     /// The task's thread (G3.2), once it has one; until then the notice.
     pub thread: Option<gpui::Entity<crate::thread::ThreadView>>,
+    /// G3.5: the summaries of the task's changes, folded over the composer (`SummaryBar`), and whether the task has
+    /// the board's reviews (its Review tab: the task view sets it each frame).
+    pub summaries: gpui::Entity<crate::review::summary::SummaryBar>,
+    pub reviews: bool,
 }
 
 impl Render for ThreadPlaceholder {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let narrow = huntaway_widgets::narrow(window);
+        let task = self
+            .thread
+            .as_ref()
+            .and_then(|t| t.read(cx).task().cloned());
+        let summaries = task
+            .filter(|t| crate::review::summary::SummaryBar::shows(t, self.reviews))
+            .map(|_| self.summaries.clone());
         div()
             .size_full()
             .flex()
@@ -77,6 +88,7 @@ impl Render for ThreadPlaceholder {
                         .child(empty_notice(self.notice.clone())),
                 ),
             })
+            .children(summaries)
             .child(self.composer.clone())
     }
 }
@@ -164,6 +176,17 @@ pub(super) fn tab_view(
             )
             .unwrap_or_else(|| tab_placeholder(tab))
         }
+        // G3.5: the review (TabContent.tsx's `<div className="h-full overflow-y-auto p-4"><ReviewSummary/>`).
+        "review" => {
+            let (client, router) = (view.client.clone(), view.router.clone());
+            window
+                .use_keyed_state(
+                    SharedString::from(format!("review:{key}")),
+                    cx,
+                    move |_, cx| crate::review::ReviewView::new(client, router, host, id, cx),
+                )
+                .into_any_element()
+        }
         // R7.2/G3.5: a label's document.
         "plan" | "artifact" | "diagram" => {
             let label = match tab {
@@ -191,6 +214,15 @@ pub(super) fn tab_view(
                 )
                 .into_any_element()
         }
+        // G5.3: a workflow's tab, its steps' output.
+        t if t.starts_with("wf:") => crate::workflows::run::tab_view(
+            &view.client,
+            view.router.as_ref(),
+            task,
+            &t[3..],
+            window,
+            cx,
+        ),
         _ => tab_placeholder(tab),
     }
 }
@@ -200,7 +232,6 @@ pub fn tab_placeholder(tab: &str) -> AnyElement {
     let (what, by) = match tab {
         "changes" => ("The Changes tab", "G4.1"),
         "code" => ("The Code tab", "G4.2"),
-        "review" => ("The review", "G3.5"),
         "brief" | "memory" | "routines" | "actions" => ("The assistant's pages", "G3.7"),
         _ => ("This tab", "a later task"),
     };
