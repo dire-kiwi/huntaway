@@ -482,8 +482,8 @@ is now; or `work`, the thread's own folder, for what the agent wrote (an exercis
 
 `GuideFiles` (`learning/GuideFiles.ts`):
 
-- **A path is taken only inside its root**: no empty part, `.`, `..`, backslash or NUL, nothing of the repository's
-  `.git`, and its real path (symbolic links followed) under the root's. A file over 1,000,000 bytes, or with a NUL in
+- **A path is taken only inside its root**: no empty part, `.`, `..`, backslash or NUL, nothing of a `.git` in the
+  repository (as the Code tab's files), and its real path (symbolic links followed) under the root's. A file over 1,000,000 bytes, or with a NUL in
   it, is refused (`Invalid`); one that isn't there is `NotFound`.
 - **What the user types is their own copy**, `edits/<root>/<path>` in the thread's folder, written a moment after the
   last key (`learning.saveFile`). Neither the repository nor the agent's file is ever written. `learning.file` gives

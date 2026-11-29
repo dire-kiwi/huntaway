@@ -20,12 +20,15 @@ export interface GuideRoots {
 
 const invalid = (reason: string) => new Invalid({ field: "file", reason })
 
-/** A file's path as it's taken: parts between `/`, none empty, `.` or `..`, and nothing of the repository's `.git`. */
+/**
+ * A file's path as it's taken: parts between `/`, none empty, `.` or `..`, and nothing of a `.git` (the repository's, a
+ * submodule's; in any case, as a file system may not tell case apart), as the Code tab's files are.
+ */
 export const cleanPath = (ref: GuideFileRef): string | null => {
   const parts = ref.path.split("/")
   if (ref.path.includes("\0") || ref.path.includes("\\")) return null
   if (parts.some((p) => p === "" || p === "." || p === "..")) return null
-  if (ref.root === "repo" && parts[0] === ".git") return null
+  if (ref.root === "repo" && parts.some((p) => p.toLowerCase() === ".git")) return null
   return parts.join("/")
 }
 

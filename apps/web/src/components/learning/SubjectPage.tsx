@@ -124,7 +124,7 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
       body: (
         <>
           <p>Its thread, its objectives and every question asked on it are deleted. The project&apos;s other subjects are left as they are.</p>
-          {subject.guide_at !== null && <p>Its guide, and what you asked on it, go with it.</p>}
+          {subject.guide_at != null && <p>Its guide, and what you asked on it, go with it.</p>}
         </>
       ),
       action: "Remove",
@@ -156,7 +156,7 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
               "Not sat yet"
             )}
           </span>
-          {subject.guide_at !== null && (
+          {subject.guide_at != null && (
             <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(subjectGuideRoute(subject))}>
               <BookOpen size={12} /> Guide
             </button>

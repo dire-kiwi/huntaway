@@ -140,7 +140,7 @@ export class Guide extends Context.Service<Guide, GuideShape>()("huntaway-server
         const subject = yield* load(id)
         const guide: LearningGuide = {
           subject_id: subject.id,
-          published_at: subject.guide_at,
+          published_at: subject.guide_at ?? null,
           pages: yield* repo.pages(subject.id),
           comments: yield* repo.comments(subject.id),
         }
@@ -348,7 +348,7 @@ export class Guide extends Context.Service<Guide, GuideShape>()("huntaway-server
         const waiting = (yield* repo.comments(subject.id)).filter(awaitsAnswer)
         return {
           guide: {
-            published_at: subject.guide_at,
+            published_at: subject.guide_at ?? null,
             pages: pages.map((p) => ({ page: p.path, title: p.title })),
             folder: `${GUIDE_DIR}/ in your folder: a page is ${GUIDE_DIR}/<page>.md, published with guide_publish`,
           },

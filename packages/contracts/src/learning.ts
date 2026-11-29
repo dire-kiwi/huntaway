@@ -54,8 +54,11 @@ export const LearningSubject = Schema.Struct({
   scope: Schema.String,
   /** A Docs document it refers to (its slug), if it has one. Its guide is the board's own (HE-137, `learning.guide`). */
   guide: Schema.NullOr(Schema.String),
-  /** HE-137: when its guide was last published to the board (`guide_publish`); null while it has none. */
-  guide_at: Schema.NullOr(Timestamp),
+  /**
+   * HE-137: when its guide was last published to the board (`guide_publish`); null while it has none. A host on a build
+   * from before the board had guides doesn't say.
+   */
+  guide_at: Schema.optionalKey(Schema.NullOr(Timestamp)),
   /** Its thread (`task_type` `learning`); null once that's gone. */
   task_id: Schema.NullOr(TaskId),
   /** The commit its questions were last checked against. */

@@ -167,7 +167,7 @@ describe("a subject's guide", () => {
       const fs = yield* FileSystem.FileSystem
       yield* write(`${repo}/../outside.txt`, "secret")
       yield* fs.symlink(`${repo}/../outside.txt`, `${repo}/src/link.txt`).pipe(Effect.orDie)
-      for (const path of ["../outside.txt", "src/../../outside.txt", "/etc/passwd", ".git/config", "src/link.txt", "src//run.ts"]) {
+      for (const path of ["../outside.txt", "src/../../outside.txt", "/etc/passwd", ".git/config", "sub/.GIT/config", "src/link.txt", "src//run.ts"]) {
         const failed = yield* Effect.flip(guide.file(subject.id, { root: "repo", path }))
         assert.strictEqual(failed._tag, "Invalid", path)
       }
