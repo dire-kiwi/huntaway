@@ -26,3 +26,9 @@ codegen-backend = "cranelift"
 # test-runner).
 [target.'cfg(all())']
 runner = ".cargo/test-runner"
+
+# HE-141: the web build (rust/web). Cranelift has no wasm32 backend, so code for wasm32 is compiled by LLVM in every
+# profile: rustc takes the last -Zcodegen-backend, and these flags come after the one profile.dev gives. Build scripts
+# and proc macros run on the host and stay on Cranelift. getrandom (through uuid, in gpui) reads the browser's crypto.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Zcodegen-backend=llvm", "--cfg", 'getrandom_backend="wasm_js"']

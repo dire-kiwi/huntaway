@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Builds the GPUI board for the browser into rust/web/dist/: index.html, huntaway_web.js and huntaway_web_bg.wasm, to
+# serve as static files (any server; no special headers: gpui_web runs single-threaded here).
+#
+#   rust/web/build.sh            # release (LLVM, optimized): about 10 MB of wasm
+#   rust/web/build.sh --debug    # a debug build: faster to build, several times bigger and slower
+#
+# Needs the wasm32 target (rust-toolchain.toml installs it) and wasm-bindgen's CLI at the version of the wasm-bindgen
+# crate in Cargo.lock: `cargo install wasm-bindgen-cli --version <it>`.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+profile=release
+[[ ${1:-} == --debug ]] && profile=debug
+
+want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' "$root/Cargo.lock")
+have=$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }') || true
+if [[ $have != "$want" ]]; then
+    echo "build.sh: wasm-bindgen ${have:-is not installed}; the wasm-bindgen crate is $want." >&2
+    echo "  cargo install wasm-bindgen-cli --version $want" >&2
+    exit 1
+fi
+
+cd "$root"
+args=(-p huntaway-web --target wasm32-unknown-unknown)
+[[ $profile == release ]] && args+=(--release)
+cargo build "${args[@]}"
+
+dist=$here/dist
+rm -rf "$dist"
+mkdir -p "$dist"
+wasm-bindgen --target web --no-typescript --out-dir "$dist" "$root/target/wasm32-unknown-unknown/$profile/huntaway_web.wasm"
+cp "$here/index.html" "$dist/"
+cp "$root/rust/ui/assets/logo.svg" "$dist/icon.svg"
+echo "built $dist ($(du -sh "$dist" | cut -f1)); serve it as static files, e.g. python3 -m http.server -d $dist -b 127.0.0.1 0"
