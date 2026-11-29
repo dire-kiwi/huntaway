@@ -75,7 +75,9 @@ The folder is the format that matters most, because no importer stands between t
    Rust server makes rows here as the TypeScript one does in step 1, and the TypeScript server reads them.
 4. Not yet, **a run across the switch**: a run started by one server under `ia-shim` (the fake agent waiting on a
    marker), the server stopped, the other started; it re-attaches from the saved offset and applies the run's end.
-   This is the TypeScript's restart test with two servers, and comes with the Rust host's runs (R4).
+   This is the TypeScript's restart test with two servers, and comes with the Rust host's runs (R4). Until then it is
+   done by hand with `rust/runs/examples/run-swap.rs`, which re-attaches a stopped TypeScript server's runs, or starts
+   one for it to adopt ([01-crates.md](01-crates.md#as-built-in-r31-the-run-folder-and-the-shim-huntaway-runs)).
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
