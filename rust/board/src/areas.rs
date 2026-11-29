@@ -23,6 +23,8 @@ pub struct Areas {
     pub proc: Proc,
     /// `--no-agents`: no Claude Code or Codex here.
     pub no_agents: bool,
+    /// R5.5: the merge area's reader of the git and GitHub facts a task's change needs (`MergeFacts.register`).
+    pub merge_facts: std::sync::RwLock<Option<Arc<dyn crate::tasks::facts::MergeFactsReader>>>,
 }
 
 impl Areas {
@@ -35,7 +37,13 @@ impl Areas {
             home,
             proc: Proc::new(),
             no_agents,
+            merge_facts: std::sync::RwLock::new(None),
         }
+    }
+
+    /// The merge area's reader of a change's git facts, from now on (`MergeFacts.register`).
+    pub fn register_merge_facts(&self, reader: Arc<dyn crate::tasks::facts::MergeFactsReader>) {
+        *self.merge_facts.write().unwrap_or_else(|e| e.into_inner()) = Some(reader);
     }
 
     /// Over a database in memory and a data folder in `root`, for tests.
