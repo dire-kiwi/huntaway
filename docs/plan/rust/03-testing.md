@@ -300,6 +300,15 @@ fills `locator("textarea")`, which finds gpui_web's IME textarea as well as the 
 page can't avoid without patching gpui_web), hosts' second (the task view's status buttons, `role=button[name='Needs
 attention']`), and forkedSkills (a forked Skill's subagent rows in a thread, `[data-tool-row]`).
 
+The assistant's, learning's, the docs', automations', workflows' and the task panes' pass (HE-141) added 24 files to
+both GPUI pairings: assistant, assistantHost, automations, brief, browser, checkIns, desktop, docLinks, docsEditor,
+docsOnLinkedHost, documentCsp, driver, guide, learning, learningGuide, learningHosts, markdownImages, plan,
+planDiagrams, routines, terminal, workflowPresets, workflowWires and workflows; and workflows, workflowPresets and
+workflowWires to React + Rust (`workflows.*` on the Rust host). driver.test.mjs routes pages of its own in: `goto`
+waits for the mirror only on the GPUI page (one whose script loads `huntaway_web.js`). learning's long quiz check and
+the documents' Mermaid ones are the slowest on the GPUI page (its start, Mermaid's first render) and the first to time
+out on a loaded machine.
+
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.
