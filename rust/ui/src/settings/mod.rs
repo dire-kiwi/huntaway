@@ -31,13 +31,13 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::Value;
 
 mod archived;
-mod assistant;
+pub(crate) mod assistant;
 mod configs;
 mod experiments;
 mod host_page;
 mod hosts;
 mod network;
-mod notifications;
+pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profiles;

@@ -164,7 +164,11 @@ impl AutomationEditor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Self {
-        let d = draft_of(automation.as_ref(), huntaway_widgets::time::now_ms());
+        let mut d = draft_of(automation.as_ref(), huntaway_widgets::time::now_ms());
+        // G3.7: a profile's routine (no project) wakes the assistant (`draftOf(a, routine)`).
+        if owner.project_id.is_empty() && automation.is_none() {
+            d.does = "message_assistant";
+        }
         let times: Vec<(usize, String)> = times_of(&d.time).into_iter().enumerate().collect();
         Self {
             owner,
@@ -291,6 +295,10 @@ impl AutomationEditor {
         let body = input_of(d, self.saved.as_ref());
         let (method, payload) = match &self.saved {
             Some(s) => ("automations.update", json!({"id": s.id, "patch": body})),
+            None if self.owner.project_id.is_empty() => (
+                "automations.create",
+                json!({"profile_id": self.owner.profile_id, "automation": body}),
+            ),
             None => (
                 "automations.create",
                 json!({"project_id": self.owner.project_id, "automation": body}),
@@ -597,14 +605,59 @@ impl AutomationEditor {
                     cx,
                 );
                 let this = cx.entity().downgrade();
+                // `w-20` and `w-28` lose to `Input`'s and the select's own `w-full` (the CSS order): the input, the
+                // select and the note share the row, each shrunk from its width (the row's, the row's, the note's
+                // own) in proportion to its inner width (less its padding and border: `px-2.5`, `px-2`), the note
+                // no narrower than its longest word, as CSS's flex shrinks them. Laid out here from the row's width,
+                // as GPUI's flex doesn't shrink them so.
+                const NOTE: &str = "from when it's turned on (at least 5 minutes)";
+                let row = window
+                    .use_keyed_state("automation-interval-row", cx, |_, _| {
+                        huntaway_widgets::popover::Measured::default()
+                    })
+                    .read(cx)
+                    .clone();
+                let width_of = |t: &str, size: f32| {
+                    f32::from(huntaway_widgets::text::text_width(
+                        window,
+                        t,
+                        theme::SANS,
+                        size,
+                        FontWeight::NORMAL,
+                    ))
+                };
+                let note_max = width_of(NOTE, 12.);
+                let note_min = NOTE.split(' ').map(|w| width_of(w, 12.)).fold(0., f32::max);
+                // (input, select, note), or None until the row has been measured.
+                let widths = row.get().map(|b| {
+                    let w = f32::from(b.size.width);
+                    let avail = w - width_of("Every", 13.) - 24.;
+                    let (input_in, select_in) = (w - 22., w - 18.);
+                    let over = (2. * w + note_max - avail).max(0.);
+                    let inner = input_in + select_in + note_max;
+                    let note = (note_max - over * note_max / inner).clamp(note_min, note_max);
+                    // What the note can't give up comes off the other two, as their shares.
+                    let rest = avail - note;
+                    let input = rest * input_in / (input_in + select_in);
+                    (input, rest - input, note)
+                });
                 vec![
                     div()
+                        .relative()
                         .flex()
                         .items_center()
                         .gap(px(8.))
                         .text_px(13.)
+                        .child(row.measure())
                         .child(word(window, "Every"))
-                        .child(div().w(px(80.)).flex_none().child(every))
+                        .child(
+                            div()
+                                .map(|d| match widths {
+                                    Some((w, _, _)) => d.flex_none().w(px(w)),
+                                    None => d.flex_1().min_w_0(),
+                                })
+                                .child(every),
+                        )
                         .child(
                             Select::new(
                                 "automation-unit",
@@ -616,7 +669,10 @@ impl AutomationEditor {
                             )
                             .aria_label("Unit")
                             .map(select_style)
-                            .w(px(112.))
+                            .map(|s| match widths {
+                                Some((_, w, _)) => s.flex_none().w(px(w)),
+                                None => s.flex_1().min_w_0(),
+                            })
                             .on_change(move |v, _, cx| {
                                 let _ = this.update(cx, |e, cx| {
                                     if let Some(u) = UNITS.iter().find(|u| u.0 == v.as_ref()) {
@@ -628,9 +684,12 @@ impl AutomationEditor {
                         )
                         .child(
                             div()
+                                .flex_none()
+                                // Whole pixels down: GPUI rounds a box up, and would fit a line Chromium wraps.
+                                .w(px(widths.map_or(note_max, |w| w.2).floor()))
                                 .text_px(12.)
                                 .text_color(theme::faint())
-                                .child("from when it's turned on (at least 5 minutes)"),
+                                .child(NOTE),
                         )
                         .into_any_element(),
                 ]
@@ -1625,6 +1684,40 @@ impl AutomationEditor {
         out
     }
 
+    /// G3.7: what a routine tells the assistant, in a fresh thread or its own.
+    fn assistant_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let fresh = self.d.mode == "fresh";
+        let message = self.input(
+            "message",
+            &self.d.message.clone(),
+            if fresh {
+                "Check my inbox for anything that needs a reply today."
+            } else {
+                "Remind me to call Sam."
+            },
+            area_style(5),
+            true,
+            |e, t| e.d.message = t,
+            window,
+            cx,
+        );
+        vec![
+            div()
+                .text_px(12.)
+                .text_color(theme::faint())
+                .child(if fresh {
+                    "The assistant works on it in a thread of its own, with its workspace, memory and tools. Its last message is posted to the assistant's thread as a report, unless it replies NO_REPLY (there's nothing new): then the run is quiet."
+                } else {
+                    "The message goes straight into the assistant's thread, as if sent there, and it replies there."
+                })
+                .into_any_element(),
+            Field::new(if fresh { "What to do" } else { "Message" })
+                .hint(self.template_hint())
+                .child(under_area(message))
+                .into_any_element(),
+        ]
+    }
+
     fn send_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let webhook = self.d.when == "webhook";
         let board = self.client.board().get();
@@ -1767,6 +1860,19 @@ impl AutomationEditor {
             cx,
         );
         let faint = theme::faint();
+        // G3.7: a routine's run is in the assistant's workspace, and costs its thread's (or turn's).
+        let routine = self.owner.project_id.is_empty();
+        let (folder, costs) = if routine {
+            (
+                "the assistant's workspace",
+                "A run costs what its thread (or the assistant's turn that took its message) costs.",
+            )
+        } else {
+            (
+                "the project's folder",
+                "A run costs what the agent run it starts costs: a new task's first run, or the run that takes its message in (not the task's later work).",
+            )
+        };
         section()
             .child(small_label(window, "Before each run"))
             .child(
@@ -1781,14 +1887,14 @@ impl AutomationEditor {
                 Field::new("Precheck")
                     .hint(
                         Rich::new()
-                            .sans("A bash command run first, in the project's folder: exit 1 skips the run (nothing new), and what it prints is {{precheck}}. Any other exit fails the run.", faint)
+                            .sans(&format!("A bash command run first, in {folder}: exit 1 skips the run (nothing new), and what it prints is {{{{precheck}}}}. Any other exit fails the run."), faint)
                             .build(),
                     )
                     .child(precheck),
             )
             .child(
                 Field::new("Budget a day (USD)")
-                    .hint("Once its runs today have cost this much, it's skipped until tomorrow. A run costs what the agent run it starts costs: a new task's first run, or the run that takes its message in (not the task's later work). Blank for no limit.")
+                    .hint(format!("Once its runs today have cost this much, it's skipped until tomorrow. {costs} Blank for no limit."))
                     .child(div().w(px(128.)).child(budget)),
             )
             .into_any_element()
@@ -1845,14 +1951,21 @@ pub fn at_typed(text: &str) -> Option<String> {
 impl Render for AutomationEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity().downgrade();
+        // G3.7: a profile's routine wakes the assistant, and makes no tasks.
+        let routine = self.owner.project_id.is_empty();
+        let what = if routine { "routine" } else { "automation" };
         let title = match &self.saved {
             Some(a) => format!("Edit {}", a.name),
-            None => "New automation".into(),
+            None => format!("New {what}"),
         };
         let name = self.input(
             "name",
             &self.d.name.clone(),
-            "Weekly dependency update",
+            if routine {
+                "Morning inbox check"
+            } else {
+                "Weekly dependency update"
+            },
             InputStyle::field(),
             false,
             |e, t| e.d.name = t,
@@ -1891,18 +2004,34 @@ impl Render for AutomationEditor {
             cx,
         );
         let when_fields = self.when_fields(window, cx);
-        let does = self.segmented(
-            window,
-            "automation-does",
-            self.d.does,
-            &[
-                ("create_task", "Create a task"),
-                ("send_to_task", "Message a task"),
-            ],
-            |e, v| e.d.does = v,
-            cx,
-        );
-        let do_fields = if self.d.does == "send_to_task" {
+        let does = if routine {
+            self.segmented(
+                window,
+                "automation-mode",
+                self.d.mode,
+                &[
+                    ("fresh", "Run in a fresh thread"),
+                    ("thread", "Message the assistant"),
+                ],
+                |e, v| e.d.mode = v,
+                cx,
+            )
+        } else {
+            self.segmented(
+                window,
+                "automation-does",
+                self.d.does,
+                &[
+                    ("create_task", "Create a task"),
+                    ("send_to_task", "Message a task"),
+                ],
+                |e, v| e.d.does = v,
+                cx,
+            )
+        };
+        let do_fields = if self.d.does == "message_assistant" {
+            self.assistant_fields(window, cx)
+        } else if self.d.does == "send_to_task" {
             self.send_fields(window, cx)
         } else {
             self.create_task_fields(window, cx)
@@ -1947,9 +2076,9 @@ impl Render for AutomationEditor {
                             .primary()
                             .disabled(self.busy)
                             .label(if self.saved.is_some() {
-                                "Save automation"
+                                format!("Save {what}")
                             } else {
-                                "Add automation"
+                                format!("Add {what}")
                             })
                             .on_click(move |_, _, cx| {
                                 let _ = save.update(cx, |e, cx| e.save(cx));

@@ -21,6 +21,8 @@ use huntaway_client::storage::Store;
 // G5.4: the Analytics page (its tabs and charts) and the sidebar's usage panel.
 pub mod analytics;
 pub mod app;
+// G3.7: the profile's assistant (its page, its Memory, Brief, Routines and Actions tabs, its tracked work).
+pub mod assistant;
 pub mod board;
 pub mod changes;
 pub mod code;
@@ -39,6 +41,7 @@ pub mod model;
 pub mod new_task;
 pub mod parts;
 pub mod pens;
+pub mod push;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;

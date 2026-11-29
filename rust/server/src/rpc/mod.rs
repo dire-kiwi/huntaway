@@ -41,6 +41,7 @@ pub mod admin;
 pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
+pub mod assistant;
 pub mod attachments;
 pub mod automations;
 pub mod board;
@@ -60,10 +61,12 @@ pub mod plugins;
 pub mod profiles;
 pub mod projects;
 pub mod public;
+pub mod push;
 pub mod spaces;
 pub mod speech;
 pub mod task_documents;
 pub mod tasks;
+pub mod telemetry;
 pub mod teleport;
 pub mod terminal;
 pub mod threads;
@@ -122,10 +125,13 @@ pub fn registry() -> Registry {
     spaces::register(&mut r);
     teleport::register(&mut r);
     automations::register(&mut r);
+    assistant::register(&mut r);
     learning::register(&mut r);
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    push::register(&mut r);
+    telemetry::register(&mut r);
     r
 }
 
@@ -145,8 +151,12 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// The flow area (reviews, summaries, merges, stacks: `huntaway-flow`), once the composition root has built it.
+    flow: std::sync::OnceLock<Arc<crate::flow_area::FlowArea>>,
     /// R7.3: the automations, made on first use (`automations()`).
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
+    /// R7.5: the assistant area, made on first use (`assistant()`).
+    assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -172,6 +182,12 @@ pub struct Server {
     pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
     /// R7.2: a task's documents (`tasks.document`).
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
+    /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
+    pub push: Arc<huntaway_hosts::push::Push>,
+    /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
+    /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
+    pub lag: Arc<huntaway_platform::lag::Lag>,
+    pub telemetry: Arc<huntaway_platform::telemetry::Telemetry>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -440,7 +456,18 @@ impl Server {
             threads.clone(),
             config.data_dir.clone(),
         ));
+        let push = huntaway_hosts::push::Push::new(db.clone(), &identity.host_id);
+        let lag = Arc::new(huntaway_platform::lag::Lag::new(config.lag_log_ms));
+        let telemetry = huntaway_platform::telemetry::Telemetry::new(
+            db.clone(),
+            huntaway_platform::telemetry::Host::of(&config, &identity),
+            Some(lag.clone()),
+        );
+        db.set_telemetry(telemetry.clone());
         Server {
+            push,
+            lag,
+            telemetry,
             learning,
             agent_tools,
             documents,
@@ -464,7 +491,9 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
+            assistant: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -500,6 +529,12 @@ impl Server {
         })
     }
 
+    /// The assistant area (R7.5): each profile's assistant, its memory, brief, Google and connection cards.
+    pub fn assistant(&self) -> &Arc<crate::assistant_area::AssistantArea> {
+        self.assistant
+            .get_or_init(|| Arc::new(crate::assistant_area::AssistantArea::new(self)))
+    }
+
     /// The runs area, if the composition root built one.
     pub fn runs(&self) -> Option<&Arc<crate::runs_area::RunsArea>> {
         self.runs.get()
@@ -508,6 +543,16 @@ impl Server {
     /// Gives the server its runs area (once).
     pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
         let _ = self.runs.set(runs);
+    }
+
+    /// The flow area, if the composition root built one.
+    pub fn flow(&self) -> Option<&Arc<crate::flow_area::FlowArea>> {
+        self.flow.get()
+    }
+
+    /// Gives the server its flow area (once).
+    pub fn set_flow(&self, flow: Arc<crate::flow_area::FlowArea>) {
+        let _ = self.flow.set(flow);
     }
 
     fn next_fiber(&self) -> i64 {
@@ -887,11 +932,7 @@ mod tests {
             .map(|(m, _)| m.tag)
             .collect();
         assert_eq!(served.len(), r.tags().count());
-        assert!(
-            listing
-                .iter()
-                .any(|(m, s)| m.tag == "assistant.memoryFile" && !s)
-        );
+        assert!(listing.iter().any(|(m, s)| m.tag == "workflows.list" && !s));
     }
 
     fn server() -> Arc<Server> {
@@ -995,42 +1036,33 @@ mod tests {
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // assistant.memoryFile: a read method of the contract this server doesn't serve.
+        // workflows.list: a read method of the contract this server doesn't serve (R7.4).
         let reply = s
             .dispatch(
-                &request(
-                    "assistant.memoryFile",
-                    serde_json::json!({ "profile_id": "p", "path": "x" }),
-                ),
+                &request("workflows.list", serde_json::json!({ "project_id": "p" })),
                 board.clone(),
             )
             .await;
-        assert!(catalog::is_unavailable(&reply, "assistant.memoryFile"));
+        assert!(catalog::is_unavailable(&reply, "workflows.list"));
         assert_eq!(
             exit_json(reply)["cause"][0]["error"],
             serde_json::json!({
                 "_tag": "Unavailable",
-                "what": "assistant.memoryFile on the Rust host",
+                "what": "workflows.list on the Rust host",
                 "reason": catalog::NOT_PORTED,
             })
         );
         // Its payload is decoded first, then its session checked, as for one served.
         let bad = s
-            .dispatch(
-                &request("assistant.memoryFile", serde_json::json!({})),
-                board,
-            )
+            .dispatch(&request("workflows.list", serde_json::json!({})), board)
             .await;
         assert_eq!(
             exit_json(bad)["cause"][0]["defect"],
-            "Missing key\n  at [\"profile_id\"]"
+            "Missing key\n  at [\"project_id\"]"
         );
         let none = s
             .dispatch(
-                &request(
-                    "assistant.memoryFile",
-                    serde_json::json!({ "profile_id": "p", "path": "x" }),
-                ),
+                &request("workflows.list", serde_json::json!({ "project_id": "p" })),
                 vec![],
             )
             .await;

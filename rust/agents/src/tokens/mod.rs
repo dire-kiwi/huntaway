@@ -13,8 +13,8 @@
 //! - [`repo`]: the statements.
 //! - [`side_calls`]: the side calls' rows.
 //!
-//! Not ported: telemetry's `run_usage` and `run_end` (6.9; the TypeScript's `report`), which come with R7.11's
-//! telemetry.
+//! A run just counted is sent as telemetry's `run_usage` (one for each model) and `run_end` (6.9; the TypeScript's
+//! `report`), its models in their names' order (the TypeScript's in the order its output named them).
 
 pub mod calls;
 pub mod count;
@@ -206,8 +206,104 @@ impl Counter {
             result
         };
         let at = now();
-        self.db.tx(|tx| repo::save(tx, &run.id, &result, &at))?;
+        if self.db.tx(|tx| repo::save(tx, &run.id, &result, &at))? {
+            self.report(run, &result, &dir);
+        }
         Ok(())
+    }
+
+    /// 6.9: telemetry's `run_usage` (one for each model) and `run_end` for a run just counted: the run's own share of
+    /// its session's cost, as `token_usage` has it, not its `result`'s totals.
+    fn report(&self, run: &PendingRun, c: &Counted, dir: &Path) {
+        use huntaway_platform::telemetry::{elapsed_ms, js_num, row};
+        let Some(t) = self.db.telemetry().filter(|t| t.on()) else {
+            return;
+        };
+        type Facts = (
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            i64,
+            Option<String>,
+            String,
+            i64,
+        );
+        let facts: Option<Facts> = self
+            .db
+            .read(|db| {
+                use rusqlite::OptionalExtension;
+                db.query_row(
+                    "SELECT kind, created_at, ended_at, result_error, saw_result, attention, stop, finished FROM runs WHERE id = ?1",
+                    [&run.id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                            r.get(6)?,
+                            r.get(7)?,
+                        ))
+                    },
+                )
+                .optional()
+            })
+            .ok()
+            .flatten();
+        let Some((kind, created_at, ended_at, result_error, saw_result, attention, stop, finished)) =
+            facts
+        else {
+            return;
+        };
+        let ts = ended_at.unwrap_or_else(now);
+        let claude = c.runtime == "claude";
+        let session = c.session.clone().unwrap_or_default();
+        let mut cost = 0.0;
+        let mut main: Option<(&str, f64)> = None;
+        for (model, n) in &c.models {
+            cost += if claude { n.cost } else { 0.0 };
+            if main.is_none_or(|(_, out)| n.output > out) {
+                main = Some((model, n.output));
+            }
+            t.run_event(
+                &run.id,
+                row(serde_json::json!({
+                    "ts": ts, "event": "run_usage", "kind": kind, "runtime": c.runtime, "model": model,
+                    "session_id": session, "input_tokens": js_num(n.input), "output_tokens": js_num(n.output),
+                    "cache_read_tokens": js_num(n.cache_read), "cache_write_tokens": js_num(n.cache_write),
+                    "reasoning_tokens": js_num(n.reasoning),
+                    // Codex's aren't known: token_usage has none either.
+                    "cost_usd": js_num(if claude { n.cost } else { 0.0 }), "estimated": c.estimated,
+                })),
+            );
+        }
+        let exit = read_object(&dir.join("exit")).unwrap_or_default();
+        let status = if result_error.is_some() {
+            "error"
+        } else if saw_result != 0 {
+            "success"
+        } else {
+            "no_result"
+        };
+        let signal = match exit.get("signal") {
+            Some(v @ Value::Number(_)) => v.clone(),
+            _ => Value::String(String::new()),
+        };
+        t.run_event(
+            &run.id,
+            row(serde_json::json!({
+                "ts": ts, "event": "run_end", "kind": kind, "runtime": c.runtime,
+                "model": main.map(|(m, _)| m).unwrap_or_default(), "session_id": session, "status": status,
+                "outcome": attention.unwrap_or_default(),
+                "exit_code": match exit.get("code") { Some(v @ Value::Number(_)) => v.clone(), _ => Value::from(-1) },
+                "duration_ms": elapsed_ms(&created_at, &ts), "cost_usd": js_num(cost), "estimated": c.estimated,
+                "error": result_error.unwrap_or_else(|| exit.get("error").and_then(Value::as_str).unwrap_or_default().to_string()),
+                "attrs": {"signal": signal, "stopped": stop, "finished": finished},
+            })),
+        );
     }
 
     fn expand(&self, path: &str) -> PathBuf {

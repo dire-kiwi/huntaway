@@ -17,6 +17,7 @@ huntaway-machine = { path = "../machine" }
 huntaway-board = { path = "../board" }
 huntaway-git = { path = "../git" }
 huntaway-runs = { path = "../runs" }
+huntaway-flow = { path = "../flow" }
 huntaway-mcp = { path = "../mcp" }
 huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }
@@ -24,7 +25,7 @@ huntaway-update = { path = "../update" }
 huntaway-agents = { path = "../agents" }
 huntaway-assistant = { path = "../assistant" }
 huntaway-shared = { path = "../shared" }
-huntaway-flow = { path = "../flow" }
+huntaway-hosts = { path = "../hosts" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }
@@ -37,8 +38,11 @@ tracing = { workspace = true }
 futures-util = "0.3"
 httpdate = "1"
 url = "2"
+flate2 = "1"
+regex = "1"
 # R7.9: the Spaces viewer's relay (`spaces_relay.rs`): spacesd's HTTP answers streamed back, its media socket dialed.
-reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+# R7.11: push to ClickHouse over https too (`telemetry_cli.rs`).
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
 tokio-tungstenite = "0.27"
 
 [dev-dependencies]

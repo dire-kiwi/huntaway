@@ -27,7 +27,7 @@ rust/
   flow/          huntaway-flow           review, merge, workflows, automations
   assistant/     huntaway-assistant      docs (task documents), assistant, lsp, learning
   mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins
-  hosts/         huntaway-hosts          push, hosts
+  hosts/         huntaway-hosts          push (R7.11), hosts
   machine/       huntaway-machine        terminal, desktop, spaces, browser, speech
   update/        huntaway-update         update, analytics
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
@@ -111,7 +111,7 @@ the run folder; tasks belong to the service that started them; time, processes a
   group of its own, killed with its children when its time is up or its future is dropped; output capped at 16 MiB a
   stream), **`Secrets`**, **`Identity`**, the **import guard**, **`logging`** (the `server.log` line, from `tracing`
   events: `tracing::info!(module = "tasks", "…")`), **`progress`** (`HUNTAWAY_PROGRESS`) and **`Lag`**.
-- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
+- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`: R7.11, below), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
   with the first task that needs it.
 
 **A panic does not unwind in a debug build.** Cranelift (the dev profile's code generator) doesn't support unwinding:
@@ -642,8 +642,8 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
   in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
   R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
-  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
-  telemetry (R7.11).
+  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy). The merged watcher's
+  telemetry is sent (R7.11).
 - **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
   and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
   `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and
@@ -651,6 +651,116 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   `approvedByReviews`, on the fake gh (`rust/git/tests/github.rs`); `tests/golden_github.rs` against the TypeScript;
   `mcp-diff.mjs`, `wire-diff.mjs` and `tests/parity/pr-wire.sh` on the wire and the folder (03-testing.md).
 
+#### As built in R5.5: `Restack` and GitHub's stacks (`huntaway-git`)
+
+- **`huntaway_git::restack::Restack`** is git/Restack.ts with `restack::git` for restack/git.ts, step for step (the
+  same git commands, hooks off, the `huntaway-restack-` worktree under the temp folder, `--force-with-lease`, the
+  texts): `reconcile_dependants(&Task)`, `schedule(id)` (a tokio task per restack, under the board's `KeyedLock`
+  `LockKey::Restack(repo)` and then the level's worktree lock, `Worktrees::with_lock`), `after_run(id)`, `settled(id)`
+  (what a launch waits for: `LaunchFacts::set_before_work`, wired in `runs_area.rs`) and `resume()`. Its writes are
+  `Areas::tasks_change` as the board (derived columns, the `task` event, the reactor's offer), its notices the git
+  board's; the first conflict offers `Change::RestackAsk` with huntaway-prompts' `restack` text. Whether an agent is in
+  a level's worktree is `Worktrees::agent_in_worktree` or, once `main.rs` sets it (`set_is_running`), the runs area's
+  `is_running` of the task and its review threads. `set_after_rebase` is the TypeScript's `AfterRebase`.
+- **`huntaway_git::github::stacks::GhStacks`** is github/GhStacks.ts: `link(id)` (in the background, one at a time
+  under a semaphore, a failure said once per pull-request pair), `link_all()`, `settled()`, `restacked`, `retarget`,
+  `set_wait` (`GhStackWait`). **`GitHubAccess`** gained `restacked`, `retarget` and `link_stacks`, which default to
+  `noGitHubStacks`'s answers; **`GitHubAccessStacked`** (`GitHubAccessLive` with `GhStacks`) has them, and is what
+  `Restack` is given. `TaskBase` keeps the live access (it needs none of them). The fake gh had GitHub's stacks already.
+- **The server**: `GitArea.restack` and `GitArea.github.stacks`. The reactor: `RunExited` → `restack.after_run`; a
+  `TaskChanged` to merged → `restack.reconcile_dependants` (before the merge queue, so a waiting level waits for its
+  restack); a `pr_url` set or changed → `stacks.link`. Recovery (`recovery::run`, which now takes the git area):
+  `restack.resume()` and `stacks.link_all()` in the background, after the runs' re-attach. `huntaway-store`'s
+  `task::restacks_due` and `unstacked_pr_projects` are TaskRepo's.
+- **Checked** (`rust/git/tests/stacks.rs`, 18 cases): Stacks.test.ts' restack cases (a squash-merged level below, an
+  upstream that's another branch, three levels, a conflict to the agent then the user then finished by a run's end,
+  remote ahead and uncommitted, no remote, an agent running, a restack due at a restart; and a reviewer the runs area
+  says runs) and GhStacks.test.ts' (linking and a second level not stacked, said once; the level below linked first;
+  linking at a start; not on one whose base will change; GitHub's restack taken in; unstacking before a retarget,
+  recorded or not; the wait given up and an unstacked level), on real git and the Rust fake gh. No reactor runs there:
+  the tests call what it would, and read `RestackAsk` off the queue. **Left to the flow area**, with `MergeTargets` and
+  `Merges`: `RestackAsk`'s send (`askToRestack`), and the cases "a waiting level merges once restacked", "a restacked
+  level's agent is told…", "a waiting level can be talked to…", where held tasks go and the whole-stack merges; the
+  retarget case sends its level onward with the columns `setTarget`'s `onward` writes.
+
+#### As built in R5.4 and R5.5: reviews, merges and stacks (`huntaway-flow`)
+
+`rust/flow` (`huntaway-flow`) was made in R5.4 with `review` and `merge`; `writes` is review/taskWrites.ts (a task's
+write under its lock in one transaction that may read what decides it, `huntaway_runs::service::write` for the derived
+columns and the `task` event, then the board's `TaskChanged`) and `FlowError` (`ReviewRefused`, a refused send, the
+board's errors; `to_rpc` is the RPC's `reviewRefused`/`sendRefused`). The server builds the area in `flow_area.rs`
+(`Server::flow()`, after the runs area): `FlowArea { reviews, summaries, in_review, merges, gate, targets,
+stack_threads }`.
+
+- **`review::{model, repo, work, stats, reviews, summaries}`** (model.ts, ReviewRepo.ts, work.ts, ReviewStats.ts,
+  changesCode.ts, Reviews.ts, Summaries.ts), function for function, the same texts: who reviews (the project's, else
+  the profile's, else one with the task's config, `LaunchFacts::config`), a thread per reviewer kept from one review
+  to the next, the prompt (`huntaway_prompts::texts::review`), the part's `after_run`, the later-run check and the
+  recording in one transaction under the task's lock, `LockKey::Review`/`Summary` for one start at a time; `submit`
+  (stats in `review_stats` with the work's effort, in the same transaction), a part's end, `combine`, a round of fixes
+  (`review_round`) or Needs attention out of rounds, `extend`, `supersede`, `stop_task`, `reconcile_all`
+  (Recovery), `held` (`ReviewDue`). The rows are `huntaway_store::rows::review`. A JSON column's keys are in the
+  struct's order (the contract's), where the TypeScript writes its spreads' order: the same values, the same wire.
+- **`submit_review`** is registered by `flow_area::register_tools` in its stub's place (null arguments dropped, a lone
+  string a list of one, then its parameters decoded, as `threadTool` does); `RunEnds.reviews` is on.
+- **`merge::{decide, request, sets, targets}`** (decide.ts, request.ts, sets.ts, targets.ts) are pure over
+  `huntaway_board::tasks::lanes`; **`gate::MergeGate`** (`required`, `request_summary`, `ask` with the card's
+  metadata in the TypeScript's order, `settle`, `decide`; `GateDecider` is what `Questions::on_merge_approval` gets);
+  **`merges::Merges`** (`reconcile_lane` under `LockKey::Merges`, `reconcile_all`, `task_changed` with the lane
+  columns and the sets' notes); **`merge_targets::MergeTargets`** (`task_changed`, `set_target`, `merge_stack`,
+  `ask_to_restack`); **`facts::MergeFacts`**, the `MergeFactsReader` the board's `tasks_update` asks before the task's
+  lock (`Areas::register_merge_facts`: a seam added to `huntaway-board`, as MergeFacts.ts is the tasks area's).
+- **The server**: the reactor's `RestackAsk`, `ReviewFinished`, `ReviewDue`, `PromptStarted`, and in `TaskChanged`
+  the TypeScript's order (restack, merge targets, merge queue, the In review rule, stack titles and threads); Recovery's
+  `Merges.reconcileAll` after `reattach` and `Reviews.reconcileAll` after `startUnblocked`; `tasks.review`,
+  `extendReview`, `summarize`, `mergeTarget`, `mergeStack` served, and `tasks.stop` is `Reviews.stopTask`.
+- **Checked**: `rust/runs/scripts/runs-flow.mjs` (a review with a round of fixes, a summary, a merge request, a target
+  closed and its task sent onward) and `tests/parity/runs-swap.sh --review` the same on both hosts; the refusals in
+  `wire-cases.json` (12 cases); model.test.ts (15 unit tests, `review/model_tests.rs`; its prompt texts are
+  `rust/prompts`' goldens'), Reviews.test.ts (all 24, `tests/reviews.rs`), decide.test.ts, request.test.ts and
+  sets.test.ts (29 unit tests, `merge/*_tests.rs`; decide.test.ts's lanes and stacks blocks are huntaway-board's
+  `lanes` tests), Merges.test.ts (all 7), Stacks.test.ts's MergeTargets and Merges cases and SetsLanding.test.ts's
+  landing cases (`tests/merges.rs`, 19). Not ported: "a restacked level's agent is told…" (`Prompts` leaves the stack
+  facts out), SetsLanding's "leaving the set" (the tasks area's). **Decided** in the tests: a launch here fails at once
+  (no ia-shim), so `tests/reviews.rs`' reactor holds the board's launches' ends until its `settle`, as though they took
+  a while. A write's decision reads through its own transaction (`rows::run::has_active`, not `Runs::is_running`,
+  whose read connection can't see the write and, on a database in memory, panics).
+- **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
+  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
+  and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
+  says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
+  run without its merge knob) and the user moves the task to Done.
+
+- **`review::in_review::InReview`** (InReview.ts's `sweep` and watcher; Fix broken checks stayed R5.3's
+  `github::fix_checks`): the tasks in In review with a pull request in projects that watch them
+  (`huntaway_store::rows::pr_watch::in_review`), each read every 120 s from when the board first sees it there (a sweep
+  every 15 s, the first at once, four reads at a time; nothing with `--no-agents`), as its task's account, through
+  `PrWatch`; failures back off as a wait's do and are said once at `GIVE_UP`; news the project wakes for goes to an idle
+  agent through `Runs::send` (`Outgoing::board`, the `wakeMessage` text with the failed jobs' logs), checked again after
+  the logs are read (`set_after_logs` is the TypeScript's `AfterLogs`). The pure rules (`decideWake`, `idle`, `woke`,
+  `COMMENT_WAKES`) are `huntaway_git::github::pr_watch::in_review`; `pr_watch::read_row`/`write_row` are public for
+  the wake's transaction. Its clock is the service's (`set_clock`, milliseconds), so tests sweep "as though n reads'
+  time had gone by" without pausing tokio's clock, which would time gh's calls out at once. `FlowArea.in_review`;
+  `main.rs` spawns the watcher. Checked: InReview.test.ts's eight watcher cases and its Fix broken checks case
+  (`rust/flow/tests/in_review.rs`, on the Rust fake gh and the runs area with no ia-shim, a reactor of the test's own
+  taking `RunExited`). Where it differs: a wake's run fails to launch at once here, so the first case checks the task
+  left In review rather than that it is In progress.
+- **`merge::stack_threads::StackThreads`** (tasks/StackThreads.ts, HE-105): the pure rules (`stack_thread_title`,
+  `is_stack_thread`, `stack_thread_of`, `held_level`, `home_in`, `settle_threads`) and the service: `thread`
+  (`tasks.stackThread`: found or made in the transaction that looks for it, in the stack's project under its bottom,
+  pinned "Stack: …", its first config; `Invalid` `id` for a task in no stack), `find`, `move_under` and `settle` (the
+  reactor's step: the threads moved where their stacks' homes are; the ones with no stack left are given back, and the
+  reactor aborts their runs and deletes them with `Areas::tasks_delete`). **Not here**: TaskDeletion's `beforeDelete`
+  and `rehome` (the thread moved before a deleted task's row goes): the board's delete gives a thread to the first level
+  on the deleted task (`lanes::stack_thread_heir`) and `settle` moves it on from there; TaskDeletion's unstacking of
+  the levels on a merged task (`TaskBase::unstack`) isn't called by the board's delete yet, so the ported case does it
+  first, as TaskDeletion would. Checked: settleThreads.test.ts's 6 cases (unit tests) and StackThreads.test.ts's but
+  the one on the system prompts (`Prompts` leaves the stack facts out on this host), 9, on the board's services with
+  the reactor's two stack steps (`rust/flow/tests/stack_threads.rs`).
+- **Stack titles** were ported twice at once: as `merge::stack_titles` here (with no title model) and, with the model,
+  as huntaway-agents' `titles::stack` (R3.6). The server uses the latter (the runs area's `stack_titles`: the reactor's
+  `changed`, `tasks.updateStack`, Recovery's `resume`); the flow crate's copy was removed on merging, its title cases
+  with it (huntaway-agents has its own).
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
@@ -1021,6 +1131,55 @@ array, where Effect wants an object.
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
 
+#### As built in R7.11 (push and telemetry): `huntaway-hosts::push`, `huntaway-platform::telemetry`
+
+- **`huntaway-hosts`** (`rust/hosts`, new; the hosts area comes with R8) has `push`: `crypto` (push/crypto.ts on
+  RustCrypto's `p256`, `hkdf`, `aes-gcm`, `sha2`: RFC 8291's `aes128gcm` checked against the RFC's example, RFC 8292's
+  token; `decrypt` is packages/testing's `decryptPush`), `rules` (rules.ts, over a task's wire JSON), `web_push`
+  (WebPush.ts: the `vapid_key` secret, the same JWK `{d,x,y}` the TypeScript keeps, so either host's subscriptions keep
+  working on the other; one delivery over reqwest, 30 s) and `Push` (Push.ts: subscriptions, the watcher over `Events`
+  with its baseline, prompts, the review's grace, replies, reports, `note_move`). Rows are
+  `huntaway_store::rows::push` (`push_subscriptions`). Push's clock is its own (`Push::with_test_clock`, `advance`):
+  tokio's paused clock would also time out the HTTP to the fake push service. A transport failure says Effect's words
+  (`Transport error (POST <url>)`), so a device's `last_error` reads the same from both hosts.
+- **`huntaway-platform::telemetry`**: `Telemetry` (Telemetry.ts and TelemetryRepo.ts: the outbox, batches and their
+  tokens, the in-flight batch, backoff and setup errors, limits, `telemetry_dropped`, the minute's metrics, the agents'
+  variables, `status`/`update`/`test`), `clickhouse` (the HTTP client, `split_url`, the error classes, gzip from 1 KiB),
+  `schema` (`schema.sql` is the TypeScript's `SCHEMA` byte for byte), `otlp` (the variables, the OTLP/JSON mapping and
+  its `KEEP` list) and `backfill` (`collect`). Rows are `huntaway_store::rows::telemetry`. The logs tee is
+  `logging::TeeLayer` beside the line writer, handing lines to `Telemetry::queue_log` (`install_tee`). A row is JSON in
+  the TypeScript's spread order (the task's columns, the row's, then `ts`, `host_id`, `host_name`, `version`), so the
+  outbox and what reaches ClickHouse are the same text on both hosts.
+- **How an area sends**: every area holds the `Db`, so the `Db` carries the host's telemetry (`db.telemetry()`, set by
+  `rpc::Server::new`; none in tests that don't set it). Rows are written in transactions of their own: inside a
+  `Db::tx` an area uses `tx.after_commit` (a row sent inside one is dropped with a warning, not deadlocked). Sent so
+  far: `task_status` (the reactor), `run_start` (Claude's, Codex's and ACP agents' launches, `Prepared::run_start`),
+  a Claude run's OTEL variables and a Codex app-server's `-c` overrides, `permission` (`ApprovalRules::record_in` after commit, and `settle` with its wait), `merge`
+  merged (`MergedWatcher`), `board_tool` (`ToolCalls`, only for a call that began once the host sent), `server_start`
+  and `telemetry_dropped`, `run_usage`/`run_end` (`huntaway-agents`' `Tokens`, once a run is counted: its models in
+  their names' order, the TypeScript's in its output's), `side_call` (`SideCalls`) and `review` (`submit_review`'s
+  submission, after its transaction). **Not yet, each with its area**: `merge` requested (`Merges`),
+  `automation_run`.
+- **The server**: `Server.push`, `Server.lag` (made by `Server::new` now; `main.rs` runs its ticker) and
+  `Server.telemetry`; `main.rs` spawns the push watcher and telemetry's exporter (`spawn_exporter`: the loop, the
+  minute's metrics, `server_start`) and gives telemetry the port. RPCs: `hub.push.*` (rpc/push.rs), `admin.telemetry`,
+  `updateTelemetry`, `testTelemetry`, `eventLoop` (rpc/telemetry.rs). `POST /api/otlp/<run>/v1/<signal>` is in
+  `http.rs`. `tasks.update` notes a move it makes (`Push::note_move`). `huntaway-rs telemetry init|test|backfill`
+  (`telemetry_cli.rs`, the same flags, words and exit codes as `huntaway telemetry`).
+- **Not ported**: `hub.devices.*` (pairing, `hosts/Devices.ts`, is R8's), Expo push and answer tokens (as in the
+  TypeScript, for the phone app); `heap_used_bytes` is the process's anonymous resident memory (`RssAnon`), as there is
+  no VM heap, and `server_start` has no `node` attribute.
+- **Checked**: `crypto.test.ts`, `rules.test.ts` and `Push.test.ts`'s cases against a push service on 127.0.0.1
+  (`rust/hosts/tests/push.rs`); `Telemetry.test.ts`'s, `backfill.test.ts`'s and the ClickHouse cases against a fake
+  ClickHouse (`rust/platform/tests/telemetry.rs`), `otlp.test.ts`'s mapping and its receiver case
+  (`rust/server/tests/otlp.rs`); on the wire, 31 cases in `wire-cases.json` (`hub.push.*`, `admin.telemetry*`,
+  `admin.eventLoop`), the same bytes over both transports; `scripts/push-wire.mjs`: both hosts' test push and a
+  fake agent's run's "Ready to review", sent to one recording endpoint, decrypted with each device's keys, the same
+  headers, VAPID token, RFC 8188 header, record length and message; the outbox rows of a move, a run's start and its
+  move to In review, the same text on both hosts (ids aside); `telemetry backfill --dry-run` and `telemetry test` give
+  the same output on one folder. The UI's screens (`settings.push`, `settings.host.telemetry`) with both pages on the
+  Rust host after the seeds: 1.99 % (0.48 % outside text) and 2.30 % (0.28 %).
+
 #### As built in R7.3: automations (`huntaway-flow::automations`)
 
 - **`huntaway-flow`** (`rust/flow`) is made with `automations` (review, merge and workflows join it, below it in the
@@ -1058,10 +1217,55 @@ array, where Effect wants an object.
   TS host, `--fail-missing` 0 over the whole file); 17 mcp-diff cases for the tools (the refusals and lists; approvals
   wait for the user and aren't diffed); on a running Rust host with fake-claude, a signed delivery that makes and starts
   a task (its run charged to the automation run), the 401, 413 and 404, and an `at` fired by the scheduler.
-- **Not here**: the assistant's launch reading unread routine reports (`Routines.unreadReports`/`markRead`) and the
-  assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
-  TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
-  (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+- **Not here**: telemetry's `automation_run` event (R7.11); the approvals' diffing (they need a user's answer). A
+  repeated header is taken as its last value (Node joins them with `, `). (The assistant's `RoutineHost.register` and
+  its launch's unread reports came with R7.5, below.)
+
+#### As built in R7.5: the assistant (`huntaway-assistant::assistant`)
+
+- **`huntaway-assistant`** (`rust/assistant`) has `assistant` beside `docs`, `learning` and `lsp`.
+  `Assistant` (get, made in one transaction that looks first; `send`; `here`/`open`, `Conflict` `in_use` for a profile
+  whose assistant runs elsewhere; `whose_workspace`; `import_memory`), `memory::Memory` (the workspace checked folder by
+  folder, never through a symlink; seeded; its history `<workspace>.git` beside it, git run with the TypeScript's
+  environment and `-c` flags under `LockKey::Workspace`; read, write with `changed_meanwhile`, history, diff, restore,
+  `change`; `for_run`, what a run is told and, before a later run's message, what changed, the notes its message names,
+  kept per conversation in memory; `turn_ended`'s commit in the background, `idle` for tests), `memory::text` and
+  `memory::notes` (frontmatter, keywords: `regex` without look-around, so the word edges are checked by hand),
+  `brief` (the brief's and the check-in's templates, `apply` of a rating to MEMORY.md), `google` (the card's status,
+  `setup`, `{{google}}`; the refresh token tried through a `TokenClient`, `ReqwestToken` the real one, a fake in the
+  tests), `connections` (the cards: ask, check, skip, the 30 s sweep) and `suggestions` (`act`: a suggestions card's
+  row picked on, under `LockKey::Suggestions`, doing what the board's button does as the user). The texts of assistant/ are here, not in
+  `huntaway-prompts` (which left them to this area); `memory.ts`'s are `huntaway-prompts::texts::memory`.
+- **Registered with the areas above** (`hooks.rs`, `AssistantHooks.ts`), by `huntaway-server::assistant_area` from
+  `main.rs`: `huntaway_flow::automations::host::AssistantAccess` (`RoutineHost::register`: the assistant made if need
+  be, synchronously, its history left to its first run; its checked workspace; `{{google}}`), `huntaway_runs::launch::
+  AssistantLauncher` (`LaunchFacts::register_assistant`: the workspace as the run's folder, the memory last in its
+  instructions, what changed and the routines' unread reports (`Automations::unread_reports`, `mark_read`) before its
+  message; `Prepared::started` runs once the agent started), and a `TurnHook` (the workspace committed after a turn,
+  `assistant_reply` published for the assistant's own). The assistant sends through a `Sender` (`UserMessages` for the
+  user's, `Runs::send` as the board's for a card settled). `request_connection` replaces its stub with
+  `huntaway_mcp::board::connections::register`.
+- **RPCs**: `rpc/assistant.rs`, every `assistant.*`, `tasks.removeTracked` (on huntaway-mcp's `untrack`) and
+  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host is answered as the
+  TypeScript answers with no hub (`AssistantHost` is R8.2's).
+- **Not ported yet**: the brief's document (`Brief.document`, `Brief.keep`: `brief.html`/`brief.json` kept as the
+  `brief` and `brief_items` documents a version a day: R7.2's `docs` is beside it now, but the brief isn't on it yet) and so the brief's items
+  (`briefText.items`); push's `noteMove` before a suggestion's move (R7.11); the Google consent flow
+  (`huntaway google-auth`, R9.3); the server row and switch `setup` writes are the agent tools' SQL, written here (R7.2's
+  `huntaway_agents::agent_tools::AgentTools`, which keeps no cache, came at the same time: `setup` could go through it); an assistant's terminal in its workspace (`LaunchFacts::workspace_of` is there for
+  `huntaway-machine`'s `Places`, not called yet); an imported board's workspace in the old folder is followed as the
+  TypeScript does, but no rehearsal host exists to try it on (R9.4).
+- **Tests**: the cases of `Memory.test.ts`, `Assistant.test.ts`, `Brief.test.ts`/`CheckIn.test.ts`' templates and
+  ratings, `Google.test.ts` and `Connections.test.ts` (`rust/assistant/tests/assistant.rs`, a fake sender and token
+  endpoint), `Suggestions.test.ts`' `act` (`tests/suggestions.rs`), `text.test.ts`, `notes.test.ts`,
+  `briefText.test.ts`, `googleText.test.ts`' (beside the code). Wire: 48
+  cases in `wire-cases.json` (get, memory and every refusal, write, history, diff, restore, ratings, the templates,
+  Google's status and set-up, the tracked work, the cards' and suggestions' refusals, send and import with no agents),
+  the same on both hosts; mcp-diff's `request_connection` of the assistant the same (its card asked).
+  `rust/assistant/scripts/assistant-flow.mjs` runs the assistant with the fake claude on each host (its folder, its
+  instructions' memory, the memory update before a later message, its thread and history): the same (since R3.6, its
+  context meter too).
+
 #### As built in R7.2: agent tools and task documents
 
 - **`huntaway-agents::agent_tools`** (`rust/agents/src/agent_tools/`) is `AgentTools.ts`, `agentTools/*`,

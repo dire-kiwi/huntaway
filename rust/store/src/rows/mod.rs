@@ -24,11 +24,14 @@ pub mod permission;
 pub mod pr_watch;
 pub mod profile;
 pub mod project;
+pub mod push;
+pub mod review;
 pub mod run;
 pub mod settings;
 pub mod sign_in;
 pub mod space_teleport;
 pub mod task;
+pub mod telemetry;
 pub mod thread;
 
 /// A TEXT column or JSON string holding one of a fixed set of values, by the TypeScript's `Schema.Literals`.

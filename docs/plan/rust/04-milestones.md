@@ -252,6 +252,15 @@ checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run'
 done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
 (R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
+R5.4 and R5.5 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r54-and-r55-reviews-merges-and-stacks-huntaway-flow)):
+`huntaway-flow` with `review` (Reviews, Summaries, ReviewStats, ReviewRepo, InReview's watcher, `submit_review`) and
+`merge` (Merges with decide.ts's lanes, request.ts, MergeGate, MergeTargets, MergeFacts, StackThreads, StackTitles but
+the model's write), `huntaway-git`'s `Restack` and `GhStacks`, their reactor and recovery steps and RPCs. Checked: the
+TS tests' cases (see 01-crates.md), runs-flow with a review, a round of fixes, a summary and a merge request on both
+hosts with fake-claude and `--fake-gh`, `runs-swap.sh --review`, the wire cases. Not done: "done when" `flow.test.ts`
+in `e2e-rust` (no `e2e-rust` suite yet; runs-flow is its stand-in), the agent's own `update_task` at the end of a merge
+(R4.3), workflows' parts (R7.4), the stack titles' model (R3.6).
+
 ## R6: Codex and ACP
 
 | Task | Title | Does | Size | Needs | Read | Done when |
@@ -300,10 +309,18 @@ R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the 
 ([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
 and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
+R7.5 is built but for the brief's document (`huntaway-assistant::assistant`, `assistant.*`,
+`tasks.removeTracked`, the connection and suggestions cards, `request_connection`, the launch's workspace and memory, the routines'
+registration): [01-crates.md](01-crates.md#as-built-in-r75-the-assistant-huntaway-assistantassistant).
+
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
-[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
-G5.4's Telemetry tab.
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are built too
+(`huntaway-hosts::push`, `huntaway-platform::telemetry`, `hub.push.*`, `admin.telemetry*`, the OTLP receiver, `huntaway-rs
+telemetry`): [01-crates.md](01-crates.md#as-built-in-r711-push-and-telemetry-huntaway-hostspush-huntaway-platformtelemetry);
+the telemetry rows of the areas not ported yet (merge requests, automations' runs) come with them. G5.4's "Telemetry tab" is the host page's Telemetry section (the React analytics page has no Telemetry
+tab), built with G5.2, and Settings → Notifications' permission and push with R7.11's UI:
+[02-ui.md](02-ui.md#as-built-notifications-and-push-r711s-ui).
 
 ## R8: hosts
 

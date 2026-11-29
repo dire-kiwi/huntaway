@@ -1,7 +1,7 @@
 //! The tokens of the board's own model calls that are not runs (agents/SideCalls.ts; huntaway's
 //! agent/tokens/calls.ts), in `call_usage`: task titles ([`crate::titles`]) and the prompts that restart 5-hour
-//! windows. Each call is counted as it ends, from what its reply says it used. Not ported: telemetry's `side_call`
-//! (6.9), with R7.11's telemetry.
+//! windows. Each call is counted as it ends, from what its reply says it used, and sent as telemetry's `side_call`
+//! (6.9).
 
 use std::sync::Arc;
 
@@ -92,6 +92,23 @@ impl SideCalls {
                     "tokens: purpose={} keeping a model call's tokens: {e}",
                     purpose.as_str()
                 );
+            }
+            // 6.9: telemetry's `side_call`: a task's call with its task, a config's with the first profile that sends
+            // and has it.
+            if let Some(t) = self.db.telemetry() {
+                use huntaway_platform::telemetry::{js_num, row};
+                let r = row(serde_json::json!({
+                    "ts": at, "event": "side_call", "kind": purpose.as_str(), "runtime": spent.runtime, "model": model,
+                    "input_tokens": js_num(n.input), "output_tokens": js_num(n.output),
+                    "cache_read_tokens": js_num(n.cache_read), "cache_write_tokens": js_num(n.cache_write),
+                    "reasoning_tokens": js_num(n.reasoning),
+                    "cost_usd": js_num(if spent.runtime == "claude" { n.cost } else { 0.0 }),
+                }));
+                match (task, config) {
+                    (Some(task), _) => t.task_event(task, r),
+                    (None, Some(config)) => t.config_event(config, r),
+                    _ => {}
+                }
             }
         }
     }
