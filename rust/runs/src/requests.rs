@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use huntaway_agents::claude::launch::{ServedServers, control_response};
 use huntaway_agents::claude::lines::{ControlRequest, ControlRequestLine};
-use serde_json::{Value, json};
+use huntaway_agents::codex::requests::{Classified, CodexRequest, classify, codex_response};
+use serde_json::{Map, Value, json};
 use tokio::task::JoinSet;
 
 use crate::Run;
@@ -45,6 +46,20 @@ pub trait AgentRequestHandler: Send + Sync + 'static {
     fn ended(&self, _run: Run, _idle: bool) -> BoxFuture {
         done()
     }
+}
+
+/// An area's answerer for one kind of Codex request (R6.1: `CodexRequestHandler`): approvals and questions
+/// ([`CodexKind::Prompt`], the permissions area's), the board's tools ([`CodexKind::Tool`], the MCP area's). In the
+/// background, as [`AgentRequestHandler::handle`]: it answers on the run's input itself ([`AgentRequests::respond_codex`]).
+pub trait CodexRequestHandler: Send + Sync + 'static {
+    fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture;
+}
+
+/// The kinds of Codex request an area answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodexKind {
+    Prompt,
+    Tool,
 }
 
 /// A permission prompt with no permissions area: answered at once with the TypeScript's error.
@@ -135,6 +150,8 @@ pub struct AgentRequests {
     permissions: RwLock<Arc<dyn AgentRequestHandler>>,
     mcp: RwLock<Option<Arc<dyn AgentRequestHandler>>>,
     servers: RwLock<Arc<dyn BoardServers>>,
+    codex_prompts: RwLock<Option<Arc<dyn CodexRequestHandler>>>,
+    codex_tools: RwLock<Option<Arc<dyn CodexRequestHandler>>>,
     working: Mutex<JoinSet<()>>,
 }
 
@@ -145,6 +162,8 @@ impl AgentRequests {
             dir,
             mcp: RwLock::new(None),
             servers: RwLock::new(Arc::new(NoBoardServers)),
+            codex_prompts: RwLock::new(None),
+            codex_tools: RwLock::new(None),
             working: Mutex::new(JoinSet::new()),
         }
     }
@@ -203,6 +222,63 @@ impl AgentRequests {
         let work = handler.handle(run.clone(), request.clone());
         let mut working = self.working.lock().unwrap_or_else(|e| e.into_inner());
         // Those done are let go as new ones come.
+        while working.try_join_next().is_some() {}
+        working.spawn(work);
+    }
+
+    /// An area answers this kind of Codex request from now on (R6.1: `registerCodex`).
+    pub fn register_codex(&self, kind: CodexKind, handler: Arc<dyn CodexRequestHandler>) {
+        let slot = match kind {
+            CodexKind::Prompt => &self.codex_prompts,
+            CodexKind::Tool => &self.codex_tools,
+        };
+        *slot.write().unwrap_or_else(|e| e.into_inner()) = Some(handler);
+    }
+
+    /// Answer Codex's request `id` on the run's input (`codex_response`): `answer` is `{result}` or `{error}`. False
+    /// when the agent takes no input any more.
+    pub fn respond_codex(&self, run: &str, id: &Value, answer: &Map<String, Value>) -> bool {
+        let sent = match self.dir.folder(run).append_input(&codex_response(id, answer)) {
+            Ok(sent) => sent,
+            Err(e) => {
+                tracing::warn!(module = "runs", "run={run} answering Codex: {e}");
+                false
+            }
+        };
+        if !sent {
+            tracing::warn!(
+                module = "runs",
+                "run={run} the agent no longer takes input, so Codex's request {id} wasn't answered"
+            );
+        }
+        sent
+    }
+
+    /// A request on a Codex run's output (`handleCodex`): one the board answers at once (a method it doesn't handle, a
+    /// tool it doesn't have) is answered now; an approval or question goes to the permissions area, a board tool's call
+    /// to the MCP area, in the background.
+    pub fn handle_codex(&self, run: &Run, request: &CodexRequest) {
+        let classified = classify(request);
+        let (slot, what) = match &classified {
+            Classified::Answer(answer) => {
+                self.respond_codex(&run.id, &request.id, answer);
+                return;
+            }
+            Classified::Prompt { .. } => (&self.codex_prompts, "approvals"),
+            Classified::Tool { .. } => (&self.codex_tools, "the board's tools"),
+        };
+        let handler = slot.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let Some(handler) = handler else {
+            let mut refused = Map::new();
+            refused.insert(
+                "error".into(),
+                json!({ "code": -32601, "message": format!("the board doesn't handle {what} yet") }),
+            );
+            self.respond_codex(&run.id, &request.id, &refused);
+            return;
+        };
+        let work = handler.handle(run.clone(), request.clone(), classified);
+        let mut working = self.working.lock().unwrap_or_else(|e| e.into_inner());
         while working.try_join_next().is_some() {}
         working.spawn(work);
     }

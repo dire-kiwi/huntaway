@@ -355,6 +355,12 @@ async fn start_turn(
     }
 }
 
+/// What the main loop says on the adapter's stderr, and the board's version.
+struct Said {
+    warn: Emit,
+    version: String,
+}
+
 /// One event of the main loop: a message from the app-server (None once it is gone), or a line of input (None once it
 /// ends).
 enum Event {
@@ -459,9 +465,13 @@ pub async fn run_adapter(spec_path: &str, mut io: AdapterIo) -> Result<(), Adapt
         answers: spec.requests_on_output && spec.input,
     };
     let mut children: Option<ChildThreads> = None;
+    let said = Said {
+        warn: io.warn.clone(),
+        version: io.version.clone(),
+    };
     let result = drive(
         &spec,
-        &io,
+        &said,
         &emit,
         &server,
         &mut requests,
@@ -483,7 +493,7 @@ pub async fn run_adapter(spec_path: &str, mut io: AdapterIo) -> Result<(), Adapt
 #[allow(clippy::too_many_arguments)]
 async fn drive(
     spec: &CodexSpec,
-    io: &AdapterIo,
+    io: &Said,
     emit: &Emit,
     server: &AppServer,
     requests: &mut Requests,

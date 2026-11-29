@@ -731,7 +731,7 @@ mod tests {
             .map(|(m, _)| m.tag)
             .collect();
         assert_eq!(served.len(), r.tags().count());
-        assert!(listing.iter().any(|(m, s)| m.tag == "configs.models" && !s));
+        assert!(listing.iter().any(|(m, s)| m.tag == "agentTools.project" && !s));
     }
 
     fn server() -> Arc<Server> {
@@ -835,33 +835,33 @@ mod tests {
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // configs.models: a read method of the contract this server doesn't serve.
+        // agentTools.project: a read method of the contract this server doesn't serve.
         let reply = s
             .dispatch(
-                &request("configs.models", serde_json::json!({ "id": "c" })),
+                &request("agentTools.project", serde_json::json!({ "project_id": "p" })),
                 board.clone(),
             )
             .await;
-        assert!(catalog::is_unavailable(&reply, "configs.models"));
+        assert!(catalog::is_unavailable(&reply, "agentTools.project"));
         assert_eq!(
             exit_json(reply)["cause"][0]["error"],
             serde_json::json!({
                 "_tag": "Unavailable",
-                "what": "configs.models on the Rust host",
+                "what": "agentTools.project on the Rust host",
                 "reason": catalog::NOT_PORTED,
             })
         );
         // Its payload is decoded first, then its session checked, as for one served.
         let bad = s
-            .dispatch(&request("configs.models", serde_json::json!({})), board)
+            .dispatch(&request("agentTools.project", serde_json::json!({})), board)
             .await;
         assert_eq!(
             exit_json(bad)["cause"][0]["defect"],
-            "Missing key\n  at [\"id\"]"
+            "Missing key\n  at [\"project_id\"]"
         );
         let none = s
             .dispatch(
-                &request("configs.models", serde_json::json!({ "id": "c" })),
+                &request("agentTools.project", serde_json::json!({ "project_id": "p" })),
                 vec![],
             )
             .await;

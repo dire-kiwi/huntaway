@@ -18,6 +18,8 @@ use huntaway_agents::claude::access::RunTools;
 use huntaway_agents::claude::launch::{
     BoardMcp, ClaudeLaunchInput, LaunchSpec, LaunchTask, claude_launch, recorded_effort,
 };
+use huntaway_agents::codex::launch::{CodexLaunchInput, CodexTask, codex_launch};
+use huntaway_agents::codex::queries::CodexQueries;
 use huntaway_agents::prompts::{Prompts, RunTold};
 use huntaway_git::Worktrees;
 use huntaway_git::checkpoints::{Checkpoints, StartedRun};
@@ -76,6 +78,8 @@ pub struct Prepared {
 #[derive(Clone)]
 pub struct LaunchConfig {
     pub claude_bin: String,
+    /// The `codex` a Codex run's adapter starts (`--codex-bin`).
+    pub codex_bin: String,
     /// The launcher the hooks run (`HUNTAWAY_EXE`).
     pub exe: Option<String>,
     pub home: PathBuf,
@@ -150,6 +154,8 @@ pub struct LaunchFacts {
     checkpoints: Option<Arc<Checkpoints>>,
     rules: Arc<dyn LaunchRules>,
     config: LaunchConfig,
+    /// A Codex config's models, for the effort a run is given (`CodexQueries.models`); none: the effort as asked.
+    codex_queries: Option<Arc<CodexQueries>>,
 }
 
 impl LaunchFacts {
@@ -177,7 +183,14 @@ impl LaunchFacts {
             checkpoints,
             rules,
             config,
+            codex_queries: None,
         }
+    }
+
+    /// Codex's models, for a Codex run's effort.
+    pub fn with_codex(mut self, queries: Arc<CodexQueries>) -> LaunchFacts {
+        self.codex_queries = Some(queries);
+        self
     }
 
     pub fn checkpoints(&self) -> Option<&Arc<Checkpoints>> {
@@ -477,20 +490,379 @@ impl LaunchFacts {
         self.load(&task.id)
     }
 
-    /// Everything a run is launched with, by its thread's config's agent: Claude's only on this host.
+    /// Everything a run is launched with, by its thread's config's agent: Claude's, Codex's (R6.1) or an ACP agent's
+    /// (R6.2).
     pub async fn launch(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let task = self.load(&run.task_id)?;
-        let cfg = self.config(&task);
-        match cfg.as_ref().map(|c| c.agent) {
-            None | Some(huntaway_store::rows::json::Agent::Claude) => self.claude(run, text).await,
-            Some(other) => Err(LaunchFailed(format!(
-                "{} runs aren't on the Rust host yet",
-                match other {
-                    huntaway_store::rows::json::Agent::Codex => "Codex",
-                    _ => "ACP agents'",
-                }
-            ))),
+        let Some(cfg) = self
+            .config(&task)
+            .filter(|c| c.agent != huntaway_store::rows::json::Agent::Claude)
+        else {
+            return self.claude(run, text).await;
+        };
+        // A thread created while its profile had no configs takes the default it has now, and keeps it with its
+        // conversation.
+        if task.claude_config_id.is_none() && task.session_id.is_none() {
+            let columns = huntaway_board::tasks::columns::TaskColumns {
+                claude_config_id: Some(Some(cfg.id.clone())),
+                ..Default::default()
+            };
+            self.db
+                .tx(|tx| {
+                    huntaway_board::tasks::repo::write(tx, &task.id, &columns, &run.created_at)
+                })
+                .map_err(|e| failed(format!("{e:?}")))?;
         }
+        match cfg.agent {
+            huntaway_store::rows::json::Agent::Acp => self.acp(run, text, &cfg).await,
+            _ => self.codex(run, text, &cfg).await,
+        }
+    }
+
+    /// The facts both of a run's launches read: its project, profile and the host's settings.
+    fn places(
+        &self,
+        task: &Task,
+    ) -> Result<
+        (
+            Option<project::ProjectRow>,
+            Option<profile::ProfileRow>,
+            settings::HostSettings,
+        ),
+        LaunchFailed,
+    > {
+        self.db
+            .read(|c| -> huntaway_store::Result<_> {
+                let project = match &task.project_id {
+                    Some(p) => project::get(c, p)?,
+                    None => None,
+                };
+                Ok((
+                    project,
+                    profile::get(c, &task.profile_id)?,
+                    settings::host_settings(c)?,
+                ))
+            })
+            .map_err(failed)
+    }
+
+    /// The thread's permission mode: its own, else its project's, else the host's default.
+    fn mode_of(
+        task: &Task,
+        project: Option<&project::ProjectRow>,
+        host: &settings::HostSettings,
+    ) -> PermissionMode {
+        task.permission_mode
+            .or(project.and_then(|p| p.permission_mode).and_then(wire_mode))
+            .or(host.default_permission_mode.and_then(wire_mode))
+            .unwrap_or(PermissionMode::Default)
+    }
+
+    /// What a run is told of the board's servers it has (`RunTold`'s server facts).
+    fn told(
+        &self,
+        codex: bool,
+        acp: bool,
+        mode: PermissionMode,
+        tmp: Option<String>,
+        served: &huntaway_agents::claude::launch::ServedServers,
+    ) -> RunTold {
+        RunTold {
+            codex,
+            acp,
+            permission_mode: Some(mode),
+            tmp,
+            desktop_host: served.desktop.then(|| self.config.host_name.clone()),
+            spaces_host: served.spaces.then(|| self.config.host_name.clone()),
+            browser_tools: served.browser,
+            docs_server: served
+                .plugins
+                .iter()
+                .any(|p| p.name == huntaway_agents::claude::access::DOCS_SERVER),
+            memory: None,
+            granted: vec![],
+        }
+    }
+
+    /// The board's MCP servers for `run`: its URL, its secret, and the board server's handshake for its task.
+    fn board_mcp(&self, run: &Run, task: &Task) -> Result<BoardMcp, LaunchFailed> {
+        let row = self.row(&task.id)?;
+        let port = self.config.port.load(Ordering::Relaxed);
+        Ok(BoardMcp {
+            url: format!("http://127.0.0.1:{port}/api/mcp/{}/", run.id),
+            secret: huntaway_store::datadir::identity::run_secret(&self.config.token, &run.id),
+            manifest: self.requests.manifest(&row),
+        })
+    }
+
+    /// Git run in `cwd` (with `stdin`): its output, or None if it failed.
+    async fn git(cwd: &str, args: &[&str], stdin: Option<&str>) -> Option<String> {
+        use tokio::io::AsyncWriteExt;
+        let mut cmd = tokio::process::Command::new("git");
+        cmd.args(args)
+            .current_dir(cwd)
+            .stdin(if stdin.is_some() {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            })
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let mut child = cmd.spawn().ok()?;
+        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            let _ = pipe.write_all(text.as_bytes()).await;
+        }
+        let out = tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
+            .await
+            .ok()?
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// The directories in `cwd` that git ignores as a whole (build output, installed packages): a Codex reviewer may
+    /// write them without changing the work. Agents' own settings stay read-only. At most 200, absolute.
+    async fn ignored_dirs(&self, cwd: &str) -> Vec<String> {
+        const AGENT_DIRS: [&str; 4] = [".git", ".claude", ".codex", ".agents"];
+        let root = self.expand(cwd);
+        let Some(listed) = Self::git(
+            &root,
+            &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+            None,
+        )
+        .await
+        else {
+            return vec![];
+        };
+        let candidates: Vec<&str> = listed
+            .split('\0')
+            .filter_map(|p| p.strip_suffix('/'))
+            .filter(|p| !p.split('/').any(|c| AGENT_DIRS.contains(&c)))
+            .take(200)
+            .collect();
+        if candidates.is_empty() {
+            return vec![];
+        }
+        let Some(ignored) = Self::git(
+            &root,
+            &["check-ignore", "-z", "--stdin"],
+            Some(&candidates.join("\0")),
+        )
+        .await
+        else {
+            return vec![];
+        };
+        ignored
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(|p| format!("{root}/{p}"))
+            .collect()
+    }
+
+    /// Package managers' caches, made if missing (those that can't be made are left out).
+    fn cache_dirs(&self) -> Vec<String> {
+        let home = self.config.home.display().to_string();
+        huntaway_agents::claude::access::cache_dirs_in(&home, |name| std::env::var(name).ok())
+            .into_iter()
+            .filter(|d| std::fs::create_dir_all(d).is_ok())
+            .collect()
+    }
+
+    /// A Codex run's launch (5.2, R6.1: `LaunchFacts.codex`): the old launch's Codex half.
+    async fn codex(
+        &self,
+        run: &Run,
+        text: &str,
+        cfg: &AgentConfigRow,
+    ) -> Result<Prepared, LaunchFailed> {
+        let before = self.load(&run.task_id)?;
+        let (project, profile, host) = self.places(&before)?;
+        let task = self.prepare_work(run, before, project.is_some()).await?;
+        let compact = run.kind == RunKind::Compact;
+        let review = task.kind == TaskKind::Review;
+        let cwd = self.cwd_of(&task, project.as_ref().map(|p| p.repo_path.as_str()));
+        let docs = (task.kind == TaskKind::Task && !task.labels.is_empty())
+            .then(|| self.documents_of(&task.id));
+        if let Some(d) = &docs {
+            Self::mkdir(d);
+        }
+        let permission_mode = Self::mode_of(&task, project.as_ref(), &host);
+        // Claude's models don't run on Codex; a thread's own pick is used as given.
+        let model = non_blank(task.model.as_deref()).or_else(|| {
+            [
+                project.as_ref().and_then(|p| p.model.as_deref()),
+                profile.as_ref().and_then(|p| p.default_model.as_deref()),
+                host.default_model.as_deref(),
+            ]
+            .into_iter()
+            .map(non_blank)
+            .find_map(|m| m.filter(|m| !huntaway_agents::codex::spec::is_claude_model(m)))
+        });
+        // Not every Codex model takes every effort: one the model doesn't take gives way to the model's own default
+        // (when its models can be listed).
+        let asked = non_blank(task.effort.map(|e| e.as_str()))
+            .or_else(|| non_blank(host.default_effort.map(|e| e.as_str())));
+        let effort = match &asked {
+            None => None,
+            Some(asked) => {
+                let models = match &self.codex_queries {
+                    Some(q) => q.models(cfg).await.unwrap_or_default(),
+                    None => vec![],
+                };
+                let models: Vec<huntaway_agents::claude::access::CodexModel> = models
+                    .into_iter()
+                    .map(|m| huntaway_agents::claude::access::CodexModel {
+                        id: m.id,
+                        is_default: m.is_default,
+                        efforts: m.efforts,
+                        default_effort: m.default_effort,
+                    })
+                    .collect();
+                huntaway_agents::claude::access::codex_effort(
+                    Some(asked),
+                    model.as_deref(),
+                    &models,
+                )
+            }
+        };
+        let prompt = if compact {
+            String::new()
+        } else {
+            self.prompts
+                .start(&task.id, text, self.background.take_lost(&task.id))
+                .map_err(failed)?
+        };
+        let tmp = self.task_tmp(&task);
+        let served = self.requests.served().await;
+        let system_prompt = self
+            .prompts
+            .system(
+                &task.id,
+                &self.told(true, false, permission_mode, tmp.clone(), &served),
+            )
+            .await
+            .map_err(failed)?;
+        let config_dir = self.config_dir_of(&task, Some(cfg));
+        let git_dir = Self::git(
+            &self.expand(&cwd),
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            None,
+        )
+        .await
+        .and_then(|d| non_blank(Some(&d)));
+        let caches = self.cache_dirs();
+        let mut work = vec![self.expand(&cwd)];
+        work.extend(git_dir.iter().cloned());
+        let review_fs = if review && permission_mode != PermissionMode::BypassPermissions {
+            let mut write: Vec<String> = caches.clone();
+            write.extend(self.ignored_dirs(&cwd).await);
+            let write: Vec<&str> = write.iter().map(String::as_str).collect();
+            let work: Vec<&str> = work.iter().map(String::as_str).collect();
+            let mut m = serde_json::Map::new();
+            for (k, v) in huntaway_agents::claude::access::review_filesystem(&write, &work) {
+                m.insert(k, v.into());
+            }
+            Some(m)
+        } else {
+            None
+        };
+        // A rewind's conversation rollback, for the session it was made in.
+        let row = self.row(&task.id)?;
+        let rewind = huntaway_git::checkpoints::conversation::pending_rewind(&row).cloned();
+        let session_board_tools = match &task.session_id {
+            Some(s) => self
+                .db
+                .read(|c| run_rows::session_start(c, &task.id, s))
+                .ok()
+                .flatten()
+                .is_some_and(|s| s.board_tools),
+            None => false,
+        };
+        let input = CodexLaunchInput {
+            run: run.id.clone(),
+            run_dir: self.dir.path(&run.id).display().to_string(),
+            kind: run.kind.as_str().to_owned(),
+            task: CodexTask {
+                id: task.id.clone(),
+                kind: match task.kind {
+                    TaskKind::Task => "task",
+                    TaskKind::Review => "review",
+                }
+                .into(),
+                session_id: task.session_id.clone(),
+                task_type: task
+                    .task_type
+                    .and_then(|t| serde_json::to_value(t).ok())
+                    .and_then(|v| v.as_str().map(str::to_owned)),
+            },
+            cwd: cwd.clone(),
+            exe: self.config.exe.clone(),
+            codex_bin: self.config.codex_bin.clone(),
+            home: self.config.home.display().to_string(),
+            config_dir: config_dir.clone(),
+            tmp,
+            model: model.clone(),
+            effort: effort.clone(),
+            permission_mode,
+            rules: self.rules.for_task(&task),
+            tools: RunTools::default(),
+            served,
+            github_account: non_blank(project.as_ref().and_then(|p| p.github_account.as_deref()))
+                .or_else(|| non_blank(profile.as_ref().and_then(|p| p.github_account.as_deref()))),
+            system_prompt,
+            prompt,
+            prompt_id: huntaway_board::new_id(),
+            git_dir,
+            cache_dirs: caches,
+            work_dirs: Some(vec![]),
+            documents_dir: docs
+                .as_ref()
+                .map(|d| d.display().to_string())
+                .filter(|d| *d != cwd),
+            review_filesystem: review_fs,
+            session_board_tools,
+            revert_before_turn: rewind.as_ref().and_then(|r| r.before_turn.clone()),
+            config_overrides: vec![],
+            mcp: self.board_mcp(run, &task)?,
+        };
+        let launched = codex_launch(&input).map_err(|e| LaunchFailed(e.0))?;
+        self.db
+            .tx(|tx| {
+                run_rows::update(
+                    tx,
+                    &run.id,
+                    &RunColumns {
+                        config_dir: Some(Some(config_dir.unwrap_or_default())),
+                        effort: Some(Some(
+                            effort
+                                .as_deref()
+                                .map(|e| e.trim().to_owned())
+                                .unwrap_or_default(),
+                        )),
+                        board_tools: Some(launched.board_tools),
+                        ..RunColumns::default()
+                    },
+                )
+            })
+            .map_err(failed)?;
+        Ok(Prepared {
+            spec: launched.spec,
+            writes_documents: docs.is_some(),
+            rewind,
+        })
+    }
+
+    /// An ACP agent's run's launch (HE-69, R6.2): Codex's half without Codex's sandbox, rules, dynamic tools or
+    /// compaction.
+    async fn acp(
+        &self,
+        _run: &Run,
+        _text: &str,
+        _cfg: &AgentConfigRow,
+    ) -> Result<Prepared, LaunchFailed> {
+        Err(LaunchFailed("ACP agents' runs aren't on the Rust host yet".into()))
     }
 
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {

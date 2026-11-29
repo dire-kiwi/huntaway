@@ -11,7 +11,11 @@ use huntaway_git::checkpoints::{Checkpoints, TurnRun};
 use huntaway_platform::db::Tx;
 use huntaway_store::rows::checkpoint::TurnStatus;
 
+use huntaway_agents::codex::requests::CodexRequest;
+use huntaway_agents::codex::translate::CodexEffect;
+
 use crate::claude::ClaudeHooks;
+use crate::codex::CodexHooks;
 use crate::hooks::TurnHooks;
 use crate::input::RunInput;
 use crate::output::BoxFuture;
@@ -69,6 +73,52 @@ impl ClaudeHooks for RunHooks {
                 ClaudeLine::ControlRequest(r) => self.requests.handle(run, r),
                 ClaudeLine::ControlCancel(c) => self.requests.cancel(run, &c.request_id).await,
                 _ => {}
+            }
+            if turn_ended {
+                self.input.turn_ended(run);
+            }
+        })
+    }
+}
+
+/// What a Codex run's lines set off (runs/codex/output.ts `follow`): the same steers and checkpoints as a Claude run's,
+/// its requests handed to `AgentRequests` (`handleCodex`, and a resolution's `cancel`), the turn hooks, and the end of a
+/// turn closing the input.
+impl CodexHooks for RunHooks {
+    fn steered(&self, tx: &mut Tx<'_>, run: &Run, id: &str) -> Result<bool, String> {
+        self.input.steered(tx, run, id)
+    }
+
+    fn turn_recorded(&self, run: Run, status: TurnStatus) {
+        ClaudeHooks::turn_recorded(self, run, status);
+    }
+
+    fn request(&self, run: &Run, request: &CodexRequest) {
+        self.requests.handle_codex(run, request);
+    }
+
+    fn cancel<'a>(&'a self, run: &'a Run, request_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.requests.cancel(run, request_id).await })
+    }
+
+    fn after_line<'a>(
+        &'a self,
+        run: &'a Run,
+        effects: &'a [CodexEffect],
+        turn_ended: bool,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            for effect in effects {
+                match effect {
+                    // 6.2: a tool call may have changed the task's documents, and a turn's end closes their versions.
+                    CodexEffect::ToolDone => self.turn_hooks.tool_done(&run.task_id).await,
+                    CodexEffect::TurnEnded { .. } => {
+                        self.turn_hooks
+                            .turn_ended(&run.task_id, Some(run.kind == RunKind::Compact))
+                            .await;
+                    }
+                    _ => {}
+                }
             }
             if turn_ended {
                 self.input.turn_ended(run);

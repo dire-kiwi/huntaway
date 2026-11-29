@@ -18,6 +18,7 @@
 //! The binary `fake-claude` (src/bin/fake-claude.rs) is a stand-in `claude` for tests, as packages/testing's.
 
 pub mod claude;
+pub mod codex;
 pub mod dir;
 pub mod ends;
 pub mod finish;
