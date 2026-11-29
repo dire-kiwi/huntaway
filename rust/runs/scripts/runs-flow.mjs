@@ -8,14 +8,15 @@
 //
 // The server is a `scripts/test-server.sh --seed --fake-claude` one (`--rust` too, for the Rust host). The steps, on its
 // project "Test" (TES), with automatic reviews off (the reviews area is R5.4's):
-// Titles are pinned (the title model is R3.6's).
+// Titles are given and pinned, so no title is written by a model (`Titles`).
 //   TES-1 created with `start`: its run ends in In review; sent "hello again", which resumes its session; `/new`.
 //   TES-2 created with `start`, its description "fake-until-interrupted" (a turn that goes on until it is stopped):
 //         steered "a steer" while it works; queued "q1" for the turn's end, which `tasks.dropQueued` takes back; queued
 //         "after the turn"; stopped, so its run ends "Stopped by user" and the queued message starts the next run.
 //   TES-3 created without `start`, then sent "" (what moving it to In progress does): its run starts on its start.
 //   TES-4, TES-5 "fake-ask-permission": the agent's permission prompt allowed, and denied with a message.
-// It prints (or writes to --out) each task (`tasks.get`) and its thread (`threads.page`), normalized. `--compare` exits
+// It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
+// thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
 import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -44,13 +45,9 @@ if (args[0] === "--compare") {
     diffs.push(`${at}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`)
   }
   walk(a, b, "")
-  // What the Rust host doesn't do yet: the context meter (R3.6) measures each turn's context on the TypeScript host.
-  const known = diffs.filter((d) => /^\.tasks\.\d+\.task\.context:/u.test(d))
-  const real = diffs.filter((d) => !known.includes(d))
-  for (const d of known) console.log(`known (R3.6, the context meter): ${d}`)
-  for (const d of real) console.log(d)
-  console.log(real.length === 0 ? "the same" : `${real.length} differences`)
-  process.exit(real.length === 0 ? 0 : 1)
+  for (const d of diffs) console.log(d)
+  console.log(diffs.length === 0 ? "the same" : `${diffs.length} differences`)
+  process.exit(diffs.length === 0 ? 0 : 1)
 }
 
 const envFile = opt("--env")
@@ -93,7 +90,7 @@ const project = env.HUNTAWAY_TEST_PROJECT
 const create = (title, description, start) => rpc("tasks.create", { task: { project_id: project, title, description, ...(start ? { start: true } : {}) } })
 
 // TES-1: a run from its start to its end, a message that resumes it, and `/new`.
-// Titles are pinned, so that the user's messages don't have them written again (`Titles`, R3.6).
+// Titles are pinned, so that the user's messages don't have them written again (`Titles`).
 const pin = (id) => rpc("tasks.update", { id, patch: { title_pinned: true } })
 const one = create("Say hi", "Reply hi", true).id
 await idle("TES-1")
@@ -161,7 +158,11 @@ const report = {
   stopped,
   tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5"].map((key) => {
     const t = rpc("tasks.get", { id: key })
-    return { task: normal(t), thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })) }
+    return {
+      task: normal(t),
+      context: normal(rpc("tasks.context", { id: t.id })),
+      thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })),
+    }
   }),
 }
 const text = `${JSON.stringify(report, null, 2)}\n`
