@@ -13,6 +13,8 @@
 //! be read, a row that doesn't decode), which the RPC answers as a `Die`.
 
 pub mod areas;
+pub mod attachments;
+pub mod pens;
 pub mod tasks;
 pub mod wire;
 

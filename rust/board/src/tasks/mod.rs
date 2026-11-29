@@ -6,6 +6,7 @@
 
 pub mod columns;
 pub mod facts;
+pub mod pen_checks;
 pub mod repo;
 
 pub use columns::TaskColumns;

@@ -42,10 +42,11 @@ pub fn load(c: &Connection, id: &str) -> Result<Task, Fail> {
 
 /// Whether the task is there, without reading it.
 pub fn exists(c: &Connection, id: &str) -> Result<bool, Fail> {
-    Ok(c
-        .prepare_cached("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?1)")?
-        .query_row([id], |r| r.get::<_, i64>(0))?
-        == 1)
+    Ok(
+        c.prepare_cached("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?1)")?
+            .query_row([id], |r| r.get::<_, i64>(0))?
+            == 1,
+    )
 }
 
 /// The tasks of these ids that are there (in no particular order, as `sql.in` gives them).
