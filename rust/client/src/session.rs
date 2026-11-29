@@ -243,6 +243,11 @@ impl Session {
         if conn.out.is_some() {
             return Route::Socket;
         }
+        // The first connection, not refused yet: calls wait for it, as the web app's (which has no fallback) do, and
+        // so go over the socket the page's checks watch.
+        if !conn.ever && conn.error.is_none() {
+            return Route::Socket;
+        }
         if let Some((post, url)) = &self.0.options.http {
             return Route::Http(post.clone(), url.clone());
         }
@@ -542,7 +547,16 @@ async fn run(session: Weak<Inner>) {
                 s.disconnected(why);
             }
             // Opening failed: what's in flight waits (as a transient error in Effect's client).
-            Err(e) => log::debug!("couldn't connect: {e}"),
+            Err(e) => {
+                log::debug!("couldn't connect: {e}");
+                // Before it was ever up, calls go over the HTTP fallback from now on (see `route`).
+                if let Some(s) = session.upgrade() {
+                    let mut conn = s.conn.borrow_mut();
+                    if !conn.ever {
+                        conn.error = Some(format!("{e}"));
+                    }
+                }
+            }
         }
         rt.sleep(reconnect_delay(attempt)).await;
         attempt = attempt.saturating_add(1);
@@ -820,6 +834,8 @@ mod tests {
             SessionOptions::new(Some("t".into()))
                 .with_http(Rc::new(FakeHttp(posted.clone())), "ws://host-a/api/rpc"),
         );
+        // Its first connection is refused.
+        rt.advance(0);
         let r = run(&rt, s.call("host.info", Value::Null));
         assert_eq!(r.borrow().clone().unwrap(), Ok(json!("over http")));
         assert_eq!(posted.borrow().len(), 1);

@@ -74,6 +74,7 @@ pub fn cards(
             ws(s),
             list.iter().collect(),
             |t: &HTask| (t.id.as_str(), t.position, t.created_at.as_str()),
+            b.sort(cx) == SortKey::Manual,
             cx,
         )
         .into_iter()

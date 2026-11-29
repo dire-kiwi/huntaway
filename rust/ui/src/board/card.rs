@@ -404,36 +404,86 @@ fn resolution_style(r: Resolution) -> (&'static str, Hsla, &'static str) {
 }
 
 /// The one state at the right of a card's top line, with the time (ui/status.tsx's `CardState`).
-fn card_state(t: &HTask, env: &CardEnv) -> Div {
+fn card_state(t: &HTask, env: &CardEnv) -> impl IntoElement {
     let attention: Hsla = theme::status(huntaway_widgets::Status::NeedsAttention).into();
-    let (mark, color): (Option<AnyElement>, Hsla) = if t.status == Status::NeedsAttention {
-        (
-            Some(icon("circle-alert", 11., attention).into_any_element()),
-            attention,
-        )
-    } else if t.running {
-        if model::agent_waiting(t).is_some() {
+    let at = |iso: &str| crate::automations::text::locale_string(iso);
+    let working = format!(
+        "{}{}",
+        if model::merge_awaits_approval(t) {
+            "Summarizing the merge"
+        } else if t.merging {
+            "Merging"
+        } else {
+            "Working"
+        },
+        t.run_started_at
+            .as_deref()
+            .map(|s| format!(" since {}", at(s)))
+            .unwrap_or_default()
+    );
+    // React's class for the state's colour, and its tooltip (`CardState`).
+    let (mark, color, class, title): (Option<AnyElement>, Hsla, &str, Option<String>) =
+        if t.status == Status::NeedsAttention {
             (
-                Some(icon("hourglass", 11., theme::muted()).into_any_element()),
-                theme::muted().into(),
+                Some(icon("circle-alert", 11., attention).into_any_element()),
+                attention,
+                "text-st-attention",
+                Some(format!(
+                    "Needs your input · {}",
+                    if t.running {
+                        working.to_lowercase()
+                    } else {
+                        at(&t.last_activity_at)
+                    }
+                )),
             )
-        } else if model::background_idle(t).is_some() {
+        } else if t.running {
+            if let Some(w) = model::agent_waiting(t) {
+                (
+                    Some(icon("hourglass", 11., theme::muted()).into_any_element()),
+                    theme::muted().into(),
+                    "text-muted",
+                    Some(model::wait_title(w)),
+                )
+            } else if let Some(w) = model::background_idle(t) {
+                (
+                    Some(icon("monitor-play", 11., theme::muted()).into_any_element()),
+                    theme::muted().into(),
+                    "text-muted",
+                    Some(model::idle_title(w)),
+                )
+            } else {
+                (
+                    Some(running_dot()),
+                    theme::status(huntaway_widgets::Status::InProgress).into(),
+                    "text-st-progress",
+                    Some(working.clone()),
+                )
+            }
+        } else if let (Status::Done, Some(r)) = (t.status, t.resolution) {
+            let (i, c, label) = resolution_style(r);
             (
-                Some(icon("monitor-play", 11., theme::muted()).into_any_element()),
-                theme::muted().into(),
+                Some(icon(i, 11., c).into_any_element()),
+                c,
+                match r {
+                    Resolution::Done => "text-st-done",
+                    Resolution::NotDone => "text-amber-300/80",
+                    Resolution::WontFix => "text-faint",
+                },
+                Some(format!("Resolution: {label} · {}", at(&t.last_activity_at))),
             )
         } else {
-            (
-                Some(running_dot()),
-                theme::status(huntaway_widgets::Status::InProgress).into(),
-            )
-        }
-    } else if let (Status::Done, Some(r)) = (t.status, t.resolution) {
-        let (i, c, _) = resolution_style(r);
-        (Some(icon(i, 11., c).into_any_element()), c)
-    } else {
-        (None, theme::faint().into())
-    };
+            (None, theme::faint().into(), "", None)
+        };
+    let mut node = Node::new(Role::Text).attr(
+        "class",
+        format!("ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums {class}")
+            .trim_end()
+            .to_string(),
+    );
+    if let Some(title) = title {
+        node = node.title(title);
+    }
     let ended = (!t.running && t.status == Status::Done)
         .then_some(t.resolution)
         .flatten();
@@ -457,6 +507,7 @@ fn card_state(t: &HTask, env: &CardEnv) -> Div {
                 )
                 .child(huntaway_a11y::text(activity_time(t, env.now))),
         )
+        .a11y(node)
 }
 
 /// The height of row `i` of a stack of rows `height` tall and `gap` apart, that keeps each where the web UI has it.
@@ -487,6 +538,11 @@ fn card_todos(t: &HTask) -> Div {
                 TodoStatus::InProgress => ("◐", theme::fg().into()),
                 TodoStatus::Pending => ("○", theme::muted().into()),
             };
+            let class = match t.status {
+                TodoStatus::Completed => "flex gap-1.5 text-faint line-through",
+                TodoStatus::InProgress => "flex gap-1.5 text-fg",
+                TodoStatus::Pending => "flex gap-1.5 text-muted",
+            };
             div()
                 .flex()
                 .h(px(stacked_row(i, 16.5, 2.)))
@@ -500,6 +556,7 @@ fn card_todos(t: &HTask) -> Div {
                         .truncate()
                         .child(huntaway_a11y::text(t.text.clone())),
                 )
+                .a11y(Node::new(Role::ListItem).attr("class", class))
         }))
         .when(more > 0, |d| {
             d.child(
@@ -509,7 +566,8 @@ fn card_todos(t: &HTask) -> Div {
                     .child(huntaway_a11y::text(format!(
                         "({more} more item{})",
                         if more == 1 { "" } else { "s" }
-                    ))),
+                    )))
+                    .a11y(Node::new(Role::ListItem).attr("class", "text-faint")),
             )
         })
 }
@@ -797,7 +855,9 @@ pub fn task_card(
                     .child(huntaway_a11y::text(w)),
             )
         })
-        .when(!t.todos.is_empty(), |d| d.child(card_todos(t)))
+        .when(!t.todos.is_empty(), |d| {
+            d.child(card_todos(t).a11y(Node::new(Role::List).name("Todo list")))
+        })
         .when(!links.is_empty(), |d| {
             d.child(
                 div()

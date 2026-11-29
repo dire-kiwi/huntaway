@@ -1863,3 +1863,82 @@ mod tests {
         assert_eq!(task_kind(&t("c")), Kind::Group);
     }
 }
+
+// ---- the agent's state in words (ui/status.tsx, @huntaway/client's logic/tasks.ts) -----------------------------------
+
+/// "Waiting for CI · until 3:26 PM · or until P-2 moves on…": what a waiting agent waits for (`waitTitle`).
+pub fn wait_title(w: &huntaway_protocol::domain::AgentWait) -> String {
+    use huntaway_protocol::contracts::task::WaitPrEventsItem as E;
+    let until = parse_time(&w.until)
+        .and_then(|ms| chrono::TimeZone::timestamp_millis_opt(&chrono::Local, ms).single())
+        .map(|t| t.format("%-I:%M %p").to_string())
+        .unwrap_or_default();
+    let mut parts = vec![
+        w.reason
+            .clone()
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| "Waiting".into()),
+        format!("until {until}"),
+    ];
+    if !w.tasks.is_empty() {
+        let keys: Vec<&str> = w.tasks.iter().map(|t| t.key.as_str()).collect();
+        parts.push(format!(
+            "or until {} {} on",
+            keys.join(", "),
+            if keys.len() == 1 { "moves" } else { "move" }
+        ));
+    }
+    if let Some(c) = &w.command {
+        parts.push(format!("or until `{c}` exits"));
+    }
+    if let Some(pr) = &w.pull_request {
+        let news: Vec<&str> = pr
+            .events
+            .iter()
+            .map(|e| match e {
+                E::ChecksFailed => "failed checks",
+                E::ChecksPassed => "passing checks",
+                E::Comments => "new comments or reviews",
+                E::Conflicts => "a conflict",
+            })
+            .collect();
+        let news = if news.is_empty() {
+            "is merged or closed".to_string()
+        } else {
+            format!("has {}, or is merged or closed", news.join(", "))
+        };
+        parts.push(format!("or until {}#{} {news}", pr.repo, pr.number));
+    }
+    parts.join(" · ")
+}
+
+/// "Idle: the agent has ended its turn, and its background work goes on: npm run dev" (`idleTitle`).
+pub fn idle_title(w: &huntaway_protocol::domain::BackgroundWork) -> String {
+    use huntaway_protocol::contracts::task::BackgroundItemKind as K;
+    let shown: Vec<String> = w
+        .tasks
+        .iter()
+        .filter(|b| b.kind != K::Subagent)
+        .map(|b| {
+            b.description
+                .clone()
+                .filter(|d| !d.is_empty())
+                .or_else(|| b.command.clone().filter(|c| !c.is_empty()))
+                .unwrap_or_else(|| {
+                    if b.kind == K::Subagent {
+                        "a subagent".into()
+                    } else {
+                        "a background command".into()
+                    }
+                })
+        })
+        .collect();
+    format!(
+        "Idle: the agent has ended its turn, and its background work goes on{}",
+        if shown.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", shown.join(", "))
+        }
+    )
+}

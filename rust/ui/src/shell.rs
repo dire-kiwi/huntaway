@@ -186,6 +186,17 @@ impl Shell {
         });
         let key = k.key_char.clone().unwrap_or_else(|| k.key.clone());
         if k.key == "escape" {
+            // The board's Filter menu closes first (`useDismiss`), and the Escape goes no further.
+            if let Some((_, b)) = &self.board
+                && b.read(cx).filter_open
+            {
+                b.update(cx, |b, cx| {
+                    b.filter_open = false;
+                    cx.notify();
+                });
+                cx.stop_propagation();
+                return;
+            }
             let app = self.app.read(cx);
             if app.drawer_open {
                 self.app.update(cx, |a, cx| {

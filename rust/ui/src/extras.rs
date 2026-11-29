@@ -438,11 +438,13 @@ pub enum Entry<'a, C> {
 
 /// Column `status`'s cards with the gathered stacks' (`columnEntries`): `tasks` are the column's in order, each with
 /// its id, position and creation time; a gathered stack's levels leave it, and its card goes where its anchor sorts.
+/// Sorted other than by hand (`manual` false), the cards keep the order they came in, and the stacks' cards follow.
 pub fn column_entries<'a, C>(
     this: &Entity<Extras>,
     status: Status,
     tasks: Vec<&'a C>,
     of: impl Fn(&C) -> (&str, f64, &str),
+    manual: bool,
     cx: &App,
 ) -> Vec<Entry<'a, C>> {
     let e = this.read(cx);
@@ -463,7 +465,9 @@ pub fn column_entries<'a, C>(
             out.push((pos, created.to_string(), Entry::Stack(s.clone())));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    if manual {
+        out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    }
     out.into_iter().map(|(_, _, e)| e).collect()
 }
 

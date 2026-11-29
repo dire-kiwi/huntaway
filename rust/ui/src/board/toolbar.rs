@@ -23,12 +23,15 @@ pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
     huntaway_widgets::text::sized_text(window, s, theme::SANS, 12., gpui::FontWeight::NORMAL)
 }
 
-/// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open.
-fn button(id: &'static str, lit: bool, narrow: bool) -> gpui::Stateful<Div> {
+/// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open; `title` is its tooltip.
+fn button(
+    id: &'static str,
+    lit: bool,
+    narrow: bool,
+    node: huntaway_a11y::Node,
+) -> gpui::Stateful<Div> {
     div()
-        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-            huntaway_a11y::Role::Button,
-        )))
+        .child(huntaway_a11y::open(node))
         .id(id)
         .relative()
         .flex()
@@ -196,7 +199,10 @@ fn filter_button(
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let count = b.query.count();
-    button("filter", count > 0 || b.filter_open, narrow)
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .title("Filter the board's tasks")
+        .expanded(b.filter_open);
+    button("filter", count > 0 || b.filter_open, narrow, node)
         .child(b.filter_button.measure_bordered(1.))
         .child(icon("list-filter", 13., theme::muted()))
         .child(label(window, "Filter"))
@@ -211,8 +217,12 @@ fn filter_button(
                     .child(huntaway_a11y::text(count.to_string())),
             )
         })
-        .on_click(cx.listener(|b, _, _, cx| {
+        .on_click(cx.listener(|b, _, window, cx| {
             b.filter_open = !b.filter_open;
+            // The keyboard to the board, for Escape to close the menu.
+            if b.filter_open {
+                window.focus(&b.focus, cx);
+            }
             cx.notify();
         }))
 }
@@ -224,7 +234,16 @@ fn sort_button(
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let sort = b.sort(cx);
-    button("sort", sort != SortKey::Manual, narrow)
+    let title = if sort == SortKey::Manual {
+        "Sort the board's tasks".to_string()
+    } else {
+        format!(
+            "Sorted by {}: dragging a task moves it to another column, not within one",
+            sort.label().to_lowercase()
+        )
+    };
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title);
+    button("sort", sort != SortKey::Manual, narrow, node)
         .child(b.sort_button.measure_bordered(1.))
         .child(icon("arrow-up-down", 13., theme::muted()))
         .child(label(
@@ -718,6 +737,11 @@ fn search_hits(
             let hit = h.clone();
             div()
                 .id(SharedString::from(format!("hit-{i}")))
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Option)
+                        .selected(i == at)
+                        .attr("data-hit", i.to_string()),
+                ))
                 .flex()
                 .items_start()
                 .gap(px(8.))
@@ -798,47 +822,52 @@ fn search_hits(
         })
         .collect();
     let anchor_right = wide;
-    let panel = div()
-        .id("search-hits")
-        .occlude()
-        .mt(px(4.))
-        .w(px(w))
-        .max_h(window.viewport_size().height * 0.7)
-        .overflow_y_scroll()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::line())
-        .bg(theme::panel())
-        .p(px(4.))
-        .shadow(theme::shadow_2xl(0.5))
-        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
-            window.prevent_default()
-        })
-        .children(rows)
-        .when(found == 0, |d| {
-            d.child(
-                div()
-                    .px(px(8.))
-                    .py(px(6.))
-                    .text_size(px(12.5))
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text("No tasks found")),
+    let panel =
+        div()
+            .id("search-hits")
+            .occlude()
+            .mt(px(4.))
+            .w(px(w))
+            .max_h(window.viewport_size().height * 0.7)
+            .overflow_y_scroll()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::line())
+            .bg(theme::panel())
+            .p(px(4.))
+            .shadow(theme::shadow_2xl(0.5))
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default()
+            })
+            .child(
+                div().flex().flex_col().children(rows).a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::ListBox).name("Tasks found"),
+                ),
             )
-        })
-        .when(found > hits.len(), |d| {
-            d.child(
-                div()
-                    .px(px(8.))
-                    .pt(px(4.))
-                    .pb(px(2.))
-                    .text_size(px(11.5))
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!(
-                        "{} more: type more to narrow the search",
-                        found - hits.len()
-                    ))),
-            )
-        });
+            .when(found == 0, |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .text_size(px(12.5))
+                        .text_color(theme::muted())
+                        .child(huntaway_a11y::text("No tasks found")),
+                )
+            })
+            .when(found > hits.len(), |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .pt(px(4.))
+                        .pb(px(2.))
+                        .text_size(px(11.5))
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(format!(
+                            "{} more: type more to narrow the search",
+                            found - hits.len()
+                        ))),
+                )
+            });
     float(
         field,
         if anchor_right {
@@ -880,6 +909,9 @@ fn check_item(
 ) -> AnyElement {
     div()
         .id(id)
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::MenuItemCheckbox).checked(checked),
+        ))
         .flex()
         .w_full()
         .items_center()
@@ -924,7 +956,7 @@ fn heading(t: &'static str, first: bool) -> AnyElement {
         .text_size(px(11.))
         .line_height(px(16.5))
         .text_color(theme::faint())
-        .child(t.to_uppercase())
+        .child(t.to_uppercase().a11y(huntaway_a11y::text_node(t)))
         .into_any_element()
 }
 
@@ -1015,6 +1047,9 @@ fn filter_menu(
         items.push(
             div()
                 .id("clear-filters")
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::Button,
+                )))
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -1056,7 +1091,8 @@ fn filter_menu(
                 cx.notify();
             }
         }))
-        .children(items);
+        .children(items)
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Menu).attr("data-modal", ""));
     if wide {
         float(
             button,
@@ -1097,6 +1133,9 @@ fn chip(
     cx: &mut Context<TaskBoard>,
 ) -> AnyElement {
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Text,
+        )))
         .flex()
         .flex_none()
         .items_center()
@@ -1114,6 +1153,11 @@ fn chip(
         .child(
             div()
                 .id(id)
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                        .title("Remove this filter"),
+                ))
+                .tooltip(huntaway_widgets::tooltip::text("Remove this filter"))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1219,6 +1263,9 @@ pub fn filter_bar(
         row.push(
             div()
                 .id("clear-all")
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::Button,
+                )))
                 .ml(px(4.))
                 .cursor_pointer()
                 .text_color(theme::muted())

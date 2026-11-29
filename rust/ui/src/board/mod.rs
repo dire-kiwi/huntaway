@@ -106,7 +106,7 @@ pub struct TaskBoard {
     pub dialog: Option<gpui::AnyView>,
     /// Where each card was drawn (`card:<id>`) and each column (`column:<status>`).
     pub places: Places,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -1524,6 +1524,14 @@ impl Render for TaskBoard {
         div()
             .id("task-board")
             .track_focus(&self.focus)
+            // Escape closes the Filter menu (`useDismiss`), and goes no further.
+            .on_key_down(cx.listener(|b, e: &gpui::KeyDownEvent, _, cx| {
+                if e.keystroke.key == "escape" && b.filter_open {
+                    b.filter_open = false;
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
             .relative()
             .flex()
             .flex_col()
