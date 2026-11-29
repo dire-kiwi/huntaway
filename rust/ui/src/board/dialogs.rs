@@ -631,7 +631,7 @@ impl Render for MoveTaskDialog {
                 .child(body)
                 .child(
                     modal_footer()
-                        .children(self.error.clone().map(|e| error_box(e)))
+                        .children(self.error.clone().map(error_box))
                         .child(
                             div()
                                 .flex()
