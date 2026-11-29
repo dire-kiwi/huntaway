@@ -24,6 +24,75 @@
       "threshold": 1.9,
       "outside": 0.21,
       "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside"
+    },
+    {
+      "name": "task.details",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": { "page": "task", "task": "DEMO-2" },
+      "size": "1600x900",
+      "threshold": 2.3,
+      "outside": 0.8,
+      "why": "G3.1: a task in To do opens on its Details tab, in the dialog over the profile's board (?task= takes the key: both pages read it with tasks.get, the GPUI one finds it on the board). B is rust/web's ?page=task: the GPUI board with the task panel over it. Measured 1.98%, 0.58% outside: glyph edges, the backdrop's 2px blur over the board (GPUI has no backdrop blur) and the side column's sections drifting a pixel (GPUI lays out whole pixels)"
+    },
+    {
+      "name": "task.thread",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": { "page": "task", "task": "DEMO-3" },
+      "size": "1600x900",
+      "threshold": 1.5,
+      "outside": 0.35,
+      "why": "G3.1: a task in progress opens on the Thread tab, its key items beside it (its status and the agent's todo list). The thread is G3.2's placeholder (the empty thread's notice over the composer's look) until its ThreadView. Measured 1.16%, 0.22% outside"
+    },
+    {
+      "name": "task.side",
+      "path": "/profile/Default?task=DEMO-2&side",
+      "query": { "page": "task", "task": "DEMO-2", "side": "" },
+      "size": "1600x900",
+      "threshold": 2.7,
+      "outside": 0.9,
+      "why": "G3.1, the panes resized: collapsed into the side panel beside the board, too narrow for the column beside the tab (one list, the controls in a row of their own). Most of the difference is the board left of it (G2.2's). Measured 2.37%, 0.65% outside"
+    },
+    {
+      "name": "task.narrow",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": { "page": "task", "task": "DEMO-2" },
+      "size": "820x1100",
+      "threshold": 3.7,
+      "outside": 1.7,
+      "why": "G3.1: the dialog in a window under 880 wide, the details as one list. Measured 3.41%, 1.43% outside: the blurred board around the dialog, and the list's sections drifting a pixel each by its foot (whole-pixel layout)"
+    },
+    {
+      "name": "task.phone",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": { "page": "task", "task": "DEMO-2" },
+      "size": "390x844",
+      "threshold": 3.5,
+      "outside": 1.2,
+      "why": "G3.1: the phone layout, the task over the whole screen, the tabs leading the second row. Measured 3.24%, 0.89% outside"
+    },
+    {
+      "name": "task.pr",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": { "page": "task", "task": "DEMO-1" },
+      "size": "1600x1500",
+      "threshold": 2,
+      "outside": 0.75,
+      "setup": [
+        [
+          "tasks.update",
+          {
+            "id": "<DEMO-1's id>",
+            "patch": {
+              "pr_url": "https://github.com/dire-kiwi/demo-site/pull/42",
+              "preview_url": "http://localhost:5173",
+              "depends_on": ["<DEMO-7's id>"],
+              "external_links": [{ "provider": "asana", "id": "1201", "url": "https://app.asana.com/0/1/1201", "title": "Card drag polish" }],
+              "labels": ["plan"]
+            }
+          }
+        ]
+      ],
+      "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
     }
   ]
 }

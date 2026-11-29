@@ -12,6 +12,8 @@ use gpui::{
 pub mod board;
 pub mod data;
 pub mod live;
+// G3.1: a task, open (its view, frame and slots for the thread and composer).
+pub mod task;
 pub mod token;
 mod vertical;
 
