@@ -560,6 +560,26 @@ fn a11y_para(
         TextRole::Code(Some(lang)) => A::new(Role::Pre).attr("data-lang", lang.clone()),
         TextRole::Code(None) => A::new(Role::Pre),
     };
+    // Highlighted code: its runs as spans of their colours (HighlightedCode's `<span style="color: …">`).
+    if matches!(role, TextRole::Code(Some(_))) {
+        let open = huntaway_a11y::begin(node, whole, window);
+        for (color, text) in para.color_runs() {
+            let c = gpui::Rgba::from(color);
+            let hex = format!(
+                "color:#{:02x}{:02x}{:02x}",
+                (c.r * 255.).round() as u8,
+                (c.g * 255.).round() as u8,
+                (c.b * 255.).round() as u8
+            );
+            let span = A::new(Role::Text)
+                .text(text.to_owned())
+                .inline()
+                .attr("style", hex);
+            huntaway_a11y::leaf(span, whole, window);
+        }
+        huntaway_a11y::end(open);
+        return;
+    }
     let segments = para.segments();
     if segments.iter().all(|(link, _)| link.is_none()) {
         huntaway_a11y::leaf(node.text(para.text.clone()), whole, window);
@@ -569,7 +589,8 @@ fn a11y_para(
     let open = huntaway_a11y::begin(node, whole, window);
     for (link, text) in segments {
         let Some(link) = link else {
-            huntaway_a11y::leaf(A::new(Role::Text).text(text.to_owned()), whole, window);
+            let span = A::new(Role::Text).text(text.to_owned()).inline();
+            huntaway_a11y::leaf(span, whole, window);
             continue;
         };
         let mut a = A::new(Role::Link).text(text.to_owned());

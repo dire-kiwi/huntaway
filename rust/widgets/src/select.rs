@@ -407,7 +407,8 @@ impl RenderOnce for Select {
                         div()
                             .h_0()
                             .overflow_hidden()
-                            .child(crate::a11y::text(o.label.clone()))
+                            // Unseen, and not the button's text (`innerText` is the picked one's).
+                            .child(o.label.clone())
                     })),
             )
             .child(icon(Icon::ChevronDown, 13., theme::alpha(chevron, 0.6)));

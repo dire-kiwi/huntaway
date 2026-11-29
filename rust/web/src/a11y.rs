@@ -128,6 +128,9 @@ fn frame_json(tree: &Tree) -> String {
                     set(k, b.into());
                 }
             }
+            if n.inline {
+                set("il", true.into());
+            }
             if let Some((top, height)) = n.scroll {
                 set("st", top.into());
                 set("sh", height.into());

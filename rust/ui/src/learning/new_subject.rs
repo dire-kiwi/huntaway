@@ -328,7 +328,7 @@ impl Render for NewSubject {
                             }),
                     ),
             );
-        Modal::new("new-subject", "New subject", move |_, cx| close(cx))
+        Modal::new("new-subject", huntaway_a11y::text("New subject"), move |_, cx| close(cx))
             .max_width(512.)
             .on_submit(move |_, cx| {
                 let _ = t2.update(cx, |p, cx| p.submit(cx));

@@ -69,6 +69,11 @@ pub(in crate::thread) struct Cards {
     pub a2ui: A2ui,
     /// The thread's HTML pages.
     pub pages: Pages,
+    /// A quiz's subject's record (`learning.subject`), by the subject: the marks its cards show.
+    records: HashMap<String, huntaway_client::query::Query>,
+    /// What each quiz card's box held when its draft was last kept (`ia.quiz.draft.<question>`).
+    drafted: HashMap<String, String>,
+    _follows: Vec<gpui::Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -91,6 +96,9 @@ impl Cards {
                 checked: HashMap::new(),
                 a2ui: A2ui::default(),
                 pages: Pages::default(),
+                records: HashMap::new(),
+                drafted: HashMap::new(),
+                _follows: Vec::new(),
                 _subscriptions: Vec::new(),
             },
             events,
@@ -132,7 +140,11 @@ fn frame(pending: bool) -> Frame {
             .border_1()
             .bg(alpha(theme::panel(), 0.6))
     };
-    Frame { pending, inner }
+    Frame {
+        pending,
+        inner,
+        label: None,
+    }
 }
 
 /// [`frame`]'s box: its children go in the inner box.
@@ -140,6 +152,15 @@ fn frame(pending: bool) -> Frame {
 struct Frame {
     pending: bool,
     inner: Div,
+    /// Its name (`role="group" aria-label`): what a check finds the card by.
+    label: Option<SharedString>,
+}
+
+impl Frame {
+    fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
 }
 
 impl ParentElement for Frame {
@@ -156,7 +177,8 @@ impl Styled for Frame {
 
 impl RenderOnce for Frame {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        if self.pending {
+        use huntaway_a11y::A11yExt as _;
+        let el = if self.pending {
             div()
                 .rounded(px(8.))
                 .bg(attention())
@@ -165,6 +187,12 @@ impl RenderOnce for Frame {
                 .into_any_element()
         } else {
             self.inner.into_any_element()
+        };
+        match self.label {
+            Some(l) => el
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name(l))
+                .into_any_element(),
+            None => el,
         }
     }
 }
@@ -206,7 +234,7 @@ fn outcome(tone: Tone, text: impl Into<SharedString>) -> AnyElement {
         .py(px(2.))
         .bg(bg)
         .text_color(fg)
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
         .into_any_element()
 }
 

@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
     Styled, Task, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::query::{Query, QueryOptions};
 use huntaway_client::route::Route;
@@ -641,7 +642,7 @@ impl SubjectAside {
                         .child(div().flex_none().child(huntaway_a11y::text("Guide and questions")))
                         .child(
                             Select::new("build-model", value, options)
-                                .aria_label("Model for the guide and questions")
+                                .title("Model for the guide and questions")
                                 .h(px(24.))
                                 .rounded(px(6.))
                                 .border_1()
@@ -803,7 +804,8 @@ impl SubjectAside {
                                 )
                             }),
                     )
-                    .child(pill(word, bg, fg)),
+                    .child(pill(word, bg, fg))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open)),
             )
             .when(open, |d| d.child(body))
             .into_any_element()
@@ -900,11 +902,13 @@ impl SubjectAside {
                     .when(counts, |d| d.child(huntaway_a11y::text("· counts")))
                     .map(|d| match mark {
                         Some(m) => d.child(m),
-                        None => d.child(div().ml_auto().child(if q.answer.is_none() {
-                            "waiting for your answer"
-                        } else {
-                            "waiting for the mark"
-                        })),
+                        None => d.child(div().ml_auto().child(huntaway_a11y::text(
+                            if q.answer.is_none() {
+                                "waiting for your answer"
+                            } else {
+                                "waiting for the mark"
+                            },
+                        ))),
                     }),
             )
             .child(div().text_px(12.5).child(prompt))
@@ -915,6 +919,10 @@ impl SubjectAside {
                     format!("Asked {}", huntaway_widgets::time::time_ago(t, now))
                 }),
             ))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .name(format!("Q{}", q.number)),
+            )
             .into_any_element()
     }
 }
@@ -1114,8 +1122,8 @@ impl Render for SubjectAside {
                             .text_px(12.)
                             .line_height(px(18.))
                             .text_color(theme::muted())
-                            .child(levels_text(&s.levels))
-                            .child(last_sat(&s, now))
+                            .child(huntaway_a11y::text(levels_text(&s.levels)))
+                            .child(huntaway_a11y::text(last_sat(&s, now)))
                             .children(guide_link)
                             .children(docs_link),
                     )
@@ -1181,6 +1189,10 @@ impl Render for SubjectAside {
                     ),
             )
             .children(self.confirm.clone())
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("data-testid", "subject-aside"),
+            )
     }
 }
 

@@ -1561,6 +1561,10 @@ impl TextInput {
         if let Some(l) = &self.aria_label {
             node = node.name(l.clone());
         }
-        node
+        // Its font, as a check reads it from the field (a code box's monospace).
+        node.attr(
+            "style",
+            format!("font-family:\"{}\"", self.style.font_family),
+        )
     }
 }

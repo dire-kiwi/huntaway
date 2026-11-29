@@ -123,8 +123,13 @@ export function make_mirror(pull, request, draw) {
     // A scrolling element's children are placed in its content, which it scrolls as GPUI's is scrolled.
     r.y = n.st != null ? n.y - n.st : n.y
     r.scroll = n.st != null ? { top: n.st, height: n.sh } : null
+    // A node's own `style` attribute (a colour, a font) goes after where it's placed; a run of text flows inline.
+    const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
     const css =
-      `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden" : "")
+      (n.il
+        ? "position:static;display:inline"
+        : `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden" : "")) +
+      (own ? `;${own}` : "")
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -145,7 +150,7 @@ export function make_mirror(pull, request, draw) {
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
     if (n.t === "a") wanted.set("href", "#")
-    for (const [k, v] of n.a ?? []) wanted.set(k, v)
+    for (const [k, v] of n.a ?? []) if (k !== "style") wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c

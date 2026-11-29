@@ -76,18 +76,20 @@ impl Render for ThreadPlaceholder {
             .size_full()
             .flex()
             .flex_col()
-            .child(match &self.thread {
-                Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
-                None => div().min_h_0().flex_1().child(
-                    div()
-                        .mx_auto()
-                        .w_full()
-                        .max_w(px(768.))
-                        .px(px(if narrow { 12. } else { 20. }))
-                        .py(px(if narrow { 16. } else { 24. }))
-                        .child(empty_notice(self.notice.clone())),
-                ),
-            })
+            .child(
+                match self.thread.as_ref().filter(|t| !t.read(cx).is_empty()) {
+                    Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
+                    None => div().min_h_0().flex_1().child(
+                        div()
+                            .mx_auto()
+                            .w_full()
+                            .max_w(px(768.))
+                            .px(px(if narrow { 12. } else { 20. }))
+                            .py(px(if narrow { 16. } else { 24. }))
+                            .child(empty_notice(self.notice.clone())),
+                    ),
+                },
+            )
             .children(summaries)
             .child(self.composer.clone())
     }

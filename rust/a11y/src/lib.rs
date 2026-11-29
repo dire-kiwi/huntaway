@@ -199,6 +199,9 @@ pub struct Node {
     /// with what's in it placed where it is in the content (not cut to what shows), so the page's scrolling an
     /// element into view scrolls the GPUI element ([`Request::ScrollTo`]).
     pub scroll: Option<(f32, f32)>,
+    /// A run of text inside its parent's (a span of a paragraph): its mirror flows inline in its parent's, unplaced,
+    /// so the parent's `innerText` reads as the text does.
+    pub inline: bool,
 }
 
 impl std::fmt::Debug for Node {
@@ -279,6 +282,11 @@ impl Node {
     }
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
         self.handler = Some(Rc::new(f));
+        self
+    }
+    /// A run of text in its parent's: see [`Node::inline`].
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
         self
     }
     /// A scrolling element's node: how far `handle`'s element is scrolled down and how tall its content is, and a
