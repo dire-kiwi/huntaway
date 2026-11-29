@@ -43,6 +43,8 @@ pub struct Local {
     pub typing_model: bool,
     /// A host's terminal tools as edited, before they're saved: (id, name, command).
     pub terminal_draft: Option<Vec<(String, String, String)>>,
+    /// Each host's Update (hosts/hostUpdate.ts), by host id, for as long as the page is open.
+    pub host_updates: std::collections::HashMap<String, super::host_update::UpdateState>,
     /// Skills and MCP: the host whose tools are shown, once settled.
     pub tools_host: Option<String>,
     /// A project's Skills and MCP tab.

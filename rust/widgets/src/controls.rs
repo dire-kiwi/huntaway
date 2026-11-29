@@ -57,6 +57,8 @@ pub struct Button {
     label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     tooltip: Option<SharedString>,
+    /// Its accessible name where its words (or icon) don't say it (`aria-label`).
+    aria_label: Option<SharedString>,
 }
 
 impl Button {
@@ -72,6 +74,7 @@ impl Button {
             label: None,
             on_click: None,
             tooltip: None,
+            aria_label: None,
         }
     }
 
@@ -111,6 +114,11 @@ impl Button {
     /// Its text, after its icon and children, in a box as wide as Chromium makes it ([`sized_text`]).
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+    /// Its `aria-label`.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
     /// The `title`: shown as a tooltip.
@@ -191,6 +199,10 @@ impl RenderOnce for Button {
         let node = Node::new(Role::Button).disabled(self.disabled);
         let node = match &self.tooltip {
             Some(t) => node.title(t.clone()),
+            None => node,
+        };
+        let node = match self.aria_label.clone() {
+            Some(l) => node.name(l),
             None => node,
         };
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))

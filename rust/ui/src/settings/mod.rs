@@ -36,7 +36,9 @@ pub(crate) mod assistant;
 mod configs;
 mod experiments;
 mod host_page;
+pub(crate) mod host_update;
 mod hosts;
+mod hosts_add;
 mod network;
 pub mod notifications;
 pub mod parts;
@@ -215,6 +217,9 @@ pub enum Dialog {
     Source(Entity<tool_editors::SourceForm>),
     /// G5.5: a profile's site sign-ins (SiteSignIns.tsx).
     SiteSignIns(Entity<crate::spaces::sign_ins::SiteSignIns>),
+    /// Settings → Hosts' Add host and Connect from elsewhere (hosts/AddHost.tsx).
+    AddHost(Entity<hosts_add::AddHostForm>),
+    Join(Entity<hosts_add::JoinForm>),
 }
 
 /// The settings page (Settings.tsx), a host's page (HostPage.tsx) or a project's settings (ProjectSettings.tsx).
@@ -753,6 +758,8 @@ impl Render for SettingsPage {
             Some(Dialog::Server(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Source(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::SiteSignIns(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::AddHost(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Join(e)) => Some(e.clone().into_any_element()),
             None => None,
         };
         div()

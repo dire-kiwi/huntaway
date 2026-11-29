@@ -21,7 +21,7 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
 use serde_json::{Value, json};
 
-use super::hosts::{host_version, status_of};
+use super::hosts::status_of;
 use super::parts::{Para, Rich, can_run_agents, card, dot, error_line, time_ago};
 use super::{SettingsPage, View, header};
 
@@ -232,7 +232,7 @@ impl SettingsPage {
                 .text_px(12.5)
                 .text_color(theme::muted())
                 .child(div().h(px(18.75)).child(huntaway_a11y::text(info)))
-                .children(host_version(&board, &host, 0.))
+                .children(self.host_version_line(&board, &host, 0., cx))
                 .when(host.connected && !agents, |d| {
                     d.child(about(
                         "Board only: this host can't run agents (no claude or ia-shim). New projects go on hosts that can.",
