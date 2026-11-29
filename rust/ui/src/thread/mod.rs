@@ -231,8 +231,8 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
-    /// Whether the thread has anything to show yet (a thread written before any run, too).
-    pub fn has_entries(&self) -> bool {
+    /// Whether it has anything to show (a thread with no items shows its task's notice, as Thread.tsx's `empty`).
+    pub fn has_items(&self) -> bool {
         !self.entries.is_empty()
     }
 
@@ -723,7 +723,13 @@ fn open_link(target: &LinkTarget, cx: &mut App) {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // `data-thread` as Thread.tsx's root has it once the thread is loaded.
+        let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
+        if self.thread.snap.is_some() {
+            node = node.attr("data-thread", "items");
+        }
         let root = huntaway_widgets::text::page(div())
+            .child(huntaway_a11y::open(node))
             .size_full()
             .flex()
             .flex_col()
@@ -772,14 +778,32 @@ impl Render for ThreadView {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(
-                        list(
-                            state,
-                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
+                    .child({
+                        // The mirror's scroller (Thread.tsx's `data-autoscroll` one): its content as tall as the
+                        // list's, scrolled as the list is, and a scroll from the page scrolls the list.
+                        let to = state.clone();
+                        let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .attr("data-autoscroll", "")
+                            .attr("class", "overflow-y-auto")
+                            .scroller(0., offset, 0., viewport + max)
+                            .handler(move |r, window, _| {
+                                if let huntaway_a11y::Request::Scroll { y, .. } = r {
+                                    to.set_offset_from_scrollbar(gpui::point(px(0.), px(-y)));
+                                    window.refresh();
+                                }
+                            });
+                        huntaway_a11y::A11yExt::a11y(
+                            list(
+                                state,
+                                cx.processor(|this, ix, window, cx| {
+                                    this.render_entry(ix, window, cx)
+                                }),
+                            )
+                            .flex_1()
+                            .h_full(),
+                            node,
                         )
-                        .flex_1()
-                        .h_full(),
-                    )
+                    })
                     .when_some(thumb, |d, (top, height)| {
                         d.child(
                             div()

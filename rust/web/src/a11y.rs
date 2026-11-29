@@ -59,19 +59,55 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
 /// The frame's nodes as a11y.js reads them.
 fn frame_json(tree: &Tree) -> String {
     let paths = paths(tree);
+    // Each node's nearest scroller above it: what's in one is placed in its content, scrolled out of it or not.
+    // A scroller's content is at least its own size (a scroller of one axis says nothing of the other).
+    let scrolls: Vec<Option<huntaway_a11y::Scroll>> = tree
+        .nodes
+        .iter()
+        .map(|p| {
+            p.node.scrolled().map(|mut s| {
+                s.width = s.width.max(f32::from(p.bounds.size.width));
+                s.height = s.height.max(f32::from(p.bounds.size.height));
+                s
+            })
+        })
+        .collect();
+    let mut scroller: Vec<Option<usize>> = Vec::with_capacity(tree.nodes.len());
+    for placed in &tree.nodes {
+        let s = placed.parent.and_then(|p| {
+            if scrolls[p].is_some() {
+                Some(p)
+            } else {
+                scroller[p]
+            }
+        });
+        scroller.push(s);
+    }
     let nodes: Vec<Value> = tree
         .nodes
         .iter()
         .zip(&paths)
-        .map(|(placed, path)| {
+        .enumerate()
+        .map(|(i, (placed, path))| {
             let n = &placed.node;
             let (tag, role) = n.role.tag();
-            let shows =
-                placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
-            // A node that doesn't show at all (scrolled out of its list, past a dialog's fold) keeps its own box, as the
-            // React page's element does (Playwright calls it visible), but takes no pointer events, so it can't stand
-            // over what does show there.
-            let b = if shows { placed.clip } else { placed.bounds };
+            let shown = match scroller[i] {
+                Some(s) => {
+                    let sp = &tree.nodes[s];
+                    let sc = scrolls[s].expect("a scroller");
+                    let content = gpui::Bounds::new(
+                        sp.bounds.origin - gpui::point(gpui::px(sc.x), gpui::px(sc.y)),
+                        gpui::size(gpui::px(sc.width), gpui::px(sc.height)),
+                    );
+                    placed.bounds.intersect(&content)
+                }
+                None => placed.clip,
+            };
+            let shows = shown.size.width > gpui::px(0.) && shown.size.height > gpui::px(0.);
+            // A node that doesn't show at all (scrolled out of a list that isn't a scroller, past a dialog's fold) keeps
+            // its own box, as the React page's element does (Playwright calls it visible), but takes no pointer events,
+            // so it can't stand over what does show there.
+            let b = if shows { shown } else { placed.bounds };
             let mut v = json!({
                 "p": path,
                 "u": placed.parent.map_or(-1, |p| p as i64),
@@ -122,6 +158,9 @@ fn frame_json(tree: &Tree) -> String {
             }
             if placed.focused {
                 set("f", true.into());
+            }
+            if let Some(sc) = scrolls[i] {
+                set("sc", json!([sc.x, sc.y, sc.width, sc.height, sc.smooth]));
             }
             if !shows {
                 set("hid", true.into());
@@ -184,6 +223,10 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                "scroll" => Request::Scroll {
+                    x: start as f32,
+                    y: end as f32,
+                },
                 _ => Request::SetValue {
                     text,
                     selection: start as usize..end as usize,

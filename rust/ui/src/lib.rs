@@ -40,6 +40,7 @@ pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+pub mod lanes;
 // HE-141: the harnesses a new task's `!` names.
 pub mod harnesses;
 pub mod learning;
@@ -51,6 +52,7 @@ pub mod notifier;
 pub mod parts;
 pub mod pens;
 pub mod plugins;
+pub mod project_dialogs;
 pub mod push;
 pub mod restart;
 // G3.5: a task's review, summaries, rewinding and context.

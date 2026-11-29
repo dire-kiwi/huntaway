@@ -32,6 +32,9 @@ pub struct TaskPanel {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// Shows the route's task whatever page it's on (the task page), not only over a board.
     pub any_page: bool,
+    /// Where the page was when the left button was pressed outside the side panel: the click that ends there closes
+    /// it, unless it went somewhere or opened a dialog (TaskView.tsx's click outside).
+    press_from: Option<String>,
     _follow: gpui::Task<()>,
 }
 
@@ -58,6 +61,7 @@ impl TaskPanel {
             router,
             store,
             panel: None,
+            press_from: None,
             modal: None,
             content_left: 240.,
             focus: cx.focus_handle(),
@@ -205,11 +209,31 @@ impl Render for TaskPanel {
                     .border_color(theme::line())
                     .shadow(theme::shadow_2xl(0.5))
                     .occlude()
-                    .on_mouse_down_out(move |_, _, cx| {
-                        let me = this.read(cx);
-                        if me.modal.is_none() {
-                            me.close(false);
+                    .on_mouse_down_out({
+                        let this = this.clone();
+                        move |e, _, cx| {
+                            // The left button, no dialog open over the page (whose backdrop closes just it).
+                            let from = (e.button == MouseButton::Left
+                                && !huntaway_widgets::modal::any_open())
+                            .then(|| this.read(cx).router.location.get().url());
+                            this.update(cx, |p, _| p.press_from = from);
                         }
+                    })
+                    .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+                        let Some(from) = this.update(cx, |p, _| p.press_from.take()) else {
+                            return;
+                        };
+                        // Once the click has done what it does.
+                        let this = this.clone();
+                        window.defer(cx, move |_, cx| {
+                            let me = this.read(cx);
+                            if me.modal.is_none()
+                                && !huntaway_widgets::modal::any_open()
+                                && me.router.location.get().url() == from
+                            {
+                                me.close(false);
+                            }
+                        });
                     })
                     .child(view),
             );

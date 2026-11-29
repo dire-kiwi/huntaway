@@ -33,7 +33,7 @@ pub fn error_line(e: String) -> impl IntoElement {
         .mb(px(8.))
         .text_tw_xs()
         .text_color(tw::red_400())
-        .child(e)
+        .child(huntaway_a11y::text(e))
 }
 
 /// A square button of `round` px with a faint icon (`rounded-md text-faint hover:bg-white/5 hover:text-fg`).
@@ -53,9 +53,20 @@ pub fn plain_button(id: &'static str, i: Icon, size: f32, round: f32) -> Statefu
 }
 
 /// A round button: the accent's (Send) or `bg-white/10` (Queue, Stop); `disabled:bg-white/10`.
-pub fn round_button(id: &'static str, round: f32, accent: bool, disabled: bool) -> Stateful<Div> {
+pub fn round_button(
+    id: &'static str,
+    round: f32,
+    accent: bool,
+    disabled: bool,
+    title: impl Into<gpui::SharedString>,
+) -> Stateful<Div> {
     let b = div()
         .id(id)
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .title(title)
+                .disabled(disabled),
+        ))
         .flex()
         .items_center()
         .justify_center()

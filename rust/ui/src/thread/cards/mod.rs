@@ -206,7 +206,7 @@ fn outcome(tone: Tone, text: impl Into<SharedString>) -> AnyElement {
         .py(px(2.))
         .bg(bg)
         .text_color(fg)
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
         .into_any_element()
 }
 
@@ -239,7 +239,7 @@ fn given(text: impl Into<SharedString>) -> Div {
         .px(px(12.))
         .py(px(6.))
         .text_color(theme::muted())
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
 }
 
 /// An error under a card's buttons: `text-xs text-red-400`.

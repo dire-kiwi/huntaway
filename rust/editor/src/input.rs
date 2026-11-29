@@ -216,7 +216,7 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
-    /// Its accessible name and title (`aria-label`, `title`), where the page's field has them.
+    /// Its accessible name (`aria-label`), where no label round it names it, and its title.
     label: Option<SharedString>,
     title: Option<SharedString>,
     /// Attributes of the page's field the mirror's has too (a class a check finds it by).
@@ -1288,7 +1288,14 @@ impl TextInput {
                                 .child(huntaway_a11y::text(detail)),
                         )
                     })
+                    // The list's options, as React's completion list has them (`role=option`, the lit one selected).
+                    .a11y(
+                        Node::new(Role::Option)
+                            .key(format!("completion:{i}"))
+                            .selected(lit),
+                    )
             }));
+        let list = list.a11y(Node::new(Role::ListBox));
         Some(
             deferred(
                 anchored()
@@ -1579,6 +1586,7 @@ impl TextInput {
                         input.select(Selection { anchor, head }, cx);
                     }
                 }
+                Request::Scroll { .. } => {}
             });
         });
         if !self.placeholder.is_empty() {

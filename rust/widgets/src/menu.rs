@@ -32,6 +32,18 @@ pub struct MenuItem {
     pub status: Option<crate::Status>,
     pub items: Option<Vec<MenuItem>>,
     pub on_select: Option<OnSelect>,
+    /// What goes before the label (a pen's fence in its colour, a colour's swatch), and a faint count after it.
+    pub lead: Option<Lead>,
+    pub after: Option<SharedString>,
+}
+
+/// What a menu item has before its label.
+#[derive(Clone)]
+pub enum Lead {
+    /// An icon in a colour (`<Fence size={13} style={{ color }} />`).
+    Icon(Icon, gpui::Hsla),
+    /// A round swatch of a colour (`h-3 w-3 rounded-full`).
+    Swatch(gpui::Hsla),
 }
 
 impl MenuItem {
@@ -65,7 +77,19 @@ impl MenuItem {
         self.on_select = Some(Rc::new(f));
         self
     }
+    pub fn lead(mut self, lead: Lead) -> Self {
+        self.lead = Some(lead);
+        self
+    }
+    /// A faint word after the label (a pen's count).
+    pub fn after(mut self, text: impl Into<SharedString>) -> Self {
+        self.after = Some(text.into());
+        self
+    }
 }
+
+/// The root menu's node's key, which its submenus' nodes are in.
+const MENU_KEY: &str = "context-menu";
 
 /// The menu is to close: an item was picked, or it was dismissed.
 pub struct MenuClosed;
@@ -374,8 +398,34 @@ impl ContextMenu {
                 Node::new(Role::MenuItem).expanded(l.open == Some(place))
             } else {
                 Node::new(Role::MenuItemRadio).checked(item.checked)
-            };
+            }
+            .focused(l.focused == Some(place) && self.focused_level() == level);
+            let lead = item.lead.clone().map(|l| {
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(19.5))
+                    .child(match l {
+                        Lead::Icon(i, c) => icon(i, 13., c).into_any_element(),
+                        Lead::Swatch(c) => {
+                            div().size(px(12.)).rounded_full().bg(c).into_any_element()
+                        }
+                    })
+            });
             let label = match item.status {
+                _ if lead.is_some() || item.after.is_some() => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(lead)
+                    .child(crate::a11y::text(item.label.clone()))
+                    .children(
+                        item.after
+                            .clone()
+                            .map(|a| div().text_color(theme::faint()).child(crate::a11y::text(a))),
+                    )
+                    .into_any_element(),
                 Some(s) => div()
                     .flex()
                     .items_center()
@@ -502,10 +552,12 @@ impl Render for ContextMenu {
                             }
                         }))
                         .children(self.render_items(level + 1, window, cx))
-                        .a11y(Node::new(Role::Menu)),
+                        .a11y(Node::new(Role::Menu).within(MENU_KEY)),
                 ));
             }
         }
-        div().child(root.a11y(Node::new(Role::Menu))).children(subs)
+        div()
+            .child(root.a11y(Node::new(Role::Menu).key(MENU_KEY)))
+            .children(subs)
     }
 }

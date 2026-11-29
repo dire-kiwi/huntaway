@@ -23,12 +23,15 @@ pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
     huntaway_widgets::text::sized_text(window, s, theme::SANS, 12., gpui::FontWeight::NORMAL)
 }
 
-/// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open.
-fn button(id: &'static str, lit: bool, narrow: bool) -> gpui::Stateful<Div> {
+/// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open; `title` is its tooltip.
+fn button(
+    id: &'static str,
+    lit: bool,
+    narrow: bool,
+    node: huntaway_a11y::Node,
+) -> gpui::Stateful<Div> {
     div()
-        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-            huntaway_a11y::Role::Button,
-        )))
+        .child(huntaway_a11y::open(node))
         .id(id)
         .relative()
         .flex()
@@ -196,7 +199,10 @@ fn filter_button(
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let count = b.query.count();
-    button("filter", count > 0 || b.filter_open, narrow)
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .title("Filter the board's tasks")
+        .expanded(b.filter_open);
+    button("filter", count > 0 || b.filter_open, narrow, node)
         .child(b.filter_button.measure_bordered(1.))
         .child(icon("list-filter", 13., theme::muted()))
         .child(label(window, "Filter"))
@@ -211,8 +217,12 @@ fn filter_button(
                     .child(huntaway_a11y::text(count.to_string())),
             )
         })
-        .on_click(cx.listener(|b, _, _, cx| {
+        .on_click(cx.listener(|b, _, window, cx| {
             b.filter_open = !b.filter_open;
+            // Escape closes it (the board's keys).
+            if b.filter_open {
+                window.focus(&b.focus, cx);
+            }
             cx.notify();
         }))
 }
@@ -224,7 +234,16 @@ fn sort_button(
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let sort = b.sort(cx);
-    button("sort", sort != SortKey::Manual, narrow)
+    let title = if sort == SortKey::Manual {
+        "Sort the board's tasks".to_string()
+    } else {
+        format!(
+            "Sorted by {}: dragging a task moves it to another column, not within one",
+            sort.label().to_lowercase()
+        )
+    };
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title);
+    button("sort", sort != SortKey::Manual, narrow, node)
         .child(b.sort_button.measure_bordered(1.))
         .child(icon("arrow-up-down", 13., theme::muted()))
         .child(label(
@@ -311,6 +330,7 @@ fn bin_label(
     id: &'static str,
     icon_el: AnyElement,
     name: &'static str,
+    title: String,
     count: usize,
     labelled: bool,
     shown: BinShown,
@@ -320,11 +340,16 @@ fn bin_label(
     window: &Window,
 ) -> gpui::Stateful<Div> {
     let open = shown != BinShown::Closed;
-    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open);
+    let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .expanded(open)
+        .name(title.clone());
+    if !open {
+        node = node.title(title);
+    }
     let node = if id == "merge-bin" {
         node.attr("data-status", "ready_for_merge")
     } else {
-        node
+        node.attr("data-bin", "reminders")
     };
     div()
         .child(huntaway_a11y::open(node))
@@ -380,24 +405,59 @@ fn bin_events(
     cx: &mut Context<TaskBoard>,
 ) -> gpui::Stateful<Div> {
     el.on_hover(cx.listener(move |b, hovered: &bool, window, cx| {
-        let over_popover = popover(b)
-            .get()
-            .is_some_and(|r| r.contains(&window.mouse_position()));
+        let at = window.mouse_position();
+        let over_popover = popover(b).get().is_some_and(|r| {
+            let mut r = r;
+            r.origin.y -= px(8.);
+            r.size.height += px(8.);
+            r.contains(&at)
+        });
         let s = which(b);
-        if *hovered && *s == BinShown::Closed {
+        if *hovered && matches!(*s, BinShown::Closed | BinShown::Dragged) {
             *s = BinShown::Hover;
-        } else if !*hovered && *s == BinShown::Hover && !over_popover {
+        } else if !*hovered
+            && matches!(*s, BinShown::Hover | BinShown::Dragged)
+            && !over_popover
+            // A card carried out of it keeps it drawn until the drag ends (`carrying`).
+            && !cx.has_active_drag()
+        {
             *s = BinShown::Closed;
         }
         cx.notify();
     }))
-    .on_click(cx.listener(move |b, _, _, cx| {
+    // A task dragged over the label opens its popover, which closes once the drag leaves both (or ends).
+    .on_drag_move(
+        cx.listener(move |b, e: &gpui::DragMoveEvent<DraggedTask>, _, cx| {
+            let at = e.event.position;
+            let on_label = e.bounds.contains(&at);
+            // The popover, and the gap between it and the label (its `pt-1.5`), which the pointer crosses to it.
+            let over_popover = popover(b).get().is_some_and(|r| {
+                let mut r = r;
+                r.origin.y -= px(8.);
+                r.size.height += px(8.);
+                r.contains(&at)
+            });
+            let s = which(b);
+            if on_label && *s == BinShown::Closed {
+                *s = BinShown::Dragged;
+                cx.notify();
+            } else if !on_label && !over_popover && *s == BinShown::Dragged {
+                *s = BinShown::Closed;
+                cx.notify();
+            }
+        }),
+    )
+    .on_click(cx.listener(move |b, _, window, cx| {
         let s = which(b);
         *s = if *s == BinShown::Pinned {
             BinShown::Closed
         } else {
             BinShown::Pinned
         };
+        // Pinned, Escape closes it (the board's keys).
+        if *s == BinShown::Pinned {
+            window.focus(&b.focus, cx);
+        }
         cx.notify();
     }))
 }
@@ -427,11 +487,22 @@ fn reminders_label(
         },
     )
     .into_any_element();
+    let n = tasks.reminders.len();
+    let title = format!(
+        "Reminders: {n} task{}{}. Drop a task here to be reminded about it",
+        if n == 1 { "" } else { "s" },
+        if due > 0 {
+            format!(", {due} due")
+        } else {
+            String::new()
+        }
+    );
     let el = bin_label(
         "reminders-bin",
         icon_el,
         "Reminders",
-        tasks.reminders.len(),
+        title,
+        n,
         labelled,
         b.reminders_bin,
         theme::tw::amber_300().into(),
@@ -454,10 +525,15 @@ fn merge_label(
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let count = tasks.shown(Status::ReadyForMerge).len();
+    let title = format!(
+        "Ready for merge: {count} task{} merging or waiting to merge. Drop a task here to have its agent merge it",
+        if count == 1 { "" } else { "s" }
+    );
     let el = bin_label(
         "merge-bin",
         status_icon(ws(Status::ReadyForMerge), 13).into_any_element(),
         "Ready for merge",
+        title,
         count,
         labelled,
         b.merge_bin,
@@ -469,6 +545,10 @@ fn merge_label(
     .on_drop(cx.listener(|b, d: &DraggedTask, _, cx| {
         b.drop_target = None;
         b.dropped(d, Status::ReadyForMerge, cx)
+    }))
+    .on_drop(cx.listener(|b, d: &crate::stacks::DraggedStack, _, cx| {
+        b.dragging = None;
+        b.drop_stack(d, cx)
     }));
     bin_events(el, |b| &mut b.merge_bin, |b| &b.merge_popover, cx)
 }
@@ -497,7 +577,13 @@ pub fn overlays(
         let viewport = window.viewport_size();
         out.push(filter_menu(b, tasks, at, wide, viewport, cx).into_any_element());
     }
-    if b.reminders_bin != BinShown::Closed
+    let dragging = cx.has_active_drag();
+    let shows = |s: BinShown| match s {
+        BinShown::Closed => false,
+        BinShown::Dragged => dragging,
+        _ => true,
+    };
+    if shows(b.reminders_bin)
         && let Some(at) = b.reminders_button.get()
     {
         let list: Vec<AnyElement> = tasks
@@ -529,11 +615,12 @@ pub fn overlays(
                 window,
                 cx,
                 |b| &mut b.reminders_bin,
+                vec![],
             )
             .into_any_element(),
         );
     }
-    if b.merge_bin != BinShown::Closed
+    if shows(b.merge_bin)
         && let Some(at) = b.merge_button.get()
     {
         let list = super::column::cards(b, tasks, env, Status::ReadyForMerge, window, cx);
@@ -549,6 +636,11 @@ pub fn overlays(
                 window,
                 cx,
                 |b| &mut b.merge_bin,
+                tasks
+                    .shown(Status::ReadyForMerge)
+                    .iter()
+                    .map(|t| t.id.clone())
+                    .collect(),
             )
             .into_any_element(),
         );
@@ -569,7 +661,18 @@ fn bin_popover(
     window: &Window,
     cx: &mut Context<TaskBoard>,
     which: fn(&mut TaskBoard) -> &mut BinShown,
+    ids: Vec<String>,
 ) -> impl IntoElement {
+    let reminders = name == "Reminders";
+    // `section[aria-label=Reminders]`, and the queue a column of its own (`DropColumn`'s).
+    let section = if reminders {
+        huntaway_a11y::Node::new(huntaway_a11y::Role::Region).name("Reminders")
+    } else {
+        huntaway_a11y::Node::new(huntaway_a11y::Role::Region)
+            .name("The merge queue")
+            .attr("data-status", "ready_for_merge")
+    };
+    let drop_ids = ids.clone();
     let viewport = window.viewport_size();
     let w = 290.;
     let left = (f32::from(label.origin.x + label.size.width) - w)
@@ -588,28 +691,48 @@ fn bin_popover(
                 .flex_col()
                 .occlude()
                 .on_hover(cx.listener(move |b, hovered: &bool, _, cx| {
+                    let carrying = cx.has_active_drag();
                     let s = which(b);
-                    if !*hovered && *s == BinShown::Hover {
+                    if !*hovered && *s == BinShown::Hover && !carrying {
                         *s = BinShown::Closed;
                         cx.notify();
                     }
                 }))
-                .on_mouse_down_out(cx.listener(move |b, _, window, cx| {
+                .on_mouse_down_out(cx.listener(move |b, e: &gpui::MouseDownEvent, _, _| {
                     let on_label = (if name == "Reminders" {
                         &b.reminders_button
                     } else {
                         &b.merge_button
                     })
                     .get()
-                    .is_some_and(|r| r.contains(&window.mouse_position()));
-                    let s = which(b);
-                    if *s == BinShown::Pinned && !on_label {
-                        *s = BinShown::Closed;
-                        cx.notify();
-                    }
+                    .is_some_and(|r| r.contains(&e.position));
+                    b.bin_press =
+                        (*which(b) == BinShown::Pinned && !on_label).then_some(e.position);
                 }))
+                .on_mouse_up_out(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |b, e: &gpui::MouseUpEvent, _, cx| {
+                        let Some(at) = b.bin_press.take() else { return };
+                        let d = e.position - at;
+                        let s = which(b);
+                        if *s == BinShown::Pinned && f32::from(d.x).hypot(f32::from(d.y)) < 4. {
+                            *s = BinShown::Closed;
+                            cx.notify();
+                        }
+                    }),
+                )
                 .child(
                     div()
+                        .id(SharedString::from(format!("bin-box-{name}")))
+                        .child(huntaway_a11y::open(section))
+                        // A press in it keeps the keyboard on the board (whose Escape closes it), not the page's.
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|b, _, window, cx| {
+                                window.focus(&b.focus, cx);
+                                window.prevent_default();
+                            }),
+                        )
                         .relative()
                         .flex()
                         .flex_col()
@@ -619,6 +742,46 @@ fn bin_popover(
                         .border_color(theme::line_strong())
                         .bg(theme::panel_2())
                         .shadow(theme::shadow_xl(0.5))
+                        .on_drag_move(cx.listener(
+                            move |b, e: &gpui::DragMoveEvent<DraggedTask>, _, cx| {
+                                if reminders {
+                                    return;
+                                }
+                                if e.bounds.contains(&e.event.position) {
+                                    b.drag_over(
+                                        Status::ReadyForMerge,
+                                        &ids,
+                                        e.event.position.y,
+                                        cx,
+                                    );
+                                } else if b
+                                    .drop_target
+                                    .as_ref()
+                                    .is_some_and(|t| t.status == Status::ReadyForMerge)
+                                {
+                                    b.drag_left(cx);
+                                }
+                            },
+                        ))
+                        .on_drop(cx.listener({
+                            let ids = drop_ids.clone();
+                            move |b, d: &DraggedTask, window, cx| {
+                                if reminders {
+                                    b.dragging = None;
+                                    b.ask_reminder(&d.id, window.mouse_position(), window, cx);
+                                } else {
+                                    // Where it goes, from where it's let go (a drag of one move has had no move
+                                    // over the popover yet).
+                                    b.drag_over(
+                                        Status::ReadyForMerge,
+                                        &ids,
+                                        window.mouse_position().y,
+                                        cx,
+                                    );
+                                    b.dropped(d, Status::ReadyForMerge, cx);
+                                }
+                            }
+                        }))
                         .child(measured.measure_bordered(1.))
                         .child(
                             div()
@@ -718,6 +881,11 @@ fn search_hits(
             let hit = h.clone();
             div()
                 .id(SharedString::from(format!("hit-{i}")))
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Option)
+                        .selected(i == at)
+                        .attr("data-hit", i.to_string()),
+                ))
                 .flex()
                 .items_start()
                 .gap(px(8.))
@@ -798,47 +966,59 @@ fn search_hits(
         })
         .collect();
     let anchor_right = wide;
-    let panel = div()
-        .id("search-hits")
-        .occlude()
-        .mt(px(4.))
-        .w(px(w))
-        .max_h(window.viewport_size().height * 0.7)
-        .overflow_y_scroll()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::line())
-        .bg(theme::panel())
-        .p(px(4.))
-        .shadow(theme::shadow_2xl(0.5))
-        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
-            window.prevent_default()
-        })
-        .children(rows)
-        .when(found == 0, |d| {
-            d.child(
-                div()
-                    .px(px(8.))
-                    .py(px(6.))
-                    .text_size(px(12.5))
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text("No tasks found")),
+    let panel =
+        div()
+            .id("search-hits")
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("class", "overflow-y-auto")
+                    .scroll_handle(&b.hits_scroll),
+            ))
+            .track_scroll(&b.hits_scroll)
+            .occlude()
+            .mt(px(4.))
+            .w(px(w))
+            .max_h(window.viewport_size().height * 0.7)
+            .overflow_y_scroll()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::line())
+            .bg(theme::panel())
+            .p(px(4.))
+            .shadow(theme::shadow_2xl(0.5))
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default()
+            })
+            .child(
+                div().flex().flex_col().children(rows).a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::ListBox).name("Tasks found"),
+                ),
             )
-        })
-        .when(found > hits.len(), |d| {
-            d.child(
-                div()
-                    .px(px(8.))
-                    .pt(px(4.))
-                    .pb(px(2.))
-                    .text_size(px(11.5))
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!(
-                        "{} more: type more to narrow the search",
-                        found - hits.len()
-                    ))),
-            )
-        });
+            .when(found == 0, |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .text_size(px(12.5))
+                        .text_color(theme::muted())
+                        .child(huntaway_a11y::text("No tasks found")),
+                )
+            })
+            .when(found > hits.len(), |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .pt(px(4.))
+                        .pb(px(2.))
+                        .text_size(px(11.5))
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(format!(
+                            "{} more: type more to narrow the search",
+                            found - hits.len()
+                        ))),
+                )
+            })
+            .child(huntaway_a11y::close_scroller());
     float(
         field,
         if anchor_right {
@@ -880,6 +1060,9 @@ fn check_item(
 ) -> AnyElement {
     div()
         .id(id)
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::MenuItemCheckbox).checked(checked),
+        ))
         .flex()
         .w_full()
         .items_center()
@@ -924,7 +1107,7 @@ fn heading(t: &'static str, first: bool) -> AnyElement {
         .text_size(px(11.))
         .line_height(px(16.5))
         .text_color(theme::faint())
-        .child(t.to_uppercase())
+        .child(t.to_uppercase().a11y(huntaway_a11y::text_node(t)))
         .into_any_element()
 }
 
@@ -1015,6 +1198,9 @@ fn filter_menu(
         items.push(
             div()
                 .id("clear-filters")
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::Button,
+                )))
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -1034,6 +1220,7 @@ fn filter_menu(
     }
     let panel = div()
         .id("filter-menu")
+        .track_scroll(&b.filter_scroll)
         .occlude()
         .mt(px(4.))
         .w(px(240.))
@@ -1056,7 +1243,13 @@ fn filter_menu(
                 cx.notify();
             }
         }))
-        .children(items);
+        .children(items)
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Menu)
+                .attr("data-modal", "")
+                .attr("class", "overflow-y-auto")
+                .scroll_handle(&b.filter_scroll),
+        );
     if wide {
         float(
             button,
@@ -1097,6 +1290,9 @@ fn chip(
     cx: &mut Context<TaskBoard>,
 ) -> AnyElement {
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Text,
+        )))
         .flex()
         .flex_none()
         .items_center()
@@ -1114,6 +1310,11 @@ fn chip(
         .child(
             div()
                 .id(id)
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                        .title("Remove this filter"),
+                ))
+                .tooltip(huntaway_widgets::tooltip::text("Remove this filter"))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1219,6 +1420,9 @@ pub fn filter_bar(
         row.push(
             div()
                 .id("clear-all")
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::Button,
+                )))
                 .ml(px(4.))
                 .cursor_pointer()
                 .text_color(theme::muted())
@@ -1245,7 +1449,92 @@ pub fn filter_bar(
         .children(row)
 }
 
+/// The reminder presets from `now` (ms), each with the time it sets (ui/reminders.ts's `reminderPresets`). The
+/// mornings are this page's 9:00.
+pub fn reminder_presets(now: i64) -> [(&'static str, i64); 4] {
+    use chrono::{Datelike, Local, TimeZone};
+    let local = Local
+        .timestamp_millis_opt(now)
+        .single()
+        .unwrap_or_else(Local::now);
+    let morning = |days: i64| {
+        let d = local.date_naive() + chrono::Duration::days(days);
+        d.and_hms_opt(9, 0, 0)
+            .and_then(|n| Local.from_local_datetime(&n).earliest())
+            .map_or(now + days * 86_400_000, |t| t.timestamp_millis())
+    };
+    // To the next Monday: 1 to 7 days on.
+    let weekday = i64::from(local.weekday().num_days_from_monday());
+    let to_monday = 7 - weekday;
+    [
+        ("In 1 hour", now + 3_600_000),
+        ("In 3 hours", now + 3 * 3_600_000),
+        ("Tomorrow at 9:00", morning(1)),
+        ("Next Monday at 9:00", morning(to_monday)),
+    ]
+}
+
 impl TaskBoard {
+    /// Whether `at` is on a bin's popover that shows.
+    pub fn over_bin(&self, at: gpui::Point<gpui::Pixels>) -> bool {
+        [
+            (self.reminders_bin, &self.reminders_popover),
+            (self.merge_bin, &self.merge_popover),
+        ]
+        .into_iter()
+        .any(|(s, m)| s != BinShown::Closed && m.get().is_some_and(|r| r.contains(&at)))
+    }
+
+    /// A drag is over: a bin's popover that hovering or the drag opened closes (`Bin`'s drag end; a pinned one stays).
+    pub fn end_bin_drag(&mut self) {
+        for s in [&mut self.reminders_bin, &mut self.merge_bin] {
+            if matches!(*s, BinShown::Hover | BinShown::Dragged) {
+                *s = BinShown::Closed;
+            }
+        }
+    }
+
+    /// Escape closes a pinned bin's popover, and goes no further (`Bin`'s keydown, which prevents the panel's).
+    pub fn bins_key(&mut self, e: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        if e.keystroke.key != "escape" {
+            return;
+        }
+        let mut closed = std::mem::take(&mut self.filter_open);
+        for s in [&mut self.reminders_bin, &mut self.merge_bin] {
+            if *s == BinShown::Pinned {
+                *s = BinShown::Closed;
+                closed = true;
+            }
+        }
+        if closed {
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
+    /// A card menu's Remind me (task/Reminders.tsx's `reminderMenu`): the presets, At…, and Clear reminder when it has
+    /// one.
+    pub fn reminder_menu(
+        &mut self,
+        task: &model::HTask,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> huntaway_widgets::menu::MenuItem {
+        let now = self.app.read(cx).now();
+        let (view, pick_view, t) = (cx.entity(), cx.entity(), task.clone());
+        crate::board::dialogs::reminder_menu(
+            task,
+            now,
+            std::rc::Rc::new(move |patch, cx| {
+                let t = t.clone();
+                view.update(cx, |b, cx| b.save_marks(&t, patch, cx))
+            }),
+            std::rc::Rc::new(move |t, window, cx| {
+                pick_view.update(cx, |b, cx| b.pick_reminder(t, window, cx))
+            }),
+        )
+    }
+
     /// A task dropped on the Reminders bin: when to be reminded about it (`reminderItems`' presets).
     pub fn ask_reminder(
         &mut self,
@@ -1258,31 +1547,47 @@ impl TaskBoard {
         let Some(task) = self.app.read(cx).board.tasks.get(id).cloned() else {
             return;
         };
-        let day = 86_400_000;
-        let morning = |days: i64| (now.div_euclid(day) + days) * day + 9 * 3_600_000;
-        let weekday = (now.div_euclid(day) + 4).rem_euclid(7); // 0 is Sunday.
-        let to_monday = match (8 - weekday) % 7 {
-            0 => 7,
-            n => n,
-        };
         let view = cx.entity();
-        let items = [
-            ("In 1 hour", now + 3_600_000),
-            ("In 3 hours", now + 3 * 3_600_000),
-            ("Tomorrow at 9:00", morning(1)),
-            ("Next Monday at 9:00", morning(to_monday)),
-        ]
-        .into_iter()
-        .map(|(label, at)| {
+        let save = |patch: serde_json::Value| {
             let (view, task) = (view.clone(), task.clone());
-            huntaway_widgets::menu::MenuItem::new(label).on_select(move |_, cx| {
+            move |_: &mut Window, cx: &mut gpui::App| {
                 let t = task.clone();
-                view.update(cx, |b, cx| {
-                    b.save_marks(&t, serde_json::json!({"remind_at": model::iso_of(at)}), cx)
-                })
+                view.update(cx, |b, cx| b.save_marks(&t, patch.clone(), cx))
+            }
+        };
+        // "Remind me in 1 hour"…, "Remind me at…", and Clear reminder when it has one (`reminderItems`).
+        let mut items: Vec<huntaway_widgets::menu::MenuItem> = reminder_presets(now)
+            .into_iter()
+            .map(|(label, at)| {
+                let mut words = label.chars();
+                let first = words
+                    .next()
+                    .map(|c| c.to_lowercase().to_string())
+                    .unwrap_or_default();
+                huntaway_widgets::menu::MenuItem::new(format!(
+                    "Remind me {first}{}",
+                    words.as_str()
+                ))
+                .on_select(save(serde_json::json!({"remind_at": model::iso_of(at)})))
             })
-        })
-        .collect();
+            .collect();
+        {
+            let (view, task) = (view.clone(), task.clone());
+            items.push(
+                huntaway_widgets::menu::MenuItem::new("Remind me at…").on_select(
+                    move |window, cx| {
+                        let t = task.clone();
+                        view.update(cx, |b, cx| b.pick_reminder(&t, window, cx))
+                    },
+                ),
+            );
+        }
+        if task.remind_at.is_some() {
+            items.push(
+                huntaway_widgets::menu::MenuItem::new("Clear reminder")
+                    .on_select(save(serde_json::json!({"remind_at": null}))),
+            );
+        }
         self.show_menu(at, Some("Remind me about it".into()), items, window, cx);
     }
 }

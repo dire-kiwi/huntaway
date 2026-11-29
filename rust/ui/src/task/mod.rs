@@ -86,13 +86,13 @@ pub fn thread_view(
             ),
         ]
     };
-    // The thread (G3.2), read from the start: shown once it has something in it (a thread written before any run
-    // too) or the task's agent has worked on it; until then the notice, as Thread.tsx does.
-    let thread = {
+    // The task's thread (G3.2): until it has items, the notice, as Thread.tsx's `empty` (an agent may not have
+    // worked on it, or its thread came another way).
+    let thread = Some({
         let client = client.clone();
         let id = task.id.clone();
-        Some(cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx)))
-    };
+        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
+    });
     let summaries = cx.new(|cx| {
         crate::review::summary::SummaryBar::new(
             client.clone(),
@@ -103,7 +103,7 @@ pub fn thread_view(
         )
     });
     cx.new(|cx| {
-        // Drawn again as the thread's items come.
+        // Drawn again as the thread changes (its items come, or its task starts).
         if let Some(t) = &thread {
             cx.observe(t, |_, _, cx| cx.notify()).detach();
         }
@@ -643,7 +643,19 @@ impl Render for TaskView {
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
-        let width = self.root.get().map(|b| f32::from(b.size.width));
+        // Before it's been laid out, the width its frame gives it (frame.rs's dialog: `inset-x-10` at most 1400 wide), so
+        // its first frame isn't laid out for a width it hasn't (React's comes from its ResizeObserver before paint).
+        let width = self
+            .root
+            .get()
+            .map(|b| f32::from(b.size.width))
+            .or_else(|| {
+                let vw = f32::from(window.viewport_size().width);
+                matches!(self.mode, Mode::Expanded | Mode::Modal).then(|| {
+                    let inset = if vw >= 768. { 40. } else { 12. };
+                    (vw - 2. * inset).min(1400.) - 2.
+                })
+            });
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
         let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
@@ -673,7 +685,10 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = self.header(&f, window, cx);
+        let header = huntaway_a11y::A11yExt::a11y(
+            self.header(&f, window, cx),
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
+        );
         let body = self.body(&f, window, cx);
         div()
             .relative()
@@ -939,7 +954,7 @@ impl TaskView {
                 .text_px(11.5)
                 .line_height(px(17.25))
                 .text_color(theme::tw::red_400())
-                .child(div().min_w_0().flex_1().child(e))
+                .child(div().min_w_0().flex_1().child(huntaway_a11y::text(e)))
                 .child(
                     IconButton::new("dismiss", Icon::X, 12.)
                         .title("Dismiss")
@@ -1191,6 +1206,9 @@ impl TaskView {
                     bar = bar.child(
                         div()
                             .id(SharedString::from(format!("tab-{t}")))
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                                huntaway_a11y::Role::Button,
+                            )))
                             .flex()
                             .flex_none()
                             .items_center()
@@ -1224,9 +1242,13 @@ impl TaskView {
                                             .flex_none()
                                             .w(px(*w + 0.001))
                                             .whitespace_nowrap()
-                                            .child(huntaway_a11y::text(SharedString::from(
-                                                tab_label(t),
-                                            ))),
+                                            // React's text is the tab's id, capitalised by CSS.
+                                            .child(huntaway_a11y::A11yExt::a11y(
+                                                SharedString::from(tab_label(t)),
+                                                huntaway_a11y::text_node(
+                                                    t.strip_prefix("wf:").unwrap_or(t).to_string(),
+                                                ),
+                                            )),
                                     ),
                             )
                             .on_click(move |_, _, cx| {
@@ -1550,14 +1572,15 @@ impl TaskView {
             && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
         let main = self.main_area(f, window, cx);
         let mut body = div().flex().min_h_0().flex_1();
-        body = body.child(
+        body = body.child(huntaway_a11y::A11yExt::a11y(
             div()
                 .min_w_0()
                 .flex_1()
                 .h_full()
                 .when(pane && !f.wide, |d| d.hidden())
                 .child(main),
-        );
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Main),
+        ));
         // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
         if self.desktop {
             let key = format!("{}:{}", task.host_id, task.id);

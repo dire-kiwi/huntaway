@@ -116,7 +116,7 @@ impl SettingsPage {
                                         .truncate()
                                         .text_px(11.5)
                                         .text_color(theme::faint())
-                                        .child(facts.join(" · ")),
+                                        .child(huntaway_a11y::text(facts.join(" · "))),
                                 ),
                         )
                         .child(

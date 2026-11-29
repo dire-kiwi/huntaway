@@ -719,7 +719,75 @@ pub enum BoardKind {
     Group { host_id: String, name: String },
 }
 
+/// `<host>:<project id>` of each of `projects`.
+fn in_projects(projects: &[HProject]) -> HashSet<String> {
+    projects
+        .iter()
+        .map(|p| format!("{}:{}", p.host_id, p.id))
+        .collect()
+}
+
 impl BoardKind {
+    /// The board's projects.
+    pub fn projects(&self, board: &Board) -> Vec<HProject> {
+        match self {
+            BoardKind::Profile { ids, .. } => board
+                .projects
+                .iter()
+                .filter(|p| ids.contains(&format!("{}:{}", p.host_id, p.profile_id)))
+                .cloned()
+                .collect(),
+            BoardKind::Project {
+                host_id,
+                project_id,
+            } => board
+                .projects
+                .iter()
+                .filter(|p| &*p.host_id == host_id && &p.id == project_id)
+                .cloned()
+                .collect(),
+            BoardKind::Group { host_id, name } => board
+                .projects
+                .iter()
+                .filter(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Whether the board's columns take task `t` (`useBoardTasks`' pick).
+    pub fn holds(&self, board: &Board, t: &HTask) -> bool {
+        self.holds_in(&in_projects(&self.projects(board)), t)
+    }
+
+    /// [`Self::holds`], with the board's projects as `<host>:<project id>`.
+    fn holds_in(&self, in_project: &HashSet<String>, t: &HTask) -> bool {
+        let mine = t.project_id.as_ref().is_some_and(|p| {
+            in_project.contains(&format!("{}:{p}", t.host_id))
+                && t.kind == TaskKind::Task
+                && t.parent_id.is_none()
+                && !is_learning_thread(t)
+        });
+        let group = match self {
+            BoardKind::Group { host_id, name } => {
+                &*t.host_id == host_id && is_group_task(t) && t.group_name.as_deref() == Some(name)
+            }
+            _ => false,
+        };
+        let profile = match self {
+            BoardKind::Profile { ids, .. } => {
+                t.project_id.is_none()
+                    && t.kind == TaskKind::Task
+                    && !is_assistants(t)
+                    && !is_pen_threads(t)
+                    && !is_learning_thread(t)
+                    && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
+            }
+            _ => false,
+        };
+        mine || group || profile
+    }
+
     /// The key a board's search and filters are kept by (`boardKey`).
     pub fn key(&self) -> String {
         match self {
@@ -821,64 +889,12 @@ impl BoardTasks {
         now: i64,
         snooze: bool,
     ) -> BoardTasks {
-        let projects: Vec<HProject> = match kind {
-            BoardKind::Profile { ids, .. } => board
-                .projects
-                .iter()
-                .filter(|p| ids.contains(&format!("{}:{}", p.host_id, p.profile_id)))
-                .cloned()
-                .collect(),
-            BoardKind::Project {
-                host_id,
-                project_id,
-            } => board
-                .projects
-                .iter()
-                .filter(|p| &*p.host_id == host_id && &p.id == project_id)
-                .cloned()
-                .collect(),
-            BoardKind::Group { host_id, name } => board
-                .projects
-                .iter()
-                .filter(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
-                .cloned()
-                .collect(),
-        };
-        let in_project: HashSet<String> = projects
-            .iter()
-            .map(|p| format!("{}:{}", p.host_id, p.id))
-            .collect();
+        let projects = kind.projects(board);
+        let in_project = in_projects(&projects);
         let tasks: Vec<HTask> = board
             .tasks
             .values()
-            .filter(|t| {
-                let mine = t.project_id.as_ref().is_some_and(|p| {
-                    in_project.contains(&format!("{}:{p}", t.host_id))
-                        && t.kind == TaskKind::Task
-                        && t.parent_id.is_none()
-                        && !is_learning_thread(t)
-                });
-                let group = match kind {
-                    BoardKind::Group { host_id, name } => {
-                        &*t.host_id == host_id
-                            && is_group_task(t)
-                            && t.group_name.as_deref() == Some(name)
-                    }
-                    _ => false,
-                };
-                let profile = match kind {
-                    BoardKind::Profile { ids, .. } => {
-                        t.project_id.is_none()
-                            && t.kind == TaskKind::Task
-                            && !is_assistants(t)
-                            && !is_pen_threads(t)
-                            && !is_learning_thread(t)
-                            && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                    }
-                    _ => false,
-                };
-                mine || group || profile
-            })
+            .filter(|t| kind.holds_in(&in_project, t))
             .cloned()
             .collect();
 
@@ -1514,6 +1530,85 @@ pub fn reach(path: &[Pt]) -> f32 {
     path.iter()
         .map(|p| (p.x - first.x).hypot(p.y - first.y))
         .fold(0., f32::max)
+}
+
+// ---- the agent's state in words (ui/status.tsx, @huntaway/client's logic/tasks.ts) -----------------------------------
+
+/// "Waiting for CI · until 3:26 PM · or until P-2 moves on…": what a waiting agent waits for (`waitTitle`).
+pub fn wait_title(w: &huntaway_protocol::domain::AgentWait) -> String {
+    use huntaway_protocol::contracts::task::WaitPrEventsItem as E;
+    let until = parse_time(&w.until)
+        .and_then(|ms| chrono::TimeZone::timestamp_millis_opt(&chrono::Local, ms).single())
+        .map(|t| t.format("%-I:%M %p").to_string())
+        .unwrap_or_default();
+    let mut parts = vec![
+        w.reason
+            .clone()
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| "Waiting".into()),
+        format!("until {until}"),
+    ];
+    if !w.tasks.is_empty() {
+        let keys: Vec<&str> = w.tasks.iter().map(|t| t.key.as_str()).collect();
+        parts.push(format!(
+            "or until {} {} on",
+            keys.join(", "),
+            if keys.len() == 1 { "moves" } else { "move" }
+        ));
+    }
+    if let Some(c) = &w.command {
+        parts.push(format!("or until `{c}` exits"));
+    }
+    if let Some(pr) = &w.pull_request {
+        let news: Vec<&str> = pr
+            .events
+            .iter()
+            .map(|e| match e {
+                E::ChecksFailed => "failed checks",
+                E::ChecksPassed => "passing checks",
+                E::Comments => "new comments or reviews",
+                E::Conflicts => "a conflict",
+            })
+            .collect();
+        let news = if news.is_empty() {
+            "is merged or closed".to_string()
+        } else {
+            format!("has {}, or is merged or closed", news.join(", "))
+        };
+        parts.push(format!("or until {}#{} {news}", pr.repo, pr.number));
+    }
+    parts.join(" · ")
+}
+
+/// "Idle: the agent has ended its turn, and its background work goes on: npm run dev" (`idleTitle`).
+pub fn idle_title(w: &huntaway_protocol::domain::BackgroundWork) -> String {
+    use huntaway_protocol::contracts::task::BackgroundItemKind as K;
+    let shown: Vec<String> = w
+        .tasks
+        .iter()
+        .filter(|b| b.kind != K::Subagent)
+        .map(|b| {
+            b.description
+                .clone()
+                .filter(|d| !d.is_empty())
+                .or_else(|| b.command.clone().filter(|c| !c.is_empty()))
+                .unwrap_or_else(|| {
+                    if b.kind == K::Subagent {
+                        "a subagent".into()
+                    } else {
+                        "a background command".into()
+                    }
+                })
+        })
+        .collect();
+    format!(
+        "Idle: the agent has ended its turn, and its background work goes on{}",
+        if shown.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", shown.join(", "))
+        }
+    )
 }
 
 #[cfg(test)]

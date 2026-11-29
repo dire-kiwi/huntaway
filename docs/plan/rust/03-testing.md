@@ -293,6 +293,15 @@ StrictMode) and so has no GPUI counterpart: it stays out of the GPUI pairings.
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
+The board's, the sidebar's and the pens' files (HE-141): archiveProjects, archivedTasks, backlogColumn, boardApprovals,
+boardBins, boardQuery, boardViews, contextMenuScroll, deleteTask, favoriteProjects, graphPicks, lassoPens,
+modalOverflow, moveBackMenu, moveTaskProject, penLabels, penViews, pens, profileSidebar, reminders, selfDrop, sets,
+stacks, taskCards, uiPolish and uiState pass on GPUI + TypeScript and GPUI + Rust (and stacks on React + Rust, once a
+stack's merge moved and joined each level in one write: CI's react-rust job had read a level in Ready for merge before
+it was in the run). narrowLayout passes 10 of its 11 there: "a task opens full screen" reads the page's only
+`textarea` (`locator('textarea').inputValue()`), and the GPUI page has two, the composer's mirror and gpui_web's IME
+textarea, which the mirror can't take out of the DOM (gpui_web checks it's `document.activeElement`).
+
 Since then the settings' pass ([02-ui.md](02-ui.md#as-built-the-settings-ui-checks-on-the-gpui-page-he-141)) added 16
 files to both GPUI pairings: agentTools, hostPage, hostRelease, hostUpdate, nearbyHosts, notifications, plugins,
 projectSettings, projectSettingsHelp, proxyConfig, push, releaseUpdate, settingsPanels, skillSources,

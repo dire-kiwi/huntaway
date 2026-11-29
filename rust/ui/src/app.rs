@@ -73,6 +73,18 @@ impl AppState {
         cx.notify();
     }
 
+    /// Moves to profile `name` at the page it was last on, or its board (`switchTo`, HE-64).
+    pub fn switch_profile(&mut self, name: &str, cx: &mut Context<Self>) {
+        let route = self.route();
+        let active = huntaway_client::page::active_for(&self.board, &self.store, &route);
+        let url =
+            huntaway_client::page::switch_target(&self.board, &self.store, name, active.as_deref());
+        huntaway_client::storage::ACTIVE_PROFILE.set(&self.store, Some(name));
+        self.router.navigate(&url, false);
+        self.drawer_open = false;
+        cx.notify();
+    }
+
     /// Opens a task (`openTask`): over a board in its panel, elsewhere its own page.
     pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
         self.router.open_task(id, None, false);
@@ -106,14 +118,13 @@ impl AppState {
         if let Some(status) = patch["status"].as_str() {
             crate::notifier::note_move(&self.store, host, id, status);
         }
-        let (host, id) = (host.to_owned(), id.to_owned());
-        cx.spawn(async move |_, _| {
-            client
-                .move_task(&host, &id, patch)
-                .await
-                .map(|_| ())
-                .map_err(|e| error_text(&e))
-        })
+        // Shown moved at once, as the React board's optimistic move is, rather than once the client's pending move has
+        // gone round its board (a frame or more later, by when the host may have answered).
+        self.board = with_patch(&self.board, host, id, &patch);
+        cx.notify();
+        // Made now, as the React board's is in its click; the task waits for the answer.
+        let moving = client.move_task(host, id, patch);
+        cx.spawn(async move |_, _| moving.await.map(|_| ()).map_err(|e| error_text(&e)))
     }
 
     /// Calls `method` on `host`; a fixture's board answers nothing.
