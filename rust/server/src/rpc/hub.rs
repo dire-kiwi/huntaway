@@ -1,12 +1,12 @@
 //! `hub.hosts.*` (apps/server/src/rpc/hub.ts): the directory of hosts, linking, and the relay to the others, on the
-//! hosts area (`huntaway-hosts`, `crate::hosts_area`). Linking over SSH (`addSsh`, `sshKey`) is R8.2's, pushing an update
-//! R9.1's and copying a config R8.3's (`hub.hosts.copyConfig`): until then they answer `Unavailable`.
+//! hosts area (`huntaway-hosts`, `crate::hosts_area`); copying a config is `crate::copy_config`. Linking over SSH
+//! (`addSsh`, `sshKey`) is R8.2's and pushing an update R9.1's: until then they answer `Unavailable`.
 
 use huntaway_hosts::links::Change;
 use huntaway_hosts::relay::RelayedFor;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::hub::{
-    HostsAdd, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay, HostsOpenRelayPayloadAsKind,
+    HostsAdd, HostsCopyConfig, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay, HostsOpenRelayPayloadAsKind,
     HostsOpenRelaySuccess, HostsRemove, HostsUpdate, HostsWatch,
 };
 use huntaway_protocol::session::SessionKind;
@@ -30,6 +30,12 @@ pub fn register(r: &mut Registry) {
         Reply::Stream(rx)
     });
     r.method::<HostsList, _, _>(|call, ()| async move { success(call.server.hosts.links.list()) });
+    r.method::<HostsCopyConfig, _, _>(|call, p| async move {
+        match crate::copy_config::copy(&call.server, p).await {
+            Ok(done) => success(done),
+            Err(e) => fail(e),
+        }
+    });
     r.method::<HostsAdd, _, _>(|call, p| async move {
         match call.server.hosts.links.add(&p.url, &p.token).await {
             Ok(host) => success(host),

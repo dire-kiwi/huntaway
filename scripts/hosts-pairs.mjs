@@ -42,8 +42,18 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === "--quiet") o.quiet = true
   else if (a === "--save") o.save = process.argv[++i]
   else if (a === "-h" || a === "--help") {
-    const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1)
-    console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith("//"))).join("\n"))
+    const lines = fs
+      .readFileSync(fileURLToPath(import.meta.url), "utf8")
+      .split("\n")
+      .slice(1)
+    console.log(
+      lines
+        .slice(
+          0,
+          lines.findIndex((l) => !l.startsWith("//")),
+        )
+        .join("\n"),
+    )
     process.exit(0)
   } else {
     console.error(`unknown argument ${a} (see --help)`)
@@ -90,7 +100,10 @@ function stop(host) {
 async function call(host, tag, payload = null) {
   const line = JSON.stringify({ _tag: "Request", id: "0", tag, payload, headers: [["authorization", `Bearer ${host.token}`]] })
   const res = await fetch(`${host.url}/api/rpc`, { method: "POST", headers: { "content-type": "application/ndjson" }, body: `${line}\n` })
-  const lines = (await res.text()).split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l))
+  const lines = (await res.text())
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .map((l) => JSON.parse(l))
   const exit = lines.find((m) => m._tag === "Exit")?.exit
   if (exit === undefined) return { error: { defect: "no exit", lines } }
   if (exit._tag === "Success") return { value: exit.value ?? null }
@@ -156,7 +169,9 @@ const entry = (list, id) => list.value?.find((h) => h.id === id)
 function linkRows(host) {
   const db = new DatabaseSync(path.join(host.dataDir, "board.db"), { readOnly: true })
   try {
-    return db.prepare("SELECT id, name, mode, url, token IS NOT NULL AS has_token, ssh, uplink, mesh, last_seen IS NOT NULL AS seen FROM links ORDER BY id").all()
+    return db
+      .prepare("SELECT id, name, mode, url, token IS NOT NULL AS has_token, ssh, uplink, mesh, last_seen IS NOT NULL AS seen FROM links ORDER BY id")
+      .all()
   } finally {
     db.close()
   }
@@ -180,6 +195,13 @@ function normaliser(names) {
     if (["commit", "version", "build_id", "data_dir", "hostname", "home", "agent_clis", "boot_id"].includes(key)) return "…"
     if (typeof v === "string") return text(v)
     if (Array.isArray(v)) return v.map((x) => walk(x))
+    // A version vector is keyed by host ids, in their order: renamed, then sorted again.
+    if (v && typeof v === "object" && key === "vv")
+      return Object.fromEntries(
+        Object.entries(v)
+          .map(([k, x]) => [text(k), x])
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
     if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]))
     return v
   }
@@ -208,9 +230,17 @@ async function scenario(hubKind, hostKind) {
     // 1. Linking by URL and token.
     record("add with a wrong token", await call(hub, "hub.hosts.add", { url: host.url, token: "nope" }))
     record("add", await call(hub, "hub.hosts.add", { url: `${host.url}/`, token: host.token }))
-    const linked = await until(() => call(hub, "hub.hosts.list"), (l) => entry(l, hostInfo.host_id)?.connected, "the hub's link connected")
+    const linked = await until(
+      () => call(hub, "hub.hosts.list"),
+      (l) => entry(l, hostInfo.host_id)?.connected,
+      "the hub's link connected",
+    )
     record("hub's list, connected", linked)
-    const back = await until(() => call(host, "hub.hosts.list"), (l) => entry(l, hubInfo.host_id)?.connected, "the host's reverse link connected")
+    const back = await until(
+      () => call(host, "hub.hosts.list"),
+      (l) => entry(l, hubInfo.host_id)?.connected,
+      "the host's reverse link connected",
+    )
     record("host's list, the hub reaching it back", back)
 
     // 2. The relay.
@@ -221,7 +251,16 @@ async function scenario(hubKind, hostKind) {
     record("relayed profiles.list", await relayed.call("profiles.list"))
     record(
       "relayed link.hello (no `link` for a relayed client)",
-      await relayed.call("link.hello", { host_id: hostInfo.host_id, name: "x", protocol: 1, version: "x", capabilities: [], commit: null, agents: false, updates_from: null }),
+      await relayed.call("link.hello", {
+        host_id: hostInfo.host_id,
+        name: "x",
+        protocol: 1,
+        version: "x",
+        capabilities: [],
+        commit: null,
+        agents: false,
+        updates_from: null,
+      }),
     )
     relayed.close()
     const used = await fetch(`${hub.url}/api/relay/${opened.value.ticket}`)
@@ -237,15 +276,27 @@ async function scenario(hubKind, hostKind) {
       await call(hub, "host.updateSettings", { patch: { default_model: "from-the-hub" } })
       record(
         "the hub's setting reaches the host",
-        await until(() => call(host, "host.settings"), (s) => s.value?.default_model === "from-the-hub", "the hub's setting on the host"),
+        await until(
+          () => call(host, "host.settings"),
+          (s) => s.value?.default_model === "from-the-hub",
+          "the hub's setting on the host",
+        ),
       )
       await call(host, "host.updateSettings", { patch: { default_model: "from-the-host" } })
       record(
         "the host's setting reaches the hub",
-        await until(() => call(hub, "host.settings"), (s) => s.value?.default_model === "from-the-host", "the host's setting on the hub"),
+        await until(
+          () => call(hub, "host.settings"),
+          (s) => s.value?.default_model === "from-the-host",
+          "the host's setting on the hub",
+        ),
       )
       const entryOf = (s) => s.value?.entries?.find((e) => e.name === "global/default_model")
-      const hubEntry = await until(() => call(hub, "settingsSync.get"), (s) => entryOf(s)?.value === "from-the-host", "the hub's entry")
+      const hubEntry = await until(
+        () => call(hub, "settingsSync.get"),
+        (s) => entryOf(s)?.value === "from-the-host",
+        "the hub's entry",
+      )
       record("the hub's entry for default_model", { value: entryOf(hubEntry) })
       record("the host's entry for default_model", { value: entryOf(await call(host, "settingsSync.get")) })
     }
@@ -267,7 +318,11 @@ async function scenario(hubKind, hostKind) {
     const diallerInfo = (await call(dialler, "host.info")).value
     names.push([diallerInfo.host_id, "<dialler-id>"], [dialler.url, "<dialler-url>"], [dialler.token, "<dialler-token>"], [join.hub_token, "<hub-hub-token>"])
     norm = normaliser(names)
-    const inbound = await until(() => call(hub, "hub.hosts.list"), (l) => entry(l, diallerInfo.host_id)?.connected, "the dial-in connected")
+    const inbound = await until(
+      () => call(hub, "hub.hosts.list"),
+      (l) => entry(l, diallerInfo.host_id)?.connected,
+      "the dial-in connected",
+    )
     record("hub's list, a host dialled in", inbound)
     const t = await call(hub, "hub.hosts.openRelay", { host_id: diallerInfo.host_id })
     record("openRelay to the dial-in", t)
@@ -276,7 +331,11 @@ async function scenario(hubKind, hostKind) {
     toDialler.close()
     record("the dialler's list, its Mesh switch off on the hub", await call(dialler, "hub.hosts.list"))
     record("the Mesh switch on", await call(hub, "hub.hosts.update", { id: diallerInfo.host_id, mesh: true }))
-    const viaHub = await until(() => call(dialler, "hub.hosts.list"), (l) => entry(l, hubInfo.host_id)?.connected, "the dialler reaching the hub back")
+    const viaHub = await until(
+      () => call(dialler, "hub.hosts.list"),
+      (l) => entry(l, hubInfo.host_id)?.connected,
+      "the dialler reaching the hub back",
+    )
     record("the dialler's list, the hub as its `hub` link", viaHub)
     record("tables, dialled in", { hub: linkRows(hub), dialler: linkRows(dialler) })
     if (!o.keep) stop(dialler)
@@ -319,10 +378,11 @@ for (const [name, steps] of Object.entries(results)) {
       console.log(`  ${name}: ${JSON.stringify(s.answer)}`)
     }
   }
-  for (const b of base) if (!steps.some((s) => s.step === b.step)) {
-    differ += 1
-    console.log(`\n${name} has no "${b.step}"`)
-  }
+  for (const b of base)
+    if (!steps.some((s) => s.step === b.step)) {
+      differ += 1
+      console.log(`\n${name} has no "${b.step}"`)
+    }
 }
 console.log(`\n${Object.keys(results).length} pairings, ${differ} steps differ from ts-ts`)
 process.exit(differ === 0 && Object.values(results).every((r) => !r.some((s) => s.step === "FAILED")) ? 0 : 1)

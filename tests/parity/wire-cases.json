@@ -241,6 +241,14 @@
       "stream": 1
     },
     { "name": "hub.hosts.join", "method": "hub.hosts.join", "payload": { "url": "http://hub.example:7879/" } },
+    { "name": "hub.hosts.copyConfig, one host twice", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "a", "config": "work" } },
+    { "name": "hub.hosts.copyConfig, no config", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b" } },
+    { "name": "hub.hosts.copyConfig, a profile", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b", "profile": "work" } },
+    {
+      "name": "hub.hosts.copyConfig, a host it doesn't link",
+      "method": "hub.hosts.copyConfig",
+      "payload": { "from_host": "nope", "to_host": "b", "config": "work" }
+    },
     { "name": "hub.hosts.discover, no discovery on a test server", "method": "hub.hosts.discover" },
     { "name": "hub.hosts.add, not a URL", "method": "hub.hosts.add", "payload": { "url": "hub.example", "token": "t" } },
     { "name": "hub.hosts.add, no token", "method": "hub.hosts.add", "payload": { "url": "http://127.0.0.1:1", "token": "  " } },
