@@ -781,6 +781,16 @@ export function make_mirror(pull, request, draw) {
       if (!task) send(e)
       else if (type === "drop") dragTask(task, e)
     })
+  // A key passed on to gpui_web's IME textarea; false when gpui_web cancelled it. On a touch screen (gpui_web's
+  // `pointer: coarse`) it leaves Enter to the textarea, for the keyboard's sake, and takes the textarea's
+  // `beforeinput` as the key: an Enter not cancelled is followed by the one the browser would make of it there.
+  const touch = matchMedia("(pointer: coarse)").matches
+  const toIme = (target, e) => {
+    if (!target.dispatchEvent(new KeyboardEvent(e.type, e))) return false
+    if (!touch || e.type !== "keydown" || e.key !== "Enter" || e.ctrlKey || e.metaKey || e.altKey) return true
+    const inputType = e.shiftKey ? "insertLineBreak" : "insertParagraph"
+    return target.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }))
+  }
   const keys = (e) => {
     const r = recOf(e.target)
     if (r?.field && e.type === "keydown" && editsText(e)) return
@@ -788,7 +798,7 @@ export function make_mirror(pull, request, draw) {
     if (!r?.field && e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return
     const target = ime()
     if (!target) return
-    const handled = !target.dispatchEvent(new KeyboardEvent(e.type, e))
+    const handled = !toIme(target, e)
     if (handled || r?.field) e.preventDefault()
   }
   listen("keydown", keys)
@@ -801,7 +811,7 @@ export function make_mirror(pull, request, draw) {
         if (e.target !== doc.body && e.target !== doc.documentElement) return
         const target = ime()
         if (!target || target.isConnected) return
-        if (!target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
+        if (!toIme(target, e)) e.preventDefault()
       },
       true,
     )
