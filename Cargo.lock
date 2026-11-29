@@ -2685,6 +2685,7 @@ dependencies = [
  "chrono",
  "huntaway-platform",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "regex",
  "rusqlite",

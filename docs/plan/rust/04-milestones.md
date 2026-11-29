@@ -78,6 +78,17 @@ case of `packages/contracts/test` is ported. The server answering a method the c
 **Shows:** the board in the React app on the Rust host: projects, tasks, drag and drop, live across two tabs; a
 folder edited by one server and read back by the other.
 
+R2.2 as built: `huntaway-board::projects` (`impl Areas`: `projects_create`, `projects_update`, `projects_preview`,
+`projects_delete`, `projects_refresh_git(s)`, `projects_branches`) with `projects::{checks, keys, repo}`, and
+`huntaway_board::git`, the little of the system git it runs, to move to `huntaway-git` (R5). `projects.get` reads the
+git facts again as the TypeScript does. Not served yet (`Unavailable`, "<method> on the Rust host"): a new folder in
+`projects.update` (relocation, R5), `projects.delete` of a project whose tasks have worktrees (R5),
+`projects.removeMergedWorktrees` (R5), `projects.systemPrompt` (prompts, R3) and `projects.setupThread` (runs, R3).
+The profile checks the projects area uses (`blank`, reviewers, the GitHub account, config ids, `removeUnusedDir`,
+`usedPaths`) are in `projects::checks` and `projects::repo` until `huntaway-board::profiles` (R2.1) takes them.
+Checked by Projects.test.ts's cases (`rust/board/src/projects/tests.rs`) and `tests/parity/wire-writes-projects.json`
+(70 calls the same on both hosts, the writes' `board.watch` events included).
+
 ## R3: threads and Claude runs
 
 | Task | Title | Does | Size | Needs | Read | Done when |

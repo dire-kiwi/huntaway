@@ -38,10 +38,17 @@ call on both, over HTTP (`POST /api/rpc`, one request a body) and over one webso
 chunks), and compares the messages as JSON text, so the order of an object's keys counts, after normalising what may
 differ: a test server's data folder in any string (a copied folder's rows name the folder it was copied from), and the
 values of the `ignore` keys (`boot`, `boot_id`, `started_at`, `fiberId`). Sequence numbers are compared. A difference
-prints the call and each path where the answers part, both values, and fails. Ids either side made are not replaced
-by placeholders yet: no case creates rows on both hosts until the Rust host writes (R2), and the first one that does
-adds the placeholders. A stream is taken over the websocket only: over HTTP both hosts answer only when the stream
-ends.
+prints the call and each path where the answers part, both values, and fails. A stream is taken over the websocket
+only: over HTTP both hosts answer only when the stream ends.
+
+Cases that write (R2.2 on, `tests/parity/wire-writes-*.json`) make rows on each host, so: a payload string starting
+with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers normalise
+back; `"<uuid>"` among the `ignore` keys reads every UUID in a string as `<uuid>` (the ids a write makes, and the
+folders named for them), with `id` and the times (`created_at`, `archived_at`) ignored as keys; and a stream case's
+`as` keeps the values of the chunks it took, so `board.watch` with `events_only` before the writes gives its `hello`
+(`$hello[0].boot`, `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes
+made, compared like any answer (`seq` ignored: the hosts' numbers differ by what each emitted at startup). A write
+runs over HTTP only (`transports`), its refusals over both.
 
 A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the

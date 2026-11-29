@@ -8,9 +8,10 @@
 //! `TaskRepo.write` stores (booleans as 0/1, lists and objects as JSON text: `huntaway_board::tasks::repo`).
 
 use huntaway_protocol::contracts::{
-    AgentWait, BackgroundWork, Carries, ChangeSummary, Context, DocumentLabel, Effort, ExternalLink,
-    ModelFallback, PermissionMode, PrChecks, Resolution, Review, Rewind, StartFrom, Status, Task,
-    TaskMergeApproval, TaskRestack, TaskServer, TaskType, Todo, TrackedItem, WorktreeState,
+    AgentWait, BackgroundWork, Carries, ChangeSummary, Context, DocumentLabel, Effort,
+    ExternalLink, ModelFallback, PermissionMode, PrChecks, Resolution, Review, Rewind, StartFrom,
+    Status, Task, TaskMergeApproval, TaskRestack, TaskServer, TaskType, Todo, TrackedItem,
+    WorktreeState,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
