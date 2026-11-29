@@ -86,12 +86,13 @@ pub fn thread_view(
             ),
         ]
     };
-    // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
-    let thread = (task.running || task.session_id.is_some()).then(|| {
+    // The thread (G3.2), read from the start: shown once it has something in it (a thread written before any run
+    // too) or the task's agent has worked on it; until then the notice, as Thread.tsx does.
+    let thread = {
         let client = client.clone();
         let id = task.id.clone();
-        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
-    });
+        Some(cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx)))
+    };
     let summaries = cx.new(|cx| {
         crate::review::summary::SummaryBar::new(
             client.clone(),
@@ -101,12 +102,18 @@ pub fn thread_view(
             cx,
         )
     });
-    cx.new(|_| slots::ThreadPlaceholder {
-        notice,
-        composer,
-        thread,
-        summaries,
-        reviews: false,
+    cx.new(|cx| {
+        // Drawn again as the thread's items come.
+        if let Some(t) = &thread {
+            cx.observe(t, |_, _, cx| cx.notify()).detach();
+        }
+        slots::ThreadPlaceholder {
+            notice,
+            composer,
+            thread,
+            summaries,
+            reviews: false,
+        }
     })
     .into()
 }

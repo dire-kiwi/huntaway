@@ -231,6 +231,11 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// Whether the thread has anything to show yet (a thread written before any run, too).
+    pub fn has_entries(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
     /// The task, once the board has it.
     pub fn task(&self) -> Option<&Arc<Task>> {
         self.task.as_ref()
