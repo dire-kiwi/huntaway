@@ -78,6 +78,16 @@ enum Command {
 }
 
 fn main() {
+    // The hook commands an agent CLI runs for a tool call (`huntaway-rs approval-hook '<rules>'`, `gh-hook`, `gh-run`):
+    // before anything of the server, so they start in milliseconds, with the TypeScript launcher's protocol.
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if let Some(name) = args.get(1)
+        && let Some(code) = huntaway_hooks::run(name, &args[2..])
+    {
+        std::process::exit(code);
+    }
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("huntaway {VERSION}");
         return;

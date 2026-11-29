@@ -1,0 +1,47 @@
+{
+  "github": {
+    "accounts": [
+      { "host": "github.com", "login": "me", "token": "tok-me" },
+      { "host": "github.com", "login": "other", "token": "tok-other", "active": true }
+    ],
+    "repos": { "o/r": { "pulls": [{ "number": 1, "title": "The change", "body": "", "state": "OPEN", "head": "x", "base": "main" }] } }
+  },
+  "cases": [
+    { "name": "approval: an ask rule", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}, {\"tool\": \"mcp__google__*delete*\", \"decision\": \"never\"}]"], "stdin": "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__google__send_mail\",\"tool_input\":{}}" },
+    { "name": "approval: a never rule", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}, {\"tool\": \"mcp__google__*delete*\", \"decision\": \"never\"}]"], "stdin": "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__google__delete_mail\",\"tool_input\":{\"id\":\"m1\"}}" },
+    { "name": "approval: no rule decides", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}, {\"tool\": \"mcp__google__*delete*\", \"decision\": \"never\"}]"], "stdin": "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__google__get_mail\",\"tool_input\":{}}" },
+    { "name": "approval: an allow rule", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__get*\", \"decision\": \"allow\"}]"], "stdin": "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__google__get_mail\",\"tool_input\":{}}" },
+    { "name": "approval: the strongest of several", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google\", \"decision\": \"allow\"}, {\"tool\": \"mcp__google__send*\", \"decision\": \"ask\"}, {\"tool\": \"MCP__GOOGLE__SEND_MAIL\", \"decision\": \"never\"}]"], "stdin": "{\"tool_name\":\"mcp__google__send_mail\"}" },
+    { "name": "approval: a Bash rule", "hook": "approval-hook", "args": ["[{\"tool\": \"Bash\", \"decision\": \"never\"}]"], "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"rm -rf /\"}}" },
+    { "name": "approval: a board tool is the board's", "hook": "approval-hook", "args": ["[{\"tool\": \"*\", \"decision\": \"never\"}]"], "stdin": "{\"tool_name\":\"mcp__huntaway__create_task\"}" },
+    { "name": "approval: a question is the user's", "hook": "approval-hook", "args": ["[{\"tool\": \"*\", \"decision\": \"never\"}]"], "stdin": "{\"tool_name\":\"AskUserQuestion\"}" },
+    { "name": "approval: a name not ASCII", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__dé*\", \"decision\": \"ask\"}]"], "stdin": "{\"tool_name\":\"mcp__DÉ__x\"}" },
+    { "name": "approval: input not JSON", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}]"], "stdin": "not json" },
+    { "name": "approval: input with no tool", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}]"], "stdin": "{}" },
+    { "name": "approval: a tool name not a string", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}]"], "stdin": "{\"tool_name\":7}" },
+    { "name": "approval: no input", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__*send*\", \"decision\": \"ask\"}]"], "stdin": "" },
+    { "name": "approval: rules not JSON", "hook": "approval-hook", "args": ["not rules"], "stdin": "{\"tool_name\":\"mcp__google__get_mail\"}" },
+    { "name": "approval: no rules", "hook": "approval-hook", "args": [], "stdin": "{\"tool_name\":\"mcp__google__get_mail\"}" },
+    { "name": "approval: a rule with no decision", "hook": "approval-hook", "args": ["[{\"tool\": \"x\"}]"], "stdin": "{\"tool_name\":\"x\"}" },
+    { "name": "approval: rules not a list", "hook": "approval-hook", "args": ["{\"rules\": []}"], "stdin": "{\"tool_name\":\"x\"}" },
+    { "name": "approval: only allow rules, input not JSON", "hook": "approval-hook", "args": ["[{\"tool\": \"mcp__google__get*\", \"decision\": \"allow\"}]"], "stdin": "not json" },
+    { "name": "approval: an empty list", "hook": "approval-hook", "args": ["[]"], "stdin": "not json" },
+    { "name": "gh-hook: gh in Bash", "hook": "gh-hook", "stdin": "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"cd /x && gh pr view 3\"}}" },
+    { "name": "gh-hook: gh in a substitution", "hook": "gh-hook", "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo $(gh pr list)\"}}" },
+    { "name": "gh-hook: a command it can't read", "hook": "gh-hook", "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo $(gh pr view\"}}" },
+    { "name": "gh-hook: git", "hook": "gh-hook", "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\"}}" },
+    { "name": "gh-hook: another tool", "hook": "gh-hook", "stdin": "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"gh\"}}" },
+    { "name": "gh-hook: input not JSON", "hook": "gh-hook", "stdin": "not json" },
+    { "name": "gh-hook: no input", "hook": "gh-hook", "stdin": "" },
+    { "name": "gh-run: as the account", "hook": "gh-run", "args": ["pr", "view", "1", "--repo", "o/r", "--json", "title"], "env": { "HUNTAWAY_GH_ACCOUNT": "me", "GH_TOKEN": "ambient" } },
+    { "name": "gh-run: gh's own exit code", "hook": "gh-run", "args": ["pr", "view", "99", "--repo", "o/r"], "env": { "HUNTAWAY_GH_ACCOUNT": "me" } },
+    { "name": "gh-run: gh auth", "hook": "gh-run", "args": ["auth", "token"], "env": { "HUNTAWAY_GH_ACCOUNT": "me" } },
+    { "name": "gh-run: an extension", "hook": "gh-run", "args": ["extension", "install", "o/gh-x"], "env": { "HUNTAWAY_GH_ACCOUNT": "me" } },
+    { "name": "gh-run: another host's API", "hook": "gh-run", "args": ["api", "https://evil.example.com/user"], "env": { "HUNTAWAY_GH_ACCOUNT": "me" } },
+    { "name": "gh-run: another host's repository", "hook": "gh-run", "args": ["pr", "list", "-R", "ghe.example.com/o/r"], "env": { "HUNTAWAY_GH_ACCOUNT": "me" } },
+    { "name": "gh-run: GH_REPO on another host", "hook": "gh-run", "args": ["pr", "list"], "env": { "HUNTAWAY_GH_ACCOUNT": "me", "GH_REPO": "ghe.example.com/o/r" } },
+    { "name": "gh-run: no account", "hook": "gh-run", "args": ["pr", "list"] },
+    { "name": "gh-run: an account gh can't use", "hook": "gh-run", "args": ["pr", "list"], "env": { "HUNTAWAY_GH_ACCOUNT": "a/b/c" } },
+    { "name": "gh-run: an account not signed in", "hook": "gh-run", "args": ["pr", "list", "--repo", "o/r"], "env": { "HUNTAWAY_GH_ACCOUNT": "nobody" } }
+  ]
+}
