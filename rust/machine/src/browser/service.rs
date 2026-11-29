@@ -263,7 +263,8 @@ impl Browsers {
             .filter(|p| !p.is_empty())
     }
 
-    fn task_exists(&self, id: &str) -> Result<(), BrowserError> {
+    /// The task is on this board, or `TaskNotFound`.
+    pub fn task_exists(&self, id: &str) -> Result<(), BrowserError> {
         match self.db.read(|c| task::get(c, id)) {
             Ok(Some(_)) => Ok(()),
             Ok(None) => Err(BrowserError::TaskNotFound(id.to_owned())),
