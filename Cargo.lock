@@ -2934,6 +2934,7 @@ dependencies = [
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-store",
+ "huntaway-threads",
  "regex",
  "reqwest",
  "rusqlite",

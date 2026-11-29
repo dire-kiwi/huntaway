@@ -203,6 +203,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    // Every thread's log pruned to its last day: now, then every hour.
+    let _pruner = server.threads.spawn_pruner();
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

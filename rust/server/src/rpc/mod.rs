@@ -44,6 +44,7 @@ pub mod projects;
 pub mod public;
 pub mod speech;
 pub mod tasks;
+pub mod threads;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -83,6 +84,7 @@ pub fn registry() -> Registry {
     hub::register(&mut r);
     admin::register(&mut r);
     speech::register(&mut r);
+    threads::register(&mut r);
     r
 }
 
@@ -94,6 +96,8 @@ pub struct Server {
     pub db: Arc<Db>,
     pub board: Board,
     pub events: Arc<Events>,
+    /// Tasks' threads (`threads.*`, and what writes to them).
+    pub threads: Arc<huntaway_threads::threads::Threads>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -269,12 +273,14 @@ impl Server {
         events: Arc<Events>,
     ) -> Server {
         let about = About::new(&config, &identity);
+        let threads = threads::service(db.clone(), events.clone());
         Server {
             config,
             identity,
             about,
             db,
             board,
+            threads,
             events,
             methods: registry(),
             fibers: AtomicI64::new(1),
