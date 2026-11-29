@@ -125,6 +125,8 @@ pub struct Task {
     pub key: String,
     #[serde(default)]
     pub group_name: Option<String>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
     pub position: f64,
     pub title: String,
     pub status: Status,
@@ -158,9 +160,11 @@ impl Task {
         self.is_type("scratch")
     }
 
-    /// Off the board's columns: the assistant and its routines, the pens' threads, a learning subject's and a stack's.
+    /// Off the board's columns: the assistant and its routines, the pens' threads, a learning subject's and a stack's, and
+    /// a task under another (a routine's run, a stack's thread).
     pub fn off_board(&self) -> bool {
         self.kind != "task"
+            || self.parent_id.is_some()
             || ["assistant", "routine", "pens", "pen", "learning", "stack"]
                 .iter()
                 .any(|t| self.is_type(t))

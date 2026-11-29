@@ -9,6 +9,7 @@ use gpui::{App, AppContext, AssetSource, Bounds, Entity, SharedString, WindowBou
 pub mod board;
 pub mod data;
 pub mod theme;
+mod vertical;
 
 pub use board::BoardView;
 
@@ -18,12 +19,19 @@ pub const DEMO_FIXTURE: &str = include_str!("../fixtures/demo-board.json");
 /// Everything in assets/, embedded by build.rs: `(path, bytes)`.
 static ASSETS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
-/// GPUI's asset source: the icons, the logo and the fonts in assets/.
+fn asset(path: &str) -> Option<&'static [u8]> {
+    ASSETS.iter().find(|(p, _)| *p == path).map(|(_, bytes)| *bytes)
+}
+
+/// GPUI's asset source: the icons, the logo and the fonts in assets/, and words turned to run down the page (vertical.rs).
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
-        Ok(ASSETS.iter().find(|(p, _)| *p == path).map(|(_, bytes)| Cow::Borrowed(*bytes)))
+        if let Some(svg) = vertical::svg(path) {
+            return Ok(Some(Cow::Owned(svg.into_bytes())));
+        }
+        Ok(asset(path).map(Cow::Borrowed))
     }
 
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {

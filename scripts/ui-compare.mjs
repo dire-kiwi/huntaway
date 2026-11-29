@@ -19,8 +19,13 @@
 //   --backend <name>     GPUI's renderer: webgpu or webgl (default: GPUI picks, WebGPU where the browser has it)
 //   --chromium <path>    default $CHROMIUM, else /usr/bin/chromium, else Playwright's own (as ui-check.mjs)
 //
-// It prints the share of pixels that differ by more than the tolerance, and writes diff.png: A faded to grey, with the
-// pixels that differ in red (brighter the further apart). Exits 1 if a page fails to load.
+// It prints the share of pixels that differ by more than the tolerance, overall and outside the text and icons A draws
+// (which differ between any two rasterizers; what is left is layout, boxes and colours), and writes diff.png: A faded
+// to grey, with the pixels that differ in red: dark red over text and icons, bright red elsewhere (brighter the further
+// apart). Exits 1 if a page fails to load.
+//
+// Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
+// replaces its flags.
 
 import fs from "node:fs"
 import http from "node:http"
@@ -63,7 +68,8 @@ function parseArgs(argv) {
     else if (a === "--chromium") o.chromium = next()
     else if (a === "--fixture") o.fixture = true
     else if (a === "-h" || a === "--help") {
-      console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 25).join("\n"))
+      const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1)
+      console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith("//"))).join("\n"))
       process.exit(0)
     } else throw new Error(`unknown argument ${a}`)
   }
@@ -122,6 +128,20 @@ async function settledShot(page, file, timeout, ready) {
   }
 }
 
+/** Resizes `page`'s window until its viewport is `width` x `height` CSS pixels (for a page with no emulated viewport). */
+async function fitWindow(page, width, height) {
+  const cdp = await page.context().newCDPSession(page)
+  const { windowId } = await cdp.send("Browser.getWindowForTarget")
+  for (let i = 0; i < 5; i++) {
+    const [w, h] = await page.evaluate(() => [innerWidth, innerHeight])
+    if (w === width && h === height) return
+    const { bounds } = await cdp.send("Browser.getWindowBounds", { windowId })
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: bounds.width + width - w, height: bounds.height + height - h } })
+    await page.waitForTimeout(100)
+  }
+  throw new Error(`couldn't size the window to a ${width}x${height} viewport`)
+}
+
 function watchErrors(page, name) {
   page.on("pageerror", (e) => console.warn(`  ${name} pageerror: ${e.message}`))
   page.on("console", (m) => {
@@ -130,11 +150,11 @@ function watchErrors(page, name) {
 }
 
 /** The share of pixels of A and B more than `tolerance` apart, and diff.png, worked out in the browser's own canvas. */
-async function diff(browser, aFile, bFile, diffFile, tolerance) {
+async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], scale = 1) {
   const page = await browser.newPage()
   const data = (f) => `data:image/png;base64,${fs.readFileSync(f).toString("base64")}`
   const result = await page.evaluate(
-    async ({ a, b, tolerance }) => {
+    async ({ a, b, tolerance, glyphs, scale }) => {
       const load = (src) =>
         new Promise((resolve, reject) => {
           const img = new Image()
@@ -154,13 +174,28 @@ async function diff(browser, aFile, bFile, diffFile, tolerance) {
       const pa = pixels(ia)
       const pb = pixels(ib)
       const out = new ImageData(w, h)
+      // The pixels A draws text or icons on (padded by a pixel), in device pixels.
+      const masked = new Uint8Array(w * h)
+      for (const [x, y, rw, rh] of glyphs) {
+        const x0 = Math.max(0, Math.floor((x - 1) * scale))
+        const y0 = Math.max(0, Math.floor((y - 1) * scale))
+        const x1 = Math.min(w, Math.ceil((x + rw + 1) * scale))
+        const y1 = Math.min(h, Math.ceil((y + rh + 1) * scale))
+        for (let yy = y0; yy < y1; yy++) masked.fill(1, yy * w + x0, yy * w + x1)
+      }
       let differ = 0
+      let differOutside = 0
+      let outside = 0
       for (let i = 0; i < pa.length; i += 4) {
         const d = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2]), Math.abs(pa[i + 3] - pb[i + 3]))
         const grey = (pa[i] + pa[i + 1] + pa[i + 2]) / 3
+        const inside = masked[i / 4]
+        if (!inside) outside++
         if (d > tolerance) {
           differ++
-          out.data.set([155 + Math.min(100, d), 30, 30, 255], i)
+          if (!inside) differOutside++
+          // Over text or an icon in A: dark red; elsewhere bright red, the further apart the brighter.
+          out.data.set(inside ? [110, 20, 30, 255] : [155 + Math.min(100, d), 30, 30, 255], i)
         } else {
           out.data.set([grey * 0.35, grey * 0.35, grey * 0.35, 255], i)
         }
@@ -171,9 +206,9 @@ async function diff(browser, aFile, bFile, diffFile, tolerance) {
       const bytes = new Uint8Array(await blob.arrayBuffer())
       let bin = ""
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      return { differ, total: w * h, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
+      return { differ, differOutside, outside, total: w * h, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
     },
-    { a: data(aFile), b: data(bFile), tolerance },
+    { a: data(aFile), b: data(bFile), tolerance, glyphs, scale },
   )
   await page.close()
   fs.writeFileSync(diffFile, Buffer.from(result.png, "base64"))
@@ -195,12 +230,17 @@ async function main() {
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + o.path
   const bUrl = o.b ?? `${served.url}${query.size ? `?${query}` : ""}`
 
-  // WebGPU in headless Chromium on Linux: Vulkan (SwiftShader where there's no GPU), as Chrome's own headless tests run it.
-  const args = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--disable-vulkan-surface"]
+  // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
+  // canvas screenshots blank). $UI_COMPARE_ARGS (space-separated) replaces these flags.
+  const args = process.env.UI_COMPARE_ARGS ? process.env.UI_COMPARE_ARGS.split(" ") : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader"]
+  if (o.scale !== 1) args.push(`--force-device-scale-factor=${o.scale}`, `--window-size=${width},${height}`)
   const browser = await playwright().chromium.launch({ ...launchOptions(o.chromium), args })
   const failed = []
   try {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.scale })
+    // A scale other than 1 is the browser's own (--force-device-scale-factor, with each window sized to the viewport), not
+    // Playwright's emulation of it: under that, ResizeObserver's devicePixelContentBoxSize is in CSS pixels, and gpui_web
+    // sizes its canvas from it, drawing the board at twice its size in a quarter of the page.
+    const context = await browser.newContext(o.scale === 1 ? { viewport: { width, height } } : { viewport: null })
     if (env)
       await context.addInitScript(
         ([token, origin]) => {
@@ -218,15 +258,38 @@ async function main() {
     const a = await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
+    if (o.scale !== 1) await fitWindow(a, width, height)
     await a.goto(aUrl)
     await settledShot(a, path.join(o.out, "a.png"), o.timeout, async () => {
       await a.waitForLoadState("networkidle").catch(() => {})
       await a.evaluate(() => document.fonts.ready)
     }).catch((e) => failed.push(`A: ${e.message}`))
+    // Where A draws text and icons: their pixels differ with any two rasterizers, so the mismatch is also given without
+    // them (what's left is layout, boxes and colours).
+    const glyphs = await a
+      .evaluate(() => {
+        const rects = []
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent.trim()) continue
+          range.selectNodeContents(n)
+          for (const r of range.getClientRects()) rects.push([r.x, r.y, r.width, r.height])
+        }
+        for (const el of document.querySelectorAll("svg, img, input")) {
+          const r = el.getBoundingClientRect()
+          // An input's placeholder: its box less its border.
+          if (el.tagName === "INPUT") rects.push([r.x + 2, r.y + 2, r.width - 4, r.height - 4])
+          else rects.push([r.x, r.y, r.width, r.height])
+        }
+        return rects.filter(([, , w, h]) => w > 0 && h > 0)
+      })
+      .catch(() => [])
 
     const b = await context.newPage()
     watchErrors(b, "B")
     console.log(`B: ${bUrl.replace(/token=[^&]+/, "token=…")}`)
+    if (o.scale !== 1) await fitWindow(b, width, height)
     await b.goto(bUrl)
     await settledShot(b, path.join(o.out, "b.png"), o.timeout, async (deadline) => {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
@@ -235,9 +298,11 @@ async function main() {
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 
-    const r = await diff(browser, path.join(o.out, "a.png"), path.join(o.out, "b.png"), path.join(o.out, "diff.png"), o.tolerance)
+    const r = await diff(browser, path.join(o.out, "a.png"), path.join(o.out, "b.png"), path.join(o.out, "diff.png"), o.tolerance, glyphs, o.scale)
     if (r.size[0] !== r.size[2] || r.size[1] !== r.size[3]) console.warn(`  the shots differ in size: A ${r.size[0]}x${r.size[1]}, B ${r.size[2]}x${r.size[3]}`)
-    console.log(`mismatch: ${((100 * r.differ) / r.total).toFixed(2)}% (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)
+    const pct = (n, of) => `${((100 * n) / of).toFixed(2)}%`
+    console.log(`mismatch: ${pct(r.differ, r.total)} (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)
+    console.log(`  outside text and icons: ${pct(r.differOutside, r.outside)} (${r.differOutside} of ${r.outside} pixels)`)
     console.log(`wrote ${path.join(o.out, "a.png")}, b.png, diff.png`)
   } finally {
     await browser.close()

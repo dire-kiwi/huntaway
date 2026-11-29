@@ -135,9 +135,8 @@ fn status_bar(counts: &HashMap<Status, usize>) -> Option<AnyElement> {
             .flex()
             .flex_none()
             .h(px(18.))
-            .rounded(px(6.))
-            .overflow_hidden()
-            .children(shown.into_iter().map(|(s, n)| {
+            // GPUI clips children to a rectangle, not to a parent's rounded corners: the end segments round their own.
+            .children(shown.iter().enumerate().map(|(i, &(s, n))| {
                 div()
                     .flex()
                     .items_center()
@@ -145,6 +144,8 @@ fn status_bar(counts: &HashMap<Status, usize>) -> Option<AnyElement> {
                     .min_w(px(18.))
                     .px(px(6.))
                     .bg(theme::status(s))
+                    .when(i == 0, |d| d.rounded_l(px(6.)))
+                    .when(i + 1 == shown.len(), |d| d.rounded_r(px(6.)))
                     .text_size(px(10.5))
                     .line_height(px(10.5))
                     .semibold()
@@ -199,8 +200,9 @@ impl<'a> Columns<'a> {
         self.by_status.get(&s).map_or(0, Vec::len)
     }
 
+    /// The tasks on the board, not counting archived ones (the All tab's count).
     fn total(&self) -> usize {
-        self.by_status.values().map(Vec::len).sum::<usize>() + self.archived.len()
+        self.by_status.values().map(Vec::len).sum::<usize>()
     }
 }
 
@@ -353,15 +355,14 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
                             .child(
                                 div()
                                     .ml_auto()
-                                    .size(px(28.))
-                                    .mr(px(-2.))
+                                    .size(px(24.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icon("plus", 14., theme::muted())),
                             ),
                     )
-                    .child(div().flex().flex_col().gap(px(2.)).children(projects.map(|p| {
+                    .child(div().flex().flex_col().gap(px(2.)).mt(px(2.)).children(projects.map(|p| {
                         let mine = tasks.iter().filter(|t| t.project_id.as_deref() == Some(&p.id));
                         let ready = mine.clone().filter(|t| t.ready_to_check()).count();
                         let attention = mine.filter(|t| t.status == Status::NeedsAttention).count();
@@ -411,7 +412,7 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
 }
 
 /// An outlined button in the board's header (a `Button` with an icon, board/BoardControls.tsx).
-fn header_button(icon_name: &str, label: Option<&str>, count: Option<usize>) -> Div {
+fn header_button(icon: Svg, label: Option<&str>, count: Option<usize>) -> Div {
     div()
         .flex()
         .flex_none()
@@ -425,7 +426,7 @@ fn header_button(icon_name: &str, label: Option<&str>, count: Option<usize>) -> 
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(theme::muted())
-        .child(icon(icon_name, 13., theme::muted()))
+        .child(icon)
         .children(label.map(|l| div().child(l.to_string())))
         .children(count.map(|n| div().text_color(theme::faint()).child(n.to_string())))
 }
@@ -460,10 +461,9 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(header_button("bell", None, Some(0)))
+                .child(header_button(icon("bell", 13., theme::muted()), None, Some(0)))
                 .child(
-                    header_button("status-ready_for_merge-13", Some("Ready for merge"), Some(merging))
-                        .map(|d| d),
+                    header_button(status_icon(Status::ReadyForMerge, 13), Some("Ready for merge"), Some(merging)),
                 )
                 .child(
                     div()
@@ -479,11 +479,11 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
                         .bg(theme::panel())
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child(div().absolute().left(px(7.)).top(px(6.5)).child(icon("search", 13., theme::faint())))
+                        .child(div().absolute().left(px(7.)).top(px(7.5)).child(icon("search", 13., theme::faint())))
                         .child("Search tasks"),
                 )
-                .child(header_button("list-filter", Some("Filter"), None))
-                .child(header_button("arrow-up-down", Some("Sort"), None))
+                .child(header_button(icon("list-filter", 13., theme::muted()), Some("Filter"), None))
+                .child(header_button(icon("arrow-up-down", 13., theme::muted()), Some("Sort"), None))
                 .child(view_toggle())
                 .child(
                     div()
@@ -551,7 +551,6 @@ fn tabs(total: usize) -> impl IntoElement {
                 .gap(px(6.))
                 .h(px(32.))
                 .px(px(10.))
-                .mb(px(1.))
                 .border_b_2()
                 .border_color(theme::accent())
                 .child(text(12.5, 18.75).child("All"))
@@ -561,8 +560,7 @@ fn tabs(total: usize) -> impl IntoElement {
         .child(
             div()
                 .ml_auto()
-                .h(px(32.))
-                .mb(px(1.))
+                .self_center()
                 .px(px(10.))
                 .flex()
                 .items_center()
@@ -628,18 +626,16 @@ fn backlog_strip(count: usize) -> impl IntoElement {
     )
 }
 
-/// The web UI writes a strip's name down it (`writing-mode: vertical-rl`); GPUI can't turn text, so its letters are
-/// stacked instead, in a box as tall as the turned word.
+/// A strip's name written down it, as the web UI's `writing-mode: vertical-rl` (12.5px, a line of 18.75): an SVG of the
+/// turned word (vertical.rs), in the text's colour.
 fn vertical_text(word: &str) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .w(px(18.75))
-        .text_size(px(12.5))
-        .line_height(px(6.36))
-        .font_weight(FontWeight::NORMAL)
-        .children(word.chars().map(|c| div().child(c.to_string())))
+    let (w, h) = crate::vertical::size(word, 12.5, 18.75);
+    svg()
+        .path(SharedString::from(crate::vertical::path(word, 12.5, 18.75)))
+        .w(px(w))
+        .h(px(h))
+        .flex_none()
+        .text_color(theme::muted())
 }
 
 fn column(s: Status, columns: &Columns, projects: &HashMap<&str, &Project>, fixture: &Fixture, now: i64) -> impl IntoElement {
@@ -846,7 +842,7 @@ fn card_todos(todos: &[crate::data::Todo]) -> impl IntoElement {
         .gap(px(2.))
         .text_size(px(12.))
         .line_height(px(16.5))
-        .children(todos.iter().take(CARD_TODOS).map(|t| {
+        .children(todos.iter().take(CARD_TODOS).enumerate().map(|(i, t)| {
             let (mark, color) = match t.status.as_str() {
                 "completed" => ("✓", theme::faint()),
                 "in_progress" => ("◐", theme::fg()),
@@ -854,6 +850,7 @@ fn card_todos(todos: &[crate::data::Todo]) -> impl IntoElement {
             };
             div()
                 .flex()
+                .h(px(stacked_row(i, 16.5, 2.)))
                 .gap(px(6.))
                 .text_color(color)
                 .when(t.status == "completed", |d| d.line_through())
@@ -861,9 +858,20 @@ fn card_todos(todos: &[crate::data::Todo]) -> impl IntoElement {
                 .child(div().min_w_0().truncate().child(t.text.clone()))
         }))
         .when(more > 0, |d| {
-            d.child(div().text_color(theme::faint()).child(format!(
-                "({more} more item{})",
-                if more == 1 { "" } else { "s" }
-            )))
+            d.child(
+                div()
+                    .h(px(stacked_row(CARD_TODOS, 16.5, 2.)))
+                    .text_color(theme::faint())
+                    .child(format!("({more} more item{})", if more == 1 { "" } else { "s" })),
+            )
         })
+}
+
+/// The height of row `i` of a stack of rows `height` tall and `gap` apart, that keeps each where the web UI has it.
+/// GPUI rounds every length to whole pixels before layout (a 16.5px row is 16), so a stack of them drifts from the
+/// browser's, which places each at its fractional offset and draws its text on the nearest pixel: here the rows
+/// alternate between the heights either side, each starting at its offset rounded.
+fn stacked_row(i: usize, height: f32, gap: f32) -> f32 {
+    let top = |i: usize| (i as f32 * (height + gap) + 0.5).floor();
+    top(i + 1) - top(i) - gap
 }
