@@ -1,0 +1,30 @@
+[package]
+name = "huntaway-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's MCP servers (apps/server/src/mcp): the JSON-RPC, the dispatcher (at most once per call id), the HTTP, control and Codex transports, the built-in servers' tools, and the mcp-stdio bridge"
+
+[dependencies]
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-runs = { path = "../runs" }
+huntaway-prompts = { path = "../prompts" }
+huntaway-a2ui = { path = "../a2ui" }
+huntaway-shared = { path = "../shared" }
+huntaway-protocol = { path = "../protocol" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
+chrono = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+axum = "0.8"
+futures-util = "0.3"
+# The mcp-stdio bridge's client: plain HTTP to the board's own internal URL, its event streams read as they come.
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

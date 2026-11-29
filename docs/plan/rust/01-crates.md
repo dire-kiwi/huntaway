@@ -332,6 +332,53 @@ them). `huntaway_board::git` is the little of the system git the projects area a
 - **Not ported**: nothing of the three services. Not the same: a rewind's "stopped part way" text quotes Rust's I/O
   error, not Node's; a grep hit or label cut through a surrogate pair has U+FFFD where JavaScript keeps the lone half.
 
+#### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
+
+`rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
+transports) and `mcp-stdio.ts`; the tools themselves come with their areas (R4.3 the board's, R5.3 gh's, R7.x the
+machine's). `huntaway_mcp::Mcp` is the area as `main.rs` builds it; `huntaway-rs` mounts its routes beside the RPC's
+(`http::router_with(server, areas)`, inside the CORS and body-limit layers), takes up the board calls a stopped server left
+executing after recovery (`mcp.start()`: `toolCalls.resume`, and the hourly prune), and has the hidden `mcp-stdio <url>`
+subcommand (the ACP adapter's, R3.x/R9.3).
+
+- **Tools are the TypeScript's definitions.** A built-in tool is `ToolDef::built_in(server, name)`: its listing and its
+  annotations from huntaway-prompts' `tools.json`, its parameters from `src/fixtures/params.json`, which
+  `rust/mcp/scripts/fixtures.mjs` writes by walking each tool's Effect `parametersSchema` AST (kinds, `getExpected`,
+  the checks' representations). `params::decode` checks arguments as `Schema.decodeUnknownEffect(Schema.toCodecJson
+  (…))` does, with Effect's message (`Expected string\n  at ["task_id"]`): a struct's keys in order then its index
+  signature's, a union's members picked by the input's runtime type and a literal's value, a `Number`'s JSON names
+  (`"Infinity"`… for a number with no `isFinite`/`isInt`), the first failing check. It checks, it doesn't transform:
+  handlers read the arguments as given. `tests/decode.rs` holds it to Effect on 7,124 arguments the script made from
+  every schema (one thing wrong at a time, at every depth). A filter Effect has no representation of must pass
+  everything (the script fails otherwise), like `wait`'s `shownBounds`.
+- **Registration**: `builtin::register` puts every tool of the five servers on `McpServers` in the TypeScript's order,
+  each a stub answering `<tool> isn't available on the Rust host yet` once its arguments pass, but `a2ui_rules` and
+  `a2ui_check` (earlier blocks from `thread_items`), which are cheap. `McpServers::add` replaces a tool **in place**
+  (the TypeScript appends; it registers each tool once), so an area's handlers take their stubs' places and
+  `tools/list` keeps the order. The desktop's, Spaces' and browser's servers are gated off for launches (`serves`).
+- **`ToolCalls`**: a call is a task in the dispatcher's `JoinSet` with a `watch` its other deliveries wait on;
+  `shutdown()` aborts them (a server stopping: the rows stay `executing`), and a new `ToolCalls` over the same `Parts`
+  is a restart. The gates, texts and order are the TypeScript's. Across hosts is the no-links case only (R8.2): `host`
+  naming this host or none runs here, any other is "no linked host named …"; `remote`/`upCall` aren't ported.
+- **Hooks**: `McpHooks` (`call_made`, `ask_rule`, `cancelled`) is `NoHooks` until R4.2/R4.4 (an ask is refused, as
+  `layerNone`); `Rules` (`decideBoardTool`, R4.5) is `UnportedRules`, which **refuses the board calls of a task the
+  rules hold** (the assistant and the threads under it), closed rather than open, until the rules are read.
+- **HTTP** (`transport::http`): `/api/mcp/{run}/{server}`, any method (the ones but POST, GET and DELETE answered as
+  no route, as the TypeScript's router has none for them); no sessions (no `Mcp-Session-Id`, as the TypeScript); the
+  priming event, then a keepalive at once (as `Stream.tick`'s first), then every 20 s; a 32 MiB body read by the route
+  itself. The run's secret is `huntaway_store::datadir::identity::run_secret(board token, run)`.
+- **Control and Codex** (`transport::control::McpControl`, `transport::codex::handle`): what R3.x's line handlers call
+  for `mcp_message`, `control_cancel_request` and `item/tool/call`; `initialize_line` and `manifest` for the launch.
+  `run_url(internal_url, run)` is the launch's `mcp.url`.
+- **JSON as JavaScript writes it** (`js::stringify`, `js::pretty`): numbers as `JSON.stringify` writes them and integer
+  keys first, for every answer, row and line (a tool's result is `JSON.stringify(v, null, 2)`).
+
+Checked: the cases of `ToolCalls.test.ts` (but the up-call's, R8.2), `transport/http.test.ts` (but the plugin
+server's), `transport/control.test.ts` (but the answer-before-done case, which needs a run folder that watches its
+writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter), in `rust/mcp/tests`; `tools/list` for
+every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
+93 requests answered the same by both hosts, 3 known differences.
+
 ## The toolchain and Cranelift
 
 ```toml

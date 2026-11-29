@@ -1,0 +1,222 @@
+{
+  "runs": {
+    "thread": { "task": "thread", "mcp_run": {} },
+    "review": { "task": "review", "mcp_run": { "review": true } },
+    "learning": { "task": "learning", "mcp_run": { "learning": true } },
+    "plan": { "task": "plan", "mcp_run": {} },
+    "assistant": { "task": "assistant", "mcp_run": {} },
+    "in_process": { "task": "thread", "mcp_run": { "in_process": true } },
+    "machine": { "task": "thread", "mcp_run": { "desktop": true, "spaces": true, "browser": true, "github_account": "acme.ghe.com/Octo-Cat" } },
+    "ended": { "task": "thread", "mcp_run": {}, "ended": true },
+    "bare": { "task": "thread" }
+  },
+  "cases": [
+    {
+      "name": "initialize",
+      "runs": ["thread", "machine"],
+      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-11-25", "capabilities": {} } }
+    },
+    {
+      "name": "initialize without a protocol",
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh"],
+      "body": { "jsonrpc": "2.0", "id": "i", "method": "initialize" }
+    },
+    {
+      "name": "tools/list",
+      "runs": ["thread", "review", "learning", "plan", "machine"],
+      "servers": ["huntaway", "gh", "desktop", "spaces", "browser"],
+      "body": { "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+    },
+    { "name": "ping", "runs": ["thread"], "servers": ["huntaway", "gh"], "body": { "jsonrpc": "2.0", "id": 3, "method": "ping" } },
+    {
+      "name": "an unknown method",
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh"],
+      "body": { "jsonrpc": "2.0", "id": 4, "method": "resources/list" }
+    },
+    { "name": "a notification", "runs": ["thread"], "servers": ["huntaway"], "body": { "jsonrpc": "2.0", "method": "notifications/initialized" } },
+    { "name": "a response", "runs": ["thread"], "servers": ["huntaway"], "body": { "jsonrpc": "2.0", "id": 9, "result": {} } },
+    { "name": "a batch", "runs": ["thread"], "servers": ["huntaway"], "body": [{ "jsonrpc": "2.0", "id": 1, "method": "ping" }] },
+    { "name": "not JSON", "runs": ["thread"], "servers": ["huntaway"], "raw": "{" },
+    { "name": "not a message", "runs": ["thread"], "servers": ["huntaway"], "body": "ping" },
+    { "name": "a GET without Last-Event-ID", "runs": ["thread"], "servers": ["huntaway"], "method": "GET" },
+    { "name": "a DELETE", "runs": ["thread"], "servers": ["huntaway"], "method": "DELETE" },
+    { "name": "a PUT", "runs": ["thread"], "servers": ["huntaway"], "method": "PUT", "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" } },
+    {
+      "name": "no secret, the board token, another run's",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "auths": ["none", "board", "other"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+    },
+    {
+      "name": "a server the board hasn't",
+      "runs": ["thread"],
+      "servers": ["nope", "Gh", "a-b"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+    },
+    {
+      "name": "the docs plugin's server",
+      "runs": ["thread"],
+      "servers": ["docs"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" },
+      "known": "the Rust host runs no plugins (R7.13): their servers are not found"
+    },
+    {
+      "name": "a run whose launch recorded no servers",
+      "runs": ["bare"],
+      "servers": ["huntaway", "gh"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+    },
+    {
+      "name": "a run that calls the board on its output",
+      "runs": ["in_process"],
+      "servers": ["huntaway", "gh", "desktop"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+    },
+    {
+      "name": "a run launched without the machine's servers",
+      "runs": ["thread"],
+      "servers": ["desktop", "spaces", "browser"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    {
+      "name": "an unknown tool",
+      "runs": ["thread"],
+      "servers": ["huntaway", "gh", "desktop"],
+      "call": { "name": "no_such_tool", "arguments": {} }
+    },
+    { "name": "no tool named", "runs": ["thread"], "servers": ["huntaway"], "call": { "arguments": {} } },
+    { "name": "a guessed argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": { "task": "DEMO-1" } } },
+    { "name": "a missing argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": {} } },
+    { "name": "a blank argument", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "create_task", "arguments": { "title": "" } } },
+    { "name": "arguments that aren't an object", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": ["x"] } },
+    { "name": "an argument of the wrong type", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "get_task", "arguments": { "task_id": 5 } } },
+    {
+      "name": "a nested argument of the wrong type",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "wait", "arguments": { "reason": "r", "last_seen": { "DEMO-1": { "status": "nope" } } } }
+    },
+    {
+      "name": "a literal the tool doesn't take",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_tasks", "arguments": { "status": "sideways" } }
+    },
+    {
+      "name": "a number out of range",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "get_task_field", "arguments": { "task_id": "DEMO-1", "field": "description", "limit": 0 } }
+    },
+    {
+      "name": "too many items",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "request_user_input",
+        "arguments": {
+          "question": "q",
+          "options": [
+            { "label": "a" },
+            { "label": "b" },
+            { "label": "c" },
+            { "label": "d" },
+            { "label": "e" },
+            { "label": "f" },
+            { "label": "g" },
+            { "label": "h" },
+            { "label": "i" },
+            { "label": "j" }
+          ]
+        }
+      }
+    },
+    { "name": "a gh tool's wrong argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "pr": 5 } } },
+    { "name": "a gh tool's guessed argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "number": 5 } } },
+    { "name": "a desktop tool's wrong argument", "runs": ["machine"], "servers": ["desktop"], "call": { "name": "read", "arguments": { "pid": "x" } } },
+    {
+      "name": "a reviewer's change",
+      "runs": ["review"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_task", "arguments": { "title": "Not for reviewers" } }
+    },
+    {
+      "name": "a planner's change",
+      "runs": ["plan"],
+      "servers": ["huntaway"],
+      "call": { "name": "create_task", "arguments": { "title": "Not in plan mode" } }
+    },
+    {
+      "name": "a learning tool's wrong argument",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "question": 5, "correct": "yes" } }
+    },
+    {
+      "name": "an ended run's call",
+      "runs": ["ended"],
+      "servers": ["huntaway", "gh"],
+      "call": { "name": "list_projects", "arguments": {} }
+    },
+    {
+      "name": "a host the board doesn't link",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "get_task", "arguments": { "task_id": "DEMO-1", "host": "elsewhere" } }
+    },
+    { "name": "a2ui_rules", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "a2ui_rules", "arguments": {} } },
+    {
+      "name": "a2ui_check",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nsurface(\"s\")\nroot = Text(\"Hi\")\n</a2ui>" } }
+    },
+    {
+      "name": "a2ui_check of nonsense",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "a2ui_check", "arguments": { "text": "<a2ui>\nroot = (\n</a2ui>" } }
+    },
+    {
+      "name": "an assistant's board call",
+      "runs": ["assistant"],
+      "servers": ["huntaway"],
+      "call": { "name": "a2ui_rules", "arguments": {} },
+      "known": "the approval rules aren't read on the Rust host yet (R4.5): an assistant's board calls are refused, closed rather than open"
+    },
+    {
+      "name": "a board tool the Rust host doesn't run yet",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "list_projects", "arguments": {} },
+      "known": "the board's tools come with R4.3: until then each answers that it isn't available on the Rust host"
+    },
+    {
+      "name": "an error on an event stream",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "accept": "application/json, text/event-stream",
+      "call": { "name": "no_such_tool", "arguments": {} }
+    },
+    {
+      "name": "an error on an event stream, with progress",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "accept": "application/json, text/event-stream",
+      "call": { "name": "get_task", "arguments": {}, "_meta": { "progressToken": "p1" } }
+    },
+    {
+      "name": "a reconnect for a call the board never got",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "method": "GET",
+      "lastEventId": "huntaway.c0.OQ.InAi"
+    },
+    { "name": "a reconnect for a garbled event id", "runs": ["thread"], "servers": ["huntaway"], "method": "GET", "lastEventId": "nonsense" },
+    { "name": "a reconnect on another server", "runs": ["thread"], "servers": ["gh"], "method": "GET", "lastEventId": "huntaway.c0.OQ" }
+  ]
+}

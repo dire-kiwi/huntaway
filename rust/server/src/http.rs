@@ -22,7 +22,13 @@ use crate::rpc::{Client, Server};
 /// The largest request body read (`MAX_BODY` in routes.ts): an attachment's 10 MiB as base64 in one RPC, with room.
 pub const MAX_BODY: usize = 16 * 1024 * 1024;
 
+/// The edge without the areas' own routes (the tests').
 pub fn router(server: Arc<Server>) -> Router {
+    router_with(server, Router::new())
+}
+
+/// The edge, with the areas' own routes (`areas`: the MCP servers' `/api/mcp/<run>/<server>`) beside the RPC's.
+pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
     Router::new()
         .route("/api/health", axum::routing::get(health))
         .route("/api/rpc", axum::routing::get(rpc_socket).post(rpc_http))
@@ -30,9 +36,10 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
+        .with_state(server)
+        .merge(areas)
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn(cors))
-        .with_state(server)
 }
 
 fn json(status: StatusCode, body: String) -> Response {

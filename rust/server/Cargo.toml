@@ -16,6 +16,8 @@ huntaway-platform = { path = "../platform" }
 huntaway-machine = { path = "../machine" }
 huntaway-board = { path = "../board" }
 huntaway-git = { path = "../git" }
+huntaway-runs = { path = "../runs" }
+huntaway-mcp = { path = "../mcp" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

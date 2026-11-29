@@ -2890,6 +2890,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-mcp"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures-util",
+ "huntaway-a2ui",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-shared",
+ "huntaway-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-platform"
 version = "0.1.0"
 dependencies = [
@@ -2959,8 +2983,10 @@ dependencies = [
  "huntaway-board",
  "huntaway-git",
  "huntaway-machine",
+ "huntaway-mcp",
  "huntaway-platform",
  "huntaway-protocol",
+ "huntaway-runs",
  "huntaway-store",
  "regex",
  "reqwest",
