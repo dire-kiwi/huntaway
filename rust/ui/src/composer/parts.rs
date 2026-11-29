@@ -23,6 +23,7 @@ use serde_json::json;
 use super::draft::{self, Draft};
 use super::model::{self, ModeControl, RefItem, SkillItem};
 use super::{Composer, Phase};
+use crate::changes::comments::{Comment, line_range};
 use crate::task::model::{project_of, task_config, widget_status};
 
 /// `mb-2 text-xs text-red-400`.
@@ -168,6 +169,100 @@ pub fn queued_row(
                 .child(icon(Icon::X, 13., theme::faint()))
                 .on_click(on_unqueue),
         )
+}
+
+/// The diff's comments waiting to go with the next message (`ComposerComments`): each one's file and lines, and its
+/// note.
+pub fn comments(comments: &[Comment], cx: &mut Context<Composer>) -> impl IntoElement + use<> {
+    let n = comments.len();
+    let chips = comments.iter().enumerate().map(|(i, c)| {
+        let l = &c.lines;
+        let file = l.path.rsplit('/').next().unwrap_or(&l.path).to_string();
+        let lines = if l.start == l.end {
+            l.start.to_string()
+        } else {
+            format!("{}–{}", l.start, l.end)
+        };
+        let id = c.id.clone();
+        div()
+            .id(("comment", i))
+            .flex()
+            .max_w_full()
+            .min_w_0()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme::line_strong())
+            .bg(theme::raised())
+            .py(px(2.))
+            .pr(px(2.))
+            .pl(px(8.))
+            .text_px(11.5)
+            .tooltip(tooltip::text(format!(
+                "{}, {} ({})\n\n{}",
+                l.path,
+                line_range(l),
+                l.source,
+                c.note
+            )))
+            .child(
+                div()
+                    .flex_none()
+                    .mono()
+                    .text_color(theme::muted())
+                    .child(format!("{file}:{lines}")),
+            )
+            .child(
+                div()
+                    .max_w(px(28. * 11.5 * 0.55))
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::fg())
+                    .child(c.note.clone()),
+            )
+            .child(
+                div()
+                    .id(("remove-comment", i))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(16.))
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(white(0.1)))
+                    .tooltip(tooltip::text("Remove the comment"))
+                    .child(icon(Icon::X, 11., theme::faint()))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.remove_comment(id.clone(), cx)),
+                    ),
+            )
+    });
+    div()
+        .border_b_1()
+        .border_color(theme::line())
+        .px(px(16.))
+        .py(px(8.))
+        .child(
+            div()
+                .mb(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_px(11.)
+                .text_color(theme::faint())
+                .child(icon(Icon::MessageSquare, 11., theme::accent()))
+                .child(format!(
+                    "{} on the diff, sent with this message",
+                    if n == 1 {
+                        "A comment".to_string()
+                    } else {
+                        format!("{n} comments")
+                    }
+                )),
+        )
+        .child(div().flex().flex_wrap().gap(px(6.)).children(chips))
 }
 
 /// The `/` menu: `max-h-60 overflow-y-auto border-b border-line py-1`, a row per item.

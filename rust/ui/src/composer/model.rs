@@ -151,8 +151,16 @@ pub fn can_start_empty(t: &Task) -> bool {
 }
 
 /// The field's placeholder: what a message does now. `own` is the thread kind's (the assistant's…); `touch` leaves
-/// out the keys.
-pub fn placeholder(t: &Task, own: Option<&str>, touch: bool) -> String {
+/// out the keys; `comments` are the comments on the diff waiting to go with it.
+pub fn placeholder(t: &Task, own: Option<&str>, touch: bool, comments: usize) -> String {
+    if comments > 0 {
+        let (s, it) = if comments == 1 {
+            ("", "it")
+        } else {
+            ("s", "them")
+        };
+        return format!("Add a message to the comment{s}, or press Enter to send {it}…");
+    }
     if working(t) {
         return if t.queued_message.is_some() && !t.steerable {
             "Add to the queued message…".into()
@@ -327,6 +335,18 @@ pub fn draft_with_queued(draft: Option<&ComposerDraft>, queued: &str) -> Option<
         text,
         files: Some(all),
     })
+}
+
+/// A message with the comments on the diff after what was typed (lineComments.ts's `withComments`).
+pub fn with_comments(text: &str, comments: &[crate::changes::comments::Comment]) -> String {
+    [
+        text.trim().to_string(),
+        crate::changes::comments::review_message(comments),
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n")
 }
 
 /// A draft as the React app stores it: none when there's nothing in it.

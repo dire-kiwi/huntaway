@@ -234,6 +234,7 @@ impl Draft {
         sent: String,
         files: Vec<AttachmentRef>,
         queue: bool,
+        on_sent: impl FnOnce(&mut App) + 'static,
         cx: &mut Context<Self>,
     ) {
         self.sending += 1;
@@ -257,6 +258,7 @@ impl Draft {
                         d.text = after.as_ref().map(|a| a.text.clone()).unwrap_or_default();
                         d.files = after.and_then(|a| a.files).unwrap_or_default();
                         d.save();
+                        on_sent(cx);
                     }
                     Err(e) => d.send_err = error_text(&e),
                 }

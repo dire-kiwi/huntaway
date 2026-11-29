@@ -53,6 +53,7 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 use web_time::Instant;
 
+use crate::changes::comments::{Comment, Review, review_key};
 use crate::new_task::PickedFile;
 use crate::task::model::{error_text, widget_status};
 use draft::{Draft, draft_of};
@@ -331,6 +332,19 @@ impl Composer {
                 }
             })
         };
+        // The comments on the diff, which the Changes tab keeps in the page's storage: read again as it changes.
+        let watch_store = {
+            let changes = store().changes.clone();
+            cx.spawn(async move |this, cx| {
+                use futures::StreamExt;
+                let mut changes = changes.changes();
+                while changes.next().await.is_some() {
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            })
+        };
         let mut this = Self {
             client,
             host: host.into(),
@@ -364,7 +378,7 @@ impl Composer {
             shown_placeholder: String::new(),
             me: cx.entity().downgrade(),
             _subs: subs,
-            _tasks: vec![follow],
+            _tasks: vec![follow, watch_store],
         };
         this.follow_speech(cx);
         this.fetch_images(cx);
@@ -628,7 +642,8 @@ impl Composer {
             return;
         }
         let files = d.files.clone();
-        let body = model::with_attachments(&text, &files);
+        let comments = self.comments();
+        let body = model::with_attachments(&model::with_comments(&text, &comments), &files);
         if d.sending > 0 || d.uploading() {
             return;
         }
@@ -638,8 +653,33 @@ impl Composer {
         self.err = None;
         self.mode_err = None;
         let client = self.client.clone();
-        self.draft
-            .update(cx, |d, cx| d.send(&client, body, text, files, queue, cx));
+        // The comments that went with it come off the task's review once it has gone.
+        let ids: Vec<String> = comments.iter().map(|c| c.id.clone()).collect();
+        let key = review_key(&self.host, &self.task_id);
+        let on_sent = move |_: &mut App| {
+            if !ids.is_empty() {
+                edit_review(&key, |r| r.remove_comments(&ids));
+            }
+        };
+        self.draft.update(cx, |d, cx| {
+            d.send(&client, body, text, files, queue, on_sent, cx)
+        });
+    }
+
+    /// The task's comments on its diff (the Changes tab's, kept in the page's storage), which go with the next message.
+    fn comments(&self) -> Vec<Comment> {
+        store()
+            .raw(&review_key(&self.host, &self.task_id))
+            .and_then(|t| serde_json::from_str::<Review>(&t).ok())
+            .map(|r| r.comments)
+            .unwrap_or_default()
+    }
+
+    fn remove_comment(&mut self, id: String, cx: &mut Context<Self>) {
+        edit_review(&review_key(&self.host, &self.task_id), |r| {
+            r.remove_comments(&[id])
+        });
+        cx.notify();
     }
 
     fn unqueue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -874,6 +914,21 @@ impl Composer {
     }
 }
 
+/// Changes a task's review in the page's storage (none kept once it's empty).
+fn edit_review(key: &str, f: impl FnOnce(&mut Review)) {
+    let store = store();
+    let mut review: Review = store
+        .raw(key)
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    f(&mut review);
+    if review.is_empty() {
+        store.set_raw(key, None);
+    } else {
+        store.set_raw(key, serde_json::to_string(&review).ok().as_deref());
+    }
+}
+
 fn now_ms() -> i64 {
     web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
@@ -944,7 +999,8 @@ impl Render for Composer {
             .or_else(|| d.send_err.clone())
             .or_else(|| d.unqueue_err.clone())
             .or_else(|| self.mode_err.clone());
-        let placeholder = model::placeholder(&task, self.own_placeholder, touch);
+        let comments = self.comments();
+        let placeholder = model::placeholder(&task, self.own_placeholder, touch, comments.len());
         if self.shown_placeholder != placeholder {
             self.shown_placeholder = placeholder.clone();
             self.input
@@ -953,7 +1009,7 @@ impl Render for Composer {
         let focused = self.box_focus.contains_focused(window, cx);
         let working = model::working(&task);
         let can_steer = task.steerable;
-        let something = !text.trim().is_empty() || has_files;
+        let something = !text.trim().is_empty() || has_files || !comments.is_empty();
         let (all_skills, skill_items, skills_open, skills_loading) = self.skill_menu(&task, &text);
         let hint = (!skills_open)
             .then(|| model::skill_hint(&text, &all_skills).cloned())
@@ -995,6 +1051,9 @@ impl Render for Composer {
                 cx.listener(|this, _, window, cx| this.unqueue(window, cx)),
                 cx,
             ));
+        }
+        if !comments.is_empty() {
+            box_ = box_.child(parts::comments(&comments, cx));
         }
         if skills_open {
             box_ = box_.child(parts::skill_menu(
