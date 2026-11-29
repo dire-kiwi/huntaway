@@ -78,7 +78,12 @@ pub type Handler = Arc<
 pub struct RegisteredTool {
     pub def: Arc<ToolDef>,
     pub handler: Handler,
+    /// What the arguments become before they're decoded (`boardTool`'s null arguments dropped, its `prepare`).
+    pub prepare: Option<Prepare>,
 }
+
+/// A rewrite of a tool's arguments before they're decoded.
+pub type Prepare = Arc<dyn Fn(Map<String, Value>) -> Map<String, Value> + Send + Sync>;
 
 impl RegisteredTool {
     pub fn new<F, Fut>(def: ToolDef, f: F) -> RegisteredTool
@@ -89,7 +94,17 @@ impl RegisteredTool {
         RegisteredTool {
             def: Arc::new(def),
             handler: Arc::new(move |args, caller| Box::pin(f(args, caller))),
+            prepare: None,
         }
+    }
+
+    /// With `prepare` run on the arguments before they're decoded.
+    pub fn with_prepare(
+        mut self,
+        prepare: impl Fn(Map<String, Value>) -> Map<String, Value> + Send + Sync + 'static,
+    ) -> RegisteredTool {
+        self.prepare = Some(Arc::new(prepare));
+        self
     }
 
     pub fn name(&self) -> &str {
@@ -99,6 +114,10 @@ impl RegisteredTool {
     /// The handler, given the arguments once they decode with the tool's parameters (`toolHandler`): an argument of
     /// the wrong type is an error that says so.
     pub async fn run(&self, args: Map<String, Value>, caller: Caller) -> Result<Value, ToolError> {
+        let args = match &self.prepare {
+            Some(prepare) => prepare(args),
+            None => args,
+        };
         if let Some(node) = &self.def.params
             && let Err(why) = params::decode(node, &Value::Object(args.clone()))
         {
