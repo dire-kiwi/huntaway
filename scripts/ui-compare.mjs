@@ -554,6 +554,8 @@ function loadScreens(o) {
     if (names.has(s.name)) throw new Error(`${o.cases}: two screens named ${s.name}`)
     names.add(s.name)
     if (typeof s.threshold !== "number") throw new Error(`${o.cases}: ${s.name} has no threshold`)
+    // Only the screens it runs need their seed's variables (another screen's server may have others).
+    if (o.only && !o.only.test(s.name)) continue
     s.path = withEnv(s.path ?? "/", o.env)
     if (s.query) s.query = Object.fromEntries(Object.entries(s.query).map(([k, v]) => [k, withEnv(String(v), o.env)]))
     s.size ??= "1600x900"
