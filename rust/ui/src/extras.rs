@@ -468,9 +468,15 @@ pub fn graph(
 }
 
 /// Opens the new task dialog, for a task in column `status`.
-pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
+pub fn open_new_task(
+    this: &Entity<Extras>,
+    status: Status,
+    opened: crate::new_task::Opened,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let weak = this.downgrade();
-    let dialog = cx.new(|cx| NewTask::new(weak, status, window, cx));
+    let dialog = cx.new(|cx| NewTask::new(weak, status, opened, window, cx));
     this.update(cx, |e, cx| {
         e.new_task = Some(dialog);
         cx.notify();
