@@ -4,7 +4,6 @@
 
 use huntaway_platform::changes::{Actor, Change};
 use huntaway_platform::db::Tx;
-use huntaway_platform::keyed_lock::LockKey;
 use huntaway_protocol::contracts::{NewPen, Pen, PenPatch, Task, TaskKind, TaskType};
 use huntaway_protocol::errors::RpcError;
 use huntaway_store::rows::pen::{self, PenColumns};
@@ -241,37 +240,18 @@ impl Areas {
         Ok(after)
     }
 
-    /// `Tasks.change(thread, t => t.title === title ? null : { title }, Board)`, a missing task ignored. The title is
-    /// the only column, so nothing follows from it (`deriveColumns`).
-    // The parent's Tasks service (`tasks_change`) replaces this.
+    /// `Tasks.change(thread, t => t.title === title ? null : { title }, Board)`, a missing task ignored.
     async fn retitle_thread(&self, thread: &str, title: &str) -> Result<(), Fail> {
-        let _held = self.locks.lock(LockKey::Task(thread.to_owned())).await;
-        let at = now();
-        let done = self.db.tx(|tx| {
-            let Some(before) = repo::get(tx, thread)? else {
-                return Ok(None);
-            };
-            if before.title == title {
-                return Ok(None);
-            }
-            let columns = TaskColumns {
+        let change = |t: &Task| {
+            (t.title != title).then(|| TaskColumns {
                 title: Some(title.to_owned()),
                 ..Default::default()
-            };
-            repo::write(tx, thread, &columns, &at)?;
-            let after = repo::load(tx, thread)?;
-            emit_task(tx, &after);
-            Ok::<_, Fail>(Some((before, after)))
-        })?;
-        if let Some((before, after)) = done {
-            self.changes.offer(Change::TaskChanged {
-                before: Some(Box::new(before)),
-                after: Some(Box::new(after)),
-                cause: Actor::Board,
-                notes: vec![],
-            });
+            })
+        };
+        match self.tasks_change(thread, change, &Actor::Board).await {
+            Ok(_) | Err(Fail::Error(_)) => Ok(()),
+            Err(e) => Err(e),
         }
-        Ok(())
     }
 
     /// `pens.delete`: its tasks are in no pen after (a `task` event each), then `pens`, then its own thread is deleted.
@@ -317,44 +297,13 @@ impl Areas {
                 && t.task_type == Some(TaskType::Pen)
             {
                 // A thread gone meanwhile, or one that can't be deleted, is left.
-                match self.delete_pen_thread(&t.id, by).await {
+                match self.tasks_delete(&t.id, false, by).await {
                     Ok(()) | Err(Fail::Error(_)) => {}
                     Err(e) => return Err(e),
                 }
             }
         }
         Ok(left.iter().map(|t| t.id.clone()).collect())
-    }
-
-    /// `Tasks.delete` for a pen's thread (in no project, never a set's lead, with no stack or dependants): its review
-    /// threads and itself go, `task_deleted` for each.
-    // The parent's tasks_delete replaces this.
-    async fn delete_pen_thread(&self, id: &str, by: &Actor) -> Result<(), Fail> {
-        let _held = self.locks.lock(LockKey::Task(id.to_owned())).await;
-        let gone = self.db.tx(|tx| {
-            let Some(gone) = repo::get(tx, id)? else {
-                return Err(Fail::Error(RpcError::not_found("task", id)));
-            };
-            let reviews = repo::review_threads(tx, id)?;
-            repo::delete(tx, id)?;
-            for r in reviews.iter().chain([&gone]) {
-                tx.emit(
-                    "task_deleted",
-                    [
-                        ("id".to_owned(), json!(r.id)),
-                        ("project_id".to_owned(), json!(r.project_id)),
-                    ],
-                );
-            }
-            Ok::<_, Fail>(gone)
-        })?;
-        self.changes.offer(Change::TaskChanged {
-            before: Some(Box::new(gone)),
-            after: None,
-            cause: by.clone(),
-            notes: vec![],
-        });
-        Ok(())
     }
 
     /// `pens.thread`: the profile's pens thread, made the first time it's asked for (a `task` event when made).

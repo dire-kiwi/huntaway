@@ -237,3 +237,104 @@ fn lines(s: &str) -> Vec<&str> {
     }
     out
 }
+
+/// What a set across repositories reads of a project's repository (tasks/RepoBranches.ts `RepoFacts`): which
+/// repository it is, and its branch names, local and remote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFacts {
+    /// The repository, as one path for every folder and worktree of it (its common git folder, canonical).
+    pub repository: String,
+    /// Its branch names, local and remote (without the remote).
+    pub branches: Vec<String>,
+}
+
+/// The branch names in `refs` of a repository with remotes `remotes` (git/branchNames.ts `branchNamesOf`):
+/// `refs/heads/<name>`, and `refs/remotes/<remote>/<name>` (the longest remote that fits; its `HEAD` left out).
+pub fn branch_names_of(refs: &[&str], remotes: &[&str]) -> Vec<String> {
+    let mut by_length: Vec<&str> = remotes.to_vec();
+    by_length.sort_by_key(|r| std::cmp::Reverse(r.encode_utf16().count()));
+    let mut out: Vec<String> = vec![];
+    let mut add = |name: &str| {
+        if !out.iter().any(|o| o == name) {
+            out.push(name.to_owned());
+        }
+    };
+    for r in refs {
+        if let Some(name) = r.strip_prefix("refs/heads/") {
+            add(name);
+        } else if let Some(rest) = r.strip_prefix("refs/remotes/") {
+            let remote = by_length
+                .iter()
+                .find(|x| rest.starts_with(&format!("{x}/")));
+            let name = match remote {
+                Some(x) => &rest[x.len() + 1..],
+                None => match rest.find('/') {
+                    Some(i) => &rest[i + 1..],
+                    None => rest,
+                },
+            };
+            if !name.is_empty() && name != "HEAD" && name != rest {
+                add(name);
+            }
+        }
+    }
+    out
+}
+
+/// A project's repository and its branch names (git/branchNames.ts `branchReader`), or `Invalid("also_in")` saying
+/// why they can't be read.
+pub async fn repo_facts(areas: &crate::Areas, project_id: &str) -> Result<RepoFacts, crate::Fail> {
+    use huntaway_protocol::errors::RpcError;
+    let invalid = |reason: String| crate::Fail::Error(RpcError::invalid("also_in", reason));
+    let Some(project) = areas
+        .db
+        .read(|c| huntaway_store::rows::project::get(c, project_id))?
+    else {
+        return Err(invalid(format!("project {project_id} isn't there")));
+    };
+    let dir = crate::projects::expand_tilde(&project.repo_path, &areas.home.to_string_lossy());
+    let cant = |why: &str| {
+        invalid(format!(
+            "can't read the branches of {} ({}): {why}",
+            project.name, project.repo_path
+        ))
+    };
+    let proc = &areas.proc;
+    let timeout = Duration::from_secs(60);
+    if run_for(proc, &dir, &["rev-parse", "--git-dir"], timeout)
+        .await
+        .code
+        != 0
+    {
+        return Err(cant("it isn't a git repository"));
+    }
+    let at: &str = &dir;
+    let read = |args: &'static [&'static str]| async move {
+        let out = run_for(proc, at, args, timeout).await;
+        if out.code == 0 {
+            Ok(out.stdout)
+        } else {
+            Err(out.stderr.trim().to_owned())
+        }
+    };
+    let refs = read(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads",
+        "refs/remotes",
+    ])
+    .await
+    .map_err(|e| cant(&e))?;
+    let common = read(&["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .await
+        .map_err(|e| cant(&e))?;
+    let common = common.trim().to_owned();
+    let remotes = read(&["remote"]).await.map_err(|e| cant(&e))?;
+    let repository = std::fs::canonicalize(&common)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or(common);
+    Ok(RepoFacts {
+        repository,
+        branches: branch_names_of(&lines(&refs), &lines(&remotes)),
+    })
+}
