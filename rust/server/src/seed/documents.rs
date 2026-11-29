@@ -1,4 +1,22 @@
-<h1>Dark mode</h1>
+//! The demo board's documents (apps/server/src/lifecycle/Demo.ts `DOCUMENTS`), byte for byte: a diagram, a plan and an
+//! artifact, each kept as its task's first version. In Rust rather than as files, which the formatter would change.
+
+/// `diagram.mmd`.
+pub const DIAGRAM: &str = r##"---
+title: A task's way across the board
+---
+flowchart TD
+    todo["To do"] -->|Start| progress["In progress"]
+    progress -->|"the agent asks"| attention["Needs attention"]
+    attention -->|"you reply"| progress
+    progress -->|"turn ends"| review["In review"]
+    review -->|"you ask for changes"| progress
+    review -->|"you approve"| merge["Ready for merge"]
+    merge -->|"the agent merges"| done["Done"]
+"##;
+
+/// `plan.html`.
+pub const PLAN: &str = r##"<h1>Dark mode</h1>
 <p class="sub">A sample plan. Reply in the task to change it; each turn keeps a version.</p>
 
 <div class="callout"><strong>In short:</strong> the site follows the system's light or dark setting, and a toggle in the header overrides it. Colours move into CSS custom properties, so the dark palette is one more set of values.</div>
@@ -63,3 +81,34 @@
   <option value="blog">Blog</option>
 </ia-question>
 <ia-question name="notes" type="textarea" title="Anything else the plan should cover?" placeholder="Optional"></ia-question>
+"##;
+
+/// `artifact.html`.
+pub const ARTIFACT: &str = r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release notes</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f3ef; font: 15px/1.5 system-ui, sans-serif; color: #1f1f1c; }
+  .card { width: min(420px, 90vw); background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #3b5bdb; background: #edf2ff; border-radius: 999px; padding: 3px 10px; }
+  h1 { font-size: 22px; margin: 12px 0 16px; }
+  li { margin: 10px 0; }
+  li b { display: block; }
+  li span { color: #6b6b66; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <span class="tag">Version 2.0</span>
+    <h1>What's new</h1>
+    <ul>
+      <li><b>Plans</b><span>An agent writes an HTML plan you iterate on together.</span></li>
+      <li><b>Artifacts</b><span>Designed pages kept on the board, not uploaded anywhere.</span></li>
+      <li><b>Diagrams</b><span>Mermaid diagrams, drawn from the real code.</span></li>
+    </ul>
+  </div>
+</body>
+</html>
+"##;

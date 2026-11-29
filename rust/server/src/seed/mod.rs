@@ -7,6 +7,8 @@
 //! steps they take for these boards are here, writing the same rows (checked against the TS server's in
 //! tests/seed.rs) and publishing the same events. They move to the areas' crates as those are ported.
 
+mod documents;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -84,21 +86,21 @@ const DOCUMENTS: &[(DocumentLabel, &str, &str, &str, &str)] = &[
         "How a task moves across the board",
         "Draw the columns a task goes through and what moves it between them.",
         "diagram.mmd",
-        include_str!("demo/diagram.mmd"),
+        documents::DIAGRAM,
     ),
     (
         DocumentLabel::Plan,
         "Plan a dark mode for the demo site",
         "Plan how to add a dark mode that follows the system setting, with a toggle to override it.",
         "plan.html",
-        include_str!("demo/plan.html"),
+        documents::PLAN,
     ),
     (
         DocumentLabel::Artifact,
         "A release notes card",
         "Make a small card announcing this release's three main changes.",
         "artifact.html",
-        include_str!("demo/artifact.html"),
+        documents::ARTIFACT,
     ),
 ];
 

@@ -122,7 +122,7 @@ fn token(data_dir: Option<PathBuf>, hub: bool) -> Result<(), String> {
 }
 
 fn seed(data_dir: PathBuf, repo: PathBuf, config_dir: String, model: String) -> Result<(), String> {
-    logging::init();
+    // Quiet: what it did is its output; the server it seeds for logs its own start.
     runtime()?.block_on(async move {
         let data = DataDir::open(&data_dir).map_err(|e| StartupError::from(e).0)?;
         let events = Arc::new(Events::new());

@@ -1,0 +1,193 @@
+{
+  "tables": {
+    "agent_configs": [
+      {
+        "id": "<id 1>",
+        "name": "test",
+        "config_dir": "/nonexistent/claude-config",
+        "created_at": "<time>",
+        "agent": "claude",
+        "show_usage": 0,
+        "restart_window": 0,
+        "api_url": null,
+        "api_key": null,
+        "management_key": null,
+        "command": null
+      }
+    ],
+    "migrations": [
+      {
+        "name": "2026-11-12-initial",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-13-permission-request-runs",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-15-message-hops",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-16-link-mesh",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-16-profile-former-names",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-16-sign-ins",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-16-space-teleports",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-19-model-fallback",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-20-review-unread",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-21-acp-command",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-24-output-style",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-26-code-mode",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-26-default-output-style",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-27-task-sets",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-28-run-grants",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-29-learning",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-11-30-learning-summary",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-01-learning-without-project",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-02-learning-build-model",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-02-learning-prepared",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-03-learning-guide",
+        "applied_at": "<time>"
+      }
+    ],
+    "profiles": [
+      {
+        "id": "<id 2>",
+        "name": "test",
+        "default_model": "haiku",
+        "created_at": "<time>",
+        "claude_config_ids": "[\"<id 1>\"]",
+        "agent_access": "[]",
+        "github_account": null,
+        "clone_dir": null,
+        "asana_token": null,
+        "asana_user": null,
+        "asana_enabled": 1,
+        "limit_wait": 0,
+        "limit_switch": 0,
+        "reviewers": null,
+        "summarizers": null,
+        "merge_approval": 0,
+        "require_pr_approval": 0,
+        "assistant_host": null,
+        "assistant_config_id": null,
+        "threads_config_id": null,
+        "telemetry": 0,
+        "telemetry_titles": 1,
+        "tint": null,
+        "approval_rules": null,
+        "default_output_style": null
+      }
+    ],
+    "projects": [
+      {
+        "id": "<id 3>",
+        "profile_id": "<id 2>",
+        "name": "Test",
+        "key": "TES",
+        "repo_path": "<data>/repo",
+        "scratch_path": "<data>/projects/<id 3>/scratch",
+        "worktrees_root": "<data>/projects/<id 3>/worktrees",
+        "base_branch": "main",
+        "setup_script": "",
+        "teardown_script": "",
+        "use_worktrees": 1,
+        "permission_mode": null,
+        "model": null,
+        "next_number": 1,
+        "created_at": "<time>",
+        "auto_review": 1,
+        "review_rounds": 2,
+        "claude_config_ids": null,
+        "start_prompt": null,
+        "review_prompt": null,
+        "merge_prompt": null,
+        "reviewers": null,
+        "group_name": null,
+        "status_script": "",
+        "status_scripts": "{}",
+        "former_keys": "[]",
+        "repo_root": "<commit 1>",
+        "archived_at": null,
+        "github_account": null,
+        "done_when_merged": 1,
+        "watch_pull_requests": "failures",
+        "setup_task_id": null,
+        "pr_preview_url": null,
+        "copy_files": "",
+        "link_folders": "",
+        "auto_summary": 1,
+        "summarizers": null,
+        "pull_requests": 1,
+        "merge_approval": null,
+        "require_pr_approval": null,
+        "use_workflows": 0,
+        "is_git": 1,
+        "has_commits": 1,
+        "output_style": null
+      }
+    ]
+  },
+  "files": {
+    "profiles/": null,
+    "profiles/<id 2>/": null,
+    "profiles/<id 2>/scratch/": null,
+    "projects/": null,
+    "projects/<id 3>/": null,
+    "projects/<id 3>/scratch/": null,
+    "repo/": null,
+    "repo/.git/": null,
+    "repo/README.md": "# Test repo\n"
+  }
+}
