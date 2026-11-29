@@ -25,7 +25,9 @@
 // `body` (JSON) or `raw` (text), or `call` (a `tools/call`'s params, sent with id 7), `accept` (default
 // application/json), `lastEventId`. What is compared is the status, the content type, the `allow` header and the body:
 // JSON as its text (so key order counts), an event stream as its events, keepalives and progress left out and a call's
-// id in an event id as "<call>". A `known` difference is reported apart, with why; it fails the run once the two agree.
+// id in an event id as "<call>", a tool's JSON text value by value. A case's `ignore` replaces in both answers "<uuid>"
+// (ids the hosts made), "<data-dir>" (each host's data folder), "<id8>" (8-hex ids) or a regular expression, as the
+// cases run in order on both boards (reads, then changes). A `known` difference is reported apart, with why; it fails the run once the two agree.
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
 import { execFileSync } from "node:child_process"

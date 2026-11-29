@@ -189,6 +189,14 @@ key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHo
 waits, prompts and approval rules behind `McpHooks`/`Rules` with R4.2, R4.4 and R4.5 (until then an ask is refused and
 an assistant's board calls too); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
 
+R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
+([01-crates.md](01-crates.md#as-built-in-r43-and-r44-the-boards-tools-approvals-and-wait)): `huntaway_mcp::board`
+has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6)
+and the HTML previews (R7.7), which stay stubs; `resolve.ts`; the approvals; `Wait`. What the runs, prompts, reviews
+and pull requests give is the `Links` trait, `NoLinks` (a host with no agents, no one to ask) until the composition
+root implements it over `Runs` (R3.4), `Permissions`/`Questions` (R4.2), `Reviews` (R5.4) and `PrWatch` (R5.3).
+mcp-diff: 160 requests the same, 2 known. Not done: `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
+
 ## R5: git, GitHub, review, merge
 
 | Task | Title | Does | Size | Needs | Read | Done when |
