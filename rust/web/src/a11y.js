@@ -252,8 +252,7 @@ export function make_mirror(pull, request, draw) {
     // `locator("textarea").first()` is the first field shown, not the IME's. Not while a field of the mirror's has the
     // keyboard, which the move would take from it.
     const t = ime()
-    if (t && !root.contains(doc.activeElement) && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)
-      t.before(root)
+    if (t && !root.contains(doc.activeElement) && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING) t.before(root)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()
