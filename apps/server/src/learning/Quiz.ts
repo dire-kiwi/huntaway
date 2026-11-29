@@ -32,7 +32,7 @@ const refuse = (message: string) => Effect.fail(new QuizRefused({ message }))
 /** What the quiz tools tell an agent that isn't in a learning thread. */
 export const NOT_A_LEARNING_THREAD = (tool: string) =>
   `${tool} is for a learning subject's own thread (made from a project's Learn page), and this task isn't one. ` +
-  "To register a guide's objectives from another task, use learning_set with the subject's name."
+  "To register a subject's objectives from another task, use learning_set with the subject's name."
 
 /** How many of the last questions `learning_get` gives. */
 export const LAST_QUESTIONS = 10
@@ -404,7 +404,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           return yield* refuse(
             `The project has no subject named "${name}"` +
               (all.length === 0 ? "" : ` (it has ${all.join(", ")})`) +
-              ". Subjects are made from the project's Learn page (New subject); leave the objectives on the guide's objectives page, and the subject's thread registers them.",
+              ". Subjects are made from the project's Learn page (New subject), which starts the subject's own thread: its agent registers them there.",
           )
         }
         return found

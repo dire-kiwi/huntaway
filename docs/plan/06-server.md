@@ -31,7 +31,8 @@ workflows     WorkflowStore · WorkflowEngine
 automations   Automations · Scheduler · Webhooks · Routines
 docs          TaskDocuments (published documents: the docs plugin, 15-plugins.md)
 assistant     Assistant · Memory · Tracked · Brief
-learning      LearningRepo · Learning (HE-127, 16-learning.md)
+lsp           LanguageServers (HE-137: the host's language servers for the board's code editors, 16-learning.md)
+learning      LearningRepo · Learning · Quiz · GuideRepo · GuideFiles · Guide (HE-127, HE-137, 16-learning.md)
 mcp           BoardTools · ToolCalls · Wait · GhTools · DocsTools · DesktopTools · McpEndpoint
 plugins       InstalledPlugins · Plugins (HE-34, 15-plugins.md)
 push          Push

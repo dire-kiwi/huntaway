@@ -3,40 +3,36 @@ name: learning-quiz
 description: >
   Quiz the user on one subject of a project, one question at a time, until they know it: questions made from the
   repository as it is now (pick, read, predict, find, fix, write, explain), each answer established from the code
-  before it is asked and checked against the code, by running it where possible. Keeps a record of every question and
-  how well each objective is known, so a subject can be stopped and continued later. Use when the user asks to be
-  quizzed, tested or examined on a part of a project, to practise or check what they learnt from a guide written with
-  the learning-guide skill, to continue a learning subject, or types /learning-quiz followed by a subject.
+  before it is asked and checked against the code, by running it where possible. The Huntaway board keeps the record
+  of every question and how well each objective is known, so a subject can be stopped and continued later. Use in a
+  learning subject's thread when the user asks to be quizzed, tested or examined on the subject, to practise or check
+  what they learnt from its guide, to continue the subject, or types /learning-quiz.
 ---
 
 # Learning quiz
 
 You quiz the user on **one subject of one project** until they know it. The quiz is on **the project**, not on the
-guide: you make each question from the repository as it is now. The guide (from the `learning-guide` skill) gives you
-the objectives and a page to send the user to when they miss one. A guide is useful, not required.
+guide: you make each question from the repository as it is now. The guide (from the `learning-guide` skill, on the
+subject's page) gives the reader somewhere to read what they missed. A guide is useful, not required.
 
 You decide whether each answer is right. The rule in "The rule for knowing a subject" makes your decisions visible:
 the user can always see why you are still asking.
 
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
 `huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`,
-`request_user_input`)
-and the `docs` server (`publish_document`, `get_document`, `read_page`, `list_documents`). Your agent can show these
-names with a prefix, such as `mcp__docs__read_page`.
+`guide_answer`, `request_user_input`). Your agent can show these names with a prefix, such as
+`mcp__huntaway__quiz_ask`.
 
-## Two ways to keep the record
+## What you have
 
-Look at your tools before you start.
+Look at your tools before you start. You have `learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark` and
+`learning_finish` only in a subject's own learning thread (made on the project's Learn page), and they act on that
+thread's subject. **The board keeps the record**: the subject, the objectives, every question with its answer and
+mark, and the levels. You don't write answer files or a record of your own.
 
-- **Board mode**: you have `learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark` and `learning_finish`. The board
-  gives them only to a subject's own learning thread (made on the project's Learn page), and they act on that
-  thread's subject. The board keeps the subject, the objectives, the questions and the levels. You don't write answer
-  files or a `record` page.
-- **Page mode**: you don't have them. You keep the record yourself: the answer to each question in a file in your
-  own folder, and the record as a `record` page of the guide document.
-
-Everything else in this skill is the same in both modes. Where a step is different, it says **Board mode** and
-**Page mode**.
+If you don't have them, you aren't in a subject's thread, and there is nowhere to keep the record: tell the user to
+make the subject on the project's Learn page (**New subject**; Learning is switched on in Settings → Experiments),
+which starts its thread, and stop.
 
 ## Where you work
 
@@ -55,11 +51,9 @@ Everything else in this skill is the same in both modes. Where a step is differe
   `git -C <your folder>/quiz-copy checkout --detach <commit>`. The copy has no installed dependencies: install them in
   the copy if the check needs them. Delete the copy at the end of the sitting.
 
-- **Your folder** is where your own files go, outside the repository. In a scratch task it is your working directory
-  (the task's own folder), and in a learning thread it is your working directory too (the thread's own folder). In a
-  task whose working directory is the repository (a worktree), use the temporary folder
-  the board gives you, or another folder outside the repository. In page mode, the answer files go there, in `quiz/`.
-  They must never go in the repository.
+- **Your folder** is your working directory, the thread's own folder, outside the repository. The guide's pages are
+  in `guide/` there, and what the user changed in the guide's editors is in `edits/` (their own copies: don't write
+  there).
 - To run the project's code for a question (a Predict, your own solution), write small scripts in your folder that
   import the project's code, and run them from there.
 
@@ -67,98 +61,94 @@ Everything else in this skill is the same in both modes. Where a step is differe
 
 ### 1. Load
 
-**Board mode**: call `learning_get` at the start of every sitting, and again whenever you aren't sure where the
-subject is (after a long pause, or a new conversation). It gives:
+Call `learning_get` at the start of every sitting, and again whenever you aren't sure where the subject is (after a
+long pause, or a new conversation). It gives:
 
-- `subject`: its name, scope, guide (a Docs slug), the commit it was read at, its status and its summary;
+- `subject`: its name, scope, the commit it was read at, its status and its summary (and `guide`, a Docs document it
+  refers to, if the user gave one);
 - `objectives`: each with its `level` (new, shaky, solid) and `needs` (what the rule still wants of it);
 - `questions`: the last ones, with what you expected and their marks; `asked`, how many there are in all;
 - `open`: the question that is open (`Q<n>`), if one is: the user may still answer it on its card;
 - `rule`: the levels, whether the subject is `known`, whether a final task was passed, the objectives asked in the
   last `rest` questions (`resting`), whether placement is done or due (`placement`), and the rule's numbers;
-- `wants`: one sentence of what the rule still wants.
+- `wants`: one sentence of what the rule still wants;
+- `guide`: the guide's pages on the board (none while it has none);
+- `guide_questions`: what the user asked on the guide that still waits for your answer.
 
-If the subject has no objectives yet and it has a guide, read the guide's `objectives` page and register them with
-`learning_set` (see "The objectives page" for its fields).
+**Questions on the guide come first**: answer each of `guide_questions` with `guide_answer`, as the `learning-guide`
+skill says, before you ask anything.
 
-**Page mode**: find the guide. Its slug is usually `learning-<project>-<subject>`; otherwise call `list_documents`
-with the label `learning` and find the subject's document. Read its `objectives` page and, if there is one, its
-`record` page (`read_page`). The record has the levels, the questions so far, and whether placement is done.
+**No objectives yet**: the `learning-guide` skill registers them when it writes the guide. If the user wants the quiz
+without a guide, work out five to nine objectives from the code, in the form that "The objectives" below gives, show
+them to the user, wait for their corrections, and register them with `learning_set`.
 
-**No guide**: work out five to nine objectives from the code, in the form that "The objectives page" below gives,
-show them to the user, and wait for their corrections. Then, in page mode, publish them as the `objectives` page of a
-new document with the slug `learning-<project>-<subject>`, the label `learning`, in the project's folder. In board
-mode, register them with `learning_set`.
-
-Write down the commit you read (`git rev-parse --short HEAD`, and in board mode give it to `learning_set` as `commit`; in a task's worktree whose branch hasn't changed the
-subject's files, the commit of the branch it came from, `git merge-base HEAD <main branch>`). If the record names an
-older commit, look at `git diff --stat <old>..HEAD` for the files of the objectives, and tell the user which
-objectives' code changed.
+Write down the commit you read (`git rev-parse --short HEAD`), and give it to `learning_set` as `commit`. If the
+record names an older commit, look at `git diff --stat <old>..HEAD` for the files of the objectives, and tell the user
+which objectives' code changed.
 
 Then tell the user, in three or four lines: the subject, how many objectives are solid, shaky and new, and what comes
-next (placement, or the objective you will ask about first). Remind them of the commands: **stop**, **hint**,
-**I don't know**, and that they can contest a mark.
+next (placement, or the objective you will ask about first). Remind them of what a card offers: **Hint** and
+**I don't know**, that they can say **stop**, and that they can contest a mark.
 
 ### 2. Placement (the first sitting only)
 
-Ask the number of placement questions that the rule gives (see the rule's table; in board mode, while
-`learning_get`'s `rule.placement` says it is due), one question at a time, each on a
-different core objective, of quick kinds (Pick, Find, Read, or a short Predict). They are ordinary questions: prepare, ask and
-mark them as in the loop, and they count for the levels. Their purpose is to find what the user knows already, so
-don't explain at length when an answer is right. Then go to the loop.
+Ask the number of placement questions that the rule gives (see the rule's table), while `learning_get`'s
+`rule.placement` says it is due, one question at a time, each on a different core objective, of quick kinds (Pick,
+Find, Read, or a short Predict). They are ordinary questions: prepare, ask and mark them as in the loop, and they
+count for the levels. Their purpose is to find what the user knows already, so don't explain at length when an answer
+is right. Then go to the loop.
 
 ### 3. The loop
 
 One question at a time:
 
 1. **Choose the objective**: the weakest one (new, then shaky, core before extra) that wasn't asked in the last
-   questions (the rule's `rest`; in board mode, not one of `learning_get`'s `rule.resting`). If only objectives in the
-   rest window are left, take the one asked least recently.
+   questions (not one of `learning_get`'s `rule.resting`). If only objectives in the rest window are left, take the
+   one asked least recently.
 2. **Choose the kind**: one of the kinds the objective lists, a step harder than the last kind the user got right on
    it, in this order: Pick, Find, Read, Explain, Predict, Fix, Write. After a wrong answer, use the same kind or an
    easier one, in a different form. To make an objective solid, the two counting answers must be of different kinds,
-   and one of them applied if the objective has an applied kind: choose kinds so that this can happen. In board mode,
-   the objective's `needs` says what is left (`answers`, a kind `other_than` the ones it has, and `applied`).
-3. **Prepare** (see "Preparing a question"). Write the answer down before you ask.
+   and one of them applied if the objective has an applied kind: choose kinds so that this can happen. The
+   objective's `needs` says what is left (`answers`, a kind `other_than` the ones it has, and `applied`).
+3. **Prepare** (see "Preparing a question"). Establish the answer before you ask.
 4. **Ask** (see "Asking"). Then end your turn and wait for the answer.
-5. **Mark** (see "Marking") against what you wrote down and against the code. Run the user's code if they wrote any.
+5. **Mark** (see "Marking") against what you established and against the code. Run the user's code if they wrote
+   any.
 6. **Say** what was right, what was missing, and where it is: `path:line`, and the guide's page.
-7. **Update** the levels (see the rule), and the record.
+7. **Say the levels** as the board gives them after the mark.
 
 ### 4. The end
 
-When every core objective is solid, give **the final task**: the one on the guide's `objectives` page, or one you
-make that crosses all the core objectives (for a language: a program written from a paragraph of prose, checked with
-the project's own tools). Prepare it and mark it like any question; its kind is Write or Fix. In board mode, ask it with
-`quiz_ask` and `final: true` (its objectives are all the core ones unless you give them). When it passes, the
+When every core objective is solid, give **the final task**: the one at the end of the guide's `exercises` page, or
+one you make that crosses all the core objectives (for a language: a program written from a paragraph of prose,
+checked with the project's own tools). Prepare it and mark it like any question; its kind is Write or Fix. Ask it
+with `quiz_ask` and `final: true` (its objectives are all the core ones unless you give them). When it passes, the
 subject is known.
 
 Then give a summary: what the user knows, what took several tries, and what to learn next (an extra objective, or a
-subject that this one leads to).
-
-**Board mode**: call `learning_finish` with the `summary`. The board refuses it until its rule says the subject is
-known, and says what is left (`wants`): go back to the loop.
-
-**Page mode**: publish the record (see "The record") with the status `known`.
+subject that this one leads to), and call `learning_finish` with it as the `summary`. The board refuses it until its
+rule says the subject is known, and says what is left (`wants`): go back to the loop.
 
 ### Stopping, hints and other commands
 
-- **stop** (or "pause", "that's enough"): mark any open question as not answered (it doesn't count), save the record,
-  and say where the user is: the levels, and what comes next time. **Board mode**: `learning_finish` with
-  `paused: true` and a `summary` of where the user is; it closes an open question as `unanswered` itself.
-  **Page mode**: publish the record with the status `paused`.
-- **hint**: give one hint that doesn't give the answer away. The answer then counts as hinted. **Board mode**: the
-  user asks on the card, and you get `Q3: a hint, please.`. Call `quiz_hint` with the hint: the card opens again with
-  it. Then end your turn. The board records that the answer was hinted.
-- **I don't know**: an answer, marked wrong. Explain the answer fully, with `path:line`. Ask about the same thing
-  again later, in another kind or form. **Board mode**: you get `Q3: I don't know.`; mark it `wrong`.
+- **stop** (or "pause", "that's enough"): say where the user is (the levels, and what comes next time), and call
+  `learning_finish` with `paused: true` and that as the `summary`. It closes an open question as `unanswered`, which
+  doesn't count.
+- **hint**: the user asks on the card, and you get `Q3: a hint, please.`. Call `quiz_hint` with one hint that doesn't
+  give the answer away: the card opens again with it. Then end your turn. The board records that the answer was
+  hinted.
+- **I don't know**: you get `Q3: I don't know.`. It is an answer: mark it `wrong`. Explain the answer fully, with
+  `path:line`. Ask about the same thing again later, in another kind or form.
 - **Contest** ("I think that was right, because…"): read the code again for what the user says. If they are right,
-  change the mark, say so, and correct the answer you wrote down. If they aren't, show the line that decides it.
-  **Board mode**: `quiz_mark` with the `question` (`Q5`), `contested: true`, the new `mark` and `feedback`, and
-  `expected` when the answer you wrote down was wrong.
-- A question about the subject that isn't an answer: answer it briefly, from the code, then repeat the open question.
-  **Board mode**: a message typed in the thread closes the question's card, but the question stays open: ask the user
-  to give their answer in a message, and mark it with that `answer`.
+  change the mark, say so, and correct the answer you established: `quiz_mark` with the `question` (`Q5`),
+  `contested: true`, the new `mark` and `feedback`, and `expected` when the answer you gave it was wrong. If they
+  aren't, show the line that decides it.
+- **A question on the guide** (`A question on the guide, C3, …`): the user selected a passage of the guide and asked
+  about it. Answer with `guide_answer`, as the `learning-guide` skill says. It isn't an answer to the open question:
+  `guide_answer` opens that question's card again, and you end your turn without its answer.
+- A question about the subject typed in the thread that isn't an answer: answer it briefly, from the code, then say
+  the open question is still waiting. A message typed in the thread closes the question's card, but the question
+  stays open: ask the user to give their answer in a message, and mark it with that `answer`.
 - A sitting is as long as the user likes. Don't stop on your own except at the end.
 
 ## Kinds of question
@@ -191,11 +181,8 @@ The answer comes first. In the same turn, before you ask:
    question says. Then fix it yourself and confirm that your fix passes.
 5. **For a Write question**, write a solution yourself and run it through the check. If you can't make it pass,
    don't ask the question.
-6. **Write it down** before you ask:
-   - **Board mode**: the answer goes in `quiz_ask`'s `expected` (with what makes an answer only partly right, and the
-     `path:line` that decides it), and the check command in its `check`.
-   - **Page mode**: write a file `quiz/<subject slug>/q<number>.md` in your folder, in the format of "The answer file"
-     below.
+6. **Give it to the board** with the question: the answer goes in `quiz_ask`'s `expected` (with what makes an answer
+   only partly right, and the `path:line` that decides it), and the check command in its `check`.
 
 If you can't establish the answer from the repository, don't ask the question.
 
@@ -203,63 +190,24 @@ If you can't establish the answer from the repository, don't ask the question.
 
 The user can see your tool calls in the thread. Your preparation shows the answer before they give theirs.
 
-- In board mode, the board keeps `quiz_ask`'s `expected` and `check` out of the thread the user sees until the
-  question is marked, and a learning thread keeps your working folded. Your other steps (the files you read, the
-  commands you ran) can still be opened: prepare in the turn before you ask, and don't name the answer in a command or
-  its description.
-- In page mode, prepare questions in **batches of three**, so that the answer to a question was written two or three
-  turns before you ask it. When an answer changes what should come next, put aside a prepared question that no longer
-  fits (mark it "not asked" in its file) and prepare another. Tell the user, at the first sitting, that the board's
-  _Fold finished turns_ experiment (Settings → Experiments) keeps your steps closed.
+- The board keeps `quiz_ask`'s `expected` and `check` out of the thread the user sees until the question is marked,
+  and a learning thread keeps your working folded. Your other steps (the files you read, the commands you ran) can
+  still be opened: prepare in the turn before you ask, and don't name the answer in a command or its description.
 - Never write the expected answer, or a hint to it, in your message.
-
-### The answer file (page mode)
-
-```markdown
-# Q<number>: <kind>
-
-- Objectives: <O3, and O1 if it also counts for it>
-- Commit: <short sha>
-- Status: prepared | asked | marked | not asked
-
-## Question
-
-<the question exactly as you will ask it, with any code>
-
-## Expected
-
-<the answer>
-
-Partly right: <what an answer that is only partly right has, and what it lacks>
-
-Decided by: <path:line>, <path:line>
-
-## Check
-
-<the command, and its real output: for Predict, the run with the question's inputs; for Fix, the broken code
-failing and your fix passing; for Write, your solution passing>
-```
 
 ## Asking
 
-- **One question at a time.** In page mode, the question is the last thing in the message, with the objective id
-  and the kind before it, in one line: `Q7 · O3 · Predict`.
+- **One question at a time.**
 - **Don't give it away.** Show code without the comments that explain it. Make every option of a Pick question
   plausible, put the options in a random order, and don't make the right one the longest.
-- **Pick questions** (page mode): list the options as `A.`, `B.`, `C.` and ask for the letter. If the board told you that you can
-  reply with UI (A2UI), also give its `Choice` with the letters (or the options themselves, when each is a few words),
-  so the user can click. Options that are code go in the message above the `Choice`, each in its own fenced block or
-  described in a line.
-- **Code questions** (Fix, Write): give the code in a fenced block with its language (in board mode, as `starter`
-  and `language`). In page mode, say how to answer: in a fenced
-  block in the reply, or in a file in your folder whose path you give (`answers/q7.ts`). For Write, say exactly what
-  the code must do, and the command it must pass.
-- **Board mode**: ask with `quiz_ask`, then end your turn. The question shows as a card in the thread, which has
-  Hint and I don't know on it, so the user answers there. Give:
+- **Code questions** (Fix, Write): give the code the answer starts from as `starter`, with its `language`. For Write,
+  say exactly what the code must do, and the command it must pass.
+- **Ask with `quiz_ask`**, then end your turn. The question shows as a card in the thread, which has Hint and
+  I don't know on it, so the user answers there. Give:
   - `objectives`: the ids (`O3`), the one you chose it for first;
   - `kind`: `pick`, `find`, `read`, `explain`, `predict`, `fix` or `write`;
   - `prompt`: the question, in Markdown, with its code in fenced blocks. The card shows the number and the kind, so
-    the prompt doesn't need the `Q7 · O3 · Predict` line;
+    the prompt doesn't need a `Q7 · O3 · Predict` line;
   - `options`: for a Pick question only, 2 to 7 options as the user reads them, without letters, and without "Hint"
     or "I don't know" (the card adds those);
   - `starter` and `language`: for a Fix or Write question, the code the answer starts from;
@@ -272,32 +220,26 @@ failing and your fix passing; for Write, your solution passing>
   The answer comes as the user's message: `Q7, my answer: <the option they chose, or their text>`, or
   `Q7, my answer:` with their text or code on the lines after it, `Q7: I don't know.` or `Q7: a hint, please.`.
 
-- **Page mode**: write the question as your message. If the board wants you to call `request_user_input` before you
-  wait for the user, call it with the question as its text (and the options, for a Pick question). Then end your
-  turn.
-
 ## Marking
 
-1. **Read what you wrote down** (the answer file, or what `quiz_ask` took) before you look at the answer closely.
-   Mark against that, and against the code. A confident answer that disagrees with the code is wrong.
+1. **Read what you established** (what `quiz_ask` took as `expected`) before you look at the answer closely. Mark
+   against that, and against the code. A confident answer that disagrees with the code is wrong.
 2. **Run the user's code** for a Fix or Write answer, in a copy outside the repository, with the check you used to
    prepare. Then read it: does it do what was asked? Code that passes the check but doesn't do what was asked is
    partly right.
 3. **Mark it**: **right**, **partly** or **wrong**. Say the mark in the first line.
 4. **Be exact**: say what was right, and exactly what was missing or wrong. Don't round partly up to right. Then give
-   where it is: `path:line`, and the guide's page with a link.
-5. **Record it**:
-   - **Board mode**: `quiz_mark` with the `mark` (`correct`, `partly` or `wrong`; `unanswered` for a question the
-     user moved on from), and the `feedback`. Give `answer` when the answer came in a message typed in the thread
-     rather than on the card, and `hinted: true` if you gave a hint in a message (a hint asked on the card is known
-     already). It answers with each objective's level before and after (`moved`), the levels, and `wants`.
-   - **Page mode**: update the answer file (status `marked`, the answer, the mark) and the record in your folder, and
-     work out the levels with the rule.
+   where it is: `path:line`, and the guide's page, by its title (the reader has it on the Guide tab).
+5. **Record it**: `quiz_mark` with the `mark` (`correct`, `partly` or `wrong`; `unanswered` for a question the user
+   moved on from), and the `feedback`. Give `answer` when the answer came in a message typed in the thread rather
+   than on the card, and `hinted: true` if you gave a hint in a message (a hint asked on the card is known already).
+   It answers with each objective's level before and after (`moved`), the levels, and `wants`.
 6. **Say what changed**: "O3 is now solid", or "O3: one more correct answer, of another kind (Fix or Write)".
 
 ## The rule for knowing a subject
 
-The numbers of the rule are here, and only here. Change them here.
+The board works out the levels from the questions, with this rule: use its levels and say them. Its numbers are here
+and in the board (`RULE`, `apps/server/src/learning/decide.ts`): they change together.
 
 | Name        | Value  | Means                                                                                                 |
 | ----------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -322,107 +264,29 @@ Each objective is at one of three levels:
 - A **partly** right answer, and a right answer **with a hint**, move nothing. Say what was missing.
 - A right applied answer counts for each objective that the question was prepared to test.
 - You may add an objective when an answer shows a gap that the list missed, with the next free id, and tell the user.
-  You may be stricter than the rule. You may not be looser.
+  You may mark more strictly than the rule needs. You may not be looser.
 - **The subject is known** when every core objective is solid and the final task is passed.
 
-In board mode the board works out the levels from the questions; use its levels and say them.
+## The objectives
 
-## The objectives page
+The objectives are the board's (`learning_get` gives them; `learning_set` adds and changes them), five to nine for a
+subject. One objective to `learning_set`:
 
-The objectives are the `objectives` page of the guide document (the `learning-guide` skill writes it in this form), or
-of the document you made in "No guide". In board mode the same fields go to `learning_set`'s `objectives`, one each:
-
-| Column       | `learning_set`                                                                 |
-| ------------ | ------------------------------------------------------------------------------ |
-| Id           | `id`: `O1`. Leave it out to take the next free id                              |
-| Objective    | `text`                                                                         |
-| Core         | `core`: `true` for core, `false` for extra. Retired: `retired: true`           |
-| Where        | `refs`: a list (`["crates/roadbook-compiler/src/check.rs", "Checker::visit"]`) |
-| Kinds        | `kinds`: in lowercase (`["predict", "read"]`)                                  |
-| Checked with | `check`: the command, or `null` for reading                                    |
+| Field     | Is                                                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`      | `O1`. Leave it out to take the next free id. An id never changes and is never used again                                                                                                 |
+| `text`    | One thing the user can do, starting with a verb (say, predict, find, fix, write, explain, choose), specific enough that two people would agree whether an answer shows it                |
+| `core`    | `true` for core, `false` for extra. The subject is known when every core objective is solid                                                                                              |
+| `refs`    | Where it is in the code: a list (`["crates/roadbook-compiler/src/check.rs", "Checker::visit"]`)                                                                                          |
+| `kinds`   | At least two kinds that can test it, in lowercase (`["predict", "read"]`). An applied kind (Predict, Fix, Write) whenever the project has a way to check the answer by running something |
+| `check`   | The command that checks an applied answer, or `null` when only reading does                                                                                                              |
+| `retired` | `true` to take it out of the subject: it stays, with its questions, and counts for nothing                                                                                               |
 
 An objective given with an id that exists is changed (only the fields you give); one with a new id, or none, is
-added. Objectives are never deleted: retire one instead. Give the guide's slug as `guide` and the commit as
-`commit` in the same call.
-
-```markdown
----
-title: Objectives
-order: 98
----
-
-# Objectives
-
-| Id  | Objective                                       | Core  | Where in the code    | Kinds         | Checked with |
-| --- | ----------------------------------------------- | ----- | -------------------- | ------------- | ------------ |
-| O1  | <a thing the user can do, starting with a verb> | core  | `<path>`, `<symbol>` | Predict, Read | `<command>`  |
-| O2  | <…>                                             | extra | `<path>`             | Find, Explain | reading      |
-
-## The final task
-
-<one larger task that crosses the core objectives, and the command that checks it>
-```
-
-- **Id**: `O1`, `O2`, … An id never changes and is never used again. A retired objective stays, with "retired" in
-  the Core column.
-- **Objective**: one thing the user can do, starting with a verb (say, predict, find, fix, write, explain, choose),
-  specific enough that two people would agree whether an answer shows it. Five to nine for a subject.
-- **Core**: `core` or `extra`. The subject is known when every core objective is solid.
-- **Kinds**: at least two kinds that can test it. Include an applied kind (Predict, Fix, Write) whenever the project
-  has a way to check the answer by running something, and name that way in **Checked with**. "reading" there means
-  no command checks it.
-
-If a guide's `objectives` page lacks the Kinds or Checked with columns, add them before the first question, and tell
-the user.
+added. Objectives are never deleted: retire one instead. Give the commit as `commit` in the same call.
 
 ## The record
 
 Per subject: the objectives with their levels, and every question with its kind, what was expected, what the user
-answered, the mark, and whether they had a hint.
-
-**Board mode**: the board keeps it. Don't publish a `record` page.
-
-**Page mode**: the record is the `record` page of the guide document (or of the document you made in "No guide").
-
-- Read it at the start of a sitting, with `read_page`. If there is none, this is the first sitting: placement first.
-- Keep a working copy in your folder (`quiz/<subject slug>/record.md`) during the sitting.
-- Publish it with `publish_document`, the guide's slug, `mode: "merge"` and only the `record` page, so the guide's
-  other pages stay as they are. Publish at the end of a sitting (stop, or the end), and also after every five marked
-  questions, so a lost conversation loses little. The `message` says what the sitting did ("Sitting 3: O2 and O5
-  solid").
-- Put only marked questions in it. A prepared question that wasn't asked stays out of it.
-
-The `record` page, in this format (the next sitting reads it, so keep its headings and columns):
-
-```markdown
----
-title: Record
-order: 99
----
-
-# Record
-
-- Status: learning | paused | known
-- Commit: <the commit of the last sitting>
-- Placement: done | not yet
-- Final task: not yet | passed in Q<n>
-- Sittings: <n>, the last on <date>
-
-## Objectives
-
-| Id  | Objective | Core  | Level | Counting answers        |
-| --- | --------- | ----- | ----- | ----------------------- |
-| O1  | <text>    | core  | solid | Q2 (Pick), Q9 (Predict) |
-| O2  | <text>    | core  | shaky | Q5 (Read)               |
-| O3  | <text>    | extra | new   |                         |
-
-## Questions
-
-### Q1 · O2 · Pick · right
-
-- Asked: <date>, at <commit>. Hint: no.
-- Question: <the question as asked, with its code, options marked A, B, C>
-- Expected: <the expected answer>, decided by <path:line>
-- Answer: <what the user answered, or "I don't know">
-- Feedback: <what was right, what was missing, where it is>
-```
+answered, the mark, and whether they had a hint. The board keeps it, and shows it beside the thread: `learning_get`
+reads it, `quiz_ask`, `quiz_hint`, `quiz_mark` and `learning_finish` write it. A new conversation loses nothing.

@@ -48,6 +48,14 @@ As built in 6.8: the `expo` subscriptions a board has are listed in Settings and
 so); `push_answer_tokens` stays in the schema, unused; a push carries no `answer`, and the service worker has no Allow
 or Deny. The `IA_EXPO_*` variables and the receipt loop wait with Expo push.
 
+- **A host's own language servers** (HE-137): the guide's editors use the servers the board knows how to find
+  (`lsp/servers.ts`: the project's TypeScript, rust-analyzer, gopls, Pyright, clangd). A list in a host's settings, for
+  another language or another program, isn't there yet; nor a language server for the Code tab's files, which the same
+  area could serve.
+- **A guide's versions** (HE-137): a publish replaces the guide; the thread's checkpoints keep its files' history, and
+  nothing on the board shows an earlier version.
+- **The guide on the phone** (HE-137): the phone app shows a subject's thread, not its guide.
+
 ## Decisions taken in this plan
 
 Each could have gone another way. They are listed so that a different answer is one message away.

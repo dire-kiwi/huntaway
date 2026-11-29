@@ -456,6 +456,15 @@ The Learn pages (`components/learning/`), a subject's page (the thread's `TaskVi
 the thread, or a tab where there's no room), the quiz card (`task/thread/QuizCard.tsx`, with code blocks highlighted
 by `HighlightedCode.tsx`) and a learning thread's folded working. See [16-learning.md](16-learning.md#the-web).
 
+### As built in HE-137: a subject's guide
+
+A subject's page has a **Guide** tab (`TaskView`'s `extra`, a tab of the caller's own, shown while the route says so:
+`/p/<project>/learn/<subject>/guide/<page>`), drawn by `components/learning/guide/`: the page as Markdown with the
+board's fences, `editor` fences as Monaco editors on real files with the host's language servers, and the questions
+asked on a passage under it. Monaco is a chunk of its own (about 0.8 MB compressed), loaded when a guide's first editor
+is shown; a key typed in one isn't a shortcut of the board's (`shortcuts.ts` `forPage`). See
+[16-learning.md](16-learning.md#the-guide-on-the-web).
+
 ### As built in 4.8 (HE-5): web
 
 - **Wired** (the cuts M1/M2 left for merges and stacks), each through `@huntaway/client`'s mutations

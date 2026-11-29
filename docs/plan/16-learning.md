@@ -12,6 +12,11 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 4   | HE-129 | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
 | 5   | HE-130 | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
 
+**HE-137, 29 November 2026: the guide is the board's.** A subject's guide was a Docs document; it is now pages the
+board keeps, read on the subject's own page with the code in editors on the real files, and asked about in place
+("The guide", below). Docs is only something a subject may refer to. The skills are the board's alone now: the
+`learning-quiz` skill's page mode (a `record` page in Docs, for a task without the learning tools) is gone with it.
+
 Everything is behind the `learning` experiment (Settings → Experiments) until the trial on Roadbook is done: every
 `learning.*` RPC (and every method of `Learning`) is `Unavailable` (`what: "learning"`) while it is off.
 
@@ -56,8 +61,8 @@ the `learning-quiz` skill makes copies in the thread's folder for anything that 
 starts in seconds.
 
 `learning.create` makes the subject and its thread in one transaction (a `task` and a `learning` event), then sends the
-thread its start message as the user's (`learning/text.ts` `startMessage`: the subject, its scope, its guide or "write
-one first"). A thread that can't start (a host run with `--no-agents`) waits in To do; the subject is made all the
+thread its start message as the user's (`learning/text.ts` `startMessage`: the subject, its scope, that it has no guide
+yet and is to write and publish one, and the Docs document it refers to, if the user gave one). A thread that can't start (a host run with `--no-agents`) waits in To do; the subject is made all the
 same. `/new` in the thread starts a fresh conversation on the same subject: the record is in the tables.
 
 `learning.remove` deletes the thread first (`TaskDeletion`: its agent stopped, its folder and rows gone), then the
@@ -74,11 +79,15 @@ the agent, in this order:
   directory, the thread's own folder;
 - that the board keeps the record outside the conversation, so it calls `learning_get` first in every sitting, even
   when the conversation seems to have it all (a `/new` or a compaction loses nothing);
-- to work by `learning-guide` and `learning-quiz`, which the board gives the thread, in their board mode. An ACP agent
+- where its guide is (HE-137): on the board, written as files in `guide/` in its folder and published with
+  `guide_publish`, with editors on real files whose user's copies are in `edits/` there; never a Docs document;
+- to work by `learning-guide` and `learning-quiz`, which the board gives the thread. An ACP agent
   is given no skills (HE-69), so it's told it hasn't them and works from the guide and the tools' descriptions;
 - the learning tools, each in a line, as `mcp/tools/learning.ts` names them, with what ends a turn (`quiz_ask`,
   `quiz_hint`); how a card's answers arrive (`learning/text.ts` `answeredText`), and a typed reply given as
   `quiz_mark`'s `answer`; never the answer in a message before the mark; quiz questions only with `quiz_ask`;
+- how a question on the guide arrives (`guideQuestionText`), that it's answered with `guide_answer` and never in a
+  message, and that it isn't an answer to a quiz question;
 - what it isn't: it doesn't change the project (no edits, commits, pushes, pull requests or worktrees; what writes
   runs in a copy in its folder), and hands code work to a task with `create_task`;
 - the board's tools (`boardTools`), and that it asks with `request_user_input` and never moves its thread.
@@ -125,14 +134,16 @@ fields (`core` a boolean, kinds in lowercase, `check` null for reading) and that
 
 ## Data
 
-One migration, `2026-11-29-learning.ts`, and HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`).
-Every table is STRICT.
+One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`) and
+HE-137's `2026-12-01-learning-guide.ts` (the guide's two tables, and the subject's `guide_at`). Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs document it refers to, its slug), guide_at (HE-137: when its guide was last published), task_id (its thread), commit_sha, status, known_at, summary (HE-128), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
+| `learning_guide_pages` (HE-137) | subject_id (cascades), path (`index`, `how-it-runs`; the key with the subject), title, position (its place in the guide), content (Markdown), updated_at (when what it says last changed) |
+| `learning_guide_comments` (HE-137) | id, subject_id (cascades), number (`C<n>`, unique in the subject), page, quote (the passage), anchor (JSON: the words before it, or an editor's file and lines), messages (JSON: who said what, when), resolved, created_at, updated_at |
 | `tasks`               | `learning_subject_id`: the subject a learning thread is for                                                                                                                       |
 
 Decided here, where the plan's table differed:
@@ -205,6 +216,11 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
   final task's question id that passed).
 - `NewSubject`: `project_id`, `name`, `scope?`, `guide?`. `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`,
   `commit?`.
+- HE-137, in `learningGuide.ts`: `LearningSubject.guide_at`; `LearningGuide` (`learning.guide`: `published_at`,
+  `pages`, `comments`), `GuidePage` (`path`, `title`, `content`, `updated_at`), `GuideComment` (`number`, `page`,
+  `quote`, `anchor`, `messages`, `resolved`; `awaitsAnswer`), `GuideFileRef` (`root`: `repo` or `work`, `path`),
+  `GuideFile` (`content`, `edited`, `language`, `uri`), `EditorBlock` and `parseEditorFence`, `languageOf`,
+  `LANGUAGE_SERVERS` and `LanguageServerTicket`. Ids: `GuideCommentId`.
 
 **A question's `expected` and `check` are null in everything a client gets until it's marked** (`correct`, `partly`
 or `wrong`; an `unanswered` one may be asked again, so it keeps them back too): `Learning.subject` sends questions
@@ -234,6 +250,12 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
 | `quiz_hint`       | Learning threads | `hint`                                                                                                                            | For the open question the user asked a hint for (not answered yet): closes its card if it's still open, opens it again with the hint (`QuizCard.hint`, and below the prompt in the question's text), records `hinted` and the new `request_id`, and sets the run's `attention` as `quiz_ask` does |
 | `quiz_mark`       | Learning threads | `question?` (the open one by default), `mark`, `feedback?`, `hinted?`, `answer?`, `contested?`, `expected?`                       | Records the mark and the feedback (hinted if the card's hint was asked, or `hinted`); `answer` for one given in a message. Closes the card if it's still open. Answers with `moved` (each objective's level before and after), the levels and `wants` |
 | `learning_finish` | Learning threads | `summary?`, `paused?`                                                                                                             | Known: refused with `wants` until `decide` says known; then status `known`, `known_at` and `summary`. Paused: open questions marked `unanswered` and their cards closed, status `paused`, its summary kept |
+| `guide_publish` (HE-137) | Learning threads | `pages?`: the pages in reading order                                                                                       | The pages in the thread's `guide/` folder, checked, made the subject's guide ("Publishing", below). Refused with every error while one page is wrong |
+| `guide_answer` (HE-137)  | Learning threads | `comment` (`C3`), `answer` (Markdown)                                                                                      | The agent's answer under a question of the guide. A quiz question that was waiting has its card opened again (`Quiz.reopen`), and the run's attention set as after `quiz_ask` |
+
+HE-137: `learning_get` also gives `guide` (when it was published, its pages, where they're written) and
+`guide_questions` (the questions on the guide whose last word is the user's: `C<n>`, the page, the passage, what was
+said).
 
 - **Offered only to learning threads** (`LearningOnly`): a run's tool list comes from its audience (`ToolAudience` in
   `packages/shared`: `review`, `learning`, or `thread` for any other), which the launch records in `mcp-run.json`
@@ -295,6 +317,12 @@ otherwise asks about the first objective not solid that the last question wasn't
 subject is known after five answers. To try it: a test server with the fake claude, the experiment on, and a subject
 whose scope is `fake-quiz`.
 
+HE-137: a scope that says `fake-guide` has it write a guide first (`guide/index.md` with an `answer` fence and an
+editor on `work:exercises/first.ts`, which it writes too; `guide/how-it-runs.md`, with an editor on `repo:<path>` when
+the scope names one so) and publish it; a question on the guide is answered with `guide_answer` ("fake answer for
+C<n>…"). `packages/testing/bin/fake-lsp` is a stand-in language server (hovers, definitions, completions, an error on
+each line with `fake-error`), put by a test where the board looks for the project's own.
+
 ## The web
 
 HE-130. All of it shows only while the experiment is on (`experimentsAtom` has `learning`); the host refuses the RPCs
@@ -321,19 +349,21 @@ own `HostSettings.experiments` as its board has them, which an older build never
 | `/p/<project>/learn`               | The project's Learn page (`learning/LearnPage.tsx` `ProjectLearnPage`): its subjects, New subject         |
 | `/profile/<name>/learn`            | The profile's (`ProfileLearnPage`): every subject of its projects, on each host it's on, each with its project |
 | `/p/<project>/learn/<subject>`     | The subject's page (`learning/SubjectPage.tsx`)                                                           |
+| `/p/<project>/learn/<subject>/guide/<page>` | HE-137: the subject's page on its Guide tab, at a page of the guide (its first without `<page>`) |
 
-`router.ts` has them as `learn` (`projectId`, `subject?`) and `profileLearn` (`profile`). A learning thread's own link
+`router.ts` has them as `learn` (`projectId`, `subject?`, `guide?`: the page being read) and `profileLearn` (`profile`). A learning thread's own link
 (`/t/<id>`) moves on to its subject's page (`App.tsx`, as other threads move on to their boards). The sidebar links
 them: a project's row has a Learn button beside it (`ProjectRow`, shown on hover, while its Learn page is open, and
 always in the narrow layout), and the profile's pages have **Learn** (`PluginEntries.tsx` `LearnEntry`).
 
 - **A subject's row** (`SubjectRow`): its name, status, whether its thread is running or asks ("A question is
   waiting", its thread in Needs attention), its scope, a bar of its levels (`LevelBar`) and "3 solid · 1 shaky · 2
-  new" (`learning.ts` `levelsText`), "Last sat" (`last_asked_at`), its guide (the docs plugin's page,
+  new" (`learning.ts` `levelsText`), "Last sat" (`last_asked_at`), **Guide** (HE-137: its guide on the board, once
+  published; "No guide yet" before), **Docs** (the document it refers to, the docs plugin's page
   `/docs/<profile id>/d/<slug>`), and Continue (Open once known).
-- **New subject** (`NewSubject.tsx`): the name, what it should cover and what for (the scope), and the guide: _Write
-  one first_ (none) or _Use an existing guide_, a link to a Docs document or its slug (`guideSlug` takes the slug out
-  of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
+- **New subject** (`NewSubject.tsx`): the name, what it should cover and what for (the scope), and **Docs to work
+  from** (HE-137: the agent always writes the guide): _The code alone_ (none) or _A Docs document too_, a link to it or
+  its slug (`guideSlug` takes the slug out of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
   subject's page. `Conflict` is said as "<project> has a subject called that already".
 - **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
   (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
@@ -343,8 +373,8 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
   (`needsText`) and its questions, those counting towards it marked), the final task's questions, the retired
   objectives folded, and **Remove subject**, which asks first (`learning.remove`, then the Learn page). A subject
   whose thread was deleted shows the column alone.
-- **The thread in the task view** (`isLearningThread`): its tabs are Thread, Terminal and Details (no Changes, Code or
-  Review); it opens on Thread in any status (`openingTab`); no Start button (its start message is sent when it's made);
+- **The thread in the task view** (`isLearningThread`): its tabs are Guide (HE-137, on its subject's page), Thread,
+  Terminal and Details (no Changes, Code or Review); it opens on Thread in any status (`openingTab`); no Start button (its start message is sent when it's made);
   its breadcrumb and Back go to the project's Learn page. It's _lasting_ (`taskFacts`): no status list, merge, pull
   request or worktree in Details, which says what a learning thread is.
 
@@ -390,6 +420,176 @@ No card yet (phase 3). The phone app draws a quiz question as a board question: 
 choices, and a box for a typed answer, which answer it as the web's card does. Its thread shows the agent's steps
 folded already.
 
+## The guide
+
+HE-137. A subject's guide is the board's own: pages of Markdown its agent writes and publishes, read on the subject's
+page, with the code in editors on the real files and the reader's questions answered in place. It replaces the Docs
+document a guide was (HE-126): Docs showed excerpts that were copies, had no editor, and its comments went to whichever
+task published the document rather than to an agent that answers.
+
+Decided here:
+
+- **Written as files, published by a tool.** The agent writes each page as a Markdown file in `guide/` in its
+  thread's folder, with its ordinary file tools (a page is edited, not sent whole in a tool call), then calls
+  `guide_publish`, which reads the folder, checks it and copies the pages into the board's tables. So the page a user
+  reads is one that passed the checks, a half-written file is never on the page, and a thread deleted some other way
+  leaves the guide with its subject.
+- **No versions.** A publish replaces the guide. A page whose title and content didn't change keeps its `updated_at`.
+  The thread's own checkpoints have its files' history.
+- **Markdown with fences, not MDX.** A guide is drawn by the thread's Markdown renderer (GFM), so nothing in it can
+  run, and a fence is something an agent writes correctly.
+- **The reader's edits are copies.** Nothing the reader types reaches the repository or the agent's files.
+- **One agent answers.** A question on the guide goes to the subject's own thread: the agent that wrote the guide,
+  with the record and the code at hand. It costs one thing, handled below: the question is a message in the thread,
+  which moves the conversation past an open quiz card.
+
+### Publishing
+
+`Guide.publish` (`learning/Guide.ts`; `guide_publish`), for the subject of the thread that calls it:
+
+- **The pages** are the `.md` files under `guide/` in the thread's folder (`<data dir>/documents/<task id>/guide`). A
+  page's path is its file's without `.md` (`index`, `ideas/how-it-runs`; each part letters, digits, `.`, `-`, `_`), its
+  title its first `# heading` outside a fence (else its path).
+- **Their order** is `pages`, as given (each must be there; a file it leaves out isn't published, and is said so);
+  without it, `index` first and the rest by name. At most 40 pages, each at most 200,000 characters.
+- **What refuses it** (every error at once, nothing published): no pages; a page listed that isn't there, or twice; an
+  empty page; an `editor` fence that can't be read (`parseEditorFence`), whose file isn't there, isn't text or leads
+  outside its root, or whose `lines` aren't in the file.
+- **What it warns of** (published all the same, in `warnings`): no `index` page; a page with no title; an `editor`
+  fence with text inside it; an empty `answer` fence; a Docs component (`<Details>`, `<Callout>`…); a page over 2,000
+  words; a file under `guide/` whose name can't be a page's.
+- It writes the pages (`GuideRepo.replacePages`) and the subject's `guide_at` in one transaction, and emits `learning`.
+
+`learning/guideText.ts` (pure, `guideText.test.ts`) has the reading of a page: `fencesOf`, `titleOf`, `wordsIn`,
+`pagePathOf`, `orderPages`, `checkPage`.
+
+### The fences
+
+| Fence                                                                                                        | Draws                                           |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| ` ```editor repo:<path> ` or `work:<path>`, then `lines=12-30`, `height=<3 to 40>`, `title="…"`, `readonly` | A code editor on the file ("Editors and files") |
+| ` ```answer `                                                                                                | Its Markdown, folded behind "Show the answer"   |
+| ` ```mermaid `                                                                                               | The diagram, as an image                        |
+| any other                                                                                                    | The code, highlighted (Shiki, as a quiz card's) |
+
+`parseEditorFence` (`packages/contracts`) reads what follows `editor`, for the server's check and the web's editor
+alike. An image is a link, as in a thread.
+
+### Editors and files
+
+An editor is on a file of one of two roots (`GuideFileRef`): `repo`, the project's repository (`repo_path`), read as it
+is now; or `work`, the thread's own folder, for what the agent wrote (an exercise's starter).
+
+`GuideFiles` (`learning/GuideFiles.ts`):
+
+- **A path is taken only inside its root**: no empty part, `.`, `..`, backslash or NUL, nothing of the repository's
+  `.git`, and its real path (symbolic links followed) under the root's. A file over 1,000,000 bytes, or with a NUL in
+  it, is refused (`Invalid`); one that isn't there is `NotFound`.
+- **What the user types is their own copy**, `edits/<root>/<path>` in the thread's folder, written a moment after the
+  last key (`learning.saveFile`). Neither the repository nor the agent's file is ever written. `learning.file` gives
+  the copy when there is one (`edited`), `learning.resetFile` drops it, and text saved that is the file's own drops it
+  too. The agent reads the copy to see what the user did (its prompt and the question's message say where).
+- `GuideFile.uri` is the file's own `file://` address on its host: what a language server knows it by, and what the
+  web names its model by.
+- A subject whose thread is gone has no folder: its repository files are read, and nothing can be kept.
+
+### Language servers
+
+`lsp/` (`LanguageServers.ts`, `servers.ts`, `framing.ts`, `initialize.ts`), an area of its own just above `learning`:
+the board's code editors ask the host's own language servers what a name is, where it's defined and what's wrong with
+what was typed.
+
+- **The servers the board knows** are `LANGUAGE_SERVERS` in `packages/contracts` (the id, the name, the languages:
+  what a client keys its connection on), and how a host finds each is `servers.ts`, in order:
+
+  | Server       | Languages                                    | Looked for                                                                                                                                                                                                                                                             |
+  | ------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `typescript` | TypeScript, JavaScript, their React dialects | The repository's own `node_modules/.bin/tsc --lsp --stdio` when its `typescript` is 7 or later (whose `tsc` is a language server); then `typescript-language-server --stdio`, `tsgo --lsp --stdio`, `vtsls --stdio`, each the repository's own first, then the host's PATH |
+  | `rust`       | Rust                                         | `rust-analyzer`, told to build into `<thread folder>/.lsp/rust-target`, so its checks don't write the repository's `target/`                                                                                                                                           |
+  | `go`         | Go                                           | `gopls`                                                                                                                                                                                                                                                                |
+  | `python`     | Python                                       | `basedpyright-langserver`, `pyright-langserver` (`--stdio`), `pylsp`                                                                                                                                                                                                   |
+  | `clangd`     | C, C++                                       | `clangd`                                                                                                                                                                                                                                                               |
+
+  A host with none of a server's programs answers `Unavailable` (`what: "language server"`) with what to install. Not
+  yet: a host's own list of servers in its settings ([14-dropped-and-open.md](14-dropped-and-open.md), Deferred).
+
+- **A ticket, then a socket**, as a terminal's: `learning.languageServer` (`Guide.languageServer`,
+  `LanguageServers.open`) gives a `LanguageServerTicket` (single use, a minute), and `GET /api/lsp/<ticket>`
+  (`http/lsp.ts`, `LanguageServers.serve`) starts the server in the repository, with the agents' environment, and
+  relays: a text frame is one JSON-RPC message, which `framing.ts` gives its `Content-Length` header on the way in and
+  cuts out of the server's output on the way back. The path is one a hub's relay carries (`hosts/Relay.ts`).
+- **One process to a socket.** It is stopped when the socket closes. The client says `ping` (a frame that isn't the
+  protocol's, never passed on) every 20 seconds; one silent for two minutes is closed (1001), so a browser that went
+  away leaves no server running. A server that can't start or that stops closes the socket with 1011 and its last
+  line of stderr.
+- **The host says where the server works** (`initialize.ts` `rooted`): the client's `initialize` request is given the
+  repository as `rootUri`, the repository and the thread's folder as `workspaceFolders`, and the board's
+  `initializationOptions` for the server, before the server reads it. Monaco's client names no root.
+- Needs `operate`: a language server runs the project's own build scripts and macros, as its agents do.
+
+### Questions on the guide
+
+A question is a `GuideComment` on a page: the passage it's about (`quote`), where that is (`anchor`: the words just
+before it, or an editor's file and lines), and what was said under it since (`messages`, by `user` or `agent`).
+
+- **Asked** with `learning.ask` (`Guide.ask`): kept (`C<n>`, numbered in its subject), then sent to the subject's
+  thread as the user's message (`learning/text.ts` `guideQuestionText`): "A question on the guide, C3, on the page
+  `checks`, about:", the passage quoted, the question, and "Answer with `guide_answer` (comment C3)…". One asked in an
+  editor names the file and lines, and where the user's copy of the file is if they have one. A message that can't be
+  sent (no agents) leaves the question waiting: `learning_get` lists those (`guide_questions`).
+- **Answered** with `guide_answer` (`Guide.answer`): the agent's message is added under it. `learning.reply` says more
+  under it (and opens it again); `learning.resolve` folds it away or opens it; `learning.removeComment` deletes it.
+  Each emits `learning`.
+- **The open quiz card.** The question is a message in the thread, and a card can't be answered once the conversation
+  has moved past it (`Questions.answer`'s `moved_on`). So after `guide_answer`, `Quiz.reopen` opens the open
+  question's card again when it can't be answered any more (settled, or moved past): the old one closed as replaced,
+  the new one with the same question and its hint, the record's `request_id` the new card's, and the run's attention
+  set as after `quiz_ask`. The question itself is untouched: not answered, not marked.
+- **A page published again** keeps its questions: each is looked for where its passage is now ("The guide on the
+  web"). One whose passage is gone is listed at the page's end.
+
+### The guide on the web
+
+`components/learning/guide/`. A subject's page (`SubjectPage`) gives its thread's `TaskView` a tab of its own
+(`extra`: **Guide**, first of the tabs, shown while the route is `/p/<project>/learn/<subject>/guide/<page>`; the
+column of objectives isn't beside it). A subject whose thread was deleted shows its guide alone, to read.
+
+- **`GuideView`**: the pages listed beside the one being read (a menu above it where there's no room: under 760
+  pixels), a dot beside a page with a question waiting, the Docs document the subject refers to, and Previous and Next
+  under the page. With no guide yet, what one will be.
+- **`GuideMarkdown`**: the page through `react-markdown` with a plugin of its own (`withSlots`), which numbers the
+  page's top-level blocks (`data-block`) and puts after each a slot for the questions asked about it, so a question's
+  thread is under the paragraph it's about. `anchors.ts` (pure, unit-tested) says where a question goes: its editor's
+  block, else the block that has its passage after the words that came before it, else the first block that has the
+  passage; text is compared without white space. The passages asked about are marked with the CSS Custom Highlight
+  API (`::highlight(guide-asked)`), found again as the page's text is drawn again, so the page's DOM is React's alone.
+- **Asking**: selecting text in a block offers **Ask about this** beside the selection; it opens a box under that
+  block with the passage quoted (`Thread.tsx` `AskBox`; Ctrl+Enter sends). An editor has the same on its toolbar, for
+  the lines selected in it, and **Check my work** once the file is edited. **Ask about this page** is at its end.
+- **A question's thread** (`CommentThread`): the passage, what was asked, "The subject's agent is answering…" until
+  the answer is there (Markdown, its code highlighted), Reply, Resolve (it folds to a line) and Delete.
+- **`EditorBlock`** reads the file (`learning.file`) and shows it plain while Monaco loads; **`MonacoEditor`** (a
+  chunk of its own, with `monaco.ts` and `lsp.ts`) is the editor: the file's model, named by its `file://` address;
+  the lines the guide is about marked, and the editor as tall as them (3 to 18 lines, 40 when made taller); what is
+  typed kept after 700 ms (`learning.saveFile`), with "your copy" and **Reset** on its toolbar; read-only when its
+  fence says so or the subject has no thread. A definition in another file is shown in the same editor, read-only, with
+  **Back** (`monaco.ts` `onOpen`, Monaco's editor opener).
+- **`monaco.ts`** imports the editor, every feature and every language's colours (`monaco-editor/editor`,
+  `features/register.all`, `languages/definitions/register.all`), and not Monaco's own language services, whose
+  TypeScript one would answer beside the host's from the open file alone. Its colours are the board's as they are now
+  (the profile's tint).
+- **`lsp.ts`**: one connection to a server for a subject (`serverOf`), kept while an editor uses it and 45 seconds
+  after, opened again when it drops (four tries), with Monaco's own client for language servers (`monaco-editor`'s
+  `lsp`, imported by itself as `monaco-lsp-client`: `vite.config.ts`) speaking over it. Between the two, the session:
+  gives a server only the documents that are its own (the client opens every model in every server) and answers its
+  requests about any other with nothing; names a document as the host does (the client lower-cases a document's
+  address when it opens it and not when it asks about it, which names two files on a file system that tells case
+  apart); loads the files a definition or a reference leads to (`learning.file`) before the client is told of them,
+  leaving out those outside the repository and the folder; and sends a server that takes whole documents the whole
+  document on a change (the client sends only what changed). The client has no way to stop: the session disposes
+  what it registered (`Client.dispose`). When the subject on screen changes, the models and connections of the one
+  before go (`enter`): what was typed in a file is one subject's.
+
 ## RPCs and the event
 
 `LearningRpcs` (`packages/contracts/src/rpc/learning.ts`), in `HostRpcs`, served by `rpc/learning.ts` on the board and
@@ -404,6 +604,25 @@ on the read-only server (where the experiment is off, so its reads are `Unavaila
 | `learning.remove`   | `id`                            | nothing                 | NotFound, Unavailable                    |
 
 `subjects` and `subject` need `read`; the rest `operate`. Subjects are listed oldest first.
+
+HE-137, `GuideRpcs` (`rpc/learningGuide.ts` in both packages; in `HostRpcs`; on the read-only server its reads are
+`Unavailable`, as the subjects'):
+
+| RPC                       | Payload                            | Gives                  | Errors                                                                              |
+| ------------------------- | ---------------------------------- | ---------------------- | ----------------------------------------------------------------------------------- |
+| `learning.guide`          | `id` (the subject's)               | `LearningGuide`        | NotFound, Unavailable                                                               |
+| `learning.ask`            | `id`, `question: NewGuideQuestion` | `GuideComment`         | NotFound, Invalid, Unavailable (also `what: "learning thread"`: its thread is gone) |
+| `learning.reply`          | `id` (the question's), `text`      | `GuideComment`         | NotFound, Invalid, Unavailable                                                      |
+| `learning.resolve`        | `id`, `resolved`                   | `GuideComment`         | NotFound, Unavailable                                                               |
+| `learning.removeComment`  | `id`                               | nothing                | NotFound, Unavailable                                                               |
+| `learning.file`           | `id`, `file: GuideFileRef`         | `GuideFile`            | NotFound, Invalid, Unavailable                                                      |
+| `learning.saveFile`       | `id`, `file`, `content`            | `GuideFile`            | NotFound, Invalid, Unavailable                                                      |
+| `learning.resetFile`      | `id`, `file`                       | `GuideFile`            | NotFound, Invalid, Unavailable                                                      |
+| `learning.languageServer` | `id`, `language`                   | `LanguageServerTicket` | NotFound, Unavailable (`what: "language server"`: the host has none for it)         |
+
+`guide` and `file` need `read`; the rest `operate`. The web's `learning.guide` is read again on the subject's `learning`
+events (`invalidate.ts`); an editor's saves call `learning.saveFile` without reading every learning query again
+(`callRpc`), and read their own file again.
 
 The board event `learning` (`LearningChanged`: `profile_id`, `project_id`, `subject_id`, `removed`) is emitted after
 each change commits: made, changed, removed, and (HE-128) a question asked, answered or marked, which changes levels. It carries
@@ -421,7 +640,11 @@ board tools use it.
   `SubjectNotFound` is its own error; the handler maps it, `ProjectNotFound` and `ProfileNotFound` to `NotFound`.
 - `LearningRepo.ts`: the repository (above).
 - `decide.ts`: the rule.
-- `text.ts`: the thread's start message.
+- `text.ts`: the thread's start message, the card's answers, a question on the guide.
+- `Quiz.ts`: what the learning tools do (HE-128), and `reopen` (HE-137).
+- HE-137: `Guide.ts` (the guide's service: `get`, `ask`, `reply`, `resolve`, `removeComment`, `file`, `saveFile`,
+  `resetFile`, `languageServer`, and the tools' `publish`, `answer`, `brief`), `GuideRepo.ts`, `GuideFiles.ts`,
+  `guideText.ts`; and `lsp/`, the area just above it, which it starts language servers with.
 
 ## Tests
 
@@ -464,3 +687,18 @@ board tools use it.
 - HE-133, several hosts: `apps/web/tests/ui/learningHosts.test.mjs` (a hub with Learning and a linked host without it,
   the same profile on both: one "No subjects yet", the host named as left out, no error, no Learn button beside its
   project, its project's Learn page saying why; then, with Learning on there too, its subject in the one list).
+- HE-137, the guide: `learning/guideText.test.ts` (a page's fences, title, name and order, its checks; an `editor`
+  fence read and refused); `learning/Guide.test.ts` (through `TestMcp`: published only once every page and editor
+  checks out, in the order given, an unchanged page keeping its time; files read, the user's copy kept apart and
+  dropped, nothing outside a root by a path or a link; a question sent to the agent with its passage, answered under
+  it, on an editor's lines with the copy's place, resolved, said more under, removed; a quiz card opened again after a
+  question on the guide; refused while off); `lsp/framing.test.ts` (the framing however it's chunked, a stream that
+  isn't the protocol's, the servers the board knows, a client's `initialize` given the host's folders);
+  `tests/e2e/guide.test.ts` (a whole server with the fake claude and the fake language server: the guide published,
+  an editor's file and copy, the socket by its ticket with `initialize`, diagnostics and a hover, a ticket used once, a
+  question answered and the waiting card opened again and answered); `ReadOnlyMain.test.ts` (its reads unavailable
+  there). The web: `tests/unit/learningGuide.test.ts` (where a question is shown, the guide's addresses, an editor's
+  height) and `tests/ui/learningGuide.test.mjs` (the Learn row's link, the pages, an answer folded, an editor with the
+  language server: typed in, diagnosed, hovered, kept and reset; a passage asked about and answered under it, marked,
+  resolved; a repository file's editor; the waiting card open again in the thread; back to the page being read; a
+  subject with no guide).

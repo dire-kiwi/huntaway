@@ -115,7 +115,8 @@ A terminal is relayed the same way: `terminal.open` on the host's session return
 client reaches `/api/terminal/<ticket>` through a relay ticket whose path is that terminal. As built (HE-74): the client's
 `hostSocketUrl(host, path)` (`packages/client/src/session/sessions.ts`) asks `hub.hosts.openRelay({ host_id, path })`
 for a host that isn't the page's own, and the Terminal tab opens that. A task's browser stream (`/api/browser/<ticket>`)
-is relayed the same way (HE-93), its size and start address in `browser.open` since the relay passes no query on.
+is relayed the same way (HE-93), its size and start address in `browser.open` since the relay passes no query on. So is a
+language server's socket (`/api/lsp/<ticket>`, HE-137).
 
 What this removes: the JSON-only HTTP proxy with its body limits and status rewriting, the tunnel's request and
 stream frames, the event socket's mixed-in call frames, `host_id` stamping of events, and the rule that uploads must

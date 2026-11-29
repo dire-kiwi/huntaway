@@ -96,7 +96,7 @@ Exact versions go in the pnpm catalog. These are the ones checked by the spike.
 | `sharp`                         | ^0.35    | server             | Document images to AVIF, as now                                                       |
 | `@dire-kiwi/docs-huntaway`      | 0.4.0    | server             | The docs plugin (HE-42, 15-plugins.md), which brings `@dire-kiwi/docs-render` 0.7.0   |
 | `react`, `react-dom`            | ^19.3    | web                | As now                                                                                |
-| the web app's other dependencies | as now  | web                | `@xterm/*`, `shiki`, `mermaid`, `react-markdown`, `remark-gfm`, `lucide-react`, `clsx`, `qrcode-generator`, Tailwind 4 |
+| the web app's other dependencies | as now  | web                | `@xterm/*`, `shiki`, `mermaid`, `react-markdown`, `remark-gfm`, `lucide-react`, `clsx`, `qrcode-generator`, Tailwind 4; `monaco-editor` (HE-137: a guide's code editors, with its own client for language servers) |
 | `electron`                      | ^45      | desktop            | As now                                                                                |
 | `@a2ui/agent`, `@a2ui/web_core`, `@a2ui/react` | 0.1.0, 0.15.0, 0.15.0 | a2ui, web | HE-77: A2UI Express (parser, prompt generator, renderer state), the catalogs and processor, the React renderer. `zod` 3.25 is their peer |
 

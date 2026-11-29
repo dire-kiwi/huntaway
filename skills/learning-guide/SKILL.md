@@ -2,10 +2,11 @@
 name: learning-guide
 description: >
   Write a guide that teaches the user one subject of a project whose code they didn't write (agents did): what it
-  does, how it works, real code from the repository, a walkthrough, exercises, and a list of objectives that the
-  learning-quiz skill then tests. Publishes it as a Docs document labelled `learning`. Use when the user asks to learn
-  or understand a part of a project, asks for a guide, a tutorial or study notes on it, starts a learning subject, or
-  types /learning-guide followed by a subject such as "Roadbook: the language".
+  does, how it works, the real code in editors the reader can explore and change, a walkthrough, exercises, and a list
+  of objectives that the learning-quiz skill then tests. Publishes it to the Huntaway board, on the subject's own page,
+  and answers the questions the reader asks on it. Use in a learning subject's thread when the subject has no guide,
+  when the user asks for a guide, a tutorial or study notes on it, asks a question on the guide, or types
+  /learning-guide.
 ---
 
 # Learning guide
@@ -15,42 +16,40 @@ code, and they want to understand it well enough to make decisions about it. The
 **objectives**: things the reader can do when they know the subject. The `learning-quiz` skill quizzes the reader on
 those objectives.
 
+The guide is **on the board**, on the subject's page (its **Guide** tab), not a Docs document. The reader reads it
+there, with the code in **editors** on the real files: they point at a name to see what it is, follow it to its
+definition, and change the code to try something. They can select any text and **ask about it**: the question comes to
+you, and your answer shows under that passage.
+
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
-`huntaway` server (`list_tasks`, `get_task`, `request_user_input`, `learning_get`, `learning_set`) and the `docs`
-server (`publish_document`, `get_document`, `read_page`, `list_documents`). Your agent can show these names with a
-prefix, such as `mcp__docs__publish_document`.
+`huntaway` server (`learning_get`, `learning_set`, `guide_publish`, `guide_answer`, `list_tasks`, `get_task`,
+`request_user_input`). Your agent can show these names with a prefix, such as `mcp__huntaway__guide_publish`. The
+`docs` server (`get_document`, `read_page`) is only for reading a Docs document the subject refers to.
 
 Beside this file:
 
-- `template/`: the guide's pages, to copy and fill in. `template/README.md` says what each page is for.
+- `template/`: the guide's pages, to copy and fill in. `template/README.md` says what each page is for, and shows the
+  board's fences.
 - `checklist.md`: the checks to do before each publish.
 
 ## Before you start: what you have
 
-Find out these three things and keep them in mind:
-
-1. **The board's learning tools.** If you have `learning_get`, you are in a subject's own learning thread, and the
-   board keeps the subject and its objectives: `learning_get` gives the subject's name, scope and guide, and
-   `learning_set` registers the objectives. In another task of the project you may have `learning_set` only: it
-   registers objectives for a subject that already exists on the project's Learn page, named as it is there. If you
-   have neither, or the subject isn't on the Learn page, the guide's `objectives` page is the only list of objectives.
-   Do the steps below the same way in each case. Only steps 6 and 7 are different.
-2. **The repository.** In a task of a project, the repository is your working directory or a directory you can
-   read. In a scratch task, you can read the repository but you must not change it: you work in the task's own folder.
-   Never edit, build into or commit to the repository to write a guide. Commands that only read (`git log`, `grep`,
-   the project's own read-only commands) are fine. If a command writes files (a build, a test run with outputs), run
-   it on a copy in a folder of your own, made without writing to the repository
-   (`git -C <repository> archive <commit> | tar -x -C <folder>`; not `git worktree add`, which writes into the
-   repository's `.git`), or don't run it. To show the code working (worked examples, exercises), write
-   small scripts in a folder of your own outside the repository that import the project's code, and run them from
-   there. Code run in place from the repository (`node -e 'import("./src/x.ts")…'` from a package's folder) is fine
-   when it writes nothing.
-3. **Interactive replies.** If the board told you that you can reply with UI (A2UI), you can ask the step 1 question
+1. **The subject's thread.** You have `guide_publish` only in a subject's own learning thread (made on the project's
+   Learn page). If you don't have it, you can't publish a guide from here: tell the user to make the subject on the
+   project's Learn page (**New subject**), which starts its thread, and stop. `learning_get` gives the subject's name
+   and scope, its objectives, the guide's pages so far, and the questions on the guide that wait for your answer.
+2. **Your folder.** Your working directory is the thread's own folder. The guide's pages are files in `guide/` there,
+   and an exercise's starter is a file there too. Write there freely.
+3. **The repository.** You can read it, and you must not change it. Never edit, build into or commit to the
+   repository. Commands that only read (`git log`, `grep`, the project's own read-only commands) are fine. If a
+   command writes files (a build, a test run with outputs), run it on a copy in your folder, made without writing to
+   the repository (`git -C <repository> archive <commit> | tar -x -C <folder>`; not `git worktree add`, which writes
+   into the repository's `.git`), or don't run it. To show the code working (worked examples, exercises), write small
+   scripts in your folder that import the project's code, and run them from there.
+4. **Interactive replies.** If the board told you that you can reply with UI (A2UI), you can ask the step 1 question
    as a short form. If it didn't, ask it as plain text.
 
-Write down the commit you read: `git rev-parse --short HEAD` in the repository. If you are in a task's worktree
-whose branch hasn't changed the subject's files, use the commit of the branch it came from (`git merge-base HEAD
-<main branch>`), since the task's own commits may never reach the main branch. The commit's date is
+Write down the commit you read: `git rev-parse --short HEAD` in the repository. The commit's date is
 `git log -1 --format=%cd --date=short <commit>`. The guide names this commit.
 
 ## The steps
@@ -74,7 +73,9 @@ If the board wants you to call `request_user_input` before you wait for the user
 Read the subject from what it does to where it is:
 
 - **The code**: the entry points, the main types and functions, and what calls what.
-- **The project's documentation**: READMEs, design notes, the plan, comments that give reasons.
+- **The project's documentation**: READMEs, design notes, the plan, comments that give reasons. If the subject refers
+  to a Docs document (`learning_get`'s `subject.guide`, a slug), read it with the `docs` server: it is a source, to be
+  checked against the code like any other.
 - **The tests**: they show what the code must do, and they give real examples.
 - **The board**: the tasks that built this part (`list_tasks` on the project, then `get_task` on the relevant ones)
   say why it is the way it is. The code doesn't say that. `git log --follow` on the main files gives the commits,
@@ -96,45 +97,89 @@ nine objectives, it is too big: propose two or more subjects instead, and say wh
 
 ### 4. Write
 
-Copy `template/` and fill it in. Follow the rules below. Write the pages in MDX (the folded answers use `<Details>`),
-except `objectives`, which is plain Markdown.
+Copy `template/`'s pages into `guide/` in your folder and fill them in: one Markdown file to a page
+(`guide/index.md`, `guide/<idea>.md`, `guide/walkthrough.md`, `guide/exercises.md`). A page's name is its file's name
+without `.md`, and its title is its first `# heading`. Follow the rules below.
 
-In MDX, `<` and `{` in ordinary text start a component or an expression, and the page is rejected. Put every `<tag>`,
-`</tag>`, `{…}` and `a < b` that isn't in a code block inside backticks (`` `</a2ui>` ``). Code blocks are safe.
+A page is GitHub's Markdown, with Mermaid diagrams in ` ```mermaid ` fences, and two fences of the board's own:
+` ```editor ` (see "Editors") and ` ```answer ` (an answer the reader opens when they have thought: use it for
+"Check yourself" and for an exercise's solution). It is not MDX: Docs' components (`<Details>`, `<Callout>`) aren't
+drawn. An image is shown as a link.
 
 ### 5. Publish
 
-Do the checks in `checklist.md`, then call the docs server's `publish_document`:
+Do the checks in `checklist.md`, then call `guide_publish` with `pages`, the pages in reading order by name:
+`["index", "<idea>", …, "walkthrough", "exercises"]`. It reads `guide/`, checks every page, and makes them the
+subject's guide.
 
-- **slug**: `learning-<project>-<subject>` in lowercase with hyphens, for example
-  `learning-state-machines-roadbook-language`. Use the same slug for every later version.
-- **title**: `<Subject> (<project>)`, for example `Roadbook: the language (state-machines)`.
-- **folder**: the project's name, as the board shows it.
-- **labels**: `learning`, and the project's name.
-- **message**: what this version is (the first version, or what changed).
-
-Fix every error and warning that `publish_document` returns, and publish again until it has none. An error on one page
-rejects the whole version: publish all the pages again once it is fixed.
+It **refuses**, and says what to fix, when a page can't be read or an editor's file or lines aren't there: nothing is
+published until every page is right. Fix every **warning** it returns too, and publish again until it has none.
+Nothing changes in the guide until you call it: after any change to a page, publish again.
 
 ### 6. Hand over the objectives
 
-- **With the board's learning tools**: call `learning_set` with the guide's slug (`guide`), the commit (`commit`) and
-  the `objectives`, each with the same id as on the `objectives` page:
-  `{ "id": "O1", "text": "…", "core": true, "refs": ["<path>", "<symbol>"], "kinds": ["predict", "read"], "check": "<command>" }`.
-  `core` is `false` for an extra objective, the kinds are in lowercase, and `check` is `null` when only reading
-  checks it. In the subject's own thread, that is all. In another task, also give the subject's name as `subject`:
-  if the board answers that there is no such subject, the `objectives` page is the hand-over, and the subject's
-  thread registers it at its first sitting.
-- **Without them**: the `objectives` page is the hand-over. Don't create a `record` page. The `learning-quiz` skill
-  creates it at the first sitting.
+Call `learning_set` with the commit (`commit`) and the `objectives`:
+`{ "id": "O1", "text": "…", "core": true, "refs": ["<path>", "<symbol>"], "kinds": ["predict", "read"], "check": "<command>" }`.
+`core` is `false` for an extra objective, the kinds are in lowercase, and `check` is `null` when only reading checks
+it. The board shows them beside the guide, with how well the reader knows each.
 
 ### 7. Tell the user
 
-Give the guide's URL, one line on each page, and how to be quizzed. In the subject's own learning thread, the quiz
-is next, in this thread: say so, and start it with the `learning-quiz` skill when the user says they're ready (or at
-once, if they asked for that). Elsewhere: "start the quiz with `/learning-quiz <subject>`, in this task or in a new
-scratch task of the project", or, on a board with the Learn page, from the subject there. Ask them to comment on the
-guide in Docs (select text and comment) if something is unclear or wrong.
+Say, in three or four lines: the guide is on the **Guide** tab of this page; one line on each page; that they can
+select any text to ask about it, and change the code in an editor to try something (their change is their own copy);
+and that the quiz is next, in this thread. Start it with the `learning-quiz` skill when the user says they're ready
+(or at once, if they asked for that).
+
+## Editors
+
+` ```editor repo:<path> lines=<first>-<last> ` is a code editor on a file of the project's repository, opened at
+those lines (which are marked), with the file's language server: hovers, definitions, and what is wrong with what the
+reader types. ` ```editor work:<path> ` is one on a file in your folder. Leave the fence empty. It also takes
+`height=<lines>` (3 to 40), `title="…"` and `readonly`.
+
+- **Use an editor for the code a section is about.** The reader sees the real file as it is now, around the lines you
+  name, and can follow a name to where it is defined. Name the lines (`lines=`): an editor on a whole file with no
+  place to look is a file dump. One or two editors to a section.
+- **Use an ordinary fence for a few lines quoted in passing**, copied exactly, with `path:lines` above them, and for
+  output and commands.
+- **An exercise's starter is a file in your folder** (`exercises/<name>.<ext>`), shown with `work:`. Write it so that
+  it stands on its own for the language server: import the project's code by a path that resolves from your folder,
+  or keep it self-contained. Don't put the solution in it.
+- **The reader's edits never change a file.** What they type in an editor is kept as their own copy in your folder:
+  `edits/repo/<path>` for a file of the repository, `edits/work/<path>` for one of yours. The file itself stays as it
+  was. Read their copy to see what they did.
+- **Checking their work.** "Check my work" on an editor sends you a question on the guide that names the file and
+  where their copy is. Run the exercise's check on their copy, in a copy of the project in your folder (never in the
+  repository), and answer with what the check said and what to change (see below).
+- `guide_publish` checks that each editor's file is there and has the lines you name. A file that moves or shrinks
+  later shows as an error in the editor: publish the guide again when the code changes.
+
+## Questions on the guide
+
+The reader asks about a passage by selecting it. It comes to you as their message:
+
+```text
+A question on the guide, C3, on the page `checks`, about:
+
+> the passage they selected
+
+What they asked.
+
+Answer with `guide_answer` (comment C3): your answer shows under that passage of the guide.
+```
+
+One asked in an editor names the file and lines instead, and where their copy of the file is if they changed it.
+`learning_get` lists the questions still waiting (`guide_questions`): answer those at the start of a sitting.
+
+- **Read the code the passage is about first.** The answer comes from the code, like the guide: with `path:line`
+  where it helps.
+- **Answer with `guide_answer`**, never in a message: the reader is on the guide, not in the thread. Write for
+  someone reading the passage: a few sentences, a short code block if it shows the point. Markdown.
+- **If the question shows the guide is unclear or wrong, fix the page too**, and publish again. Say in your answer
+  that you changed the page.
+- **It is not an answer to a quiz question.** If a quiz question was waiting, `guide_answer` opens its card again:
+  end your turn without that question's answer or a hint to it.
+- More said under a question comes as `More on the guide, C3, …`: answer it the same way.
 
 ## The rules
 
@@ -148,14 +193,11 @@ guide in Docs (select text and comment) if something is unclear or wrong.
   it prevents. If you can't find the reason, say that you can't find it. Don't invent one.
 - **Objectives are things the reader can do**, not topics. "Given a chart and a run of events, say which state it
   ends in", not "understand transitions". See "Objectives" below.
-- **A page reads in ten minutes**: about 1,500 words including code. Split a longer page.
-- **Diagrams where structure matters**, as Mermaid blocks (` ```mermaid `). Use the project's own diagram export if it
-  has one.
-- **Excerpts are short.** Show the 5 to 30 lines that matter, not whole files. Cut with `…` and say so.
-- **Republish, don't rewrite.** When the user comments or the code changes, publish a new version of the same
-  document (same slug). The user can edit the document on the board, so read its latest pages (`get_document`,
-  `read_page`) before you publish again, and keep their changes. Use `mode: "merge"` when you change only some pages,
-  so the `record` page that the quiz keeps is not lost.
+- **A page reads in ten minutes**: about 1,500 words. Split a longer page (`guide_publish` warns of one).
+- **Diagrams where structure matters**, as Mermaid blocks. Use the project's own diagram export if it has one.
+- **Republish, don't rewrite.** When the reader asks or the code changes, change the pages that need it and publish
+  again. Questions asked on a page stay under their passages as long as the passage is still there, so keep a passage
+  that has a question unless it was wrong.
 - **Plain language.** Short sentences. Define each term the first time you use it. Don't use a term the code doesn't
   use when the code has one.
 
@@ -164,19 +206,20 @@ guide in Docs (select text and comment) if something is unclear or wrong.
 An objective is one thing the reader can do. There are five to nine for each subject.
 
 - **id**: `O1`, `O2`, … An id never changes and is never used again. A retired objective keeps its id and is marked
-  retired; a new one gets the next free id.
+  retired (`learning_set` with `retired: true`); a new one gets the next free id.
 - **text**: starts with a verb the reader does: say, predict, find, fix, write, explain, choose. It is specific enough
   that two people would agree whether an answer shows it.
 - **core** or **extra**: the subject is known when every core objective is solid. Make most of them core. Extra is for
   useful knowledge beyond the subject's purpose.
-- **where**: the files, symbols or lines in the code that the objective is about.
+- **where** (`refs`): the files, symbols or lines in the code that the objective is about.
 - **kinds**: which kinds of question can test it, from Pick, Read, Predict, Find, Fix, Write and Explain (the
   `learning-quiz` skill defines them). Predict, Fix and Write are the **applied** kinds. Include an applied kind when
-  the project has a way to check the answer by running something, and name that way (a test command, a type check, a
-  CLI). Each objective has at least two kinds.
+  the project has a way to check the answer by running something, and name that way (`check`: a test command, a type
+  check, a CLI). Each objective has at least two kinds.
 
 Good: "Given an A2UI Express block, say whether the board draws it, and if it doesn't, what the thread says (Predict,
 Read; checked with `pnpm --filter @huntaway/a2ui test`)". Bad: "Understand A2UI checks".
 
-The objectives appear twice: as a short list on `index`, and in full on the `objectives` page, in the table format
-that `template/objectives.md` gives. The quiz reads that table, so keep its columns.
+The objectives appear as a short list on `index`, and in full on the board (`learning_set`), which is the list the
+quiz works from. The `exercises` page ends with **the final task**: one larger task across the core objectives, with
+the command that checks it.
