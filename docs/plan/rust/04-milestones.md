@@ -186,6 +186,14 @@ mirror, the frames layer, notifications or the file input ([02-ui.md](02-ui.md#a
 
 ## G2: the board
 
+In HE-141, G2.1 and G2.2 are built in part ([02-ui.md](02-ui.md#as-built-the-board-g21-g22)): the shell with its routes,
+drawer and page shortcuts, the sidebar, and the board's columns, cards, list, toolbar, drag and drop and lasso, all on
+huntaway-client's board, with the other pages and the task view as placeholders. Fourteen screens compare under their
+thresholds (`tests/parity/ui-cases.json`). A card dragged to another column, within one and onto Ready for merge, with
+Playwright's mouse on each UI against a TypeScript `--demo` server of its own, left the same `tasks.list` (status and
+position of every task) on both; `huntaway-ui`'s tests drag, click and lasso on the demo fixture under GPUI's test
+platform. Not yet: the `tests/ui` files (they need G0.3's accessibility mirror), and what 02-ui.md lists as not built.
+
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
 | G2.1 | Shell and sidebar | `App.tsx`, the shell, `Sidebar`, `sidebar/`, notifications and push, `AgentsPill`, the move and title modals, errors, `shortcuts.ts`, page shortcuts | 3,800 | G0.2, G0.3, G1.1 | sidebar open and folded, notifications, phone menu (1.5 %) | Its `tests/ui` files in the GPUI+TypeScript pairing |

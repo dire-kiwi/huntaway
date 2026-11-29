@@ -6,7 +6,7 @@
       "size": "1600x900",
       "threshold": 2,
       "outside": 0.5,
-      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again"
+      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again. G2.2's board: 1.57%, 0.27%"
     },
     {
       "name": "board.wide",
@@ -14,7 +14,7 @@
       "size": "1900x1000",
       "threshold": 2,
       "outside": 0.45,
-      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside"
+      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside; G2.2's board 1.37%, 0.29%"
     },
     {
       "name": "board.x2",
@@ -23,7 +23,104 @@
       "scale": 2,
       "threshold": 1.9,
       "outside": 0.21,
-      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside"
+      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside; G2.2's board 1.16%, 0.10%"
+    },
+    {
+      "name": "board.1280",
+      "path": "/",
+      "size": "1280x800",
+      "threshold": 2,
+      "outside": 0.36,
+      "why": "Too narrow for the search, Filter and Sort in the header: they wrap into the row below it (BoardControls' FilterBar). Measured 1.64%, 0.24% outside (G2.2)"
+    },
+    {
+      "name": "board.phone",
+      "path": "/",
+      "size": "390x844",
+      "threshold": 1.8,
+      "outside": 0.3,
+      "why": "The narrow layout: the sidebar a drawer, one column at a time with its tabs, the cards' move buttons. Measured 1.20%, 0.20% outside (G2.2)"
+    },
+    {
+      "name": "board.phone.menu",
+      "path": "/",
+      "size": "390x844",
+      "steps": [{ "click": [24, 24] }, { "move": [370, 820] }, { "wait": 400 }],
+      "threshold": 1.75,
+      "outside": 0.36,
+      "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2)"
+    },
+    {
+      "name": "board.filtered",
+      "path": "/",
+      "size": "1600x900",
+      "session": { "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}" },
+      "threshold": 1.75,
+      "outside": 0.78,
+      "why": "Filtered to To do and In review (the board's filters as the tab keeps them): two columns, the filter bar and its chips. Measured 1.16%, 0.52% outside (G2.2)"
+    },
+    {
+      "name": "board.filter.menu",
+      "path": "/",
+      "size": "1600x900",
+      "steps": [{ "click": [1231, 23] }, { "wait": 300 }],
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)"
+    },
+    {
+      "name": "board.searched",
+      "path": "/",
+      "size": "1600x900",
+      "steps": [{ "click": [1100, 23] }, { "type": "demo" }, { "wait": 300 }],
+      "threshold": 3,
+      "outside": 0.55,
+      "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)"
+    },
+    {
+      "name": "board.list",
+      "path": "/",
+      "size": "1600x900",
+      "storage": { "ia.boardView": "list" },
+      "threshold": 1.8,
+      "outside": 0.65,
+      "why": "The list view. Measured 1.21%, 0.43% outside (G2.2)"
+    },
+    {
+      "name": "board.hovered",
+      "path": "/",
+      "size": "1600x900",
+      "steps": [{ "move": [430, 200] }, { "wait": 300 }],
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)"
+    },
+    {
+      "name": "board.merge-queue",
+      "path": "/",
+      "size": "1600x900",
+      "steps": [{ "move": [925, 23] }, { "wait": 300 }],
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)"
+    },
+    {
+      "name": "board.reminders",
+      "path": "/",
+      "size": "1600x900",
+      "steps": [{ "move": [826, 23] }, { "wait": 300 }],
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)"
+    },
+    {
+      "name": "board.backlog",
+      "path": "/",
+      "size": "1600x900",
+      "storage": { "ia.board.backlog": "open" },
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"
     }
   ]
 }
