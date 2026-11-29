@@ -1,10 +1,10 @@
 //! The board tools' links to the server's other areas (HE-141, R4.3/R4.4; `huntaway_mcp::board::links`): the runs
 //! (`Runs.send`, `isRunning`, a task's deletion stopping its runs, `RunInput.queuedForTurnEnd`, `TaskTmp`), the
 //! permission prompts and questions (`Permissions.approve`/`asked`/`ask`, `Questions.card`/`ask`), the approval rules
-//! (a wait's command is a Bash call) and GitHub (`PrWatch`, `Gh.shellEnv`).
+//! (a wait's command is a Bash call), GitHub (`PrWatch`, `Gh.shellEnv`) and the workflows' latest runs (R7.4,
+//! `WorkflowEngine.latestRuns` for `get_task`).
 //!
-//! Still missing, each for its area: `Reviews.submit` (R5.4; `submit_review` says it isn't available), the workflows'
-//! latest runs (R7.4), `BackgroundWork.sync` (the background work isn't ported: `background_wait` records the run's
+//! Still missing, each for its area: `Reviews.submit` (R5.4; `submit_review` says it isn't available), `BackgroundWork.sync` (the background work isn't ported: `background_wait` records the run's
 //! file, and the task's card follows on the run's next line).
 
 use std::sync::Arc;
@@ -315,8 +315,40 @@ impl Links for ServerLinks {
         self.server.git().github.prs.last(task, repo, number)
     }
 
-    fn workflow_runs(&self, _task: &str) -> Vec<Value> {
-        vec![]
+    // 6.6: what its workflows' latest runs did: each agent step's state and output (taskJson.ts).
+    fn workflow_runs(&self, task: &str) -> Vec<Value> {
+        let Some(flow) = self.server.flow() else {
+            return vec![];
+        };
+        let runs = flow.engine.latest_runs(task).unwrap_or_default();
+        runs.iter()
+            .map(|r| {
+                let steps: Vec<Value> = r
+                    .graph
+                    .nodes
+                    .iter()
+                    .filter_map(|n| match n {
+                        huntaway_protocol::contracts::WorkflowNode::Agent(a) => {
+                            let nr = r.nodes.get(&a.id);
+                            Some(serde_json::json!({
+                                "name": a.name,
+                                "state": nr.map_or(serde_json::json!("pending"), |x| serde_json::json!(x.state)),
+                                "port": nr.and_then(|x| x.port.clone()),
+                                "text": nr.and_then(|x| x.text.clone()),
+                                "issues": nr.and_then(|x| x.issues.clone()).unwrap_or_default(),
+                            }))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                serde_json::json!({
+                    "workflow": r.workflow_name,
+                    "state": r.state,
+                    "started_at": r.created_at,
+                    "steps": steps,
+                })
+            })
+            .collect()
     }
 
     fn background_sync(&self, _run: &str) {}

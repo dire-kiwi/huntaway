@@ -204,7 +204,7 @@ built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's a
 `tools/list` the TypeScript's for every server and audience, and `scripts/mcp-diff.mjs` the same on both hosts (93
 requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
 key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
-`OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
+`OtherHosts`) with R8.2 (done); the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
 waits behind `McpHooks` with R4.4 (the prompts and approval rules came with R4.2 and R4.5); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
 
 R4.2 and R4.5 were done in HE-141 ahead of R3.4 ([01-crates.md](01-crates.md#as-built-in-r42-and-r45-permissions-questions-approval-rules-and-the-hooks)):
@@ -273,11 +273,11 @@ R6.1 and R6.2 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r61-c
 either host's), `huntaway_runs::codex` (the line handler both agents' runs go to), the launch by the config's agent, the
 Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own calls recorded and made again
 (record-codex.mjs, record-acp.mjs), the adapters against the fakes, and on both hosts `tests/parity/runs-flow.sh codex`
-and `acp` (the same tasks and threads but the TypeScript's context meter, R3.6), `runs-swap.sh --agent codex` (the
-same all four ways) and `wire-cases-models.json` (21 the same). Not done: the e2e files themselves (`codex.test.ts`,
-`acp.test.ts` in `e2e-rust`, which come with R9's pairing); what R3.6 and R4.4 bring (the context meter's Codex
-usage and compactions, a subagent's end on the wait); `CodexQueries.title`; a Codex run's skills in the composer
-(R7.2).
+and `acp` (the same tasks and threads, their context included), `runs-swap.sh --agent codex` (the same all four ways)
+and `wire-cases-models.json` (21 the same). After R3.6 came: the context meter takes a Codex run's token usage,
+compactions and turns, and `CodexQueries::title` writes a Codex config's titles and starts its usage window. Not done:
+the e2e files themselves (`codex.test.ts`, `acp.test.ts` in `e2e-rust`, which come with R9's pairing); the wait a
+subagent's end settles (`RunWaits`' run side, R4.4); a Codex run's skills in the composer (R7.2).
 
 ## R7: the rest of one host
 
@@ -288,7 +288,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
-| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
+| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps ([01-crates.md](01-crates.md#as-built-in-r74-workflows-huntaway-flowworkflows); the `WorkflowFacts` seam into the prompts, `RunEnds` and the merge request since) | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
@@ -343,9 +343,13 @@ both ways). With it G4.1's compare view ([02-ui.md](02-ui.md)). `dataFolders` (`
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
 
 R8.1 is built ([01-crates.md](01-crates.md#as-built-in-r81-links-and-the-relay-huntaway-hosts)): links by URL and
-token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*` but for SSH, up-calls, the
-mesh's directory and devices (R8.2); every pairing of the two servers gives the same answers and tables
-(`scripts/hosts-pairs.mjs`). R8.3 is built: settings sync
+token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*`; every pairing of the two
+servers gives the same answers and tables (`scripts/hosts-pairs.mjs`). R8.2 is built
+([01-crates.md](01-crates.md#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)): SSH links and
+`ssh-host`, board tools across hosts (`tools.call`, `link.upcalls`, `huntaway_mcp::across`), the mesh's directory and
+relays through a neighbour, paired devices and their sessions, the assistant on a linked host; hosts-pairs runs them
+in all four pairings (78 steps the same, field order included), over a stand-in ssh or, with `--real-sshd`, this
+machine's ssh and an sshd of its own. R8.3 is built: settings sync
 ([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync), with its exchange over the
 links), Discovery (`huntaway-hosts::discovery`: the DNS records, the mDNS responder and browser, Tailscale, the hosts
 linked hosts link) and `hub.hosts.copyConfig`.
@@ -420,15 +424,15 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
 - **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
   `huntaway-server::devices`. `scripts/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
   finds the demo board's tasks in its Tasks tab. Through a hub's relay (R8.1) too, its socket ended on
-  unpairing. Not done: its own open streams on the host (a `board.watch`) ended on unpairing (its next call is refused).
+  unpairing; its own open streams on the host (a `board.watch`) end on unpairing too since R8.2.
 
 `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` (each server, its restarts included, `huntaway-rs` under the launcher), after
 merging R8.1 and R8.3's hosts: 43 of 50 pass (20 of 25 files whole, `hosts.test.ts` but its SSH case, and 3 of
 `launcher.test.ts`'s 5). `hub.hosts.pushUpdate` (a hub's push, the up-to-date, ahead and other-branch hosts, 24 at
 once) and `hosts-devices.test.ts` (a phone paired by PIN on the hub, its session there and through the relay on the
-linked host, its relayed socket ended on unpairing) pass. The 7 that fail: `hosts.test.ts`'s SSH case and
-`hosts-assistant`, `hosts-tools`' 2 and `hosts-mesh`'s chain (R8.2: SSH, the assistant's host, host tools, the mesh),
-and `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
+linked host, its relayed socket ended on unpairing) pass. With R8.2, 48 of 50 pass (24 of 25 files whole; every
+`hosts-*` file, 17 tests: `hosts.test.ts`'s SSH case, `hosts-assistant`, `hosts-tools`' 2 and `hosts-mesh`'s chain
+too). The 2 that fail are `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
 which `HUNTAWAY_IMPL=rust` gives `huntaway-rs` instead; they pass on the TypeScript server).
 
 ## G0: the UI's foundation
@@ -504,6 +508,12 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.5, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-review-rewinding-and-the-context-g35)): `huntaway_ui::review`,
+the Review tab, the summaries over the composer, the context pill, rewinding from the thread and `/rewind` (the documents
+part is R7.2's, above), compared on eleven screens on a TS host and the Rust host, all under 2.1 %
+([03-testing.md](03-testing.md#the-review-rewinding-and-the-context)); a rewind done on the GPUI page left the same
+checkpoints and thread as one on the React page. Left of its row: the review thread's own view, `ReviewVerdict`, and
+the HTML page's frame and Mermaid in a document (G0.3/G3.3, G4.3).
 G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
 `rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
 (`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
@@ -546,8 +556,9 @@ a project's settings (all but Skills and MCP, and G5.3's Workflows and Automatio
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
 G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
-a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
-half is not.
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
+workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
+canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
 G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
 a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
 `spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop

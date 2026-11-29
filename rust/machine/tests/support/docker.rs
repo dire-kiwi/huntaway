@@ -18,7 +18,7 @@ impl FakeDocker {
     pub fn new(dir: &Path) -> FakeDocker {
         std::fs::create_dir_all(dir).unwrap();
         let bin = dir.join("docker");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &bin,
             format!(
                 "#!/bin/sh\nHUNTAWAY_FAKE_DOCKER_DIR='{}' exec '{FAKE_DOCKER}' \"$@\"\n",
@@ -26,8 +26,6 @@ impl FakeDocker {
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         FakeDocker {
             dir: dir.to_path_buf(),
             bin: bin.display().to_string(),

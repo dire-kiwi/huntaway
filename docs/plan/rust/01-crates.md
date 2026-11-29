@@ -727,8 +727,8 @@ stack_threads }`.
   a while. A write's decision reads through its own transaction (`rows::run::has_active`, not `Runs::is_running`,
   whose read connection can't see the write and, on a database in memory, panics).
 - **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
-  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
-  and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
+  (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4 since: a workflow thread's `ReviewFinished`
+  and `submit_review` are the workflow engine's; its merge prompts are the `WorkflowFacts` seam's), `Fanout` (R7.14). The fake agent's merge
   says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
   run without its merge knob) and the user moves the task to Done.
 
@@ -788,8 +788,9 @@ subcommand (the ACP adapter's, R3.x/R9.3).
   `tools/list` keeps the order. The desktop's, Spaces' and browser's servers are gated off for launches (`serves`).
 - **`ToolCalls`**: a call is a task in the dispatcher's `JoinSet` with a `watch` its other deliveries wait on;
   `shutdown()` aborts them (a server stopping: the rows stay `executing`), and a new `ToolCalls` over the same `Parts`
-  is a restart. The gates, texts and order are the TypeScript's. Across hosts is the no-links case only (R8.2): `host`
-  naming this host or none runs here, any other is "no linked host named …"; `remote`/`upCall` aren't ported.
+  is a restart. The gates, texts and order are the TypeScript's. Across hosts came with R8.2
+  ([below](#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)): `huntaway_mcp::across`, `remote`,
+  `up_call`.
 - **Hooks**: `McpHooks` (`call_made`, `ask_rule`, `cancelled`) is `NoHooks` until R4.2/R4.4 (an ask is refused, as
   `layerNone`); `Rules` (`decideBoardTool`, R4.5) is `UnportedRules`, which **refuses the board calls of a task the
   rules hold** (the assistant and the threads under it), closed rather than open, until the rules are read.
@@ -803,7 +804,7 @@ subcommand (the ACP adapter's, R3.x/R9.3).
 - **JSON as JavaScript writes it** (`js::stringify`, `js::pretty`): numbers as `JSON.stringify` writes them and integer
   keys first, for every answer, row and line (a tool's result is `JSON.stringify(v, null, 2)`).
 
-Checked: the cases of `ToolCalls.test.ts` (but the up-call's, R8.2), `transport/http.test.ts` (but the plugin
+Checked: the cases of `ToolCalls.test.ts` (the up-call's with R8.2, `rust/mcp/tests/across.rs`), `transport/http.test.ts` (but the plugin
 server's), `transport/control.test.ts` (but the answer-before-done case, which needs a run folder that watches its
 writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter), in `rust/mcp/tests`; `tools/list` for
 every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
@@ -849,9 +850,9 @@ Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve an
   `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
   project's approvals) is the permissions' (R4.2).
 - **Not ported**: (a new `repo_path` for a project is `Relocation.check`ed before asking and `Relocation.update`d
-  once approved since R7.14); `request_connection` checks its caller and reason, then
-  says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
-  R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
+  once approved since R7.14; tasks and tracked items on other hosts are looked for there since R8.2);
+  `request_connection` checks its caller and reason, then says it isn't available (Google's OAuth, the assistant
+  area); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
   case-insensitive compare, not ICU's `localeCompare`.
 - **Checked**: `rust/mcp/tests/board_tools.rs` (28 cases of resolve, approvals, tasks, starting, hops, pens,
   tracking, questions, wait and Wait tests, with a `Links` whose user answers when the test says); the rules' own cases
@@ -1042,14 +1043,17 @@ the TypeScript's loop line for line over `tokio::select!`; `main` is `huntaway-r
 `huntaway_agents::run_adapter` takes before the server parses its flags, as the hooks are). A run's process structure is
 the TypeScript's (the adapter under ia-shim, its stdout `out.jsonl`, its stdin the prompt then `input.jsonl`), so either
 host follows a run the other's adapter writes. The launcher is `HUNTAWAY_EXE`, else the server's own binary: the Rust
-host runs Codex without the TypeScript launcher (the TypeScript refuses then). Not ported: `CodexQueries.title`
-(`TitleModel` isn't on the Rust host) and telemetry's `config_overrides` (6.9, none).
+host runs Codex without the TypeScript launcher (the TypeScript refuses then). `CodexQueries::title` (a reply from the
+config's cheapest model in an ephemeral thread with no tools, 60 s) is a Codex config's task titles
+(`ClaudeTitleModel::with_codex`) and the turn that starts its usage window (`UsageWindow::set_codex`). Not ported:
+telemetry's `config_overrides` (6.9, none).
 
 **`huntaway_runs::codex`**: `CodexOutput` (runs/codex/output.ts: a line decoded, translated with the thread's state and
 written with what it tells the run in one transaction with the offset; requests to `AgentRequests::handle_codex`, a
 resolution to `cancel` as `codex:<id>`; after the commit the reply being written, a config's rate limits and a
-usage-limit refusal on `Usages`, the turn hooks and the end of a turn closing the input, through `CodexHooks`, which
-`RunHooks` implements) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
+usage-limit refusal on `Usages`, and through `CodexHooks`, which `RunHooks` implements, the context meter
+(`ContextMeter::on_codex_usage`, a compaction, a turn's record), the turn hooks and the end of a turn closing the
+input) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
 or `acp.json` goes to `CodexOutput`, the others to `ClaudeOutput`. `AgentRequests` has `register_codex(CodexKind, …)`,
 `handle_codex` and `respond_codex`; `permissions::codex::{CodexPrompts, codex_answer}` ask Codex's approvals and
 questions through `Permissions::on_codex` and answer them as Codex takes them (`RunLink::respond_codex`, and `is_acp`
@@ -1061,8 +1065,8 @@ session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and r
 `board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
 turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
 config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
-through `CodexQueries`. Not here, with their areas: the context meter (R3.6) and the wait a turn's or a subagent's end
-settles (`RunWaits`, R4.4).
+through `CodexQueries`. Not here: the wait a turn's or a subagent's end settles (`RunWaits`' run side, which the
+Claude path doesn't call either).
 
 Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
 sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
@@ -1074,7 +1078,7 @@ cases in-process against the old test's fake app-server and packages/testing's f
 `rust/runs/tests/codex_output.rs`: output.test.ts's cases on the board's services. On both hosts:
 `tests/parity/runs-flow.sh codex` (the flow of runs-flow.mjs with the fake codex: a run from its start to its end,
 resumed, `/new`, steered, queued and stopped, moved to In progress, an approval allowed and one denied, a board tool
-called as a dynamic tool) gives the same tasks and threads but the TypeScript's context meter; `tests/parity/runs-swap.sh
+called as a dynamic tool) gives the same tasks and threads, their context included; `tests/parity/runs-swap.sh
 --agent codex` the same all four ways; `wire-cases-models.json` (with `tests/parity/models-setup.sh`) 21 the same.
 
 #### As built in R6.2: ACP agents
@@ -1223,6 +1227,61 @@ array, where Effect wants an object.
   repeated header is taken as its last value (Node joins them with `, `). (The assistant's `RoutineHost.register` and
   its launch's unread reports came with R7.5, below.)
 
+#### As built in R7.4: workflows (`huntaway-flow::workflows`)
+
+- **The module** follows workflows/ file for file: `graph` (graph.ts: the model's questions, a run as a value —
+  `plan`, `settle`, `reachable`, `end_nodes`, the reasons, `pick_path`, `kept_path`, `changed_since` — and the values,
+  `render`, `input_value`, `output_value`, `column_text` over an owned `ValueSource`), `check` (check.ts), `read`
+  (read.ts, over `serde_json::Value`), `review_settings` (reviewSettings.ts), `store` (WorkflowStore.ts's values over
+  `huntaway_store::rows::workflow`, which has its statements word for word), `engine::WorkflowEngine` (WorkflowEngine.ts
+  and engine/*: `run`, `on_status`, `work_done`, `release`, `step_ended`, `submit`, `supersede`, `stop_task`,
+  `stop_run_by_user`, `stop_waiting`, `stop_workflow`, `runs_of_task`, `latest_runs`, `resume`, `idle`, and the facts:
+  `start_instructions`, `board_opens_pr`, `merge_instructions`, `merge_finish`, `finish_due`, `with_finish`),
+  `service::Workflows` (Workflows.ts: CRUD, the column clash, `move_review_settings`) and `approvals`
+  (WorkflowApprovals.ts). A run's row is rewritten under `LockKey::WorkflowRun`, a start under `LockKey::Workflows`;
+  what the engine does in the background (a start the reactor asked for, an advance after a step's end) is a tokio task
+  it counts, so tests wait on `idle()`. A/B tests' numbers come from `set_random`, `open_pr`'s target from
+  `set_open_pr_target` (the TypeScript's `SplitRandom` and `OpenPrTarget`). A run's nodes and rounds are written with
+  their keys in JavaScript's order (`graph::js_sorted`: array-index keys first); a node's fields in the contract's
+  order, where the TypeScript writes its spreads' order: the same values, the same wire.
+- **The server**: `FlowArea.engine` and `FlowArea.workflows` (built in `FlowArea::new` over the runs area, the git area's
+  `TaskBase` and gh, the reviews and the meter); `rpc/workflows.rs` (every `workflows.*`; a refused run is `Invalid`
+  `task_id` or `Conflict` `changed_meanwhile`, as rpc/workflows.ts); `tasks.stop` is `WorkflowEngine::stop_task` (which
+  stops the review first); `submit_review` from a workflow thread is `WorkflowEngine::submit`; `get_task`'s
+  `workflows` are `ServerLinks::workflow_runs` (taskJson.ts's summary). The reactor: a status move (`on_status`, after
+  the In review rule), `ReviewFinished` (`step_ended` after `Reviews.finished`), `PromptStarted` (`supersede` after the
+  reviews'), `WorkflowWorkDone`, `WorkflowRunSettled` (`release`) and `ProjectChanged` with `use_workflows` turned on
+  (`move_review_settings`). Recovery calls `resume` after the reviews' reconcile. The tools are
+  `huntaway_mcp::workflows::register` (main.rs, after the flow area), resolving projects and tasks with the automation
+  tools' `Reach` (made `pub(crate)`).
+- **The `WorkflowFacts` seam** (agents/WorkflowFacts.ts): `huntaway_board::workflow_facts` has the reader trait
+  (`WorkflowFactsReader`: `start_instructions`, `board_opens_pr`, `merge_instructions`, `merge_finish`, `finish_due`,
+  `with_finish`), `FinishDue` (the engine's too) and `with_due_finish`; `WorkflowEngine::new` registers its reader on
+  `Areas` (`register_workflow_facts`, a weak reference, as `WorkflowEngine.registered`), read as `Areas::workflow_facts()`
+  (None: no workflow, the old defaults). The reader reads on connections of its own (`Db::read`), so it's never called
+  inside a transaction (on a database in memory that panics) or another read: `RunEnds::ended` reads `finish_due` (or,
+  for a merging task, `merge_finish`) before the task's lock, where the TypeScript reads in `recordEnd`'s transaction,
+  decides with them, offers `WorkflowWorkDone` with the due (and `merge_finished`), and ends the todo nudge with
+  `with_due_finish`; `Prompts` has the areas through `set_areas` (runs_area.rs, beside `set_agent_tools`): `start` puts
+  In progress's column text in place of the start prompt (read before its own read), `context_of` sets `board_pr`; the
+  merge request (`Merges::request_merge`) takes the workflow's Ready for merge prompt and finish
+  (`MergeRequestInput.workflow_instructions`/`workflow_finish`).
+- **Checked**: check.test.ts (7 of 7) and the pure cases of values.test.ts, advance.test.ts and splits.test.ts as unit
+  tests; on the board's services (`rust/flow/tests/workflows.rs`, 43 tests, its runs' ends through `RunEnds` and its
+  reactor with the merge queue's `task_changed`): advance 5, triggers 10 of 10, agentSteps 3, columns 11, merge 5 of 5,
+  pullRequests 2 of 3 (the push on rust/git's fake gh), reviewSettings 2, values 2, splits 1, and Workflows.ts's rules;
+  not ported: a slow pull request step not holding others up (a blocking fake gh); 41
+  wire-diff calls (`workflows: …` and `workflows.*` in wire-cases.json: reads, every refusal of a create, the column
+  clash, writes with their event counts, a run by hand on DEMO-1 and its runs) and 19 mcp-diff cases (the tools' lists
+  and refusals; approvals wait for the user and aren't diffed), the same bytes; `runs-flow.mjs`'s TES-10 (a project that
+  uses workflows: In review → changed → a text step in its own thread → a message to the agent with its output, then
+  out of rounds, and a run by hand) and TES-11 (another workflow's In progress column with `done_when: finish`: its
+  prompt is the first prompt's, a run without `finish_work` holds the task in Needs attention, one with it is taken on
+  to Backlog), and `runs-swap.sh --workflow` (a workflow's agent step whose run crosses the switch of hosts), the same
+  on both hosts.
+- **Not here**: read.ts's decoding failures are this reader's words (`nodes: expected an array`), not Effect's; the
+  approvals aren't diffed; telemetry of runs (R7.11).
+
 #### As built in R7.5: the assistant (`huntaway-assistant::assistant`)
 
 - **`huntaway-assistant`** (`rust/assistant`) has `assistant` beside `docs`, `learning` and `lsp`.
@@ -1248,8 +1307,8 @@ array, where Effect wants an object.
   user's, `Runs::send` as the board's for a card settled). `request_connection` replaces its stub with
   `huntaway_mcp::board::connections::register`.
 - **RPCs**: `rpc/assistant.rs`, every `assistant.*`, `tasks.removeTracked` (on huntaway-mcp's `untrack`) and
-  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host is answered as the
-  TypeScript answers with no hub (`AssistantHost` is R8.2's).
+  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host has
+  `get` and `send` go to that host (`crate::assistant_host`, R8.2).
 - **Not ported yet**: the brief's document (`Brief.document`, `Brief.keep`: `brief.html`/`brief.json` kept as the
   `brief` and `brief_items` documents a version a day: R7.2's `docs` is beside it now, but the brief isn't on it yet) and so the brief's items
   (`briefText.items`); push's `noteMove` before a suggestion's move (R7.11); the Google consent flow
@@ -1454,11 +1513,66 @@ scripts give titles and pin them).
   cases on whole Rust servers in process; `rust/client/tests/huntaway_rs.rs` follows a linked host's board through a
   huntaway-rs hub's relay with huntaway-client; `tests/parity/wire-cases.json` has 17 `hub.hosts.*`/`link.*` cases, the
   same on both hosts.
-- **Not yet (R8.2)**: `addSsh`, `sshKey` and SSH links (an `ssh` row is shown offline, "SSH links aren't available on the
-  Rust host yet"), `link.upcalls`/`upcallResult` (`Uplink`, `HostTools`), the mesh's directory (`Mesh`: no `mesh`
-  entries, and `openRelay` to a host only a neighbour links is `NotFound`), paired devices (`hub.devices.*`, a device's
-  session and its relays ending when it is unpaired). `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust
-  host fails with its `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+- **R8.2** brought what was left ([below](#as-built-in-r82-dial-in-ssh-devices-the-mesh-tools-across-hosts)).
+  `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust host fails with its
+  `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+
+#### As built in R8.2: dial-in, SSH, devices, the mesh, tools across hosts
+
+- **Devices** are `rust/server/src/devices.rs` (`Devices.ts`, `DeviceRepo.ts`), `rpc/devices.rs` and `public.pair`,
+  built for the phone app with R9.3 at the same time: R8.2 adds that `dispatch_on` races a device's own call with its
+  unpairing (`Unauthorized`, as AuthLive's `raceFirst`), its streams too (`device_stream`: the stream ends with
+  `Unauthorized`), and that the relay ends a socket on unpairing only for a device's own session here
+  (`Opened::device_id` is the ticket's `device`, set only for a session of kind `device` with no `via_link`, as
+  Relay.ts's `device`): a socket relayed for a device of another board's through a mesh hop or a dial-in's ticket no
+  longer ends at once.
+- **`huntaway-hosts::mesh`** is `Mesh.ts`: `mesh_entries` (the path vector, `MAX_HOPS`, the shorter route, sorted by
+  name in UTF-16 order) as `huntaway_protocol::host::Host` values, so they go out in the contract's field order as the
+  TS server's schema encodes them (`role` before `status`); `Mesh` watches each connected neighbour that meshes and is
+  shared with (`hub.hosts.watch`, a list like the one held is no change, watched again a second after its stream
+  ends), and `Links::list`/`watch` add its entries after the links. `Relay::open` reaches a host only a neighbour links
+  through it: the neighbour's ticket (`hub.hosts.openRelay` with `as` on this host's connection to it), then its
+  `/api/relay/<ticket>`. A paired device's own ticket ends its relay when it is unpaired.
+- **`huntaway-hosts::ssh`** is `Ssh.ts`: `check_target`, `ssh_args` (the specification), the hub's key made with
+  `ssh-keygen` in `<data>/ssh`, `details` (the forced command's last JSON line; ssh's group killed once it exits, since
+  the watchdog holds its pipes) and `tunnel` (a free local port, `-N -o ExitOnForwardFailure=yes -L`, up once the host's
+  `/api/health` answers through it, raced with ssh's exit). Every ssh runs under `huntaway_platform::proc::WATCHDOG` in
+  a process group of its own, killed when dropped. `Connections::over_ssh` dials an `ssh` link through its tunnel (its
+  token updated from the forced command's), `Links::add_ssh`/`ssh_key`, `rpc/hub.rs`. **`huntaway-rs ssh-host`**
+  (`rust/server/src/cli/ssh_host.rs`, R9.x's CLI) is `cli/sshHost.ts`.
+- **Tools across hosts**: `huntaway_mcp::across` is `acrossHosts.ts` rule for rule (`Across::run`, over an
+  `OtherHosts` the composition root gives once the hosts area is built: `ToolCalls::set_other_hosts`;
+  `Board::set_across` for `track_work`'s tasks on another host). `ToolCalls::remote` (a call down: here only, as the
+  profile of the caller's name) and `ToolCalls::up_call` (recorded as `up:<host>:<call id>`, run here and on this host's
+  other links, never back down nor up; where it came from is kept beside the call while it is delivered, `up_from`,
+  rather than in `CallInput`). `huntaway-hosts::uplink` is `Uplink.ts` (`offer`, `answer`, `call_on`, `via_client`,
+  `CALL_TIMEOUT`). `rust/server/src/host_tools.rs` is `HostTools.ts` and `Uplink.otherHosts` (`LinkedHosts`, `take_up`,
+  `call`, `spawn_served`: `link.upcalls` held open on each dialled connection); `rpc/tools.rs` (`tools.call`),
+  `rpc/link.rs` (`link.upcalls`, `link.upcallResult`). The links a call is asked of go in the order of the `links`
+  rows (the TS's map keeps the order they connected in).
+- **`AssistantHost`** is `rust/server/src/assistant_host.rs`: `assistant.get`/`send` for a profile whose assistant runs
+  on a linked host go to that host's profile of the same name, with `here`; offline, needing an update, no profile of
+  the name there, or an error reaching it, answered as the TS answers them.
+- **Checked**: `scripts/hosts-pairs.mjs` now runs 78 steps in every pairing (ts-ts, ts-rs, rs-ts, rs-rs), all the
+  same, field order included: board tools across the link both ways (`tools.call` down, `link.upcalls` up, refused
+  until the uplink switch and the assistant host say so, a thread tool kept on its host, a stranger with the hub
+  token), and from a host that dialled in (up on its own connection, a task made on the hub once); paired devices
+  (pairing off, a wrong PIN, the phone's scopes on the hub and through the relay, unpairing ending its token and its
+  relayed socket, a device unpairing itself); the mesh (a further server the host links, shown and relayed to through
+  the host, and showing the hub); an SSH link over `scripts/fake-ssh.mjs` (`scripts/test-server.sh --fake-ssh`)
+  running the host's own `ssh-host`, and with `--real-sshd` over this machine's ssh and an sshd of the script's own
+  on a free port (as this user, its keys and config in a temp folder; nothing under `~/.ssh`). Ported cases:
+  `Mesh.test.ts`, `Ssh.test.ts`, `Uplink.test.ts` (unit tests),
+  `acrossHosts.test.ts` and HostTools.test.ts's dispatcher cases (`rust/mcp/tests/across.rs`), and on whole Rust servers
+  in process (`rust/server/tests/hosts.rs`) hosts-mesh.test.ts's chain, hosts-devices.test.ts, hosts-assistant.test.ts
+  without its agent, hosts.test.ts's SSH case and the `ssh-host` cases. Wire: 27 `hub.devices.*`, `public.pair`,
+  `hub.hosts.sshKey`/`addSsh`, `link.upcalls`/`upcallResult` and `tools.call` cases in `wire-cases.json`, the same on
+  both hosts; mcp-diff: four calls with `host` (this host by name in another case, a list pinned here, what isn't found
+  where a call is pinned, and with no links).
+- **Not ported**: HostTools.test.ts's cases with two boards in one process (hops across a link, HE-26; a hub's agents
+  with a host that refuses) are covered by hosts-pairs on whole servers instead; hosts-assistant.test.ts's message to
+  the assistant (`assistant.send` running the host's agent) is checked only as far as the routing (`get` in process,
+  `send` through the same code). Discovery's `Neighbours` (R8.3) still lists the links' `hub.hosts.list` itself.
 
 #### As built in R7.13: the plugin host
 

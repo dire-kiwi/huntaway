@@ -573,11 +573,13 @@ async fn a_turn_that_ends_with_only_a_dev_server_listening_ends_its_run_leaving_
         .trim()
         .parse()
         .unwrap();
-    // The server listens.
-    for _ in 0..200 {
-        if huntaway_runs::dev_servers::shells_listen(pid) {
-            break;
-        }
+    // The server listens (a real process: waited for up to a minute, as the machine may be loaded).
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while !huntaway_runs::dev_servers::shells_listen(pid) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the server never listened"
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     b.output(

@@ -1,7 +1,5 @@
 //! agents/TitleModel.test.ts: the live model call against a stand-in `claude` (a shell script): its arguments, input,
 //! folder and environment, and how its output is read. No model is called.
-
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use huntaway_agents::titles::model::{ClaudeTitleModel, TitleModel};
@@ -22,8 +20,7 @@ fn with_claude(out: &str, code: i32) -> tempfile::TempDir {
         "#!/bin/sh\n{{ for a in \"$@\"; do printf '%s\\n' \"[$a]\"; done; echo \"cwd=$(pwd)\"; echo \"dir=$CLAUDE_CONFIG_DIR\"; echo \"in=$(cat)\"; }} > {d}/seen\nprintf '%s' '{out}'\nexit {code}\n"
     );
     let bin = dir.path().join("claude");
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(&bin, script).unwrap();
     dir
 }
 

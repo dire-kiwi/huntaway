@@ -332,6 +332,67 @@
       "transports": ["http"]
     },
     {
+      "name": "link.upcalls, the board token has no link",
+      "method": "link.upcalls",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "transports": ["http"]
+    },
+    {
+      "name": "link.upcallResult, the board token has no link",
+      "method": "link.upcallResult",
+      "payload": { "id": 1, "outcome": { "_tag": "Ok", "value": 1 } }
+    },
+    {
+      "name": "tools.call, the board token has no link",
+      "method": "tools.call",
+      "payload": { "profile": "default", "tool": "list_projects", "args": {}, "call_id": null, "up": false }
+    },
+    {
+      "name": "tools.call, no token",
+      "method": "tools.call",
+      "payload": { "profile": "default", "tool": "list_projects", "args": {}, "call_id": null, "up": true },
+      "token": "none"
+    },
+    { "name": "hub.hosts.sshKey, made on first use", "method": "hub.hosts.sshKey", "ignore": ["public_key"] },
+    { "name": "hub.hosts.addSsh, a target that is an option", "method": "hub.hosts.addSsh", "payload": { "target": "-oProxyCommand=touch /tmp/x@y" } },
+    { "name": "hub.hosts.addSsh, no user", "method": "hub.hosts.addSsh", "payload": { "target": "box" } },
+    { "name": "hub.hosts.addSsh, a space", "method": "hub.hosts.addSsh", "payload": { "target": "me@box; rm" } },
+    { "name": "hub.hosts.addSsh, a port out of range", "method": "hub.hosts.addSsh", "payload": { "target": "me@box", "ssh_port": 70000 } },
+    { "name": "hub.hosts.addSsh, no token", "method": "hub.hosts.addSsh", "payload": { "target": "me@box" }, "token": "none" },
+    { "name": "hub.devices.stopPairing, not pairing", "method": "hub.devices.stopPairing" },
+    { "name": "hub.devices.list, no token", "method": "hub.devices.list", "token": "none" },
+    { "name": "public.pair, no name", "method": "public.pair", "payload": { "pin": "000000" }, "token": "none" },
+    {
+      "name": "hub.devices.startPairing, for a phone",
+      "method": "hub.devices.startPairing",
+      "transports": ["http"],
+      "as": "pairing",
+      "ignore": ["pin", "expires_at"]
+    },
+    { "name": "hub.devices.list, pairing for a phone", "method": "hub.devices.list", "transports": ["http"], "ignore": ["pin", "expires_at"] },
+    {
+      "name": "public.pair, a wrong PIN",
+      "method": "public.pair",
+      "payload": { "pin": "abc", "name": "Phone" },
+      "token": "none",
+      "transports": ["http"]
+    },
+    {
+      "name": "public.pair, the PIN",
+      "method": "public.pair",
+      "payload": { "pin": "$pairing.pin", "name": "  Pixel 8 " },
+      "token": "none",
+      "transports": ["http"],
+      "as": "paired",
+      "made": { "device": "device.id" },
+      "ignore": ["token", "created_at"]
+    },
+    { "name": "public.pair, the PIN again", "method": "public.pair", "payload": { "pin": "$pairing.pin", "name": "Another" }, "token": "none" },
+    { "name": "hub.devices.list, a device paired", "method": "hub.devices.list", "ignore": ["created_at", "last_used_at"] },
+    { "name": "hub.devices.revoke", "method": "hub.devices.revoke", "payload": { "id": "$paired.device.id" }, "transports": ["http"] },
+    { "name": "hub.devices.revoke, again", "method": "hub.devices.revoke", "payload": { "id": "$paired.device.id" } },
+    { "name": "hub.devices.list, none again", "method": "hub.devices.list" },
+    {
       "name": "board.watch, the snapshot",
       "method": "board.watch",
       "payload": {},
@@ -5455,6 +5516,277 @@
         "index": 2,
         "choice": "keep"
       }
-    }
+    },
+    { "name": "workflows: profiles.list", "method": "profiles.list", "as": "wfprofiles", "transports": ["http"] },
+    {
+      "name": "workflows: projects.list",
+      "method": "projects.list",
+      "payload": { "profile_id": "$wfprofiles[name=Default].id" },
+      "as": "wfprojects",
+      "transports": ["http"],
+      "ignore": ["id", "scratch_path", "worktrees_root", "created_at", "repo_path", "<uuid>"]
+    },
+    {
+      "name": "workflows: tasks.list",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$wfprojects[key=DEMO].id" } },
+      "as": "wftasks",
+      "transports": ["http"],
+      "ignore": ["done_at", "<uuid>", "created_at", "updated_at", "last_activity_at", "worktree_path", "scratch_path"]
+    },
+    { "name": "workflows.list, the demo project's", "method": "workflows.list", "payload": { "project_id": "$wfprojects[key=DEMO].id" } },
+    { "name": "workflows.list, no such project", "method": "workflows.list", "payload": { "project_id": "nope" } },
+    { "name": "workflows.get, no such workflow", "method": "workflows.get", "payload": { "id": "nope" } },
+    {
+      "name": "workflows.create, no such project",
+      "method": "workflows.create",
+      "payload": { "workflow": { "project_id": "nope", "name": "W", "graph": { "nodes": [], "edges": [] } } },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, a blank name",
+      "method": "workflows.create",
+      "payload": { "workflow": { "project_id": "$wfprojects[key=DEMO].id", "name": "  ", "graph": { "nodes": [], "edges": [] } } },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, no column nor start",
+      "method": "workflows.create",
+      "payload": { "workflow": { "project_id": "$wfprojects[key=DEMO].id", "name": "W", "graph": { "nodes": [], "edges": [] } } },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, a loop",
+      "method": "workflows.create",
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "W",
+          "graph": {
+            "nodes": [
+              { "kind": "trigger", "on": "manual", "id": "t", "x": 0, "y": 0 },
+              { "kind": "agent", "name": "B", "prompt": "", "output": "text", "id": "b", "x": 0, "y": 0 },
+              { "kind": "agent", "name": "C", "prompt": "", "output": "text", "id": "c", "x": 0, "y": 0 }
+            ],
+            "edges": [
+              { "from": "t", "port": "out", "to": "b" },
+              { "from": "b", "port": "done", "to": "c" },
+              { "from": "c", "port": "done", "to": "b" }
+            ]
+          }
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, a port it hasn't",
+      "method": "workflows.create",
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "W",
+          "graph": {
+            "nodes": [
+              { "kind": "trigger", "on": "manual", "id": "t", "x": 0, "y": 0 },
+              { "kind": "column", "status": "todo", "prompt": "", "id": "c", "x": 0, "y": 0 }
+            ],
+            "edges": [{ "from": "t", "port": "yes", "to": "c" }]
+          }
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, into Done",
+      "method": "workflows.create",
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "W",
+          "graph": {
+            "nodes": [
+              { "kind": "trigger", "on": "manual", "id": "t", "x": 0, "y": 0 },
+              { "kind": "column", "status": "done", "prompt": "", "id": "d", "x": 0, "y": 0 }
+            ],
+            "edges": [{ "from": "t", "port": "out", "to": "d" }]
+          }
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, a bad agent config",
+      "method": "workflows.create",
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "W",
+          "graph": {
+            "nodes": [
+              { "kind": "trigger", "on": "manual", "id": "t", "x": 0, "y": 0 },
+              { "kind": "agent", "name": "R", "prompt": "", "output": "verdict", "claude_config_id": "nope", "id": "r", "x": 0, "y": 0 }
+            ],
+            "edges": [{ "from": "t", "port": "out", "to": "r" }]
+          }
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.create, checks by hand, off",
+      "method": "workflows.create",
+      "events": 1,
+      "made": { "wf1": "id" },
+      "ignore": ["created_at", "updated_at"],
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": " Checks ",
+          "enabled": false,
+          "graph": {
+            "nodes": [
+              { "kind": "trigger", "on": "manual", "id": " t ", "x": 10.5, "y": 20 },
+              { "kind": "condition", "check": "has_pr", "id": "pr", "x": 220, "y": 20, "label": "dropped" },
+              { "kind": "condition", "check": "label", "value": " plan ", "id": "plan", "x": 420, "y": 20 },
+              { "kind": "text", "text": "Hello {{task.key}}", "id": "hello", "x": 0, "y": 200, "label": " Greeting " },
+              { "kind": "split", "weights": [50, 0], "each_run": false, "id": "ab", "x": 620, "y": 20, "join": "all" }
+            ],
+            "edges": [
+              { "from": "t ", "port": "out", "to": "pr" },
+              { "from": "pr", "port": "no", "to": "plan" }
+            ]
+          }
+        }
+      },
+      "transports": ["http"],
+      "as": "wf1"
+    },
+    {
+      "name": "workflows.create, In progress and a pull request, on",
+      "method": "workflows.create",
+      "events": 1,
+      "made": { "wf2": "id" },
+      "ignore": ["created_at", "updated_at"],
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "Work",
+          "graph": {
+            "nodes": [
+              { "kind": "column", "status": "in_progress", "prompt": "", "done_when": "finish", "max_rounds": 2, "id": "work", "x": 20, "y": 120 },
+              { "kind": "condition", "check": "has_commits", "id": "commits", "x": 220, "y": 120 },
+              { "kind": "open_pr", "title": "", "body": "", "draft": true, "id": "pr", "x": 420, "y": 40 },
+              { "kind": "column", "status": "in_review", "prompt": "", "id": "review", "x": 650, "y": 120 },
+              {
+                "kind": "agent",
+                "name": " Reviewer ",
+                "prompt": "",
+                "output": "verdict",
+                "tab": "Review",
+                "skills": ["/tldr", " "],
+                "model": " ",
+                "id": "reviewer",
+                "x": 870,
+                "y": 120
+              },
+              { "kind": "send_to_task", "message": "", "max_rounds": 2, "id": "fix", "x": 1090, "y": 40 }
+            ],
+            "edges": [
+              { "from": "work", "port": "done", "to": "commits" },
+              { "from": "commits", "port": "yes", "to": "pr" },
+              { "from": "pr", "port": "opened", "to": "review" },
+              { "from": "commits", "port": "no", "to": "review" },
+              { "from": "review", "port": "done", "to": "reviewer" },
+              { "from": "reviewer", "port": "issues", "to": "fix" }
+            ]
+          }
+        }
+      },
+      "transports": ["http"],
+      "as": "wf2"
+    },
+    {
+      "name": "workflows.create, the same column where the agent works",
+      "method": "workflows.create",
+      "payload": {
+        "workflow": {
+          "project_id": "$wfprojects[key=DEMO].id",
+          "name": "Again",
+          "graph": {
+            "nodes": [
+              { "kind": "column", "status": "in_progress", "prompt": "", "id": "w", "x": 0, "y": 0 },
+              { "kind": "condition", "check": "has_pr", "id": "c", "x": 0, "y": 0 }
+            ],
+            "edges": [{ "from": "w", "port": "done", "to": "c" }]
+          }
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.list, with two",
+      "method": "workflows.list",
+      "payload": { "project_id": "$wfprojects[key=DEMO].id" },
+      "ignore": ["created_at", "updated_at"]
+    },
+    { "name": "workflows.get, one", "method": "workflows.get", "payload": { "id": "$wf2.id" }, "ignore": ["created_at", "updated_at"] },
+    {
+      "name": "workflows.update, renamed",
+      "method": "workflows.update",
+      "events": 1,
+      "payload": { "id": "$wf1.id", "patch": { "name": "Checks by hand" } },
+      "ignore": ["created_at", "updated_at"],
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.update, a bad graph",
+      "method": "workflows.update",
+      "payload": { "id": "$wf1.id", "patch": { "graph": { "nodes": [], "edges": [] } } },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.update, no such workflow",
+      "method": "workflows.update",
+      "payload": { "id": "nope", "patch": { "enabled": true } },
+      "transports": ["http"]
+    },
+    { "name": "workflows.run, no such task", "method": "workflows.run", "payload": { "id": "$wf1.id", "task_id": "nope" }, "transports": ["http"] },
+    {
+      "name": "workflows.run, no such workflow",
+      "method": "workflows.run",
+      "payload": { "id": "nope", "task_id": "$wftasks[key=DEMO-1].id" },
+      "transports": ["http"]
+    },
+    {
+      "name": "workflows.run, checks on DEMO-1",
+      "method": "workflows.run",
+      "events": 8,
+      "made": { "wfrun": "id" },
+      "payload": { "id": "$wf1.id", "task_id": "$wftasks[key=DEMO-1].id" },
+      "ignore": ["created_at", "updated_at", "finished_at", "started_at", "head"],
+      "transports": ["http"],
+      "as": "wfrun"
+    },
+    {
+      "name": "workflows.runsOfTask, DEMO-1",
+      "method": "workflows.runsOfTask",
+      "payload": { "task_id": "$wftasks[key=DEMO-1].id" },
+      "ignore": ["created_at", "updated_at", "finished_at", "started_at", "head"]
+    },
+    { "name": "workflows.runsOfTask, no such task", "method": "workflows.runsOfTask", "payload": { "task_id": "nope" } },
+    { "name": "workflows.stopRun, one that's done", "method": "workflows.stopRun", "payload": { "id": "$wfrun.id" }, "transports": ["http"] },
+    { "name": "workflows.stopRun, no such run", "method": "workflows.stopRun", "payload": { "id": "nope" }, "transports": ["http"] },
+    {
+      "name": "workflows.update, turned off",
+      "method": "workflows.update",
+      "events": 1,
+      "payload": { "id": "$wf2.id", "patch": { "enabled": false } },
+      "ignore": ["created_at", "updated_at"],
+      "transports": ["http"]
+    },
+    { "name": "workflows.delete, the checks", "method": "workflows.delete", "events": 2, "payload": { "id": "$wf1.id" }, "transports": ["http"] },
+    { "name": "workflows.delete, the work", "method": "workflows.delete", "events": 1, "payload": { "id": "$wf2.id" }, "transports": ["http"] },
+    { "name": "workflows.delete, gone", "method": "workflows.delete", "payload": { "id": "$wf2.id" }, "transports": ["http"] },
+    { "name": "workflows.list, none again", "method": "workflows.list", "payload": { "project_id": "$wfprojects[key=DEMO].id" } }
   ]
 }

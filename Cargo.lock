@@ -3140,6 +3140,7 @@ dependencies = [
 name = "huntaway-hooks"
 version = "0.1.0"
 dependencies = [
+ "huntaway-platform",
  "huntaway-shared",
  "serde_json",
  "tempfile",

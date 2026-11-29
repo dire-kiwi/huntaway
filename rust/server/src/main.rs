@@ -468,6 +468,13 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     server.set_flow(flow.clone());
     // R5.4: the reviewers' `submit_review`, in its stub's place.
     huntaway_server::flow_area::register_tools(&mcp.servers, flow.clone());
+    // R7.4: the workflow tools, in their stubs' places.
+    huntaway_mcp::workflows::register(
+        &mcp.servers,
+        flow.workflows.clone(),
+        server.permissions.clone(),
+        &server.identity.host_name,
+    );
     // R5.4: the pull requests of tasks in In review, read every 2 minutes (a sweep every 15 s).
     let _in_review = flow.in_review.spawn();
     // R7.3: the automations send their messages through the runs area.
@@ -497,6 +504,17 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
     // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
     let _hosts = server.hosts.start(&server.config, &server.identity, port);
+    // R8.2: board tool calls across hosts: the other hosts this host's agents' calls go to, the calls other hosts'
+    // agents make here (`tools.call`, and `link.upcalls` held open on each host this one dials).
+    server.set_tool_calls(mcp.calls.clone());
+    mcp.calls
+        .set_other_hosts(Arc::new(huntaway_server::host_tools::LinkedHosts {
+            conns: server.hosts.conns.clone(),
+            hubs: server.hosts.hubs.clone(),
+            uplink: server.hosts.uplink.clone(),
+        }));
+    tools.set_across(mcp.calls.across());
+    let _served = huntaway_server::host_tools::spawn_served(&server);
     server.telemetry.set_port(port);
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
     // runs it starts again are served their servers.

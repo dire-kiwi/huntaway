@@ -15,13 +15,11 @@ async fn an_agent_s_run_doesn_t_get_the_server_s_own_settings() {
     let stand_in = tempfile::tempdir().unwrap();
     // A stand-in ia-shim (`ia-shim <run dir> -- <program> <args>`) that writes down the environment it was started with.
     let shim = stand_in.path().join("shim");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &shim,
         "#!/bin/sh\nenv > \"$1/env.txt\"\necho $$ > \"$1/pid\"\n",
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
     // SAFETY: this binary's only test, before it starts anything that reads the environment.
     unsafe {
         std::env::set_var("HA185_KEPT", "yes");

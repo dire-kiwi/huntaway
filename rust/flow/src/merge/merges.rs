@@ -5,7 +5,8 @@
 //! its `LockKey::Merges(project)` lock, so two looks can't both give a lane's slot away: what it starts registers its
 //! run (the task `running`) before the lock is let go.
 //!
-//! Not here: workflows' merge prompts (`WorkflowFacts`, R7.4) and telemetry's `merge` event (R7.11).
+//! A project's workflow's merge prompt and finish are the board's `WorkflowFacts` (R7.4). Not here: telemetry's `merge`
+//! event (R7.11).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -35,7 +36,7 @@ use super::sets::{merge_failed, set_merge_failed_text, set_wait_text};
 use crate::writes::{FlowError, R};
 
 /// The tasks whose latest run said they're finished (`TaskRepo.finishedLast`).
-fn finished_last(c: &Connection, project: &str) -> rusqlite::Result<HashSet<String>> {
+pub(crate) fn finished_last(c: &Connection, project: &str) -> rusqlite::Result<HashSet<String>> {
     let mut st = c.prepare(
         "SELECT t.id FROM tasks t WHERE t.project_id = ?1 AND t.kind = 'task'
            AND (SELECT r.finished FROM runs r WHERE r.task_id = t.id ORDER BY r.seq DESC LIMIT 1) = 1",
@@ -156,12 +157,16 @@ impl Merges {
         let base = row
             .as_ref()
             .and_then(|r| self.base.task_base(r, project.as_ref()));
+        // 6.6: the project's workflow's Ready for merge prompt, and its move to Done once the agent says it's merged.
+        let facts = self.areas.workflow_facts();
         let text = merge_request_text(
             rows,
             &MergeRequestInput {
                 task,
                 merge_prompt: project.as_ref().and_then(|p| p.merge_prompt.as_deref()),
                 base: base.as_deref(),
+                workflow_instructions: facts.as_ref().and_then(|f| f.merge_instructions(task)),
+                workflow_finish: facts.as_ref().and_then(|f| f.merge_finish(task)),
             },
         );
         let failed = match text {

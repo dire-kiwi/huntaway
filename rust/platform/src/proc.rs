@@ -77,6 +77,38 @@ pub fn format_duration(d: Duration) -> String {
         .join(" ")
 }
 
+/// Write `text` to `path` as an executable (mode 755) that can be run straight away. Written by this process, the file
+/// would be open for writing in each child another thread forks meanwhile, until that child execs, and running the
+/// file then fails with "Text file busy" (ETXTBSY): a short-lived `sh` writes it instead, so no fork of this process
+/// ever holds it open. The fake programs tests write and run; gh's shim.
+pub fn write_executable(
+    path: impl AsRef<std::path::Path>,
+    text: impl AsRef<[u8]>,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let path = path.as_ref();
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(text.as_ref())?;
+    }
+    let out = child.wait_with_output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "couldn't write {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
 /// Kills a process group when dropped, unless it has ended.
 struct Group(Option<i32>);
 
@@ -215,6 +247,40 @@ mod tests {
 
     fn sh(script: &str) -> Vec<&str> {
         vec!["-c", script]
+    }
+
+    /// Written while other threads fork and exec, each script runs at once: no "Text file busy".
+    #[test]
+    fn an_executable_written_runs_straight_away_while_other_threads_fork() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let forks: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        let _ = std::process::Command::new("true").status();
+                    }
+                })
+            })
+            .collect();
+        for i in 0..200 {
+            let p = dir.path().join(format!("s{i}"));
+            write_executable(&p, format!("#!/bin/sh\necho {i}\n")).unwrap();
+            let out = std::process::Command::new(&p).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{i}\n"));
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        for f in forks {
+            f.join().unwrap();
+        }
+        let mode = std::fs::metadata(dir.path().join("s0"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert!(write_executable(dir.path().join("no/such/dir/s"), "x").is_err());
     }
 
     #[tokio::test]
