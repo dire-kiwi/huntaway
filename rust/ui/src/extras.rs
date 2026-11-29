@@ -565,7 +565,13 @@ pub fn graph(
 }
 
 /// Opens the new task dialog, for a task in column `status`: on a pen's tab, for a task in its pen.
-pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
+pub fn open_new_task(
+    this: &Entity<Extras>,
+    status: Status,
+    opened: crate::new_task::Opened,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let pen = {
         let e = this.read(cx);
         (e.on_profile_board() && !pens::is_pen_view(&e.pen_tab))
@@ -573,19 +579,20 @@ pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window,
             .flatten()
             .map(|t| t.name)
     };
-    open_new_task_in(this, status, pen, window, cx);
+    open_new_task_in(this, status, opened, pen, window, cx);
 }
 
 /// Opens the new task dialog for a task in column `status` and in pen `pen` (a pen's row's +).
 pub fn open_new_task_in(
     this: &Entity<Extras>,
     status: Status,
+    opened: crate::new_task::Opened,
     pen: Option<String>,
     window: &mut Window,
     cx: &mut App,
 ) {
     let weak = this.downgrade();
-    let dialog = cx.new(|cx| NewTask::new(weak, status, pen, window, cx));
+    let dialog = cx.new(|cx| NewTask::new(weak, status, opened, pen, window, cx));
     this.update(cx, |e, cx| {
         e.new_task = Some(dialog);
         cx.notify();

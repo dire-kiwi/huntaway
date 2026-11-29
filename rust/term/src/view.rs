@@ -664,7 +664,7 @@ fn mirror(
             let _ = weak.update(cx, |v, cx| match request {
                 Request::Focus => v.focus.focus(window, cx),
                 Request::SetValue { text, .. } => v.helper_value(text, cx),
-                Request::Select { .. } | Request::Scroll { .. } => {}
+                Request::Select { .. } | Request::Scroll { .. } | Request::File { .. } => {}
             });
         });
     let at = point(

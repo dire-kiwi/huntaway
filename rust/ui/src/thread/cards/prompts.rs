@@ -206,11 +206,28 @@ impl ThreadView {
         if data.kind.is_none() && data.tool_name == SIGN_INS_TOOL {
             return self.render_sign_ins(key, data, cx);
         }
+        // HE-23: with the experiment on, a mail to send or an event to make or change is shown as one.
+        if data.kind.is_none()
+            && self
+                .client
+                .board()
+                .get()
+                .experiments()
+                .iter()
+                .any(|e| e == "draft_cards")
+            && let Some(draft) = super::drafts::draft_of(&data.tool_name, &data.input)
+        {
+            return self.render_draft(key, data, draft, window, cx);
+        }
         self.render_permission(key, data, cx)
     }
 
     /// Which subagent asked (its link opens its thread), unless its thread is the one shown (`PromptFrom`).
-    fn prompt_from(&self, data: &PromptData, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn prompt_from(
+        &self,
+        data: &PromptData,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let from_id = self.model.call_parent.get(data.tool_use_id.as_deref()?)?;
         if self.viewing.as_ref() == Some(from_id) {
             return None;
@@ -275,11 +292,11 @@ impl ThreadView {
                 div()
                     .flex()
                     .text_color(if pending { theme::fg() } else { theme::muted() })
-                    .child(if pending {
+                    .child(huntaway_a11y::text(if pending {
                         format!("{} wants to use\u{a0}", asker(data.agent.as_deref()))
                     } else {
                         "Permission for\u{a0}".to_owned()
-                    })
+                    }))
                     .child(
                         div()
                             .mono()
@@ -645,11 +662,13 @@ impl ThreadView {
                     "Other: your own answer"
                 };
                 let secret = q.secret;
+                let label = format!("Your own answer to: {}", q.question);
                 let input = self.card_input(other_name.clone(), window, cx, move |w, cx| {
                     TextInput::new(w, cx)
                         .with_style(other_style())
                         .with_placeholder(placeholder)
                         .with_password(secret)
+                        .with_label(label)
                 });
                 div().mt(px(6.)).child(input)
             });
@@ -781,15 +800,15 @@ impl ThreadView {
                 .child(
                     t(11.5, 17.25)
                         .text_color(theme::faint())
-                        .child(if keys_hint {
+                        .child(huntaway_a11y::text(if keys_hint {
                             "Keys 1\u{2013}9 pick an answer."
                         } else {
                             ""
-                        }),
+                        })),
                 )
                 .children(self.cards.errors.get(key).map(|e| error_line(e)))
         });
-        frame(open)
+        frame(open).label(format!("Questions from {who}"))
             .child(head)
             .when(late, |d| {
                 d.child(late_note(
@@ -890,11 +909,11 @@ impl ThreadView {
                     .flex()
                     .min_w_0()
                     .truncate()
-                    .child(if open {
+                    .child(huntaway_a11y::text(if open {
                         "Plan ready for approval"
                     } else {
                         "Plan"
-                    })
+                    }))
                     .when(!title.is_empty(), |d| {
                         d.child(
                             div()
@@ -1072,6 +1091,7 @@ impl ThreadView {
                         ..Keys::area()
                     })
                     .with_placeholder("What should change? (optional)")
+                    .with_label("What should change in the plan")
             });
             input.update(cx, |i, cx| {
                 if !i.is_focused(window) && i.text().is_empty() {
@@ -1129,7 +1149,7 @@ impl ThreadView {
                         mode_label(&m)
                     )))
             });
-        frame(open)
+        frame(open).label("Plan from the agent")
             .child(head)
             .when(late, |d| {
                 d.child(late_note(
@@ -1408,11 +1428,11 @@ impl ThreadView {
             .flex()
             .child(huntaway_a11y::text(format!("{what}\u{a0}")))
             .child(div().medium().child(huntaway_a11y::text(name)))
-            .child(if op == "create" {
+            .child(huntaway_a11y::text(if op == "create" {
                 format!(" to {project}")
             } else {
                 format!(" in {project}")
-            })
+            }))
             .into_any_element();
         // G5.3: the workflow's steps (`WorkflowChangeDetail`), and the reason or else what it does.
         let change = crate::workflows::steps::change_of(i);
@@ -1561,7 +1581,8 @@ impl ThreadView {
                                 String::new()
                             }
                         )),
-                    )),
+                    ))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Label)),
             );
         }
         let count = ticked.len();
@@ -1626,11 +1647,11 @@ impl ThreadView {
                         div()
                             .flex()
                             .text_color(if pending { theme::fg() } else { theme::muted() })
-                            .child(if pending {
+                            .child(huntaway_a11y::text(if pending {
                                 format!("{} asks to bring your sign-ins into\u{a0}", asker(data.agent.as_deref()))
                             } else {
                                 "Sign-ins for\u{a0}".to_owned()
-                            })
+                            }))
                             .child(div().medium().child(huntaway_a11y::text(space))),
                     )
                     .children(self.prompt_from(data, cx))
@@ -1650,6 +1671,7 @@ impl ThreadView {
             })
             .children(skipped_line(&data.status))
             .children(buttons)
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-card", "sign-ins"))
             .into_any_element()
     }
 }
@@ -1678,7 +1700,7 @@ fn late_note(text: &str) -> AnyElement {
 }
 
 /// A prompt the user skipped by sending a message instead (`SkippedLine`).
-fn skipped_line(status: &str) -> Option<AnyElement> {
+pub(super) fn skipped_line(status: &str) -> Option<AnyElement> {
     (status == "skipped").then(|| {
         t(12., 18.)
             .mt(px(6.))
@@ -1689,7 +1711,7 @@ fn skipped_line(status: &str) -> Option<AnyElement> {
 }
 
 /// Why a prompt asks (an approval rule), and when one from a routine run is denied if nobody answers it (`PromptRule`).
-fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement> {
+pub(super) fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement> {
     let expires = data.expires_at.as_deref();
     if data.rule.is_none() && expires.is_none() {
         return None;
@@ -2095,7 +2117,7 @@ fn deletion_detail(i: &Value) -> AnyElement {
                     .text_color(theme::muted())
                     .child(huntaway_a11y::text("The branch\u{a0}"))
                     .child(div().mono().text_color(theme::fg()).child(huntaway_a11y::text(b)))
-                    .child(if delete_branch { "\u{a0}is deleted too." } else { "\u{a0}is kept." }),
+                    .child(huntaway_a11y::text(if delete_branch { "\u{a0}is deleted too." } else { "\u{a0}is kept." })),
             )
         })
         .into_any_element()

@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, Context, Div, ElementId, Hsla, IntoElement, ParentElement, SharedString, Styled,
     Transformation, Window, div, percentage, prelude::*, px, rgb,
 };
-use huntaway_a11y::A11yExt as _;
+use huntaway_a11y::{A11yExt as _, Node as A11yNode, Role as A11yRole};
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
 use huntaway_widgets::text::TextStyles;
@@ -186,8 +186,9 @@ impl ThreadView {
                     .hover(|s| s.text_color(theme::muted()))
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
                     .child(icon(ico, 13., theme::faint()))
-                    .child(label.to_owned())
-                    .child(chevron(12., theme::faint(), open)),
+                    .child(huntaway_a11y::text(label.to_owned()))
+                    .child(chevron(12., theme::faint(), open))
+                    .a11y(A11yNode::new(A11yRole::Button)),
             )
             .when_some(body, |d, body| {
                 d.child(
@@ -470,7 +471,8 @@ impl ThreadView {
                             .child(huntaway_a11y::text(format!(
                                 "Show {hidden} earlier tool call{}",
                                 if hidden > 1 { "s" } else { "" }
-                            ))),
+                            )))
+                            .a11y(A11yNode::new(A11yRole::Button)),
                     ),
                 )
             })
@@ -531,7 +533,9 @@ impl ThreadView {
                             .text_size(px(12.))
                             .text_color(summary_color())
                             // White space collapsed, as a browser shows it.
-                            .child(m.summary.split_whitespace().collect::<Vec<_>>().join(" ")),
+                            .child(huntaway_a11y::text(
+                                m.summary.split_whitespace().collect::<Vec<_>>().join(" "),
+                            )),
                     )
                     .child(div().ml_auto().flex_none().flex().map(|d| {
                         if pending && running {
@@ -542,7 +546,7 @@ impl ThreadView {
                             d
                         }
                     }))
-                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button)),
+                    .a11y(A11yNode::new(A11yRole::Button).expanded(open)),
             )
             .when(open, |d| {
                 let result = call
@@ -569,7 +573,7 @@ impl ThreadView {
                         }),
                 )
             })
-            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-tool-row", ""))
+            .a11y(A11yNode::new(A11yRole::Generic).attr("data-tool-row", ""))
             .into_any_element()
     }
 
@@ -585,8 +589,20 @@ impl ThreadView {
         let what = format!("sub:{}", sub.id);
         let open = self.open.contains(&what);
         let (w, show) = (what.clone(), sub.id.clone());
+        // "Show in thread" scrolls to this row once it's drawn.
+        let reveal = self
+            .reveal
+            .as_ref()
+            .filter(|(id, _)| *id == sub.id)
+            .map(|(_, at)| at.clone());
         div()
             .rounded(px(4.))
+            .relative()
+            .children(reveal.map(|at| {
+                gpui::canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0()
+            }))
             .child(
                 div()
                     .flex()
@@ -622,7 +638,8 @@ impl ThreadView {
                                     .text_color(summary_color())
                                     .child(huntaway_a11y::text(sub.title())),
                             )
-                            .child(div().ml_auto().child(status_badge(sub, false))),
+                            .child(div().ml_auto().child(status_badge(sub, false)))
+                            .a11y(A11yNode::new(A11yRole::Button).expanded(open)),
                     )
                     .child(
                         div()
@@ -635,11 +652,16 @@ impl ThreadView {
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 v.show_subagent(Some(show.clone()), cx)
                             }))
-                            .child(icon(Icon::Maximize2, 12., theme::faint())),
+                            .child(icon(Icon::Maximize2, 12., theme::faint()))
+                            .a11y(
+                                A11yNode::new(A11yRole::Button)
+                                    .name("Open subagent thread")
+                                    .title("Open subagent thread"),
+                            ),
                     ),
             )
             .when(open, |d| d.child(self.subagent_body(call, sub, window, cx)))
-            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-tool-row", ""))
+            .a11y(A11yNode::new(A11yRole::Generic).attr("data-tool-row", ""))
             .into_any_element()
     }
 
@@ -810,6 +832,7 @@ impl ThreadView {
             .filter_map(|id| self.model.subagents.get(&id).cloned())
             .collect();
         let back = sub.parent.clone();
+        let me = sub.id.clone();
         let mut bar = div()
             .flex()
             .h(px(40.))
@@ -829,7 +852,12 @@ impl ThreadView {
                     .p(px(4.))
                     .hover(|s| s.bg(white(0.05)))
                     .on_click(cx.listener(move |v, _, _, cx| v.show_subagent(back.clone(), cx)))
-                    .child(icon(Icon::ArrowLeft, 14., theme::muted())),
+                    .child(icon(Icon::ArrowLeft, 14., theme::muted()))
+                    .a11y(
+                        A11yNode::new(A11yRole::Button)
+                            .name("Back")
+                            .title("Back (Esc)"),
+                    ),
             )
             .child(
                 div()
@@ -838,7 +866,8 @@ impl ThreadView {
                     .text_color(theme::muted())
                     .hover(|s| s.text_color(theme::fg()))
                     .on_click(cx.listener(|v, _, _, cx| v.show_subagent(None, cx)))
-                    .child(huntaway_a11y::text("Main thread")),
+                    .child(huntaway_a11y::text("Main thread"))
+                    .a11y(A11yNode::new(A11yRole::Button)),
             );
         for o in outer {
             let to = o.id.clone();
@@ -849,7 +878,8 @@ impl ThreadView {
                     .truncate()
                     .text_color(theme::muted())
                     .on_click(cx.listener(move |v, _, _, cx| v.show_subagent(Some(to.clone()), cx)))
-                    .child(o.title()),
+                    .child(huntaway_a11y::text(o.title()))
+                    .a11y(A11yNode::new(A11yRole::Button)),
             );
         }
         bar.child(chevron(12., theme::faint(), false))
@@ -859,7 +889,7 @@ impl ThreadView {
                     .min_w_0()
                     .truncate()
                     .text_color(theme::fg())
-                    .child(sub.title()),
+                    .child(huntaway_a11y::text(sub.title())),
             )
             .child(
                 div()
@@ -881,9 +911,10 @@ impl ThreadView {
                             .py(px(2.))
                             .text_color(theme::muted())
                             .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
-                            .on_click(cx.listener(|v, _, _, cx| v.show_subagent(None, cx)))
+                            .on_click(cx.listener(move |v, _, _, cx| v.reveal_subagent(&me, cx)))
                             .child(icon(Icon::LocateFixed, 12., theme::muted()))
-                            .child(huntaway_a11y::text("Show in thread")),
+                            .child(huntaway_a11y::text("Show in thread"))
+                            .a11y(A11yNode::new(A11yRole::Button)),
                     ),
             )
             .into_any_element()
@@ -912,7 +943,13 @@ impl ThreadView {
             bits.push(format!("${c:.3}"));
         }
         let w = what.clone();
-        let dot = |c: Hsla| div().flex_none().size(px(6.)).rounded_full().bg(c);
+        let dot = |c: Hsla, what: &'static str, title: &'static str| {
+            div().flex_none().size(px(6.)).rounded_full().bg(c).a11y(
+                A11yNode::new(A11yRole::Text)
+                    .attr("data-dot", what)
+                    .title(title),
+            )
+        };
         self.drift.add(18.75 - gpui_line(18.75));
         t(12.5, 18.75)
             .id(id(what))
@@ -929,13 +966,25 @@ impl ThreadView {
             .text_color(theme::muted())
             .hover(|s| s.text_color(theme::fg()))
             .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
-            .when(turn.waited, |d| d.child(dot(tw::amber_400().into())))
-            .when(turn.failed, |d| d.child(dot(tw::red_400().into())))
+            .when(turn.waited, |d| {
+                d.child(dot(
+                    tw::amber_400().into(),
+                    "waited",
+                    "A step waited for approval",
+                ))
+            })
+            .when(turn.failed, |d| {
+                d.child(dot(
+                    tw::red_400().into(),
+                    "failed",
+                    "A step failed or was refused",
+                ))
+            })
             .child(
                 div()
                     .min_w_0()
                     .truncate()
-                    .child(bits.join(" \u{b7} "))
+                    .child(huntaway_a11y::text(bits.join(" \u{b7} ")))
                     .map(|d| {
                         if result.is_some_and(|r| r.interrupted) {
                             d.child(huntaway_a11y::text(" \u{b7} Interrupted"))
@@ -957,15 +1006,14 @@ impl ThreadView {
             )
             .child(chevron(12., theme::faint(), open))
             .a11y(
-                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                    .text(bits.join(" \u{b7} "))
+                A11yNode::new(A11yRole::Button)
+                    .attr("data-folded-turn", "")
                     .expanded(open)
                     .title(if open {
                         "Fold the steps"
                     } else {
                         "Show the steps"
-                    })
-                    .attr("data-folded-turn", ""),
+                    }),
             )
             .into_any_element()
     }
@@ -1029,7 +1077,7 @@ impl ThreadView {
                     .px(px(20.))
                     .pt(px(24.))
                     .text_color(theme::muted())
-                    .child(why.to_owned()),
+                    .child(huntaway_a11y::text(why.to_owned())),
             )
             .child(
                 t(12., 18.)
@@ -1058,11 +1106,12 @@ impl ThreadView {
                     v.older_failed = false;
                     v.load_older(cx);
                 }))
-                .child(if self.older_failed {
+                .child(huntaway_a11y::text(if self.older_failed {
                     "Couldn't load earlier messages. Try again"
                 } else {
                     "Load earlier messages"
-                })
+                }))
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button))
                 .into_any_element()
         };
         t(12., 18.)
@@ -1242,7 +1291,7 @@ fn result_line(data: &model::ResultData) -> AnyElement {
 }
 
 /// A subagent's state (`SubagentStatusBadge`): running (with what it's doing), its time and a tick, failed, stopped.
-fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
+pub(super) fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
     let mut row = t(11.5, 17.25).flex().flex_none().items_center().gap(px(6.));
     if s.background {
         row = row.child(

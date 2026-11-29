@@ -177,7 +177,7 @@ pub struct Select {
     disabled: bool,
     open: bool,
     aria_label: Option<SharedString>,
-    /// `title`: its tooltip, as a check finds it.
+    /// Its `title` (what it picks, where its own text is the option shown).
     title: Option<SharedString>,
     style: StyleRefinement,
 }
@@ -212,6 +212,7 @@ impl Select {
         self.aria_label = Some(label.into());
         self
     }
+    /// Its `title`, as the React `Select`'s.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
@@ -380,6 +381,9 @@ impl RenderOnce for Select {
         }
         if let Some(l) = &self.aria_label {
             node = node.name(l.clone());
+        }
+        if let Some(t) = &self.title {
+            node = node.title(t.clone());
         }
         let mut button = div()
             .id(self.id.clone())

@@ -22,6 +22,7 @@ use huntaway_a2ui::thread::BlockView;
 use huntaway_a2ui::{
     Action, Segment, ThreadEntry, ThreadSurfaces, action_message, clicks_of, segments,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::{Button, Checkbox, Variant};
 use huntaway_widgets::loading::spinner;
@@ -510,7 +511,7 @@ fn label(text: &str) -> Option<AnyElement> {
             .text_tw_xs()
             .medium()
             .text_color(theme::muted())
-            .child(text.to_owned())
+            .child(huntaway_a11y::text(text.to_owned()))
             .into_any_element()
     })
 }
@@ -539,11 +540,11 @@ fn media_link(url: &str, what: &str, said: &str) -> AnyElement {
         .hover(|s| s.underline())
         .when(safe, |d| d.on_click(move |_, _, cx| cx.open_url(&url)))
         .child(icon(Icon::ExternalLink, 13., theme::accent()))
-        .child(if said.is_empty() {
+        .child(huntaway_a11y::text(if said.is_empty() {
             what.to_owned()
         } else {
             said.to_owned()
-        })
+        }))
         .into_any_element()
 }
 
@@ -687,7 +688,7 @@ impl ThreadView {
                 .text_tw_xs()
                 .italic()
                 .text_color(theme::faint())
-                .child(text.to_owned())
+                .child(huntaway_a11y::text(text.to_owned()))
                 .into_any_element()
         };
         match view {
@@ -757,12 +758,24 @@ impl ThreadView {
                     } else {
                         None
                     };
+                    let surface_node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .key(format!("a2ui:{}", s.id))
+                        .attr("data-a2ui-surface", s.id.clone());
+                    let mut lock_node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
+                    if locked {
+                        lock_node = lock_node.attr("inert", "");
+                    }
                     out = out.child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(4.))
-                            .child(div().when(locked, |d| d.opacity(0.55)).child(drawn))
+                            .child(
+                                div()
+                                    .when(locked, |d| d.opacity(0.55))
+                                    .child(drawn)
+                                    .a11y(lock_node),
+                            )
                             .when_some(status, |d, (mark, said)| {
                                 d.child(
                                     t(11.5, 17.25)
@@ -773,7 +786,8 @@ impl ThreadView {
                                         .children(mark)
                                         .child(huntaway_a11y::text(said)),
                                 )
-                            }),
+                            })
+                            .a11y(surface_node),
                     );
                 }
                 out.into_any_element()
@@ -813,7 +827,7 @@ impl ThreadView {
                 div()
                     .mt(px(4.))
                     .text_color(theme::muted())
-                    .child(error.to_owned()),
+                    .child(huntaway_a11y::text(error.to_owned())),
             )
             .child(
                 div()
@@ -1082,7 +1096,12 @@ impl ThreadView {
                                     });
                                 },
                             )
-                            .children(content),
+                            .child(
+                                div().children(content).a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                        .attr("data-a2ui-modal", ""),
+                                ),
+                            ),
                         )
                     })
                     .into_any_element()
@@ -1140,6 +1159,7 @@ impl ThreadView {
                     .and_then(|v| v.get("@path").or_else(|| v.get("path")))
                     .and_then(Value::as_str)
                     .map(|p| abs_path(p, base));
+                let field_label = text("label");
                 let input = self.a2ui_input(
                     &name,
                     sid,
@@ -1160,7 +1180,7 @@ impl ThreadView {
                                 .with_style(InputStyle::field())
                                 .with_password(variant == "obscured")
                         };
-                        i.with_placeholder(placeholder)
+                        i.with_placeholder(placeholder).with_label(field_label)
                     },
                 );
                 let area = variant == "longText";
@@ -1785,9 +1805,17 @@ impl ThreadView {
                                 cx.notify();
                             }))
                             .child(icon(Icon::MousePointerClick, 13., theme::faint()))
-                            .child(huntaway_a11y::text(said)),
+                            .child(huntaway_a11y::text(said))
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                    .title("What it sent the agent"),
+                            ),
                     )
-                    .children(detail),
+                    .children(detail)
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .attr("data-a2ui-action", c.action.surface_id.clone()),
+                    ),
             );
         }
         Some((out.into_any_element(), found.rest))

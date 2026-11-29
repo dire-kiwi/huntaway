@@ -17,6 +17,7 @@
 //! thread view's.
 
 mod a2ui;
+mod drafts;
 mod html;
 mod prompts;
 mod questions;
@@ -30,6 +31,7 @@ use gpui::{
     AnyElement, App, Context, Div, ElementId, Entity, Hsla, IntoElement, ParentElement,
     SharedString, Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputEvent, InputStyle, TextInput};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
@@ -65,6 +67,10 @@ pub(in crate::thread) struct Cards {
     opened: HashSet<String>,
     /// What a connection's Check again found.
     checked: HashMap<String, Value>,
+    /// The move a suggestion's row asks about first.
+    move_ask: Option<suggestions::MoveAsk>,
+    /// The connection card whose Set up dialog is open, and the Google card in it.
+    setup: Option<(String, Entity<crate::settings::assistant::GoogleSetup>)>,
     /// The thread's interactive replies.
     pub a2ui: A2ui,
     /// The thread's HTML pages.
@@ -94,6 +100,8 @@ impl Cards {
                 plans: HashMap::new(),
                 opened: HashSet::new(),
                 checked: HashMap::new(),
+                setup: None,
+                move_ask: None,
                 a2ui: A2ui::default(),
                 pages: Pages::default(),
                 records: HashMap::new(),
@@ -152,7 +160,7 @@ fn frame(pending: bool) -> Frame {
 struct Frame {
     pending: bool,
     inner: Div,
-    /// Its name (`role="group" aria-label`): what a check finds the card by.
+    /// Its name, as requestCards.tsx' `Frame` (a `group` with this `aria-label`) has it.
     label: Option<SharedString>,
 }
 
@@ -177,22 +185,20 @@ impl Styled for Frame {
 
 impl RenderOnce for Frame {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        use huntaway_a11y::A11yExt as _;
-        let el = if self.pending {
+        let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Group);
+        if let Some(label) = self.label {
+            node = node.name(label);
+        }
+        if self.pending {
             div()
                 .rounded(px(8.))
                 .bg(attention())
                 .pl(px(3.))
                 .child(self.inner)
+                .a11y(node)
                 .into_any_element()
         } else {
-            self.inner.into_any_element()
-        };
-        match self.label {
-            Some(l) => el
-                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name(l))
-                .into_any_element(),
-            None => el,
+            self.inner.a11y(node).into_any_element()
         }
     }
 }
@@ -275,7 +281,7 @@ fn error_line(text: &str) -> AnyElement {
     div()
         .text_tw_xs()
         .text_color(tw::red_400())
-        .child(text.to_owned())
+        .child(huntaway_a11y::text(text.to_owned()))
         .into_any_element()
 }
 
@@ -384,6 +390,17 @@ fn choice(
         .when_some(on_pick.filter(|_| clickable), |d, f| {
             d.on_click(move |_, window, cx| f(window, cx))
         })
+        // A button with the role of a radio or a checkbox, named by its option (the number beside it is aria-hidden).
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .name(match &option.description {
+                    Some(d) if *d != option.label => format!("{} {d}", option.label),
+                    _ => option.label.clone(),
+                })
+                .attr("role", if multi { "checkbox" } else { "radio" })
+                .attr("aria-checked", if picked { "true" } else { "false" })
+                .disabled(!clickable),
+        )
         .into_any_element()
 }
 

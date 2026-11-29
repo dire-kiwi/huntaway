@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
     px,
 };
-use huntaway_a11y::A11yExt as _;
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
 use huntaway_widgets::{Icon, icon};
@@ -15,9 +15,8 @@ use huntaway_widgets::{Icon, icon};
 pub fn section(title: &str, right: Option<AnyElement>, children: Option<AnyElement>) -> Div {
     let open = children.is_some();
     div()
-        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-            huntaway_a11y::Role::Region,
-        )))
+        // `<section>`, its title's line its first child.
+        .child(huntaway_a11y::open(Node::new(Role::Region)))
         .flex_none()
         .border_b_1()
         .border_color(theme::line())
@@ -33,9 +32,45 @@ pub fn section(title: &str, right: Option<AnyElement>, children: Option<AnyEleme
                 .h(px(17.))
                 .when(open, |d| d.mb(px(10.)))
                 .child(heading(title))
-                .children(right),
+                .children(right)
+                .a11y(Node::new(Role::Generic)),
         )
         .children(children)
+}
+
+/// [`section`] with its own title element (a collapsible one's button).
+pub fn section_with(
+    title: AnyElement,
+    right: Option<AnyElement>,
+    children: Option<AnyElement>,
+) -> Div {
+    let open = children.is_some();
+    div()
+        .child(huntaway_a11y::open(Node::new(Role::Region)))
+        .flex_none()
+        .border_b_1()
+        .border_color(theme::line())
+        .px(px(16.))
+        .py(px(16.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(17.))
+                .when(open, |d| d.mb(px(10.)))
+                .child(title)
+                .children(right)
+                .a11y(Node::new(Role::Generic)),
+        )
+        .children(children)
+}
+
+/// A section that isn't [`section`]'s (one a caller lays out itself), as the mirror's `<section>`: `head` is its
+/// title's line.
+pub fn section_node(body: Div, head: Div) -> Div {
+    body.child(huntaway_a11y::open(Node::new(Role::Region)))
+        .child(head.a11y(Node::new(Role::Generic)))
 }
 
 /// A collapsible section's title: a chevron, turned when it's open, that shows or hides it.
@@ -59,35 +94,51 @@ pub fn collapsible_heading(title: &str, open: bool) -> Div {
             12.,
             theme::faint(),
         ))
-        .child(heading(title))
-        .child(huntaway_a11y::close())
+        .child(caps(title))
+        // A `<button aria-expanded>` of the title (CSS upper-cases it).
+        .child(huntaway_a11y::open(
+            Node::new(Role::Button)
+                .text(SharedString::from(title.to_owned()))
+                .expanded(open),
+        ))
 }
 
-/// The section title's text: 11px semibold capitals, faint.
+/// The section title's text: 11px semibold capitals, faint: an `<h3>` of the title (CSS upper-cases it).
 pub fn heading(title: &str) -> Div {
+    caps(title).child(huntaway_a11y::open(
+        Node::new(Role::Heading(3)).text(SharedString::from(title.to_owned())),
+    ))
+}
+
+fn caps(title: &str) -> Div {
     div()
         .text_px(11.)
         .line_height(px(16.5))
         .font_weight(FontWeight::BOLD)
         .text_color(theme::faint())
         .whitespace_nowrap()
-        .child(SharedString::from(title.to_uppercase()).a11y(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(3)).text(title.to_string()),
-        ))
+        .child(SharedString::from(title.to_uppercase()))
 }
 
-/// The small faint button right of a section's title ("Edit"), named `name` ("Edit description").
-pub fn title_button(label: &'static str, name: &'static str) -> Div {
+/// The small faint button right of a section's title ("Edit"), named `name` (`aria-label`: "Edit title").
+pub fn title_button(label: &'static str) -> Div {
+    named_title_button(label, None)
+}
+
+/// [`title_button`] with an accessible name of its own.
+pub fn named_title_button(label: &'static str, name: Option<&'static str>) -> Div {
+    let mut node = Node::new(Role::Button).text(label);
+    if let Some(name) = name {
+        node = node.name(name);
+    }
     div()
-        .child(huntaway_a11y::open(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name(name),
-        ))
+        .child(huntaway_a11y::open(node))
         .text_px(11.5)
         .line_height(px(17.25))
         .text_color(theme::faint())
         .hover(|s| s.text_color(theme::fg()))
         .cursor_pointer()
-        .child(huntaway_a11y::text(label))
+        .child(label)
 }
 
 /// `<Row>`: a label 80px wide, faint, and its value, muted, at 12.5px.

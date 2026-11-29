@@ -286,6 +286,17 @@ impl TitleDialog {
             );
         });
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
+        // Enter in the field saves (the field takes it before the dialog would).
+        cx.subscribe_in(
+            &input,
+            window,
+            |d, _, e: &huntaway_editor::InputEvent, window, cx| {
+                if let huntaway_editor::InputEvent::Submit(_) = e {
+                    d.save(window, cx);
+                }
+            },
+        )
+        .detach();
         Self {
             task,
             client,

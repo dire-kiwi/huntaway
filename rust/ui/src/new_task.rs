@@ -16,7 +16,9 @@ use gpui::{
     AnyElement, App, Context, Entity, FontWeight, HighlightStyle, IntoElement, ParentElement,
     Render, SharedString, Styled, StyledText, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::{Board, HostItem};
+use huntaway_client::storage::Store;
 use huntaway_editor::completion::{CompletionItem, Completions, ref_pick, ref_typed};
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
 use huntaway_protocol::domain::{Agent, Project, Status as WireStatus, Task, TaskKind, TaskType};
@@ -34,7 +36,6 @@ use crate::tokens::{
     self, STYLE_PREFIX, STYLE_WORD, Token, all_values, completion_at, find_tokens,
     insert_completion, last_value, resolve_tokens, strip_tokens, style_text,
 };
-use huntaway_a11y::A11yExt as _;
 
 /// Claude's model aliases (`MODEL_ALIASES`), offered by `!` for a Claude config.
 const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
@@ -61,6 +62,14 @@ const LABELS: [(&str, &str, Icon, &str); 3] = [
         "A diagram published with docs",
     ),
 ];
+/// What the list of a prefix's tokens is named (Editor.tsx's listbox `aria-label`, TOKEN_HELP's `what`).
+fn token_what(prefix: &str) -> &'static str {
+    TOKEN_HELP
+        .iter()
+        .find(|(p, _, _)| *p == prefix)
+        .map_or("", |(_, what, _)| what)
+}
+
 const DEFAULT_WORD: &str = "default";
 const NONE_WORD: &str = "none";
 
@@ -144,8 +153,48 @@ pub fn with_attachments(text: &str, files: &[Attached]) -> String {
     }
 }
 
+/// Where the task goes without an `in:` is remembered here (`PROJECT_KEY`): a project's id, or `scratch:<host>:<profile>`.
+const PROJECT_KEY: &str = "ia.newTask.project";
+/// Add another, remembered between dialogs.
+const ADD_ANOTHER_KEY: &str = "ia.newTask.addAnother";
+
+/// The key a dialog starting at `pref` keeps its draft under (`draftKey`).
+fn draft_key(pref: &str) -> String {
+    format!("ia.newTask.draft.{pref}")
+}
+
+/// A kept draft (`loadDraft`): its text and its files.
+fn load_draft(json: &str) -> Option<(String, Vec<Attached>)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let text = v["description"].as_str()?.to_string();
+    let files = v["files"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|f| {
+                    Some(Attached {
+                        id: f["id"].as_str()?.into(),
+                        name: f["name"].as_str()?.into(),
+                        path: f["path"].as_str()?.into(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some((text, files))
+}
+
+/// Where the dialog is opened from: a project's board (its project), else a profile's; and the page's storage.
+#[derive(Clone, Default)]
+pub struct Opened {
+    pub project: Option<HostItem<Project>>,
+    pub store: Option<Store>,
+}
+
 /// What the description and where it goes make of the task (`useWhere`, `useAgentChoice`, `useTokens`).
 pub struct Facts {
+    /// The `in:` it goes by (what the text last settled on, while one is being typed).
+    pub at: Option<String>,
     /// Where it goes, and the projects `in:` can name (with their words).
     pub project: Option<HostItem<Project>>,
     pub place_names: Vec<String>,
@@ -216,21 +265,61 @@ pub(crate) fn scratch_profile(board: &Board, profile: &str) -> Option<(String, S
     })
 }
 
+/// Where the dialog was opened and where a task goes without an `in:` (`useOrigin`'s `base`): a project's board
+/// offers that project alone; a profile's board its projects (`in:`) and a scratch task in no project.
+#[derive(Clone, Debug, Default)]
+pub struct Origin {
+    /// The project's board it was opened on, else a profile's.
+    pub board_project: Option<HostItem<Project>>,
+    /// Where it goes without an `in:`: a project (by id), or no project.
+    pub base: Option<String>,
+    pub no_project: bool,
+}
+
 impl Facts {
+    /// [`Facts::of`] on a profile's board, starting in `base`.
     pub fn new(
         board: &Board,
         profile: &str,
         base: Option<&HostItem<Project>>,
         text: &str,
     ) -> Facts {
-        let all_projects = task_projects(board, profile);
-        let scratch = scratch_profile(board, profile);
-        // `in:` names the profile's projects when there's a choice (TaskBoard's `projects`).
-        let projects: Vec<HostItem<Project>> = if all_projects.len() > 1 || scratch.is_some() {
-            all_projects.clone()
-        } else {
-            vec![]
+        let origin = Origin {
+            board_project: None,
+            base: base.map(|p| p.id.clone()),
+            no_project: false,
         };
+        Facts::of(board, profile, &origin, text, None, None)
+    }
+
+    /// What the description makes of the task, opened at `origin`. `typing` is the start of the token the caret is
+    /// in (`completing`): an `in:` there that could still become another waits (`heldBack`), the task staying where
+    /// the text last settled (`settled`, the `at` of the facts before), so nothing moves on the way.
+    pub fn of(
+        board: &Board,
+        profile: &str,
+        origin: &Origin,
+        text: &str,
+        typing: Option<usize>,
+        settled: Option<Option<String>>,
+    ) -> Facts {
+        let on_project = origin.board_project.is_some();
+        let all_projects = match &origin.board_project {
+            Some(p) => vec![p.clone()],
+            None => task_projects(board, profile),
+        };
+        let scratch = if on_project {
+            None
+        } else {
+            scratch_profile(board, profile)
+        };
+        // `in:` names the profile's projects when there's a choice (TaskBoard's `projects`).
+        let projects: Vec<HostItem<Project>> =
+            if !on_project && (all_projects.len() > 1 || scratch.is_some()) {
+                all_projects.clone()
+            } else {
+                vec![]
+            };
         let host_name = |h: &str| {
             board
                 .hosts
@@ -253,14 +342,45 @@ impl Facts {
         if scratch.is_some() {
             at_vocab.push(NONE_WORD.into());
         }
-        let found = find_tokens(text);
+        let all_found = find_tokens(text);
+        // An `in:` being typed that could still become another (`in:S` of `in:SD`) waits.
+        let held = typing.and_then(|start| {
+            all_found.iter().position(|t| {
+                t.start == start
+                    && t.prefix == "in:"
+                    && at_vocab.iter().any(|v| {
+                        v.len() > t.word.len()
+                            && v.to_lowercase().starts_with(&t.word.to_lowercase())
+                    })
+            })
+        });
+        let found: Vec<Token> = all_found
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != held)
+            .map(|(_, t)| t.clone())
+            .collect();
         let resolve = |vocab: &dyn Fn(&str) -> Option<Vec<String>>| resolve_tokens(&found, vocab);
-        let at = last_value(&resolve(&|p| (p == "in:").then(|| at_vocab.clone())), "in:");
+        let at_of = |tokens: &[Token]| {
+            last_value(
+                &resolve_tokens(tokens, &|p| (p == "in:").then(|| at_vocab.clone())),
+                "in:",
+            )
+        };
+        let at = match (held, settled) {
+            (None, _) => at_of(&found),
+            (Some(_), Some(at)) => at,
+            (Some(_), None) => at_of(&all_found),
+        };
         let at_project = at
             .as_ref()
             .and_then(|a| place_names.iter().position(|w| w == a))
             .map(|i| projects[i].clone());
-        let base = base.cloned().or_else(|| all_projects.first().cloned());
+        let base = origin
+            .base
+            .as_ref()
+            .and_then(|id| all_projects.iter().find(|p| &p.id == id).cloned())
+            .or_else(|| all_projects.first().cloned());
         let project = at_project.or(base);
         let type_tabs: Vec<Option<&'static str>> = project
             .iter()
@@ -273,12 +393,17 @@ impl Facts {
             .collect();
         let type_asked = last_value(&resolve(&|p| (p == "/").then(|| type_words.clone())), "/");
         let mut no_project = at.as_deref() == Some(NONE_WORD);
-        if at.is_none()
-            && type_asked.as_deref() == Some("scratch")
-            && scratch.is_some()
-            && project.is_none()
-        {
-            no_project = true;
+        if at.is_none() {
+            // Without an `in:`, where the dialog starts; a scratch task starts out in no project where that's
+            // offered, and another type in no project goes in the project.
+            no_project = origin.no_project;
+            let asked = type_asked.as_deref();
+            if asked == Some("scratch") && scratch.is_some() && !no_project {
+                no_project = true;
+            } else if asked.is_some() && asked != Some("scratch") && no_project && project.is_some()
+            {
+                no_project = false;
+            }
         }
         let no_project = scratch.is_some() && (no_project || project.is_none());
         let in_project = if no_project { None } else { project.clone() };
@@ -452,6 +577,7 @@ impl Facts {
         let text = strip_tokens(text, &tokens);
         let output_style = last_value(&tokens, STYLE_PREFIX);
         Facts {
+            at,
             project: in_project.clone(),
             place_names,
             projects,
@@ -869,6 +995,8 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
             width: px(416.),
             caret: None,
             below_line: true,
+            name: Some("Projects and tasks".into()),
+            enter_breaks: false,
         });
     }
     let facts = o.facts.as_ref()?;
@@ -921,6 +1049,8 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
         width: px(if c.prefix == STYLE_PREFIX { 416. } else { 288. }),
         caret: None,
         below_line: false,
+        name: Some(token_what(c.prefix).into()),
+        enter_breaks: c.prefix.ends_with(':') && c.query.is_empty(),
     })
 }
 
@@ -929,8 +1059,15 @@ pub struct NewTask {
     extras: WeakEntity<Extras>,
     input: Entity<TextInput>,
     offer: Rc<RefCell<Offer>>,
-    /// Where it starts: the project the board's new task goes in.
-    base: Option<HostItem<Project>>,
+    /// Where it was opened and where it goes without an `in:` (`useOrigin`).
+    origin: Origin,
+    /// The page's storage: the drafts, where the last task went, Add another.
+    store: Option<Store>,
+    /// Where its draft is kept (`ia.newTask.draft.<where it starts>`), and what was last written there.
+    draft_key: String,
+    draft_saved: Option<String>,
+    /// The `in:` the text last settled on (see [`Facts::of`]).
+    settled: RefCell<Option<Option<String>>>,
     opts: Options,
     files: Vec<Attached>,
     /// Names of the files still uploading.
@@ -943,6 +1080,9 @@ pub struct NewTask {
     placeholder: String,
     /// The description has been given the keyboard.
     focused: bool,
+    /// The description takes the keyboard back as the dialog is next drawn (after Add another created a task): in
+    /// the frame that says so, as React's field has it at once.
+    refocus: bool,
     /// The pen it goes in: opened on a pen's tab or row (`pen`).
     pen: Option<String>,
     /// HE-120: the other projects it's made in too, as a set across repositories (`AlsoIn`): the list is open, the
@@ -960,6 +1100,7 @@ impl NewTask {
     pub fn new(
         extras: WeakEntity<Extras>,
         status: Status,
+        opened: Opened,
         pen: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -973,6 +1114,7 @@ impl NewTask {
             TextArea::new(window, cx)
                 .with_label("Description")
                 .with_style(InputStyle::description())
+                .with_label("Description")
                 .with_completions(Box::new(move |text, caret| {
                     offer(&source.borrow(), text, caret)
                 }))
@@ -986,23 +1128,56 @@ impl NewTask {
         if let Some(e) = extras.upgrade() {
             subs.push(cx.observe(&e, |_, _, cx| cx.notify()));
         }
-        let base = extras.upgrade().and_then(|e| {
-            let e = e.read(cx);
-            let profile = e.profile_name()?;
-            let projects = task_projects(&e.board, &profile);
-            // A project's board's new task goes in that project.
-            let own = match &e.scope {
-                Some(crate::model::BoardKind::Project {
-                    host_id,
-                    project_id,
-                }) => projects
-                    .iter()
-                    .find(|p| &*p.host_id == host_id && &p.id == project_id)
-                    .cloned(),
-                _ => None,
-            };
-            own.or_else(|| projects.into_iter().next())
-        });
+        let store = opened.store.clone();
+        let raw = |k: &str| store.as_ref().and_then(|s| s.raw(k));
+        // Where it starts (TaskBoard's `project`, `useOrigin`'s `base`): the project's board's project; on a profile's
+        // board the project the last task went in (or no project), else its first.
+        let (origin, draft_key) = extras
+            .upgrade()
+            .and_then(|e| {
+                let e = e.read(cx);
+                let profile = e.profile_name()?;
+                let board = &e.board;
+                let scratch = opened
+                    .project
+                    .is_none()
+                    .then(|| scratch_profile(board, &profile))
+                    .flatten();
+                let choices = match &opened.project {
+                    Some(p) => vec![p.clone()],
+                    None => task_projects(board, &profile),
+                };
+                let last = raw(PROJECT_KEY);
+                let initial = (choices.len() > 1)
+                    .then(|| choices.iter().find(|p| Some(&p.id) == last.as_ref()))
+                    .flatten()
+                    .or(choices.first())
+                    .cloned();
+                let scratch_target = scratch.as_ref().map(|(h, p)| format!("scratch:{h}:{p}"));
+                let no_project = scratch_target.is_some()
+                    && (initial.is_none() || last.is_some() && last == scratch_target);
+                let pref = if no_project {
+                    scratch_target.unwrap_or_default()
+                } else {
+                    initial.as_ref().map_or(String::new(), |p| p.id.clone())
+                };
+                Some((
+                    Origin {
+                        board_project: opened.project.clone(),
+                        base: initial.map(|p| p.id.clone()),
+                        no_project,
+                    },
+                    draft_key(&pref),
+                ))
+            })
+            .unwrap_or_else(|| (Origin::default(), draft_key("")));
+        // Its draft there comes back: the text, tokens and all, and the files.
+        let saved = raw(&draft_key).and_then(|t| load_draft(&t));
+        let mut files = vec![];
+        if let Some((text, kept)) = &saved {
+            input.update(cx, |i, cx| i.set_text(text, cx));
+            files = kept.clone();
+        }
         let set_title = cx.new(|cx| {
             TextInput::new(window, cx)
                 .with_placeholder("The set's title")
@@ -1013,14 +1188,18 @@ impl NewTask {
             extras,
             input,
             offer: shared,
-            base,
+            origin,
+            draft_saved: raw(&draft_key),
+            draft_key,
+            settled: RefCell::new(None),
             opts: Options {
                 status,
                 worktree: None,
                 start: false,
-                add_another: false,
+                add_another: raw(ADD_ANOTHER_KEY).as_deref() == Some("1"),
             },
-            files: vec![],
+            store,
+            files,
             uploading: vec![],
             attach_err: None,
             err: None,
@@ -1028,6 +1207,7 @@ impl NewTask {
             created: None,
             placeholder: String::new(),
             focused: false,
+            refocus: false,
             pen,
             also_open: false,
             also_in: vec![],
@@ -1091,7 +1271,7 @@ impl NewTask {
         if let Some(e) = self.extras.upgrade() {
             let e = e.read(cx);
             if let Some(profile) = e.profile_name() {
-                let facts = Facts::new(&e.board, &profile, self.base.as_ref(), text);
+                let facts = Facts::of(&e.board, &profile, &self.origin, text, None, None);
                 let mut o = self.offer.borrow_mut();
                 o.facts = Some(Rc::new(facts));
                 o.refs = ref_items(&e.board, &profile);
@@ -1106,7 +1286,86 @@ impl NewTask {
         let e = e.read(cx);
         let profile = e.profile_name()?;
         let text = self.input.read(cx).text();
-        Some(Facts::new(&e.board, &profile, self.base.as_ref(), &text))
+        // The token the caret is in (`completing`).
+        let caret = self.input.read(cx).selection().head;
+        let typing = completion_at(&text, caret).map(|c| c.start);
+        let settled = self.settled.borrow().clone();
+        let facts = Facts::of(&e.board, &profile, &self.origin, &text, typing, settled);
+        *self.settled.borrow_mut() = Some(facts.at.clone());
+        Some(facts)
+    }
+
+    /// The facts as Ctrl+Enter takes them: an `in:` being typed is taken as it is.
+    fn facts_now(&self, cx: &App) -> Option<Facts> {
+        let e = self.extras.upgrade()?;
+        let e = e.read(cx);
+        let profile = e.profile_name()?;
+        let text = self.input.read(cx).text();
+        Some(Facts::of(
+            &e.board,
+            &profile,
+            &self.origin,
+            &text,
+            None,
+            None,
+        ))
+    }
+
+    /// Takes the tokens `which` picks out of the text (`untoken`), the caret staying where it was among the rest.
+    fn untoken(&mut self, which: impl Fn(&Token) -> bool, cx: &mut Context<Self>) {
+        let Some(facts) = self.facts_now(cx) else {
+            return;
+        };
+        let gone: Vec<Token> = facts
+            .tokens
+            .iter()
+            .filter(|t| t.value.is_some() && which(t))
+            .cloned()
+            .collect();
+        let (text, caret) = {
+            let i = self.input.read(cx);
+            (i.text(), i.selection().head)
+        };
+        let next = tokens::remove_tokens(&text, &gone);
+        let before: usize = gone
+            .iter()
+            .filter(|t| t.end <= caret)
+            .map(|t| t.end - t.start)
+            .sum();
+        let at = caret.saturating_sub(before).min(next.len());
+        self.input.update(cx, |i, cx| {
+            i.set_text(&next, cx);
+            i.select(
+                huntaway_editor::Selection {
+                    anchor: at,
+                    head: at,
+                },
+                cx,
+            );
+        });
+        cx.notify();
+    }
+
+    /// Keeps the draft (`useDraft`): the text, tokens and all, and the files uploaded; none once it's empty.
+    fn save_draft(&mut self, cx: &App) {
+        let Some(store) = &self.store else { return };
+        let text = self.input.read(cx).text();
+        let json = (!text.trim().is_empty() || !self.files.is_empty()).then(|| {
+            let files: Vec<Value> = self
+                .files
+                .iter()
+                .map(|f| json!({"id": f.id, "name": f.name, "path": f.path}))
+                .collect();
+            format!(
+                "{{\"v\":2,\"description\":{},\"files\":{},\"links\":[]}}",
+                Value::String(text),
+                Value::Array(files)
+            )
+        });
+        if json != self.draft_saved {
+            store.set_raw(&self.draft_key, json.as_deref());
+            self.draft_saved = json;
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -1138,13 +1397,12 @@ impl NewTask {
             }
             use base64::Engine as _;
             let data = base64::engine::general_purpose::STANDARD.encode(&f.data);
-            let name = if f.name.is_empty() {
-                "pasted file".to_string()
-            } else {
-                f.name.clone()
-            };
+            // A pasted picture comes as "image.png" (`fileName`).
+            let name = crate::composer::model::file_name(&f.name, huntaway_widgets::time::now_ms());
+            let bytes = crate::composer::model::is_image(&name).then(|| f.data.clone());
             self.uploading.push(name.clone());
             let (client, host) = (client.clone(), facts.host_id.clone());
+            let host_id = host.clone();
             cx.spawn(async move |this, cx| {
                 let r = client
                     .mutate(
@@ -1158,11 +1416,20 @@ impl NewTask {
                         d.uploading.remove(i);
                     }
                     match r.map(serde_json::from_value::<Value>) {
-                        Ok(Ok(v)) => d.files.push(Attached {
-                            id: v["id"].as_str().unwrap_or_default().into(),
-                            name: v["name"].as_str().unwrap_or_default().into(),
-                            path: v["path"].as_str().unwrap_or_default().into(),
-                        }),
+                        Ok(Ok(v)) => {
+                            let file = Attached {
+                                id: v["id"].as_str().unwrap_or_default().into(),
+                                name: v["name"].as_str().unwrap_or_default().into(),
+                                path: v["path"].as_str().unwrap_or_default().into(),
+                            };
+                            // This page has the picture: its thumbnail needn't be fetched.
+                            if let Some(bytes) = bytes {
+                                crate::composer::draft::keep_image(
+                                    &host_id, &file.id, &file.name, bytes,
+                                );
+                            }
+                            d.files.push(file);
+                        }
                         Ok(Err(e)) => d.attach_err = Some(e.to_string()),
                         Err(e) => d.attach_err = Some(e.to_string()),
                     }
@@ -1187,7 +1454,9 @@ impl NewTask {
 
     /// Creates the task, or a task for each model named (each waits for the one before, so a failure leaves the rest).
     pub fn submit(&mut self, cx: &mut Context<Self>) {
-        let Some(facts) = self.facts(cx) else { return };
+        let Some(facts) = self.facts_now(cx) else {
+            return;
+        };
         let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
         if !has_content || self.busy || !self.uploading.is_empty() {
             return;
@@ -1236,6 +1505,21 @@ impl NewTask {
             })
             .collect();
         let host = facts.host_id.clone();
+        // Where it goes (`prefId`), and whether the dialog offered a choice (`projects`).
+        let offered = !facts.projects.is_empty();
+        let no_project = facts.no_project;
+        let project_id = facts.project.as_ref().map(|p| p.id.clone());
+        let pref = if no_project {
+            self.extras
+                .upgrade()
+                .and_then(|e| {
+                    let e = e.read(cx);
+                    scratch_profile(&e.board, &e.profile_name()?)
+                })
+                .map_or(String::new(), |(h, p)| format!("scratch:{h}:{p}"))
+        } else {
+            project_id.clone().unwrap_or_default()
+        };
         let kept = facts
             .tokens
             .iter()
@@ -1283,6 +1567,14 @@ impl NewTask {
                     cx.notify();
                     return;
                 }
+                // Where it went is where the next one starts, where there's a choice; its draft is gone.
+                if let Some(store) = &d.store {
+                    if offered {
+                        store.set_raw(PROJECT_KEY, Some(&pref));
+                    }
+                    store.set_raw(&d.draft_key, None);
+                }
+                d.draft_saved = None;
                 if !d.opts.add_another {
                     d.close(cx);
                     return;
@@ -1291,13 +1583,40 @@ impl NewTask {
                     keys(&made),
                     made[0]["title"].as_str().unwrap_or_default().into(),
                 ));
-                d.files.clear();
-                let next = if kept.is_empty() {
-                    String::new()
+                // The dialog starts there now too, so the next one's draft is kept there; a draft already there comes
+                // back rather than being written over.
+                let there = if offered {
+                    draft_key(&pref)
                 } else {
-                    format!("{kept} ")
+                    d.draft_key.clone()
                 };
-                d.input.update(cx, |i, cx| i.set_text(&next, cx));
+                let theirs = (there != d.draft_key)
+                    .then(|| d.store.as_ref().and_then(|s| s.raw(&there)))
+                    .flatten()
+                    .and_then(|t| load_draft(&t));
+                if offered {
+                    d.origin.base = project_id;
+                    d.origin.no_project = no_project;
+                    d.draft_saved = d.store.as_ref().and_then(|s| s.raw(&there));
+                    d.draft_key = there;
+                }
+                d.files.clear();
+                // The description has the keyboard again, for the next one.
+                d.refocus = true;
+                match theirs {
+                    Some((text, files)) => {
+                        d.files = files;
+                        d.input.update(cx, |i, cx| i.set_text(&text, cx));
+                    }
+                    None => {
+                        let next = if kept.is_empty() {
+                            String::new()
+                        } else {
+                            format!("{kept} ")
+                        };
+                        d.input.update(cx, |i, cx| i.set_text(&next, cx));
+                    }
+                }
                 cx.notify();
             });
         })
@@ -1335,8 +1654,22 @@ fn new_fanout_id() -> String {
     format!("{}-{tail}", to36(now))
 }
 
-/// A value of the "Reads as" row (`ReadsChip`): one a token set; a dashed one is the default.
-fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> impl IntoElement {
+/// What takes a chip's token out: its title (`removeTitle`) and what it does.
+type Remove = (&'static str, Rc<dyn Fn(&mut Window, &mut App)>);
+
+/// A value of the "Reads as" row (`ReadsChip`): one a token set has an × that takes the token out (`remove`); a
+/// dashed one is the default.
+fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> gpui::Div {
+    chip_x(window, icon_of, label, dashed, None)
+}
+
+fn chip_x(
+    window: &Window,
+    icon_of: Option<Icon>,
+    label: String,
+    dashed: bool,
+    remove: Option<Remove>,
+) -> gpui::Div {
     div()
         .flex()
         .flex_none()
@@ -1368,6 +1701,24 @@ fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> 
                 .min_w_0()
                 .truncate(),
         )
+        .when_some(remove, |d, (title, f)| {
+            d.mr(px(-2.)).child(
+                div()
+                    .id(title)
+                    .flex_none()
+                    .rounded(px(4.))
+                    .p(px(2.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(white(0.05)))
+                    .on_click(move |_, window, cx| f(window, cx))
+                    .child(icon(Icon::X, 11., theme::faint()))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .name(title)
+                            .title(title),
+                    ),
+            )
+        })
 }
 
 impl Render for NewTask {
@@ -1401,11 +1752,45 @@ impl Render for NewTask {
         }
         // The description has the keyboard as the dialog opens (`autoFocus`): once it's drawn, after the dialog has
         // taken the focus for itself (which it does when nothing in it had it as it was first drawn).
+        if self.refocus {
+            self.refocus = false;
+            self.input.update(cx, |i, cx| i.focus(window, cx));
+        }
         if !self.focused {
             self.focused = true;
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
         }
+        // The tokens marked behind the text (Editor.tsx's `highlighted`): a known one in the accent, one that isn't
+        // (`in:XYZ`) in amber.
+        let marks: Vec<huntaway_editor::Mark> = {
+            let text = self.input.read(cx).text();
+            find_tokens(&text)
+                .iter()
+                .filter_map(|t| {
+                    let known = facts.tokens.iter().find(|k| k.start == t.start)?;
+                    Some(if known.value.is_some() {
+                        huntaway_editor::Mark {
+                            range: t.start..t.end,
+                            text: Some(gpui::rgb(0xc8c8ff).into()),
+                            background: Some(theme::alpha(theme::accent(), 0.2)),
+                            ring: Some(theme::alpha(theme::accent(), 0.3)),
+                            class: "rounded-[3px] bg-accent/20 text-[#c8c8ff] ring-1 ring-accent/30".into(),
+                        }
+                    } else {
+                        huntaway_editor::Mark {
+                            range: t.start..t.end,
+                            text: Some(theme::tw::amber_300().into()),
+                            background: Some(theme::alpha(theme::tw::amber_500(), 0.1)),
+                            ring: Some(theme::alpha(theme::tw::amber_500(), 0.3)),
+                            class: "rounded-[3px] bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30".into(),
+                        }
+                    })
+                })
+                .collect()
+        };
+        self.input.update(cx, |i, cx| i.set_marks(marks, cx));
+        self.save_draft(cx);
         let placeholder = facts.placeholder();
         if self.placeholder != placeholder {
             self.placeholder = placeholder.clone();
@@ -1416,10 +1801,26 @@ impl Render for NewTask {
         let where_ = if facts.no_project {
             facts.scratch_profile.clone().unwrap_or_default()
         } else {
-            facts
-                .project
-                .as_ref()
-                .map_or(String::new(), |p| p.name.clone())
+            // With its host's name where the projects offered are on several hosts.
+            let hosts = self
+                .extras
+                .upgrade()
+                .map_or(0, |e| e.read(cx).board.hosts.len());
+            facts.project.as_ref().map_or(String::new(), |p| {
+                let elsewhere = facts.projects.iter().any(|q| q.host_id != p.host_id);
+                let host = self.extras.upgrade().and_then(|e| {
+                    e.read(cx)
+                        .board
+                        .hosts
+                        .iter()
+                        .find(|h| *h.id == *p.host_id)
+                        .map(|h| h.name.clone())
+                });
+                match host {
+                    Some(h) if hosts > 1 && elsewhere => format!("{} ({h})", p.name),
+                    _ => p.name.clone(),
+                }
+            })
         };
         let head = format!("New {}", facts.noun);
         let title_text = format!("{head} in {where_}");
@@ -1444,6 +1845,26 @@ impl Render for NewTask {
         let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
 
         // Reads as.
+        let untoken = |title: &'static str, which: Rc<dyn Fn(&Token) -> bool>| -> Remove {
+            let this = this.clone();
+            (
+                title,
+                Rc::new(move |_: &mut Window, cx: &mut App| {
+                    let which = which.clone();
+                    let _ = this.update(cx, |d, cx| d.untoken(|t| which(t), cx));
+                }),
+            )
+        };
+        let set_by = |prefix: &str| {
+            facts
+                .tokens
+                .iter()
+                .any(|t| t.prefix == prefix && t.value.is_some())
+        };
+        let is_label = |v: &Option<String>| {
+            v.as_deref()
+                .is_some_and(|v| LABELS.iter().any(|l| l.0 == v))
+        };
         let mut reads: Vec<AnyElement> = vec![
             div()
                 .mr(px(2.))
@@ -1451,8 +1872,12 @@ impl Render for NewTask {
                 .into_any_element(),
         ];
         if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
+            let type_set = facts
+                .tokens
+                .iter()
+                .any(|t| t.prefix == "/" && t.value.is_some() && !is_label(&t.value));
             reads.push(
-                chip(
+                chip_x(
                     window,
                     Some(if t.is_some() {
                         Icon::NotebookPen
@@ -1461,17 +1886,44 @@ impl Render for NewTask {
                     }),
                     if t.is_some() { "Scratch" } else { "Task" }.into(),
                     false,
+                    type_set.then(|| {
+                        untoken(
+                            "Remove the type",
+                            Rc::new(|t: &Token| {
+                                t.prefix == "/"
+                                    && !t
+                                        .value
+                                        .as_deref()
+                                        .is_some_and(|v| LABELS.iter().any(|l| l.0 == v))
+                            }),
+                        )
+                    }),
                 )
                 .into_any_element(),
             );
         }
         for l in &facts.labels {
             if let Some(info) = LABELS.iter().find(|x| x.0 == l) {
-                reads.push(chip(window, Some(info.2), info.1.into(), false).into_any_element());
+                let l = l.clone();
+                reads.push(
+                    chip_x(
+                        window,
+                        Some(info.2),
+                        info.1.into(),
+                        false,
+                        Some(untoken(
+                            "Remove the label",
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "/" && t.value.as_deref() == Some(&l)
+                            }),
+                        )),
+                    )
+                    .into_any_element(),
+                );
             }
         }
         reads.push(
-            chip(
+            chip_x(
                 window,
                 Some(if facts.no_project {
                     Icon::NotebookPen
@@ -1484,6 +1936,12 @@ impl Render for NewTask {
                     where_.clone()
                 },
                 false,
+                set_by("in:").then(|| {
+                    untoken(
+                        "Go back to where it started",
+                        Rc::new(|t: &Token| t.prefix == "in:"),
+                    )
+                }),
             )
             .into_any_element(),
         );
@@ -1501,17 +1959,45 @@ impl Render for NewTask {
                 .into_any_element(),
             );
         } else {
+            let fanout = facts.named.len() > 1;
             for m in &facts.named {
                 let mut label = m.clone();
                 label[..1].make_ascii_uppercase();
-                reads.push(chip(window, Some(Icon::Cpu), label, false).into_any_element());
+                let named = m.clone();
+                reads.push(
+                    chip_x(
+                        window,
+                        Some(Icon::Cpu),
+                        label,
+                        false,
+                        Some(untoken(
+                            if fanout {
+                                "Don't make a task with this model"
+                            } else {
+                                "Remove the model"
+                            },
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "!" && t.value.as_deref() == Some(named.as_str())
+                            }),
+                        )),
+                    )
+                    .into_any_element(),
+                );
             }
         }
         reads.push(match &facts.effort {
-            Some(e) => {
-                chip(window, Some(Icon::Gauge), format!("{e} effort"), false).into_any_element()
-            }
-            None => chip(
+            Some(e) => chip_x(
+                window,
+                Some(Icon::Gauge),
+                format!("{e} effort"),
+                false,
+                Some(untoken(
+                    "Remove the effort",
+                    Rc::new(|t: &Token| t.prefix == "^"),
+                )),
+            )
+            .into_any_element(),
+            None => chip_x(
                 window,
                 None,
                 match &facts.default_effort {
@@ -1519,33 +2005,71 @@ impl Render for NewTask {
                     None => "default effort".into(),
                 },
                 true,
+                set_by("^").then(|| untoken("Remove", Rc::new(|t: &Token| t.prefix == "^"))),
             )
             .into_any_element(),
         });
         if let Some(st) = &facts.output_style {
             reads.push(
-                chip(window, Some(Icon::Feather), format!("{st} style"), false).into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::Feather),
+                    format!("{st} style"),
+                    false,
+                    Some(untoken(
+                        "Use Claude Code's output style",
+                        Rc::new(|t: &Token| t.prefix == STYLE_PREFIX),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         if let Some(from) = facts.start_from.as_ref().filter(|_| facts.code_task) {
             reads.push(
-                chip(window, Some(Icon::GitBranch), format!("from {from}"), false)
-                    .into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::GitBranch),
+                    format!("from {from}"),
+                    false,
+                    Some(untoken(
+                        "Start from the base branch",
+                        Rc::new(|t: &Token| t.prefix == "from:"),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         if let (Some(_), Some(k)) = (&facts.merges_into, &facts.into_key) {
             reads.push(
-                chip(window, Some(Icon::GitMerge), format!("into {k}"), false).into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::GitMerge),
+                    format!("into {k}"),
+                    false,
+                    Some(untoken(
+                        "Merge into the base branch",
+                        Rc::new(|t: &Token| t.prefix == "into:"),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         for id in &facts.depends_on {
             if let Some(t) = facts.dep_tasks.iter().find(|t| &t.id == id) {
+                let key = facts.key(t);
+                let k = key.clone();
                 reads.push(
-                    chip(
+                    chip_x(
                         window,
                         Some(Icon::Link2),
-                        format!("after {}", facts.key(t)),
+                        format!("after {key}"),
                         false,
+                        Some(untoken(
+                            "Remove",
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "#" && t.value.as_deref() == Some(k.as_str())
+                            }),
+                        )),
                     )
                     .into_any_element(),
                 );
@@ -1817,7 +2341,12 @@ impl Render for NewTask {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(self.input.clone())
+            .child(
+                div()
+                    .relative()
+                    .child(self.input.clone())
+                    .child(huntaway_editor::marks_a11y(&self.input)),
+            )
             .when(!self.files.is_empty() || !self.uploading.is_empty() || self.attach_err.is_some(), |d| {
                 d.child(
                     div()
@@ -1828,9 +2357,30 @@ impl Render for NewTask {
                             div().flex().flex_wrap().gap(px(8.)).children(
                                 self.files
                                     .iter()
-                                    .map(|f| (f.name.clone(), false))
-                                    .chain(self.uploading.iter().map(|n| (n.clone(), true)))
-                                    .map(|(name, pending)| {
+                                    .map(|f| (f.name.clone(), false, crate::composer::draft::image(&facts.host_id, &f.id)))
+                                    .chain(self.uploading.iter().map(|n| (n.clone(), true, None)))
+                                    .map(|(name, pending, image)| {
+                                        // A picture's thumbnail (`Thumb`), another file's chip.
+                                        if let Some(image) = image {
+                                            return div()
+                                                .size(px(64.))
+                                                .overflow_hidden()
+                                                .rounded(px(6.))
+                                                .border_1()
+                                                .border_color(theme::line())
+                                                .bg(theme::panel())
+                                                .child(
+                                                    gpui::img(image)
+                                                        .size_full()
+                                                        .object_fit(gpui::ObjectFit::Cover)
+                                                        .a11y(
+                                                            huntaway_a11y::Node::new(huntaway_a11y::Role::Img)
+                                                                .attr("alt", name.clone()),
+                                                        ),
+                                                )
+                                                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(name))
+                                                .into_any_element();
+                                        }
                                         div()
                                             .flex()
                                             .items_center()
@@ -1851,6 +2401,7 @@ impl Render for NewTask {
                                                 theme::muted(),
                                             ))
                                             .child(div().truncate().child(huntaway_a11y::text(name)))
+                                            .into_any_element()
                                     }),
                             ),
                         )
@@ -1868,7 +2419,8 @@ impl Render for NewTask {
                     .text_px(12.)
                     .line_height(px(18.))
                     .text_color(theme::faint())
-                    .children(reads),
+                    .children(reads)
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).name("Reads as")),
             )
             .child(
                 div()
@@ -1921,93 +2473,117 @@ impl Render for NewTask {
                             .gap(px(4.))
                             .when(facts.linking, |d| d.child(ghost("link-asana", Icon::X, "Link Asana task")))
                             .child(ghost("dictate", Icon::Mic, "").w(px(28.)).px(px(0.)))
-                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click)),
+                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click))
+                            // The form's `<input type="file">` (hidden in React's, nothing here): files given to it
+                            // in the page are attached as picked ones are.
+                            .child(div().size_0().a11y({
+                                let this = this.clone();
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::FileInput).handler(
+                                    move |request, _, cx| {
+                                        if let huntaway_a11y::Request::File { name, data } = request {
+                                            let file = PickedFile {
+                                                name: name.clone(),
+                                                data: data.clone(),
+                                            };
+                                            let _ = this.update(cx, |d, cx| d.attach(vec![file], cx));
+                                        }
+                                    },
+                                )
+                            })),
                     ),
             )
             .children(also_group);
         // Its buttons stay at its foot (`ModalFooter`, sticky): a dialog taller than the window scrolls under them.
-        let footer =
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .when_some(self.err.clone(), |d, e| {
-                    d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
-                })
-                .child(
-                    div()
-                        .mx(px(-16.))
-                        .px(px(16.))
-                        .pt(px(16.))
-                        .border_t_1()
-                        .border_color(theme::line())
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .mr_auto()
-                                .flex()
-                                .min_w_0()
-                                .items_center()
-                                .gap(px(12.))
-                                .child(toggle(
-                                    "add-another",
-                                    self.opts.add_another,
-                                    "Add another",
-                                    |d, v| d.opts.add_another = v,
-                                ))
-                                .when_some(self.created.clone(), |d, (key, title)| {
-                                    d.child(
-                                        div()
-                                            .truncate()
-                                            .text_tw_xs()
-                                            .text_color(theme::muted())
-                                            .id("created")
-                                            .tooltip(huntaway_widgets::tooltip::text(title))
-                                            .child(huntaway_a11y::text(format!("Created {key}"))),
-                                    )
-                                }),
-                        )
-                        .child(
-                            Button::new("cancel")
-                                .ghost()
-                                .label("Cancel")
-                                .on_click(move |_, w, cx| cancel(w, cx)),
-                        )
-                        .child(
-                            Button::new("create")
-                                .primary()
-                                .disabled(busy || !has_content)
-                                // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
-                                .child(
-                                    huntaway_widgets::text::sized_text(
-                                        window,
-                                        label,
-                                        theme::SANS,
-                                        13.,
-                                        FontWeight::NORMAL,
-                                    )
-                                    .when(busy || !has_content, |d| {
-                                        d.text_color(gpui::white().opacity(0.5))
-                                    }),
+        let footer = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .when_some(self.err.clone(), |d, e| {
+                d.child(div().text_tw_xs().text_color(theme::tw::red_400()).child(e))
+            })
+            .child(
+                div()
+                    .mx(px(-16.))
+                    .px(px(16.))
+                    .pt(px(16.))
+                    .border_t_1()
+                    .border_color(theme::line())
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .mr_auto()
+                            .flex()
+                            .min_w_0()
+                            .items_center()
+                            .gap(px(12.))
+                            .child(toggle(
+                                "add-another",
+                                self.opts.add_another,
+                                "Add another",
+                                |d, v| {
+                                    d.opts.add_another = v;
+                                    if let Some(s) = &d.store {
+                                        s.set_raw(ADD_ANOTHER_KEY, Some(if v { "1" } else { "0" }));
+                                    }
+                                },
+                            ))
+                            .when_some(self.created.clone(), |d, (key, title)| {
+                                d.child(
+                                    div()
+                                        .truncate()
+                                        .text_tw_xs()
+                                        .text_color(theme::muted())
+                                        .id("created")
+                                        .tooltip(huntaway_widgets::tooltip::text(title))
+                                        .child(huntaway_a11y::text(format!("Created {key}"))),
                                 )
-                                // The keys, but on a touch screen (`touch:hidden`).
-                                .when(!huntaway_widgets::touch(), |b| {
-                                    b.child(
-                                        div()
-                                            .text_px(11.)
-                                            .line_height(px(16.5))
-                                            .text_color(gpui::white().opacity(
-                                                if busy || !has_content { 0.3 } else { 0.6 },
-                                            ))
-                                            .child(submit_keys()),
-                                    )
-                                })
-                                .on_click(move |_, w, cx| submit_click(w, cx)),
-                        ),
-                );
+                            }),
+                    )
+                    .child(
+                        Button::new("cancel")
+                            .ghost()
+                            .label("Cancel")
+                            .on_click(move |_, w, cx| cancel(w, cx)),
+                    )
+                    .child(
+                        Button::new("create")
+                            .primary()
+                            .disabled(busy || !has_content)
+                            // Faded by hand while disabled: GPUI's opacity doesn't reach the text on the web.
+                            .child(
+                                huntaway_widgets::text::sized_text(
+                                    window,
+                                    label,
+                                    theme::SANS,
+                                    13.,
+                                    FontWeight::NORMAL,
+                                )
+                                .when(busy || !has_content, |d| {
+                                    d.text_color(gpui::white().opacity(0.5))
+                                }),
+                            )
+                            // The keys, but on a touch screen (`touch:hidden`).
+                            .when(!huntaway_widgets::touch(), |b| {
+                                b.child(
+                                    div()
+                                        .text_px(11.)
+                                        .line_height(px(16.5))
+                                        .text_color(
+                                            gpui::white().opacity(if busy || !has_content {
+                                                0.3
+                                            } else {
+                                                0.6
+                                            }),
+                                        )
+                                        .child(submit_keys()),
+                                )
+                            })
+                            .on_click(move |_, w, cx| submit_click(w, cx)),
+                    ),
+            );
 
         // Chromium's line of 14px text, which places it in the header's row.
         let title = div()

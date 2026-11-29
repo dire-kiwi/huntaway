@@ -191,6 +191,13 @@ pub fn open_drawer(cx: &mut gpui::App) {
     });
 }
 
+/// Goes to `url` on the page's router (a view made without one: a thread's card).
+pub fn navigate(url: &str, cx: &mut gpui::App) {
+    if let Some(app) = cx.try_global::<Page>().and_then(|p| p.0.upgrade()) {
+        app.read(cx).router.navigate(url, false);
+    }
+}
+
 pub fn error_text(e: &CallError) -> String {
     match e {
         CallError::Failed(v) => v

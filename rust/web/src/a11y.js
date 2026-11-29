@@ -29,6 +29,11 @@ const STYLE = `
   pointer-events: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
+/* The nodes GPUI draws over a frame (a toolbar on an agent's page, data-over-frames), over the frames' layer. */
+#huntaway-a11y-over { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 2; pointer-events: none; }
+#huntaway-a11y-over * { all: unset; position: absolute; display: block; box-sizing: border-box; pointer-events: auto;
+  color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
+  cursor: inherit; caret-color: transparent; outline: none; }
 /* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
    field. It keeps the keyboard at no size. */
 body > textarea { width: 0 !important; height: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -41,6 +46,15 @@ function editsText(e) {
   return e.key.length === 1 || ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
 }
 
+// The DOM's own `scrollTop`, which a scrolled box's mirror wraps (see `scroll`).
+const TOP = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")
+// A scroller the browser scrolled back as far as it can go because its content got shorter: that isn't the page's
+// scrolling (`at` is where it was, GPUI's or the page's).
+const clamped = (el, at) => {
+  const now = TOP.get.call(el)
+  return now < at - 1 && now >= el.scrollHeight - el.clientHeight - 1
+}
+
 export function make_mirror(pull, request, draw) {
   const doc = document
   const style = doc.createElement("style")
@@ -48,11 +62,41 @@ export function make_mirror(pull, request, draw) {
   doc.head.append(style)
   const root = doc.createElement("div")
   root.id = "huntaway-a11y"
-  doc.body.append(root)
+  // First in the page, so its fields come before gpui_web's IME textarea (a check's `querySelector("textarea")`).
+  doc.body.prepend(root)
+  // A node GPUI draws over a frame (`data-over-frames`), with what's in it, is in a layer over the frames' (rust/web's
+  // frames.rs), so a check's click there finds it rather than the frame; its events go to the canvas as the rest do.
+  const over = doc.createElement("div")
+  over.id = "huntaway-a11y-over"
+  doc.body.append(over)
 
   const canvas = () => doc.querySelector("body > canvas")
-  const ime = () => doc.querySelector("body > textarea")
-  const focusIme = () => ime()?.focus({ preventScroll: true })
+  // gpui_web's IME textarea. It's out of the page (kept, with where it was) unless a GPUI field has the keyboard
+  // without its mirror having it, so the page has the text fields the React page has (a check's `locator("textarea")`);
+  // keys are still dispatched to it (its listeners are its own), from the mirror's fields and from the page's body.
+  let imeEl = null
+  let imeAt = null
+  const ime = () => {
+    if (!imeEl || (!imeEl.isConnected && !imeAt)) imeEl = doc.querySelector("body > textarea") ?? imeEl
+    return imeEl
+  }
+  const isIme = (el) => !!el && el === imeEl
+  const detachIme = () => {
+    const t = ime()
+    if (!t?.isConnected) return
+    imeAt = { parent: t.parentNode, next: t.nextSibling }
+    t.remove()
+  }
+  const attachIme = () => {
+    if (!imeEl || imeEl.isConnected || !imeAt) return
+    const { parent, next } = imeAt
+    parent.insertBefore(imeEl, next?.parentNode === parent ? next : null)
+    imeAt = null
+  }
+  const focusIme = () => {
+    attachIme()
+    ime()?.focus({ preventScroll: true })
+  }
   const recs = new Map() // path -> rec
   const byEl = new WeakMap() // element -> rec
   let frame = 0
@@ -61,7 +105,15 @@ export function make_mirror(pull, request, draw) {
   // field has GPUI's, though gpui_web takes it for its IME textarea as the field is focused. A press anywhere ends it.
   let owner = null
   let refocusing = false
-  doc.addEventListener("pointerdown", () => (owner = null), true)
+  doc.addEventListener(
+    "pointerdown",
+    () => {
+      owner = null
+      // gpui_web gives a field it focuses its IME textarea, which must be in the page for that.
+      attachIme()
+    },
+    true,
+  )
   // What the last press was on (null after a key), and the field GPUI's focus was on in the last frame.
   let pressed = null
   let gpuiField = null
@@ -84,7 +136,7 @@ export function make_mirror(pull, request, draw) {
   )
 
   const recOf = (t) => {
-    for (let el = t; el && el !== root; el = el.parentNode) {
+    for (let el = t; el && el !== root && el !== over; el = el.parentNode) {
       const r = byEl.get(el)
       if (r) return r
     }
@@ -103,8 +155,12 @@ export function make_mirror(pull, request, draw) {
     }
   }
 
+  // A run of text marked `data-a11y-inline` (a paragraph's text between its links) is a bare text node in its
+  // parent, as the React paragraph's text is: the paragraph is what a text match finds, with all its text.
+  const inline = (n) => n.a?.some(([k]) => k === "data-a11y-inline")
+
   function make(n) {
-    const el = doc.createElement(n.t)
+    const el = inline(n) ? doc.createTextNode("") : doc.createElement(n.t)
     const r = {
       path: n.p,
       tag: n.t,
@@ -119,8 +175,26 @@ export function make_mirror(pull, request, draw) {
       asked: -1,
       x: 0,
       y: 0,
+      // A scrolled box's (a node with `sc`): the scroll its children were placed at, the one last set or asked, and
+      // the element that makes its content as tall as GPUI's.
+      sy: 0,
+      st: 0,
+      placed: false,
     }
     if (n.ty) el.type = n.ty
+    // A file input given files (Playwright's setInputFiles): each goes to GPUI, its bytes as chars 0-255.
+    if (n.ty === "file") {
+      el.multiple = true
+      el.addEventListener("change", async () => {
+        for (const f of [...(el.files ?? [])]) {
+          const bytes = new Uint8Array(await f.arrayBuffer())
+          let data = ""
+          for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192))
+          ask(r, "file", `${f.name}\0${data}`)
+        }
+        el.value = ""
+      })
+    }
     if (n.t === "button") el.type = "button"
     if (r.field) {
       el.addEventListener("focus", () => {
@@ -129,6 +203,16 @@ export function make_mirror(pull, request, draw) {
         ask(r, "focus")
       })
       el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
+      // The caret moved in the mirror (an arrow, Home, a click in it): GPUI's moves with it.
+      const moved = () => {
+        if (doc.activeElement !== el || el.value !== r.value) return
+        const [s0, s1] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
+        if (r.sel && r.sel[0] === s0 && r.sel[1] === s1) return
+        r.sel = [s0, s1]
+        ask(r, "value", el.value, s0, s1)
+      }
+      el.addEventListener("keyup", moved)
+      el.addEventListener("select", moved)
     }
     byEl.set(el, r)
     return r
@@ -160,6 +244,10 @@ export function make_mirror(pull, request, draw) {
     r.w = n.w
     r.h = n.h
     r.hid = !!n.hid
+    if (r.el.nodeType === Node.TEXT_NODE) {
+      if (r.el.data !== (n.s ?? "")) r.el.data = n.s ?? ""
+      return
+    }
     const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
     // A run of text in its parent's (a paragraph's span) flows inline, unplaced, so the parent's innerText reads as
     // its text does.
@@ -186,6 +274,7 @@ export function make_mirror(pull, request, draw) {
         ["button", "input", "textarea"].includes(n.t) ? "disabled" : "aria-disabled",
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
+    r.order = (n.a ?? []).some(([k]) => k === "data-a11y-order")
     if (n.t === "a") wanted.set("href", "#")
     if (r.scroll) wanted.set("data-a11y-scroll", true)
     for (const [k, v] of n.a ?? []) if (k !== "style") wanted.set(k, v)
@@ -207,21 +296,18 @@ export function make_mirror(pull, request, draw) {
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
         r.el.value = n.v ?? ""
-        if (focused) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        if (focused && !n.sl) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        r.gsel = null
       }
     }
-    if (!r.field) {
-      const text = n.s ?? null
-      if (text === null) {
-        if (r.text) {
-          r.text.remove()
-          r.text = null
-        }
-      } else if (!r.text) {
-        r.text = doc.createTextNode(text)
-        r.el.insertBefore(r.text, r.el.firstChild)
-      } else if (r.text.data !== text) r.text.data = text
+    // GPUI's selection, where it changed (a key GPUI handled, a pick): the mirror's follows.
+    if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
+      r.gsel = n.sl
+      r.sel = n.sl
+      if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
+    if (!r.field) setText(r, n.s ?? null)
+    if (r.scroll) syncScrollTop(r)
     r.focused = !!n.f
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
   }
@@ -251,14 +337,105 @@ export function make_mirror(pull, request, draw) {
     highlighted = new Set(byName.keys())
   }
 
+  // A script's `scrollTop = …` on a scroller is GPUI's scroll at once: asked and drawn before the script's next line
+  // reads where things are, as the React page's DOM has it (the scroll event comes a frame later).
+  function syncScrollTop(r) {
+    if (r.syncTop) return
+    r.syncTop = true
+    Object.defineProperty(r.el, "scrollTop", {
+      configurable: true,
+      get: () => TOP.get.call(r.el),
+      set: (v) => {
+        TOP.set.call(r.el, v)
+        const [x, y] = [r.el.scrollLeft, TOP.get.call(r.el)]
+        if (!r.scroll || (Math.abs(y - r.scroll[1]) <= 1 && !r.synced) || (r.synced && Math.abs(y - r.synced[1]) <= 1)) return
+        r.target = null
+        r.synced = [x, y]
+        ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
+        settle()
+      },
+    })
+  }
+
+  // A node with `data-frame-slot` (a page shown full screen, in its dialog) holds that frame: its box from the frames'
+  // layer (rust/web's frames.rs, which goes on placing it in page pixels) is moved into the node's element, in a box at
+  // the page's corner, so a check finds the frame inside the dialog. It goes back to the layer with the node.
+  function slot(r) {
+    const id = r.attrs.get("data-frame-slot")
+    if (id === undefined) return unslot(r)
+    if (!r.slot) {
+      r.slot = doc.createElement("div")
+      r.el.append(r.slot)
+    }
+    const css = `left:${-r.x}px;top:${-r.y}px;width:0;height:0;overflow:visible;pointer-events:none`
+    if (r.slot.getAttribute("style") !== css) r.slot.setAttribute("style", css)
+    const clip = doc.querySelector(`[data-frame-id="${CSS.escape(id)}"]`)
+    if (clip && clip.parentNode !== r.slot) {
+      r.slotHome = clip.parentNode
+      r.slot.append(clip)
+    }
+  }
+  function unslot(r) {
+    if (!r.slot) return
+    for (const clip of [...r.slot.children]) r.slotHome?.append(clip)
+    r.slot.remove()
+    r.slot = null
+  }
+
+  function setText(r, text) {
+    if (text === null) {
+      if (r.text) {
+        r.text.remove()
+        r.text = null
+      }
+    } else if (!r.text) {
+      r.text = doc.createTextNode(text)
+      r.el.insertBefore(r.text, r.el.firstChild)
+    } else if (r.text.data !== text) r.text.data = text
+  }
+
   function update(json) {
     const tree = JSON.parse(json)
     frame = tree.frame
     const placed = []
     const seen = new Set()
+    const sorted = new Set() // parents whose children are put in the order they're shown
     const cursor = new Map() // parent element -> the child last put in it
     const top = { el: root, x: 0, y: 0, text: null, scroll: null }
-    for (const n of tree.nodes) {
+    const overTop = { el: over, x: 0, y: 0, text: null, scroll: null }
+    // A table's cells (HE-141): what's in a <td> or <th> is its text, not elements of its own (but an icon's <svg>),
+    // and a row's (or a head's) text is its cells', a tab between each, as innerText reads a table row.
+    const cellOf = [] // node index -> the td/th it's in (-1: none)
+    const rowOf = [] // node index -> the tr/thead it's in, or is (-1: none)
+    const cellText = new Map() // td/th index -> its text
+    const own = new Set() // the cells with text of their own
+    for (const [i, n] of tree.nodes.entries()) {
+      const u = n.u
+      const parentTag = u >= 0 ? tree.nodes[u].t : null
+      cellOf[i] = parentTag === "td" || parentTag === "th" ? u : u >= 0 ? cellOf[u] : -1
+      rowOf[i] = n.t === "tr" || n.t === "thead" ? i : u >= 0 ? rowOf[u] : -1
+      // A cell's own text (the view's, as React's innerText reads it) is its text; else what's in it, run together.
+      if ((n.t === "td" || n.t === "th") && n.s != null) {
+        cellText.set(i, n.s)
+        own.add(i)
+        n.s = undefined
+      }
+      if (cellOf[i] >= 0 && n.s && !own.has(cellOf[i])) cellText.set(cellOf[i], (cellText.get(cellOf[i]) ?? "") + n.s)
+    }
+    const rowCells = new Map() // tr/thead index -> its cells' indexes
+    for (const [i, n] of tree.nodes.entries())
+      if ((n.t === "td" || n.t === "th") && n.u >= 0 && rowOf[n.u] >= 0) {
+        const row = rowOf[n.u]
+        if (!rowCells.has(row)) rowCells.set(row, [])
+        rowCells.get(row).push(i)
+      }
+    const rows = []
+    for (const [i, n] of tree.nodes.entries()) {
+      if (cellOf[i] >= 0 && n.t !== "svg") {
+        // In a cell: its text is the cell's; anything in it (an icon) is placed from the cell.
+        placed.push(n.u >= 0 ? placed[n.u] : top)
+        continue
+      }
       let path = n.p
       while (seen.has(path)) path += "'"
       n.p = path
@@ -272,19 +449,41 @@ export function make_mirror(pull, request, draw) {
         recs.set(path, r)
       }
       seen.add(path)
-      const parent = n.u >= 0 ? placed[n.u] : top
+      const parent = n.a?.some(([k]) => k === "data-over-frames") ? overTop : n.u >= 0 ? placed[n.u] : top
       apply(r, n, parent)
       const prev = cursor.has(parent.el) ? cursor.get(parent.el) : parent.text
       const want = prev ? prev.nextSibling : parent.el.firstChild
-      if (r.el.parentNode !== parent.el || r.el !== want) parent.el.insertBefore(r.el, want)
+      if (parent.order) {
+        // Its children go in the order they're shown, top to bottom (sorted below), not the order they're recorded.
+        if (r.el.parentNode !== parent.el) parent.el.append(r.el)
+        sorted.add(parent)
+      } else if (r.el.parentNode !== parent.el || r.el !== want) {
+        parent.el.insertBefore(r.el, want)
+      }
       cursor.set(parent.el, r.el)
       placed.push(r)
+      if (rowCells.has(i))
+        rows.push([
+          r,
+          rowCells
+            .get(i)
+            .map((c) => cellText.get(c) ?? "")
+            .join("\t"),
+        ])
     }
+    for (const p of sorted) {
+      const kids = [...p.el.children].map((el) => byEl.get(el)).filter(Boolean)
+      const order = kids.toSorted((a, b) => a.y - b.y)
+      if (order.some((r, i) => r !== kids[i])) for (const r of order) p.el.append(r.el)
+    }
+    for (const [r, text] of rows) setText(r, text)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
+        unslot(r)
         r.el.remove()
         recs.delete(path)
       }
+    for (const r of placed) slot(r)
     // Scrollers to where GPUI has them, once their content is in: smoothly where the node says so (and it was there
     // before), else at once. While that's under way, the scrolling it makes isn't the page's.
     for (const r of placed) {
@@ -309,15 +508,22 @@ export function make_mirror(pull, request, draw) {
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
     if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
-    // A field GPUI gave the keyboard to by itself (a page shortcut such as "/", Tab, a dialog's first field) has the
-    // page's focus too, as the React page's field would (document.activeElement is it); one pressed on keeps it with
-    // the IME textarea, which a user's typing goes through.
-    const field = [...recs.values()].find((r) => r.field && r.focused && r.el.isConnected) ?? null
-    if (field && field !== gpuiField && !owner && !(pressed instanceof Node && field.el.contains(pressed))) {
-      owner = field
-      field.asked = frame
+    // A field GPUI gave the keyboard (a click on it, Tab, a dialog opening on it) has its mirror take it, as the
+    // React page's field has the DOM's focus: typing goes in through the mirror (its `input` events).
+    if (!owner) {
+      const active = doc.activeElement
+      const page = !active || active === doc.body || isIme(active) || root.contains(active)
+      const field = page && [...recs.values()].find((r) => r.field && r.focused)
+      if (field) {
+        owner = field
+        field.asked = frame
+      }
     }
-    gpuiField = field
+    // The IME textarea is in the page only for a GPUI field whose mirror doesn't have the keyboard.
+    const fieldFocused = [...recs.values()].some((r) => r.field && r.focused)
+    if (owner?.focused || !fieldFocused) detachIme()
+    else attachIme()
+    gpuiField = [...recs.values()].find((r) => r.field && r.focused && r.el.isConnected) ?? null
     // An element that keeps the keyboard itself (a menu's item) has the page's focus while it has GPUI's, unless a
     // field does; keys on it go on to GPUI (`keys` below).
     const held = !owner && placed.findLast((r) => r.focused && !r.field)
@@ -333,10 +539,13 @@ export function make_mirror(pull, request, draw) {
       refocusing = true
       owner.el.focus({ preventScroll: true })
       refocusing = false
-    } else if (!a || a === doc.body) focusIme()
-    else if (root.contains(a)) {
+    } else if ((!a || a === doc.body) && fieldFocused) focusIme()
+    else if (root.contains(a) || over.contains(a)) {
       const r = recOf(a)
-      if (!r || (r.field && !r.focused && frame > r.asked)) focusIme()
+      if (!r || (r.field && !r.focused && frame > r.asked)) {
+        if (fieldFocused) focusIme()
+        else a.blur()
+      }
     }
   }
 
@@ -364,6 +573,7 @@ export function make_mirror(pull, request, draw) {
       if (there) return
     }
     if (Math.abs(x - r.scroll[0]) <= 1 && Math.abs(y - r.scroll[1]) <= 1) return
+    if (clamped(r.el, (r.synced ?? r.scroll)[1])) return
     r.synced = [x, y]
     ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
     settle()
@@ -424,35 +634,63 @@ export function make_mirror(pull, request, draw) {
       const [x, y] = [r.el.scrollLeft, r.el.scrollTop]
       if (Math.abs(x - r.scroll[0]) <= 1 && Math.abs(y - r.scroll[1]) <= 1) continue
       if (r.synced && Math.abs(x - r.synced[0]) <= 1 && Math.abs(y - r.synced[1]) <= 1) continue
+      if (clamped(r.el, (r.synced ?? r.scroll)[1])) continue
       r.synced = [x, y]
       ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
       moved = true
     }
     if (moved) settle()
   }
-  // All a pointer event was made with, to make it again at another point.
-  const eventInit = (e) => ({
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    clientX: e.clientX,
-    clientY: e.clientY,
-    screenX: e.screenX,
-    screenY: e.screenY,
-    button: e.button,
-    buttons: e.buttons,
-    detail: e.detail,
-    ctrlKey: e.ctrlKey,
-    shiftKey: e.shiftKey,
-    altKey: e.altKey,
-    metaKey: e.metaKey,
-    pointerId: e.pointerId,
-    pointerType: e.pointerType,
-    isPrimary: e.isPrimary,
-    pressure: e.pressure,
-    width: e.width,
-    height: e.height,
-  })
+  // A press goes to where its element is now: GPUI may have laid the page out again since the mirror last took a frame
+  // (a pill that came in front of the tabs), and a script's click aimed at the element's box as the mirror showed it.
+  // The frame is drawn and taken as the press starts, and the press (to its release) moves as the element did.
+  let shift = null
+  // The element a press is on, and where it was, while the press lasts.
+  let pressed_at = null
+  const send = (e) => {
+    const c = canvas()
+    if (!c) return true
+    if (e.type === "pointerdown" || e.type === "contextmenu") flushScrolls()
+    if (e.type === "pointerdown") {
+      const r = recOf(e.target)
+      // A card that moved to another column is another element there: it's followed by its task.
+      const card = r?.el.closest?.("[data-task]")
+      const task = card?.getAttribute("data-task")
+      const before = (card ?? r?.el)?.getBoundingClientRect()
+      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : null)
+      settle()
+      const after = find()?.getBoundingClientRect()
+      shift = before && after ? [after.left - before.left, after.top - before.top] : null
+      pressed_at = before ? { find, before } : null
+    } else if (e.type === "pointerup" && pressed_at) {
+      // What came meanwhile (a pill in front of the tabs as a run starts) moves it again: the release follows it, so
+      // GPUI's click has its press and release on the same thing.
+      const { find, before } = pressed_at
+      settle()
+      const after = find()?.getBoundingClientRect()
+      if (after) shift = [after.left - before.left, after.top - before.top]
+    }
+    if (e.type === "pointerup" || e.type === "pointercancel") pressed_at = null
+    const [dx, dy] = shift ?? [0, 0]
+    if (e.type === "pointerup" || e.type === "pointercancel") shift = null
+    if (!dx && !dy) return c.dispatchEvent(new e.constructor(e.type, e))
+    const init = {}
+    for (const k of ["bubbles", "cancelable", "composed", "detail", "screenX", "screenY", "button", "buttons", "ctrlKey", "shiftKey", "altKey", "metaKey"])
+      init[k] = e[k]
+    for (const k of ["pointerId", "width", "height", "pressure", "tiltX", "tiltY", "pointerType", "isPrimary"]) init[k] = e[k]
+    return c.dispatchEvent(
+      new e.constructor(e.type, {
+        ...init,
+        clientX: e.clientX + dx,
+        clientY: e.clientY + dy,
+      }),
+    )
+  }
+  // On both layers.
+  const listen = (type, f, options) => {
+    root.addEventListener(type, f, options)
+    over.addEventListener(type, f, options)
+  }
   // What a script's pointer event with no point was made with, to make it at the element's centre.
   const pointerInit = (e) => ({
     bubbles: true,
@@ -468,54 +706,15 @@ export function make_mirror(pull, request, draw) {
     altKey: e.altKey,
     metaKey: e.metaKey,
   })
-  // How far the element a press began on moved as GPUI's latest frame came in (the mirror shows the frame before
-  // until its next animation frame, and a check aims at what it shows): the press and its moves and release go to
-  // GPUI that much further, so they land on the element as they would in a React page's synchronously updated DOM.
-  let aim = null
-  const send = (e) => {
-    const c = canvas()
-    if (!c) return true
-    if (e.type === "pointerdown" || e.type === "contextmenu") flushScrolls()
-    const r = e.type === "pointerdown" ? recOf(e.target) : null
-    if (e.type === "pointerdown") {
-      aim = null
-      const a = r?.el.getBoundingClientRect()
-      if (r) {
-        settle()
-        if (r.el.isConnected) {
-          const b = r.el.getBoundingClientRect()
-          if (Math.abs(b.left - a.left) >= 0.5 || Math.abs(b.top - a.top) >= 0.5) aim = { dx: b.left - a.left, dy: b.top - a.top }
-        }
-      }
-    }
-    const moved = aim && e.type.startsWith("pointer")
-    const copy = moved ? new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy }) : new e.constructor(e.type, e)
-    if (e.type === "pointerup" || e.type === "pointercancel") aim = null
-    return c.dispatchEvent(copy)
-  }
-  // The press's moves and release go to the canvas itself once it has captured the pointer: they're aimed the same.
-  for (const type of ["pointermove", "pointerup", "pointercancel"])
-    window.addEventListener(
-      type,
-      (e) => {
-        const c = canvas()
-        if (!aim || !e.isTrusted || !c || e.target !== c) return
-        e.stopImmediatePropagation()
-        const copy = new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy })
-        if (type !== "pointermove") aim = null
-        c.dispatchEvent(copy)
-      },
-      true,
-    )
   // A press on a field's label (not on a control in it) gives the field the keyboard once it's released, as a click
   // on a <label> does (the click itself lands on the canvas, which captures the pointer).
   let labelled = null
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
-    root.addEventListener(type, (e) => {
+    listen(type, (e) => {
       if (type === "pointerdown") {
         const t = e.target
         let label = null
-        for (let el = t instanceof Element ? t : null; el && el !== root; el = el.parentElement) {
+        for (let el = t instanceof Element ? t : null; el && el !== root && el !== over; el = el.parentElement) {
           if (el.matches("input, textarea, button, [role]")) break
           if (el.tagName === "LABEL") {
             label = el
@@ -541,11 +740,11 @@ export function make_mirror(pull, request, draw) {
     labelled = null
     if (field?.isConnected) field.focus({ preventScroll: true })
   })
-  root.addEventListener("pointerover", (e) => {
-    if (root.contains(e.relatedTarget)) return
+  listen("pointerover", (e) => {
+    if (root.contains(e.relatedTarget) || over.contains(e.relatedTarget)) return
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))
   })
-  root.addEventListener("mousedown", (e) => e.preventDefault())
+  listen("mousedown", (e) => e.preventDefault())
   // Text the page selected in a node's own text (a check's Range, then a mouseup) is selected in GPUI's too.
   root.addEventListener("mouseup", () => {
     const sel = doc.getSelection()
@@ -556,7 +755,7 @@ export function make_mirror(pull, request, draw) {
     ask(r, "select", "", range.startOffset, range.endOffset)
     settle()
   })
-  root.addEventListener("click", (e) => {
+  listen("click", (e) => {
     const t = e.target
     const toggles = t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")
     if (!toggles) e.preventDefault()
@@ -581,7 +780,7 @@ export function make_mirror(pull, request, draw) {
       canvas()?.dispatchEvent(new PointerEvent("pointerup", { ...at, buttons: 0 }))
     }
   })
-  root.addEventListener("contextmenu", (e) => {
+  listen("contextmenu", (e) => {
     e.preventDefault()
     send(e)
   })
@@ -615,7 +814,7 @@ export function make_mirror(pull, request, draw) {
     canvas()?.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true }))
     canvas()?.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy, deltaMode: 0 }))
   })
-  root.addEventListener(
+  listen(
     "wheel",
     (e) => {
       e.preventDefault()
@@ -656,7 +855,7 @@ export function make_mirror(pull, request, draw) {
   }
   for (const type of ["dragstart", "dragend"]) root.addEventListener(type, (e) => taskOf(e) && e.preventDefault())
   for (const type of ["dragenter", "dragover", "dragleave", "drop"])
-    root.addEventListener(type, (e) => {
+    listen(type, (e) => {
       if (type === "dragover" || type === "drop") e.preventDefault()
       const task = taskOf(e)
       if (!task) send(e)
@@ -672,14 +871,26 @@ export function make_mirror(pull, request, draw) {
     const handled = !target.dispatchEvent(new KeyboardEvent(e.type, e))
     if (handled || r?.field) e.preventDefault()
   }
-  root.addEventListener("keydown", keys)
-  root.addEventListener("keyup", keys)
-  // A key sent to the page itself (a script's `dispatchEvent` on the window or the document, which a React page's
-  // window listeners hear) goes to GPUI as one at the canvas does.
+  listen("keydown", keys)
+  listen("keyup", keys)
+  // A key sent to the window itself (a script's `dispatchEvent(window, …)`, which a React page's window listeners
+  // hear) goes to GPUI as one at the canvas does.
   for (const type of ["keydown", "keyup"])
     window.addEventListener(type, (e) => {
-      if (e.target !== window && e.target !== doc && e.target !== doc.body) return
+      if (e.target !== window) return
       const target = ime()
       if (target && !target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
     })
+  // With nothing focused (the IME textarea out of the page), the page's keys go to GPUI as they would through it.
+  for (const type of ["keydown", "keyup"])
+    doc.addEventListener(
+      type,
+      (e) => {
+        if (e.target !== doc.body && e.target !== doc.documentElement) return
+        const target = ime()
+        if (!target || target.isConnected) return
+        if (!target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
+      },
+      true,
+    )
 }

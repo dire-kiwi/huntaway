@@ -89,7 +89,6 @@ pub fn thread_view(
     // The task's thread (G3.2), read whether or not an agent has worked on it (a thread can have requests and no
     // items, an assistant's its routines' reports before its own agent has run); while it has nothing to show, the
     // notice, as Thread.tsx's `empty`.
-    let notice_until_rows = !task.running && task.session_id.is_none();
     let thread = {
         let (client, router, host) = (client.clone(), router.clone(), host.to_owned());
         let id = task.id.clone();
@@ -110,9 +109,8 @@ pub fn thread_view(
         )
     });
     cx.new(|cx| {
-        // The notice shows while the thread is read and empty: drawn again as the thread changes.
-        if let Some(t) = &thread {
-            cx.observe(t, |_, _, cx| cx.notify()).detach();
+        if let Some(thread) = &thread {
+            cx.observe(thread, |_, _, cx| cx.notify()).detach();
         }
         slots::ThreadPlaceholder {
             notice,
@@ -120,7 +118,6 @@ pub fn thread_view(
             thread,
             summaries,
             reviews: false,
-            notice_until_rows,
         }
     })
     .into()
@@ -302,6 +299,8 @@ pub struct TaskView {
     share: f32,
     dragging: Option<Bounds<Pixels>>,
     root: Measured,
+    /// Its width as the frame it's in lays it out (the side panel's, the dialog's), known before it's measured.
+    frame_width: Option<f32>,
     title_box: Measured,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
@@ -310,6 +309,8 @@ pub struct TaskView {
     seeking: bool,
     /// G3.5: the context pill of the task shown (by `<host>:<task>`).
     context_pill: Option<(String, Entity<crate::review::context::ContextPill>)>,
+    /// HE-112: the header's Agents pill, by the task it lists the subagents of.
+    agents_pill: Option<(String, Entity<crate::thread::agents::AgentsPill>)>,
     /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
@@ -385,11 +386,13 @@ impl TaskView {
             share,
             dragging: None,
             root: Measured::default(),
+            frame_width: None,
             title_box: Measured::default(),
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
             context_pill: None,
+            agents_pill: None,
             extra: None,
             aside: None,
             _follow: follow,
@@ -425,6 +428,12 @@ impl TaskView {
             self.mode = mode;
             cx.notify();
         }
+    }
+
+    /// The width the frame it's in gives it (inside its borders): what it lays itself out for from the frame it's put
+    /// there, rather than for the width it had before (a dialog collapsed into the side panel).
+    pub fn set_frame_width(&mut self, width: Option<f32>) {
+        self.frame_width = width;
     }
 
     /// The task as the board has it, else as `tasks.get` found it.
@@ -643,6 +652,11 @@ impl TaskView {
                     height: Some(px(28.)),
                     ..InputStyle::field()
                 })
+                // Escape ends the rename (TitleEditor's), not the panel.
+                .with_keys(huntaway_editor::Keys {
+                    escape: huntaway_editor::EnterKey::Emit,
+                    ..huntaway_editor::Keys::field()
+                })
         });
         input.update(cx, |i, cx| {
             let all = huntaway_editor::Selection {
@@ -797,19 +811,18 @@ impl Render for TaskView {
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
-        // Before it's been laid out, the width its frame gives it (frame.rs's dialog: `inset-x-10` at most 1400 wide), so
-        // its first frame isn't laid out for a width it hasn't (React's comes from its ResizeObserver before paint).
         let width = self
-            .root
-            .get()
-            .map(|b| f32::from(b.size.width))
-            .or_else(|| {
-                let vw = f32::from(window.viewport_size().width);
-                matches!(self.mode, Mode::Expanded | Mode::Modal).then(|| {
-                    let inset = if vw >= 768. { 40. } else { 12. };
-                    (vw - 2. * inset).min(1400.) - 2.
-                })
-            });
+            .frame_width
+            .or_else(|| self.root.get().map(|b| f32::from(b.size.width)));
+        // Its first frame only measures it: what it shows depends on its width (a column beside the tab, the
+        // controls beside the title), which React's layout knows as it first draws.
+        if width.is_none() {
+            return div()
+                .relative()
+                .size_full()
+                .child(self.root.measure())
+                .into_any_element();
+        }
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
         let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
@@ -839,10 +852,7 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = huntaway_a11y::A11yExt::a11y(
-            self.header(&f, window, cx),
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
-        );
+        let header = self.header(&f, window, cx);
         let body = self.body(&f, window, cx);
         div()
             .relative()
@@ -952,6 +962,10 @@ impl TaskView {
                     })
                     .child(self.title_box.measure())
                     .child(huntaway_a11y::text(SharedString::from(task.title.clone())))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1))
+                            .title("Double-click to rename"),
+                    )
                     .into_any_element()
             }
         };
@@ -1133,9 +1147,13 @@ impl TaskView {
             .flex_none()
             .border_b_1()
             .border_color(theme::line())
-            .child(row)
+            // The title's row, the h1's parent (what's beside the title is in it, a row of its own isn't).
+            .child(
+                row.a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).key("title-row")),
+            )
             .children(second)
             .children(err)
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Banner))
             .into_any_element()
     }
 
@@ -1310,6 +1328,26 @@ impl TaskView {
                 .title("Remind me about this later")
                 .into_any_element(),
         });
+        // HE-112: the subagents, where the key items' column (which lists them) isn't shown.
+        let pane = self.browser || self.desktop;
+        let doc_shown = model::LABELS.iter().any(|l| model::label_id(*l) == f.shown);
+        let side = model::has_side(f.wide, pane, &f.shown, doc_shown, &f.tab)
+            && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
+        let key_items = side && f.shown != "details" && self.aside.is_none();
+        if !key_items && let Some(thread) = self.thread_entity(&f.task, window, cx) {
+            let key = format!("{}:{}", f.task.host_id, f.task.id);
+            if self.agents_pill.as_ref().is_none_or(|(k, _)| *k != key) {
+                let reveal = self.to_thread(cx);
+                let pill = cx.new(|cx| crate::thread::agents::AgentsPill::new(thread, reveal, cx));
+                self.agents_pill = Some((key, pill));
+            }
+            if let Some((_, pill)) = &self.agents_pill
+                && pill.read(cx).shows(cx)
+            {
+                let pill = pill.clone();
+                out.push(move || pill.clone().into_any_element());
+            }
+        }
         // G3.5: how full the agent's context is (`ContextPill`), which opens the breakdown.
         if f.task.context.is_some() {
             let key = format!("{}:{}", f.task.host_id, f.task.id);
@@ -1366,65 +1404,69 @@ impl TaskView {
                     let active = *t == shown;
                     let this = this.clone();
                     let pick = t.clone();
-                    bar =
-                        bar.child(
-                            div()
-                                .id(SharedString::from(format!("tab-{t}")))
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .gap(px(6.))
-                                .rounded(px(6.))
-                                .px(px(if narrow { 6. } else { 10. }))
-                                .py(px(if narrow { 6. } else { 4. }))
-                                .text_px(12.)
-                                .line_height(px(18.))
-                                .when(active, |d| d.bg(theme::raised()).text_color(theme::fg()))
-                                .when(!active, |d| {
-                                    d.text_color(theme::muted())
-                                        .hover(|s| s.text_color(theme::fg()))
-                                })
-                                .when_some(
-                                    review_dot.clone().filter(|_| t == "review"),
-                                    |d, (tone, title)| d.child(crate::review::dot(tone, title)),
-                                )
-                                .child({
-                                    let wf = t.starts_with("wf:");
-                                    let label = tab_label(t);
-                                    // React's text: the tab's own (CSS capitalizes it), or a workflow tab's name in a
-                                    // span titled as one.
-                                    let source = if wf { label.clone() } else { t.clone() };
-                                    div()
-                                        .flex()
-                                        .flex_none()
-                                        .items_center()
-                                        .gap(px(4.))
-                                        .when(wf, |d| {
-                                            d.child(huntaway_a11y::open(
-                                                huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
-                                                    .title("A workflow's tab"),
-                                            ))
-                                            // G5.3: a workflow's tab has the workflow icon before its name.
-                                            .child(icon(Icon::Workflow, 11., theme::faint()))
-                                        })
-                                        .child(
-                                            div()
-                                                .flex_none()
-                                                .w(px(*w + 0.001))
-                                                .whitespace_nowrap()
-                                                .child(SharedString::from(label))
-                                                .a11y(huntaway_a11y::text_node(source)),
-                                        )
-                                })
-                                .on_click(move |_, _, cx| {
-                                    let pick = pick.clone();
-                                    this.update(cx, |v, cx| v.select_tab(pick, cx))
-                                })
-                                .a11y(
-                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                                        .key(format!("tab-{t}")),
-                                ),
-                        );
+                    bar = bar.child(
+                        div()
+                            .id(SharedString::from(format!("tab-{t}")))
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                                huntaway_a11y::Role::Button,
+                            )))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(6.))
+                            .rounded(px(6.))
+                            .px(px(if narrow { 6. } else { 10. }))
+                            .py(px(if narrow { 6. } else { 4. }))
+                            .text_px(12.)
+                            .line_height(px(18.))
+                            .when(active, |d| d.bg(theme::raised()).text_color(theme::fg()))
+                            .when(!active, |d| {
+                                d.text_color(theme::muted())
+                                    .hover(|s| s.text_color(theme::fg()))
+                            })
+                            .when_some(
+                                review_dot.clone().filter(|_| t == "review"),
+                                |d, (tone, title)| d.child(crate::review::dot(tone, title)),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    // G5.3: a workflow's tab has the workflow icon before its name.
+                                    .when(t.starts_with("wf:"), |d| {
+                                        d.child(icon(Icon::Workflow, 11., theme::faint()))
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(*w + 0.001))
+                                            .whitespace_nowrap()
+                                            .child(SharedString::from(tab_label(t))),
+                                    ),
+                            )
+                            .on_click(move |_, _, cx| {
+                                let pick = pick.clone();
+                                this.update(cx, |v, cx| v.select_tab(pick, cx))
+                            })
+                            // A `<button>` of the tab's id (CSS capitalises it), or a workflow tab's name.
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                    .key(format!("tab:{t}"))
+                                    .text(SharedString::from(
+                                        t.strip_prefix("wf:").unwrap_or(t).to_owned(),
+                                    ))
+                                    .attr(
+                                        "class",
+                                        if active {
+                                            "bg-raised text-fg"
+                                        } else {
+                                            "text-muted"
+                                        },
+                                    ),
+                            ),
+                    );
                 }
                 bar.into_any_element()
             }
@@ -1760,15 +1802,15 @@ impl TaskView {
             && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
         let main = self.main_area(f, window, cx);
         let mut body = div().flex().min_h_0().flex_1();
-        body = body.child(huntaway_a11y::A11yExt::a11y(
+        body = body.child(
             div()
                 .min_w_0()
                 .flex_1()
                 .h_full()
                 .when(pane && !f.wide, |d| d.hidden())
-                .child(main),
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Main),
-        ));
+                .child(main)
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Main)),
+        );
         // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
         if self.desktop {
             let key = format!("{}:{}", task.host_id, task.id);
@@ -1923,6 +1965,11 @@ impl TaskView {
             }
         }
         if side {
+            // `<aside>`: beside the Details tab the rest of the details, else the key items (`data-key-items`).
+            let mut aside = huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary);
+            if f.shown != "details" {
+                aside = aside.attr("data-key-items", "");
+            }
             let col = if f.shown == "details" {
                 self.details_side(task, &f.board, window, cx)
             } else if let Some(aside) = self.aside.clone() {
@@ -1958,10 +2005,45 @@ impl TaskView {
                     .h_full()
                     .border_l_1()
                     .border_color(theme::line())
-                    .bg(alpha(theme::panel(), 0.4)),
+                    .bg(alpha(theme::panel(), 0.4))
+                    .a11y(aside),
             );
         }
         body.into_any_element()
+    }
+
+    /// The task's thread (G3.2), made with the Thread tab's view as the task is first drawn whatever its tab: the
+    /// subagents beside it and in the header read it (HE-112), as React's `useThreadModel` does.
+    pub(crate) fn thread_entity(
+        &mut self,
+        task: &HostItem<Task>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::thread::ThreadView>> {
+        let key = format!("{}:{}", task.host_id, task.id);
+        if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
+            let v = thread_view(
+                &self.client,
+                self.router.clone(),
+                &task.host_id,
+                task,
+                window,
+                cx,
+            );
+            self.thread = Some((key, v));
+        }
+        self.thread
+            .as_ref()
+            .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
+            .and_then(|p| p.read(cx).thread.clone())
+    }
+
+    /// What picking a subagent does first: shows the Thread tab.
+    pub(crate) fn to_thread(&self, cx: &mut Context<Self>) -> crate::thread::agents::OnPick {
+        let me = cx.entity().downgrade();
+        std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+            let _ = me.update(cx, |v, cx| v.select_tab("thread".into(), cx));
+        })
     }
 
     /// The tab's content in the main area, with the composer under every tab but the thread (whose own it is).
@@ -1980,18 +2062,7 @@ impl TaskView {
                 .into_any_element();
         }
         if f.shown == "thread" {
-            let key = format!("{}:{}", task.host_id, task.id);
-            if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
-                let v = thread_view(
-                    &self.client,
-                    self.router.clone(),
-                    &task.host_id,
-                    task,
-                    window,
-                    cx,
-                );
-                self.thread = Some((key, v));
-            }
+            self.thread_entity(task, window, cx);
             // G3.5: the summaries over the composer, on a task with the board's reviews (its Review tab).
             let reviews = f.tabs.iter().any(|t| t == "review");
             if let Some(p) = self

@@ -118,6 +118,8 @@ pub fn template_source(
             width: px(296.),
             caret: None,
             below_line: false,
+            name: None,
+            enter_breaks: false,
         })
     })
 }

@@ -66,6 +66,11 @@ pub struct Completions {
     /// The list goes under the caret's whole line (the `@` list's `caretRect` in the new task dialog, whose lines are
     /// taller than its text) rather than under its text (the token list's marker).
     pub below_line: bool,
+    /// The list's accessible name (`aria-label`: "Projects and tasks", the token list's "Where it goes"…).
+    pub name: Option<SharedString>,
+    /// Enter starts a new line rather than picking, unless an item was arrowed to (a word prefix with nothing after
+    /// it yet, `in:`, which is often just English); Tab still picks.
+    pub enter_breaks: bool,
 }
 
 /// The owner's side of the hook: called with the text and the caret (a byte offset) whenever either changes while

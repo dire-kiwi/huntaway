@@ -99,7 +99,7 @@ fn image_format(name: &str) -> Option<ImageFormat> {
     })
 }
 
-fn keep_image(host: &str, id: &str, name: &str, bytes: Vec<u8>) {
+pub fn keep_image(host: &str, id: &str, name: &str, bytes: Vec<u8>) {
     if let Some(format) = image_format(name) {
         let img = Arc::new(Image::from_bytes(format, bytes));
         IMAGES.with(|m| m.borrow_mut().insert((host.into(), id.into()), img));

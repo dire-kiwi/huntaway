@@ -123,6 +123,8 @@ type Laid = (Rc<Vec<(f32, Rc<Layout>)>>, f32, f32);
 
 /// The text's paragraphs (None for an empty line) and, once laid out at a width, their layouts.
 struct State {
+    /// The text, for the accessibility mirror.
+    text: SharedString,
     paras: Vec<Option<Paragraph>>,
     line_height: f32,
     laid: RefCell<Option<(f32, Laid)>>,
@@ -211,6 +213,7 @@ pub fn frac_text(text: impl Into<SharedString>, look: Look) -> FracText {
         .collect();
     FracText {
         state: Rc::new(State {
+            text: text.clone(),
             paras,
             line_height: look.line_height,
             laid: RefCell::new(None),
@@ -271,11 +274,16 @@ impl Element for FracText {
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _: &mut (),
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) {
+        huntaway_a11y::leaf(
+            huntaway_a11y::text_node(self.state.text.clone()),
+            bounds,
+            window,
+        );
     }
 
     fn paint(

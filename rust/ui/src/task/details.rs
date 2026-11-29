@@ -23,8 +23,10 @@ use huntaway_widgets::theme::{self, alpha, tw, white};
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
+use huntaway_a11y::A11yExt as _;
+
 use super::model::{self, facts};
-use super::section::{error, faint, note, row, section, title_button};
+use super::section::{error, faint, note, row, section};
 use super::{SavedField, TaskView};
 
 /// The key the collapsed sections are kept under in this browser (Section.tsx's `COLLAPSED_KEY`).
@@ -90,7 +92,11 @@ impl DetailsState {
                         view.details.field_mut(part).base = Some(text);
                     }
                     InputEvent::Submit(_) => window.blur(cx),
-                    InputEvent::Blurred => view.save_field(part, cx),
+                    InputEvent::Blurred => {
+                        view.save_field(part, cx);
+                        // Left, it follows the task again (`useDraft`).
+                        cx.notify();
+                    }
                     _ => {}
                 },
             )
@@ -235,6 +241,7 @@ impl TaskView {
         }
         super::section::scroll_column("details", window, cx, list)
             .size_full()
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-details", ""))
             .into_any_element()
     }
 
@@ -263,7 +270,7 @@ impl TaskView {
         let right = editing.is_none().then(|| {
             let this = this.clone();
             let title = task.title.clone();
-            title_button("Edit", "Edit title")
+            super::section::named_title_button("Edit", Some("Edit title"))
                 .id("edit-title")
                 .on_click(move |_, window, cx| {
                     let title = title.clone();
@@ -373,7 +380,15 @@ impl TaskView {
     }
 
     fn edit_title_section(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let input = cx.new(|cx| TextInput::new(window, cx).with_text(title));
+        let input = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .with_text(title)
+                .with_name("Title")
+                .with_keys(Keys {
+                    escape: EnterKey::Emit,
+                    ..Keys::field()
+                })
+        });
         input.update(cx, |i, cx| i.focus(window, cx));
         cx.subscribe_in(&input, window, |view, _, e: &InputEvent, _, cx| match e {
             InputEvent::Submit(_) => view.save_title_section(cx),
@@ -430,7 +445,7 @@ impl TaskView {
         let right = editing.is_none().then(|| {
             let this = this.clone();
             let desc = task.description.clone();
-            title_button("Edit", "Edit description")
+            super::section::named_title_button("Edit", Some("Edit description"))
                 .id("edit-description")
                 .on_click(move |_, window, cx| {
                     let desc = desc.clone();
@@ -510,9 +525,25 @@ impl TaskView {
                     .as_ref()
                     .is_none_or(|(t, _)| *t != text)
                 {
-                    let md = cx.new(|cx| Markdown::new(text.clone(), Options::default(), cx));
+                    // Task keys in it are links to their tasks, opened in a dialog over the page (HA-307, HA-326).
+                    let options = Options {
+                        resolve_task: Some(super::model::task_resolver(
+                            self.client.board().clone(),
+                            Some(task.profile_id.clone()),
+                        )),
+                        ..Options::default()
+                    };
+                    let md = cx.new(|cx| Markdown::new(text.clone(), options, cx));
+                    let router = self.router.clone();
                     md.update(cx, |md, _| {
-                        md.on_link(|target, _, cx| crate::app::open_markdown_link(target, cx))
+                        md.on_link(move |target, _, cx| match target {
+                            huntaway_markdown::LinkTarget::Task(id) => {
+                                if let Some(r) = &router {
+                                    r.open_task_modal(id);
+                                }
+                            }
+                            other => crate::app::open_markdown_link(other, cx),
+                        })
                     });
                     self.details.desc_md = Some((text, md));
                 }
@@ -639,6 +670,14 @@ impl TaskView {
                     )
                     .on_click(move |_, window, cx| {
                         this.update(cx, |v, cx| v.set_status(&t, s, window, cx))
+                    })
+                    .a11y({
+                        let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button);
+                        if active {
+                            node.attr("class", "bg-raised text-fg")
+                        } else {
+                            node
+                        }
                     }),
             );
         }
@@ -687,7 +726,11 @@ impl TaskView {
                                     cx,
                                 )
                             })
-                        }),
+                        })
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                .pressed(r == current),
+                        ),
                 );
             }
             div()
@@ -2174,22 +2217,22 @@ impl TaskView {
                 .child(row("Created", created))
                 .into_any_element()
         });
-        div()
-            .flex_none()
-            .border_b_1()
-            .border_color(theme::line())
-            .px(px(16.))
-            .py(px(16.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .when(open, |d| d.mb(px(10.)))
-                    .child(toggle),
-            )
-            .children(body)
-            .into_any_element()
+        super::section::section_node(
+            div()
+                .flex_none()
+                .border_b_1()
+                .border_color(theme::line())
+                .px(px(16.))
+                .py(px(16.)),
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .when(open, |d| d.mb(px(10.)))
+                .child(toggle),
+        )
+        .children(body)
+        .into_any_element()
     }
 
     /// The column beside the thread and the other tabs (KeyItems.tsx): what there is to know while following it.
@@ -2218,6 +2261,10 @@ impl TaskView {
             };
             let spent = model::cost(task.cost_usd);
             let line = div()
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("data-status", task.status.as_str()),
+                ))
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -2229,7 +2276,7 @@ impl TaskView {
                     div()
                         .min_w_0()
                         .truncate()
-                        .child(model::status_label(task.status)),
+                        .child(huntaway_a11y::text(model::status_label(task.status))),
                 )
                 .child(
                     div()
@@ -2270,6 +2317,17 @@ impl TaskView {
             ));
         }
         col = col.children(todos_section(task));
+        // HE-112: the thread's subagents.
+        if let Some(thread) = self.thread_entity(task, _window, cx) {
+            let reveal = self.to_thread(cx);
+            col = col.children(crate::thread::agents::subagents_section(
+                &thread,
+                self.store.as_ref(),
+                reveal,
+                _window,
+                cx,
+            ));
+        }
         if task.kind == TaskKind::Task
             && fx.code
             && let Some(url) = &task.pr_url
@@ -2403,6 +2461,9 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
         .filter(|t| t.status == TodoStatus::Completed)
         .count();
     let mut list = div()
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::List).name("Todo list"),
+        ))
         .flex()
         .flex_col()
         .gap(px(4.))
@@ -2416,6 +2477,9 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
         };
         list = list.child(
             div()
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::ListItem,
+                )))
                 .flex()
                 .gap(px(6.))
                 .text_color(color)
@@ -2434,4 +2498,26 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
         .child(huntaway_a11y::text(format!("{done}/{}", task.todos.len())))
         .into_any_element();
     Some(section("Todo list", Some(right), Some(list.into_any_element())).into_any_element())
+}
+
+impl TaskView {
+    /// Whether a field of its details holds something unsaved (React's `data-draft`): the title or the description
+    /// being edited, changed.
+    pub(crate) fn has_draft(&self, cx: &App) -> bool {
+        let task = self.client.board().with(|b| {
+            model::find_task(b, &self.task_id).map(|t| (t.title.clone(), t.description.clone()))
+        });
+        let Some((title, description)) = task else {
+            return false;
+        };
+        self.details
+            .title
+            .as_ref()
+            .is_some_and(|i| i.read(cx).text() != title)
+            || self
+                .details
+                .desc
+                .as_ref()
+                .is_some_and(|(i, _)| i.read(cx).text() != description)
+    }
 }

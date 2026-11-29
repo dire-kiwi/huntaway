@@ -505,6 +505,51 @@ impl SettingsPage {
     }
 }
 
+/// Settings → Assistant's Google card of one profile's assistant, on its own: a connection card's Set up dialog
+/// (ConnectionCard.tsx's `GoogleCard` in a `Modal`). It draws the settings page's card, with its reads and actions.
+pub struct GoogleSetup {
+    page: gpui::Entity<SettingsPage>,
+    host: String,
+    profile_id: String,
+    _observe: gpui::Subscription,
+}
+
+impl GoogleSetup {
+    pub fn new(
+        client: huntaway_client::Client,
+        host: String,
+        profile_id: String,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let page = cx.new(|cx| {
+            SettingsPage::new(
+                client,
+                None,
+                None,
+                super::View::Settings {
+                    tab: Some("assistant".into()),
+                },
+                cx,
+            )
+        });
+        let observe = cx.observe(&page, |_, _, cx| cx.notify());
+        Self {
+            page,
+            host,
+            profile_id,
+            _observe: observe,
+        }
+    }
+}
+
+impl gpui::Render for GoogleSetup {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (host, profile) = (self.host.clone(), self.profile_id.clone());
+        self.page
+            .update(cx, |page, cx| page.google_card(&host, &profile, window, cx))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

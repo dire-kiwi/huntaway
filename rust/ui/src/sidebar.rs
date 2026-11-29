@@ -1285,6 +1285,10 @@ impl Render for Sidebar {
                                 cx,
                             )
                         }))
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                .title(format!("Configure {}", g.host.name)),
+                        )
                         .into_any_element(),
                 );
             }

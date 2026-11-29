@@ -65,6 +65,23 @@ pub fn any_open() -> bool {
     OPEN.with(|n| n.get() > 0)
 }
 
+thread_local! {
+    /// The frame an overlay over the whole page (a dialog, a page shown full screen) was last drawn in.
+    static OVERLAY: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Notes that an overlay over the whole page is drawn in this frame (a `Modal` does): a click then is on it, not
+/// outside a panel under it (`[data-modal]`, which the React task panel's outside clicks leave alone).
+pub fn note_overlay() {
+    OVERLAY.with(|o| o.set(crate::a11y::frame_number()));
+}
+
+/// Whether an overlay over the whole page was drawn in the last frame (see [`note_overlay`]).
+pub fn overlay_shown() -> bool {
+    let n = crate::a11y::frame_number();
+    n > 0 && OVERLAY.with(std::cell::Cell::get) == n
+}
+
 /// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
 #[derive(IntoElement)]
 pub struct Modal {
@@ -130,6 +147,7 @@ impl ParentElement for Modal {
 
 impl RenderOnce for Modal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        note_overlay();
         let state = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
             let focus = cx.focus_handle();
             // What had the focus before the dialog, to give it back as the dialog closes.

@@ -29,6 +29,16 @@ use super::tokens_data::{
     summarise, ticks, tokens, total, usd, value, zero,
 };
 use crate::app::AppState;
+use huntaway_a11y::{A11yExt as _, Node, Role};
+
+/// `POOR_HINT`: what a low cache hit rate is.
+fn poor_hint() -> String {
+    format!(
+        "Under {}% of {}+ input tokens read from the cache: it was written (or missed) more than read, as when a session's cache expired or its prompt changed",
+        js_round(POOR_HIT * 100.),
+        tokens(super::tokens_data::POOR_HIT_MIN as f64)
+    )
+}
 use crate::parts::text;
 
 /// Each purpose keeps its colour whatever is shown.
@@ -491,7 +501,8 @@ fn cache(data: &TokenData, window: &Window, tip: &Entity<Tip>) -> Option<AnyElem
                 ),
             ],
         ))
-        .children(cache_by_day(data, tip));
+        .children(cache_by_day(data, tip))
+        .a11y(Node::new(Role::Region));
     Some(section.into_any_element())
 }
 
@@ -599,9 +610,20 @@ fn cache_by_day(data: &TokenData, tip: &Entity<Tip>) -> Option<AnyElement> {
 
 // ---- tables ------------------------------------------------------------------------------------------------------
 
+/// A table cell in the mirror (`<td>`): its text is what's in it, unless the node says.
+fn td() -> Node {
+    Node::new(Role::TableCell)
+}
+
 /// A fixed table's cell (`table-fixed`): `w` wide (none: the rest), `px-3`, right-aligned or not.
 fn cell(w: Option<f32>, right: bool) -> Div {
+    cell_as(w, right, td())
+}
+
+/// [`cell`], with its node: its text as React's `innerText` reads it, its title.
+fn cell_as(w: Option<f32>, right: bool, node: Node) -> Div {
     let d = div()
+        .child(huntaway_a11y::open(node))
         .px(px(12.))
         .flex()
         .items_center()
@@ -662,6 +684,7 @@ impl Grid {
 /// A head row (`bg-panel text-left text-[11.5px] text-faint`, `py-2`).
 fn head_row(rows: &mut Grid) -> Div {
     div()
+        .child(huntaway_a11y::open(Node::new(Role::TableHead)))
         .flex()
         .h(px(rows.next(33.25)))
         .bg(theme::panel())
@@ -674,6 +697,7 @@ fn head_row(rows: &mut Grid) -> Div {
 fn body_row(rows: &mut Grid) -> Div {
     let (h, line) = rows.body_row(31.75);
     div()
+        .child(huntaway_a11y::open(Node::new(Role::TableRow)))
         .flex()
         .h(px(h))
         .when(line, |d| d.border_t_1().border_color(theme::line()))
@@ -694,7 +718,16 @@ fn breakdown_head(first: &str, rows: &mut Grid) -> Div {
 /// The cache hit rate, flagged when it's poor.
 fn hit_cell(t: &Totals, w: f32) -> Div {
     let poor = poor_hit(t);
-    cell(Some(w), true)
+    let title = format!(
+        "{}{}",
+        if poor {
+            format!("Low cache hit rate. {}.\n", poor_hint())
+        } else {
+            String::new()
+        },
+        cache_title(t)
+    );
+    cell_as(Some(w), true, td().text(rate(t)).title(title))
         .text_color(if poor {
             Hsla::from(tw::amber_300())
         } else {
@@ -704,7 +737,11 @@ fn hit_cell(t: &Totals, w: f32) -> Div {
             d.child(
                 div()
                     .mr(px(4.))
-                    .child(icon(Icon::TriangleAlert, 11., tw::amber_300())),
+                    .child(icon(Icon::TriangleAlert, 11., tw::amber_300()))
+                    .a11y(Node::new(Role::Svg).attr(
+                        "class",
+                        "lucide lucide-triangle-alert mr-1 inline align-[-1px]",
+                    )),
             )
         })
         .child(rate(t))
@@ -712,14 +749,32 @@ fn hit_cell(t: &Totals, w: f32) -> Div {
 
 /// `Cells`: all tokens, output, cost, the cache hit rate, and the share of the whole.
 fn cells(row: Div, t: &Totals, metric: Metric, whole: f64) -> Div {
-    row.child(cell(Some(64.), true).child(tokens(all_tokens(t) as f64)))
+    let all = tokens(all_tokens(t) as f64);
+    let all_title = format!(
+        "{} input · {} cache reads · {} cache writes · {} output",
+        tokens(t.input as f64),
+        tokens(t.cache_read as f64),
+        tokens(t.cache_write as f64),
+        tokens(t.output as f64)
+    );
+    let cost = format!(
+        "{}{}",
+        if t.cost != 0. {
+            usd(t.cost)
+        } else {
+            String::new()
+        },
+        if t.estimated { "*" } else { "" }
+    );
+    let share = pct(value(t, metric), whole);
+    row.child(cell_as(Some(64.), true, td().text(all.clone()).title(all_title)).child(all))
         .child(
-            cell(Some(64.), true)
+            cell_as(Some(64.), true, td().text(tokens(t.output as f64)))
                 .text_color(theme::muted())
                 .child(tokens(t.output as f64)),
         )
         .child(
-            cell(Some(80.), true)
+            cell_as(Some(80.), true, td().text(cost))
                 .text_color(theme::muted())
                 .child(if t.cost != 0. {
                     usd(t.cost)
@@ -730,9 +785,9 @@ fn cells(row: Div, t: &Totals, metric: Metric, whole: f64) -> Div {
         )
         .child(hit_cell(t, 80.))
         .child(
-            cell(Some(64.), true)
+            cell_as(Some(64.), true, td().text(share.clone()))
                 .text_color(theme::faint())
-                .child(pct(value(t, metric), whole)),
+                .child(share),
         )
 }
 
@@ -755,17 +810,22 @@ fn by_purpose(data: &TokenData, metric: Metric) -> AnyElement {
     let mut body: Vec<AnyElement> = groups
         .iter()
         .map(|(p, t)| {
-            let first = cell(None, false)
-                .gap(px(8.))
-                .child(swatch(color(*p)))
-                .child(div().flex_none().child(p.label()))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(format!("· {}", uses(t)))),
-                );
+            let first = cell_as(
+                None,
+                false,
+                td().text(format!("{}\n· {}", p.label(), uses(t)))
+                    .title(p.hint()),
+            )
+            .gap(px(8.))
+            .child(swatch(color(*p)))
+            .child(div().flex_none().child(p.label()))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(format!("· {}", uses(t)))),
+            );
             cells(body_row(&mut rows).child(first), t, metric, whole).into_any_element()
         })
         .collect();
@@ -791,22 +851,27 @@ fn by_model(rows_in: &[URow], metric: Metric) -> AnyElement {
         .iter()
         .map(|(k, t)| {
             let (runtime, model) = k.split_once('\u{0}').unwrap_or(("", k));
-            let first = cell(None, false)
-                .child(
-                    div()
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .child(huntaway_a11y::text(format!("{model}\u{a0}"))),
-                )
-                .child(
-                    div()
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(format!("· {}", runtime_name(runtime)))),
-                );
+            let first = cell_as(
+                None,
+                false,
+                td().text(format!("{model} · {}", runtime_name(runtime)))
+                    .title(format!("{model}, in {}", uses(t))),
+            )
+            .child(
+                div()
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .child(huntaway_a11y::text(format!("{model}\u{a0}"))),
+            )
+            .child(
+                div()
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(format!("· {}", runtime_name(runtime)))),
+            );
             cells(body_row(&mut rows).child(first), t, metric, whole).into_any_element()
         })
         .collect();
@@ -944,6 +1009,14 @@ fn tasks(
                 })
                 .child(
                     div()
+                        .child(huntaway_a11y::open(td().text({
+                            let t = data.named.tasks.get(&u.task_id);
+                            format!(
+                                "{}\n{}",
+                                t.map_or(String::new(), |t| t.key.clone()),
+                                t.map_or_else(|| "Deleted task".to_string(), |t| t.title.clone())
+                            )
+                        })))
                         .flex_1()
                         .min_w_0()
                         .flex()
@@ -956,16 +1029,35 @@ fn tasks(
                         .child(task_label(data, &u.task_id)),
                 )
                 .children(SPLIT.iter().map(|p| {
-                    cell(Some(96.), true)
+                    cell_as(Some(96.), true, td().text(part(u, *p)))
                         .text_color(theme::muted())
                         .child(part(u, *p))
                 }))
-                .child(cell(Some(96.), true).child(format(value(&u.totals, metric), metric)))
+                .child(
+                    cell_as(
+                        Some(96.),
+                        true,
+                        td().text(format(value(&u.totals, metric), metric)),
+                    )
+                    .child(format(value(&u.totals, metric), metric)),
+                )
                 .child(hit_cell(&u.totals, 80.))
                 .child(
-                    cell(Some(144.), false)
-                        .text_color(theme::muted())
-                        .child(models.min_w_0().truncate().flex()),
+                    cell_as(
+                        Some(144.),
+                        false,
+                        td().text(format!(
+                            "{}{}",
+                            u.models.first().map_or("", |m| m.0.as_str()),
+                            if u.models.len() > 1 {
+                                format!(" +{}", u.models.len() - 1)
+                            } else {
+                                String::new()
+                            }
+                        )),
+                    )
+                    .text_color(theme::muted())
+                    .child(models.min_w_0().truncate().flex()),
                 )
                 .into_any_element()
         })
@@ -1098,6 +1190,7 @@ fn reviews(data: &TokenData, window: &Window) -> AnyElement {
 /// width shared out in proportion to those widths, as Chromium shares it (context.rs's `auto_col`).
 fn auto_col(width: f32, right: bool) -> Div {
     let d = div()
+        .child(huntaway_a11y::open(td()))
         .flex_grow(width)
         .flex_shrink_0()
         .flex_basis(px(width))
@@ -1199,6 +1292,7 @@ fn serious_issues(data: &TokenData, window: &Window) -> AnyElement {
                 .child(huntaway_a11y::text("Serious issues by model and effort")),
         )
         .child(table(544., head, body, None))
+        .a11y(Node::new(Role::Generic))
         .into_any_element()
 }
 
@@ -1246,13 +1340,23 @@ fn review_table(
                             )))
                             .child(faint(format!("· {}", s.first_passed))),
                     )
-                    .child(cell(Some(112.), true).text_color(theme::muted()).child(
-                        if s.tasks > 0 {
+                    .child(
+                        cell_as(
+                            Some(112.),
+                            true,
+                            td().text(if s.tasks > 0 {
+                                format!("{:.1}", s.rounds_with_issues as f64 / s.tasks as f64)
+                            } else {
+                                "–".into()
+                            }),
+                        )
+                        .text_color(theme::muted())
+                        .child(if s.tasks > 0 {
                             format!("{:.1}", s.rounds_with_issues as f64 / s.tasks as f64)
                         } else {
                             "–".into()
-                        },
-                    ))
+                        }),
+                    )
             } else {
                 row.child(cell(Some(64.), true).child(huntaway_a11y::text(s.reviews.to_string())))
                     .child(
@@ -1263,13 +1367,23 @@ fn review_table(
                             )))
                             .child(faint(format!("· {}", s.with_issues))),
                     )
-                    .child(cell(Some(112.), true).text_color(theme::muted()).child(
-                        if s.minor_listed > 0 {
+                    .child(
+                        cell_as(
+                            Some(112.),
+                            true,
+                            td().text(if s.minor_listed > 0 {
+                                format!("{} in {}", s.minor, s.minor_listed)
+                            } else {
+                                "–".into()
+                            }),
+                        )
+                        .text_color(theme::muted())
+                        .child(if s.minor_listed > 0 {
                             format!("{} in {}", s.minor, s.minor_listed)
                         } else {
                             "–".into()
-                        },
-                    ))
+                        }),
+                    )
             };
             row.child(
                 cell(Some(80.), true)
@@ -1287,5 +1401,6 @@ fn review_table(
                 .child(huntaway_a11y::text(title)),
         )
         .child(table(544., head, body, None))
+        .a11y(Node::new(Role::Generic))
         .into_any_element()
 }
