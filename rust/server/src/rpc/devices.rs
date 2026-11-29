@@ -1,45 +1,53 @@
-//! `hub.devices.*` (apps/server/src/rpc/devices.ts): the board's paired devices (HE-91), on the hosts area's `Devices`.
+//! `hub.devices.*` (apps/server/src/rpc/devices.ts; HE-91): the board's paired devices, over [`crate::devices`].
 //! `public.pair` is in `public.rs`.
 
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::devices as d;
 use huntaway_protocol::session::SessionKind;
 
-use super::{Registry, fail, success};
+use super::{Call, Registry, Reply, fail, success};
+
+/// The device asking, if a paired device is.
+fn current(call: &Call) -> Option<String> {
+    let session = call.session.as_ref()?;
+    // A device of this board's, not one a hub relays for.
+    (session.kind == SessionKind::Device && session.via_link.is_none())
+        .then(|| session.device_id.clone())
+        .flatten()
+}
+
+fn done(r: Result<(), RpcError>) -> Reply {
+    match r {
+        Ok(()) => success(()),
+        Err(e) => fail(e),
+    }
+}
 
 pub fn register(r: &mut Registry) {
     r.method::<d::DevicesList, _, _>(|call, ()| async move {
-        let current = call.session.as_ref().and_then(|s| s.device_id.clone());
-        success(call.server.hosts.devices.list(current))
-    });
-    r.method::<d::DevicesStartPairing, _, _>(|call, ()| async move {
-        success(call.server.hosts.devices.start_pairing())
-    });
-    r.method::<d::DevicesStopPairing, _, _>(|call, ()| async move {
-        call.server.hosts.devices.stop_pairing();
-        success(())
-    });
-    r.method::<d::DevicesRevoke, _, _>(|call, p| async move {
-        match call.server.hosts.devices.revoke(&p.id) {
-            Ok(()) => success(()),
+        let me = current(&call);
+        match call.server.devices.list(me) {
+            Ok(list) => success(list),
             Err(e) => fail(e),
         }
     });
+    r.method::<d::DevicesStartPairing, _, _>(|call, ()| async move {
+        success(call.server.devices.start_pairing())
+    });
+    r.method::<d::DevicesStopPairing, _, _>(|call, ()| async move {
+        call.server.devices.stop_pairing();
+        success(())
+    });
+    r.method::<d::DevicesRevoke, _, _>(
+        |call, p| async move { done(call.server.devices.revoke(&p.id)) },
+    );
     r.method::<d::DevicesUnpair, _, _>(|call, ()| async move {
-        let device = call.session.as_ref().and_then(|s| {
-            (s.kind == SessionKind::Device && s.via_link.is_none())
-                .then(|| s.device_id.clone())
-                .flatten()
-        });
-        let Some(id) = device else {
-            return fail(RpcError::invalid(
+        match current(&call) {
+            Some(id) => done(call.server.devices.revoke(&id)),
+            None => fail(RpcError::invalid(
                 "session",
                 "only a device paired with this board unpairs itself",
-            ));
-        };
-        match call.server.hosts.devices.revoke(&id) {
-            Ok(()) => success(()),
-            Err(e) => fail(e),
+            )),
         }
     });
 }

@@ -1,10 +1,14 @@
 //! Adding a project from GitHub (apps/server/src/github/GithubRepos.ts and repos/model.ts; 6.11): the accounts gh is
 //! signed in to, and the repositories an account can clone. gh acts as the given account, or as gh's active one.
 //!
-//! Not here yet: cloning a repository and creating one (`projects.clone`, `projects.createOnGithub`, with their folder
-//! locks and rollbacks), which are R7.14's with `Relocation` and the rest of 6.11.
+//! Cloning a repository and creating one (`projects.clone`, `projects.createOnGithub`, with their folder locks and
+//! rollbacks) are `clone.rs`'s (R7.14).
 
 use std::collections::HashMap;
+
+use huntaway_board::Areas;
+
+use crate::git::Git;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -212,13 +216,32 @@ pub struct GithubRepos {
     pub gh: Arc<Gh>,
     /// Each account's login and organizations, and when they were looked up.
     known: Mutex<HashMap<String, (Instant, Vec<String>)>>,
+    /// What a clone and a creation run (`clone.rs`), the board they add their projects to, and the home `~` is.
+    pub(crate) git: Git,
+    pub(crate) areas: Option<Arc<Areas>>,
+    pub(crate) home: String,
 }
 
 impl GithubRepos {
+    /// The lists only.
     pub fn new(gh: Arc<Gh>) -> GithubRepos {
         GithubRepos {
             gh,
             known: Mutex::new(HashMap::new()),
+            git: Git::new(vec![]),
+            areas: None,
+            home: String::new(),
+        }
+    }
+
+    /// The lists, and cloning and creating repositories as projects of `areas` (`projects.clone`,
+    /// `projects.createOnGithub`).
+    pub fn with_projects(gh: Arc<Gh>, git: Git, areas: Arc<Areas>, home: &str) -> GithubRepos {
+        GithubRepos {
+            git,
+            areas: Some(areas),
+            home: home.to_owned(),
+            ..GithubRepos::new(gh)
         }
     }
 

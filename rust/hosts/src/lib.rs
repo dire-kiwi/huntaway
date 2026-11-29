@@ -11,11 +11,10 @@
 //! - `links`: the directory of hosts and the links it keeps (`Links`).
 //! - `discovery`: finding other hosts (mDNS, Tailscale, the hosts linked hosts link).
 //! - `settings_sync`: settings kept the same across hosts, with version vectors (`SettingsSync`, its exchange).
-//! - `devices`: paired devices, their PINs and tokens (`Devices`); `mesh`: the hosts the neighbours reach (`Mesh`);
+//! - `mesh`: the hosts the neighbours reach (`Mesh`);
 //!   `ssh`: hosts linked over SSH (`Ssh`); `uplink`: board tool calls up a link (`Uplink`).
 
 pub mod connections;
-pub mod devices;
 pub mod discovery;
 pub mod hubs;
 pub mod links;

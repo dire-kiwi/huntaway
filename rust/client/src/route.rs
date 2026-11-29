@@ -660,6 +660,53 @@ impl Router {
         }
     }
 
+    /// Compares the tasks made from the same prompt as `task_id` over the page (`openCompare`); off the boards, opens
+    /// the task's own page.
+    pub fn open_compare(&self, task_id: &str) {
+        let (path, search) = self
+            .location
+            .with(|l| (l.pathname.clone(), l.search.clone()));
+        if !has_panel(&parse(&path)) {
+            return self.navigate(
+                &href(&Route::Task {
+                    task_id: task_id.into(),
+                }),
+                false,
+            );
+        }
+        let expanded = parse_panel(&search).is_none_or(|p| p.expanded);
+        self.navigate(
+            &panel_url(
+                &path,
+                Some(&Panel {
+                    task_id: task_id.into(),
+                    expanded,
+                    compare: true,
+                }),
+            ),
+            false,
+        );
+    }
+
+    /// Closes the compare view, leaving its task open (`closeCompare`).
+    pub fn close_compare(&self) {
+        let (path, search) = self
+            .location
+            .with(|l| (l.pathname.clone(), l.search.clone()));
+        if let Some(p) = parse_panel(&search) {
+            self.navigate(
+                &panel_url(
+                    &path,
+                    Some(&Panel {
+                        compare: false,
+                        ..p
+                    }),
+                ),
+                false,
+            );
+        }
+    }
+
     /// Closes the side panel's task.
     pub fn close_task(&self, replace: bool) {
         let path = self.location.with(|l| l.pathname.clone());
@@ -907,5 +954,20 @@ mod tests {
         assert!(history.back());
         router.sync();
         assert_eq!(router.location.get().pathname, "/docs/x");
+    }
+
+    #[test]
+    fn the_compare_view_opens_over_a_board_and_closes_to_its_task() {
+        let history = Rc::new(MemoryHistory::new("/p/p1?task=t1&side"));
+        let router = Router::new(history);
+        router.open_compare("t2");
+        assert_eq!(router.location.get().url(), "/p/p1?task=t2&side&compare");
+        assert!(router.panel().is_some_and(|p| p.compare));
+        router.close_compare();
+        assert_eq!(router.location.get().url(), "/p/p1?task=t2&side");
+        // Off the boards, the task's own page.
+        router.navigate("/docs/x", false);
+        router.open_compare("t3");
+        assert_eq!(router.location.get().pathname, "/t/t3");
     }
 }

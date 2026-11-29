@@ -24,7 +24,6 @@ use huntaway_protocol::session::{BOARD_SCOPES, Scope, Session, SessionKind};
 use huntaway_store::rows::link::LinkMode;
 
 use crate::connections::{Connections, Live, Via, random_hex, shared_with, stream_path};
-use crate::devices::Devices;
 use crate::mesh::Mesh;
 use crate::pipe::End;
 use crate::seal::{now_ms, scope_of, wire_kind, wire_scope};
@@ -132,12 +131,17 @@ pub fn asserted_for(session: &Session, relayed: Option<&RelayedFor>, exp: i64) -
 /// A relay a client may now open: the socket to the host, and when its session ends.
 pub struct Opened {
     conns: Arc<Connections>,
-    devices: Arc<Devices>,
     ticket: Ticket,
     pub expires: i64,
 }
 
 impl Opened {
+    /// The device paired here the socket is for (HE-91, R9.3: its unpairing ends the socket): a device's own session
+    /// here, not one a link asserts for a device of another board's (which is never paired here).
+    pub fn device_id(&self) -> Option<&str> {
+        self.ticket.device.as_deref()
+    }
+
     /// The socket to the host.
     pub async fn end(&self) -> Result<End, RpcError> {
         match &self.ticket.target {
@@ -189,18 +193,8 @@ impl Opened {
     }
 
     /// Resolves once the relay must end before it expires: the link its session came over went, or no longer lets it
-    /// in, or the device it is for was unpaired.
+    /// in. (A device's unpairing is the server's to wait for: [`Opened::device_id`].)
     pub async fn revoked(&self) {
-        match &self.ticket.device {
-            None => self.guard_gone().await,
-            Some(device) => tokio::select! {
-                _ = self.guard_gone() => {}
-                _ = self.devices.revoked(device) => {}
-            },
-        }
-    }
-
-    async fn guard_gone(&self) {
         let Some(guard) = &self.ticket.guard else {
             return std::future::pending().await;
         };
@@ -227,16 +221,14 @@ fn holds(conns: &Connections, guard: &Guard) -> bool {
 pub struct Relay {
     conns: Arc<Connections>,
     mesh: Arc<Mesh>,
-    devices: Arc<Devices>,
     tickets: Mutex<HashMap<String, Ticket>>,
 }
 
 impl Relay {
-    pub fn new(conns: Arc<Connections>, mesh: Arc<Mesh>, devices: Arc<Devices>) -> Relay {
+    pub fn new(conns: Arc<Connections>, mesh: Arc<Mesh>) -> Relay {
         Relay {
             conns,
             mesh,
-            devices,
             tickets: Mutex::default(),
         }
     }
@@ -448,7 +440,6 @@ impl Relay {
         }
         Ok(Some(Opened {
             conns: self.conns.clone(),
-            devices: self.devices.clone(),
             expires: found.session.exp,
             ticket: found,
         }))

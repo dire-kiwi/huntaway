@@ -1,13 +1,12 @@
 //! The hosts area as the composition root builds it (apps/server/src/Main.ts's `HostLinksLive` and the rest of the
 //! hosts area; huntaway-hosts): the links' connections, the relay, the hubs this host dials in to, the directory and
-//! discovery, the mesh's directory, SSH links, the board tool calls up a link (`Uplink`) and the paired devices, over
-//! this server's database, events and what it says of itself.
+//! discovery, the mesh's directory, SSH links and the board tool calls up a link (`Uplink`), over this server's
+//! database, events and what it says of itself.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use huntaway_hosts::connections::{Connections, HostsParts, Task};
-use huntaway_hosts::devices::Devices;
 use huntaway_hosts::discovery::{Discovery, DiscoveryParts, Neighbours};
 use huntaway_hosts::hubs::Hubs;
 use huntaway_hosts::links::{Links, hello_of};
@@ -29,10 +28,9 @@ pub struct HostsArea {
     pub hubs: Arc<Hubs>,
     pub links: Arc<Links>,
     pub discovery: Discovery,
-    /// R8.2: the hosts the neighbours' directories reach, the hubs holding `link.upcalls` open, the paired devices.
+    /// R8.2: the hosts the neighbours' directories reach, the hubs holding `link.upcalls` open.
     pub mesh: Arc<Mesh>,
     pub uplink: Arc<Uplink>,
-    pub devices: Arc<Devices>,
     hub_urls: Vec<String>,
     hub_token: Option<String>,
 }
@@ -122,11 +120,6 @@ impl HostsArea {
             }),
         });
         let mesh = Mesh::new(conns.clone());
-        let devices = Arc::new(Devices::new(
-            db.clone(),
-            &identity.host_id,
-            &identity.host_name,
-        ));
         let local = {
             let (about, db) = (about.clone(), db.clone());
             Arc::new(move || about.host_entry(role(&db).as_deref()))
@@ -177,13 +170,12 @@ impl HostsArea {
             probe: None,
         });
         Arc::new(HostsArea {
-            relay: Relay::new(conns.clone(), mesh.clone(), devices.clone()),
+            relay: Relay::new(conns.clone(), mesh.clone()),
             hubs: Hubs::new(conns.clone()),
             links,
             discovery,
             uplink: Uplink::new(&identity.host_id),
             mesh,
-            devices,
             conns,
             hub_urls: config.hubs.clone(),
             hub_token: config.hub_token.clone(),

@@ -12,8 +12,9 @@
 //!
 //! The network is [`http::Http`] (tests answer it), the clock a function. Not here yet: a Codex config's limits, read
 //! from `codex app-server` by the agents area (until it registers its reader, [`Usages::provide_codex`], a Codex
-//! config's fetch fails as the TypeScript's does before then), and macOS's keychain (logins are read from the config
-//! folder's `.credentials.json`, as on Linux).
+//! config's fetch fails as the TypeScript's does before then). A login is read where Claude Code keeps it
+//! ([`crate::claude_login`], a Mac's keychain, R7.14) once the server gives [`Usages::set_logins`], else from the
+//! config folder's `.credentials.json`.
 
 pub mod http;
 pub mod limits;
@@ -137,6 +138,8 @@ pub struct Usages {
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     state: Mutex<HashMap<String, Entry>>,
     codex: Mutex<Option<CodexReader>>,
+    /// R7.14: where Claude Code keeps a config's login (a Mac's keychain), once given; else its `.credentials.json`.
+    logins: std::sync::OnceLock<crate::claude_login::ClaudeLogins>,
 }
 
 impl Usages {
@@ -164,7 +167,13 @@ impl Usages {
             clock,
             state: Mutex::new(HashMap::new()),
             codex: Mutex::new(None),
+            logins: std::sync::OnceLock::new(),
         }
+    }
+
+    /// R7.14 (HE-87): reads Claude logins where Claude Code keeps them (on a Mac, the keychain). Once.
+    pub fn set_logins(&self, logins: crate::claude_login::ClaudeLogins) {
+        let _ = self.logins.set(logins);
     }
 
     fn now(&self) -> i64 {
@@ -231,7 +240,12 @@ impl Usages {
     async fn fetch_claude(&self, row: &AgentConfigRow) -> Result<Fetched, String> {
         let dir = self.folder(row);
         let file = path_join(&dir, ".credentials.json");
-        let Ok(raw) = std::fs::read_to_string(&file) else {
+        // HE-87: on a Mac, from the keychain, where Claude Code keeps it.
+        let raw = match self.logins.get() {
+            Some(l) => l.of(&row.config_dir).read().await,
+            None => std::fs::read_to_string(&file).ok(),
+        };
+        let Some(raw) = raw else {
             return Err(if std::path::Path::new(&file).exists() {
                 format!("Can't read {file}")
             } else {

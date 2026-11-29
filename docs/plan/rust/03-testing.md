@@ -122,6 +122,19 @@ instead. Missing fails the run with `--fail-missing`, which CI passes: its cases
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
 
+**R7.14's cases** (`tests/parity/r714-wire.sh`, over `tests/parity/wire-cases-r714.json`) need a fixture of their own:
+a TypeScript test server (`--seed --no-agents --fake-gh`, its "test" config on an empty folder) with three tasks made
+from one prompt, configs on folders of their own and two projects on repositories of their own (one moved outside the
+board). Both hosts run over the fake gh (o/r cloned from a folder of the script's) and **the fake Asana**, rust/board's
+`fake-asana` binary on a free port given as `$HUNTAWAY_ASANA_URL` (the same data and answers as
+packages/testing/bin/fake-asana.ts). The TypeScript host on the fixture saves its answers, the fixture is restored, the
+Rust host must give the same (72 answers over both transports, each write with its event count): Asana's search and
+token check, `configs.exportArchive`/`importArchive` (an archive's bytes aside: tar stages the login with the time it
+was read), `tasks.fanout`/`pickFanout`, `projects.clone`/`createOnGithub`, and relocation's refusals, a move and a
+folder followed. Then a TypeScript host on a copy of the Rust host's folder reads the projects, tasks and profile as
+the Rust host read them. `seq` is left out of its events: the TypeScript host publishes one event before the run's
+watch opens.
+
 ## MCP
 
 The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
@@ -469,6 +482,9 @@ opens clangd's hover on `add` in both: the same text.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
+| `scripts/cli-diff.mjs` | New (R9.3): `bin/huntaway <args>` and `HUNTAWAY_IMPL=rust bin/huntaway <args>` in a sandbox each (home, XDG folders, cwd), stdout, stderr and exit code compared, `rpc` against a TypeScript test server of its own too; `--only <substring>`, `--show` |
+| `scripts/rehearsal-check.mjs` | New (R9.4): a rehearsal folder (`scripts/rehearsal-folder.ts`, `@huntaway/testing`'s `importedFolder`) served read-only by each host through the launcher, every read and change of the contract called, the outcomes compared, the repository and old folder checked unchanged; and a switch's folder refused while its old database is open |
+| `scripts/phone-check.mjs` | New (R9.3): apps/mobile's web build (`pnpm --filter huntaway-mobile export:web`) paired by PIN with a test server (`HUNTAWAY_IMPL=rust` for the Rust host), its board's tasks found; requests to 7878 and 7879 turned away in the browser, as the app looks there first |
 | `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
 | `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
 | `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |

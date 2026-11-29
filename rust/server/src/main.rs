@@ -1,125 +1,28 @@
 //! `huntaway-rs`: Huntaway's server in Rust (HE-141), for the same clients as the TS server (apps/server): the web
 //! UI, `huntaway rpc`, the phone app and other hosts. `huntaway-rs [serve] [flags]` serves a data folder (a TS server's,
 //! or a new one, made as the TS server makes it) with the same flags, environment, ready line, token rules and HTTP
-//! edge (docs/plan/06-server.md, The CLI, Startup).
+//! edge (docs/plan/06-server.md, The CLI, Startup); its other commands are `huntaway`'s (`cli`, R9.3). Under
+//! `bin/huntaway` (`HUNTAWAY_IMPL=rust`) it restarts, updates and starts releases as the TS server does (R9.1); on a
+//! rehearsal folder it is the read-only server (R9.4).
 //!
 //! The composition root: what `serve` builds, in the order `Main.ts` builds its layers. The import guard and the data
-//! folder; the identity; the database, migrated (with the backup before); the boards `--demo` and `--profile` ask for;
-//! then the RPC server over the board's reads, and the HTTP edge.
+//! folder; a release this host updated to, exec'd in its place; the identity; the database, migrated (with the backup
+//! before); the boards `--demo` and `--profile` ask for; then the RPC server over the board's reads, and the HTTP edge.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use clap::{Parser, Subcommand};
-
-use huntaway_platform::config::{ServeFlags, ServerConfig, VERSION};
+use huntaway_platform::config::{ServeFlags, ServerConfig, VERSION, release_build};
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_platform::identity::Identity;
 use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
 use huntaway_server::board::Board;
+use huntaway_server::cli::{self, Run};
 use huntaway_server::seed::Seeder;
-use huntaway_server::{http, lifecycle, rpc};
-
-#[derive(Parser)]
-#[command(
-    name = "huntaway-rs",
-    about = "Huntaway: a kanban board for orchestrating Claude Code and Codex agents (the Rust server)",
-    args_conflicts_with_subcommands = true,
-    disable_version_flag = true
-)]
-struct Cli {
-    #[command(subcommand)]
-    command: Option<Command>,
-    #[command(flatten)]
-    serve: ServeFlags,
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// Run the board's server (the default)
-    Serve(Box<ServeFlags>),
-    /// Print the board token (or, with --hub, the hub token)
-    Token {
-        /// The board's data folder (default ~/.local/share/huntaway-effect)
-        #[arg(long, env = "HUNTAWAY_DATA_DIR")]
-        data_dir: Option<PathBuf>,
-        /// Print the hub token instead
-        #[arg(long)]
-        hub: bool,
-    },
-    /// Print the contract's RPC methods: tag, scope, and whether this server serves it or answers Unavailable
-    Methods,
-    /// The forced command for a hub's SSH key: print this machine's host and its token
-    #[command(name = "ssh-host")]
-    SshHost {
-        /// The port the host listens on here
-        #[arg(long, default_value_t = 7879)]
-        port: u16,
-        /// Its data folder (default ~/.local/share/huntaway-effect)
-        #[arg(long)]
-        data_dir: Option<PathBuf>,
-    },
-    /// A stdio MCP server that is the board's MCP server at URL (for an agent that only takes stdio servers), with
-    /// the headers in HUNTAWAY_MCP_HEADERS
-    #[command(name = "mcp-stdio", hide = true)]
-    McpStdio {
-        /// The board's MCP server: `<internal url>/api/mcp/<run id>/<server>`
-        url: Option<String>,
-    },
-    /// Set up and check the ClickHouse telemetry goes to (a password left out of --url is read from
-    /// HUNTAWAY_TELEMETRY_PASSWORD)
-    Telemetry {
-        #[command(subcommand)]
-        command: TelemetryCommand,
-    },
-    /// Make the test board of `scripts/test-server.sh --seed` in a data folder no server runs on: an agent config
-    /// "test", a "test" profile on it and a project "Test" (key TES) on REPO. Prints the profile and project as the
-    /// script's HUNTAWAY_TEST_* lines.
-    #[command(hide = true)]
-    Seed {
-        #[arg(long)]
-        data_dir: PathBuf,
-        /// The project's folder (made a repository with a first commit if it isn't there)
-        #[arg(long)]
-        repo: PathBuf,
-        /// The agent config's Claude config folder
-        #[arg(long)]
-        config_dir: String,
-        /// The profile's default model
-        #[arg(long, default_value = "haiku")]
-        model: String,
-    },
-}
-
-#[derive(Subcommand)]
-enum TelemetryCommand {
-    /// Create the database (default huntaway) and its tables, or bring them up to date: give it a login that can, such
-    /// as an admin's
-    Init {
-        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
-        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
-        url: Option<String>,
-    },
-    /// Check that a login can insert into the tables, as a host's writer must
-    Test {
-        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
-        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
-        url: Option<String>,
-    },
-    /// Send this host's history from before telemetry was turned on, for the profiles that send
-    Backfill {
-        /// The board's data folder (default $HUNTAWAY_DATA_DIR, else ~/.local/share/huntaway-effect)
-        #[arg(long)]
-        data_dir: Option<PathBuf>,
-        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
-        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
-        url: Option<String>,
-        /// Count what would be sent, and send nothing
-        #[arg(long)]
-        dry_run: bool,
-    },
-}
+use huntaway_server::{http, lifecycle, rpc, telemetry_cli};
+use huntaway_store::datadir::files::ImportRecord;
+use huntaway_update::supervisor::Supervisor;
 
 fn main() {
     // The hook commands an agent CLI runs for a tool call (`huntaway-rs approval-hook '<rules>'`, `gh-hook`, `gh-run`):
@@ -139,16 +42,54 @@ fn main() {
     {
         std::process::exit(code);
     }
-    if std::env::args().nth(1).as_deref() == Some("--version") {
-        println!("huntaway {VERSION}");
-        return;
+    match args.get(1).map(String::as_str) {
+        // The release smoke test depends on this exact form. A release's version is its build.json's.
+        Some("--version") => {
+            let exe = std::env::var_os("HUNTAWAY_EXE").map(PathBuf::from);
+            let version = release_build(exe.as_deref())
+                .ok()
+                .flatten()
+                .map_or_else(|| VERSION.to_owned(), |b| b.version);
+            println!("huntaway {version}");
+            return;
+        }
+        // The stdio-to-HTTP MCP bridge (an entry file of its own in the launcher, so not through the command line).
+        Some("mcp-stdio") => std::process::exit(mcp_stdio(args.get(2).cloned())),
+        _ => {}
     }
-    let cli = Cli::parse();
-    let result = match cli.command {
-        None => serve(cli.serve),
-        Some(Command::Serve(flags)) => serve(*flags),
-        Some(Command::Token { data_dir, hub }) => token(data_dir, hub),
-        Some(Command::Methods) => {
+    let (run, level) = cli::interpret(&args[1..]);
+    let code = match run {
+        Run::Exit(code) => code,
+        Run::Serve { flags, host_given } => report(serve(*flags, host_given, level.as_deref())),
+        Run::Token { data_dir, hub } => report(token(data_dir, hub)),
+        Run::Rpc {
+            method,
+            json,
+            env,
+            list,
+        } => cli::rpc::run(method, json, env, list),
+        Run::ImportLegacy => cli::import_legacy(),
+        Run::SshHost { port, data_dir } => cli::ssh_host::run(port, data_dir),
+        Run::InstallService { flags, given } => cli::install_service::run(*flags, given),
+        Run::TelemetryInit(url) => {
+            on_runtime(async move { telemetry_cli::init(url.as_deref()).await })
+        }
+        Run::TelemetryTest(url) => {
+            on_runtime(async move { telemetry_cli::test(url.as_deref()).await })
+        }
+        Run::TelemetryBackfill {
+            data_dir,
+            url,
+            dry_run,
+        } => on_runtime(
+            async move { telemetry_cli::backfill(data_dir, url.as_deref(), dry_run).await },
+        ),
+        Run::GoogleAuth {
+            client_secret,
+            credentials_dir,
+            port,
+        } => cli::google_auth::run(client_secret, credentials_dir, port),
+        Run::Methods => {
             // The contract's methods in its order: the tag, the scope it needs (`public` for none), and whether this
             // server serves it or answers `Unavailable`.
             let registry = rpc::registry();
@@ -157,46 +98,47 @@ fn main() {
                 let how = if served { "served" } else { "unavailable" };
                 println!("{}\t{scope}\t{how}", m.tag);
             }
-            Ok(())
+            0
         }
-        Some(Command::SshHost { port, data_dir }) => runtime().map(|rt| {
-            let code = rt.block_on(huntaway_server::ssh_host::run(port, data_dir));
-            std::process::exit(code)
-        }),
-        Some(Command::McpStdio { url }) => runtime().map(|rt| {
-            let headers = huntaway_mcp::stdio::headers_from(
-                std::env::var("HUNTAWAY_MCP_HEADERS").ok().as_deref(),
-            );
-            let url = url.unwrap_or_default();
-            let code = rt.block_on(huntaway_mcp::stdio::run(&url, headers));
-            // Its stdin ended: what's still going stops with it.
-            std::process::exit(code)
-        }),
-        Some(Command::Telemetry { command }) => runtime().map(|rt| {
-            use huntaway_server::telemetry_cli as t;
-            let code = rt.block_on(async {
-                match command {
-                    TelemetryCommand::Init { url } => t::init(url.as_deref()).await,
-                    TelemetryCommand::Test { url } => t::test(url.as_deref()).await,
-                    TelemetryCommand::Backfill {
-                        data_dir,
-                        url,
-                        dry_run,
-                    } => t::backfill(data_dir, url.as_deref(), dry_run).await,
-                }
-            });
-            std::process::exit(code)
-        }),
-        Some(Command::Seed {
+        Run::Seed {
             data_dir,
             repo,
             config_dir,
             model,
-        }) => seed(data_dir, repo, config_dir, model),
+        } => report(seed(data_dir, repo, config_dir, model)),
     };
-    if let Err(reason) = result {
-        eprintln!("huntaway: {reason}");
-        std::process::exit(1);
+    std::process::exit(code)
+}
+
+/// A command's end as `bin.ts` reports a `StartupError`: `huntaway: <reason>` on stderr and exit 1.
+fn report(result: Result<(), String>) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("huntaway: {reason}");
+            1
+        }
+    }
+}
+
+/// A command's future (`telemetry`'s), on a runtime of its own.
+fn on_runtime(f: impl std::future::Future<Output = i32>) -> i32 {
+    match runtime() {
+        Ok(rt) => rt.block_on(f),
+        Err(reason) => report(Err(reason)),
+    }
+}
+
+fn mcp_stdio(url: Option<String>) -> i32 {
+    match runtime() {
+        Ok(rt) => {
+            let headers = huntaway_mcp::stdio::headers_from(
+                std::env::var("HUNTAWAY_MCP_HEADERS").ok().as_deref(),
+            );
+            // Its stdin ended: what's still going stops with it.
+            rt.block_on(huntaway_mcp::stdio::run(&url.unwrap_or_default(), headers))
+        }
+        Err(reason) => report(Err(reason)),
     }
 }
 
@@ -252,22 +194,108 @@ async fn supervisor_gone(pid: Option<u32>) {
             while std::os::unix::process::parent_id() == pid {
                 every.tick().await;
             }
+            tracing::warn!(
+                module = "supervisor",
+                "bin/huntaway ({pid}) has gone; shutting down"
+            );
         }
         None => std::future::pending().await,
     }
 }
 
-fn serve(flags: ServeFlags) -> Result<(), String> {
-    logging::init();
+/// What TERM, INT, or the supervisor's going ends.
+async fn shutdown(supervisor: Option<u32>) {
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .expect("a TERM handler");
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+        _ = supervisor_gone(supervisor) => {}
+    }
+}
+
+fn serve(flags: ServeFlags, host_given: bool, level: Option<&str>) -> Result<(), String> {
+    logging::init_at(level);
     let config = ServerConfig::from_flags(flags).map_err(|e| e.0)?;
-    runtime()?.block_on(async move { run(config).await.map_err(|e| e.0) })
+    runtime()?.block_on(async move {
+        // Startup step 1: the guard, before the identity and the database are built. A rehearsal folder is served
+        // read-only, and listens on this machine only unless `--host` (or HUNTAWAY_HOST) says otherwise.
+        let data = DataDir::open(&config.data_dir).map_err(|e| StartupError::from(e).0)?;
+        match import_guard::check(&data).map_err(|e| e.0)? {
+            Some(record) if record.rehearsal => {
+                let mut config = config;
+                if !host_given {
+                    config.host = "127.0.0.1".into();
+                }
+                serve_read_only(config, record).await.map_err(|e| e.0)
+            }
+            _ => {
+                // A release this host updated to is exec'd in this one's place (`Releases.execInstalled`).
+                huntaway_update::releases::exec_installed(&config, &Supervisor::of(&config));
+                run(config).await.map_err(|e| e.0)
+            }
+        }
+    })
+}
+
+/// A rehearsal (`ReadOnlyMain`, R9.4): the board's reads over the folder's own database and identity, with
+/// `AuthReadOnly` and the read-only routes (`rpc::readonly`), on the RPC, health and UI routes only. It starts no loop,
+/// reactor, recovery, MCP, demo, links, updates or telemetry export.
+async fn serve_read_only(
+    mut config: ServerConfig,
+    record: ImportRecord,
+) -> Result<(), StartupError> {
+    let data = DataDir::open(&config.data_dir)?;
+    config.data_dir = data.root.clone();
+    // No token-less way in: the open token is never given on a rehearsal.
+    config.open_token = false;
+    let identity = Identity::load(&data, &config)?;
+    let events = Arc::new(Events::new());
+    let (db, _) = Db::open(&data, events.clone(), config.skip_db_backup, &mut |step| {
+        progress::print(&step)
+    })?;
+    let db = Arc::new(db);
+    let address = format!("{}:{}", config.host, config.port);
+    let supervisor = config.supervisor.as_ref().map(|s| s.pid);
+    let board = Board::new(db.clone(), Some(config.home.clone()));
+    let server = Arc::new(rpc::Server::new_with(
+        config,
+        identity,
+        db,
+        board,
+        events,
+        Some(record.clone()),
+    ));
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| StartupError(e.to_string()))?
+        .port();
+    tracing::info!(
+        "read-only rehearsal of {}: listening on http://{}:{port} (host {}, data {})",
+        record.from,
+        server.config.host,
+        server.identity.host_id,
+        server.config.data_dir.display()
+    );
+    let ready = serde_json::json!({
+        "port": port,
+        "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
+    });
+    println!("HUNTAWAY_READY {ready}");
+    let app = http::read_only_router(server);
+    tokio::select! {
+        served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
+        _ = shutdown(supervisor) => Ok(()),
+    }
 }
 
 async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // 1. Two servers never act as one host; the folder, made and resolved.
     let data = DataDir::open(&config.data_dir)?;
     config.data_dir = data.root.clone();
-    import_guard::check(&data)?;
     let identity = Identity::load(&data, &config)?;
     // 2. The database, brought up to this build's schema.
     let events = Arc::new(Events::new());
@@ -417,6 +445,19 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // R7.14: an agent's approved `update_project` with a new folder relocates it; projects' fingerprints are
+    // recorded at start and hourly (`Projects.recorder`).
+    let _ = tools.relocation.set(server.git().relocation.clone());
+    let _recorder = tokio::spawn({
+        let areas = server.areas.clone();
+        async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+            loop {
+                every.tick().await;
+                areas.projects_record_fingerprints().await;
+            }
+        }
+    });
     // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
     server.git().restack.set_is_running(Arc::new({
         let runs = runs.runs.clone();
@@ -529,6 +570,15 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _window = runs.usage_window.spawn_loop();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
+    // R9.1: restarts, updates, release updates and the user service (`admin.*`); release checks and
+    // `--update-from`'s deployment followed in the background.
+    let updater = updater(&server);
+    server.set_updater(updater.clone());
+    let _releases = updater.releases().spawn();
+    let _deployed = updater.spawn();
+    // Only now, listening, has a release come up: it becomes current. One that fails before this stays `trying`, and
+    // the next start marks it bad and goes back (`exec_installed`).
+    updater.releases().settle();
     // 6. Listening.
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
@@ -543,22 +593,15 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
     });
     println!("HUNTAWAY_READY {ready}");
+    // From now on the launcher starts the server again if it crashes (step 6).
+    updater.restarts().supervisor.started();
     let browsers = server.browsers.clone();
     let desktop = server.desktop.clone();
     let app = http::router_with(server, mcp_routes);
-    let shutdown = async {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("a TERM handler");
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = tokio::signal::ctrl_c() => {}
-            _ = supervisor_gone(supervisor) => tracing::warn!("the supervisor has gone; shutting down"),
-        }
-    };
     let ended = tokio::select! {
         served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
         // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
-        _ = shutdown => Ok(()),
+        _ = shutdown(supervisor) => Ok(()),
     };
     // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
     // scope does; killed after 5 s at most.
@@ -566,4 +609,50 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // The Cua Driver too: its stdin closed, killed after 5 s.
     desktop.shutdown().await;
     ended
+}
+
+/// The update area over `server` (R9.1): its restart job, releases, user service and updater.
+fn updater(server: &Arc<rpc::Server>) -> Arc<huntaway_update::updater::Updater> {
+    use huntaway_update::{releases, restarts, service, updater};
+    let config = &server.config;
+    let restarts = restarts::Restarts::new(
+        server.events.clone(),
+        Supervisor::of(config),
+        config.args.clone(),
+    );
+    let db = server.db.clone();
+    let releases = releases::Releases::new(
+        releases::ReleaseConfig::of(config),
+        server.events.clone(),
+        restarts.clone(),
+        Arc::new(move || {
+            db.read(huntaway_store::rows::settings::host_settings)
+                .map(|s| s.release_prereleases)
+                .unwrap_or(false)
+        }),
+    );
+    let service = Arc::new(service::Service {
+        config: service::ServiceConfig::of(config),
+        systemd: Arc::new(service::RealSystemd {
+            runtime_dir: config.runtime_dir.clone(),
+        }),
+        port: config.port,
+        server: config.clone(),
+        restarts: restarts.clone(),
+    });
+    let db = server.db.clone();
+    updater::Updater::new(updater::UpdaterParts {
+        config: updater::UpdaterConfig::of(config),
+        boot_id: server.about.boot_id.clone(),
+        started_at: server.about.started_at.clone(),
+        running: server.about.commit(),
+        restarts,
+        releases,
+        service,
+        running_agents: Arc::new(move || {
+            db.read(huntaway_store::rows::run::active)
+                .map(|runs| runs.len())
+                .unwrap_or(0)
+        }),
+    })
 }

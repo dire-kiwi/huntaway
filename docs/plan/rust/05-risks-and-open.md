@@ -71,7 +71,17 @@ these, so each proposal below is what is built. A later answer changes the plan 
    agents' HTML pages) are not Rust. Proposed: allowed, as everything written by hand is Rust. Mermaid's diagrams are
    rendered by the host's headless Chrome rather than by mermaid.js in the page; say if the page may run mermaid.js.
 9. **`import-legacy`.** Proposed: not ported (4,402 lines); a machine still on the legacy board switches with the
-   TypeScript server first.
+   TypeScript server first. As built (R9.3): `huntaway-rs import-legacy` takes the flags and says it isn't ported,
+   exit 1; a rehearsal folder the TypeScript importer made is served read-only by the Rust host (R9.4).
+
+R9.1, R9.3, R9.4 left out, each saying so where a user meets it: effect/cli's `--wizard` (interactive prompts) and
+`--completions`' shell scripts; the read-only server's narrowed spawner (`ReadOnlySpawner`: git's reading
+subcommands only, under `GIT_OPTIONAL_LOCKS=0`) and refusing HTTP client, which the Rust host's areas, spawning and
+fetching through their own crates, don't share: a rehearsal runs no loop and only the board's reads, and
+`scripts/rehearsal-check.mjs` finds the repository and the old folder unchanged after every read and change of the
+contract; a paired device's open streams on the host ended when it is unpaired (its next call is
+refused); and the launcher tests that stand a fake program in for node (`HUNTAWAY_NODE`), which
+`HUNTAWAY_IMPL=rust` doesn't run.
 10. **Why the old server left Rust.** The old repository had a Rust server (`server/src/`), ported to TypeScript in
     HA-174 and removed in HA-179 (`apps/server/PORTING.md` there). This plan does not know why. If the reason was one
     this port would meet again (agents' speed in Rust, compile times, a library), it changes the plan.
@@ -81,7 +91,9 @@ these, so each proposal below is what is built. A later answer changes the plan 
 Settings screens over their kind's 1.5 % (HE-141, G5.1 and G5.2, `tests/parity/ui-cases.json`): `settings.plugins`
 (1.65 % since G5.5 drew the plugins' frames), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %
 outside text: glyph edges in long paragraphs drawn at fractional baselines, and a paragraph wrapping a word sooner),
-and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas).
+and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas). G5.5's
+`spaces.teleport` (1.58 %, 0.06 % outside text): the React page blurs the host page behind the dialog
+(`backdrop-blur`), which GPUI can't; the dialog's own share is 0.58 %.
 
 ## Not verified
 

@@ -51,6 +51,7 @@ pub mod automations;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod spaces;
 pub mod stacks;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;

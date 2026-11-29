@@ -62,6 +62,8 @@ pub struct Board {
     /// The dispatcher's calls across hosts, once the composition root gives them (R8.2): what `track_work` asks of
     /// the other hosts for a task that isn't here.
     pub across: std::sync::OnceLock<Arc<crate::across::Across>>,
+    /// R7.14: changing a project's folder (`update_project` with a `repo_path`), once the composition root gives it.
+    pub relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
 }
 
 /// What [`Board::new`] takes.
@@ -96,6 +98,7 @@ impl Board {
             links: parts.links,
             waits,
             across: std::sync::OnceLock::new(),
+            relocation: std::sync::OnceLock::new(),
         })
     }
 
