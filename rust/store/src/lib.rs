@@ -14,6 +14,8 @@ pub mod datadir;
 pub mod db;
 pub mod migrations;
 pub mod rows;
+#[doc(hidden)]
+pub mod sample;
 
 pub use db::{open, open_memory, open_read_only};
 pub use migrations::{MIGRATIONS, MigrateOptions, Migration, StartupStep, run_migrations};

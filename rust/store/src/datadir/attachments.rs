@@ -170,7 +170,10 @@ mod tests {
                 .join(&a.id)
                 .join("shot_1.png")
         );
-        assert_eq!(ids_in(&a.path.to_string_lossy()), std::slice::from_ref(&a.id));
+        assert_eq!(
+            ids_in(&a.path.to_string_lossy()),
+            std::slice::from_ref(&a.id)
+        );
         assert_eq!(read(&data, &a.id, &a.name).unwrap(), b"png");
         assert!(read(&data, &a.id, "../x").is_none());
     }
