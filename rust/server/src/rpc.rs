@@ -9,9 +9,12 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use futures_util::FutureExt;
 use huntaway_protocol::domain::{ProjectsGet, ProjectsList, TasksGet, TasksList};
 use huntaway_protocol::envelope::{Exit, FromClient, FromServer, Request, RequestId, header};
 use huntaway_protocol::errors::RpcError;
@@ -542,12 +545,14 @@ impl Client {
             return;
         }
         let id = request.id.clone();
-        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        if running.contains_key(&id) {
+        if self
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&id)
+        {
             return;
         }
-        let ack = Arc::new(Notify::new());
-        let (go, wait) = oneshot::channel::<()>();
         let headers: Vec<(String, String)> = self
             .headers
             .iter()
@@ -555,17 +560,35 @@ impl Client {
             .chain(request.headers.iter().cloned())
             .collect();
         let server = self.server.clone();
+        let mut reply: Pin<Box<dyn Future<Output = Reply> + Send>> =
+            Box::pin(async move { server.dispatch(&request, &headers).await });
+        // Most methods answer without waiting (a read of the database): they are answered here, in the order they
+        // came, as the TS server's single thread answers them.
+        let ready = (&mut reply).now_or_never();
+        if let Some(Reply::Exit(exit)) = ready {
+            return self.send(FromServer::Exit {
+                request_id: id,
+                exit,
+            });
+        }
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        let ack = Arc::new(Notify::new());
+        let (go, wait) = oneshot::channel::<()>();
         let out = self.out.clone();
         let acks = self.acks;
         let table = self.running.clone();
         let ack_wait = ack.clone();
+        let request_id = id.clone();
         let task = tokio::spawn(async move {
             // Wait until it is in the table, so that its end always finds it there.
             if wait.await.is_err() {
                 return;
             }
-            let reply = server.dispatch(&request, &headers).await;
-            let id = request.id.clone();
+            let reply = match ready {
+                Some(reply) => reply,
+                None => reply.await,
+            };
+            let id = request_id;
             let exit = match reply {
                 Reply::Exit(exit) => exit,
                 Reply::Stream(mut chunks) => loop {

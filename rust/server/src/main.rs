@@ -89,6 +89,24 @@ fn token(data_dir: Option<std::path::PathBuf>, hub: bool) -> Result<(), String> 
     Ok(())
 }
 
+/// Resolves once the process that started this server as its supervisor has gone (apps/server/src/update/
+/// Supervisor.ts): with `HUNTAWAY_SUPERVISOR_PID` naming this process's parent, the server doesn't outlive it (bin/
+/// huntaway killed with SIGKILL, a test that panicked). Without it, never.
+async fn supervisor_gone() {
+    let supervisor = std::env::var("HUNTAWAY_SUPERVISOR_PID")
+        .ok()
+        .and_then(|p| p.parse::<u32>().ok());
+    match supervisor {
+        Some(pid) if pid > 1 && std::os::unix::process::parent_id() == pid => {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
+            while std::os::unix::process::parent_id() == pid {
+                every.tick().await;
+            }
+        }
+        _ => std::future::pending().await,
+    }
+}
+
 fn serve(flags: ServeFlags) -> Result<(), String> {
     let config = Config::from_flags(flags)?;
     let identity = Identity::load(&config)?;
@@ -130,6 +148,7 @@ fn serve(flags: ServeFlags) -> Result<(), String> {
             tokio::select! {
                 _ = term.recv() => {}
                 _ = tokio::signal::ctrl_c() => {}
+                _ = supervisor_gone() => log("WARN", "the supervisor has gone; shutting down"),
             }
         };
         tokio::select! {
