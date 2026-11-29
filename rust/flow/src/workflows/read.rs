@@ -39,9 +39,7 @@ fn int(o: &Obj, k: &str, default: i64) -> Result<Value, String> {
     match o.get(k) {
         None => Ok(json!(default)),
         Some(Value::Number(n)) if n.as_i64().is_some_and(|i| i >= 0) => Ok(json!(n.as_i64())),
-        Some(Value::Number(n))
-            if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f >= 0.0) =>
-        {
+        Some(Value::Number(n)) if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f >= 0.0) => {
             Ok(json!(n.as_f64().unwrap_or(0.0) as i64))
         }
         Some(_) => Err(format!("{k}: expected an integer of 0 or more")),
@@ -63,7 +61,10 @@ fn literal(o: &Obj, k: &str, of: &[&str], default: Option<&str>) -> Result<Value
         Some(Value::String(s)) if of.contains(&s.as_str()) => Ok(json!(s)),
         _ => Err(format!(
             "{k}: expected one of {}",
-            of.iter().map(|x| format!("\"{x}\"")).collect::<Vec<_>>().join(" | ")
+            of.iter()
+                .map(|x| format!("\"{x}\""))
+                .collect::<Vec<_>>()
+                .join(" | ")
         )),
     }
 }
@@ -259,8 +260,7 @@ fn node(raw: &Value) -> Result<(WorkflowNode, bool), String> {
         _ => return Err("a node of no kind a workflow has".into()),
     }
     place(&mut out);
-    let n: WorkflowNode =
-        serde_json::from_value(Value::Object(out)).map_err(|e| e.to_string())?;
+    let n: WorkflowNode = serde_json::from_value(Value::Object(out)).map_err(|e| e.to_string())?;
     Ok((n, as_column))
 }
 

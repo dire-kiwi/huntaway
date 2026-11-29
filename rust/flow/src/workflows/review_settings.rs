@@ -2,10 +2,10 @@
 //! moves its automatic reviews, rounds of fixes and summaries into, as the web app's "From the Review tab" preset
 //! draws them.
 
+use huntaway_prompts::js::trim as js_trim;
 use huntaway_protocol::contracts::{
     Status, WorkflowEdge, WorkflowGraph, WorkflowJoin, WorkflowNode, WorkflowOutput,
 };
-use huntaway_prompts::js::trim as js_trim;
 use huntaway_store::rows::json::Reviewer;
 use huntaway_store::rows::profile::ProfileRow;
 use huntaway_store::rows::project::ProjectRow;
@@ -42,7 +42,10 @@ pub fn review_settings_graph(
     if !p.auto_review {
         return None;
     }
-    let reviewers: Vec<Reviewer> = reviewers_for(p, profile).into_iter().take(MAX_AGENTS).collect();
+    let reviewers: Vec<Reviewer> = reviewers_for(p, profile)
+        .into_iter()
+        .take(MAX_AGENTS)
+        .collect();
     let summarizers: Vec<Reviewer> = if p.auto_summary {
         summarizers_for(p, profile)
             .into_iter()
@@ -87,7 +90,9 @@ pub fn review_settings_graph(
         }
     };
     let mut nodes = vec![
-        node(json!({"id": "start", "kind": "column", "status": "in_review", "prompt": "", "x": 20, "y": 120})),
+        node(
+            json!({"id": "start", "kind": "column", "status": "in_review", "prompt": "", "x": 20, "y": 120}),
+        ),
         node(json!({"id": "changed", "kind": "condition", "check": "changed", "x": 220, "y": 120})),
     ];
     let mut edges = vec![edge("start", "done", "changed")];
@@ -127,13 +132,20 @@ pub fn review_settings_graph(
         } else {
             "summary".into()
         };
-        let name: String = js_trim(r.name.as_deref().unwrap_or("")).chars().take(60).collect();
+        let name: String = js_trim(r.name.as_deref().unwrap_or(""))
+            .chars()
+            .take(60)
+            .collect();
         let mut v = serde_json::Map::new();
         v.insert("id".into(), json!(id));
         v.insert("kind".into(), json!("agent"));
         v.insert(
             "name".into(),
-            json!(if name.is_empty() { "Summary".into() } else { name }),
+            json!(if name.is_empty() {
+                "Summary".into()
+            } else {
+                name
+            }),
         );
         let prompt = match r.prompt.as_deref() {
             Some(p) if !p.is_empty() => p,

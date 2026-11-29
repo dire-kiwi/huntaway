@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use huntaway_protocol::contracts::{NewWorkflow, Workflow, WorkflowGraph, WorkflowNode, WorkflowPatch};
+use huntaway_protocol::contracts::{
+    NewWorkflow, Workflow, WorkflowGraph, WorkflowNode, WorkflowPatch,
+};
 use huntaway_runs::permissions::prompts::PromptKind;
 use huntaway_runs::permissions::{Asker, Permissions};
 use huntaway_store::rows::project::ProjectRow;
@@ -56,7 +58,10 @@ fn field<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
 }
 
 fn text(v: &Value, path: &[&str]) -> String {
-    field(v, path).and_then(Value::as_str).unwrap_or("").to_owned()
+    field(v, path)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
 }
 
 fn unreadable() -> ToolFail {
@@ -92,11 +97,19 @@ impl WorkflowApprovals {
     }
 
     /// A workflow as its approval shows it: what it is, with its agent steps' configs by name.
-    fn view(&self, id: &str, name: &str, enabled: bool, graph: &WorkflowGraph) -> Result<Value, ToolFail> {
+    fn view(
+        &self,
+        id: &str,
+        name: &str,
+        enabled: bool,
+        graph: &WorkflowGraph,
+    ) -> Result<Value, ToolFail> {
         let mut found = vec![];
         for n in &graph.nodes {
             let WorkflowNode::Agent(a) = n else { continue };
-            let Some(c) = &a.claude_config_id else { continue };
+            let Some(c) = &a.claude_config_id else {
+                continue;
+            };
             if let Some(c) = self
                 .db()
                 .read(|conn| huntaway_store::rows::agent_config::get(conn, c))
@@ -109,10 +122,21 @@ impl WorkflowApprovals {
     }
 
     /// Asks the user to approve `input` for `op` and waits: the input they approved.
-    async fn ask(&self, asker: &Asker, op: &str, input: &Value, name: &str) -> Result<Value, ToolFail> {
+    async fn ask(
+        &self,
+        asker: &Asker,
+        op: &str,
+        input: &Value,
+        name: &str,
+    ) -> Result<Value, ToolFail> {
         let answer = self
             .permissions
-            .approve(asker, PromptKind::Automation, &format!("{op}_workflow"), input)
+            .approve(
+                asker,
+                PromptKind::Automation,
+                &format!("{op}_workflow"),
+                input,
+            )
             .await?;
         match answer {
             Ok(a) => Ok(a),
@@ -165,7 +189,10 @@ impl WorkflowApprovals {
     }
 
     fn saved(&self, asker: &Asker) -> Result<Option<Value>, ToolFail> {
-        Ok(self.permissions.asked(&asker.call_id)?.filter(Value::is_object))
+        Ok(self
+            .permissions
+            .asked(&asker.call_id)?
+            .filter(Value::is_object))
     }
 
     async fn again(&self, asker: &Asker, op: &str, input: Value) -> Result<Workflow, ToolFail> {
@@ -174,7 +201,12 @@ impl WorkflowApprovals {
         self.apply(&approved).await
     }
 
-    fn input(&self, op: &str, asker: &Asker, project: &ProjectRow) -> Result<Map<String, Value>, ToolFail> {
+    fn input(
+        &self,
+        op: &str,
+        asker: &Asker,
+        project: &ProjectRow,
+    ) -> Result<Map<String, Value>, ToolFail> {
         let mut v = Map::new();
         v.insert("op".into(), json!(op));
         v.insert("project".into(), self.project_ref(project));
@@ -249,7 +281,10 @@ impl WorkflowApprovals {
         }
         let mut v = self.input("update", asker, &r.project)?;
         v.insert("workflow".into(), self.view(&w.id, &name, enabled, &graph)?);
-        v.insert("before".into(), self.view(&w.id, &w.name, w.enabled, &w.graph)?);
+        v.insert(
+            "before".into(),
+            self.view(&w.id, &w.name, w.enabled, &w.graph)?,
+        );
         v.insert("changes".into(), json!(keys));
         v.insert("apply".into(), Value::Object(changes));
         v.insert("reason".into(), json!(r.reason));
@@ -271,7 +306,12 @@ impl WorkflowApprovals {
                 let mut v = self.input("delete", asker, &r.project)?;
                 v.insert(
                     "workflow".into(),
-                    self.view(&r.workflow.id, &r.workflow.name, r.workflow.enabled, &r.workflow.graph)?,
+                    self.view(
+                        &r.workflow.id,
+                        &r.workflow.name,
+                        r.workflow.enabled,
+                        &r.workflow.graph,
+                    )?,
                 );
                 v.insert("before".into(), Value::Null);
                 v.insert("changes".into(), Value::Null);

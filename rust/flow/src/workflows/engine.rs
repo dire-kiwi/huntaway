@@ -23,18 +23,18 @@ use huntaway_git::github::gh::{Gh, GhRun, account_of};
 use huntaway_platform::changes::{Actor, Change, ReviewOutcome};
 use huntaway_platform::keyed_lock::LockKey;
 use huntaway_prompts::build::project::{project_merge, project_review, project_start};
+use huntaway_prompts::js::trim as js_trim;
 use huntaway_prompts::texts::review::{REPLIES, UserReplies};
 use huntaway_prompts::texts::workflow::{
     StepOutput, WorkflowStepFacts, WorkflowWork, workflow_fixes, workflow_merge_finish,
     workflow_step,
 };
 use huntaway_protocol::contracts::{
-    AgentNode, ColumnNode, ConditionNode, OpenPrNode, SendNode, SplitNode, Status, Task, TaskKind,
-    TaskPatch, TaskType, TaskWorkflowRuns, TaskWorkflowRunsWorkflowsItem, WorkflowNode,
-    WorkflowNodeRun, WorkflowNodeRunVerdict, WorkflowNodeState, WorkflowOutput, WorkflowRun,
-    WorkflowRunSource, WorkflowRunState, WorktreeState, COLUMN_ROUNDS,
+    AgentNode, COLUMN_ROUNDS, ColumnNode, ConditionNode, OpenPrNode, SendNode, SplitNode, Status,
+    Task, TaskKind, TaskPatch, TaskType, TaskWorkflowRuns, TaskWorkflowRunsWorkflowsItem,
+    WorkflowNode, WorkflowNodeRun, WorkflowNodeRunVerdict, WorkflowNodeState, WorkflowOutput,
+    WorkflowRun, WorkflowRunSource, WorkflowRunState, WorktreeState,
 };
-use huntaway_prompts::js::trim as js_trim;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::Outcome;
@@ -199,7 +199,10 @@ impl WorkflowEngine {
 
     /// Where `open_pr` pushes (`remote`) and opens pull requests (`OWNER/REPO`), in place of the task's remotes.
     pub fn set_open_pr_target(&self, target: Option<(String, String)>) {
-        *self.open_pr_target.lock().unwrap_or_else(|e| e.into_inner()) = target;
+        *self
+            .open_pr_target
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = target;
     }
 
     fn areas(&self) -> &Areas {
@@ -242,7 +245,13 @@ impl WorkflowEngine {
         Ok(self.areas().db.read(|c| store::running(c, task))?)
     }
 
-    fn earlier_runs(&self, workflow: &str, task: &str, except: &str, done: bool) -> R<Vec<RunState>> {
+    fn earlier_runs(
+        &self,
+        workflow: &str,
+        task: &str,
+        except: &str,
+        done: bool,
+    ) -> R<Vec<RunState>> {
         Ok(self
             .areas()
             .db
@@ -285,9 +294,16 @@ impl WorkflowEngine {
         run: Option<&RunState>,
     ) -> R<ValueSource> {
         let (id, name, graph) = workflow;
-        let earlier = self.earlier_runs(id, &task.id, run.map(|r| r.id.as_str()).unwrap_or(""), false)?;
+        let earlier = self.earlier_runs(
+            id,
+            &task.id,
+            run.map(|r| r.id.as_str()).unwrap_or(""),
+            false,
+        )?;
         Ok(ValueSource {
-            graph: run.map(|r| r.graph.clone()).unwrap_or_else(|| graph.clone()),
+            graph: run
+                .map(|r| r.graph.clone())
+                .unwrap_or_else(|| graph.clone()),
             workflow: name.to_owned(),
             task: task.clone(),
             key: task.key.clone(),
@@ -385,7 +401,9 @@ impl WorkflowEngine {
 
     fn skip<T>(manual: bool, reason: &str) -> R<Option<T>> {
         if manual {
-            Err(FlowError::conflict(format!("Can't run the workflow: {reason}")))
+            Err(FlowError::conflict(format!(
+                "Can't run the workflow: {reason}"
+            )))
         } else {
             Ok(None)
         }
@@ -397,15 +415,27 @@ impl WorkflowEngine {
         workflow_id: &str,
         task_id: &str,
         o: &StartOptions,
-    ) -> R<Option<(RunState, Task, huntaway_protocol::contracts::Workflow, ProjectRow, WorkflowNode, bool)>> {
+    ) -> R<
+        Option<(
+            RunState,
+            Task,
+            huntaway_protocol::contracts::Workflow,
+            ProjectRow,
+            WorkflowNode,
+            bool,
+        )>,
+    > {
         let Some(w) = self.workflow(workflow_id)? else {
             return Err(not_found("workflow", workflow_id));
         };
         let Some(task) = self.task(task_id)? else {
             return Err(not_found("task", task_id));
         };
-        if task.kind != TaskKind::Task || task.project_id.as_deref() != Some(w.project_id.as_str()) {
-            return Err(FlowError::invalid("a workflow runs only on its own project's tasks"));
+        if task.kind != TaskKind::Task || task.project_id.as_deref() != Some(w.project_id.as_str())
+        {
+            return Err(FlowError::invalid(
+                "a workflow runs only on its own project's tasks",
+            ));
         }
         let Some(project) = self.project(Some(&w.project_id))? else {
             return Err(not_found("project", &w.project_id));
@@ -419,9 +449,11 @@ impl WorkflowEngine {
             return Ok(None);
         }
         let from: Option<WorkflowNode> = if manual {
-            trigger_node(&w.graph)
-                .cloned()
-                .or_else(|| column_node(&w.graph, task.status).cloned().map(WorkflowNode::Column))
+            trigger_node(&w.graph).cloned().or_else(|| {
+                column_node(&w.graph, task.status)
+                    .cloned()
+                    .map(WorkflowNode::Column)
+            })
         } else if let Some(at) = &o.at {
             graph_node(&w.graph, at).cloned()
         } else {
@@ -475,7 +507,10 @@ impl WorkflowEngine {
             .db
             .read(|c| store::latest_run(c, &w.id, &task.id))?;
         let same = self.running(Some(&task.id))?.iter().any(|r| {
-            r.workflow_id == w.id && r.nodes.get(from.id()).is_some_and(|n| n.start == Some(true))
+            r.workflow_id == w.id
+                && r.nodes
+                    .get(from.id())
+                    .is_some_and(|n| n.start == Some(true))
         });
         if same {
             return Self::skip(manual, "it's already running on this task");
@@ -532,7 +567,11 @@ impl WorkflowEngine {
             id: new_id(),
             workflow_id: w.id.clone(),
             task_id: task.id.clone(),
-            source: if manual { WorkflowRunSource::Manual } else { on },
+            source: if manual {
+                WorkflowRunSource::Manual
+            } else {
+                on
+            },
             state: WorkflowRunState::Running,
             head,
             task_run: task_run.clone(),
@@ -594,14 +633,21 @@ impl WorkflowEngine {
                 return Ok(None);
             };
             if let (true, WorkflowNode::Column(c)) = (waits, &from) {
-                let src = self.value_source((&w.id, &w.name, &w.graph), &task, Some(&project), Some(&run))?;
+                let src = self.value_source(
+                    (&w.id, &w.name, &w.graph),
+                    &task,
+                    Some(&project),
+                    Some(&run),
+                )?;
                 let text = column_text(&src, c, "");
                 if let Err(e) = self.p.runs.send(&task.id, Outgoing::board(text)).await {
                     let why = FlowError::from(e).text();
                     self.record(
                         &run.id,
                         &c.id,
-                        done_failed(format!("couldn't send the agent the column's prompt: {why}")),
+                        done_failed(format!(
+                            "couldn't send the agent the column's prompt: {why}"
+                        )),
                     )
                     .await?;
                 }
@@ -625,7 +671,12 @@ impl WorkflowEngine {
     }
 
     fn named(&self, run: &RunState) -> WorkflowRun {
-        run.to_wire(self.workflow(&run.workflow_id).ok().flatten().map(|w| w.name))
+        run.to_wire(
+            self.workflow(&run.workflow_id)
+                .ok()
+                .flatten()
+                .map(|w| w.name),
+        )
     }
 
     fn start_later(self: &Arc<Self>, w: (&str, &str), task: &str, o: StartOptions) {
@@ -639,7 +690,11 @@ impl WorkflowEngine {
     }
 
     /// The project's workflows that are on, with their nodes for column `status` (none unless it uses workflows).
-    fn columns_of(&self, project: &str, status: Status) -> R<Vec<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
+    fn columns_of(
+        &self,
+        project: &str,
+        status: Status,
+    ) -> R<Vec<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
         let Some(p) = self.project(Some(project))? else {
             return Ok(vec![]);
         };
@@ -661,8 +716,16 @@ impl WorkflowEngine {
     }
 
     /// The project's workflow node for column `status` with the task's agent's work there, if any.
-    pub fn work_column(&self, task: &Task, status: Status) -> R<Option<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
-        let Some(project) = task.project_id.as_deref().filter(|_| task.kind == TaskKind::Task) else {
+    pub fn work_column(
+        &self,
+        task: &Task,
+        status: Status,
+    ) -> R<Option<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
+        let Some(project) = task
+            .project_id
+            .as_deref()
+            .filter(|_| task.kind == TaskKind::Task)
+        else {
             return Ok(None);
         };
         Ok(self
@@ -673,7 +736,11 @@ impl WorkflowEngine {
 
     /// The task was merged: the project's workflows with a node for Ready for merge go on from there.
     fn on_merged(self: &Arc<Self>, task: &Task) -> R<()> {
-        let Some(project) = task.project_id.as_deref().filter(|_| task.kind == TaskKind::Task) else {
+        let Some(project) = task
+            .project_id
+            .as_deref()
+            .filter(|_| task.kind == TaskKind::Task)
+        else {
             return Ok(());
         };
         for (w, n) in self.columns_of(project, Status::ReadyForMerge)? {
@@ -704,7 +771,12 @@ impl WorkflowEngine {
     }
 
     /// The reactor's step for a task's status move: runs waiting at a column it left stop, its new column's start.
-    pub async fn on_status(self: &Arc<Self>, before: Option<&Task>, after: Option<&Task>, cause: &Actor) -> R<()> {
+    pub async fn on_status(
+        self: &Arc<Self>,
+        before: Option<&Task>,
+        after: Option<&Task>,
+        cause: &Actor,
+    ) -> R<()> {
         let Some(task) = after else { return Ok(()) };
         if task.kind != TaskKind::Task
             || task.project_id.is_none()
@@ -789,11 +861,19 @@ impl WorkflowEngine {
     }
 
     /// The task's agent's work for `due` is done: its run goes on from there.
-    async fn on_finished(self: &Arc<Self>, task_id: &str, due: &huntaway_platform::changes::WorkflowDue) -> R<()> {
+    async fn on_finished(
+        self: &Arc<Self>,
+        task_id: &str,
+        due: &huntaway_platform::changes::WorkflowDue,
+    ) -> R<()> {
         let Some(run_id) = &due.run_id else {
             let name = self.workflow_name(&due.workflow_id);
             let me = self.clone();
-            let (wid, tid, node) = (due.workflow_id.clone(), task_id.to_owned(), due.node.clone());
+            let (wid, tid, node) = (
+                due.workflow_id.clone(),
+                task_id.to_owned(),
+                due.node.clone(),
+            );
             self.spawn_counted(
                 task_id.to_owned(),
                 "Couldn't move the task on after its workflow".into(),
@@ -860,7 +940,10 @@ impl WorkflowEngine {
     }
 
     /// The project's workflow whose Ready for merge node goes on to Done once the merge is done.
-    pub fn merges_to_done(&self, task: &Task) -> R<Option<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
+    pub fn merges_to_done(
+        &self,
+        task: &Task,
+    ) -> R<Option<(huntaway_protocol::contracts::Workflow, ColumnNode)>> {
         Ok(self
             .work_column(task, Status::ReadyForMerge)?
             .filter(|(w, n)| merge_finish_then(&w.graph, n).is_some()))
@@ -955,7 +1038,8 @@ impl WorkflowEngine {
                 let at = now();
                 let mut next = current.clone();
                 for id in &failed {
-                    let agent = matches!(graph_node(&current.graph, id), Some(WorkflowNode::Agent(_)));
+                    let agent =
+                        matches!(graph_node(&current.graph, id), Some(WorkflowNode::Agent(_)));
                     if run_node(&next.nodes, id).state != WorkflowNodeState::Running {
                         continue;
                     }
@@ -1067,7 +1151,11 @@ impl WorkflowEngine {
     }
 
     /// Where the task's work is, and whether its branch has no commits of its own. Fails saying why it can't tell.
-    async fn work_of(&self, task: &Task, project: Option<&ProjectRow>) -> Result<(WorkflowWork, String, String), String> {
+    async fn work_of(
+        &self,
+        task: &Task,
+        project: Option<&ProjectRow>,
+    ) -> Result<(WorkflowWork, String, String), String> {
         let Some(project) = project else {
             return Err("the task has no project".into());
         };
@@ -1113,7 +1201,9 @@ impl WorkflowEngine {
                 {
                     return Ok(false);
                 }
-                let project = self.project(task.project_id.as_deref()).map_err(|e| e.text())?;
+                let project = self
+                    .project(task.project_id.as_deref())
+                    .map_err(|e| e.text())?;
                 Ok(!self.work_of(&task, project.as_ref()).await?.0.elsewhere)
             }
             "changed" => {
@@ -1239,7 +1329,12 @@ impl WorkflowEngine {
         let workflow = self.workflow_name(&run.workflow_id);
         let issues = run_issues(&run.nodes, &run.graph);
         let project = self.project(task.project_id.as_deref())?;
-        let src = self.value_source((&run.workflow_id, &workflow, &run.graph), &task, project.as_ref(), Some(run))?;
+        let src = self.value_source(
+            (&run.workflow_id, &workflow, &run.graph),
+            &task,
+            project.as_ref(),
+            Some(run),
+        )?;
         let mut text = js_trim(&input_value(&src, &node.id, "message", &node.message)).to_owned();
         if text.is_empty() {
             if issues.is_empty() {
@@ -1274,7 +1369,9 @@ impl WorkflowEngine {
             self.notice(
                 &task.id,
                 NoticeLevel::Warning,
-                &format!("The workflow \"{workflow}\" didn't send its message: the task has moved on"),
+                &format!(
+                    "The workflow \"{workflow}\" didn't send its message: the task has moved on"
+                ),
                 Some(&text),
             );
             return Ok(Some(done_failed(
@@ -1339,7 +1436,8 @@ impl WorkflowEngine {
     /// An edge into In progress with no rounds left: the task goes to Needs attention with the issues found.
     async fn out_of_rounds(&self, run: &RunState, task: &Task, used: i64) -> Done {
         let issues = run_issues(&run.nodes, &run.graph);
-        let reason = out_of_rounds_reason(&self.workflow_name(&run.workflow_id), issues.len(), used);
+        let reason =
+            out_of_rounds_reason(&self.workflow_name(&run.workflow_id), issues.len(), used);
         let detail = issues.join("\n\n");
         self.notice(
             &task.id,
@@ -1408,7 +1506,12 @@ impl WorkflowEngine {
                     Some(self.with_finish(&task, &workflow_fixes(&w.name, &issues)))
                 }
                 Some(w) => {
-                    let src = self.value_source((&w.id, &w.name, &w.graph), &task, project.as_ref(), Some(run))?;
+                    let src = self.value_source(
+                        (&w.id, &w.name, &w.graph),
+                        &task,
+                        project.as_ref(),
+                        Some(run),
+                    )?;
                     let fallback = project_start(
                         project
                             .as_ref()
@@ -1475,7 +1578,9 @@ impl WorkflowEngine {
         {
             return Ok(h.clone());
         }
-        let project = self.project(task.project_id.as_deref()).map_err(|e| e.text())?;
+        let project = self
+            .project(task.project_id.as_deref())
+            .map_err(|e| e.text())?;
         let Some(project) = project else {
             return Err("the task has no project".into());
         };
@@ -1483,14 +1588,20 @@ impl WorkflowEngine {
         if work.elsewhere {
             return match has {
                 Some(h) => Ok(h),
-                None => Err("the task's branch has no commits of its own to open a pull request for".into()),
+                None => Err(
+                    "the task's branch has no commits of its own to open a pull request for".into(),
+                ),
             };
         }
         let Some(row) = task_row(self.areas(), &task.id).map_err(|e| e.text())? else {
             return Err("the task is gone".into());
         };
         let base = self.p.base.remote_base(&row, &project).await;
-        let fixed = self.open_pr_target.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let fixed = self
+            .open_pr_target
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let target = match fixed {
             Some(t) => Some(t),
             None => self
@@ -1501,7 +1612,9 @@ impl WorkflowEngine {
                 .map(|g| (g.remote, g.repo)),
         };
         let Some((remote, repo)) = target else {
-            return Err("the task's repository isn't on GitHub (no remote to push to there)".into());
+            return Err(
+                "the task's repository isn't on GitHub (no remote to push to there)".into(),
+            );
         };
         let account_name = self.p.base.account(&row);
         let account = match &account_name {
@@ -1540,7 +1653,12 @@ impl WorkflowEngine {
             return Ok(h);
         }
         let src = self
-            .value_source((&run.workflow_id, &workflow, &run.graph), &task, Some(&project), Some(run))
+            .value_source(
+                (&run.workflow_id, &workflow, &run.graph),
+                &task,
+                Some(&project),
+                Some(run),
+            )
             .map_err(|e| e.text())?;
         let title = match js_trim(&input_value(&src, &node.id, "title", &node.title)) {
             "" => format!("{}: {}", task.key, task.title),
@@ -1612,7 +1730,10 @@ impl WorkflowEngine {
             },
             Some(&url),
         );
-        Ok(done_port(if exists { "exists" } else { "opened" }, Some(url)))
+        Ok(done_port(
+            if exists { "exists" } else { "opened" },
+            Some(url),
+        ))
     }
 
     /// What node `node` does: what it did, or None when it goes on by itself (an agent step) or ended the run.
@@ -1648,7 +1769,7 @@ impl WorkflowEngine {
             loop {
                 enum Pass {
                     Gone,
-                    Ended(RunState),
+                    Ended(Box<RunState>),
                     Ready(Vec<String>),
                 }
                 let step = self
@@ -1660,7 +1781,7 @@ impl WorkflowEngine {
                         let mut planned = run.clone();
                         let ready = plan(&mut planned.nodes, &run.graph, &at);
                         match settle(&planned, &at) {
-                            Some(ended) => (ended.clone(), Pass::Ended(ended)),
+                            Some(ended) => (ended.clone(), Pass::Ended(Box::new(ended))),
                             None => (planned, Pass::Ready(ready)),
                         }
                     })
@@ -1707,7 +1828,14 @@ impl WorkflowEngine {
     }
 
     /// The thread an agent step works in: the one it had in an earlier run on the task, while its agent is the same.
-    fn thread_for(&self, run: &RunState, node: &str, config: Option<&str>, model: Option<&str>, effort: Option<&str>) -> R<Option<Task>> {
+    fn thread_for(
+        &self,
+        run: &RunState,
+        node: &str,
+        config: Option<&str>,
+        model: Option<&str>,
+        effort: Option<&str>,
+    ) -> R<Option<Task>> {
         for r in self.earlier_runs(&run.workflow_id, &run.task_id, &run.id, false)? {
             let Some(id) = r.nodes.get(node).and_then(|n| n.thread_id.clone()) else {
                 continue;
@@ -1719,7 +1847,9 @@ impl WorkflowEngine {
                     && t.effort.map(|e| e.as_str()) == effort
             });
             return Ok(t.filter(|t| {
-                Self::is_workflow_thread(t) && t.parent_id.as_deref() == Some(run.task_id.as_str()) && same
+                Self::is_workflow_thread(t)
+                    && t.parent_id.as_deref() == Some(run.task_id.as_str())
+                    && same
             }));
         }
         Ok(None)
@@ -1771,7 +1901,13 @@ impl WorkflowEngine {
             }
         }
         let existing = self
-            .thread_for(run, &node.id, config_id.as_deref(), model.as_deref(), effort.as_deref())
+            .thread_for(
+                run,
+                &node.id,
+                config_id.as_deref(),
+                model.as_deref(),
+                effort.as_deref(),
+            )
             .map_err(t)?;
         let keep = node.keep_conversation == Some(true)
             && existing.as_ref().is_some_and(|e| e.session_id.is_some());
@@ -1787,7 +1923,12 @@ impl WorkflowEngine {
             }
         }
         let src = self
-            .value_source((&run.workflow_id, &workflow, &run.graph), &task, Some(&project), Some(run))
+            .value_source(
+                (&run.workflow_id, &workflow, &run.graph),
+                &task,
+                Some(&project),
+                Some(run),
+            )
             .map_err(t)?;
         let rendered = input_value(&src, &node.id, "prompt", &node.prompt);
         let asked = if !js_trim(&rendered).is_empty() {
@@ -1817,7 +1958,11 @@ impl WorkflowEngine {
             workflow: workflow.clone(),
             step: node.name.clone(),
             instructions: asked,
-            output: if verdict { StepOutput::Verdict } else { StepOutput::Text },
+            output: if verdict {
+                StepOutput::Verdict
+            } else {
+                StepOutput::Text
+            },
             skills: node.skills.clone().unwrap_or_default(),
             codex: config.as_ref().is_some_and(|c| c.agent != Agent::Claude),
             earlier,
@@ -1876,7 +2021,10 @@ impl WorkflowEngine {
         if self.p.runs.is_running(&thread.id) {
             return Err(format!("its thread's agent ({lbl}) is busy"));
         }
-        let after_run = self.latest_task_run(&thread.id).map_err(t)?.unwrap_or_default();
+        let after_run = self
+            .latest_task_run(&thread.id)
+            .map_err(t)?
+            .unwrap_or_default();
         let skills = node.skills.clone().unwrap_or_default();
         let off = store::json_text(&node.disabled_mcp_servers.clone().unwrap_or_default());
         self.areas()
@@ -2017,7 +2165,11 @@ impl WorkflowEngine {
                 "this step reports with its last message, not submit_review: end your turn with its output",
             ));
         }
-        if !self.asked_for(&thread.id, run_node(&step.nodes, &id).after_run.as_deref(), run_id)? {
+        if !self.asked_for(
+            &thread.id,
+            run_node(&step.nodes, &id).after_run.as_deref(),
+            run_id,
+        )? {
             return Err(FlowError::conflict(
                 "the step this run was asked for has ended, so there's nothing to submit",
             ));
@@ -2065,7 +2217,10 @@ impl WorkflowEngine {
             (next, ())
         })
         .await?;
-        Ok((true, "Recorded. End your turn now with a short summary.".into()))
+        Ok((
+            true,
+            "Recorded. End your turn now with a short summary.".into(),
+        ))
     }
 
     /// An agent step's thread's run ended (the reactor's `ReviewFinished` for a workflow thread): its step's output, and
@@ -2133,7 +2288,10 @@ impl WorkflowEngine {
         let Some(saved) = self.record(&step.id, &id, done).await? else {
             return Ok(());
         };
-        let parent = thread.parent_id.clone().unwrap_or_else(|| thread.id.clone());
+        let parent = thread
+            .parent_id
+            .clone()
+            .unwrap_or_else(|| thread.id.clone());
         self.advance_later(&parent, &saved.id);
         Ok(())
     }
@@ -2203,7 +2361,9 @@ impl WorkflowEngine {
     /// The user's Stop: the task's agent's review and summaries (`Reviews.stopTask`), and its workflow runs.
     pub async fn stop_task(&self, task: &str) -> R<bool> {
         let stopped = self.p.reviews.stop_task(task).await?;
-        let workflows = self.stop_all(task, "Stopped by the user.", true, false).await?;
+        let workflows = self
+            .stop_all(task, "Stopped by the user.", true, false)
+            .await?;
         if workflows {
             self.notice(task, NoticeLevel::Warning, "Workflow stopped", None);
         }
@@ -2257,7 +2417,8 @@ impl WorkflowEngine {
         let Some(t) = self.task(task)? else {
             return Ok(None);
         };
-        if t.status != status || t.running || t.waiting || t.merging || self.p.runs.is_running(task) {
+        if t.status != status || t.running || t.waiting || t.merging || self.p.runs.is_running(task)
+        {
             return Ok(None);
         }
         Ok(Some(t))
@@ -2291,7 +2452,11 @@ impl WorkflowEngine {
         let Some(t) = self.task(task)? else {
             return Ok(());
         };
-        if t.status != Status::ReadyForMerge || t.merging || t.running || self.p.runs.is_running(task) {
+        if t.status != Status::ReadyForMerge
+            || t.merging
+            || t.running
+            || self.p.runs.is_running(task)
+        {
             return Ok(());
         }
         if self
@@ -2381,7 +2546,10 @@ impl WorkflowEngine {
             return Err(not_found("task", task));
         };
         let all = self.areas().db.read(|c| store::runs_of_task(c, task))?;
-        let runs = latest_runs(&all, true).iter().map(|r| self.named(r)).collect();
+        let runs = latest_runs(&all, true)
+            .iter()
+            .map(|r| self.named(r))
+            .collect();
         let workflows = match (&t.project_id, t.kind) {
             (Some(p), TaskKind::Task) => self
                 .areas()
@@ -2402,7 +2570,10 @@ impl WorkflowEngine {
     /// The task's latest runs, for `get_task`.
     pub fn latest_runs(&self, task: &str) -> R<Vec<WorkflowRun>> {
         let all = self.areas().db.read(|c| store::runs_of_task(c, task))?;
-        Ok(latest_runs(&all, false).iter().map(|r| self.named(r)).collect())
+        Ok(latest_runs(&all, false)
+            .iter()
+            .map(|r| self.named(r))
+            .collect())
     }
 
     // ---------- facts (`WorkflowFacts`) ----------
@@ -2452,7 +2623,11 @@ impl WorkflowEngine {
 
     /// The column that takes the task on once its agent's run ends with its work done.
     pub fn finish_due(&self, task: &Task) -> R<Option<FinishDue>> {
-        let Some(project_id) = task.project_id.as_deref().filter(|_| task.kind == TaskKind::Task) else {
+        let Some(project_id) = task
+            .project_id
+            .as_deref()
+            .filter(|_| task.kind == TaskKind::Task)
+        else {
             return Ok(None);
         };
         let Some(p) = self.project(Some(project_id))? else {
@@ -2463,7 +2638,9 @@ impl WorkflowEngine {
         }
         let takes = takes_start_prompt(task);
         for r in self.running(Some(&task.id))? {
-            let Some(n) = waiting_column(&r) else { continue };
+            let Some(n) = waiting_column(&r) else {
+                continue;
+            };
             if !self.later_run(&task.id, r.task_run.as_deref())? {
                 continue;
             }

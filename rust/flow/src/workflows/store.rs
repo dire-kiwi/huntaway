@@ -108,7 +108,10 @@ pub fn run_row(r: &RunState) -> RunRow {
 type Q<T> = huntaway_store::Result<T>;
 
 pub fn list(c: &Connection, project: &str) -> Q<Vec<Workflow>> {
-    Ok(rows::list(c, project)?.into_iter().map(workflow_of).collect())
+    Ok(rows::list(c, project)?
+        .into_iter()
+        .map(workflow_of)
+        .collect())
 }
 
 pub fn get(c: &Connection, id: &str) -> Q<Option<Workflow>> {

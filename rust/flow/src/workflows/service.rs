@@ -38,7 +38,12 @@ pub struct Workflows {
 
 /// Refused when another workflow of the project that's on (but `except`) has a node for a column where `graph` or it
 /// waits for the agent's work.
-fn check_columns(c: &Connection, project: &str, except: Option<&str>, graph: &WorkflowGraph) -> R<()> {
+fn check_columns(
+    c: &Connection,
+    project: &str,
+    except: Option<&str>,
+    graph: &WorkflowGraph,
+) -> R<()> {
     for w in store::list(c, project)? {
         if Some(w.id.as_str()) == except || !w.enabled {
             continue;
@@ -93,7 +98,12 @@ impl Workflows {
     }
 
     /// The name and graph as they would be kept, checked against the project (`Invalid` says why not).
-    pub fn check(&self, p: &ProjectRow, name: &str, graph: &WorkflowGraph) -> R<(String, WorkflowGraph)> {
+    pub fn check(
+        &self,
+        p: &ProjectRow,
+        name: &str,
+        graph: &WorkflowGraph,
+    ) -> R<(String, WorkflowGraph)> {
         let name = check_name(name).map_err(|r| invalid("name", r))?;
         let configs = self.configs(p)?;
         let graph = check_graph(graph, &configs).map_err(|r| invalid("graph", r))?;

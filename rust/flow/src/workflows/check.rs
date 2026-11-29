@@ -4,19 +4,19 @@
 
 use std::collections::{HashMap, HashSet};
 
+use huntaway_prompts::js::{is_space as is_js_whitespace, trim as js_trim};
 use huntaway_protocol::contracts::{
     DocumentLabel, Effort, Status, WorkflowDoneWhen, WorkflowEdge, WorkflowGraph, WorkflowJoin,
     WorkflowNode,
 };
-use huntaway_prompts::js::{is_space as is_js_whitespace, trim as js_trim};
+use huntaway_protocol::contracts::{MAX_JOIN, WORKFLOW_MAX_WEIGHT, WORKFLOW_PATHS};
 use huntaway_protocol::domain::workflow::{
     template_inputs, workflow_data_inputs, workflow_data_outputs,
 };
-use huntaway_protocol::contracts::{MAX_JOIN, WORKFLOW_MAX_WEIGHT, WORKFLOW_PATHS};
 
 use super::graph::{
-    MAX_AGENTS, MAX_NODES, MAX_ROUNDS, MAX_TEXT, after_merge, agent_works, flow_edges,
-    graph_node, is_data, ports, status_label,
+    MAX_AGENTS, MAX_NODES, MAX_ROUNDS, MAX_TEXT, after_merge, agent_works, flow_edges, graph_node,
+    is_data, ports, status_label,
 };
 
 /// Most skills an agent step can be asked to use.
@@ -28,7 +28,9 @@ fn chars(s: &str) -> usize {
 
 /// Whether an agent step's model is a model's name, given to the agent's command line as it is: not an option.
 pub fn model_ok(m: &str) -> bool {
-    chars(m) <= 100 && !m.starts_with('-') && !m.chars().any(|c| is_js_whitespace(c) || c.is_control())
+    chars(m) <= 100
+        && !m.starts_with('-')
+        && !m.chars().any(|c| is_js_whitespace(c) || c.is_control())
 }
 
 /// `s`, cut to at most `max` bytes of UTF-8 between characters.
@@ -73,11 +75,17 @@ fn labels() -> Vec<&'static str> {
 }
 
 /// What a node's check needs as its value: a task type or a label; None for a check that takes none.
-fn check_value(what: &str, id: &str, check: &str, value: Option<&str>) -> Result<Option<String>, String> {
+fn check_value(
+    what: &str,
+    id: &str,
+    check: &str,
+    value: Option<&str>,
+) -> Result<Option<String>, String> {
     let v = trimmed(value);
     match check {
         "task_type" => {
-            if v.as_deref() == Some("code") || v.as_deref().is_some_and(|v| TASK_TYPES.contains(&v)) {
+            if v.as_deref() == Some("code") || v.as_deref().is_some_and(|v| TASK_TYPES.contains(&v))
+            {
                 Ok(v)
             } else {
                 Err(format!(
@@ -90,7 +98,10 @@ fn check_value(what: &str, id: &str, check: &str, value: Option<&str>) -> Result
             if v.as_deref().is_some_and(|v| labels().contains(&v)) {
                 Ok(v)
             } else {
-                Err(format!("{what} {id} needs a label: {}", labels().join(", ")))
+                Err(format!(
+                    "{what} {id} needs a label: {}",
+                    labels().join(", ")
+                ))
             }
         }
         _ => Ok(None),
@@ -160,11 +171,17 @@ fn placed(mut n: WorkflowNode, p: Place) -> WorkflowNode {
 fn id_ok(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 40
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// What a node is when tidied, or why it's refused. `g` is the graph it's in (for its wires).
-fn check_node(n: &WorkflowNode, g: &WorkflowGraph, configs: &[String]) -> Result<WorkflowNode, String> {
+fn check_node(
+    n: &WorkflowNode,
+    g: &WorkflowGraph,
+    configs: &[String],
+) -> Result<WorkflowNode, String> {
     let id = js_trim(n.id()).to_owned();
     if !id_ok(&id) {
         return Err(format!(
@@ -175,7 +192,11 @@ fn check_node(n: &WorkflowNode, g: &WorkflowGraph, configs: &[String]) -> Result
     let finite = x0.is_finite() && y0.is_finite();
     let (x, y) = if finite { (x0, y0) } else { (0.0, 0.0) };
     // Only a data node has a label of its own: a step's name says what it is.
-    let label = if is_data(n) { trimmed(label0.as_deref()) } else { None };
+    let label = if is_data(n) {
+        trimmed(label0.as_deref())
+    } else {
+        None
+    };
     if label.as_deref().is_some_and(|l| chars(l) > 60) {
         return Err(format!("value {id}'s name is longer than 60 characters"));
     }
@@ -196,7 +217,9 @@ fn check_node(n: &WorkflowNode, g: &WorkflowGraph, configs: &[String]) -> Result
                 ));
             }
             if c.prompt.len() > MAX_TEXT {
-                return Err(format!("column {id}'s prompt is longer than {MAX_TEXT} bytes"));
+                return Err(format!(
+                    "column {id}'s prompt is longer than {MAX_TEXT} bytes"
+                ));
             }
             if status == Status::NeedsAttention && !js_trim(&c.prompt).is_empty() {
                 return Err(format!(
@@ -324,8 +347,7 @@ fn check_node(n: &WorkflowNode, g: &WorkflowGraph, configs: &[String]) -> Result
                     WORKFLOW_PATHS.len()
                 ));
             }
-            if s
-                .weights
+            if s.weights
                 .iter()
                 .any(|w| !w.is_finite() || *w < 0.0 || *w > WORKFLOW_MAX_WEIGHT as f64)
             {
@@ -334,9 +356,7 @@ fn check_node(n: &WorkflowNode, g: &WorkflowGraph, configs: &[String]) -> Result
                 ));
             }
             if !s.weights.iter().any(|w| *w > 0.0) {
-                return Err(format!(
-                    "A/B test {id} needs a path with a weight above 0"
-                ));
+                return Err(format!("A/B test {id} needs a path with a weight above 0"));
             }
             let mut s = s.clone();
             s.each_run = (s.each_run == Some(true)).then_some(true);
@@ -468,9 +488,7 @@ pub fn check_graph(given: &WorkflowGraph, configs: &[String]) -> Result<Workflow
         return Err("a workflow has one start for runs by hand at most".into());
     }
     if triggers == 0 && columns.is_empty() {
-        return Err(
-            "a workflow needs a column node (or a start, to run it only by hand)".into(),
-        );
+        return Err("a workflow needs a column node (or a start, to run it only by hand)".into());
     }
     if agents > MAX_AGENTS {
         return Err(format!("a workflow has at most {MAX_AGENTS} agent steps"));
@@ -585,11 +603,18 @@ fn js_sort(v: &mut [String]) {
 
 /// A data node whose value depends on itself through data wires, if any.
 pub fn data_cycle(g: &WorkflowGraph) -> Option<String> {
-    let data: HashSet<&str> = g.nodes.iter().filter(|n| is_data(n)).map(|n| n.id()).collect();
+    let data: HashSet<&str> = g
+        .nodes
+        .iter()
+        .filter(|n| is_data(n))
+        .map(|n| n.id())
+        .collect();
     let wires: Vec<&WorkflowEdge> = g
         .edges
         .iter()
-        .filter(|e| e.input.is_some() && data.contains(e.from.as_str()) && data.contains(e.to.as_str()))
+        .filter(|e| {
+            e.input.is_some() && data.contains(e.from.as_str()) && data.contains(e.to.as_str())
+        })
         .collect();
     let mut state: HashMap<String, u8> = HashMap::new();
     fn visit(id: &str, wires: &[&WorkflowEdge], state: &mut HashMap<String, u8>) -> Option<String> {

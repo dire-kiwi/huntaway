@@ -4,13 +4,13 @@
 
 use std::collections::HashSet;
 
+use huntaway_prompts::js::trim as js_trim;
 use huntaway_prompts::texts::workflow::{numbered, workflow_done};
 use huntaway_protocol::contracts::{
     AgentNode, ColumnNode, SplitNode, Status, Task, TaskType, WorkflowEdge, WorkflowGraph,
     WorkflowJoin, WorkflowNode, WorkflowNodeRun, WorkflowNodeState, WorkflowOutput, WorkflowRun,
     WorkflowRunSource, WorkflowRunState,
 };
-use huntaway_prompts::js::trim as js_trim;
 use huntaway_protocol::domain::thread_kind::{ThreadKind, ThreadKindFields, thread_kind_of};
 use huntaway_protocol::domain::workflow::{
     is_data_node, workflow_ports, workflow_waits, workflow_wire,
@@ -102,7 +102,9 @@ pub fn graph_node<'a>(g: &'a WorkflowGraph, id: &str) -> Option<&'a WorkflowNode
 }
 
 pub fn trigger_node(g: &WorkflowGraph) -> Option<&WorkflowNode> {
-    g.nodes.iter().find(|n| matches!(n, WorkflowNode::Trigger(_)))
+    g.nodes
+        .iter()
+        .find(|n| matches!(n, WorkflowNode::Trigger(_)))
 }
 
 /// The graph's node for column `status`: a graph has one for each column at most.
@@ -230,9 +232,7 @@ pub fn after_merge(g: &WorkflowGraph) -> HashSet<String> {
     };
     let mut merged = reach(&merge.id, &|e| e.port == "done");
     for n in &g.nodes {
-        if n.id() == merge.id
-            || !matches!(n, WorkflowNode::Column(_) | WorkflowNode::Trigger(_))
-        {
+        if n.id() == merge.id || !matches!(n, WorkflowNode::Column(_) | WorkflowNode::Trigger(_)) {
             continue;
         }
         for id in reach(n.id(), &|_| true) {
@@ -292,7 +292,10 @@ pub fn upstream<'a>(g: &'a WorkflowGraph, id: &str) -> Vec<&'a AgentNode> {
 
 /// What the agent is told once column node `n`'s work is done, after its prompt.
 pub fn done_note(g: &WorkflowGraph, n: &ColumnNode) -> String {
-    workflow_done(&after_done(g, &n.id), n.done_when == Some(huntaway_protocol::contracts::WorkflowDoneWhen::Finish))
+    workflow_done(
+        &after_done(g, &n.id),
+        n.done_when == Some(huntaway_protocol::contracts::WorkflowDoneWhen::Finish),
+    )
 }
 
 /// How the merging agent says it's merged, when a path from Ready for merge's done reaches Done; None otherwise.
@@ -661,13 +664,11 @@ pub fn run_issues(nodes: &IndexMap<String, WorkflowNodeRun>, g: &WorkflowGraph) 
     steps
         .iter()
         .flat_map(|(name, r)| {
-            r.issues.clone().unwrap_or_default().into_iter().map(move |i| {
-                if several {
-                    format!("({name}) {i}")
-                } else {
-                    i
-                }
-            })
+            r.issues
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |i| if several { format!("({name}) {i}") } else { i })
         })
         .collect()
 }
@@ -748,7 +749,7 @@ pub fn pick_path(node: &SplitNode, kept: Option<&str>, x: f64) -> Option<Picked>
         });
     }
     let total: f64 = paths.iter().map(|p| weight(p)).sum();
-    if !(total > 0.0) {
+    if total.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return None;
     }
     let mut left = x * total;
@@ -781,9 +782,7 @@ pub fn pick_path(node: &SplitNode, kept: Option<&str>, x: f64) -> Option<Picked>
 pub fn plain_check(task: &Task, check: &str, value: Option<&str>) -> bool {
     match check {
         "has_pr" => !js_trim(task.pr_url.as_deref().unwrap_or("")).is_empty(),
-        "task_type" => {
-            task.task_type.map(type_text).unwrap_or("code") == value.unwrap_or("code")
-        }
+        "task_type" => task.task_type.map(type_text).unwrap_or("code") == value.unwrap_or("code"),
         "label" => value.is_some_and(|v| task.labels.iter().any(|l| l.as_str() == v)),
         _ => false,
     }
@@ -821,8 +820,7 @@ pub fn render(text: &str, src: &ValueSource, vars: &IndexMap<String, String>) ->
     let run = src.run.as_ref();
     let mut out = String::new();
     let mut rest = text;
-    loop {
-        let Some(i) = rest.find("{{") else { break };
+    while let Some(i) = rest.find("{{") {
         out.push_str(&rest[..i]);
         let after = &rest[i + 2..];
         let Some(j) = after.find("}}") else {
@@ -868,10 +866,18 @@ pub fn render(text: &str, src: &ValueSource, vars: &IndexMap<String, String>) ->
                             }
                             "path"
                                 if run.is_some_and(|run| {
-                                    matches!(graph_node(&run.graph, id), Some(WorkflowNode::Split(_)))
+                                    matches!(
+                                        graph_node(&run.graph, id),
+                                        Some(WorkflowNode::Split(_))
+                                    )
                                 }) =>
                             {
-                                Some(r.port.as_ref().map(|p| p.to_uppercase()).unwrap_or_default())
+                                Some(
+                                    r.port
+                                        .as_ref()
+                                        .map(|p| p.to_uppercase())
+                                        .unwrap_or_default(),
+                                )
                             }
                             _ => None,
                         },
@@ -897,9 +903,12 @@ pub fn step_output(src: &ValueSource, id: &str) -> Option<WorkflowNodeRun> {
     {
         return Some(now.clone());
     }
-    src.earlier
-        .iter()
-        .find_map(|r| r.nodes.get(id).filter(|n| n.state == WorkflowNodeState::Done).cloned())
+    src.earlier.iter().find_map(|r| {
+        r.nodes
+            .get(id)
+            .filter(|n| n.state == WorkflowNodeState::Done)
+            .cloned()
+    })
 }
 
 /// What node `node`'s input `input` reads: the value wired into it, or else its own text `own`, its templates filled in.
@@ -918,7 +927,9 @@ fn template_names(t: &str) -> Vec<String> {
 }
 
 fn join_inputs(count: i64) -> Vec<String> {
-    (0..count.clamp(1, 8)).map(|i| format!("in{}", i + 1)).collect()
+    (0..count.clamp(1, 8))
+        .map(|i| format!("in{}", i + 1))
+        .collect()
 }
 
 /// Node `id`'s value `port`, read now.
@@ -951,7 +962,9 @@ pub fn output_value(src: &ValueSource, id: &str, port: &str, depth: usize) -> St
             .and_then(|r| r.text)
             .or_else(|| task.pr_url.clone())
             .unwrap_or_default(),
-        WorkflowNode::Split(_) => step_output(src, id).and_then(|r| r.text).unwrap_or_default(),
+        WorkflowNode::Split(_) => step_output(src, id)
+            .and_then(|r| r.text)
+            .unwrap_or_default(),
         WorkflowNode::Column(c) => done_note(&src.graph, c),
         WorkflowNode::Text(t) => render(&t.text, src, &IndexMap::new()),
         WorkflowNode::Task(_) => match port {
@@ -959,7 +972,11 @@ pub fn output_value(src: &ValueSource, id: &str, port: &str, depth: usize) -> St
             "description" => task.description.clone(),
             "key" => src.key.clone(),
             "branch" => task.branch.clone().unwrap_or_default(),
-            "commit" => src.run.as_ref().and_then(|r| r.head.clone()).unwrap_or_default(),
+            "commit" => src
+                .run
+                .as_ref()
+                .and_then(|r| r.head.clone())
+                .unwrap_or_default(),
             "pr" => task.pr_url.clone().unwrap_or_default(),
             "labels" => task
                 .labels
@@ -990,13 +1007,13 @@ pub fn output_value(src: &ValueSource, id: &str, port: &str, depth: usize) -> St
             .filter(|t| !t.is_empty())
             .collect::<Vec<_>>()
             .join(&j.separator.replace("\\n", "\n")),
-        WorkflowNode::Switch(s) => input(
-            if plain_check(task, s.check.as_str(), s.value.as_deref()) {
+        WorkflowNode::Switch(s) => {
+            input(if plain_check(task, s.check.as_str(), s.value.as_deref()) {
                 "yes"
             } else {
                 "no"
-            },
-        ),
+            })
+        }
         WorkflowNode::Trigger(_) | WorkflowNode::Condition(_) | WorkflowNode::SendToTask(_) => {
             String::new()
         }
@@ -1080,7 +1097,8 @@ pub fn changed_since(run: &RunState, last: Option<&RunState>) -> bool {
 /// array-index keys first, ascending, then the rest in string order.
 pub fn js_sorted<V: Clone>(m: &IndexMap<String, V>) -> IndexMap<String, V> {
     let index = |k: &str| -> Option<u32> {
-        if k == "0" || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+        if k == "0"
+            || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
         {
             k.parse::<u32>().ok().filter(|n| *n != u32::MAX)
         } else {
@@ -1094,7 +1112,9 @@ pub fn js_sorted<V: Clone>(m: &IndexMap<String, V>) -> IndexMap<String, V> {
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => utf16_cmp(a, b),
     });
-    keys.into_iter().map(|k| (k.clone(), m[k].clone())).collect()
+    keys.into_iter()
+        .map(|k| (k.clone(), m[k].clone()))
+        .collect()
 }
 
 /// JavaScript's string order (UTF-16 code units).
