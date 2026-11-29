@@ -774,8 +774,9 @@ impl GuideView {
                             .into_any_element(),
                     ),
                     Ok(spec) => {
-                        // An editor is its file's.
-                        let key = file_ref_text(&spec.file);
+                        // An editor is its file's on this page: published again, the page keeps it; another page's is
+                        // made afresh, and reads the file as it is now.
+                        let key = format!("{}\n{}", page.path, file_ref_text(&spec.file));
                         used_editors.push(key.clone());
                         let e = match self.editors.get(&key) {
                             Some(e) => {
