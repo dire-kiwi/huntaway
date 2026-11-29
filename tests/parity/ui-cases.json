@@ -241,6 +241,7 @@
       "name": "task.desktop",
       "path": "/profile/Default?task=DEMO-2",
       "steps": ["click What the agent sees on the host's desktop", "wait the whole desktop", "sleep 1500"],
+      "mask": ["[data-desktop-pane] img"],
       "query": {
         "page": "task",
         "task": "DEMO-2",
@@ -258,7 +259,7 @@
       ],
       "threshold": 1.4,
       "outside": 0.35,
-      "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). Measured 1.12%, 0.23% outside"
+      "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). The frame is masked: the fake driver alternates two colours, one a call, so the pages caught different frames one run in three (21%). Measured 1.17%, 0.23% outside, ten runs alike"
     },
     {
       "name": "task.pr",
