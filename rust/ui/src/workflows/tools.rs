@@ -443,3 +443,52 @@ impl WorkflowEditor {
         input
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn graph() -> WorkflowGraph {
+        serde_json::from_value(json!({"nodes": [
+            {"id": "start", "kind": "trigger", "on": "manual", "x": 0, "y": 0},
+            {"id": "reviewer", "kind": "agent", "name": "Reviewer", "prompt": "", "output": "verdict", "x": 0, "y": 0},
+            {"id": "notes", "kind": "agent", "name": "", "prompt": "", "output": "text", "x": 0, "y": 0},
+            {"id": "pr", "kind": "open_pr", "title": "", "body": "", "x": 0, "y": 0},
+            {"id": "ab", "kind": "split", "weights": [50, 50], "x": 0, "y": 0}
+        ], "edges": []}))
+        .expect("a graph")
+    }
+
+    #[test]
+    fn a_template_offers_every_template_s_values_then_the_other_steps_outputs() {
+        let names: Vec<String> = template_values(&graph(), "notes")
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(names[..7], VALUES.map(|(n, _)| n.to_string()));
+        assert_eq!(
+            names[7..],
+            [
+                "reviewer.text",
+                "reviewer.issues",
+                "reviewer.verdict",
+                "pr.text",
+                "ab.path"
+            ]
+        );
+        let all = template_values(&graph(), "pr");
+        assert!(
+            all.iter()
+                .any(|(n, l)| n == "notes.text" && l == "notes's last message")
+        );
+    }
+
+    #[test]
+    fn matches_that_start_with_what_s_typed_come_first() {
+        let names: Vec<String> = template_matches(&template_values(&graph(), "x"), "iss")
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(names, ["issues", "reviewer.issues"]);
+    }
+}

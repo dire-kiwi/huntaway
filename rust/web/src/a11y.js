@@ -361,9 +361,7 @@ export function make_mirror(pull, request, draw) {
       }
     }
     const moved = aim && e.type.startsWith("pointer")
-    const copy = moved
-      ? new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy })
-      : new e.constructor(e.type, e)
+    const copy = moved ? new e.constructor(e.type, { ...eventInit(e), clientX: e.clientX + aim.dx, clientY: e.clientY + aim.dy }) : new e.constructor(e.type, e)
     if (e.type === "pointerup" || e.type === "pointercancel") aim = null
     return c.dispatchEvent(copy)
   }
