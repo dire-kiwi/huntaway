@@ -92,4 +92,17 @@ web-sys = { version = "0.3", features = [
   "Navigator",
   "OfflineAudioContext",
   "RecordingState",
+  # Notifications and Web Push (R7.11): the permission, the service worker and its push subscription.
+  "Notification",
+  "NotificationOptions",
+  "NotificationPermission",
+  "PermissionStatus",
+  "Permissions",
+  "PushManager",
+  "PushSubscription",
+  "PushSubscriptionJson",
+  "PushSubscriptionOptions",
+  "PushSubscriptionOptionsInit",
+  "ServiceWorkerContainer",
+  "ServiceWorkerRegistration",
 ] }

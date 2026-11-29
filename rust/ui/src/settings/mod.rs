@@ -31,13 +31,13 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::Value;
 
 mod archived;
-mod assistant;
+pub(crate) mod assistant;
 mod configs;
 mod experiments;
 mod host_page;
 mod hosts;
 mod network;
-mod notifications;
+pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profiles;
@@ -230,6 +230,8 @@ pub struct SettingsPage {
     pub local: parts::Local,
     /// The page's own focus: a shortcut's new key is pressed with it.
     pub focus: gpui::FocusHandle,
+    /// G5.5: the plugins' sections of Settings → Plugins, each a page of the plugin's in a frame.
+    pub plugin_frames: crate::plugins::PluginFrames,
     _follow: Task<()>,
 }
 
@@ -263,7 +265,14 @@ impl SettingsPage {
                 }
             }
         });
+        let plugin_frames = crate::plugins::PluginFrames::new(
+            client.clone(),
+            router.clone(),
+            |p: &mut SettingsPage| &mut p.plugin_frames,
+            cx,
+        );
         Self {
+            plugin_frames,
             client,
             router,
             store,
@@ -708,7 +717,7 @@ impl Render for SettingsPage {
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|p, e: &gpui::KeyDownEvent, _, cx| p.shortcut_key_down(e, cx)))
-            .child(body)
+            .child(self.plugin_frames.wrap(body))
             .children(dialog)
             .children(self.confirm.clone())
     }

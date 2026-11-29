@@ -18,6 +18,22 @@
     { "name": "tasks.get, the Rust host's first, by its project's former key", "method": "tasks.get", "payload": { "id": "RS-1" } },
     { "name": "tasks.get, the TypeScript host's first, changed by the Rust host", "method": "tasks.get", "payload": { "id": "TS-1" } },
     { "name": "pens.list, test", "method": "pens.list", "payload": { "profile_id": "$profiles[name=test].id" } },
+    { "name": "plugins.list", "method": "plugins.list" },
+    {
+      "name": "plugins.page: test's documents, copied from board.db by the Rust host's plugin host",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "$profiles[name=test].id", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the copied document, with its image",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "$profiles[name=test].id/d/swap-notes/", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the copied document's second page",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "$profiles[name=test].id/d/swap-notes/more/", "query": {}, "task_id": null }
+    },
     { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 }
   ]
 }

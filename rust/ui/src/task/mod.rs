@@ -53,7 +53,7 @@ pub fn thread_view(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let composer = composer_view(client, host, task, None, window, cx);
+    let composer = composer_view(client, host, task, composer_placeholder(task), window, cx);
     let notice = if model::is_assistant(task) {
         vec![(
             false,
@@ -434,6 +434,21 @@ impl TaskView {
 
     fn close(&self) {
         let Some(r) = &self.router else { return };
+        // G3.7: the assistant's page goes back to its profile's board (TaskView.tsx's `back`).
+        if self.mode == Mode::Page {
+            let board = self.client.board().get();
+            if let Some(t) = self.task(&board).filter(|t| model::is_assistant(t))
+                && let Some(p) = board
+                    .profiles
+                    .iter()
+                    .find(|p| *p.host_id == *t.host_id && p.id == t.profile_id)
+            {
+                r.go(&huntaway_client::route::Route::Profile {
+                    profile: p.name.clone(),
+                });
+                return;
+            }
+        }
         match self.mode {
             Mode::Modal => r.close_task_modal(false),
             _ => r.close_task(false),
@@ -1052,6 +1067,30 @@ impl TaskView {
         let narrow = f.narrow;
         let this = cx.entity();
         let mut out = Controls::default();
+        // G3.7: where the profile's assistant runs (`AssistantHostPicker`), when there's a choice.
+        if model::is_assistant(&f.task)
+            && let Some(p) = f
+                .board
+                .profiles
+                .iter()
+                .find(|p| *p.host_id == *f.task.host_id && p.id == f.task.profile_id)
+        {
+            let (client, board, profile) = (self.client.clone(), f.board.clone(), p.name.clone());
+            let me = this.downgrade();
+            let on_error = std::rc::Rc::new(move |e: Option<String>, cx: &mut App| {
+                let _ = me.update(cx, |v, cx| {
+                    v.mark_err = e;
+                    cx.notify();
+                });
+            });
+            if crate::assistant::host_picker(&client, &board, &profile, on_error.clone()).is_some()
+            {
+                out.push(move || {
+                    crate::assistant::host_picker(&client, &board, &profile, on_error.clone())
+                        .unwrap_or_else(|| div().into_any_element())
+                });
+            }
+        }
         // The reminder's bell (Reminders.tsx's ReminderButton): its menu is G2's.
         let remind = f.task.remind_at.clone();
         out.push(move || match &remind {

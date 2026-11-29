@@ -332,6 +332,11 @@ impl Runs {
         &self.p.requests
     }
 
+    /// What a launch reads (the reviews and summaries read a thread's config with it).
+    pub fn facts(&self) -> &Arc<LaunchFacts> {
+        &self.p.facts
+    }
+
     fn load(&self, id: &str) -> R<Task> {
         self.db().read(|c| load_task(c, id))
     }
@@ -443,9 +448,28 @@ impl Runs {
             .repo
             .set_phase(&run.id, RunPhase::Running)
             .map_err(|e| LaunchEnd::Failed(e.to_string()))?;
+        // 6.9: telemetry's `run_start`.
+        if let (Some(info), Some(t)) = (&prepared.run_start, self.p.repo.db().telemetry()) {
+            t.task_event(
+                &run.task_id,
+                huntaway_platform::telemetry::row(serde_json::json!({
+                    "event": "run_start",
+                    "run_id": run.id,
+                    "kind": run.kind.as_str(),
+                    "runtime": info.runtime,
+                    "model": info.model,
+                    "effort": info.effort,
+                    "attrs": {"permission_mode": info.permission_mode, "resume": info.resume},
+                })),
+            );
+        }
         // 4.3: the conversation rollback a rewind asked for is done with (made, or for another session).
         if let Some(c) = self.p.facts.checkpoints() {
             c.rewound(&run.task_id, prepared.rewind.as_ref());
+        }
+        // 6.7: the assistant's routines' reports it started with are read, and its conversation was told its memory.
+        for f in prepared.started {
+            f();
         }
         // Preparing is over: from here a stop goes to the agent, and messages sent meanwhile go to it now.
         self.p.input.write_steers(&run.task_id);

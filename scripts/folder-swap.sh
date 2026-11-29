@@ -8,7 +8,9 @@
 #    depending on another, in a pen, labelled, starred, moved), a project's and a profile's changes, a config, the
 #    host's settings. Then it restarts, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its
 #    answers to the cases (default tests/parity/folder-cases.json).
-# 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same.
+# 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same. Before
+#    it starts, the folder gets documents in board.db's own tables and loses the docs plugin's data, so the Rust host's
+#    plugin host copies them into the plugin's database (R7.13), which step 4 reads (folder-cases-rust.json).
 # 3. The Rust server makes rows through its RPCs (R2.2 to R2.4): a project from a new folder, renamed (a former key),
 #    tasks in it (one depending on another, in a pen, labelled, one merging into another and then deleted), a scratch
 #    task, a pen, a change to a task the TypeScript host made. It restarts, and wire-diff.mjs saves its answers to both
@@ -108,6 +110,34 @@ rpc ts host.updateSettings '{"patch":{"default_model":"opus","terminal_tools":[{
 "$test_server" restart "$(var ts HUNTAWAY_TEST_DATA_DIR)" > "$work/ts-env"
 compare ts --save "$work/ts.json"
 halt ts
+
+# R7.13: a board from before the docs plugin (HE-42): documents in board.db's own tables, an image among them, and the
+# plugin's data set aside (as `import-legacy --replace` leaves it), so the Rust host's plugin host copies them into the
+# plugin's database (`IMPORTABLE`, through the Rust host), which the TypeScript host reads in step 4.
+legacy_docs() {
+  local dir=$1
+  rm -rf "$dir/plugins/docs"
+  node -e '
+    const { DatabaseSync } = require("node:sqlite")
+    const [db, profile] = [new DatabaseSync(process.argv[1]), process.argv[2]]
+    const at = "2026-11-20T10:00:00.000Z"
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
+    const sha = require("node:crypto").createHash("sha256").update(png).digest("hex")
+    const run = (sql, ...args) => db.prepare(sql).run(...args)
+    run("INSERT INTO docs (id, profile_id, slug, title, folder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "doc-swap", profile, "swap-notes", "Notes from before the plugin", "Test/reports", at, at)
+    run("INSERT INTO doc_versions (id, doc_id, number, message, task_id, run_id, created_at) VALUES (?, ?, 1, ?, NULL, NULL, ?)",
+      "ver-swap-1", "doc-swap", "First", at)
+    run("INSERT INTO doc_pages (version_id, path, title, format, source, position) VALUES (?, ?, ?, ?, ?, ?)",
+      "ver-swap-1", "index", "Notes", "md", "# Notes\n\nKept by the board before the docs plugin.\n\n![Dot](images/dot.png)\n", 0)
+    run("INSERT INTO doc_pages (version_id, path, title, format, source, position) VALUES (?, ?, ?, ?, ?, ?)",
+      "ver-swap-1", "more", "More", "md", "## More\n\nA second page.\n", 1)
+    run("INSERT INTO doc_labels (doc_id, label) VALUES (?, ?)", "doc-swap", "research/swap")
+    run("INSERT INTO doc_images (profile_id, sha256, data, width, height, created_at) VALUES (?, ?, ?, 1, 1, ?)", profile, sha, png, at)
+    run("INSERT INTO doc_version_images (version_id, name, sha256) VALUES (?, ?, ?)", "ver-swap-1", "images/dot.png", sha)
+  ' "$dir/board.db" "$profile"
+}
+legacy_docs "$(var ts HUNTAWAY_TEST_DATA_DIR)" "$profile"
 
 echo "2. the Rust host opens it"
 start rust --rust --no-agents --from="$(var ts HUNTAWAY_TEST_DATA_DIR)"

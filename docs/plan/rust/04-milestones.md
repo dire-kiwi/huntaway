@@ -252,12 +252,32 @@ checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run'
 done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
 (R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
+R5.4 and R5.5 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r54-and-r55-reviews-merges-and-stacks-huntaway-flow)):
+`huntaway-flow` with `review` (Reviews, Summaries, ReviewStats, ReviewRepo, InReview's watcher, `submit_review`) and
+`merge` (Merges with decide.ts's lanes, request.ts, MergeGate, MergeTargets, MergeFacts, StackThreads, StackTitles but
+the model's write), `huntaway-git`'s `Restack` and `GhStacks`, their reactor and recovery steps and RPCs. Checked: the
+TS tests' cases (see 01-crates.md), runs-flow with a review, a round of fixes, a summary and a merge request on both
+hosts with fake-claude and `--fake-gh`, `runs-swap.sh --review`, the wire cases. Not done: "done when" `flow.test.ts`
+in `e2e-rust` (no `e2e-rust` suite yet; runs-flow is its stand-in), the agent's own `update_task` at the end of a merge
+(R4.3), workflows' parts (R7.4), the stack titles' model (R3.6).
+
 ## R6: Codex and ACP
 
 | Task | Title | Does | Size | Needs | Read | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
 | R6.1 | Codex | `agents/codex/` (the adapter as `huntaway-rs codex-run`, launch spec, permission modes, lines, translator, requests, dynamic tools), `runs/codex/output.ts`, `CodexQueries`; the 20 recorded Codex sessions | 3,300 | R4.2 | ../07 Codex | `codex.test.ts` and `flow.test.ts` with Codex in `e2e-rust` |
 | R6.2 | ACP agents | `agents/acp/` (the adapter as `huntaway-rs acp-run`), `AcpQueries` | 2,400 | R4.2 | ../07 ACP agents | `acp.test.ts` in `e2e-rust` |
+
+R6.1 and R6.2 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r61-codex)): `huntaway_agents::{codex, acp}`
+(the adapters as `huntaway-rs codex-run` and `acp-run`, the same processes as the TypeScript's, so a run's folder is
+either host's), `huntaway_runs::codex` (the line handler both agents' runs go to), the launch by the config's agent, the
+Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own calls recorded and made again
+(record-codex.mjs, record-acp.mjs), the adapters against the fakes, and on both hosts `tests/parity/runs-flow.sh codex`
+and `acp` (the same tasks and threads but the TypeScript's context meter, R3.6), `runs-swap.sh --agent codex` (the
+same all four ways) and `wire-cases-models.json` (21 the same). Not done: the e2e files themselves (`codex.test.ts`,
+`acp.test.ts` in `e2e-rust`, which come with R9's pairing); what R3.6 and R4.4 bring (the context meter's Codex
+usage and compactions, a subagent's end on the wait); `CodexQueries.title`; a Codex run's skills in the composer
+(R7.2).
 
 ## R7: the rest of one host
 
@@ -270,18 +290,21 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
-| R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
-| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
-| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
-| R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
-| R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
+| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
+| R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools ([01-crates.md](01-crates.md#as-built-in-r78-computer-use)) | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
+| R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) ([01-crates.md](01-crates.md#as-built-in-r79-spaces)) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
 | R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620 (the prebuilt library, no C++ build: [01-crates.md](01-crates.md#as-built-in-r710-speech)) | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked (with a fake server; a real model only behind `HUNTAWAY_SPEECH_TEST_MODEL`) |
 | R7.11 | Push, analytics, telemetry | `push/` (RFC 8291, 8292), `analytics/`, `Telemetry` (the outbox, the OTLP receiver, ClickHouse), `cli/telemetry` | 3,700 | R4.2 | ../06 As built in 6.8, 6.9 | A push decrypted by the fake push service; its cases |
 | R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
 
+R7.13 is built ([01-crates.md](01-crates.md#as-built-in-r713-the-plugin-host)): the open question's proposal, a Node
+plugin host (`apps/plugin-host`) the Rust host starts, with `huntaway-mcp::plugins` on the server's side;
+`plugins.list` and the docs plugin's MCP server are no longer known differences, and folder-swap carries a plugin's
+data both ways. Its UI half (the plugins' pages and settings sections) is G5.5's
+([02-ui.md](02-ui.md#as-built-plugin-pages-g55)).
 R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.
@@ -291,10 +314,18 @@ R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the 
 ([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
 and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
+R7.5 is built but for the brief's document (`huntaway-assistant::assistant`, `assistant.*`,
+`tasks.removeTracked`, the connection and suggestions cards, `request_connection`, the launch's workspace and memory, the routines'
+registration): [01-crates.md](01-crates.md#as-built-in-r75-the-assistant-huntaway-assistantassistant).
+
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
-[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
-G5.4's Telemetry tab.
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are built too
+(`huntaway-hosts::push`, `huntaway-platform::telemetry`, `hub.push.*`, `admin.telemetry*`, the OTLP receiver, `huntaway-rs
+telemetry`): [01-crates.md](01-crates.md#as-built-in-r711-push-and-telemetry-huntaway-hostspush-huntaway-platformtelemetry);
+the telemetry rows of the areas not ported yet (merge requests, automations' runs) come with them. G5.4's "Telemetry tab" is the host page's Telemetry section (the React analytics page has no Telemetry
+tab), built with G5.2, and Settings → Notifications' permission and push with R7.11's UI:
+[02-ui.md](02-ui.md#as-built-notifications-and-push-r711s-ui).
 
 ## R8: hosts
 

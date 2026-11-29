@@ -15,6 +15,8 @@ use std::sync::atomic::AtomicU16;
 
 use huntaway_agents::claude::launch::ServedServers;
 use huntaway_agents::claude::lines::{ControlRequest, ControlRequestLine};
+use huntaway_agents::codex::queries::{CodexQueries, QueriesConfig};
+use huntaway_agents::codex::requests::{Classified, CodexRequest};
 use huntaway_agents::context_meter::ContextMeter;
 use huntaway_agents::prompts::Prompts;
 use huntaway_agents::titles::Titles;
@@ -29,6 +31,7 @@ use huntaway_platform::config::VERSION;
 use huntaway_runs::Run;
 use huntaway_runs::background::BackgroundWork;
 use huntaway_runs::claude::ClaudeOutput;
+use huntaway_runs::codex::{AgentOutput, CodexOutput};
 use huntaway_runs::dev_servers::DevServers;
 use huntaway_runs::dir::RunDir;
 use huntaway_runs::ends::RunEnds;
@@ -43,7 +46,9 @@ use huntaway_runs::port_forwards::PortForwards;
 use huntaway_runs::queue::Outgoing;
 use huntaway_runs::recovery::Recovery;
 use huntaway_runs::repo::RunRepo;
-use huntaway_runs::requests::{AgentRequestHandler, AgentRequests, BoardServers, BoxFuture};
+use huntaway_runs::requests::{
+    AgentRequestHandler, AgentRequests, BoardServers, BoxFuture, CodexKind, CodexRequestHandler,
+};
 use huntaway_runs::run_hooks::RunHooks;
 use huntaway_runs::service::RunsError;
 use huntaway_runs::service::{Runs, RunsParts};
@@ -128,11 +133,29 @@ impl AgentRequestHandler for PermissionRequests {
     }
 }
 
+/// The board's tools as a Codex thread's dynamic tools (`McpCodexRegistered`): each `item/tool/call` a board call.
+struct CodexTools {
+    calls: Arc<huntaway_mcp::calls::ToolCalls>,
+}
+
+impl CodexRequestHandler for CodexTools {
+    fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture {
+        let calls = self.calls.clone();
+        Box::pin(async move {
+            if let Classified::Tool { tool, args } = classified {
+                huntaway_mcp::transport::codex::handle(&calls, &run.id, &request.id, &tool, args)
+                    .await;
+            }
+        })
+    }
+}
+
 /// What the permission prompts and the questions need of the runs area: a decision written on a run's input, and the
 /// user's message sent (a late answer's).
 struct ServerRunLink {
     requests: Arc<AgentRequests>,
     runs: Arc<Runs>,
+    dir: Arc<RunDir>,
 }
 
 impl RunLink for ServerRunLink {
@@ -142,6 +165,22 @@ impl RunLink for ServerRunLink {
         response: Value,
     ) -> huntaway_runs::output::BoxFuture<'a, bool> {
         Box::pin(async move { self.requests.respond(&run.id, &response) })
+    }
+
+    fn respond_codex<'a>(
+        &'a self,
+        run: &'a Run,
+        ask: &'a Value,
+        decision: &'a huntaway_runs::permissions::Decision,
+    ) -> huntaway_runs::output::BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let (id, answer) = huntaway_runs::permissions::codex::codex_answer(ask, decision);
+            self.requests.respond_codex(&run.id, &id, &answer)
+        })
+    }
+
+    fn is_acp(&self, run: &Run) -> bool {
+        self.dir.folder(&run.id).is_acp()
     }
 
     fn send<'a>(
@@ -218,7 +257,17 @@ impl BoardServers for McpServed {
                 desktop: servers.serves("desktop").await,
                 spaces: servers.serves("spaces").await,
                 browser: servers.serves("browser").await,
-                plugins: vec![],
+                // R7.13: the plugins' servers that have tools, in the order they were defined.
+                plugins: servers
+                    .defined()
+                    .into_iter()
+                    .map(
+                        |(name, pre_approved)| huntaway_agents::claude::launch::PluginServer {
+                            name,
+                            pre_approved,
+                        },
+                    )
+                    .collect(),
             }
         })
     }
@@ -362,6 +411,10 @@ pub struct RunsArea {
     pub user_messages: UserMessages,
     /// The port this server listens on, once it does: the runs' MCP URLs (`Listening.port`).
     pub port: Arc<AtomicU16>,
+    /// One-off questions to Codex (`CodexQueries`: `configs.models`, a Codex config's usage).
+    pub codex_queries: Arc<CodexQueries>,
+    /// An ACP config's models (`AcpQueries`, `configs.models`).
+    pub acp_queries: Arc<huntaway_agents::acp::queries::AcpQueries>,
     /// What a launch reads (the board tools' `wait` takes the task's temp folder from it, `TaskTmp.ensure`).
     pub facts: Arc<LaunchFacts>,
     pub background: Arc<BackgroundWork>,
@@ -396,14 +449,31 @@ impl RunsArea {
         let readers = Arc::new(ThreadReaders::new(db.clone()));
         let meter = ContextMeter::new(db.clone(), readers.clone());
         let home = config.home.clone();
+        // A Codex config's models and usage, from a short-lived `codex app-server` (CodexQueries.registered: `Usage`
+        // reads a Codex config's plan and limits through it).
+        let codex_queries = Arc::new(CodexQueries::new(QueriesConfig {
+            program: config.codex_bin.clone(),
+            tmp_dir: config.tmp_dir.clone(),
+            home: config.home.clone(),
+            version: VERSION.to_owned(),
+            env_remove: config.agent_env().into_iter().map(|(k, _)| k).collect(),
+        }));
+        let reader = codex_queries.clone();
+        server.board.usage.provide_codex(Arc::new(move |row| {
+            let reader = reader.clone();
+            Box::pin(async move { reader.rate_limits(&row).await })
+        }));
         let tokens = Tokens::new(db.clone(), config.data_dir.clone(), home.clone());
         // The board's own model calls: `claude -p` with the server's `claude` (a test server's fake-claude).
-        let model: Arc<dyn TitleModel> = Arc::new(ClaudeTitleModel::new(
-            config.claude_bin.clone(),
-            config.data_dir.clone(),
-            home.clone(),
-            config.agent_env(),
-        ));
+        let model: Arc<dyn TitleModel> = Arc::new(
+            ClaudeTitleModel::new(
+                config.claude_bin.clone(),
+                config.data_dir.clone(),
+                home.clone(),
+                config.agent_env(),
+            )
+            .with_codex(codex_queries.clone()),
+        );
         let titles = Titles::new(server.areas.clone(), model.clone());
         let stack_titles = StackTitles::new(server.areas.clone(), model);
         let usage_window = UsageWindow::new(
@@ -416,6 +486,8 @@ impl RunsArea {
                 config.agent_env(),
             )),
         );
+        // A Codex config's window is started by a turn of its cheapest model.
+        usage_window.set_codex(codex_queries.clone(), config.data_dir.display().to_string());
         let dev_servers = DevServers::new(db.clone(), dir.clone(), Arc::new(Leftovers::new()));
         // `background_wait`, in its stub's place.
         if let Some(tool) = background_wait(db.clone(), dir.clone(), work.clone()) {
@@ -445,6 +517,18 @@ impl RunsArea {
         requests.set_permissions(Arc::new(PermissionRequests {
             permissions: server.permissions.clone(),
         }));
+        requests.register_codex(
+            CodexKind::Prompt,
+            Arc::new(huntaway_runs::permissions::codex::CodexPrompts {
+                permissions: server.permissions.clone(),
+            }),
+        );
+        requests.register_codex(
+            CodexKind::Tool,
+            Arc::new(CodexTools {
+                calls: mcp.calls.clone(),
+            }),
+        );
         requests.provide_servers(Arc::new(McpServed {
             control,
             mcp: mcp.servers.clone(),
@@ -461,15 +545,23 @@ impl RunsArea {
             db: db.clone(),
             dir: dir.clone(),
         });
-        let output = Arc::new(ClaudeOutput::new(
+        let claude = Arc::new(ClaudeOutput::new(
             db.clone(),
             dir.clone(),
             server.threads.clone(),
             crate::rpc::threads::task_events(db.clone(), server.events.clone()),
-            hooks,
+            hooks.clone(),
         ));
         // R7.2: what a run's `init` lists, and its `initialize` answer's output styles.
-        output.set_agent_tools(server.agent_tools.clone());
+        claude.set_agent_tools(server.agent_tools.clone());
+        let codex = Arc::new(CodexOutput::new(
+            db.clone(),
+            server.threads.clone(),
+            crate::rpc::threads::task_events(db.clone(), server.events.clone()),
+            hooks,
+            Some(server.board.usage.clone()),
+        ));
+        let output = Arc::new(AgentOutput::new(claude, codex, dir.clone()));
         let follower = Arc::new(RunFollower::new(
             dir.clone(),
             repo.clone(),
@@ -485,35 +577,55 @@ impl RunsArea {
             changes,
         ));
         let port = Arc::new(AtomicU16::new(config.port));
-        let facts = Arc::new(LaunchFacts::new(
-            db.clone(),
-            dir.clone(),
-            server.threads.clone(),
-            prompts,
-            requests.clone(),
-            background.clone(),
-            Some(git.worktrees.clone()),
-            Some(git.checkpoints.clone()),
-            Arc::new(RulesOf {
-                rules: server.approval_rules.clone(),
-            }),
-            LaunchConfig {
-                claude_bin: config.claude_bin.clone(),
-                // The hooks' launcher: `HUNTAWAY_EXE`, else this server's own binary (`huntaway-rs approval-hook`).
-                exe: config
-                    .exe
-                    .clone()
-                    .or_else(|| std::env::current_exe().ok())
-                    .map(|e| e.display().to_string()),
-                home: config.home.clone(),
-                data_root: config.data_dir.clone(),
-                tmp_dir: config.tmp_dir.clone(),
-                task_tmp_root: config.task_tmp_root.clone(),
-                port: port.clone(),
-                token: server.identity.token.clone(),
-                host_name: server.identity.host_name.clone(),
-            },
+        // The launcher the adapters run as (`<exe> codex-run`, `<exe> acp-run`) and the hooks: `HUNTAWAY_EXE`, else
+        // this server's own binary.
+        let exe = config
+            .exe
+            .clone()
+            .or_else(|| std::env::current_exe().ok())
+            .map(|e| e.display().to_string());
+        let acp_queries = Arc::new(huntaway_agents::acp::queries::AcpQueries::new(
+            exe.clone(),
+            config.tmp_dir.clone(),
+            config.home.clone(),
+            config.agent_env(),
         ));
+        let facts = Arc::new(
+            LaunchFacts::new(
+                db.clone(),
+                dir.clone(),
+                server.threads.clone(),
+                prompts,
+                requests.clone(),
+                background.clone(),
+                Some(git.worktrees.clone()),
+                Some(git.checkpoints.clone()),
+                Arc::new(RulesOf {
+                    rules: server.approval_rules.clone(),
+                }),
+                LaunchConfig {
+                    claude_bin: config.claude_bin.clone(),
+                    codex_bin: config.codex_bin.clone(),
+                    exe,
+                    home: config.home.clone(),
+                    data_root: config.data_dir.clone(),
+                    tmp_dir: config.tmp_dir.clone(),
+                    task_tmp_root: config.task_tmp_root.clone(),
+                    port: port.clone(),
+                    token: server.identity.token.clone(),
+                    host_name: server.identity.host_name.clone(),
+                },
+            )
+            .with_codex(codex_queries.clone()),
+        );
+        // 4.8: a launch waits for a restack of its task's branch to settle first.
+        facts.set_before_work(Arc::new({
+            let restack = git.restack.clone();
+            move |id: String| {
+                let restack = restack.clone();
+                Box::pin(async move { restack.settled(&id).await })
+            }
+        }));
         // R7.2: a run's skills (written to its folder) and MCP servers.
         facts.set_agent_tools(server.agent_tools.clone());
         let runs = Runs::new(RunsParts {
@@ -542,14 +654,16 @@ impl RunsArea {
             turn_hooks: turn_hooks.clone(),
             checkpoints: Some(git.checkpoints.clone()),
             task_base: Some(git.base.clone()),
-            // Reviews come with R5.4.
-            reviews: false,
+            // R5.4: the flow area's `Reviews` (built in `main.rs` right after this area) reviews a task its project
+            // reviews, so it stays in In progress for its review (`ReviewDue`).
+            reviews: true,
             tokens: Some(tokens.clone()),
             dev_servers: Some(dev_servers.clone()),
         });
         let link: Arc<dyn RunLink> = Arc::new(ServerRunLink {
             requests: requests.clone(),
             runs: runs.clone(),
+            dir: dir.clone(),
         });
         server.permissions.register(link.clone());
         server.questions.register(link.clone());
@@ -577,6 +691,8 @@ impl RunsArea {
             repo,
             dir,
             port,
+            codex_queries,
+            acp_queries,
             facts,
             background: work,
             meter,

@@ -18,7 +18,12 @@ use huntaway_platform::db::{Db, Tx};
 use huntaway_store::rows::checkpoint::TurnStatus;
 use serde_json::Value;
 
+use huntaway_agents::claude::lines::CompactMetadata;
+use huntaway_agents::codex::requests::CodexRequest;
+use huntaway_agents::codex::translate::CodexEffect;
+
 use crate::claude::{ClaudeHooks, LineDone};
+use crate::codex::CodexHooks;
 use crate::dir::RunDir;
 use crate::hooks::{Background, TurnHooks};
 use crate::input::RunInput;
@@ -248,5 +253,75 @@ impl RunHooks {
                 self.ran_out(usage, run);
             }
         }
+    }
+}
+
+/// What a Codex run's lines set off (runs/codex/output.ts `follow`; R6.1): the same steers and turn records as a Claude
+/// run's, its requests handed to `AgentRequests` (`handleCodex`, and a resolution's `cancel`), the context meter (the
+/// thread's token usage, a compaction, a turn's end), the turn hooks, and the end of a turn closing the input. The
+/// config's usage (rate limits, a turn refused for the limit) is `CodexOutput`'s own.
+impl CodexHooks for RunHooks {
+    fn steered(&self, tx: &mut Tx<'_>, run: &Run, id: &str) -> Result<bool, String> {
+        self.input.steered(tx, run, id)
+    }
+
+    fn turn_recorded(&self, run: Run, status: TurnStatus) {
+        ClaudeHooks::turn_recorded(self, run, status);
+    }
+
+    fn request(&self, run: &Run, request: &CodexRequest) {
+        self.requests.handle_codex(run, request);
+    }
+
+    fn cancel<'a>(&'a self, run: &'a Run, request_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.requests.cancel(run, request_id).await })
+    }
+
+    fn after_line<'a>(
+        &'a self,
+        run: &'a Run,
+        effects: &'a [CodexEffect],
+        turn_ended: bool,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            for effect in effects {
+                match effect {
+                    CodexEffect::TokenUsage { params } => {
+                        if let Some(m) = &self.meter
+                            && let Err(e) = m.on_codex_usage(run, params)
+                        {
+                            Self::meter_failed(run, "reading the thread's token usage", e);
+                        }
+                    }
+                    CodexEffect::Compacted { manual } => {
+                        if let Some(m) = &self.meter {
+                            let meta = CompactMetadata {
+                                trigger: Some(Some(if *manual { "manual" } else { "auto" }.into())),
+                                ..CompactMetadata::default()
+                            };
+                            if let Err(e) = m.on_compacted(run, Some(&meta)) {
+                                Self::meter_failed(run, "noting a compaction", e);
+                            }
+                        }
+                    }
+                    // 6.2: a tool call may have changed the task's documents, and a turn's end closes their versions.
+                    CodexEffect::ToolDone => self.turn_hooks.tool_done(&run.task_id).await,
+                    CodexEffect::TurnEnded { .. } => {
+                        if let Some(m) = &self.meter
+                            && let Err(e) = m.record_turn(run, None)
+                        {
+                            Self::meter_failed(run, "recording the turn", e);
+                        }
+                        self.turn_hooks
+                            .turn_ended(&run.task_id, Some(run.kind == RunKind::Compact))
+                            .await;
+                    }
+                    _ => {}
+                }
+            }
+            if turn_ended {
+                self.input.turn_ended(run);
+            }
+        })
     }
 }

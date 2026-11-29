@@ -64,7 +64,7 @@ took, so `board.watch` with `events_only` before an area's writes gives its `hel
 `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
 answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
-A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
+A case can be a `known` difference, with why (`plugins.list` was one until R7.13 ran the plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
 writes the TypeScript side's messages, one `{case, transport, sent, got, events}` a line, for fixtures under
@@ -106,6 +106,14 @@ pull request read from GitHub's answer, what is news, logs, the merged watcher's
 operations over two copies of one fake GitHub behind a recorder of every gh call's arguments and GitHub and git
 variables: the same answers, the same calls with the same environment, and the same states after.
 
+**Push** (R7.11): `wire-cases.json` subscribes a device at 127.0.0.1's port 9 (nothing listens, so no real push
+service is reached), changes it, tests it (both hosts word the failure as Effect's `HttpClient` does) and removes it;
+the board's public key is each host's own. `scripts/push-wire.mjs --ts <env> --rust <env> [--run]` (two
+`--seed --fake-claude` servers) subscribes a device of fresh keys on each host at one recording endpoint it runs, and
+compares what arrives, decrypted: a test push, and with `--run` what a fake agent's run's end pushes ("Ready to
+review", after its grace). **Telemetry**: its cases set a ClickHouse on the closed port, refuse bad URLs and names,
+test one that isn't there, and turn it off; no test reaches a real ClickHouse (the crates' tests run a fake one).
+
 A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
 answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
 takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the
@@ -127,13 +135,14 @@ caller (a thread, a review, a learning thread, plan mode, a run with the machine
 transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
 kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
-the docs plugin's server (no plugins on the Rust host, R7.13) and an assistant's board call (the approval rules, R4.5).
+an assistant's board call (the approval rules, R4.5); the docs plugin's server was one until R7.13 (now its
+`tools/list`, `initialize` per kind of run, `resources/list`, `prompts/list` and calls are the same).
 Since R4.3/R4.4 the cases call the board's tools too (78 of them): every read tool on the demo board, the thread tools'
 refusals, the assistant's tracked work and suggestions, `request_user_input`'s card, waits on the fake GitHub's pull
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
 refusals before anything is asked, then the changes in order (a project's prompts, tasks made and started on a host
 with no agents, a pen made, used, changed and deleted, a thread's `created_tasks`): 195 requests the same, 0 differ,
-2 known (the docs plugin, and the assistant's `request_connection`). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
+1 known (the docs plugin; the assistant's `request_connection` the same since R7.5, its card asked). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
 `<id8>` or a regular expression; a tool's JSON text is compared value by value; `--show <regex>` prints the Rust host's
 answers. What asks the user (an approval, a wait's command) is left out: the TypeScript host's call would wait for an
 answer no one gives; `rust/mcp/tests/board_tools.rs` has those cases with a user that answers.
@@ -171,7 +180,11 @@ The folder is the format that matters most, because no importer stands between t
    whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
    launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
    steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
-   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1).
+   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1). With `--review` (R5.4) the
+   run that crosses is a reviewer's: the first host starts a task with automatic reviews on and its review (the fake
+   claude sleeping 3 s before each reply, `--fake-gh` too), the second re-attaches the reviewer's run, takes its
+   `submit_review` and its end, and acts on the review; the task, its thread and the reviewer's are the same all four
+   ways.
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -456,8 +469,13 @@ opens clangd's hover on `add` in both: the same text.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
-| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
-| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
+| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
+| `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |
+| `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared. Codex and ACP: the same but the TypeScript's context meter (R3.6) |
+| `tests/parity/models-setup.sh` | New (R6.1, R6.2): the servers for `wire-cases-models.json` (`configs.models` of a Claude, a Codex and an ACP config, with the fakes on the servers' PATH and as `--codex-bin`: never the machine's `codex` or `agy`) |
+| `rust/agents/scripts/record-codex.mjs` | New (R6.1): runs the TypeScript Codex tests (and acp/map.test.ts) under a stand-in `@effect/vitest`, recording each call they make of the modules they test; `rust/agents/tests/codex_golden.rs` makes the calls again of the Rust modules. The way to hold a pure port to its TypeScript tests without porting them by hand |
+| `rust/agents/scripts/record-acp.mjs` | New (R6.2): the ACP mapping, sessions, helpers and launches recorded from the TypeScript modules (`tests/acp_golden.rs`) |
 | `scripts/tw2gpui.mjs` | New: a `className` to GPUI style calls ([02-ui.md](02-ui.md#styling-fonts-and-icons)) |
 
 CLAUDE.md's rules are unchanged: never a fixed port, never the live board, a fresh data folder under `$TMPDIR`, agents

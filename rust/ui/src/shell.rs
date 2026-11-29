@@ -40,6 +40,8 @@ pub struct Shell {
     settings: Option<Entity<crate::settings::SettingsPage>>,
     /// G4.3: a Learn page or a subject's page, kept while the route stays on it.
     learn: Option<LearnView>,
+    /// G5.5: a plugin's page, kept while the route stays on one.
+    plugin_page: Option<Entity<crate::plugins::PluginPage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -87,6 +89,7 @@ impl Shell {
             analytics: None,
             settings: None,
             learn: None,
+            plugin_page: None,
             task_panel: None,
             any_page_panel: false,
             panel_drawn: None,
@@ -332,6 +335,19 @@ impl Shell {
                 page.update(cx, |p, cx| p.set_profile(profile.clone(), cx));
                 page.into_any_element()
             }
+            // G3.7: the profile's assistant, full width.
+            Route::Assistant { profile } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let app = self.app.read(cx);
+                let (client, router, store) = (
+                    app.client.clone().expect("a client"),
+                    app.router.clone(),
+                    app.store.clone(),
+                );
+                let drawn = self.on_drawn.take();
+                crate::assistant::page(client, router, store, profile, drawn, window, cx)
+                    .into_any_element()
+            }
             Route::Settings { .. } | Route::ProjectSettings { .. } | Route::Host { .. }
                 if self.app.read(cx).client.is_some() =>
             {
@@ -344,6 +360,26 @@ impl Shell {
             {
                 self.board = None;
                 self.learn_page(route, cx)
+            }
+            // G5.5: a plugin's page.
+            Route::Plugin { .. } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let page = match &self.plugin_page {
+                    Some(p) => p.clone(),
+                    None => {
+                        let (app, drawn) = (self.app.clone(), self.on_drawn.take());
+                        let page = cx.new(|cx| {
+                            let mut p = crate::plugins::PluginPage::new(app, cx);
+                            if let Some(f) = drawn {
+                                p.on_drawn(f);
+                            }
+                            p
+                        });
+                        self.plugin_page = Some(page.clone());
+                        page
+                    }
+                };
+                page.into_any_element()
             }
             other => {
                 self.board = None;
@@ -685,18 +721,28 @@ impl Render for Shell {
                 .child(error.unwrap_or_else(|| "Loading the board…".into()))
                 .into_any_element();
         }
-        let settings_route =
-            crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
+        let settings_route = (crate::settings::View::of(&route).is_some()
+            || crate::assistant::route_profile(&route).is_some())
+            && self.app.read(cx).client.is_some();
+        let plugin_route =
+            matches!(route, Route::Plugin { .. }) && self.app.read(cx).client.is_some();
         let learn_route = matches!(route, Route::Learn { .. } | Route::ProfileLearn { .. })
             && self.app.read(cx).client.is_some();
+        if !plugin_route {
+            self.plugin_page = None;
+        }
         if !learn_route {
             self.learn = None;
         }
-        if !settings_route && !learn_route {
+        if crate::settings::View::of(&route).is_none() {
             self.settings = None;
-            if let Some(drawn) = self.on_drawn.take() {
-                window.on_next_frame(move |_, _| drawn());
-            }
+        }
+        if !settings_route
+            && !plugin_route
+            && !learn_route
+            && let Some(drawn) = self.on_drawn.take()
+        {
+            window.on_next_frame(move |_, _| drawn());
         }
         if board.profiles.is_empty() {
             return root

@@ -40,14 +40,15 @@ pub trait TitleModel: Send + Sync + 'static {
 
 /// `claude -p --model haiku --output-format json` with no tools, no MCP servers, no session kept and no slash
 /// commands, the input on stdin, in the data folder, with the config's folder and proxy; killed after 60 seconds. An
-/// ACP config's title is asked as with no config (HE-69). A Codex config's would be its cheapest model's
-/// (`CodexQueries.title`), which comes with Codex (R6.1): until then it fails.
+/// ACP config's title is asked as with no config (HE-69). A Codex config's is its cheapest model's, in an ephemeral
+/// thread (`CodexQueries::title`, R6.1, given with [`ClaudeTitleModel::with_codex`]).
 pub struct ClaudeTitleModel {
     proc: Proc,
     claude_bin: String,
     data_dir: PathBuf,
     home: PathBuf,
     agent_env: Vec<(String, Option<String>)>,
+    codex: Option<std::sync::Arc<crate::codex::queries::CodexQueries>>,
 }
 
 impl ClaudeTitleModel {
@@ -65,7 +66,17 @@ impl ClaudeTitleModel {
             data_dir,
             home,
             agent_env,
+            codex: None,
         }
+    }
+
+    /// A Codex config's titles from Codex (`CodexQueries.title`).
+    pub fn with_codex(
+        mut self,
+        codex: std::sync::Arc<crate::codex::queries::CodexQueries>,
+    ) -> ClaudeTitleModel {
+        self.codex = Some(codex);
+        self
     }
 
     async fn ask_claude(
@@ -74,10 +85,18 @@ impl ClaudeTitleModel {
         system: &str,
         input: &str,
     ) -> TitleAnswer {
-        if given.is_some_and(|c| c.agent == Agent::Codex) {
-            return TitleAnswer {
-                reply: Err("Codex's titles come with its agent, not on the Rust host yet".into()),
-                spent: None,
+        if let Some(c) = given.filter(|c| c.agent == Agent::Codex) {
+            // A Codex config's title comes from its own cheapest model.
+            return match &self.codex {
+                Some(codex) => {
+                    codex
+                        .title(c, &self.data_dir.display().to_string(), system, input)
+                        .await
+                }
+                None => TitleAnswer {
+                    reply: Err("this server asks Codex nothing".into()),
+                    spent: None,
+                },
             };
         }
         // An ACP agent has no one-off calls the board can make: its title is Claude Code's, as without a config.

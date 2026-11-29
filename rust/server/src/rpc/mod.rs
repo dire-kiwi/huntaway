@@ -41,12 +41,14 @@ pub mod admin;
 pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
+pub mod assistant;
 pub mod attachments;
 pub mod automations;
 pub mod board;
 pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
+pub mod desktop;
 pub mod git;
 pub mod github_repos;
 pub mod host;
@@ -59,9 +61,13 @@ pub mod plugins;
 pub mod profiles;
 pub mod projects;
 pub mod public;
+pub mod push;
+pub mod spaces;
 pub mod speech;
 pub mod task_documents;
 pub mod tasks;
+pub mod telemetry;
+pub mod teleport;
 pub mod terminal;
 pub mod threads;
 
@@ -115,11 +121,17 @@ pub fn registry() -> Registry {
     approval_rules::register(&mut r);
     analytics::register(&mut r);
     browser::register(&mut r);
+    desktop::register(&mut r);
+    spaces::register(&mut r);
+    teleport::register(&mut r);
     automations::register(&mut r);
+    assistant::register(&mut r);
     learning::register(&mut r);
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    push::register(&mut r);
+    telemetry::register(&mut r);
     r
 }
 
@@ -139,14 +151,28 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// R7.13: the plugins, once the composition root has started them (`set_plugins`); none until then.
+    plugins: std::sync::OnceLock<Arc<huntaway_mcp::plugins::Plugins>>,
+    /// The flow area (reviews, summaries, merges, stacks: `huntaway-flow`), once the composition root has built it.
+    flow: std::sync::OnceLock<Arc<crate::flow_area::FlowArea>>,
     /// R7.3: the automations, made on first use (`automations()`).
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
+    /// R7.5: the assistant area, made on first use (`assistant()`).
+    assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
     pub terminals: Arc<huntaway_machine::terminal::Terminals>,
     /// R7.7: the tasks' browsers (`huntaway-machine`): `browser.*`, `/api/browser/<ticket>`, the `browser` tools.
     pub browsers: Arc<huntaway_machine::browser::Browsers>,
+    /// R7.8: computer use (`huntaway-machine`): `desktop.*` and the `desktop` tools.
+    pub desktop: Arc<huntaway_machine::desktop::Desktop>,
+    /// R7.9: Spaces and their site sign-ins (`huntaway-machine`): `spaces.*`, `signIns.*`, `/api/spaces/v/<ticket>/`
+    /// and the `spaces` tools.
+    pub spaces: Arc<huntaway_machine::spaces::Spaces>,
+    pub sign_ins: Arc<huntaway_machine::spaces::sign_ins::SignIns>,
+    /// R7.9: teleport (`huntaway-machine`): `teleport.*`, over the Spaces (`teleport::NoSpaces` until they're ported).
+    pub teleport: Arc<huntaway_machine::spaces::teleport::Teleport>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
@@ -158,6 +184,12 @@ pub struct Server {
     pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
     /// R7.2: a task's documents (`tasks.document`).
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
+    /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
+    pub push: Arc<huntaway_hosts::push::Push>,
+    /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
+    /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
+    pub lag: Arc<huntaway_platform::lag::Lag>,
+    pub telemetry: Arc<huntaway_platform::telemetry::Telemetry>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -378,6 +410,18 @@ impl Server {
         let threads = threads::service(db.clone(), events.clone());
         let terminals = terminals(&config, &db);
         let browsers = browsers(&config, &db);
+        let desktop = desktop(&config, &db, &events);
+        let spaces = spaces(&config, &identity, &db);
+        let sign_ins = Arc::new(huntaway_machine::spaces::sign_ins::SignIns::new(
+            db.clone(),
+            spaces.clone(),
+        ));
+        let teleport = Arc::new(huntaway_machine::spaces::teleport::Teleport::new(
+            spaces.clone(),
+            db.clone(),
+            &config.home,
+            &config.config_home,
+        ));
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -414,7 +458,18 @@ impl Server {
             threads.clone(),
             config.data_dir.clone(),
         ));
+        let push = huntaway_hosts::push::Push::new(db.clone(), &identity.host_id);
+        let lag = Arc::new(huntaway_platform::lag::Lag::new(config.lag_log_ms));
+        let telemetry = huntaway_platform::telemetry::Telemetry::new(
+            db.clone(),
+            huntaway_platform::telemetry::Host::of(&config, &identity),
+            Some(lag.clone()),
+        );
+        db.set_telemetry(telemetry.clone());
         Server {
+            push,
+            lag,
+            telemetry,
             learning,
             agent_tools,
             documents,
@@ -425,6 +480,10 @@ impl Server {
             areas,
             terminals,
             browsers,
+            desktop,
+            spaces,
+            sign_ins,
+            teleport,
             config,
             identity,
             about,
@@ -434,7 +493,10 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            plugins: std::sync::OnceLock::new(),
+            flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
+            assistant: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -470,6 +532,12 @@ impl Server {
         })
     }
 
+    /// The assistant area (R7.5): each profile's assistant, its memory, brief, Google and connection cards.
+    pub fn assistant(&self) -> &Arc<crate::assistant_area::AssistantArea> {
+        self.assistant
+            .get_or_init(|| Arc::new(crate::assistant_area::AssistantArea::new(self)))
+    }
+
     /// The runs area, if the composition root built one.
     pub fn runs(&self) -> Option<&Arc<crate::runs_area::RunsArea>> {
         self.runs.get()
@@ -478,6 +546,29 @@ impl Server {
     /// Gives the server its runs area (once).
     pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
         let _ = self.runs.set(runs);
+    }
+
+    /// R7.13: the plugins this host runs (none before the composition root starts them, and in tests that don't).
+    pub fn plugins(&self) -> Arc<huntaway_mcp::plugins::Plugins> {
+        self.plugins
+            .get()
+            .cloned()
+            .unwrap_or_else(huntaway_mcp::plugins::Plugins::none)
+    }
+
+    /// Gives the server its plugins (once).
+    pub fn set_plugins(&self, plugins: Arc<huntaway_mcp::plugins::Plugins>) {
+        let _ = self.plugins.set(plugins);
+    }
+
+    /// The flow area, if the composition root built one.
+    pub fn flow(&self) -> Option<&Arc<crate::flow_area::FlowArea>> {
+        self.flow.get()
+    }
+
+    /// Gives the server its flow area (once).
+    pub fn set_flow(&self, flow: Arc<crate::flow_area::FlowArea>) {
+        let _ = self.flow.set(flow);
     }
 
     fn next_fiber(&self) -> i64 {
@@ -586,6 +677,41 @@ pub(crate) fn browsers(
         Arc::new(install),
         config.chrome_sandbox,
     )
+}
+
+/// The host's computer use: `HUNTAWAY_CUA_DRIVER`, `HUNTAWAY_CUA_DRIVER_RELEASE` and `HUNTAWAY_DESKTOP_LOCKED`.
+pub(crate) fn desktop(
+    config: &ServerConfig,
+    db: &Arc<Db>,
+    events: &Arc<Events>,
+) -> Arc<huntaway_machine::desktop::Desktop> {
+    use huntaway_machine::desktop::{CuaRelease, Desktop, DesktopParts};
+    let mut parts = DesktopParts::new(db.clone(), config.data_dir.clone(), events.boot.clone());
+    parts.cua_driver = config.cua_driver.clone();
+    parts.cua_release = config.cua_release.as_ref().map(|r| CuaRelease {
+        version: r.version.clone(),
+        url: r.url.clone(),
+        bytes: r.bytes.max(0) as u64,
+        sha256: r.sha256.clone(),
+    });
+    parts.desktop_locked = config.desktop_locked;
+    parts.path = config.path.clone();
+    Desktop::new(parts)
+}
+
+/// The host's Spaces: `HUNTAWAY_DOCKER` and `HUNTAWAY_SPACES_IMAGE`, the containers labelled with this host's id.
+pub(crate) fn spaces(
+    config: &ServerConfig,
+    identity: &Identity,
+    db: &Arc<Db>,
+) -> Arc<huntaway_machine::spaces::Spaces> {
+    huntaway_machine::spaces::Spaces::new(huntaway_machine::spaces::SpacesParts {
+        db: db.clone(),
+        host_id: identity.host_id.clone(),
+        base_image: config.spaces_image.clone(),
+        docker_bin: config.docker_bin.clone(),
+        home: config.home.clone(),
+    })
 }
 
 /// A request in flight: what stops it, and what its stream waits on for the client's `Ack`.
@@ -822,7 +948,7 @@ mod tests {
             .map(|(m, _)| m.tag)
             .collect();
         assert_eq!(served.len(), r.tags().count());
-        assert!(listing.iter().any(|(m, s)| m.tag == "configs.models" && !s));
+        assert!(listing.iter().any(|(m, s)| m.tag == "workflows.list" && !s));
     }
 
     fn server() -> Arc<Server> {
@@ -926,33 +1052,33 @@ mod tests {
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // configs.models: a read method of the contract this server doesn't serve.
+        // workflows.list: a read method of the contract this server doesn't serve (R7.4).
         let reply = s
             .dispatch(
-                &request("configs.models", serde_json::json!({ "id": "c" })),
+                &request("workflows.list", serde_json::json!({ "project_id": "p" })),
                 board.clone(),
             )
             .await;
-        assert!(catalog::is_unavailable(&reply, "configs.models"));
+        assert!(catalog::is_unavailable(&reply, "workflows.list"));
         assert_eq!(
             exit_json(reply)["cause"][0]["error"],
             serde_json::json!({
                 "_tag": "Unavailable",
-                "what": "configs.models on the Rust host",
+                "what": "workflows.list on the Rust host",
                 "reason": catalog::NOT_PORTED,
             })
         );
         // Its payload is decoded first, then its session checked, as for one served.
         let bad = s
-            .dispatch(&request("configs.models", serde_json::json!({})), board)
+            .dispatch(&request("workflows.list", serde_json::json!({})), board)
             .await;
         assert_eq!(
             exit_json(bad)["cause"][0]["defect"],
-            "Missing key\n  at [\"id\"]"
+            "Missing key\n  at [\"project_id\"]"
         );
         let none = s
             .dispatch(
-                &request("configs.models", serde_json::json!({ "id": "c" })),
+                &request("workflows.list", serde_json::json!({ "project_id": "p" })),
                 vec![],
             )
             .await;
