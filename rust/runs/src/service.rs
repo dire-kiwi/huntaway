@@ -1775,4 +1775,70 @@ impl Runs {
             }
         })
     }
+
+    /// Compacting idle Claude sessions (runs/Compaction.ts `compactIdle`): one pass, compacting each session whose last
+    /// run, a prompt run, ended between [`AUTO_COMPACT_UNTIL_MINUTES`] and [`AUTO_COMPACT_AFTER_MINUTES`] ago, while its
+    /// prompt cache (an hour) is still warm.
+    pub async fn compact_idle(&self) {
+        if self.p.areas.no_agents {
+            return;
+        }
+        let now = chrono::Utc::now();
+        let ago = |m: i64| {
+            (now - chrono::Duration::minutes(m))
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        };
+        let ids = match self.db().read(|c| {
+            run_rows::idle_sessions(
+                c,
+                &ago(AUTO_COMPACT_AFTER_MINUTES),
+                &ago(AUTO_COMPACT_UNTIL_MINUTES),
+            )
+        }) {
+            Ok(ids) => ids,
+            Err(e) => {
+                tracing::warn!(module = "runs", "finding idle sessions failed: {e}");
+                return;
+            }
+        };
+        for id in ids {
+            let Ok(task) = self.load(&id) else { continue };
+            // A Claude saving (Codex compacts itself; an ACP agent can't be).
+            let claude = self
+                .p
+                .facts
+                .config(&task)
+                .is_none_or(|c| c.agent == huntaway_store::rows::json::Agent::Claude);
+            if !claude {
+                continue;
+            }
+            let why = format!(
+                "Compacting the conversation after {AUTO_COMPACT_AFTER_MINUTES} minutes idle"
+            );
+            if let Err(e) = self.compact(&id, &why).await {
+                tracing::warn!(
+                    module = "runs",
+                    "task={id} auto-compact failed: {}",
+                    e.first_line()
+                );
+            }
+        }
+    }
+
+    /// [`Runs::compact_idle`] at start, then every minute, as long as the server runs.
+    pub fn spawn_compaction(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        let me = self.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+            loop {
+                every.tick().await;
+                me.compact_idle().await;
+            }
+        })
+    }
 }
+
+/// A session idle this long is compacted.
+pub const AUTO_COMPACT_AFTER_MINUTES: i64 = 50;
+/// Past this, the cache has expired: compacting would cost as much as it saves.
+pub const AUTO_COMPACT_UNTIL_MINUTES: i64 = 60;

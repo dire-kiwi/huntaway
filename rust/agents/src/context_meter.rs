@@ -60,7 +60,7 @@ pub struct ContextView {
 /// serde's `as_u64` as the TypeScript reads it: a non-negative whole number.
 fn u64_of(v: Option<&Value>) -> Option<i64> {
     let n = v?.as_f64()?;
-    (n.fract() == 0.0 && n >= 0.0 && n < 9_007_199_254_740_992.0).then_some(n as i64)
+    (n.fract() == 0.0 && (0.0..9_007_199_254_740_992.0).contains(&n)).then_some(n as i64)
 }
 
 /// serde's `as_i64`.

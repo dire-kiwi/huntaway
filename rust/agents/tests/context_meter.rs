@@ -15,6 +15,17 @@ use serde_json::{Value, json};
 
 const AT: &str = "2026-11-12T00:00:00.000Z";
 
+/// A `context_stats` row: run, kind, tokens, post tokens, source, cost, start tokens.
+type Stat = (
+    String,
+    String,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+    Option<f64>,
+    Option<i64>,
+);
+
 struct Board {
     _tmp: tempfile::TempDir,
     areas: Arc<Areas>,
@@ -108,17 +119,7 @@ impl Board {
         }
     }
 
-    fn stats(
-        &self,
-    ) -> Vec<(
-        String,
-        String,
-        Option<i64>,
-        Option<i64>,
-        Option<String>,
-        Option<f64>,
-        Option<i64>,
-    )> {
+    fn stats(&self) -> Vec<Stat> {
         self.areas
             .db
             .read(|c| {
