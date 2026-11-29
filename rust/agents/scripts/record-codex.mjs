@@ -6,7 +6,7 @@
 //   node rust/agents/scripts/record-codex.mjs
 //
 // It runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded sessions, translate.test.ts, launch.test.ts,
-// requests.test.ts, servers.test.ts, spec.test.ts) under a stand-in `@effect/vitest` (vitest-shim.mjs), with the
+// requests.test.ts, servers.test.ts, spec.test.ts, and acp/map.test.ts, whose ACP lines the Codex translator takes) under a stand-in `@effect/vitest` (vitest-shim.mjs), with the
 // modules they test wrapped (record-hooks.mjs) so every call a test makes of them is recorded with what it gave back:
 // rust/agents/tests/fixtures/codex/<test file>.json, `[{test, calls: [{fn, args, out}]}]`. A test that fails here fails
 // the recording. The translator's state is recorded as a number (0 the empty state, then one for each state a call
@@ -21,15 +21,17 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, "../../..")
 const out = join(here, "../tests/fixtures/codex")
 const ts = (p) => import(pathToFileURL(join(root, p)).href)
-const src = "apps/server/src/agents/codex"
+const src = "apps/server/src/agents"
 
 const files = [
-  { file: "fixtures.test.ts", wrap: { "./translate.ts": "translate", "./lines.ts": "lines", "./requests.ts": "requests" }, only: /each translates/u },
-  { file: "translate.test.ts", wrap: { "./translate.ts": "translate", "./lines.ts": "lines" } },
-  { file: "launch.test.ts", wrap: { "./launch.ts": "launch" } },
-  { file: "requests.test.ts", wrap: { "./requests.ts": "requests" } },
-  { file: "servers.test.ts", wrap: { "./servers.ts": "servers", "./spec.ts": "spec" } },
-  { file: "spec.test.ts", wrap: { "./spec.ts": "spec", "./servers.ts": "servers" } },
+  { file: "codex/fixtures.test.ts", wrap: { "./translate.ts": "translate", "./lines.ts": "lines", "./requests.ts": "requests" }, only: /each translates/u },
+  { file: "codex/translate.test.ts", wrap: { "./translate.ts": "translate", "./lines.ts": "lines" } },
+  { file: "codex/launch.test.ts", wrap: { "./launch.ts": "launch" } },
+  { file: "codex/requests.test.ts", wrap: { "./requests.ts": "requests" } },
+  { file: "codex/servers.test.ts", wrap: { "./servers.ts": "servers", "./spec.ts": "spec" } },
+  { file: "codex/spec.test.ts", wrap: { "./spec.ts": "spec", "./servers.ts": "servers" } },
+  // An ACP agent's lines, as the Codex line handler reads and translates them (HE-69: every line decodes and translates).
+  { file: "acp/map.test.ts", wrap: { "../codex/translate.ts": "translate", "../codex/lines.ts": "lines" }, name: "acp-map" },
 ]
 
 register(pathToFileURL(join(here, "record-hooks.mjs")).href, {
@@ -127,7 +129,7 @@ for (const f of files) {
     recorded.push({ test: t.name, calls })
     calls = null
   }
-  const name = f.file.replace(/\.test\.ts$/u, "")
+  const name = f.name ?? f.file.replace(/^.*\//u, "").replace(/\.test\.ts$/u, "")
   writeFileSync(join(out, `${name}.json`), `${JSON.stringify(recorded)}\n`)
   console.log(`${name}: ${recorded.length} tests, ${recorded.reduce((n, t) => n + t.calls.length, 0)} calls`)
 }

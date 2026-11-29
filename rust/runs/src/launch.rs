@@ -2,7 +2,9 @@
 //! gathered from the areas for `claude_launch`, which is pure. The worktree is set up first (`Worktrees::setup`), and a
 //! checkpoint of it taken before the agent changes it (`Checkpoints::before_run`).
 //!
-//! Claude runs only: a thread whose config is Codex's or an ACP agent's is refused (R6.1, R6.2). Not ported with it,
+//! By the thread's config's agent: Claude's, Codex's (R6.1: the model and effort Codex takes, the git directory and
+//! package caches as writable roots, a reviewer's read-only sandbox, the session's dynamic tools, a rewind's turn) or an
+//! ACP agent's (R6.2: the task's own model and effort, no compaction, no rewind of the conversation). Not ported with it,
 //! each left as the TypeScript is with the area off: the assistant's workspace, memory and routines' reports
 //! (`AssistantLaunch`, 6.7: the assistant works in its profile's scratch folder), a set's lead's followers' worktrees
 //! (HE-118: none are set up or granted), a learning subject's builder (HE-134), telemetry's environment (6.9), the
@@ -18,6 +20,7 @@ use huntaway_agents::claude::access::RunTools;
 use huntaway_agents::claude::launch::{
     BoardMcp, ClaudeLaunchInput, LaunchSpec, LaunchTask, claude_launch, recorded_effort,
 };
+use huntaway_agents::acp::launch::{AcpLaunchInput, AcpTask, acp_launch};
 use huntaway_agents::codex::launch::{CodexLaunchInput, CodexTask, codex_launch};
 use huntaway_agents::codex::queries::CodexQueries;
 use huntaway_agents::prompts::{Prompts, RunTold};
@@ -858,11 +861,100 @@ impl LaunchFacts {
     /// compaction.
     async fn acp(
         &self,
-        _run: &Run,
-        _text: &str,
-        _cfg: &AgentConfigRow,
+        run: &Run,
+        text: &str,
+        cfg: &AgentConfigRow,
     ) -> Result<Prepared, LaunchFailed> {
-        Err(LaunchFailed("ACP agents' runs aren't on the Rust host yet".into()))
+        // ACP has no compaction (a `/compact` sent is refused before any work is made ready).
+        if run.kind == RunKind::Compact {
+            return Err(LaunchFailed(
+                "an ACP agent's conversation can't be compacted".into(),
+            ));
+        }
+        let before = self.load(&run.task_id)?;
+        let (project, profile, host) = self.places(&before)?;
+        let task = self.prepare_work(run, before, project.is_some()).await?;
+        let cwd = self.cwd_of(&task, project.as_ref().map(|p| p.repo_path.as_str()));
+        let docs = (task.kind == TaskKind::Task && !task.labels.is_empty())
+            .then(|| self.documents_of(&task.id));
+        if let Some(d) = &docs {
+            Self::mkdir(d);
+        }
+        let permission_mode = Self::mode_of(&task, project.as_ref(), &host);
+        // The thread's own pick and effort as given: the adapter selects the model if the agent offers it.
+        let model = non_blank(task.model.as_deref());
+        let effort = non_blank(task.effort.map(|e| e.as_str()));
+        let prompt = self
+            .prompts
+            .start(&task.id, text, self.background.take_lost(&task.id))
+            .map_err(failed)?;
+        let tmp = self.task_tmp(&task);
+        let served = self.requests.served().await;
+        // The text for an agent other than Claude Code: its tools are MCP tools.
+        let system_prompt = self
+            .prompts
+            .system(
+                &task.id,
+                &self.told(true, true, permission_mode, tmp.clone(), &served),
+            )
+            .await
+            .map_err(failed)?;
+        let config_dir = self.config_dir_of(&task, Some(cfg));
+        let input = AcpLaunchInput {
+            run: run.id.clone(),
+            run_dir: self.dir.path(&run.id).display().to_string(),
+            kind: run.kind.as_str().to_owned(),
+            task: AcpTask {
+                id: task.id.clone(),
+                kind: match task.kind {
+                    TaskKind::Task => "task",
+                    TaskKind::Review => "review",
+                }
+                .into(),
+                session_id: task.session_id.clone(),
+                task_type: task
+                    .task_type
+                    .and_then(|t| serde_json::to_value(t).ok())
+                    .and_then(|v| v.as_str().map(str::to_owned)),
+            },
+            cwd,
+            exe: self.config.exe.clone(),
+            home: self.config.home.display().to_string(),
+            config_dir: config_dir.clone(),
+            command: cfg.command.clone(),
+            tmp,
+            model,
+            effort: effort.clone(),
+            permission_mode,
+            tools: RunTools::default(),
+            served,
+            github_account: non_blank(project.as_ref().and_then(|p| p.github_account.as_deref()))
+                .or_else(|| non_blank(profile.as_ref().and_then(|p| p.github_account.as_deref()))),
+            system_prompt,
+            prompt,
+            prompt_id: huntaway_board::new_id(),
+            mcp: self.board_mcp(run, &task)?,
+        };
+        let spec = acp_launch(&input).map_err(|e| LaunchFailed(e.0))?;
+        self.db
+            .tx(|tx| {
+                run_rows::update(
+                    tx,
+                    &run.id,
+                    &RunColumns {
+                        config_dir: Some(Some(config_dir.unwrap_or_default())),
+                        effort: Some(Some(effort.unwrap_or_default())),
+                        ..RunColumns::default()
+                    },
+                )
+            })
+            .map_err(failed)?;
+        // No conversation rollback: an ACP agent can't make one.
+        Ok(Prepared {
+            spec,
+            writes_documents: docs.is_some(),
+            rewind: None,
+        })
     }
 
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {

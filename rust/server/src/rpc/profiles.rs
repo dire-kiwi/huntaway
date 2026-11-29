@@ -64,10 +64,20 @@ async fn config_models(
         })
     };
     match row.agent {
-        Agent::Acp => Err(unavailable(
-            "ACP agent",
-            "couldn't list the agent's models: ACP agents aren't on the Rust host yet".into(),
-        )),
+        Agent::Acp => {
+            let Some(queries) = server.runs().map(|r| r.acp_queries.clone()) else {
+                return Err(unavailable(
+                    "ACP agent",
+                    "couldn't list the agent's models: no agents on this server".into(),
+                ));
+            };
+            queries.models(&row).await.map_err(|e| {
+                unavailable(
+                    "ACP agent",
+                    format!("couldn't list the agent's models: {e}"),
+                )
+            })
+        }
         Agent::Codex => {
             let Some(queries) = server.runs().map(|r| r.codex_queries.clone()) else {
                 return Err(unavailable(

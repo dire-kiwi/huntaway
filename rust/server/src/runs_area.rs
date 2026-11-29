@@ -312,6 +312,8 @@ pub struct RunsArea {
     pub port: Arc<AtomicU16>,
     /// One-off questions to Codex (`CodexQueries`: `configs.models`, a Codex config's usage).
     pub codex_queries: Arc<CodexQueries>,
+    /// An ACP config's models (`AcpQueries`, `configs.models`).
+    pub acp_queries: Arc<huntaway_agents::acp::queries::AcpQueries>,
     /// What a launch reads (the board tools' `wait` takes the task's temp folder from it, `TaskTmp.ensure`).
     pub facts: Arc<LaunchFacts>,
 }
@@ -420,6 +422,19 @@ impl RunsArea {
             changes,
         ));
         let port = Arc::new(AtomicU16::new(config.port));
+        // The launcher the adapters run as (`<exe> codex-run`, `<exe> acp-run`) and the hooks: `HUNTAWAY_EXE`, else
+        // this server's own binary.
+        let exe = config
+            .exe
+            .clone()
+            .or_else(|| std::env::current_exe().ok())
+            .map(|e| e.display().to_string());
+        let acp_queries = Arc::new(huntaway_agents::acp::queries::AcpQueries::new(
+            exe.clone(),
+            config.tmp_dir.clone(),
+            config.home.clone(),
+            config.agent_env(),
+        ));
         let facts = Arc::new(
             LaunchFacts::new(
             db.clone(),
@@ -436,12 +451,7 @@ impl RunsArea {
             LaunchConfig {
                 claude_bin: config.claude_bin.clone(),
                 codex_bin: config.codex_bin.clone(),
-                // The hooks' launcher: `HUNTAWAY_EXE`, else this server's own binary (`huntaway-rs approval-hook`).
-                exe: config
-                    .exe
-                    .clone()
-                    .or_else(|| std::env::current_exe().ok())
-                    .map(|e| e.display().to_string()),
+                exe,
                 home: config.home.clone(),
                 data_root: config.data_dir.clone(),
                 tmp_dir: config.tmp_dir.clone(),
@@ -503,6 +513,7 @@ impl RunsArea {
             dir,
             port,
             codex_queries,
+            acp_queries,
             facts,
         }
     }

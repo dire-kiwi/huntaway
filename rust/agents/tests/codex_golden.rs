@@ -7,6 +7,7 @@
 //!   own writes taken in; and, before every translated line, a state rebuilt from the thread as it is then makes the
 //!   same events and metas (compared as values: a rebuilt call's JSON is in the contract's order).
 //! - translate.json: translate.test.ts's cases.
+//! - acp-map.json: acp/map.test.ts's ACP lines, each read and translated as the Codex line handler does.
 //! - launch.json, requests.json, servers.json, spec.json: launch.test.ts's, requests.test.ts's, servers.test.ts's and
 //!   spec.test.ts's.
 //!
@@ -406,6 +407,13 @@ fn a_state_rebuilt_from_the_thread_before_any_line_goes_on_as_the_live_one_does(
 #[test]
 fn the_translators_cases() {
     let (made, skipped) = replay("translate", false);
+    assert!(made > 300, "{made} calls");
+    assert_eq!(skipped, Vec::<String>::new());
+}
+
+#[test]
+fn an_acp_agents_lines_decode_and_translate_as_the_typescript_does() {
+    let (made, skipped) = replay("acp-map", false);
     assert!(made > 300, "{made} calls");
     assert_eq!(skipped, Vec::<String>::new());
 }

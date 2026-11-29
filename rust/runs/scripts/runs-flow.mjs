@@ -176,6 +176,9 @@ const normal = (v) =>
           .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
           // The fake codex's and fake ACP agent's own ids.
           .replace(/\b(cmd|msg|call|thread|q|compact|turn|session|tool|item|sess)-[0-9a-f]{8,}\b/gu, "$1-<id>")
+          // The ACP adapter's seed for a run's item ids (`<seed>:msg:1`), and fake-acp's call ids.
+          .replace(/\b[0-9a-z]{6,16}:(msg|tool|q|think|plan|turn|item|reasoning)\b/gu, "<seed>:$1")
+          .replace(/\bcall_[0-9a-f]{12}\b/gu, "call_<id>")
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
       return x
