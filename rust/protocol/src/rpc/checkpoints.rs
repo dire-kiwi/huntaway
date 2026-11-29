@@ -23,41 +23,65 @@ pub struct TurnStats {
 }
 
 /// What a rewind to before a turn can do to the agent's conversation: go back (`fresh`: start over), or why it can't.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum TurnConversation {
-    Object(TurnConversationObject),
-    Object2(TurnConversationObject2),
+    Ok(TurnConversationOk),
+    NotOk(TurnConversationNotOk),
+}
+
+impl<'de> Deserialize<'de> for TurnConversation {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(d)?;
+        match value.get("ok").and_then(Value::as_bool) {
+            Some(true) => serde_json::from_value(value).map(TurnConversation::Ok),
+            Some(false) => serde_json::from_value(value).map(TurnConversation::NotOk),
+            None => return Err(serde::de::Error::missing_field("ok")),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnConversationObject {
+pub struct TurnConversationOk {
     pub ok: lit::True,
     pub fresh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnConversationObject2 {
+pub struct TurnConversationNotOk {
     pub ok: lit::False,
     pub reason: String,
 }
 
 /// Whether the task can be rewound to before a turn (and its conversation with it), or why not.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum TurnRewind {
-    Object(TurnRewindObject),
-    Object2(TurnRewindObject2),
+    Ok(TurnRewindOk),
+    NotOk(TurnRewindNotOk),
+}
+
+impl<'de> Deserialize<'de> for TurnRewind {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(d)?;
+        match value.get("ok").and_then(Value::as_bool) {
+            Some(true) => serde_json::from_value(value).map(TurnRewind::Ok),
+            Some(false) => serde_json::from_value(value).map(TurnRewind::NotOk),
+            None => return Err(serde::de::Error::missing_field("ok")),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnRewindObject {
+pub struct TurnRewindOk {
     pub ok: lit::True,
     pub conversation: TurnConversation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnRewindObject2 {
+pub struct TurnRewindNotOk {
     pub ok: lit::False,
     pub reason: String,
 }
@@ -139,15 +163,27 @@ impl std::fmt::Display for TurnStatus {
 }
 
 /// A task's turns, oldest first, or why it has none (no worktree of its own).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Turns {
-    Object(TurnsObject),
-    Object2(TurnsObject2),
+    Available(TurnsAvailable),
+    NotAvailable(TurnsNotAvailable),
+}
+
+impl<'de> Deserialize<'de> for Turns {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(d)?;
+        match value.get("available").and_then(Value::as_bool) {
+            Some(true) => serde_json::from_value(value).map(Turns::Available),
+            Some(false) => serde_json::from_value(value).map(Turns::NotAvailable),
+            None => return Err(serde::de::Error::missing_field("available")),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnsObject {
+pub struct TurnsAvailable {
     pub available: lit::True,
     pub turns: Vec<Turn>,
     #[serde(deserialize_with = "crate::json::required")]
@@ -158,7 +194,7 @@ pub struct TurnsObject {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TurnsObject2 {
+pub struct TurnsNotAvailable {
     pub available: lit::False,
     pub reason: String,
     pub turns: Vec<Turn>,

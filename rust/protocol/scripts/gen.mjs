@@ -468,7 +468,7 @@ function discriminator(ms) {
     if (o._tag !== "Objects") return null
     const p = o.propertySignatures.find((p) => String(p.name) === field)
     const v = literalOf(p?.type)
-    if (typeof v === "string") return [v]
+    if (typeof v === "string" || typeof v === "boolean") return [v]
     const lits = p && p.type._tag === "Union" && !p.type.context?.isOptional && p.type.types.every((t) => typeof literalOf(t) === "string")
     return lits ? p.type.types.map(literalOf) : null
   }
@@ -479,7 +479,9 @@ function discriminator(ms) {
     if (!tags.every(Boolean)) continue
     const flat = tags.flat()
     if (new Set(flat).size !== flat.length) continue
-    return { field, tags }
+    const bool = flat.every((t) => typeof t === "boolean")
+    if (!bool && !flat.every((t) => typeof t === "string")) continue
+    return { field, tags, bool }
   }
   return null
 }
@@ -492,7 +494,7 @@ function defineUnion(ast, mod, name, doc) {
   mod.items.push(null)
   const d = discriminator(ms)
   const inline = ms.every((m) => m._tag === "Objects" && !named.has(identity(m)))
-  if (d && inline && ms.every((m) => String(m.propertySignatures[0]?.name) === d.field)) {
+  if (d && !d.bool && inline && ms.every((m) => String(m.propertySignatures[0]?.name) === d.field)) {
     // Internally tagged: the tag first, then the member's fields.
     const variants = ms.map((m, i) => {
       const tag = d.tags[i][0]
@@ -513,10 +515,21 @@ function defineUnion(ast, mod, name, doc) {
     variantNames.add(n)
     return n
   }
+  // Members told apart by no one field: each named by its last single literal, when those differ.
+  const lastOf = (m) => {
+    const o = objectOf(m)
+    if (o._tag !== "Objects") return undefined
+    const ls = o.propertySignatures.map((p) => literalOf(p.type)).filter((v) => typeof v === "string")
+    return ls.at(-1)
+  }
+  let lastLiterals = ms.map(lastOf)
+  if (lastLiterals.some((l) => l === undefined) || new Set(lastLiterals).size !== lastLiterals.length) lastLiterals = ms.map(() => undefined)
   const variants = ms.map((m, i) => {
     let want
-    if (d && d.tags[i].length === 1) want = pascal(d.tags[i][0])
+    if (d && d.bool) want = d.tags[i][0] ? pascal(d.field) : "Not" + pascal(d.field)
+    else if (d && d.tags[i].length === 1) want = pascal(d.tags[i][0])
     else if (named.has(identity(m))) want = named.get(identity(m)).name
+    else if (lastLiterals[i] !== undefined) want = pascal(lastLiterals[i])
     else if (typeof literalOf(m) !== "undefined") want = pascal(String(literalOf(m)))
     else want = { String: "String", Number: isInt(m) ? "Int" : "Number", Boolean: "Bool", Arrays: "List", Objects: "Object", Unknown: "Unknown" }[m._tag] ?? "V" + i
     const v = vname(want)
@@ -525,6 +538,25 @@ function defineUnion(ast, mod, name, doc) {
     return { v, ty, w, tags: d?.tags[i] }
   })
   const body = variants.map(({ v, ty, w }) => `    ${v}(${w ? `#[serde(with = "${w}")] ` : ""}${ty}),`).join("\n")
+  if (d && d.bool) {
+    // Told apart by a boolean literal (`ok: true` against `ok: false`).
+    const arms = variants.map(({ v, tags }) => `            Some(${tags[0]}) => serde_json::from_value(value).map(${name}::${v}),`).join("\n")
+    const both = new Set(variants.map((x) => x.tags[0])).size === 2
+    const other = both ? "" : `            Some(other) => return Err(serde::de::Error::invalid_value(serde::de::Unexpected::Bool(other), &"${variants[0].tags[0]}")),\n`
+    mod.items[slot] = `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize)]\n#[serde(untagged)]\npub enum ${name} {\n${body}\n}\n
+impl<'de> Deserialize<'de> for ${name} {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(d)?;
+        match value.get(${JSON.stringify(d.field)}).and_then(Value::as_bool) {
+${arms}
+${other}            None => return Err(serde::de::Error::missing_field(${JSON.stringify(d.field)})),
+        }
+        .map_err(serde::de::Error::custom)
+    }
+}
+`
+    return
+  }
   if (d) {
     // Decoded by the value of its tag field, so a member's own errors are the ones reported.
     const arms = variants

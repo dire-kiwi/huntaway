@@ -304,16 +304,16 @@ impl std::fmt::Display for ApprovalStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Approval {
-    Object(ApprovalObject),
-    Object2(ApprovalObject2),
-    Object3(ApprovalObject3),
-    Object4(ApprovalObject4),
-    Object5(ApprovalObject5),
-    Object6(ApprovalObject6),
+    Tool(ApprovalTool),
+    UpdateProject(ApprovalUpdateProject),
+    CreateProject(ApprovalCreateProject),
+    DeleteTask(ApprovalDeleteTask),
+    Automation(ApprovalAutomation),
+    Workflow(ApprovalWorkflow),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject {
+pub struct ApprovalTool {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -326,7 +326,7 @@ pub struct ApprovalObject {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject2 {
+pub struct ApprovalUpdateProject {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -339,7 +339,7 @@ pub struct ApprovalObject2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject3 {
+pub struct ApprovalCreateProject {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -352,7 +352,7 @@ pub struct ApprovalObject3 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject4 {
+pub struct ApprovalDeleteTask {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -365,7 +365,7 @@ pub struct ApprovalObject4 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject5 {
+pub struct ApprovalAutomation {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -373,12 +373,12 @@ pub struct ApprovalObject5 {
     pub task_id: String,
     pub created_at: String,
     pub kind: lit::Automation,
-    pub tool_name: ApprovalObject5ToolName,
+    pub tool_name: ApprovalAutomationToolName,
     pub input: AutomationChange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ApprovalObject5ToolName {
+pub enum ApprovalAutomationToolName {
     #[serde(rename = "create_automation")]
     CreateAutomation,
     #[serde(rename = "update_automation")]
@@ -387,40 +387,40 @@ pub enum ApprovalObject5ToolName {
     DeleteAutomation,
 }
 
-impl ApprovalObject5ToolName {
+impl ApprovalAutomationToolName {
     /// Every value, in the contract's order.
-    pub const ALL: [ApprovalObject5ToolName; 3] = [
-        ApprovalObject5ToolName::CreateAutomation,
-        ApprovalObject5ToolName::UpdateAutomation,
-        ApprovalObject5ToolName::DeleteAutomation,
+    pub const ALL: [ApprovalAutomationToolName; 3] = [
+        ApprovalAutomationToolName::CreateAutomation,
+        ApprovalAutomationToolName::UpdateAutomation,
+        ApprovalAutomationToolName::DeleteAutomation,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            ApprovalObject5ToolName::CreateAutomation => "create_automation",
-            ApprovalObject5ToolName::UpdateAutomation => "update_automation",
-            ApprovalObject5ToolName::DeleteAutomation => "delete_automation",
+            ApprovalAutomationToolName::CreateAutomation => "create_automation",
+            ApprovalAutomationToolName::UpdateAutomation => "update_automation",
+            ApprovalAutomationToolName::DeleteAutomation => "delete_automation",
         }
     }
 
-    pub fn parse(text: &str) -> Option<ApprovalObject5ToolName> {
+    pub fn parse(text: &str) -> Option<ApprovalAutomationToolName> {
         match text {
-            "create_automation" => Some(ApprovalObject5ToolName::CreateAutomation),
-            "update_automation" => Some(ApprovalObject5ToolName::UpdateAutomation),
-            "delete_automation" => Some(ApprovalObject5ToolName::DeleteAutomation),
+            "create_automation" => Some(ApprovalAutomationToolName::CreateAutomation),
+            "update_automation" => Some(ApprovalAutomationToolName::UpdateAutomation),
+            "delete_automation" => Some(ApprovalAutomationToolName::DeleteAutomation),
             _ => None,
         }
     }
 }
 
-impl std::fmt::Display for ApprovalObject5ToolName {
+impl std::fmt::Display for ApprovalAutomationToolName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ApprovalObject6 {
+pub struct ApprovalWorkflow {
     pub request_id: String,
     pub status: ApprovalStatus,
     #[serde(deserialize_with = "crate::json::required")]
@@ -428,12 +428,12 @@ pub struct ApprovalObject6 {
     pub task_id: String,
     pub created_at: String,
     pub kind: lit::Workflow,
-    pub tool_name: ApprovalObject6ToolName,
+    pub tool_name: ApprovalWorkflowToolName,
     pub input: WorkflowChange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ApprovalObject6ToolName {
+pub enum ApprovalWorkflowToolName {
     #[serde(rename = "create_workflow")]
     CreateWorkflow,
     #[serde(rename = "update_workflow")]
@@ -442,33 +442,33 @@ pub enum ApprovalObject6ToolName {
     DeleteWorkflow,
 }
 
-impl ApprovalObject6ToolName {
+impl ApprovalWorkflowToolName {
     /// Every value, in the contract's order.
-    pub const ALL: [ApprovalObject6ToolName; 3] = [
-        ApprovalObject6ToolName::CreateWorkflow,
-        ApprovalObject6ToolName::UpdateWorkflow,
-        ApprovalObject6ToolName::DeleteWorkflow,
+    pub const ALL: [ApprovalWorkflowToolName; 3] = [
+        ApprovalWorkflowToolName::CreateWorkflow,
+        ApprovalWorkflowToolName::UpdateWorkflow,
+        ApprovalWorkflowToolName::DeleteWorkflow,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            ApprovalObject6ToolName::CreateWorkflow => "create_workflow",
-            ApprovalObject6ToolName::UpdateWorkflow => "update_workflow",
-            ApprovalObject6ToolName::DeleteWorkflow => "delete_workflow",
+            ApprovalWorkflowToolName::CreateWorkflow => "create_workflow",
+            ApprovalWorkflowToolName::UpdateWorkflow => "update_workflow",
+            ApprovalWorkflowToolName::DeleteWorkflow => "delete_workflow",
         }
     }
 
-    pub fn parse(text: &str) -> Option<ApprovalObject6ToolName> {
+    pub fn parse(text: &str) -> Option<ApprovalWorkflowToolName> {
         match text {
-            "create_workflow" => Some(ApprovalObject6ToolName::CreateWorkflow),
-            "update_workflow" => Some(ApprovalObject6ToolName::UpdateWorkflow),
-            "delete_workflow" => Some(ApprovalObject6ToolName::DeleteWorkflow),
+            "create_workflow" => Some(ApprovalWorkflowToolName::CreateWorkflow),
+            "update_workflow" => Some(ApprovalWorkflowToolName::UpdateWorkflow),
+            "delete_workflow" => Some(ApprovalWorkflowToolName::DeleteWorkflow),
             _ => None,
         }
     }
 }
 
-impl std::fmt::Display for ApprovalObject6ToolName {
+impl std::fmt::Display for ApprovalWorkflowToolName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
