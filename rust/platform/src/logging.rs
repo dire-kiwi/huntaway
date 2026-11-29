@@ -129,8 +129,22 @@ impl<S: Subscriber> Layer<S> for TeeLayer {
 }
 
 pub fn init() {
+    init_at(None);
+}
+
+/// As [`init`], at the level effect/cli's `--log-level` names (`all`, `trace`, `debug`, `info`, `warn`, `warning`,
+/// `error`, `fatal`, `none`); INFO without one.
+pub fn init_at(level: Option<&str>) {
+    let filter = match level {
+        Some("all" | "trace") => LevelFilter::TRACE,
+        Some("debug") => LevelFilter::DEBUG,
+        Some("warn" | "warning") => LevelFilter::WARN,
+        Some("error" | "fatal") => LevelFilter::ERROR,
+        Some("none") => LevelFilter::OFF,
+        _ => LevelFilter::INFO,
+    };
     let subscriber = tracing_subscriber::registry()
-        .with(LineLayer::stderr().with_filter(LevelFilter::INFO))
+        .with(LineLayer::stderr().with_filter(filter))
         .with(TeeLayer.with_filter(LevelFilter::INFO));
     let _ = tracing::subscriber::set_global_default(subscriber);
 }

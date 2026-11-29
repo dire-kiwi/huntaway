@@ -59,6 +59,8 @@ pub struct Board {
     pub reach: Reach,
     pub links: Arc<dyn Links>,
     pub waits: Arc<waits::Wait>,
+    /// R7.14: changing a project's folder (`update_project` with a `repo_path`), once the composition root gives it.
+    pub relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
 }
 
 /// What [`Board::new`] takes.
@@ -92,6 +94,7 @@ impl Board {
             reach,
             links: parts.links,
             waits,
+            relocation: std::sync::OnceLock::new(),
         })
     }
 

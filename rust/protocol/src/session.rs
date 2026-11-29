@@ -48,23 +48,37 @@ pub enum SessionKind {
     Link,
 }
 
+/// Who was let in, and what it may do (`SessionShape`): its kind, its scopes (in the order they were given), the paired
+/// device it is, and the link a hub relayed it over (a sealed session, `x-huntaway-session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub kind: SessionKind,
-    pub scopes: &'static [Scope],
+    pub scopes: Vec<Scope>,
+    pub device_id: Option<String>,
+    /// Set when a hub relays for someone: the hub's host id (`x-huntaway-link`).
+    pub via_link: Option<String>,
 }
 
 impl Session {
     /// The board token's.
-    pub const BOARD: Session = Session {
-        kind: SessionKind::Board,
-        scopes: BOARD_SCOPES,
-    };
+    pub fn board() -> Session {
+        Session {
+            kind: SessionKind::Board,
+            scopes: BOARD_SCOPES.to_vec(),
+            device_id: None,
+            via_link: None,
+        }
+    }
+
     /// The hub token's: a host that dialled in, `link` alone.
-    pub const HUB: Session = Session {
-        kind: SessionKind::Link,
-        scopes: &[Scope::Link],
-    };
+    pub fn hub() -> Session {
+        Session {
+            kind: SessionKind::Link,
+            scopes: vec![Scope::Link],
+            device_id: None,
+            via_link: None,
+        }
+    }
 
     pub fn has(&self, scope: Scope) -> bool {
         self.scopes.contains(&scope)

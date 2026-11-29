@@ -41,6 +41,7 @@ pub mod admin;
 pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
+pub mod asana;
 pub mod assistant;
 pub mod attachments;
 pub mod automations;
@@ -48,13 +49,17 @@ pub mod board;
 pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
+pub mod config_archives;
 pub mod desktop;
+pub mod devices;
+pub mod fanout;
 pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
 pub mod learning;
 pub mod learning_guide;
+pub mod link;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -62,6 +67,8 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod push;
+pub mod readonly;
+pub mod settings_sync;
 pub mod spaces;
 pub mod speech;
 pub mod task_documents;
@@ -70,6 +77,7 @@ pub mod telemetry;
 pub mod teleport;
 pub mod terminal;
 pub mod threads;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -110,6 +118,7 @@ pub fn registry() -> Registry {
     attachments::register(&mut r);
     plugins::register(&mut r);
     hub::register(&mut r);
+    link::register(&mut r);
     admin::register(&mut r);
     speech::register(&mut r);
     git::register(&mut r);
@@ -122,6 +131,7 @@ pub fn registry() -> Registry {
     analytics::register(&mut r);
     browser::register(&mut r);
     desktop::register(&mut r);
+    devices::register(&mut r);
     spaces::register(&mut r);
     teleport::register(&mut r);
     automations::register(&mut r);
@@ -130,8 +140,13 @@ pub fn registry() -> Registry {
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    workflows::register(&mut r);
+    asana::register(&mut r);
+    config_archives::register(&mut r);
+    fanout::register(&mut r);
     push::register(&mut r);
     telemetry::register(&mut r);
+    settings_sync::register(&mut r);
     r
 }
 
@@ -159,6 +174,8 @@ pub struct Server {
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// R7.5: the assistant area, made on first use (`assistant()`).
     assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
+    /// R8.3: settings sync, made on first use (`settings_sync()`).
+    settings_sync: std::sync::OnceLock<Arc<huntaway_hosts::settings_sync::SettingsSync>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -184,8 +201,17 @@ pub struct Server {
     pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
     /// R7.2: a task's documents (`tasks.document`).
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
+    /// R7.14: Asana (`profiles.update`'s token, `profiles.asanaTasks`), at `config.asana_url`.
+    pub asana: Arc<huntaway_board::asana::Asana>,
+    /// R7.14: config archives (`configs.exportArchive`, `configs.importArchive`).
+    pub archives: Arc<huntaway_board::archives::ConfigArchives>,
     /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
     pub push: Arc<huntaway_hosts::push::Push>,
+    /// HE-91: the phone app's paired devices (`hub.devices.*`, `public.pair`, a device's session).
+    pub devices: Arc<crate::devices::Devices>,
+    /// R8.1, R8.3: links between hosts, the relay, the hubs this host dials in to, discovery (`hub.hosts.*`,
+    /// `link.*`); the composition root starts them once the server listens.
+    pub hosts: Arc<crate::hosts_area::HostsArea>,
     /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
     /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
     pub lag: Arc<huntaway_platform::lag::Lag>,
@@ -193,12 +219,19 @@ pub struct Server {
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
+    /// R9.4: the import record of a read-only rehearsal this server serves (`readonly`), None for the board's own.
+    pub rehearsal: Option<huntaway_store::datadir::files::ImportRecord>,
+    /// R9.1: restarts, updates, releases and the user service (`admin.*`), once the composition root has built them.
+    updater: std::sync::OnceLock<Arc<huntaway_update::updater::Updater>>,
 }
 
 /// What a request gives: its exit, or a stream of chunks that ends with a successful exit when the sender is dropped.
 pub enum Reply {
     Exit(Exit),
     Stream(mpsc::Receiver<Vec<Value>>),
+    /// A stream whose end may be a failure: once the chunks' sender is dropped, the exit `end` gives (a successful one if
+    /// its sender is dropped too).
+    StreamThen(mpsc::Receiver<Vec<Value>>, oneshot::Receiver<Exit>),
 }
 
 /// A successful exit with `value`.
@@ -246,7 +279,52 @@ pub fn decode<A: DeserializeOwned>(payload: &Value) -> Result<A, String> {
 
 /// A payload of any of the contract's types, refused as Effect's schema decoding words it ([`word`]).
 pub fn decode_any<A: DeserializeOwned>(payload: &Value) -> Result<A, String> {
-    serde_json::from_value::<A>(payload.clone()).map_err(|e| word(&e, payload))
+    serde_path_to_error::deserialize::<_, A>(payload.clone()).map_err(|e| {
+        let path = effect_path(e.path());
+        word_at(e.inner(), payload, &path)
+    })
+}
+
+/// A serde path as Effect writes where a refusal is: `["task"]["title"]`, `["ids"][0]`.
+fn effect_path(path: &serde_path_to_error::Path) -> String {
+    use serde_path_to_error::Segment;
+    path.iter()
+        .map(|s| match s {
+            Segment::Seq { index } => format!("[{index}]"),
+            Segment::Map { key } | Segment::Enum { variant: key } => {
+                format!("[{}]", serde_json::to_string(key).unwrap_or_default())
+            }
+            Segment::Unknown => String::new(),
+        })
+        .collect()
+}
+
+/// [`word`], with where in the payload the refusal is: a wrong type there as Effect words it (`Expected string`).
+fn word_at(e: &serde_json::Error, payload: &Value, path: &str) -> String {
+    let text = e.to_string();
+    if text.contains("expected unit") || !payload.is_object() {
+        return word(e, payload);
+    }
+    if let Some(key) = text
+        .strip_prefix("missing field `")
+        .and_then(|r| r.split('`').next())
+    {
+        return format!("Missing key\n  at {path}[\"{key}\"]");
+    }
+    let wanted = text.rsplit_once(", expected ").map(|(_, w)| w.trim());
+    let expected = match wanted {
+        Some("a string") => Some("string"),
+        Some("a boolean") => Some("boolean"),
+        Some(w) if w.starts_with('i') || w.starts_with('u') || w.starts_with('f') => Some("number"),
+        Some("a sequence") => Some("array"),
+        Some(w) if w.starts_with("struct ") || w == "a map" => Some("object"),
+        _ => None,
+    };
+    match expected {
+        Some(t) if path.is_empty() => format!("Expected {t}"),
+        Some(t) => format!("Expected {t}\n  at {path}"),
+        None => word(e, payload),
+    }
 }
 
 /// A payload's refusal as Effect's schema decoding words the common ones: "Expected null" for a method that takes
@@ -275,6 +353,8 @@ pub struct Call {
     pub headers: Vec<(String, String)>,
     /// Who was let in; None for a `public.*` method, which checks none.
     pub session: Option<Session>,
+    /// The RPC connection it came on (`Rpc.ServerClient`'s id): a websocket's or an HTTP request's own number.
+    pub connection: u64,
 }
 
 impl Call {
@@ -307,6 +387,18 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// Leaves a method out (tests of what an unserved method answers, now that every method is served).
+    #[cfg(test)]
+    fn forget(&mut self, tag: &str) {
+        self.methods.retain(|m| m.tag != tag);
+        self.by_tag = self
+            .methods
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.tag, i))
+            .collect();
+    }
+
     fn add(&mut self, tag: &'static str, scope: Option<Scope>, prepare: Prepare) {
         assert!(!self.by_tag.contains_key(tag), "{tag} is registered twice");
         self.by_tag.insert(tag, self.methods.len());
@@ -377,6 +469,11 @@ impl Registry {
         );
     }
 
+    /// Whether `payload` is what the method `tag` takes, as its handler would decode it (`huntaway rpc`'s check).
+    pub fn check(&self, tag: &str, payload: &Value) -> Option<Result<(), String>> {
+        self.get(tag).map(|m| (m.prepare)(payload).map(|_| ()))
+    }
+
     pub fn get(&self, tag: &str) -> Option<&Method> {
         self.by_tag.get(tag).map(|&i| &self.methods[i])
     }
@@ -400,7 +497,19 @@ impl Server {
         board: Board,
         events: Arc<Events>,
     ) -> Server {
-        let about = About::new(&config, &identity);
+        Server::new_with(config, identity, db, board, events, None)
+    }
+
+    /// A server over `rehearsal`'s folder (R9.4), read-only, or the board's own (None).
+    pub fn new_with(
+        config: ServerConfig,
+        identity: Identity,
+        db: Arc<Db>,
+        board: Board,
+        events: Arc<Events>,
+        rehearsal: Option<huntaway_store::datadir::files::ImportRecord>,
+    ) -> Server {
+        let about = About::of(&config, &identity, rehearsal.as_ref());
         let areas = Arc::new(huntaway_board::Areas::new(
             db.clone(),
             huntaway_store::datadir::DataDir::at(&config.data_dir),
@@ -458,7 +567,26 @@ impl Server {
             threads.clone(),
             config.data_dir.clone(),
         ));
+        let asana = Arc::new(huntaway_board::asana::Asana::new(config.asana_url.clone()));
+        let home = config.home.to_string_lossy().into_owned();
+        let logins = huntaway_board::claude_login::ClaudeLogins::new(
+            &config.platform,
+            &config.user,
+            &home,
+            &config.security_bin,
+        );
+        board.usage.set_logins(logins.clone());
+        let archives = Arc::new(huntaway_board::archives::ConfigArchives::new(
+            db.clone(),
+            &home,
+            logins,
+        ));
         let push = huntaway_hosts::push::Push::new(db.clone(), &identity.host_id);
+        let devices = Arc::new(crate::devices::Devices::new(
+            db.clone(),
+            &identity.host_id,
+            &identity.host_name,
+        ));
         let lag = Arc::new(huntaway_platform::lag::Lag::new(config.lag_log_ms));
         let telemetry = huntaway_platform::telemetry::Telemetry::new(
             db.clone(),
@@ -466,8 +594,19 @@ impl Server {
             Some(lag.clone()),
         );
         db.set_telemetry(telemetry.clone());
+        let hosts = crate::hosts_area::HostsArea::new(
+            &config,
+            &identity,
+            about.clone(),
+            db.clone(),
+            events.clone(),
+        );
         Server {
+            asana,
+            archives,
+            hosts,
             push,
+            devices,
             lag,
             telemetry,
             learning,
@@ -497,9 +636,22 @@ impl Server {
             flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
             assistant: std::sync::OnceLock::new(),
+            settings_sync: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
+            rehearsal,
+            updater: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The updater (R9.1), if the composition root built one.
+    pub fn updater(&self) -> Option<&Arc<huntaway_update::updater::Updater>> {
+        self.updater.get()
+    }
+
+    /// Gives the server its updater (once).
+    pub fn set_updater(&self, updater: Arc<huntaway_update::updater::Updater>) {
+        let _ = self.updater.set(updater);
     }
 
     /// The git area (`huntaway-git`'s services and the board they write through).
@@ -512,6 +664,12 @@ impl Server {
                 self.areas.clone(),
             ))
         })
+    }
+
+    /// Settings sync (R8.3): this host's side, over the server's fields (`crate::settings_sync`).
+    pub fn settings_sync(&self) -> &Arc<huntaway_hosts::settings_sync::SettingsSync> {
+        self.settings_sync
+            .get_or_init(|| Arc::new(crate::settings_sync::settings_sync(self)))
     }
 
     /// The automations (R7.3): on the system's clock, in the host's time zone.
@@ -575,24 +733,49 @@ impl Server {
         self.fibers.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// The `Auth` middleware (apps/server/src/rpc/AuthLive.ts): the board token gives every scope but `link`, the hub
-    /// token `link` alone. (Paired devices and a hub's sealed sessions come later.)
+    /// The `Auth` middleware (apps/server/src/rpc/AuthLive.ts): a socket a hub relays carries its session sealed in
+    /// its upgrade's headers (`x-huntaway-link`, `x-huntaway-session`), which come before each request's own: such a
+    /// request's session is the seal's alone, and its bearer token is ignored; a request header of the same name joins
+    /// the upgrade's (`a, b`) and fails the seal. Otherwise the board token gives every scope but `link`, the hub token
+    /// `link` alone. (Paired devices come with R8.2.)
     pub(crate) fn authorize(
         &self,
         headers: &[(String, String)],
         scope: Scope,
     ) -> Result<Session, RpcError> {
-        if header(headers, "x-huntaway-link").is_some()
-            || header(headers, "x-huntaway-session").is_some()
-        {
-            return Err(RpcError::Unauthorized {});
+        if self.rehearsal.is_some() {
+            return readonly::authorize(self, headers, scope);
+        }
+        let link = header(headers, "x-huntaway-link");
+        let sealed = header(headers, "x-huntaway-session");
+        if link.is_some() || sealed.is_some() {
+            let session = huntaway_hosts::seal::open(
+                &self.identity.token,
+                link.as_deref().unwrap_or(""),
+                sealed.as_deref().unwrap_or(""),
+                huntaway_hosts::seal::now_ms(),
+            )
+            .ok_or(RpcError::Unauthorized {})?;
+            return if session.has(scope) {
+                Ok(session)
+            } else {
+                Err(RpcError::forbidden(scope.as_str()))
+            };
         }
         let authorization = header(headers, "authorization");
         let given = bearer(authorization.as_deref()).ok_or(RpcError::Unauthorized {})?;
         let session = if self.identity.is_board_token(given) {
-            Session::BOARD
+            Session::board()
         } else if self.identity.is_hub_token(given) {
-            Session::HUB
+            Session::hub()
+        } else if let Some(device) = self.devices.by_token(given) {
+            // HE-91: a paired device, `read` and `operate`.
+            Session {
+                kind: huntaway_protocol::session::SessionKind::Device,
+                scopes: vec![Scope::Read, Scope::Operate],
+                device_id: Some(device),
+                via_link: None,
+            }
         } else {
             return Err(RpcError::Unauthorized {});
         };
@@ -609,6 +792,19 @@ impl Server {
         request: &Request,
         headers: Vec<(String, String)>,
     ) -> Reply {
+        self.dispatch_on(request, headers, 0).await
+    }
+
+    /// [`Server::dispatch`] for a request that came on RPC connection `connection`.
+    pub async fn dispatch_on(
+        self: &Arc<Self>,
+        request: &Request,
+        headers: Vec<(String, String)>,
+        connection: u64,
+    ) -> Reply {
+        if self.rehearsal.is_some() {
+            return self.dispatch_read_only(request, headers, connection).await;
+        }
         let Some(method) = self.methods.get(&request.tag) else {
             return match huntaway_protocol::rpc::find(&request.tag) {
                 Some(info) => catalog::unavailable(self, info, &request.payload, &headers),
@@ -631,8 +827,63 @@ impl Server {
             server: self.clone(),
             headers,
             session,
+            connection,
         })
         .await
+    }
+
+    /// A request on a read-only rehearsal (R9.4, [`readonly`]): the payload decoded, `AuthReadOnly`, then the route.
+    async fn dispatch_read_only(
+        self: &Arc<Self>,
+        request: &Request,
+        headers: Vec<(String, String)>,
+        connection: u64,
+    ) -> Reply {
+        let Some(info) = huntaway_protocol::rpc::find(&request.tag) else {
+            return die(format!("Unknown request tag: {}", request.tag));
+        };
+        let route = readonly::route(info);
+        if matches!(route, readonly::Route::Unknown) {
+            return die(format!("Unknown request tag: {}", request.tag));
+        }
+        let method = self.methods.get(&request.tag);
+        let prepared = match method.map(|m| (m.prepare)(&request.payload)) {
+            Some(Ok(p)) => Some(p),
+            Some(Err(why)) => return die(why),
+            // A read this server doesn't serve yet: its payload, `Auth`, then `Unavailable`, as on the board.
+            None if matches!(route, readonly::Route::Board) => {
+                return catalog::unavailable(self, info, &request.payload, &headers);
+            }
+            // The payload is decoded before `Auth` here too, as Effect's server decodes it.
+            None => match catalog::decode_payload(info.tag, &request.payload) {
+                Ok(()) => None,
+                Err(why) => return die(why),
+            },
+        };
+        let session = match info.scope {
+            None => None,
+            Some(scope) => match readonly::authorize(self, &headers, scope) {
+                Ok(s) => Some(s),
+                Err(e) => return fail(e),
+            },
+        };
+        match route {
+            readonly::Route::Unknown => die(format!("Unknown request tag: {}", request.tag)),
+            readonly::Route::Refused(rpc) => readonly::refused(rpc),
+            readonly::Route::Own(answer) => answer(self, &request.payload),
+            readonly::Route::Board => match prepared {
+                Some(p) => {
+                    p(Call {
+                        server: self.clone(),
+                        headers,
+                        session,
+                        connection,
+                    })
+                    .await
+                }
+                None => die(format!("Unknown request tag: {}", request.tag)),
+            },
+        }
     }
 }
 
@@ -729,7 +980,12 @@ pub struct Client {
     /// The upgrade's or the HTTP request's headers, which go before each request's own.
     headers: Vec<(String, String)>,
     running: Arc<Mutex<HashMap<RequestId, Running>>>,
+    /// Its own number, for what a method keeps per connection (`link.attach`, `link.ticket`).
+    connection: u64,
 }
+
+/// The numbers of RPC connections.
+static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Client {
     pub fn new(
@@ -744,6 +1000,7 @@ impl Client {
             acks,
             headers,
             running: Arc::default(),
+            connection: CONNECTIONS.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -817,8 +1074,9 @@ impl Client {
             .chain(request.headers.iter().cloned())
             .collect();
         let server = self.server.clone();
+        let connection = self.connection;
         let mut reply: Pin<Box<dyn Future<Output = Reply> + Send>> =
-            Box::pin(async move { server.dispatch(&request, headers).await });
+            Box::pin(async move { server.dispatch_on(&request, headers, connection).await });
         // Most methods answer without waiting (a read of the database): they are answered here, in the order they
         // came, as the TS server's single thread answers them.
         let ready = (&mut reply).now_or_never();
@@ -847,9 +1105,16 @@ impl Client {
             };
             let id = request_id;
             let mut first = true;
-            let exit = match reply {
-                Reply::Exit(exit) => exit,
-                Reply::Stream(mut chunks) => loop {
+            let (chunks, end) = match reply {
+                Reply::Exit(exit) => (None, Ok(exit)),
+                Reply::Stream(chunks) => (Some(chunks), Err(None)),
+                Reply::StreamThen(chunks, end) => (Some(chunks), Err(Some(end))),
+            };
+            let exit = match (chunks, end) {
+                (None, Ok(exit)) => exit,
+                (_, Ok(exit)) => exit,
+                (None, Err(_)) => Exit::Success { value: None },
+                (Some(mut chunks), Err(end)) => loop {
                     tokio::select! {
                         chunk = chunks.recv() => match chunk {
                             Some(mut values) => {
@@ -869,7 +1134,10 @@ impl Client {
                                     ack_wait.notified().await;
                                 }
                             }
-                            None => break Exit::Success { value: None },
+                            None => break match end {
+                                Some(end) => end.await.unwrap_or(Exit::Success { value: None }),
+                                None => Exit::Success { value: None },
+                            },
                         },
                         _ = out.closed() => return,
                     }
@@ -939,7 +1207,8 @@ mod tests {
 
     #[test]
     fn the_catalog_lists_every_method_and_whether_it_is_served() {
-        let r = registry();
+        let mut r = registry();
+        r.forget("workflows.list");
         let listing = catalog::listing(&r);
         assert_eq!(listing.len(), huntaway_protocol::rpc::all().count());
         let served: Vec<&str> = listing
@@ -962,6 +1231,19 @@ mod tests {
         Arc::new(Server::new(config, identity, db, board, events))
     }
 
+    fn server_without(tag: &str) -> Arc<Server> {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let config = ServerConfig::test(&dir);
+        let data = huntaway_platform::DataDir::at(&dir);
+        let identity = Identity::load(&data, &config).unwrap();
+        let events = Arc::new(Events::new());
+        let db = Arc::new(Db::memory(events.clone()));
+        let board = Board::new(db.clone(), None);
+        let mut s = Server::new(config, identity, db, board, events);
+        s.methods.forget(tag);
+        Arc::new(s)
+    }
+
     fn request(tag: &str, payload: Value) -> Request {
         serde_json::from_value(serde_json::json!({
             "_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": []
@@ -972,7 +1254,7 @@ mod tests {
     fn exit_json(reply: Reply) -> Value {
         match reply {
             Reply::Exit(exit) => serde_json::to_value(exit).unwrap(),
-            Reply::Stream(_) => panic!("a stream"),
+            Reply::Stream(_) | Reply::StreamThen(..) => panic!("a stream"),
         }
     }
 
@@ -1047,12 +1329,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_method_not_served_is_unavailable_after_its_payload_and_session_are_checked() {
-        let s = server();
+        let s = server_without("workflows.list");
         let board = vec![(
             "authorization".to_owned(),
             format!("Bearer {}", s.identity.token),
         )];
-        // workflows.list: a read method of the contract this server doesn't serve (R7.4).
+        // workflows.list, left out of this server's registry: a read method of the contract it doesn't serve.
         let reply = s
             .dispatch(
                 &request("workflows.list", serde_json::json!({ "project_id": "p" })),

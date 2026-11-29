@@ -33,15 +33,32 @@ pub trait Http: Send + Sync {
 /// Each request to the usage endpoint or a proxy.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The real network: reqwest over rustls, made on first use.
-#[derive(Default)]
+/// The real network: reqwest over rustls, made on first use. Each request and its body get `timeout` (default
+/// [`REQUEST_TIMEOUT`]; Asana's is 15 s).
 pub struct Network {
     client: OnceLock<reqwest::Client>,
+    timeout: Duration,
+}
+
+impl Default for Network {
+    fn default() -> Network {
+        Network::with_timeout(REQUEST_TIMEOUT)
+    }
+}
+
+impl Network {
+    pub fn with_timeout(timeout: Duration) -> Network {
+        Network {
+            client: OnceLock::new(),
+            timeout,
+        }
+    }
 }
 
 impl Http for Network {
     fn send(&self, r: Request) -> Sending {
         let client = self.client.get_or_init(reqwest::Client::new).clone();
+        let timeout = self.timeout;
         Box::pin(async move {
             let mut req = match &r.json {
                 Some(body) => client
@@ -53,12 +70,12 @@ impl Http for Network {
             for (k, v) in &r.headers {
                 req = req.header(k, v);
             }
-            let res = tokio::time::timeout(REQUEST_TIMEOUT, req.send())
+            let res = tokio::time::timeout(timeout, req.send())
                 .await
                 .map_err(|_| "timed out".to_owned())?
                 .map_err(|e| e.to_string())?;
             let status = res.status().as_u16();
-            let body = tokio::time::timeout(REQUEST_TIMEOUT, res.text())
+            let body = tokio::time::timeout(timeout, res.text())
                 .await
                 .map_err(|_| "timed out".to_owned())?
                 .unwrap_or_default();

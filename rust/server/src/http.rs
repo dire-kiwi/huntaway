@@ -29,6 +29,21 @@ pub fn router(server: Arc<Server>) -> Router {
     router_with(server, Router::new())
 }
 
+/// A read-only rehearsal's edge (`ReadOnlyRoutes`, R9.4): the RPC, the health and the UI. No webhook, MCP, hook, OTLP,
+/// relay, link-stream or terminal path.
+pub fn read_only_router(server: Arc<Server>) -> Router {
+    Router::new()
+        .route("/api/health", axum::routing::get(health))
+        .route("/api/rpc", axum::routing::get(rpc_socket).post(rpc_http))
+        .route("/api/rpc/", axum::routing::get(rpc_socket).post(rpc_http))
+        .route("/api", axum::routing::any(api_not_found))
+        .route("/api/{*rest}", axum::routing::any(api_not_found))
+        .fallback(ui)
+        .with_state(server)
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn(cors))
+}
+
 /// The edge, with the areas' own routes (`areas`: the MCP servers' `/api/mcp/<run>/<server>`) beside the RPC's.
 pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
     Router::new()
@@ -50,6 +65,14 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
         )
         .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
         .route("/api/lsp/{ticket}", axum::routing::get(lsp_socket))
+        .route(
+            "/api/relay/{ticket}",
+            axum::routing::get(crate::hosts_routes::relay_socket),
+        )
+        .route(
+            "/api/link/stream/{id}",
+            axum::routing::get(crate::hosts_routes::link_stream),
+        )
         .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(otlp))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))

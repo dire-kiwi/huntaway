@@ -22,6 +22,10 @@ base64 = "0.22"
 futures-util = "0.3"
 # Usage reads the usage endpoint and a proxy's management API over HTTPS: rustls, as huntaway-machine does.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Asana's query strings, as the WHATWG URL writes them.
+url = "2"
+# Claude Code names a config's keychain item after its folder's sha256 (claude_login).
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

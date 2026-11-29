@@ -1,7 +1,7 @@
 //! Two servers never act as one host (apps/server/src/platform/ImportGuard.ts; docs/plan/11-migration.md, The guard),
 //! read before anything else is built. A folder with no `import.json` starts as usual. A rehearsal's (`rehearsal:
-//! true`) is the TypeScript's read-only server's alone (the Rust host has none yet, R9.4), so it is refused here,
-//! naming it. A switch's refuses while any process has the old folder's database open. An `import.json` that can't be
+//! true`) is given back for `serve` to serve read-only (R9.4, `huntaway-server`'s `rpc::readonly`).
+//! A switch's refuses while any process has the old folder's database open. An `import.json` that can't be
 //! read refuses too.
 
 use std::path::Path;
@@ -22,11 +22,9 @@ pub fn check(data: &DataDir) -> Result<Option<ImportRecord>, StartupError> {
     let Some(record) = record else {
         return Ok(None);
     };
+    // A rehearsal is the read-only server's (R9.4): `serve` serves it so.
     if record.rehearsal {
-        return Err(StartupError(format!(
-            "this folder is a read-only rehearsal of {}, which only the TypeScript server serves (apps/server/bin/huntaway serve): the Rust server has no read-only mode yet",
-            record.from
-        )));
+        return Ok(Some(record));
     }
     let database = Path::new(&record.from).join(&record.database);
     if database.exists() {
@@ -92,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rehearsal_is_refused_and_an_open_old_database_too() {
+    fn a_rehearsal_is_given_back_and_an_open_old_database_refused() {
         let dir = tempfile::tempdir().unwrap();
         let data = DataDir::open(&dir.path().join("new")).unwrap();
         assert_eq!(check(&data).unwrap(), None);
@@ -100,7 +98,7 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         let old = std::fs::canonicalize(old).unwrap();
         write_import_record(&data, &record(&old, true)).unwrap();
-        assert!(check(&data).unwrap_err().0.contains("read-only rehearsal"));
+        assert!(check(&data).unwrap().is_some_and(|r| r.rehearsal));
         write_import_record(&data, &record(&old, false)).unwrap();
         // The old database there but nobody has it open: a switch starts.
         std::fs::write(old.join("board.db"), "").unwrap();

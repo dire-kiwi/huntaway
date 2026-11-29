@@ -157,6 +157,18 @@ impl Draft {
         }
     }
 
+    /// `text` and `files` in front of what's in the draft (a message rewound to, Rewind.tsx's `rewound`).
+    pub fn put_in_front(&mut self, text: &str, files: Vec<AttachmentRef>, cx: &mut Context<Self>) {
+        self.text = if self.text.trim().is_empty() {
+            text.to_string()
+        } else {
+            format!("{text}\n\n{}", self.text)
+        };
+        self.files = files.into_iter().chain(self.files.drain(..)).collect();
+        self.save();
+        cx.notify();
+    }
+
     pub fn uploading(&self) -> bool {
         !self.pending.is_empty()
     }

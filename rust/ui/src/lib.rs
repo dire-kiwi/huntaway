@@ -44,13 +44,18 @@ pub mod parts;
 pub mod pens;
 pub mod plugins;
 pub mod push;
+// G3.5: a task's review, summaries, rewinding and context.
+pub mod review;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;
+// G5.3: a project's workflows (its settings' Workflows section and the canvas editor), a task's workflow tabs.
+pub mod workflows;
 // G5.1/G5.2: the settings pages.
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod spaces;
 pub mod stacks;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;

@@ -28,7 +28,9 @@
 #                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
 #                  served by the TS server and by the Rust one)
 #   --rust         run the Rust server (target/debug/huntaway-rs, which `start` builds with cargo) rather than the TS
-#                  one; --demo and --seed make the same boards on it as on the TS server
+#                  one; --demo and --seed make the same boards on it as on the TS server. HUNTAWAY_IMPL=rust in the
+#                  environment runs it through the launcher instead (bin/huntaway, which execs huntaway-rs in node's
+#                  place), as a service manager would, with restarts and Updates; --seed then seeds it over its RPC
 #
 # `start` prints shell assignments (HUNTAWAY_TEST_URL, HUNTAWAY_TEST_TOKEN, HUNTAWAY_TEST_PID, HUNTAWAY_TEST_DATA_DIR,
 # HUNTAWAY_TEST_ENV, and with --seed HUNTAWAY_TEST_PROFILE, HUNTAWAY_TEST_PROJECT, HUNTAWAY_TEST_REPO), so
@@ -90,7 +92,7 @@ launch() {
   # every HUNTAWAY_* variable but Node's. Its temp folder goes with the data dir.
   local unset=() v
   for v in $(compgen -e HUNTAWAY_ || true); do
-    [[ $v == HUNTAWAY_NODE || $v == HUNTAWAY_FAKE_CLAUDE_* ]] || unset+=(-u "$v")
+    [[ $v == HUNTAWAY_NODE || $v == HUNTAWAY_IMPL || $v == HUNTAWAY_RS_BIN || $v == HUNTAWAY_FAKE_CLAUDE_* ]] || unset+=(-u "$v")
   done
   mkdir -p "$dir/tmp"
   # 6.11: Asana is the fake a test gives ($HUNTAWAY_ASANA_URL), else none at all: a test server never reaches Asana.
@@ -238,6 +240,11 @@ start() {
   # --open-token: a board that hands out its token never shows system notifications, so a test server opened in the
   # user's browser doesn't pop up on their desktop. HUNTAWAY_TEST_OPEN_TOKEN=0 starts a normal board instead.
   if [[ ${HUNTAWAY_TEST_OPEN_TOKEN:-1} != 0 && " ${serve[*]} " != *" --open-token "* ]]; then serve+=(--open-token); fi
+  # HE-141: HUNTAWAY_IMPL=rust runs the Rust server through the launcher (bin/huntaway execs huntaway-rs in node's
+  # place, `restart` and an Update's exec included), so it is built here as --rust builds it.
+  if [[ -z $bin && -z $rust && ${HUNTAWAY_IMPL:-} == rust && -z ${HUNTAWAY_RS_BIN:-} ]]; then
+    (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+  fi
   if [[ -z $bin ]]; then
     bin="$root/apps/server/bin/huntaway"
     [[ -d $root/apps/server/node_modules/effect ]] ||
@@ -262,7 +269,10 @@ start() {
   dir="$(mktemp -d -t huntaway-test-XXXXXX)"
   if [[ -n $from ]]; then
     [[ -f $from/board.db ]] || { echo "--from=$from has no board.db" >&2; rm -rf "$dir"; exit 1; }
-    cp -a "$from/." "$dir/"
+    # All but its temp folder, which a running server (its Node compile cache) changes under the copy.
+    for entry in "$from"/* "$from"/.[!.]*; do
+      [[ -e $entry && $(basename "$entry") != tmp ]] && cp -a "$entry" "$dir/"
+    done
     rm -rf "$dir/server.pid" "$dir/server.log" "$dir/server.prev.log" "$dir/env" "$dir/launch" "$dir/tmp"
   fi
   touch "$dir/$marker"

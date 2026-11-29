@@ -35,7 +35,7 @@ use super::sets::{merge_failed, set_merge_failed_text, set_wait_text};
 use crate::writes::{FlowError, R};
 
 /// The tasks whose latest run said they're finished (`TaskRepo.finishedLast`).
-fn finished_last(c: &Connection, project: &str) -> rusqlite::Result<HashSet<String>> {
+pub(crate) fn finished_last(c: &Connection, project: &str) -> rusqlite::Result<HashSet<String>> {
     let mut st = c.prepare(
         "SELECT t.id FROM tasks t WHERE t.project_id = ?1 AND t.kind = 'task'
            AND (SELECT r.finished FROM runs r WHERE r.task_id = t.id ORDER BY r.seq DESC LIMIT 1) = 1",

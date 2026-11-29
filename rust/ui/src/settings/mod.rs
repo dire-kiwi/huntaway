@@ -208,7 +208,8 @@ pub enum Dialog {
     Skill(Entity<tool_editors::SkillForm>),
     Server(Entity<tool_editors::ServerForm>),
     Source(Entity<tool_editors::SourceForm>),
-    SiteSignIns(String),
+    /// G5.5: a profile's site sign-ins (SiteSignIns.tsx).
+    SiteSignIns(Entity<crate::spaces::sign_ins::SiteSignIns>),
 }
 
 /// The settings page (Settings.tsx), a host's page (HostPage.tsx) or a project's settings (ProjectSettings.tsx).
@@ -710,7 +711,7 @@ impl Render for SettingsPage {
             Some(Dialog::Skill(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Server(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Source(e)) => Some(e.clone().into_any_element()),
-            Some(Dialog::SiteSignIns(_)) => None,
+            Some(Dialog::SiteSignIns(e)) => Some(e.clone().into_any_element()),
             None => None,
         };
         div()
