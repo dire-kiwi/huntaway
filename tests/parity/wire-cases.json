@@ -57,7 +57,18 @@
     },
     {
       "name": "configs.list",
-      "method": "configs.list"
+      "method": "configs.list",
+      "as": "configs0"
+    },
+    {
+      "name": "configs.models, a Claude config's: none",
+      "method": "configs.models",
+      "payload": { "id": "$configs0[0].id" }
+    },
+    {
+      "name": "configs.models, no such config",
+      "method": "configs.models",
+      "payload": { "id": "nope" }
     },
     {
       "name": "plugins.list",
@@ -745,6 +756,831 @@
       "payload": {
         "task_id": "nope"
       }
+    },
+    {
+      "name": "agent tools: profiles.list",
+      "method": "profiles.list",
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "profiles"
+    },
+    {
+      "name": "agent tools: projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "projects"
+    },
+    {
+      "name": "agent tools: tasks.list",
+      "method": "tasks.list",
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "$projects[key=DEMO].id"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>", "last_activity_at", "done_at"],
+      "as": "tasks"
+    },
+    {
+      "name": "agent tools: configs.list",
+      "method": "configs.list",
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "configs"
+    },
+    {
+      "name": "agent tools: configs.update, an empty config folder",
+      "method": "configs.update",
+      "payload": {
+        "id": "$configs[name=Default].id",
+        "patch": {
+          "config_dir": "<data-dir>/no-claude"
+        }
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.get",
+      "method": "agentTools.get",
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.project",
+      "method": "agentTools.project",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.project, no such project",
+      "method": "agentTools.project",
+      "payload": {
+        "project_id": "nope"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, a plan",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, a diagram",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-9].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, an artifact, its version",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-11].id",
+        "label": "artifact",
+        "version": 1
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, a label it has none of",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id",
+        "label": "diagram"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, a task with no labels",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, no such version",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id",
+        "version": 9
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.document, no such task",
+      "method": "tasks.document",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.skills, a demo task",
+      "method": "tasks.skills",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.skills, no such task",
+      "method": "tasks.skills",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, a global one",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": null,
+        "skill": {
+          "content": "---\nname: deploy\ndescription: Deploy the app\n---\n\nUse deploy.\n"
+        }
+      },
+      "made": {
+        "g": "id"
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "g"
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, the project's own, off",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "skill": {
+          "content": "---\nname: review\ndescription: Review it\n---\n\nUse review.\n",
+          "enabled": false
+        }
+      },
+      "made": {
+        "own": "id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "own"
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, a name taken",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": null,
+        "skill": {
+          "content": "---\nname: deploy\ndescription: d\n---\n\nUse deploy.\n"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, no frontmatter",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": null,
+        "skill": {
+          "content": "# no"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, a bad name",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": null,
+        "skill": {
+          "content": "---\nname: Bad Name\ndescription: d\n---\n\nUse Bad Name.\n"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, no description",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": null,
+        "skill": {
+          "content": "---\nname: x\n---\n"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSkill, no such project",
+      "method": "agentTools.addSkill",
+      "payload": {
+        "project_id": "nope",
+        "skill": {
+          "content": "---\nname: x\ndescription: d\n---\n\nUse x.\n"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateSkill, renamed",
+      "method": "agentTools.updateSkill",
+      "payload": {
+        "project_id": null,
+        "id": "$g.id",
+        "skill": {
+          "content": "---\nname: ship\ndescription: Ship it\n---\n\nUse ship.\n"
+        }
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateSkill, switched on",
+      "method": "agentTools.updateSkill",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "id": "$own.id",
+        "skill": {
+          "enabled": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateSkill, a built-in one",
+      "method": "agentTools.updateSkill",
+      "payload": {
+        "project_id": null,
+        "id": "builtin:learning-quiz",
+        "skill": {
+          "enabled": false
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateSkill, not in that scope",
+      "method": "agentTools.updateSkill",
+      "payload": {
+        "project_id": null,
+        "id": "$own.id",
+        "skill": {
+          "enabled": false
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, a profile's default",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "item_id": "$g.id",
+        "enabled": true
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, a profile's default cleared",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "item_id": "$g.id",
+        "enabled": null
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, a built-in skill for the profile",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "item_id": "builtin:learning-quiz",
+        "enabled": true
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, a built-in skill for the project",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "project",
+        "scope_id": "$projects[key=DEMO].id",
+        "item_id": "builtin:learning-guide",
+        "enabled": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, cleared",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "project",
+        "scope_id": "$projects[key=DEMO].id",
+        "item_id": "builtin:learning-guide",
+        "enabled": null
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, no item",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "enabled": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, no such item",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "item_id": "nope",
+        "enabled": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, no such profile",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "nope",
+        "item_id": "$g.id",
+        "enabled": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, no such source",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "project",
+        "scope_id": "$projects[key=DEMO].id",
+        "source_id": "nope",
+        "enabled": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, a global http one",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": " search ",
+          "config": {
+            "url": "https://s.example",
+            "headers": {
+              "x": "1"
+            },
+            "timeout": 5
+          },
+          "auto_allow": true
+        }
+      },
+      "made": {
+        "search": "id"
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "search"
+    },
+    {
+      "name": "agent tools: agentTools.addServer, the project's stdio one",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "server": {
+          "name": "local",
+          "config": {
+            "command": "npx",
+            "args": ["-y", "pkg"],
+            "env": {
+              "B": "2",
+              "A": "1"
+            }
+          }
+        }
+      },
+      "made": {
+        "local": "id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"],
+      "as": "local"
+    },
+    {
+      "name": "agent tools: agentTools.addServer, the board's own",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "huntaway",
+          "config": {
+            "url": "https://x"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, a name taken",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "search",
+          "config": {
+            "url": "https://x"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, no command",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "x",
+          "config": {
+            "type": "stdio"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, args not a list",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "x",
+          "config": {
+            "command": "x",
+            "args": "-y"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, a ws server",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "x",
+          "config": {
+            "type": "ws",
+            "url": "x"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, no config",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "x"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addServer, a bad name",
+      "method": "agentTools.addServer",
+      "payload": {
+        "project_id": null,
+        "server": {
+          "name": "has space",
+          "config": {
+            "url": "https://x"
+          }
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateServer, off",
+      "method": "agentTools.updateServer",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "id": "$local.id",
+        "server": {
+          "enabled": false,
+          "config": null
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateServer, renamed with a new config",
+      "method": "agentTools.updateServer",
+      "payload": {
+        "project_id": null,
+        "id": "$search.id",
+        "server": {
+          "name": "find",
+          "config": {
+            "type": "sse",
+            "url": "https://f.example"
+          }
+        }
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateServer, not in that scope",
+      "method": "agentTools.updateServer",
+      "payload": {
+        "project_id": null,
+        "id": "$local.id",
+        "server": {
+          "enabled": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateProject",
+      "method": "agentTools.updateProject",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "patch": {
+          "disabled_skills": [" pdf ", "pdf", "plug:x"],
+          "disabled_mcp_servers": ["claude.ai Gmail", " drive "]
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateProject, a bad skill name",
+      "method": "agentTools.updateProject",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "patch": {
+          "disabled_skills": ["two words"]
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateProject, the board's server",
+      "method": "agentTools.updateProject",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "patch": {
+          "disabled_mcp_servers": ["huntaway"]
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateProject, no such project",
+      "method": "agentTools.updateProject",
+      "payload": {
+        "project_id": "nope",
+        "patch": {}
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSource, not a repository URL",
+      "method": "agentTools.addSource",
+      "payload": {
+        "url": "ext::sh -c id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSource, a bad ref",
+      "method": "agentTools.addSource",
+      "payload": {
+        "url": "o/r",
+        "ref": "a..b"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSource, a bad subfolder",
+      "method": "agentTools.addSource",
+      "payload": {
+        "url": "o/r",
+        "subdir": "../x"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.addSource, a folder that isn't there",
+      "method": "agentTools.addSource",
+      "payload": {
+        "url": "<data-dir>/no-repo"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.updateSource, no such source",
+      "method": "agentTools.updateSource",
+      "payload": {
+        "id": "nope"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeSource, no such source",
+      "method": "agentTools.removeSource",
+      "payload": {
+        "id": "nope"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.get, after the writes",
+      "method": "agentTools.get",
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.project, after the writes",
+      "method": "agentTools.project",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: tasks.skills, after the writes",
+      "method": "tasks.skills",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeSkill, a built-in one",
+      "method": "agentTools.removeSkill",
+      "payload": {
+        "project_id": null,
+        "id": "builtin:learning-guide"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeSkill",
+      "method": "agentTools.removeSkill",
+      "payload": {
+        "project_id": null,
+        "id": "$g.id"
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeSkill, the project's",
+      "method": "agentTools.removeSkill",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "id": "$own.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeSkill, again",
+      "method": "agentTools.removeSkill",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "id": "$own.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeServer",
+      "method": "agentTools.removeServer",
+      "payload": {
+        "project_id": null,
+        "id": "$search.id"
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeServer, again",
+      "method": "agentTools.removeServer",
+      "payload": {
+        "project_id": null,
+        "id": "$search.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.removeServer, the project's",
+      "method": "agentTools.removeServer",
+      "payload": {
+        "project_id": "$projects[key=DEMO].id",
+        "id": "$local.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.get, at the end",
+      "method": "agentTools.get",
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: agentTools.setSwitch, the built-in one's cleared",
+      "method": "agentTools.setSwitch",
+      "payload": {
+        "scope": "profile",
+        "scope_id": "$profiles[name=Default].id",
+        "item_id": "builtin:learning-quiz",
+        "enabled": null
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
+    },
+    {
+      "name": "agent tools: configs.update, the config folder back",
+      "method": "configs.update",
+      "payload": {
+        "id": "$configs[name=Default].id",
+        "patch": {
+          "config_dir": "~/.claude"
+        }
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "synced_at", "<uuid>"]
     },
     {
       "name": "host.updateSettings",
@@ -2519,6 +3355,110 @@
       "events": 0
     },
     {
+      "name": "tasks runs: tasks.stopServer, a port the task doesn't list",
+      "method": "tasks.stopServer",
+      "payload": { "id": "$first.id", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopServer, a bad port",
+      "method": "tasks.stopServer",
+      "payload": { "id": "$first.id", "port": 0 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopServer, no such task",
+      "method": "tasks.stopServer",
+      "payload": { "id": "nope", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, a port the task doesn't list",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "$first.id", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, a bad port",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "$first.id", "port": 70000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, no such task",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "nope", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no run",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no run, one shell",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "$first.id", "background_id": "b1" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no such task",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.waitForLimit, not out of usage",
+      "method": "tasks.waitForLimit",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.waitForLimit, no such task",
+      "method": "tasks.waitForLimit",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.updateStack, neither title, description nor regenerate",
+      "method": "tasks.updateStack",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.updateStack, no such task",
+      "method": "tasks.updateStack",
+      "payload": { "id": "nope", "title": "A stack" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
       "name": "tasks writes: tasks.create, neither project nor profile",
       "method": "tasks.create",
       "payload": {
@@ -3342,6 +4282,363 @@
         "request_id": "legacy:999999",
         "choices": ["A"],
         "text": null
+      }
+    },
+    {
+      "name": "automations: profiles.list",
+      "method": "profiles.list",
+      "as": "autoprofiles",
+      "transports": ["http"]
+    },
+    {
+      "name": "automations: projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "as": "autoprojects",
+      "transports": ["http"],
+      "ignore": ["id", "scratch_path", "worktrees_root", "created_at", "repo_path", "<uuid>"]
+    },
+    {
+      "name": "automations.list, a project's",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, a profile's routines",
+      "method": "automations.list",
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, no owner",
+      "method": "automations.list",
+      "payload": {}
+    },
+    {
+      "name": "automations.list, no such project",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "nope"
+      }
+    },
+    {
+      "name": "automations.get, no such automation",
+      "method": "automations.get",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "automations.create, an interval that makes a task",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "  Deps  ",
+          "trigger": {
+            "kind": "interval",
+            "every_minutes": 1440
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "Wire run {{automation}}",
+            "description": "From {{source}}",
+            "task_type": "plan",
+            "status": "backlog"
+          },
+          "active_hours": {
+            "start": "0:00",
+            "end": "23:59",
+            "weekdays": ["Fri", "mon"]
+          },
+          "budget_usd": 2.5,
+          "precheck": "  "
+        }
+      },
+      "as": "autodeps",
+      "made": {
+        "autodeps": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a webhook with filters",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Triage",
+          "secret": "s3cret",
+          "trigger": {
+            "kind": "webhook",
+            "coalesce_key": " {{body.n}} ",
+            "filters": [
+              {
+                "path": " event ",
+                "op": "equals",
+                "value": "issues"
+              },
+              {
+                "path": "labels",
+                "op": "in",
+                "value": "bug, p1"
+              },
+              {
+                "path": "body.x",
+                "op": "exists"
+              }
+            ]
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "#{{body.n}}"
+          }
+        }
+      },
+      "as": "autohook",
+      "made": {
+        "autohook": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "hook_path"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a daily routine",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$autoprofiles[name=Default].id",
+        "automation": {
+          "name": "Brief",
+          "enabled": false,
+          "trigger": {
+            "kind": "daily",
+            "time": "16:30, 9:00",
+            "weekdays": ["sun", "SAT"]
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "Morning brief"
+          }
+        }
+      },
+      "as": "autobrief",
+      "made": {
+        "autobrief": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.create, a cron that never matches",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Never",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 0 30 2 *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a cron that can't be read",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "Bad",
+          "trigger": {
+            "kind": "cron",
+            "expr": "0 25 * * *"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a message to no task",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "send_to_task",
+            "task_id": "nope",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, a routine's action on a project",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "M",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "message_assistant",
+            "message": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.create, an unknown label",
+      "method": "automations.create",
+      "transports": ["http"],
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id",
+        "automation": {
+          "name": "L",
+          "trigger": {
+            "kind": "webhook"
+          },
+          "action": {
+            "kind": "create_task",
+            "title": "x",
+            "labels": ["nope"]
+          }
+        }
+      }
+    },
+    {
+      "name": "automations.get",
+      "method": "automations.get",
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.update, renamed and off",
+      "method": "automations.update",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "Deps, weekly",
+          "enabled": false,
+          "budget_usd": null
+        }
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.update, a bad name",
+      "method": "automations.update",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id",
+        "patch": {
+          "name": "  "
+        }
+      }
+    },
+    {
+      "name": "automations.run, by hand while it's off",
+      "method": "automations.run",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autodeps.id"
+      },
+      "as": "autorun",
+      "made": {
+        "autorun": "id",
+        "autotask": "task_id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "last_activity_at", "position"],
+      "events": 3
+    },
+    {
+      "name": "automations.run, a test delivery the filters leave out",
+      "method": "automations.run",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autohook.id",
+        "payload": {
+          "n": 4
+        },
+        "event": "issues"
+      },
+      "made": {
+        "autofiltered": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.runs",
+      "method": "automations.runs",
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"]
+    },
+    {
+      "name": "automations.list, a project's, after",
+      "method": "automations.list",
+      "payload": {
+        "project_id": "$autoprojects[key=DEMO].id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at", "hook_path"]
+    },
+    {
+      "name": "automations.delete",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autohook.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, the routine",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autobrief.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "automations.delete, again",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$autobrief.id"
       }
     }
   ]

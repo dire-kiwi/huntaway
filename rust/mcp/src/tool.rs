@@ -168,6 +168,13 @@ impl ToolError {
     }
 }
 
+/// A database that can't be read is the board failing.
+impl From<rusqlite::Error> for ToolError {
+    fn from(e: rusqlite::Error) -> ToolError {
+        ToolError::defect(format!("Error: database: {e}"))
+    }
+}
+
 /// How a call came out: the tool's result as JSON, or the message of its error. What `mcp_calls` records.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolResult {

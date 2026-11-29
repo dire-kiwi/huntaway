@@ -249,6 +249,19 @@ pub trait MergeDecider: Send + Sync {
     fn decide<'a>(&'a self, task: &'a str, approve: bool) -> BoxFuture<'a, Result<Task, Fail>>;
 }
 
+/// HE-128: what answers a quiz card (`quizCardOf`; the learning area's, registered when it's built): the message the
+/// agent is sent for the user's answer, and what to record once it's sent (after the thread's other questions are
+/// settled, so a card it opens again stays open).
+pub trait QuizAnswerer: Send + Sync {
+    fn answered(
+        &self,
+        task: &str,
+        request: &QuestionRequest,
+        choices: &[String],
+        text: Option<&str>,
+    ) -> (String, Box<dyn FnOnce() + Send>);
+}
+
 /// The questions' service.
 pub struct Questions {
     db: Arc<Db>,
@@ -256,6 +269,7 @@ pub struct Questions {
     readers: ThreadReaders,
     link: RwLock<Arc<dyn RunLink>>,
     decider: RwLock<Option<Arc<dyn MergeDecider>>>,
+    quiz: RwLock<Option<Arc<dyn QuizAnswerer>>>,
 }
 
 fn thread_fail(e: ThreadError) -> Fail {
@@ -273,6 +287,7 @@ impl Questions {
             threads,
             link: RwLock::new(Arc::new(super::NoRuns)),
             decider: RwLock::new(None),
+            quiz: RwLock::new(None),
         }
     }
 
@@ -285,6 +300,12 @@ impl Questions {
     /// board's own question: its answer is the decision, not a message to the agent.
     pub fn on_merge_approval(&self, decider: Arc<dyn MergeDecider>) {
         *self.decider.write().unwrap_or_else(|e| e.into_inner()) = Some(decider);
+    }
+
+    /// HE-128: quiz cards are answered by the learning area from now on: the message it makes is sent, and what it
+    /// records is recorded once the message is.
+    pub fn on_quiz_answer(&self, answerer: Arc<dyn QuizAnswerer>) {
+        *self.quiz.write().unwrap_or_else(|e| e.into_inner()) = Some(answerer);
     }
 
     /// Puts `card` in `task`'s thread for MCP call `call_id`, once for the call (a call cut short by a restart runs
@@ -323,8 +344,7 @@ impl Questions {
     /// user's message, which carries the conversation on, and the thread's other open questions are settled as
     /// replied. Only the first answer counts; one the message can't be sent for leaves the card open again. The task,
     /// as sending a message gives it.
-    ///
-    /// Not ported: HE-128's quiz cards (answered by the learning area, R7.6), which are answered here as any card.
+    /// A quiz card (HE-128) is answered with what the learning area says, once it has registered its answerer.
     pub async fn answer(
         &self,
         task: &str,
@@ -395,15 +415,30 @@ impl Questions {
         } else {
             None
         };
+        // A quiz question (HE-128): the learning area says what the agent is told, and records the answer.
+        let answerer = if huntaway_protocol::domain::learning::quiz_card_of(meta).is_some() {
+            self.quiz.read().unwrap_or_else(|e| e.into_inner()).clone()
+        } else {
+            None
+        };
+        let (quiz_text, record) = match answerer {
+            Some(a) => {
+                let (t, r) = a.answered(task, asked, &choices, text.as_deref());
+                (Some(t), Some(r))
+            }
+            None => (None, None),
+        };
         let sent = match decider {
             Some(d) => d.decide(task, choices.iter().any(|c| c == APPROVE)).await,
             None => {
                 let link = self.link.read().unwrap_or_else(|e| e.into_inner()).clone();
-                let reply = huntaway_prompts::texts::misc::question_reply(
-                    &q.question,
-                    &choices,
-                    text.as_deref(),
-                );
+                let reply = quiz_text.unwrap_or_else(|| {
+                    huntaway_prompts::texts::misc::question_reply(
+                        &q.question,
+                        &choices,
+                        text.as_deref(),
+                    )
+                });
                 link.send(task, &reply, false).await
             }
         };
@@ -419,6 +454,9 @@ impl Questions {
         };
         // Any other question it was waiting on is settled by this reply.
         self.settle(task, Settled::Replied)?;
+        if let Some(record) = record {
+            record();
+        }
         Ok(sent)
     }
 }

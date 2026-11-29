@@ -1,6 +1,6 @@
 {
   "fake_desktop": true,
-  "setup": [["desktop.setEnabled", { "enabled": true }]],
+  "calls": [["desktop.setEnabled", { "enabled": true }]],
   "runs": {
     "desk": { "task": "thread", "mcp_run": { "desktop": true } },
     "plan": { "task": "plan", "mcp_run": { "desktop": true } },

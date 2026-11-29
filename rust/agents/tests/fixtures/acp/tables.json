@@ -1,0 +1,1930 @@
+{
+ "commands": [
+  [
+   null,
+   null,
+   {
+    "program": "agy",
+    "args": [
+     "acp"
+    ]
+   }
+  ],
+  [
+   "",
+   [],
+   {
+    "program": "agy",
+    "args": [
+     "acp"
+    ]
+   }
+  ],
+  [
+   "   ",
+   [],
+   {
+    "program": "agy",
+    "args": [
+     "acp"
+    ]
+   }
+  ],
+  [
+   "agy",
+   [
+    "agy"
+   ],
+   {
+    "program": "agy",
+    "args": []
+   }
+  ],
+  [
+   "agy  acp --x",
+   [
+    "agy",
+    "acp",
+    "--x"
+   ],
+   {
+    "program": "agy",
+    "args": [
+     "acp",
+     "--x"
+    ]
+   }
+  ],
+  [
+   " my-agent  --acp --verbose ",
+   [
+    "my-agent",
+    "--acp",
+    "--verbose"
+   ],
+   {
+    "program": "my-agent",
+    "args": [
+     "--acp",
+     "--verbose"
+    ]
+   }
+  ],
+  [
+   "\"/opt/my tools/agy\" acp --flag='a b' \"say \\\"hi\\\"\" it\\ s ''",
+   [
+    "/opt/my tools/agy",
+    "acp",
+    "--flag=a b",
+    "say \"hi\"",
+    "it s",
+    ""
+   ],
+   {
+    "program": "/opt/my tools/agy",
+    "args": [
+     "acp",
+     "--flag=a b",
+     "say \"hi\"",
+     "it s",
+     ""
+    ]
+   }
+  ],
+  [
+   "a 'b \\ c",
+   [
+    "a",
+    "b \\ c"
+   ],
+   {
+    "program": "a",
+    "args": [
+     "b \\ c"
+    ]
+   }
+  ],
+  [
+   "a \"b \\\" c",
+   [
+    "a",
+    "b \" c"
+   ],
+   {
+    "program": "a",
+    "args": [
+     "b \" c"
+    ]
+   }
+  ],
+  [
+   "x\ty z w",
+   [
+    "x",
+    "y",
+    "z",
+    "w"
+   ],
+   {
+    "program": "x",
+    "args": [
+     "y",
+     "z",
+     "w"
+    ]
+   }
+  ],
+  [
+   "trailing\\",
+   [
+    "trailing"
+   ],
+   {
+    "program": "trailing",
+    "args": []
+   }
+  ],
+  [
+   "''",
+   [
+    ""
+   ],
+   {
+    "program": "",
+    "args": []
+   }
+  ],
+  [
+   "\"\" x",
+   [
+    "",
+    "x"
+   ],
+   {
+    "program": "",
+    "args": [
+     "x"
+    ]
+   }
+  ],
+  [
+   "a\\\\b 'it''s'",
+   [
+    "a\\b",
+    "its"
+   ],
+   {
+    "program": "a\\b",
+    "args": [
+     "its"
+    ]
+   }
+  ],
+  [
+   "﻿bom start",
+   [
+    "bom",
+    "start"
+   ],
+   {
+    "program": "bom",
+    "args": [
+     "start"
+    ]
+   }
+  ],
+  [
+   "ab",
+   [
+    "ab"
+   ],
+   {
+    "program": "ab",
+    "args": []
+   }
+  ],
+  [
+   "üñí 😀 'ç d'",
+   [
+    "üñí",
+    "😀",
+    "ç d"
+   ],
+   {
+    "program": "üñí",
+    "args": [
+     "😀",
+     "ç d"
+    ]
+   }
+  ]
+ ],
+ "diffs": [
+  [
+   null,
+   "a\nb\n",
+   "@@ -0,0 +1,2 @@\n+a\n+b\n"
+  ],
+  [
+   "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20",
+   "1\n2\n3\n4\nfive\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21",
+   "@@ -2,7 +2,7 @@\n 2\n 3\n 4\n-5\n+five\n 6\n 7\n 8\n@@ -18,3 +18,4 @@\n 18\n 19\n 20\n+21\n"
+  ],
+  [
+   "same\n",
+   "same\n",
+   ""
+  ],
+  [
+   "",
+   "",
+   ""
+  ],
+  [
+   null,
+   "",
+   ""
+  ],
+  [
+   "a\n",
+   "",
+   "@@ -1,1 +0,0 @@\n-a\n"
+  ],
+  [
+   "one\ntwo\n",
+   "one\n2\n",
+   "@@ -1,2 +1,2 @@\n one\n-two\n+2\n"
+  ],
+  [
+   "a\nb\nc",
+   "a\nb\nc\n",
+   ""
+  ],
+  [
+   "x\n\n\ny\n",
+   "x\n\ny\n\n",
+   "@@ -1,4 +1,4 @@\n x\n \n-\n y\n+\n"
+  ],
+  [
+   "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n",
+   "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n",
+   "@@ -1,3 +1,4 @@\n+0\n 1\n 2\n 3\n@@ -10,3 +11,4 @@\n 10\n 11\n 12\n+13\n"
+  ],
+  [
+   "a\nb\nc\nd\ne\nf\ng\nh\n",
+   "a\nB\nc\nd\ne\nf\nG\nh\n",
+   "@@ -1,8 +1,8 @@\n a\n-b\n+B\n c\n d\n e\n f\n-g\n+G\n h\n"
+  ],
+  [
+   "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n",
+   "a\nB\nc\nd\ne\nf\ng\nh\ni\nJ\n",
+   "@@ -1,5 +1,5 @@\n a\n-b\n+B\n c\n d\n e\n@@ -7,4 +7,4 @@\n g\n h\n i\n-j\n+J\n"
+  ],
+  [
+   "line 0 0\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4\nline 11 0\nline 12 1\nline 13 2\nline 14 3\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 15 3\nline 16 4\nline 0 0\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4\nline 11 0\nline 12 1\nline 13 2\nline 14 3\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 15 3\nline 16 4\nline 0 0\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4\nline 11 0\nline 12 1\nline 13 2\nline 14 3\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 15 3\nline 16 4\nline 0 0\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4",
+   "line 0 0!\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3!\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4\nline 11 0\nline 12 1!\nline 13 2\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4!\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 15 3\nline 16 4\nline 0 0\nline 1 1\nline 2 2\nline 3 3\nline 5 0\nline 6 1\nline 7 2!\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0!\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4\nline 12 1\nline 13 2\nline 14 3\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3!\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1!\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 15 3\nline 16 4\nline 0 0\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4!\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2!\nline 4 3\nline 5 4\nline 6 0\nline 7 1\nline 9 3\nline 10 4\nline 11 0\nline 12 1\nline 13 2\nline 14 3\nline 15 4\nline 16 0\nline 0 1\nline 1 2\nline 2 3\nline 3 4\nline 4 0\nline 5 1\nline 6 2\nline 7 3\nline 8 4\nline 9 0!\nline 10 1\nline 11 2\nline 12 3\nline 13 4\nline 14 0\nline 15 1\nline 16 2\nline 0 3\nline 1 4\nline 2 0\nline 3 1\nline 4 2\nline 5 3\nline 6 4\nline 7 0\nline 8 1\nline 9 2\nline 10 3\nline 11 4\nline 12 0\nline 13 1\nline 14 2\nline 16 4\nline 0 0\nline 1 1\nline 2 2\nline 3 3\nline 4 4\nline 5 0\nline 6 1\nline 7 2\nline 8 3\nline 9 4\nline 10 0\nline 11 1\nline 12 2\nline 13 3\nline 14 4\nline 15 0\nline 16 1\nline 0 2\nline 1 3\nline 2 4\nline 3 0\nline 4 1!\nline 5 2\nline 6 3\nline 7 4\nline 8 0\nline 9 1\nline 10 2\nline 11 3\nline 12 4\nline 13 0\nline 14 1\nline 15 2\nline 16 3\nline 0 4\nline 1 0\nline 2 1\nline 3 2\nline 4 3\nline 6 0\nline 7 1\nline 8 2\nline 9 3\nline 10 4!",
+   "@@ -1,11 +1,10 @@\n-line 0 0\n+line 0 0!\n line 1 1\n line 2 2\n line 3 3\n line 4 4\n line 5 0\n line 6 1\n-line 7 2\n line 8 3\n line 9 4\n line 10 0\n@@ -21,7 +20,7 @@\n line 3 0\n line 4 1\n line 5 2\n-line 6 3\n+line 6 3!\n line 7 4\n line 8 0\n line 9 1\n@@ -44,9 +43,8 @@\n line 9 3\n line 10 4\n line 11 0\n-line 12 1\n+line 12 1!\n line 13 2\n-line 14 3\n line 15 4\n line 16 0\n line 0 1\n@@ -67,7 +65,7 @@\n line 15 1\n line 16 2\n line 0 3\n-line 1 4\n+line 1 4!\n line 2 0\n line 3 1\n line 4 2\n@@ -87,10 +85,9 @@\n line 1 1\n line 2 2\n line 3 3\n-line 4 4\n line 5 0\n line 6 1\n-line 7 2\n+line 7 2!\n line 8 3\n line 9 4\n line 10 0\n@@ -113,7 +110,7 @@\n line 10 2\n line 11 3\n line 12 4\n-line 13 0\n+line 13 0!\n line 14 1\n line 15 2\n line 16 3\n@@ -128,7 +125,6 @@\n line 8 2\n line 9 3\n line 10 4\n-line 11 0\n line 12 1\n line 13 2\n line 14 3\n@@ -136,7 +132,7 @@\n line 16 0\n line 0 1\n line 1 2\n-line 2 3\n+line 2 3!\n line 3 4\n line 4 0\n line 5 1\n@@ -159,7 +155,7 @@\n line 5 3\n line 6 4\n line 7 0\n-line 8 1\n+line 8 1!\n line 9 2\n line 10 3\n line 11 4\n@@ -169,7 +165,6 @@\n line 15 3\n line 16 4\n line 0 0\n-line 1 1\n line 2 2\n line 3 3\n line 4 4\n@@ -182,7 +177,7 @@\n line 11 1\n line 12 2\n line 13 3\n-line 14 4\n+line 14 4!\n line 15 0\n line 16 1\n line 0 2\n@@ -205,12 +200,11 @@\n line 0 4\n line 1 0\n line 2 1\n-line 3 2\n+line 3 2!\n line 4 3\n line 5 4\n line 6 0\n line 7 1\n-line 8 2\n line 9 3\n line 10 4\n line 11 0\n@@ -228,7 +222,7 @@\n line 6 2\n line 7 3\n line 8 4\n-line 9 0\n+line 9 0!\n line 10 1\n line 11 2\n line 12 3\n@@ -251,7 +245,6 @@\n line 12 0\n line 13 1\n line 14 2\n-line 15 3\n line 16 4\n line 0 0\n line 1 1\n@@ -274,7 +267,7 @@\n line 1 3\n line 2 4\n line 3 0\n-line 4 1\n+line 4 1!\n line 5 2\n line 6 3\n line 7 4\n@@ -292,9 +285,8 @@\n line 2 1\n line 3 2\n line 4 3\n-line 5 4\n line 6 0\n line 7 1\n line 8 2\n line 9 3\n-line 10 4\n+line 10 4!\n"
+  ],
+  [
+   "é\r\nb\n",
+   "é\r\nb\n",
+   "@@ -1,2 +1,2 @@\n-é\r\n+é\r\n b\n"
+  ],
+  [
+   "only\n",
+   "other\n",
+   "@@ -1,1 +1,1 @@\n-only\n+other\n"
+  ]
+ ],
+ "tokens": [
+  [
+   {
+    "inputTokens": 100,
+    "cachedReadTokens": 30,
+    "outputTokens": 20,
+    "totalTokens": 120
+   },
+   {
+    "inputTokens": 100,
+    "cachedInputTokens": 30,
+    "outputTokens": 20,
+    "reasoningOutputTokens": 0,
+    "totalTokens": 120
+   }
+  ],
+  [
+   {
+    "inputTokens": 100,
+    "cachedReadTokens": 30,
+    "outputTokens": 20,
+    "totalTokens": 150
+   },
+   {
+    "inputTokens": 130,
+    "cachedInputTokens": 30,
+    "outputTokens": 20,
+    "reasoningOutputTokens": 0,
+    "totalTokens": 150
+   }
+  ],
+  [
+   {
+    "inputTokens": 100,
+    "cachedReadTokens": 30,
+    "outputTokens": 20
+   },
+   {
+    "inputTokens": 130,
+    "cachedInputTokens": 30,
+    "outputTokens": 20,
+    "reasoningOutputTokens": 0,
+    "totalTokens": 150
+   }
+  ],
+  [
+   {},
+   {
+    "inputTokens": 0,
+    "cachedInputTokens": 0,
+    "outputTokens": 0,
+    "reasoningOutputTokens": 0,
+    "totalTokens": 0
+   }
+  ],
+  [
+   {
+    "totalTokens": 9,
+    "thoughtTokens": 3
+   },
+   {
+    "inputTokens": 0,
+    "cachedInputTokens": 0,
+    "outputTokens": 0,
+    "reasoningOutputTokens": 3,
+    "totalTokens": 9
+   }
+  ],
+  [
+   {
+    "inputTokens": 1.5,
+    "outputTokens": 0.25,
+    "cachedReadTokens": null
+   },
+   {
+    "inputTokens": 1.5,
+    "cachedInputTokens": 0,
+    "outputTokens": 0.25,
+    "reasoningOutputTokens": 0,
+    "totalTokens": 1.75
+   }
+  ]
+ ],
+ "redaction": [
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "huntaway",
+     "url": "http://127.0.0.1:1/x",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer s3cr3t-run-token-0123456789"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "docs",
+     "url": "http://127.0.0.1:1/y",
+     "headers": [
+      {
+       "name": "X-Workspace",
+       "value": "/home/ivan/proj"
+      }
+     ]
+    },
+    {
+     "name": "project",
+     "command": "node",
+     "args": [],
+     "env": [
+      {
+       "name": "PROJECT_ROOT",
+       "value": "/home/ivan/proj"
+      },
+      {
+       "name": "NODE_ENV",
+       "value": "production"
+      },
+      {
+       "name": "PORT",
+       "value": "12345678"
+      }
+     ]
+    }
+   ],
+   "texts": [
+    [
+     "the agent said s3cr3t-run-token-0123456789",
+     "the agent said [redacted]"
+    ],
+    [
+     "Bearer s3cr3t-run-token-0123456789 and again s3cr3t-run-token-0123456789",
+     "[redacted] and again [redacted]"
+    ],
+    [
+     "Token abcdefgh and abcdefghijkl and abcdefgh",
+     "Token abcdefgh and abcdefghijkl and abcdefgh"
+    ],
+    [
+     "Bearer two words here",
+     "Bearer two words here"
+    ],
+    [
+     "nothing secret",
+     "nothing secret"
+    ]
+   ],
+   "values": [
+    [
+     {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "commandExecution",
+        "command": "cat /home/ivan/proj/src/a.ts # production build",
+        "cwd": "/home/ivan/proj",
+        "note": "Bearer s3cr3t-run-token-0123456789"
+       },
+       "tokenUsage": {
+        "last": {
+         "totalTokens": 123456789
+        }
+       }
+      }
+     },
+     "{\"method\":\"item/completed\",\"params\":{\"item\":{\"type\":\"commandExecution\",\"command\":\"cat /home/ivan/proj/src/a.ts # production build\",\"cwd\":\"/home/ivan/proj\",\"note\":\"[redacted]\"},\"tokenUsage\":{\"last\":{\"totalTokens\":123456789}}}}"
+    ],
+    [
+     {
+      "key s3cr3t-run-token-0123456789": [
+       "s3cr3t-run-token-0123456789",
+       1,
+       null,
+       true,
+       {
+        "abcdefgh": "abcdefghijkl"
+       }
+      ],
+      "other": 2.5
+     },
+     "{\"key [redacted]\":[\"[redacted]\",1,null,true,{\"abcdefgh\":\"abcdefghijkl\"}],\"other\":2.5}"
+    ],
+    [
+     "abcdefgh",
+     "\"abcdefgh\""
+    ]
+   ]
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "a",
+     "url": "http://a",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "  Token abcdefgh  "
+      },
+      {
+       "name": "AUTHORIZATION",
+       "value": "short"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "b",
+     "url": "http://b",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "abcdefghijkl"
+      },
+      {
+       "name": "Authorization",
+       "value": "Basic abc"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "c",
+     "url": "http://c",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer two words here"
+      }
+     ]
+    }
+   ],
+   "texts": [
+    [
+     "the agent said s3cr3t-run-token-0123456789",
+     "the agent said s3cr3t-run-token-0123456789"
+    ],
+    [
+     "Bearer s3cr3t-run-token-0123456789 and again s3cr3t-run-token-0123456789",
+     "Bearer s3cr3t-run-token-0123456789 and again s3cr3t-run-token-0123456789"
+    ],
+    [
+     "Token abcdefgh and abcdefghijkl and abcdefgh",
+     "Token [redacted] and [redacted] and [redacted]"
+    ],
+    [
+     "Bearer two words here",
+     "[redacted]"
+    ],
+    [
+     "nothing secret",
+     "nothing secret"
+    ]
+   ],
+   "values": [
+    [
+     {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "commandExecution",
+        "command": "cat /home/ivan/proj/src/a.ts # production build",
+        "cwd": "/home/ivan/proj",
+        "note": "Bearer s3cr3t-run-token-0123456789"
+       },
+       "tokenUsage": {
+        "last": {
+         "totalTokens": 123456789
+        }
+       }
+      }
+     },
+     "{\"method\":\"item/completed\",\"params\":{\"item\":{\"type\":\"commandExecution\",\"command\":\"cat /home/ivan/proj/src/a.ts # production build\",\"cwd\":\"/home/ivan/proj\",\"note\":\"Bearer s3cr3t-run-token-0123456789\"},\"tokenUsage\":{\"last\":{\"totalTokens\":123456789}}}}"
+    ],
+    [
+     {
+      "key s3cr3t-run-token-0123456789": [
+       "s3cr3t-run-token-0123456789",
+       1,
+       null,
+       true,
+       {
+        "abcdefgh": "abcdefghijkl"
+       }
+      ],
+      "other": 2.5
+     },
+     "{\"key s3cr3t-run-token-0123456789\":[\"s3cr3t-run-token-0123456789\",1,null,true,{\"[redacted]\":\"[redacted]\"}],\"other\":2.5}"
+    ],
+    [
+     "abcdefgh",
+     "\"[redacted]\""
+    ]
+   ]
+  },
+  {
+   "servers": [],
+   "texts": [
+    [
+     "the agent said s3cr3t-run-token-0123456789",
+     "the agent said s3cr3t-run-token-0123456789"
+    ],
+    [
+     "Bearer s3cr3t-run-token-0123456789 and again s3cr3t-run-token-0123456789",
+     "Bearer s3cr3t-run-token-0123456789 and again s3cr3t-run-token-0123456789"
+    ],
+    [
+     "Token abcdefgh and abcdefghijkl and abcdefgh",
+     "Token abcdefgh and abcdefghijkl and abcdefgh"
+    ],
+    [
+     "Bearer two words here",
+     "Bearer two words here"
+    ],
+    [
+     "nothing secret",
+     "nothing secret"
+    ]
+   ],
+   "values": [
+    [
+     {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "commandExecution",
+        "command": "cat /home/ivan/proj/src/a.ts # production build",
+        "cwd": "/home/ivan/proj",
+        "note": "Bearer s3cr3t-run-token-0123456789"
+       },
+       "tokenUsage": {
+        "last": {
+         "totalTokens": 123456789
+        }
+       }
+      }
+     },
+     "{\"method\":\"item/completed\",\"params\":{\"item\":{\"type\":\"commandExecution\",\"command\":\"cat /home/ivan/proj/src/a.ts # production build\",\"cwd\":\"/home/ivan/proj\",\"note\":\"Bearer s3cr3t-run-token-0123456789\"},\"tokenUsage\":{\"last\":{\"totalTokens\":123456789}}}}"
+    ],
+    [
+     {
+      "key s3cr3t-run-token-0123456789": [
+       "s3cr3t-run-token-0123456789",
+       1,
+       null,
+       true,
+       {
+        "abcdefgh": "abcdefghijkl"
+       }
+      ],
+      "other": 2.5
+     },
+     "{\"key s3cr3t-run-token-0123456789\":[\"s3cr3t-run-token-0123456789\",1,null,true,{\"abcdefgh\":\"abcdefghijkl\"}],\"other\":2.5}"
+    ],
+    [
+     "abcdefgh",
+     "\"abcdefgh\""
+    ]
+   ]
+  }
+ ],
+ "agentServers": [
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "huntaway",
+     "url": "http://127.0.0.1:1/x",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer s3cr3t-run-token-0123456789"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "docs",
+     "url": "http://127.0.0.1:1/y",
+     "headers": [
+      {
+       "name": "X-Workspace",
+       "value": "/home/ivan/proj"
+      }
+     ]
+    },
+    {
+     "name": "project",
+     "command": "node",
+     "args": [],
+     "env": [
+      {
+       "name": "PROJECT_ROOT",
+       "value": "/home/ivan/proj"
+      },
+      {
+       "name": "NODE_ENV",
+       "value": "production"
+      },
+      {
+       "name": "PORT",
+       "value": "12345678"
+      }
+     ]
+    }
+   ],
+   "http": false,
+   "exe": null,
+   "out": "[{\"name\":\"project\",\"command\":\"node\",\"args\":[],\"env\":[{\"name\":\"PROJECT_ROOT\",\"value\":\"/home/ivan/proj\"},{\"name\":\"NODE_ENV\",\"value\":\"production\"},{\"name\":\"PORT\",\"value\":\"12345678\"}]}]",
+   "warnings": [
+    "The agent doesn't take http MCP servers, and the board's launcher isn't known (HUNTAWAY_EXE), so it hasn't the huntaway server.",
+    "The agent doesn't take http MCP servers, and the board's launcher isn't known (HUNTAWAY_EXE), so it hasn't the docs server."
+   ]
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "huntaway",
+     "url": "http://127.0.0.1:1/x",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer s3cr3t-run-token-0123456789"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "docs",
+     "url": "http://127.0.0.1:1/y",
+     "headers": [
+      {
+       "name": "X-Workspace",
+       "value": "/home/ivan/proj"
+      }
+     ]
+    },
+    {
+     "name": "project",
+     "command": "node",
+     "args": [],
+     "env": [
+      {
+       "name": "PROJECT_ROOT",
+       "value": "/home/ivan/proj"
+      },
+      {
+       "name": "NODE_ENV",
+       "value": "production"
+      },
+      {
+       "name": "PORT",
+       "value": "12345678"
+      }
+     ]
+    }
+   ],
+   "http": false,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"name\":\"huntaway\",\"command\":\"/opt/huntaway/bin/huntaway\",\"args\":[\"mcp-stdio\",\"http://127.0.0.1:1/x\"],\"env\":[{\"name\":\"HUNTAWAY_MCP_HEADERS\",\"value\":\"{\\\"Authorization\\\":\\\"Bearer s3cr3t-run-token-0123456789\\\"}\"}]},{\"name\":\"docs\",\"command\":\"/opt/huntaway/bin/huntaway\",\"args\":[\"mcp-stdio\",\"http://127.0.0.1:1/y\"],\"env\":[{\"name\":\"HUNTAWAY_MCP_HEADERS\",\"value\":\"{\\\"X-Workspace\\\":\\\"/home/ivan/proj\\\"}\"}]},{\"name\":\"project\",\"command\":\"node\",\"args\":[],\"env\":[{\"name\":\"PROJECT_ROOT\",\"value\":\"/home/ivan/proj\"},{\"name\":\"NODE_ENV\",\"value\":\"production\"},{\"name\":\"PORT\",\"value\":\"12345678\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "huntaway",
+     "url": "http://127.0.0.1:1/x",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer s3cr3t-run-token-0123456789"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "docs",
+     "url": "http://127.0.0.1:1/y",
+     "headers": [
+      {
+       "name": "X-Workspace",
+       "value": "/home/ivan/proj"
+      }
+     ]
+    },
+    {
+     "name": "project",
+     "command": "node",
+     "args": [],
+     "env": [
+      {
+       "name": "PROJECT_ROOT",
+       "value": "/home/ivan/proj"
+      },
+      {
+       "name": "NODE_ENV",
+       "value": "production"
+      },
+      {
+       "name": "PORT",
+       "value": "12345678"
+      }
+     ]
+    }
+   ],
+   "http": true,
+   "exe": null,
+   "out": "[{\"type\":\"http\",\"name\":\"huntaway\",\"url\":\"http://127.0.0.1:1/x\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer s3cr3t-run-token-0123456789\"}]},{\"type\":\"http\",\"name\":\"docs\",\"url\":\"http://127.0.0.1:1/y\",\"headers\":[{\"name\":\"X-Workspace\",\"value\":\"/home/ivan/proj\"}]},{\"name\":\"project\",\"command\":\"node\",\"args\":[],\"env\":[{\"name\":\"PROJECT_ROOT\",\"value\":\"/home/ivan/proj\"},{\"name\":\"NODE_ENV\",\"value\":\"production\"},{\"name\":\"PORT\",\"value\":\"12345678\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "huntaway",
+     "url": "http://127.0.0.1:1/x",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer s3cr3t-run-token-0123456789"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "docs",
+     "url": "http://127.0.0.1:1/y",
+     "headers": [
+      {
+       "name": "X-Workspace",
+       "value": "/home/ivan/proj"
+      }
+     ]
+    },
+    {
+     "name": "project",
+     "command": "node",
+     "args": [],
+     "env": [
+      {
+       "name": "PROJECT_ROOT",
+       "value": "/home/ivan/proj"
+      },
+      {
+       "name": "NODE_ENV",
+       "value": "production"
+      },
+      {
+       "name": "PORT",
+       "value": "12345678"
+      }
+     ]
+    }
+   ],
+   "http": true,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"type\":\"http\",\"name\":\"huntaway\",\"url\":\"http://127.0.0.1:1/x\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer s3cr3t-run-token-0123456789\"}]},{\"type\":\"http\",\"name\":\"docs\",\"url\":\"http://127.0.0.1:1/y\",\"headers\":[{\"name\":\"X-Workspace\",\"value\":\"/home/ivan/proj\"}]},{\"name\":\"project\",\"command\":\"node\",\"args\":[],\"env\":[{\"name\":\"PROJECT_ROOT\",\"value\":\"/home/ivan/proj\"},{\"name\":\"NODE_ENV\",\"value\":\"production\"},{\"name\":\"PORT\",\"value\":\"12345678\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "a",
+     "url": "http://a",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "  Token abcdefgh  "
+      },
+      {
+       "name": "AUTHORIZATION",
+       "value": "short"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "b",
+     "url": "http://b",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "abcdefghijkl"
+      },
+      {
+       "name": "Authorization",
+       "value": "Basic abc"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "c",
+     "url": "http://c",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer two words here"
+      }
+     ]
+    }
+   ],
+   "http": false,
+   "exe": null,
+   "out": "[]",
+   "warnings": [
+    "The agent doesn't take http MCP servers, and the board's launcher isn't known (HUNTAWAY_EXE), so it hasn't the a server.",
+    "The agent doesn't take http MCP servers, and the board's launcher isn't known (HUNTAWAY_EXE), so it hasn't the b server.",
+    "The agent doesn't take http MCP servers, and the board's launcher isn't known (HUNTAWAY_EXE), so it hasn't the c server."
+   ]
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "a",
+     "url": "http://a",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "  Token abcdefgh  "
+      },
+      {
+       "name": "AUTHORIZATION",
+       "value": "short"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "b",
+     "url": "http://b",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "abcdefghijkl"
+      },
+      {
+       "name": "Authorization",
+       "value": "Basic abc"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "c",
+     "url": "http://c",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer two words here"
+      }
+     ]
+    }
+   ],
+   "http": false,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"name\":\"a\",\"command\":\"/opt/huntaway/bin/huntaway\",\"args\":[\"mcp-stdio\",\"http://a\"],\"env\":[{\"name\":\"HUNTAWAY_MCP_HEADERS\",\"value\":\"{\\\"authorization\\\":\\\"  Token abcdefgh  \\\",\\\"AUTHORIZATION\\\":\\\"short\\\"}\"}]},{\"name\":\"b\",\"command\":\"/opt/huntaway/bin/huntaway\",\"args\":[\"mcp-stdio\",\"http://b\"],\"env\":[{\"name\":\"HUNTAWAY_MCP_HEADERS\",\"value\":\"{\\\"Authorization\\\":\\\"Basic abc\\\"}\"}]},{\"name\":\"c\",\"command\":\"/opt/huntaway/bin/huntaway\",\"args\":[\"mcp-stdio\",\"http://c\"],\"env\":[{\"name\":\"HUNTAWAY_MCP_HEADERS\",\"value\":\"{\\\"Authorization\\\":\\\"Bearer two words here\\\"}\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "a",
+     "url": "http://a",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "  Token abcdefgh  "
+      },
+      {
+       "name": "AUTHORIZATION",
+       "value": "short"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "b",
+     "url": "http://b",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "abcdefghijkl"
+      },
+      {
+       "name": "Authorization",
+       "value": "Basic abc"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "c",
+     "url": "http://c",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer two words here"
+      }
+     ]
+    }
+   ],
+   "http": true,
+   "exe": null,
+   "out": "[{\"type\":\"http\",\"name\":\"a\",\"url\":\"http://a\",\"headers\":[{\"name\":\"authorization\",\"value\":\"  Token abcdefgh  \"},{\"name\":\"AUTHORIZATION\",\"value\":\"short\"}]},{\"type\":\"http\",\"name\":\"b\",\"url\":\"http://b\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"abcdefghijkl\"},{\"name\":\"Authorization\",\"value\":\"Basic abc\"}]},{\"type\":\"http\",\"name\":\"c\",\"url\":\"http://c\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer two words here\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "type": "http",
+     "name": "a",
+     "url": "http://a",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "  Token abcdefgh  "
+      },
+      {
+       "name": "AUTHORIZATION",
+       "value": "short"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "b",
+     "url": "http://b",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "abcdefghijkl"
+      },
+      {
+       "name": "Authorization",
+       "value": "Basic abc"
+      }
+     ]
+    },
+    {
+     "type": "http",
+     "name": "c",
+     "url": "http://c",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer two words here"
+      }
+     ]
+    }
+   ],
+   "http": true,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"type\":\"http\",\"name\":\"a\",\"url\":\"http://a\",\"headers\":[{\"name\":\"authorization\",\"value\":\"  Token abcdefgh  \"},{\"name\":\"AUTHORIZATION\",\"value\":\"short\"}]},{\"type\":\"http\",\"name\":\"b\",\"url\":\"http://b\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"abcdefghijkl\"},{\"name\":\"Authorization\",\"value\":\"Basic abc\"}]},{\"type\":\"http\",\"name\":\"c\",\"url\":\"http://c\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer two words here\"}]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "name": "only-stdio",
+     "command": "x",
+     "args": [
+      "a"
+     ],
+     "env": []
+    }
+   ],
+   "http": false,
+   "exe": null,
+   "out": "[{\"name\":\"only-stdio\",\"command\":\"x\",\"args\":[\"a\"],\"env\":[]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "name": "only-stdio",
+     "command": "x",
+     "args": [
+      "a"
+     ],
+     "env": []
+    }
+   ],
+   "http": false,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"name\":\"only-stdio\",\"command\":\"x\",\"args\":[\"a\"],\"env\":[]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "name": "only-stdio",
+     "command": "x",
+     "args": [
+      "a"
+     ],
+     "env": []
+    }
+   ],
+   "http": true,
+   "exe": null,
+   "out": "[{\"name\":\"only-stdio\",\"command\":\"x\",\"args\":[\"a\"],\"env\":[]}]",
+   "warnings": []
+  },
+  {
+   "servers": [
+    {
+     "name": "only-stdio",
+     "command": "x",
+     "args": [
+      "a"
+     ],
+     "env": []
+    }
+   ],
+   "http": true,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[{\"name\":\"only-stdio\",\"command\":\"x\",\"args\":[\"a\"],\"env\":[]}]",
+   "warnings": []
+  },
+  {
+   "servers": [],
+   "http": false,
+   "exe": null,
+   "out": "[]",
+   "warnings": []
+  },
+  {
+   "servers": [],
+   "http": false,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[]",
+   "warnings": []
+  },
+  {
+   "servers": [],
+   "http": true,
+   "exe": null,
+   "out": "[]",
+   "warnings": []
+  },
+  {
+   "servers": [],
+   "http": true,
+   "exe": "/opt/huntaway/bin/huntaway",
+   "out": "[]",
+   "warnings": []
+  }
+ ],
+ "inputs": [
+  [
+   "{\"type\":\"user\",\"uuid\":\"u1\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}",
+   {
+    "type": "user",
+    "id": "u1",
+    "text": "Hello"
+   }
+  ],
+  [
+   "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"A\"},{\"type\":\"image\"},{\"type\":\"text\",\"text\":\"\"},{\"text\":\"B\"},\"C\"]}}",
+   {
+    "type": "user",
+    "id": "",
+    "text": "A\n\n\n\nB"
+   }
+  ],
+  [
+   "{\"type\":\"user\",\"uuid\":3,\"message\":\"no content\"}",
+   {
+    "type": "user",
+    "id": "",
+    "text": ""
+   }
+  ],
+  [
+   "{\"type\":\"user\"}",
+   {
+    "type": "user",
+    "id": "",
+    "text": ""
+   }
+  ],
+  [
+   "{\"type\":\"control_request\",\"request_id\":\"stop-1\",\"request\":{\"subtype\":\"interrupt\"}}",
+   {
+    "type": "interrupt"
+   }
+  ],
+  [
+   "{\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\"}}",
+   null
+  ],
+  [
+   "{\"type\":\"codex_response\",\"id\":1,\"result\":{\"decision\":\"accept\"}}",
+   {
+    "type": "response",
+    "id": 1,
+    "result": {
+     "decision": "accept"
+    }
+   }
+  ],
+  [
+   "{\"type\":\"codex_response\",\"id\":\"x\",\"error\":{\"message\":\"no\"},\"result\":null}",
+   {
+    "type": "response",
+    "id": "x",
+    "result": null,
+    "error": {
+     "message": "no"
+    }
+   }
+  ],
+  [
+   "{\"type\":\"codex_response\",\"id\":null}",
+   {
+    "type": "response",
+    "id": null
+   }
+  ],
+  [
+   "{\"type\":\"codex_response\",\"result\":{}}",
+   null
+  ],
+  [
+   "{\"type\":\"other\"}",
+   null
+  ],
+  [
+   "[\"user\"]",
+   null
+  ],
+  [
+   "not json",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "   ",
+   null
+  ]
+ ],
+ "specs": [
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ],
+      "extra": 1
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ]
+   }
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": "s1",
+    "model": "m",
+    "effort": "high",
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [],
+    "extra": "ignored"
+   },
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": "s1",
+    "model": "m",
+    "effort": "high",
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": []
+   }
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ],
+      "extra": 1
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": 3,
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ],
+      "extra": 1
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": "true",
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ],
+      "extra": 1
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "a",
+     1
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://x/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ],
+      "extra": 1
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [
+       "serve"
+      ],
+      "env": [
+       {
+        "name": "T",
+        "value": "t"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "both",
+      "command": "c",
+      "args": [],
+      "env": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "x",
+      "url": "u",
+      "headers": [
+       {
+        "name": "a"
+       }
+      ]
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "m",
+    "effort": null,
+    "mode": "default",
+    "system_prompt": "",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "sse",
+      "name": "x",
+      "url": "u",
+      "headers": []
+     }
+    ],
+    "extra": "ignored"
+   },
+   null
+  ],
+  [
+   [],
+   null
+  ],
+  [
+   null,
+   null
+  ]
+ ],
+ "inits": [
+  {
+   "raw": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "loadSession": true,
+     "sessionCapabilities": {
+      "resume": {}
+     },
+     "mcpCapabilities": {
+      "http": true,
+      "sse": false
+     }
+    }
+   },
+   "decoded": true,
+   "resume": true,
+   "load": true,
+   "http": true
+  },
+  {
+   "raw": {
+    "agentCapabilities": {
+     "loadSession": false,
+     "sessionCapabilities": {
+      "resume": null
+     }
+    }
+   },
+   "decoded": true,
+   "resume": false,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": {
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "resume": false
+     },
+     "mcpCapabilities": {
+      "http": null
+     }
+    }
+   },
+   "decoded": true,
+   "resume": true,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": {
+    "agentCapabilities": {
+     "loadSession": "yes"
+    }
+   },
+   "decoded": false,
+   "resume": false,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": {
+    "agentCapabilities": null,
+    "agentInfo": {
+     "name": "x",
+     "version": 2
+    }
+   },
+   "decoded": false,
+   "resume": false,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": {
+    "protocolVersion": "1"
+   },
+   "decoded": false,
+   "resume": false,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": {},
+   "decoded": true,
+   "resume": false,
+   "load": false,
+   "http": false
+  },
+  {
+   "raw": null,
+   "decoded": false,
+   "resume": false,
+   "load": false,
+   "http": false
+  }
+ ],
+ "listings": [
+  [
+   "\n{\"models\":[{\"id\":\"gemini-3-pro\",\"name\":\"Gemini 3 Pro\",\"description\":\"The smartest\"},{\"id\":\"gemini-3-flash\",\"name\":\"Gemini 3 Flash\",\"description\":null}],\"current\":\"gemini-3-flash\",\"efforts\":[\"low\",\"high\"],\"default_effort\":\"high\"}\n",
+   [
+    {
+     "id": "gemini-3-pro",
+     "name": "Gemini 3 Pro",
+     "description": "The smartest",
+     "is_default": false,
+     "efforts": [
+      "low",
+      "high"
+     ],
+     "default_effort": "high"
+    },
+    {
+     "id": "gemini-3-flash",
+     "name": "Gemini 3 Flash",
+     "description": null,
+     "is_default": true,
+     "efforts": [
+      "low",
+      "high"
+     ],
+     "default_effort": "high"
+    }
+   ]
+  ],
+  [
+   "noise\n{\"models\":[],\"current\":null,\"efforts\":[],\"default_effort\":null}",
+   []
+  ],
+  [
+   "{\"models\":\"no\"}",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "{\"models\":[{\"id\":\"a\",\"name\":\"A\"}],\"current\":\"a\",\"efforts\":[],\"default_effort\":null}",
+   null
+  ],
+  [
+   "{\"models\":[{\"id\":\"a\",\"name\":\"A\",\"description\":null}],\"efforts\":[],\"default_effort\":null}\n{\"models\":[],\"current\":null,\"efforts\":[\"x\"],\"default_effort\":\"x\"}",
+   []
+  ],
+  [
+   "  \n{\"models\":[{\"id\":\"a\",\"name\":\"A\",\"description\":\"d\",\"extra\":1}],\"current\":\"b\",\"efforts\":[\"low\"],\"default_effort\":\"low\",\"more\":true}",
+   [
+    {
+     "id": "a",
+     "name": "A",
+     "description": "d",
+     "is_default": false,
+     "efforts": [
+      "low"
+     ],
+     "default_effort": "low"
+    }
+   ]
+  ]
+ ],
+ "signIns": [
+  [
+   null,
+   "Antigravity isn't signed in: sign in by running `agy` once"
+  ],
+  [
+   "",
+   "Antigravity isn't signed in: sign in by running `agy` once"
+  ],
+  [
+   "agy acp",
+   "Antigravity isn't signed in: sign in by running `agy` once"
+  ],
+  [
+   "agy",
+   "Antigravity isn't signed in: sign in by running `agy` once"
+  ],
+  [
+   "my-agent --acp",
+   "my-agent isn't signed in: sign in by running it once by itself"
+  ],
+  [
+   "'/opt/x y/agent' acp",
+   "/opt/x y/agent isn't signed in: sign in by running it once by itself"
+  ]
+ ],
+ "mcpJsons": [
+  [
+   {
+    "a": {
+     "command": "x"
+    },
+    "b": null,
+    "c": {
+     "type": "http"
+    },
+    "d": "no"
+   },
+   "[{\"name\":\"a\",\"command\":\"x\",\"args\":[],\"env\":[]}]"
+  ],
+  [
+   {
+    "gh": {
+     "command": "my-gh",
+     "args": [
+      "serve"
+     ],
+     "env": {
+      "TOKEN": "t"
+     }
+    },
+    "huntaway": {
+     "type": "http",
+     "url": "http://elsewhere"
+    },
+    "sentry": {
+     "type": "streamable-http",
+     "url": "https://mcp.sentry.dev",
+     "headers": {
+      "Authorization": "k"
+     }
+    },
+    "old": {
+     "type": "sse",
+     "url": "http://sse"
+    },
+    "odd": {
+     "type": "stdio"
+    },
+    "typed": {
+     "type": "stdio",
+     "command": "t",
+     "args": []
+    },
+    "badArgs": {
+     "command": "x",
+     "args": [
+      1
+     ]
+    },
+    "badEnv": {
+     "command": "x",
+     "env": {
+      "A": 1
+     }
+    },
+    "nullHeaders": {
+     "type": "http",
+     "url": "u",
+     "headers": null
+    },
+    "nullType": {
+     "type": null,
+     "command": "x"
+    },
+    "httpCommand": {
+     "type": "http",
+     "command": "x"
+    },
+    "extra": {
+     "command": "x",
+     "cwd": "/c",
+     "timeout": 5
+    }
+   },
+   "[{\"name\":\"gh\",\"command\":\"my-gh\",\"args\":[\"serve\"],\"env\":[{\"name\":\"TOKEN\",\"value\":\"t\"}]},{\"type\":\"http\",\"name\":\"huntaway\",\"url\":\"http://elsewhere\",\"headers\":[]},{\"type\":\"http\",\"name\":\"sentry\",\"url\":\"https://mcp.sentry.dev\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"k\"}]},{\"name\":\"typed\",\"command\":\"t\",\"args\":[],\"env\":[]},{\"name\":\"extra\",\"command\":\"x\",\"args\":[],\"env\":[]}]"
+  ],
+  [
+   {},
+   "[]"
+  ]
+ ]
+}

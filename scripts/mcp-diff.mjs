@@ -19,22 +19,31 @@
 //   --only <regex>    only the cases whose name matches
 //   --keep            leave the servers running
 //   --quiet           print only what differs, and the totals
+//   --show <regex>    print what the Rust host answered the cases whose name matches
 //
 // A case is a request to each of its `servers` for each of its `runs` (and each of its `auths`: "run", the default,
 // the run's own secret; "none"; "board", the board token; "other", another run's secret): `method` (default POST),
 // `body` (JSON) or `raw` (text), or `call` (a `tools/call`'s params, sent with id 7), `accept` (default
 // application/json), `lastEventId`. What is compared is the status, the content type, the `allow` header and the body:
 // JSON as its text (so key order counts), an event stream as its events, keepalives and progress left out and a call's
-// id in an event id as "<call>". A `known` difference is reported apart, with why; it fails the run once the two agree.
+// id in an event id as "<call>", a tool's JSON text value by value. A case's `ignore` replaces in both answers "<uuid>"
+// (ids the hosts made), "<data-dir>" (each host's data folder), "<id8>" (8-hex ids) or a regular expression, as the
+// cases run in order on both boards (reads, then changes). A `known` difference is reported apart, with why; it fails the run once the two agree.
 //
 // The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
 // `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
 // The file's `fake_desktop: true` runs both hosts with test-server.sh's --fake-desktop (the fake Cua Driver, an
-// unlocked screen, a driver release on an unreachable port), and its `setup` ([[method, payload]…]) is called on both
-// hosts (`huntaway rpc`) before the cases, in order: `desktop.setEnabled`, say, so runs get the `desktop` server (R7.8).
+// unlocked screen, a driver release on an unreachable port), and its `calls` ([[method, payload]…]) are made on both
+// hosts before the cases, in order: `desktop.setEnabled`, say, so runs get the `desktop` server (R7.8).
 // Its `fake_docker: true` runs both hosts with --fake-docker (Spaces on packages/testing's fake Docker, each host its
 // own) and one fake spacesd for both (scripts/fake-spacesd.mjs), never this machine's Docker (R7.9); its `mask`
 // ([regex…]) has each match in a body's strings read as "<masked>" on both sides (a Space's id, a time, a ticket).
+//
+// A cases file may have a `setup` (R7.6's learning cases): `experiments` switched on on both hosts
+// (`host.updateSettings`), `subjects` (by a run's task name: a learning subject of no project whose thread that task
+// is, `{ name, scope }`), and `files` (by a run's task name: files written in that task's own folder, documents/<task
+// id>, by their paths in it). `mask_times` reads every time (`2026-…T…Z`) in an answer as "<time>", so the answers of
+// calls that record when they were made compare.
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
 import { execFileSync, spawn } from "node:child_process"
@@ -67,6 +76,7 @@ function parseArgs(argv) {
     else if (a === "--only") o.only = new RegExp(next())
     else if (a === "--keep") o.keep = true
     else if (a === "--quiet") o.quiet = true
+    else if (a === "--show") o.show = new RegExp(next())
     else if (a === "-h" || a === "--help") {
       const lines = fs
         .readFileSync(fileURLToPath(import.meta.url), "utf8")
@@ -103,15 +113,6 @@ function startServer(args, env = process.env) {
   return readEnv(dir)
 }
 
-/** One RPC on a test server, through `huntaway rpc`. */
-function rpc(host, method, payload) {
-  execFileSync(path.join(root, "apps/server/bin/huntaway"), ["rpc", "--env", host.env, method, JSON.stringify(payload ?? null)], {
-    cwd: root,
-    stdio: ["ignore", "ignore", "inherit"],
-    timeout: PATIENCE,
-  })
-}
-
 function stopServer(host) {
   try {
     execFileSync(testServer, ["stop", host.dataDir], { cwd: root, stdio: ["ignore", "ignore", "inherit"] })
@@ -145,7 +146,7 @@ const mcpRun = (given) => {
  * The cases' tasks and runs, on the board of the (running) server at `dir`: a task of each kind of the demo profile,
  * a live run of each case's run, and its folder.
  */
-function addRuns(dir, runs) {
+function addRuns(dir, runs, setup = {}) {
   const db = new DatabaseSync(path.join(dir, "board.db"), { timeout: 5000 })
   try {
     const profile = db.prepare("SELECT id FROM profiles ORDER BY created_at LIMIT 1").get()?.id
@@ -191,6 +192,23 @@ function addRuns(dir, runs) {
       fs.mkdirSync(folder, { recursive: true })
       if (r.mcp_run) fs.writeFileSync(path.join(folder, "mcp-run.json"), JSON.stringify(mcpRun(r.mcp_run)))
     }
+    // A learning subject of no project for each task `setup.subjects` names, its thread that task.
+    for (const [name, subject] of Object.entries(setup.subjects ?? {})) {
+      const task = tasks[name] ?? usage(`setup subject ${name}'s task isn't one of ${Object.keys(tasks).join(", ")}`)
+      const id = runId(`subject ${name}`)
+      db.prepare(
+        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, task_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
+      ).run(id, profile, subject.name, subject.scope ?? "", task, AT, AT)
+      db.prepare("UPDATE tasks SET learning_subject_id = ? WHERE id = ?").run(id, task)
+    }
+    for (const [name, files] of Object.entries(setup.files ?? {})) {
+      const task = tasks[name] ?? usage(`setup files' task ${name} isn't one of ${Object.keys(tasks).join(", ")}`)
+      for (const [rel, text] of Object.entries(files)) {
+        const at = path.join(dir, "documents", task, rel)
+        fs.mkdirSync(path.dirname(at), { recursive: true })
+        fs.writeFileSync(at, text)
+      }
+    }
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
   } finally {
     db.close()
@@ -223,6 +241,23 @@ function expand(c) {
   return out
 }
 
+/** Calls an RPC over HTTP with the board token, failing on anything but a success. */
+async function rpc(host, tag, payload) {
+  const response = await fetch(`${host.url}/api/rpc`, {
+    method: "POST",
+    headers: { "content-type": "application/ndjson", authorization: `Bearer ${host.token}` },
+    body: `${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
+    signal: AbortSignal.timeout(PATIENCE),
+  })
+  const text = await response.text()
+  if (!text.includes('"_tag":"Success"')) throw new Error(`${tag} on ${host.url}: ${text}`)
+}
+
+/** The cases file's `mask_times`. */
+let maskTimes = false
+
+const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g
+
 async function send(host, r) {
   const run = runId(r.run)
   const headers = { accept: r.accept ?? "application/json" }
@@ -241,13 +276,31 @@ async function send(host, r) {
     signal: AbortSignal.timeout(PATIENCE),
   })
   const type = response.headers.get("content-type")
-  const got = await response.text()
+  const raw = ignored(await response.text(), r.ignore ?? [], host)
+  const got = maskTimes ? raw.replace(TIME, "<time>") : raw
   return {
     status: response.status,
     "content-type": type,
     ...(response.headers.get("allow") ? { allow: response.headers.get("allow") } : {}),
     body: type?.includes("text/event-stream") ? events(got) : json(got),
   }
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/**
+ * A response's text with what a case `ignore`s replaced: "<uuid>" every uuid (ids the hosts made), "<data-dir>" the
+ * host's data folder, "<id8>" an 8-character hex id (a tracked item's), any other entry a regular expression, as "…".
+ */
+function ignored(text, ignore, host) {
+  let out = text
+  for (const i of ignore) {
+    if (i === "<uuid>") out = out.replace(UUID, "<uuid>")
+    else if (i === "<data-dir>") out = out.split(host.dataDir).join("<data-dir>")
+    else if (i === "<id8>") out = out.replace(/\b[0-9a-f]{8}\b/g, "<id8>")
+    else out = out.replace(new RegExp(i, "g"), "…")
+  }
+  return out
 }
 
 function json(text) {
@@ -310,6 +363,15 @@ function events(text) {
 /** The paths where `a` and `b` part, with each side's value. */
 function differences(a, b, at = "") {
   if (JSON.stringify(a) === JSON.stringify(b)) return []
+  // A tool's result is JSON in a text: where its values part, rather than the whole text.
+  if (typeof a === "string" && typeof b === "string" && /^[[{]/.test(a) && /^[[{]/.test(b)) {
+    try {
+      const inner = differences(JSON.parse(a), JSON.parse(b), `${at}(json)`)
+      if (inner.length > 0) return inner
+    } catch {
+      // Not JSON: compared as text.
+    }
+  }
   if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
     const ka = Object.keys(a)
     const kb = Object.keys(b)
@@ -331,6 +393,7 @@ async function main() {
   const o = parseArgs(process.argv.slice(2))
   const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
   const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
+  maskTimes = file.mask_times === true
   const started = []
   const site = file.site === undefined ? null : await serveSite(file.site)
   const spacesd = file.fake_docker === true ? await startSpacesd() : null
@@ -354,16 +417,22 @@ async function main() {
       stopServer(source)
     }
     // Once they run: a run a starting server finds with no agent behind it, it ends.
-    addRuns(ts.dataDir, file.runs)
-    addRuns(rust.dataDir, file.runs)
-    for (const [method, payload] of file.setup ?? []) for (const h of [ts, rust]) rpc(h, method, payload)
+    addRuns(ts.dataDir, file.runs, file.setup)
+    addRuns(rust.dataDir, file.runs, file.setup)
+    for (const [method, payload] of file.calls ?? []) for (const h of [ts, rust]) await rpc(h, method, payload)
     ts.site = rust.site = site?.url ?? null
+    const experiments = file.setup?.experiments ?? []
+    if (experiments.length > 0) for (const h of [ts, rust]) await rpc(h, "host.updateSettings", { patch: { experiments } })
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }
     for (const r of requests) {
       const a = masked(await send(ts, r), masks)
       const b = masked(await send(rust, r), masks)
       const diff = differences(a, b)
+      if (o.show?.test(r.name)) {
+        const text = b.body?.result?.content?.[0]?.text
+        console.log(`--- ${r.label}${b.body?.result?.isError ? " (error)" : ""}\n${text ?? JSON.stringify(b.body)}`)
+      }
       if (r.known !== undefined) {
         if (diff.length === 0) {
           t.fixed++

@@ -22,7 +22,9 @@ huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }
 huntaway-update = { path = "../update" }
 huntaway-agents = { path = "../agents" }
+huntaway-assistant = { path = "../assistant" }
 huntaway-shared = { path = "../shared" }
+huntaway-flow = { path = "../flow" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

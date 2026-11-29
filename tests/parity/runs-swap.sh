@@ -2,13 +2,17 @@
 # A run across a switch of hosts (HE-141, R3.5; docs/plan/rust/03-testing.md, Folder): a run one host started goes on
 # under the other, on the same data folder, and is steered, stopped and ended there, with the fake claude.
 #
-#   tests/parity/runs-swap.sh [--keep]
+#   tests/parity/runs-swap.sh [--agent claude|codex] [--keep]
+#
+# With `--agent codex` (R6.1) the seed's config is a Codex one and the servers run the fake codex (`--codex-bin`): the
+# run is `huntaway codex-run` (one host's adapter) under the shim, and the other host follows its Codex lines.
 #
 # Four rounds, each on a fresh `test-server.sh --seed --fake-claude` folder: the first host starts TES-1, whose turn
 # goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
 # the second host (its launch file's binary swapped: `test-server.sh restart`), which re-attaches the run; then the
 # second host steers it, stops it and ends it (runs-swap.mjs finish). TS→TS is the reference; TS→Rust, Rust→TS and
-# Rust→Rust must give its task and thread (normalized).
+# Rust→Rust must give its task and thread (normalized). Then the same four with a dev server in the background
+# (runs-swap.mjs --background, R3.7): the second host shows it, the stop ends it, the next prompt says so.
 #
 # Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers.
 set -euo pipefail
@@ -16,8 +20,15 @@ shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 test_server=$root/scripts/test-server.sh
-keep=""
-[[ ${1:-} == --keep ]] && keep=1
+keep="" agent=claude
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --keep) keep=1 ;;
+    --agent) agent=$2; shift ;;
+    *) echo "usage: runs-swap.sh [--agent claude|codex] [--keep]" >&2; exit 2 ;;
+  esac
+  shift
+done
 work="$(mktemp -d -t runs-swap-XXXXXX)"
 dirs=()
 cleanup() {
@@ -34,22 +45,22 @@ ts_bin=$root/apps/server/bin/huntaway
 rs_bin=$root/target/debug/huntaway-rs
 (cd "$root" && cargo build -q -p huntaway-server -p ia-shim)
 
-# round <name> <first: ts|rust> <second: ts|rust>
+# round <name> <first: ts|rust> <second: ts|rust> [--background]
 round() {
-  local name=$1 first=$2 second=$3 env=$work/$1-env
-  local args=(--seed --fake-claude)
+  local name=$1 first=$2 second=$3 mode=${4:-} env=$work/$1-env
+  local args=(--seed --fake-claude --codex-bin "$root/packages/testing/bin/fake-codex")
   [[ $first == rust ]] && args+=(--rust)
   "$test_server" "${args[@]}" > "$env"
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
   dirs+=("$dir")
-  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env" --agent "$agent" $mode
   local bin=$ts_bin
   [[ $second == rust ]] && bin=$rs_bin
   # The same folder, port and serve arguments, under the other host's binary.
   sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
   "$test_server" restart "$dir" > "$env"
-  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
+  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" --agent "$agent" $mode > "$work/$name.json"
   echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
 }
 
@@ -57,9 +68,19 @@ round ts-ts ts ts
 round ts-rust ts rust
 round rust-ts rust ts
 round rust-rust rust rust
+# The background rounds are fake-claude's (its `fake-dev-server`).
+if [[ $agent == claude ]]; then
+  round bg-ts-ts ts ts --background
+  round bg-ts-rust ts rust --background
+  round bg-rust-ts rust ts --background
+  round bg-rust-rust rust rust --background
+fi
 failed=0
 for r in ts-rust rust-ts rust-rust; do
   echo "== $r against ts-ts"
   node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/ts-ts.json" "$work/$r.json" || failed=1
+  [[ $agent == claude ]] || continue
+  echo "== bg-$r against bg-ts-ts"
+  node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/bg-ts-ts.json" "$work/bg-$r.json" || failed=1
 done
 exit $failed
