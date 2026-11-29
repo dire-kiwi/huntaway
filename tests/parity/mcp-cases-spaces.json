@@ -1,12 +1,7 @@
 {
   "fake_docker": true,
   "setup": [["spaces.setAgentTools", { "enabled": true }]],
-  "mask": [
-    "\\b[0-9a-f]{10}\\b",
-    "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z",
-    "http://127\\.0\\.0\\.1:\\d+",
-    "/api/spaces/v/[0-9a-f]+/"
-  ],
+  "mask": ["\\b[0-9a-f]{10}\\b", "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z", "http://127\\.0\\.0\\.1:\\d+", "/api/spaces/v/[0-9a-f]+/"],
   "runs": {
     "sp": { "task": "thread", "mcp_run": { "spaces": true } },
     "plan": { "task": "plan", "mcp_run": { "spaces": true } },

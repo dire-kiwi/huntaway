@@ -342,6 +342,51 @@ with the gate `serve_when("desktop", …)`: computer use on and a driver found),
 
 #### As built in R7.9: Spaces
 
+`huntaway-machine::spaces` (`rust/machine/src/spaces`) is `apps/server/src/spaces`; `rpc/spaces.rs` (`spaces.*`,
+`signIns.*`) and `rpc/teleport.rs` its RPC groups, `spaces_relay.rs` the viewer's relay (`/api/spaces/v/<ticket>/…`,
+`http.rs`), and `spaces::tools::register` (from `main.rs`) the `spaces` server's eleven tools in their stubs' places.
+
+- **One module per TypeScript file**: `containers` (containers.ts: `docker run`'s arguments, the labels, `docker
+  inspect` read back with serde, the image's Dockerfile and tag), `docker` (Docker.ts: the CLI through `Proc`,
+  `HUNTAWAY_DOCKER`, the same commands, time limits and "the last lines it said"), `spacesd` (spacesd.ts: the
+  `CreateViewerTicket` protobuf by hand, and the relay's header rules, `request_headers`/`response_headers`/
+  `sandboxed_csp`), `driver_mcp` (driverMcp.ts), `agent_files` (agentFiles.ts, JSON as `JSON.stringify(v, null, 2)`
+  writes it), `service::Spaces` (Spaces.ts), `sign_ins` (SignIns.ts over `huntaway_store::rows::sign_in`, the only
+  reader of `password`), `fill` (signInFill.ts: origins, scrubbing and the form's encodings by the `url` crate, which is
+  WHATWG's URL), `tools` (SpacesTools.ts and tools.ts). `Spaces` is the `SpaceAccess` teleport is built over.
+- **The same state as the TS**: no table; a Space is its container. What is being made, started or failed before it had
+  one is in `Spaces`' pending list (a `Vec`, so a Space keeps its place as a JS `Map` keeps it), its work a tokio task
+  per Space (`FiberMap`: a new one, `stop` and `remove` abort the one going; `settled` waits on its `watch`). The health
+  check is tried 121 times a second apart; the driver's MCP sessions are kept by `<space>/<key>` and opened again once
+  on a 404 or 400; relay tickets last an hour (`open_relay`, which `view` uses and the relay's tests call).
+- **HTTP to a Space** is reqwest with no proxy and redirects refused (a policy that errors, so a redirect reads as
+  "spacesd isn't answering", as `redirect: "error"` does); the relay's own client takes none either and passes a
+  redirect back with its `location` kept under the relay. The relay's media socket is dialed with tokio-tungstenite
+  (the viewer's subprotocols asked for, the first answered to the viewer, as `ws` does) and piped frame for frame.
+- **The tools** ask the user through the server's `PermissionHooks` (`ask_rule` with no rule) for `delete_space`,
+  `space_sign_in` and `space_request_sign_ins`; `space_view`'s link names the board by `public_url`, else this server on
+  127.0.0.1 (`main.rs`'s `board_url`). `serve_when("spaces", tools_available)`: off (the default) asks Docker nothing.
+- **Fakes**: `fake-docker` is a binary of huntaway-machine (packages/testing/bin/fake-docker.ts ported, the same state
+  file and knobs), so `cargo test` needs no node; `rust/machine/tests/support/{docker,spacesd}.rs` are fakeDocker and
+  fakeSpacesd (health, the viewer ticket, `/mcp` with its tools and scripted login tab, the teleport service).
+  `scripts/test-server.sh --fake-docker` runs the TS fake on either host over `<data>/fake-docker`, every Space's
+  spacesd on `$HUNTAWAY_FAKE_SPACESD_PORT`; **without it a test server has no Docker at all** (`HUNTAWAY_DOCKER` names
+  a program that isn't there), so no test server reaches this machine's Docker. `scripts/fake-spacesd.mjs` runs
+  packages/testing's fakeSpacesd as a process for both hosts; `wire-diff.mjs --fake-docker` and mcp-diff's
+  `fake_docker: true` start one. wire-diff cases may wait for background work (`until`), and mcp-diff's `mask`
+  normalises a Space's ids, times and tickets.
+- **Not ported**: nothing of the area's behaviour. A Docker that can't be run is worded by `Proc` (`docker version: …`),
+  whose spawn failures are worded as Rust's, not Node's: the same only when Docker runs, or (as on test servers) the
+  program isn't there at all.
+- **Tests**: `rust/machine/tests/spaces.rs` has Spaces.test.ts's three cases and SpacesTools.test.ts's six over
+  `fake-docker` and the fake spacesd (the user's answers from a scripted `McpHooks`: the prompts are `Permissions`'
+  own), and RequestSignIns.test.ts's (a v10 Chrome profile in the board's home, CHIPS left out, a denial, a trimmed
+  approval, the wipe); signInFill.test.ts and plain.test.ts's cases are beside the code; http/spaces.test.ts's relay
+  cases, and its media socket, are `rust/server/tests/spaces_relay.rs`. Wire: `tests/parity/wire-cases-spaces.json`
+  with `--fake-docker` (80 same: the refusals, two Spaces made and ready, sync, views, stop and start, the sign-ins'
+  CRUD, a sign-in typed into the fake's form, deletes). MCP: `tests/parity/mcp-cases-spaces.json` (42 same, both hosts'
+  fake Dockers asked the same commands the same number of times). Not run: a real Docker, Cua's image or spacesd.
+
 Teleport (`huntaway-machine::spaces::teleport`, apps/server/src/spaces/Teleport.ts and teleport/):
 
 - **One module per TypeScript file**: `browsers` (the catalog in the dialog's order, `roots_of`, `Local State` and
@@ -364,9 +409,7 @@ Teleport (`huntaway-machine::spaces::teleport`, apps/server/src/spaces/Teleport.
   their `-wal`/`-shm`) with rusqlite; a row of the wrong shape leaves none, as the TS's decode of the rows does.
   `secret-tool` is behind a `Keyring` trait (`SecretTool` runs it; tests give theirs). gRPC-Web calls refuse
   redirects (reqwest's policy errors, so a redirect reads as "spacesd isn't answering", as `redirect: "error"` does).
-- **Until `Spaces` is on the host**, `rpc::teleport::NoSpaces` is the server's `SpaceAccess`: every Space is
-  `NotFound { what: "space" }`, so `bring` and `remove` of an import whose Space is gone answer as the TS does with no
-  such Space.
+- **Over the server's `Spaces`** (`rpc::Server::new` gives it them as its `SpaceAccess`).
 - **Not ported**: nothing of the area's behaviour. Profile ids sort by a plain case-insensitive compare where the TS
   uses `localeCompare` (the same for profile folder names).
 - **Tests**: teleport/plain.test.ts and crypto.test.ts beside the code (plus Chromium's known `v10` key);

@@ -21,7 +21,11 @@
       "events": 1
     },
     { "name": "spaces.create, no name", "method": "spaces.create", "payload": { "name": "  " } },
-    { "name": "spaces.create, a name too long", "method": "spaces.create", "payload": { "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } },
+    {
+      "name": "spaces.create, a name too long",
+      "method": "spaces.create",
+      "payload": { "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+    },
     { "name": "spaces.create, a config that isn't there", "method": "spaces.create", "payload": { "name": "x", "claude_config_id": "nope" } },
     {
       "name": "spaces.create, a Claude config as Codex's",
@@ -37,7 +41,14 @@
       "made": { "lab": "id" },
       "events": 0
     },
-    { "name": "spaces.create, a second", "method": "spaces.create", "payload": { "name": "Other", "direct": true }, "transports": ["http"], "as": "other", "made": { "other": "id" } },
+    {
+      "name": "spaces.create, a second",
+      "method": "spaces.create",
+      "payload": { "name": "Other", "direct": true },
+      "transports": ["http"],
+      "as": "other",
+      "made": { "other": "id" }
+    },
     {
       "name": "spaces.status, once Lab is ready",
       "method": "spaces.status",
