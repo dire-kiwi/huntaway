@@ -50,12 +50,17 @@ pub(super) fn span_tip(
                     .child(huntaway_a11y::text(t.title.clone())),
             )
         })
-        .child(div().mt(px(4.)).text_color(theme::muted()).child(huntaway_a11y::text(format!(
-            "{label} · {}–{} · {}",
-            chart::clock(start),
-            chart::clock(end),
-            hm(end - start)
-        ))))
+        .child(
+            div()
+                .mt(px(4.))
+                .text_color(theme::muted())
+                .child(huntaway_a11y::text(format!(
+                    "{label} · {}–{} · {}",
+                    chart::clock(start),
+                    chart::clock(end),
+                    hm(end - start)
+                ))),
+        )
         .into_any_element()
 }
 
@@ -224,8 +229,15 @@ pub(super) fn day_timeline(
                             .child(
                                 div()
                                     .text_color(theme::muted())
-                                    .child(huntaway_a11y::text(format!("{} · ", chart::clock(e2.at))))
-                                    .child(div().font_family(theme::MONO).child(huntaway_a11y::text(key)))
+                                    .child(huntaway_a11y::text(format!(
+                                        "{} · ",
+                                        chart::clock(e2.at)
+                                    )))
+                                    .child(
+                                        div()
+                                            .font_family(theme::MONO)
+                                            .child(huntaway_a11y::text(key)),
+                                    )
                                     .flex(),
                             )
                             .child(div().mt(px(2.)).line_clamp(4).child(

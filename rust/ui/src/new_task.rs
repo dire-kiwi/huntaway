@@ -197,7 +197,7 @@ fn str_of<S: serde::Serialize>(v: &S) -> String {
 
 /// The profile a scratch task in no project goes to (`scratchHost`): on the board's own host if it runs agents,
 /// else on the first connected host that does.
-fn scratch_profile(board: &Board, profile: &str) -> Option<(String, String)> {
+pub(crate) fn scratch_profile(board: &Board, profile: &str) -> Option<(String, String)> {
     let can = |h: &huntaway_protocol::host::Host| h.connected && h.agents != Some(false);
     let mut hosts: Vec<&str> = board
         .hosts
@@ -1336,8 +1336,12 @@ impl Render for NewTask {
         let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
 
         // Reads as.
-        let mut reads: Vec<AnyElement> =
-            vec![div().mr(px(2.)).child(huntaway_a11y::text("Reads as")).into_any_element()];
+        let mut reads: Vec<AnyElement> = vec![
+            div()
+                .mr(px(2.))
+                .child(huntaway_a11y::text("Reads as"))
+                .into_any_element(),
+        ];
         if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
             reads.push(
                 chip(

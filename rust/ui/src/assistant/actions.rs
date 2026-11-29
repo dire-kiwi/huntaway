@@ -138,7 +138,9 @@ impl Render for ActionLogView {
                     .text_center()
                     .text_px(13.)
                     .text_color(theme::muted())
-                    .child(huntaway_a11y::text("Nothing yet: calls that a rule asks about or blocks are listed here.")),
+                    .child(huntaway_a11y::text(
+                        "Nothing yet: calls that a rule asks about or blocks are listed here.",
+                    )),
             );
         }
         let mut list = div().flex().flex_col().gap(px(6.));
@@ -221,7 +223,10 @@ impl Render for ActionLogView {
                                     .flex()
                                     .child(huntaway_a11y::text("rule "))
                                     .child(div().mono().child(huntaway_a11y::text(a.rule.clone())))
-                                    .child(huntaway_a11y::text(format!(" ({})", a.decision.as_str()))),
+                                    .child(huntaway_a11y::text(format!(
+                                        " ({})",
+                                        a.decision.as_str()
+                                    ))),
                             )
                             .children(other)
                             .child(div().ml_auto().child(time_ago(&a.created_at))),

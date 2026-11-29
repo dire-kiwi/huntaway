@@ -157,18 +157,25 @@ impl Render for TokenStats {
             },
         );
         let pending = data.pending as usize;
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .child(text(12., 18.).text_color(theme::faint()).child(huntaway_a11y::text("Measure")))
-            .child(measures)
-            .when(pending > 0, |d| {
-                d.child(text(11.5, 17.25).text_color(theme::faint()).child(huntaway_a11y::text(format!(
-                    "{} still being counted",
-                    plural(pending, "finished run is", "finished runs are")
-                ))))
-            });
+        let head =
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    text(12., 18.)
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Measure")),
+                )
+                .child(measures)
+                .when(pending > 0, |d| {
+                    d.child(text(11.5, 17.25).text_color(theme::faint()).child(
+                        huntaway_a11y::text(format!(
+                            "{} still being counted",
+                            plural(pending, "finished run is", "finished runs are")
+                        )),
+                    ))
+                });
         let mut out: Vec<AnyElement> = vec![
             head.into_any_element(),
             token_tiles(&rows, window).into_any_element(),
@@ -542,9 +549,15 @@ fn cache_by_day(data: &TokenData, tip: &Entity<Tip>) -> Option<AnyElement> {
             div()
                 .child(div().mb(px(4.)).child(chart::weekday_day_month(day)))
                 .map(|d| match h {
-                    None => d.child(div().text_color(theme::faint()).child(huntaway_a11y::text("Nothing"))),
+                    None => d.child(
+                        div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("Nothing")),
+                    ),
                     Some(_) => d
-                        .child(div().child(huntaway_a11y::text(format!("{rate_text} cache hit rate"))))
+                        .child(
+                            div().child(huntaway_a11y::text(format!("{rate_text} cache hit rate"))),
+                        )
                         .child(
                             div()
                                 .mt(px(2.))
@@ -987,10 +1000,14 @@ fn tasks(
                     .mb(px(8.))
                     .flex()
                     .child(huntaway_a11y::text("Tasks\u{a0}"))
-                    .child(div().text_color(theme::faint()).child(huntaway_a11y::text(format!(
-                        "· {}, with their reviews, summaries and compactions",
-                        metric.label().to_lowercase()
-                    )))),
+                    .child(
+                        div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text(format!(
+                                "· {}, with their reviews, summaries and compactions",
+                                metric.label().to_lowercase()
+                            ))),
+                    ),
             )
             .child(table(976., head, body, more))
             .into_any_element(),
@@ -1155,11 +1172,19 @@ fn serious_issues(data: &TokenData, window: &Window) -> AnyElement {
                 let (a, b) = cell_of(row, k);
                 let c = auto_col(widths[k], k > 0);
                 if k > 0 && b.is_empty() {
-                    c.child(div().text_color(theme::faint()).child(huntaway_a11y::text(a)))
+                    c.child(
+                        div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text(a)),
+                    )
                 } else {
                     c.child(div().flex_none().child(huntaway_a11y::text(a)))
                         .when(!b.is_empty(), |d| {
-                            d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(b)))
+                            d.child(
+                                div()
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(b)),
+                            )
                         })
                 }
             }))
@@ -1195,17 +1220,30 @@ fn review_table(
         .child(cell(Some(96.), true).child(huntaway_a11y::text(b)))
         .child(cell(Some(112.), true).child(huntaway_a11y::text(c)))
         .child(cell(Some(80.), true).child(huntaway_a11y::text("Serious")));
-    let faint = |s: String| div().text_color(theme::faint()).child(huntaway_a11y::text(s));
+    let faint = |s: String| {
+        div()
+            .text_color(theme::faint())
+            .child(huntaway_a11y::text(s))
+    };
     let body: Vec<AnyElement> = rows_in
         .iter()
         .map(|(key, s)| {
-            let row = body_row(&mut rows)
-                .child(cell(None, false).child(div().min_w_0().truncate().child(huntaway_a11y::text(key.clone()))));
+            let row = body_row(&mut rows).child(
+                cell(None, false).child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(huntaway_a11y::text(key.clone())),
+                ),
+            );
             let row = if implementer {
                 row.child(cell(Some(64.), true).child(huntaway_a11y::text(s.tasks.to_string())))
                     .child(
                         cell(Some(96.), true)
-                            .child(huntaway_a11y::text(format!("{} ", pct(s.first_passed as f64, s.tasks as f64))))
+                            .child(huntaway_a11y::text(format!(
+                                "{} ",
+                                pct(s.first_passed as f64, s.tasks as f64)
+                            )))
                             .child(faint(format!("· {}", s.first_passed))),
                     )
                     .child(cell(Some(112.), true).text_color(theme::muted()).child(
@@ -1219,7 +1257,10 @@ fn review_table(
                 row.child(cell(Some(64.), true).child(huntaway_a11y::text(s.reviews.to_string())))
                     .child(
                         cell(Some(96.), true)
-                            .child(huntaway_a11y::text(format!("{} ", pct(s.with_issues as f64, s.reviews as f64))))
+                            .child(huntaway_a11y::text(format!(
+                                "{} ",
+                                pct(s.with_issues as f64, s.reviews as f64)
+                            )))
                             .child(faint(format!("· {}", s.with_issues))),
                     )
                     .child(cell(Some(112.), true).text_color(theme::muted()).child(

@@ -60,9 +60,7 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
             .role(gpui::Role::Image)
             .aria_label(SharedString::from(summary.clone()))
             .child(crate::a11y::open(
-                Node::new(Role::Image)
-                    .name(summary.clone())
-                    .title(summary),
+                Node::new(Role::Image).name(summary.clone()).title(summary),
             ))
             .children(shown.into_iter().map(|(s, n, _)| {
                 div()
@@ -77,9 +75,7 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
                     .text_color(theme::on_status())
                     .bg(theme::status(s))
                     .child(crate::a11y::text(n.to_string()))
-                    .a11y(
-                        Node::new(Role::Text).attr("data-status", s.id()),
-                    )
+                    .a11y(Node::new(Role::Text).attr("data-status", s.id()))
             }))
             .child(crate::a11y::close()),
     )

@@ -355,7 +355,12 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                             .on_click(move |_, w, cx| f(&full, w, cx))
                             .child(huntaway_a11y::text(p.to_string())),
                     )
-                    .child(div().px(px(4.)).text_color(theme::faint()).child(huntaway_a11y::text("/")))
+                    .child(
+                        div()
+                            .px(px(4.))
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("/")),
+                    )
                     .into_any_element()
             }
         }))
@@ -836,11 +841,9 @@ impl CodeView {
                 .py(px(4.))
                 .text_px(11.5)
                 .when(f.not_utf8 == Some(true), |d| {
-                    d.child(
-                        div()
-                            .text_color(tw::amber_300())
-                            .child(huntaway_a11y::text("Not UTF-8: shown with what couldn't be read replaced.")),
-                    )
+                    d.child(div().text_color(tw::amber_300()).child(huntaway_a11y::text(
+                        "Not UTF-8: shown with what couldn't be read replaced.",
+                    )))
                 })
                 .when(markdown, |d| {
                     d.child(

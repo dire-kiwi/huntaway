@@ -390,18 +390,15 @@ impl RenderOnce for Select {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(
+                    .child(div().truncate().child(crate::a11y::text(
+                        shown.map(|i| options[i].label.clone()).unwrap_or_default(),
+                    )))
+                    .children(options.iter().map(|o| {
                         div()
-                            .truncate()
-                            .child(crate::a11y::text(
-                                shown.map(|i| options[i].label.clone()).unwrap_or_default(),
-                            )),
-                    )
-                    .children(
-                        options
-                            .iter()
-                            .map(|o| div().h_0().overflow_hidden().child(crate::a11y::text(o.label.clone()))),
-                    ),
+                            .h_0()
+                            .overflow_hidden()
+                            .child(crate::a11y::text(o.label.clone()))
+                    })),
             )
             .child(icon(Icon::ChevronDown, 13., theme::alpha(chevron, 0.6)));
         button.style().refine(&self.style);
@@ -525,7 +522,11 @@ impl RenderOnce for Select {
                                         .selected(Some(i) == picked)
                                         .attr("data-value", o.value.clone())
                                         .attr("id", format!("{list_id}-{i}"));
-                                    if disabled { n.attr("aria-disabled", "true") } else { n }
+                                    if disabled {
+                                        n.attr("aria-disabled", "true")
+                                    } else {
+                                        n
+                                    }
                                 })
                         },
                     ))

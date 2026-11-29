@@ -281,9 +281,9 @@ impl SettingsPage {
                     Toggle::new(
                         SharedString::from(format!("space-agent-tools-{host_id}")),
                         st.agent_tools,
-                        div().child(
-                            huntaway_a11y::text("Let agents on this host make and use Spaces (from their next run)"),
-                        ),
+                        div().child(huntaway_a11y::text(
+                            "Let agents on this host make and use Spaces (from their next run)",
+                        )),
                     )
                     .on_change(move |v, _, cx| {
                         act(
@@ -589,7 +589,12 @@ impl SettingsPage {
                                         .child(spinner(11., detail_color)),
                                 )
                             })
-                            .child(div().min_w_0().truncate().child(huntaway_a11y::text(detail))),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(huntaway_a11y::text(detail)),
+                            ),
                     ),
             )
             .child(

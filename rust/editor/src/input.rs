@@ -15,10 +15,10 @@ use gpui::{
 };
 
 use crate::buffer::{Buffer, Selection};
-use huntaway_a11y::{A11yExt as _, Node, Request, Role};
 use crate::completion::{CompletionSource, Completions};
 use crate::element::{Layout, TextElement};
 use crate::style::{InputStyle, MONO, MenuColors};
+use huntaway_a11y::{A11yExt as _, Node, Request, Role};
 
 actions!(
     text_input,

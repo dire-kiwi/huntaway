@@ -320,12 +320,9 @@ impl TaskView {
                         .line_height(px(17.25))
                         .text_color(theme::faint())
                         .child(icon(Icon::Pin, 11., theme::faint()))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .child(huntaway_a11y::text("Set by hand, so it doesn't follow your messages.")),
-                        )
+                        .child(div().min_w_0().flex_1().child(huntaway_a11y::text(
+                            "Set by hand, so it doesn't follow your messages.",
+                        )))
                         .child(
                             div()
                                 .id("unpin-title")
@@ -697,7 +694,11 @@ impl TaskView {
                 .items_center()
                 .gap(px(8.))
                 .text_px(12.)
-                .child(div().text_color(theme::faint()).child(huntaway_a11y::text("Resolution")))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Resolution")),
+                )
                 .child(seg)
         });
         let body = div()
@@ -951,11 +952,12 @@ impl TaskView {
                 .flex_col()
                 .gap(px(4.))
                 .child(note(text))
-                .children(
-                    task.work_dir
-                        .clone()
-                        .map(|w| row("Folder", div().mono().text_px(11.).child(huntaway_a11y::text(w)))),
-                );
+                .children(task.work_dir.clone().map(|w| {
+                    row(
+                        "Folder",
+                        div().mono().text_px(11.).child(huntaway_a11y::text(w)),
+                    )
+                }));
             out.push(section("Scratch", None, Some(body.into_any_element())).into_any_element());
         }
         if fx.pens_thread {
@@ -1720,11 +1722,9 @@ impl TaskView {
             );
         }
         if checks.more_failed > 0 {
-            list = list.child(
-                div()
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!("and {} more", checks.more_failed))),
-            );
+            list = list.child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                format!("and {} more", checks.more_failed),
+            )));
         }
         let sent = self.details.sent_head.as_deref() == Some(checks.head.as_str());
         Some(
@@ -1789,7 +1789,10 @@ impl TaskView {
                                     .ml_auto()
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(huntaway_a11y::text(format!("{} still running", checks.pending))),
+                                    .child(huntaway_a11y::text(format!(
+                                        "{} still running",
+                                        checks.pending
+                                    ))),
                             )
                         }),
                 )
@@ -1851,11 +1854,10 @@ impl TaskView {
                 WorktreeState::None => theme::muted().into(),
             };
             let busy = self.details.worktree_busy || task.running;
-            let mut col = div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(row("State", div().text_color(color).child(huntaway_a11y::text(state))));
+            let mut col = div().flex().flex_col().gap(px(4.)).child(row(
+                "State",
+                div().text_color(color).child(huntaway_a11y::text(state)),
+            ));
             if let Some(b) = &task.branch {
                 col = col.child(row(
                     "Branch",
@@ -1870,7 +1872,13 @@ impl TaskView {
                 ));
             }
             if let Some(b) = &task.base_branch {
-                col = col.child(row("Base", div().mono().text_px(11.5).child(huntaway_a11y::text(b.clone()))));
+                col = col.child(row(
+                    "Base",
+                    div()
+                        .mono()
+                        .text_px(11.5)
+                        .child(huntaway_a11y::text(b.clone())),
+                ));
             }
             if let Some(p) = &task.worktree_path {
                 let path = p.clone();
@@ -2075,7 +2083,10 @@ impl TaskView {
                 .child(row(
                     "Session",
                     match &task.session_id {
-                        Some(s) => div().mono().text_px(11.).child(huntaway_a11y::text(s.clone())),
+                        Some(s) => div()
+                            .mono()
+                            .text_px(11.)
+                            .child(huntaway_a11y::text(s.clone())),
                         None => div().child(huntaway_a11y::text("—")),
                     },
                 ))

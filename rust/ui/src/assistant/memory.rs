@@ -1055,12 +1055,16 @@ impl MemoryView {
             .px(px(16.))
             .py(px(8.))
             .text_px(12.5)
-            .child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
-                "{} · {}, {}",
-                commit.message,
-                commit.author,
-                crate::automations::text::locale_string(&commit.date)
-            ))))
+            .child(
+                div()
+                    .text_color(theme::muted())
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {}, {}",
+                        commit.message,
+                        commit.author,
+                        crate::automations::text::locale_string(&commit.date)
+                    ))),
+            )
             .child(
                 div()
                     .ml_auto()
@@ -1119,11 +1123,9 @@ impl MemoryView {
             Some(d) => {
                 let lines: Vec<&str> = d.diff.split('\n').filter(|l| !is_header(l)).collect();
                 if lines.concat().trim().is_empty() {
-                    body = body.child(
-                        div()
-                            .text_color(theme::muted())
-                            .child(huntaway_a11y::text(format!("No changes to {} in this commit.", self.path))),
-                    );
+                    body = body.child(div().text_color(theme::muted()).child(huntaway_a11y::text(
+                        format!("No changes to {} in this commit.", self.path),
+                    )));
                 } else {
                     for l in lines {
                         let (bg, fg): (Option<Hsla>, Hsla) = if l.starts_with('+') {
@@ -1183,7 +1185,9 @@ impl Render for MemoryView {
                 .text_color(theme::muted())
                 .child(match error {
                     Some(e) => div()
-                        .child(huntaway_a11y::text(format!("Couldn't open the assistant's memory: {e}")))
+                        .child(huntaway_a11y::text(format!(
+                            "Couldn't open the assistant's memory: {e}"
+                        )))
                         .into_any_element(),
                     None => spinner(14., theme::muted()),
                 });

@@ -725,7 +725,9 @@ impl EditorBlock {
                 .child(icon(Icon::Loader2, 10., theme::faint()))
                 .child(huntaway_a11y::text("language server"))
                 .into_any_element(),
-            Status::None(_) => small(div()).child(huntaway_a11y::text("no language server")).into_any_element(),
+            Status::None(_) => small(div())
+                .child(huntaway_a11y::text("no language server"))
+                .into_any_element(),
             Status::Closed(why) => {
                 let session = self.session.clone();
                 div()

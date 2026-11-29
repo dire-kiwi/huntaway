@@ -359,7 +359,13 @@ impl SettingsPage {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(huntaway_a11y::text(a.name.clone()))),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .medium()
+                            .child(huntaway_a11y::text(a.name.clone())),
+                    ),
             )
             .child(
                 div()
@@ -368,7 +374,10 @@ impl SettingsPage {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!("{} · {detail}", text::trigger_text(&a.trigger, tz)))),
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {detail}",
+                        text::trigger_text(&a.trigger, tz)
+                    ))),
             );
         let run_button = {
             let (this, state, id, host, a, client) = (
@@ -515,12 +524,18 @@ impl SettingsPage {
                 let (status, color) = run_status(run);
                 line = line
                     .child(small(format!("Last {word} {}:", time_ago(&run.created_at))))
-                    .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
-                    .children(
-                        run.task
-                            .as_ref()
-                            .map(|t| div().min_w_0().truncate().child(huntaway_a11y::text(t.key.clone()))),
-                    );
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(color)
+                            .child(huntaway_a11y::text(status)),
+                    )
+                    .children(run.task.as_ref().map(|t| {
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(huntaway_a11y::text(t.key.clone()))
+                    }));
             }
             None => {
                 line = line.child(div().child(if webhook {
@@ -547,7 +562,12 @@ impl SettingsPage {
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child(huntaway_a11y::text("Off")));
+            line = line.child(
+                div()
+                    .ml_auto()
+                    .flex_none()
+                    .child(huntaway_a11y::text("Off")),
+            );
         }
         let _ = window;
         div()
@@ -641,7 +661,11 @@ impl SettingsPage {
                             div()
                                 .flex()
                                 .gap(px(3.))
-                                .child(div().font_family(theme::MONO).child(huntaway_a11y::text(t.key.clone())))
+                                .child(
+                                    div()
+                                        .font_family(theme::MONO)
+                                        .child(huntaway_a11y::text(t.key.clone())),
+                                )
                                 .child(huntaway_a11y::text(t.title.clone())),
                         )
                         .into_any_element()
@@ -672,7 +696,12 @@ impl SettingsPage {
                                     .text_color(theme::faint())
                                     .child(source_label(r.source)),
                             )
-                            .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(color)
+                                    .child(huntaway_a11y::text(status)),
+                            )
                             .children(r.event.clone().map(|e| {
                                 div()
                                     .flex_none()
@@ -701,7 +730,12 @@ impl SettingsPage {
                         r.detail
                             .clone()
                             .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(huntaway_a11y::text(d))),
+                            .map(|d| {
+                                div()
+                                    .pl(px(136.))
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(d))
+                            }),
                     ),
             );
         }

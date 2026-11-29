@@ -1085,7 +1085,10 @@ impl TaskBoard {
             BoardKind::Project { project_id, .. } => Some(project_id.clone()),
             _ => None,
         };
-        let can_add = !tasks.projects.is_empty() || matches!(self.kind, BoardKind::Profile { .. });
+        // A profile's board takes scratch tasks only where a host of the profile runs agents (`scratchHost`).
+        let can_add = !tasks.projects.is_empty()
+            || matches!(&self.kind, BoardKind::Profile { name, .. }
+                if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some());
         div()
             .flex()
             .flex_none()
@@ -1287,7 +1290,9 @@ impl Render for TaskBoard {
             View::Triage => div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child(huntaway_a11y::text("Triage is not yet on this server: it comes with threads."))
+                .child(huntaway_a11y::text(
+                    "Triage is not yet on this server: it comes with threads.",
+                ))
                 .into_any_element(),
             // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
@@ -1297,7 +1302,9 @@ impl Render for TaskBoard {
                     div()
                         .p(px(32.))
                         .text_color(theme::muted())
-                        .child(huntaway_a11y::text("The graph view of this board comes with G2.3."))
+                        .child(huntaway_a11y::text(
+                            "The graph view of this board comes with G2.3.",
+                        ))
                         .into_any_element()
                 }),
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),

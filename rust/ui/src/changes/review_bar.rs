@@ -228,11 +228,12 @@ impl ChangesView {
                                     "No comments added yet".into()
                                 })
                                 .when(!unfinished.is_empty(), |d| {
-                                    d.child(
-                                        div()
-                                            .text_color(tw::amber_300())
-                                            .child(huntaway_a11y::text(format!("· {} being written", unfinished.len()))),
-                                    )
+                                    d.child(div().text_color(tw::amber_300()).child(
+                                        huntaway_a11y::text(format!(
+                                            "· {} being written",
+                                            unfinished.len()
+                                        )),
+                                    ))
                                 }),
                         )
                         .child(
@@ -241,7 +242,9 @@ impl ChangesView {
                                 .truncate()
                                 .text_px(11.)
                                 .text_color(theme::faint())
-                                .child(huntaway_a11y::text("also in the thread's composer, to send with a message")),
+                                .child(huntaway_a11y::text(
+                                    "also in the thread's composer, to send with a message",
+                                )),
                         )
                         .child(
                             div()

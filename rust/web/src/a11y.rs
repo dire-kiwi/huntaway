@@ -66,8 +66,13 @@ fn frame_json(tree: &Tree) -> String {
         .map(|(placed, path)| {
             let n = &placed.node;
             let (tag, role) = n.role.tag();
-            let shows = placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
-            let b = if shows { placed.clip } else { gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.))) };
+            let shows =
+                placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
+            let b = if shows {
+                placed.clip
+            } else {
+                gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.)))
+            };
             let mut v = json!({
                 "p": path,
                 "u": placed.parent.map_or(-1, |p| p as i64),
@@ -103,7 +108,12 @@ fn frame_json(tree: &Tree) -> String {
             if let Some(s) = &n.placeholder {
                 set("ph", s.as_ref().into());
             }
-            for (k, val) in [("c", n.checked), ("se", n.selected), ("ex", n.expanded), ("pr", n.pressed)] {
+            for (k, val) in [
+                ("c", n.checked),
+                ("se", n.selected),
+                ("ex", n.expanded),
+                ("pr", n.pressed),
+            ] {
                 if let Some(b) = val {
                     set(k, b.into());
                 }
@@ -177,10 +187,17 @@ pub fn install(cx: &mut App) {
 
 /// Gives `request` to the handler of the node at `path` in the last frame. False while the app is busy (a11y.js asks
 /// again on the next frame); true once it's done, or when there's no such node.
-fn deliver(app: &Rc<RefCell<AsyncApp>>, window: AnyWindowHandle, path: &str, request: &Request) -> bool {
+fn deliver(
+    app: &Rc<RefCell<AsyncApp>>,
+    window: AnyWindowHandle,
+    path: &str,
+    request: &Request,
+) -> bool {
     let handler = huntaway_a11y::with_tree(|tree| {
         let paths = paths(tree);
-        let at = paths.iter().position(|p| p == path.trim_end_matches('\''))?;
+        let at = paths
+            .iter()
+            .position(|p| p == path.trim_end_matches('\''))?;
         tree.nodes[at].node.handler.clone()
     });
     let Some(handler) = handler else {

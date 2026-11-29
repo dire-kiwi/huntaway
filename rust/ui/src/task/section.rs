@@ -62,7 +62,9 @@ pub fn heading(title: &str) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(theme::faint())
         .whitespace_nowrap()
-        .child(huntaway_a11y::text(SharedString::from(title.to_uppercase())))
+        .child(huntaway_a11y::text(SharedString::from(
+            title.to_uppercase(),
+        )))
 }
 
 /// The small faint button right of a section's title ("Edit").

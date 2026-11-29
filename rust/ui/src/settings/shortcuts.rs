@@ -312,12 +312,11 @@ impl SettingsPage {
                     24.75,
                     row()
                         .child(div().min_w_0().flex_1().child(huntaway_a11y::text(s.label)))
-                        .children(
-                            problem
-                                .as_ref()
-                                .filter(|(p, _)| *p == id)
-                                .map(|(_, t)| div().text_color(tw::amber_200()).child(huntaway_a11y::text(t.clone()))),
-                        )
+                        .children(problem.as_ref().filter(|(p, _)| *p == id).map(|(_, t)| {
+                            div()
+                                .text_color(tw::amber_200())
+                                .child(huntaway_a11y::text(t.clone()))
+                        }))
                         .when(changed, |d| {
                             d.child(
                                 div()

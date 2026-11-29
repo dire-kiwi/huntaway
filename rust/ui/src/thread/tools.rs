@@ -428,7 +428,10 @@ fn patch_diff(change: &Value, id: SharedString, drift: &Drift) -> Div {
                 .mono()
                 .text_size(px(11.5))
                 .text_color(theme::muted())
-                .child(huntaway_a11y::text(format!("{kind}{}{moved}", shown(field(change, "path"))))),
+                .child(huntaway_a11y::text(format!(
+                    "{kind}{}{moved}",
+                    shown(field(change, "path"))
+                ))),
         )
         .child(diff_box(
             diff.split('\n')

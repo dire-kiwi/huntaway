@@ -367,7 +367,9 @@ impl SettingsPage {
                         .id(SharedString::from(format!("project-tab-{}", s.id)))
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
-                        .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active)))
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                        ))
                         .relative()
                         .size_full()
                         .rounded(px(6.))
@@ -486,7 +488,9 @@ impl SettingsPage {
         let panel = div()
             .id("project-tab-panel")
             .role(gpui::Role::TabPanel)
-            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)))
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::TabPanel,
+            )))
             .min_w_0()
             .flex_1()
             .flex()
@@ -571,7 +575,10 @@ impl SettingsPage {
                                         .truncate()
                                         .text_px(12.)
                                         .text_color(theme::faint())
-                                        .child(huntaway_a11y::text(format!("Unsaved changes in {}", names.join(", ")))),
+                                        .child(huntaway_a11y::text(format!(
+                                            "Unsaved changes in {}",
+                                            names.join(", ")
+                                        ))),
                                 )
                             } else if self.local.project.saved {
                                 d.child(
@@ -617,8 +624,17 @@ impl SettingsPage {
                     .items_center()
                     .gap(px(12.))
                     .child(board_link)
-                    .child(div().text_color(theme::faint()).child(huntaway_a11y::text("/")))
-                    .child(div().text_px(14.).semibold().child(huntaway_a11y::text("Settings"))),
+                    .child(
+                        div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("/")),
+                    )
+                    .child(
+                        div()
+                            .text_px(14.)
+                            .semibold()
+                            .child(huntaway_a11y::text("Settings")),
+                    ),
             ))
             .child(
                 div()
@@ -1883,7 +1899,12 @@ impl SettingsPage {
                     ),
                 )
                 .when(!own, |d| {
-                    d.child(div().text_px(12.5).text_color(theme::muted()).child(huntaway_a11y::text(has)))
+                    d.child(
+                        div()
+                            .text_px(12.5)
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(has)),
+                    )
                 })
                 .when(own, |d| {
                     d.child(

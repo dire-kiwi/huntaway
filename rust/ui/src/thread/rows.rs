@@ -380,10 +380,15 @@ impl ThreadView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(icon(Icon::Repeat, 12., theme::muted()))
-                    .child(div().min_w_0().truncate().child(huntaway_a11y::text(format!(
-                        "Routine {} {says}",
-                        data.automation.as_deref().unwrap_or("?")
-                    ))))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(huntaway_a11y::text(format!(
+                                "Routine {} {says}",
+                                data.automation.as_deref().unwrap_or("?")
+                            ))),
+                    )
                     .when_some(
                         data.key.clone().filter(|_| data.task_id.is_some()),
                         |d, k| {
@@ -489,7 +494,12 @@ impl ThreadView {
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
                     .child(chevron(12., theme::faint(), open))
                     .child(icon(m.icon, 13., theme::muted()))
-                    .child(div().flex_none().text_color(theme::muted()).child(huntaway_a11y::text(m.label)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(m.label)),
+                    )
                     .child(
                         div()
                             .min_w_0()
@@ -904,14 +914,16 @@ impl ThreadView {
                         if result.is_some_and(|r| r.interrupted) {
                             d.child(huntaway_a11y::text(" \u{b7} Interrupted"))
                         } else if error {
-                            d.child(div().text_color(tw::red_400()).child(huntaway_a11y::text(format!(
-                                " \u{b7} Ended: {}",
-                                result.map_or("error", |r| if r.subtype.is_empty() {
-                                    "error"
-                                } else {
-                                    &r.subtype
-                                })
-                            ))))
+                            d.child(div().text_color(tw::red_400()).child(huntaway_a11y::text(
+                                format!(
+                                    " \u{b7} Ended: {}",
+                                    result.map_or("error", |r| if r.subtype.is_empty() {
+                                        "error"
+                                    } else {
+                                        &r.subtype
+                                    })
+                                ),
+                            )))
                         } else {
                             d
                         }
@@ -932,7 +944,11 @@ impl ThreadView {
             .text_size(px(14.))
             .line_height(px(24.))
             .text_color(theme::fg())
-            .children(paras.into_iter().map(|p| div().child(huntaway_a11y::text(p))))
+            .children(
+                paras
+                    .into_iter()
+                    .map(|p| div().child(huntaway_a11y::text(p))),
+            )
             .into_any_element()
     }
 
@@ -1164,7 +1180,10 @@ fn result_line(data: &model::ResultData) -> AnyElement {
         .gap(px(8.))
         .text_color(color)
         .child(div().h(px(1.)).flex_1().bg(theme::line()))
-        .child(huntaway_a11y::text(format!("{said} \u{b7} {}", bits.join(" \u{b7} "))))
+        .child(huntaway_a11y::text(format!(
+            "{said} \u{b7} {}",
+            bits.join(" \u{b7} ")
+        )))
         .child(div().h(px(1.)).flex_1().bg(theme::line()))
         .into_any_element()
 }
@@ -1210,7 +1229,11 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
             .child(spinner(12., theme::status(Status::InProgress))),
         SubagentStatus::Completed => row
             .when_some(s.duration(), |d, took| {
-                d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(took)))
+                d.child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(took)),
+                )
             })
             .child(icon(Icon::Check, 12., tw::emerald_400())),
         SubagentStatus::Failed => row.child(

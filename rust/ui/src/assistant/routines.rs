@@ -243,7 +243,13 @@ impl RoutinesView {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(huntaway_a11y::text(a.name.clone()))),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .medium()
+                            .child(huntaway_a11y::text(a.name.clone())),
+                    ),
             )
             .child(
                 div()
@@ -252,7 +258,11 @@ impl RoutinesView {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!("{} · {}", trigger_text(&a.trigger, tz), detail(a)))),
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {}",
+                        trigger_text(&a.trigger, tz),
+                        detail(a)
+                    ))),
             );
         let aside = div()
             .id(SharedString::from(format!("routine-cost-{id}")))
@@ -372,12 +382,16 @@ impl RoutinesView {
             Some(last) => {
                 let (status, color) = run_status(last);
                 line = line
+                    .child(div().flex_none().child(huntaway_a11y::text(format!(
+                        "Last {}:",
+                        time_ago(&last.created_at)
+                    ))))
                     .child(
                         div()
                             .flex_none()
-                            .child(huntaway_a11y::text(format!("Last {}:", time_ago(&last.created_at)))),
-                    )
-                    .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)));
+                            .text_color(color)
+                            .child(huntaway_a11y::text(status)),
+                    );
                 if last.status != AutomationRunStatus::Ok
                     && let Some(d) = &last.detail
                 {
@@ -432,7 +446,12 @@ impl RoutinesView {
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child(huntaway_a11y::text("Paused")));
+            line = line.child(
+                div()
+                    .ml_auto()
+                    .flex_none()
+                    .child(huntaway_a11y::text("Paused")),
+            );
         }
         let history = open.then(|| self.history(a, cx));
         div()
@@ -495,53 +514,62 @@ impl RoutinesView {
                 RunSource::Webhook => "Webhook",
                 RunSource::Manual => "Run now",
             };
-            list = list.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(time_ago(&r.created_at)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(huntaway_a11y::text(source)),
-                            )
-                            .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
-                            .children(r.task.as_ref().map(|t| {
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(theme::muted())
-                                    .child(huntaway_a11y::text(format!("{} {}", t.key, t.title)))
-                            }))
-                            .children(r.cost_usd.filter(|c| *c != 0.).map(|c| {
-                                div()
-                                    .ml_auto()
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(usd(c))
-                            })),
-                    )
-                    .children(
-                        r.detail
-                            .clone()
-                            .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(huntaway_a11y::text(d))),
-                    ),
-            );
+            list =
+                list.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .w(px(64.))
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(time_ago(&r.created_at)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(64.))
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text(source)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .text_color(color)
+                                        .child(huntaway_a11y::text(status)),
+                                )
+                                .children(r.task.as_ref().map(|t| {
+                                    div().min_w_0().truncate().text_color(theme::muted()).child(
+                                        huntaway_a11y::text(format!("{} {}", t.key, t.title)),
+                                    )
+                                }))
+                                .children(r.cost_usd.filter(|c| *c != 0.).map(|c| {
+                                    div()
+                                        .ml_auto()
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(usd(c))
+                                })),
+                        )
+                        .children(
+                            r.detail
+                                .clone()
+                                .filter(|_| r.status != AutomationRunStatus::Duplicate)
+                                .map(|d| {
+                                    div()
+                                        .pl(px(136.))
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text(d))
+                                }),
+                        ),
+                );
         }
         list.into_any_element()
     }

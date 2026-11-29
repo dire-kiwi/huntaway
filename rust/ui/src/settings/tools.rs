@@ -325,7 +325,9 @@ impl SettingsPage {
                         .p(px(16.))
                         .text_px(12.5)
                         .text_color(theme::faint())
-                        .child(huntaway_a11y::text("No global skills or MCP servers on this host yet."))
+                        .child(huntaway_a11y::text(
+                            "No global skills or MCP servers on this host yet.",
+                        ))
                         .into_any_element(),
                 );
             }

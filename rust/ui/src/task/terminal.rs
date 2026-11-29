@@ -495,7 +495,9 @@ impl TerminalPane {
                         d.child(huntaway_widgets::loading::spinner(12., theme::faint()))
                             .child(huntaway_a11y::text("Connecting…"))
                     })
-                    .when(self.conn == Conn::Open, |d| d.child(huntaway_a11y::text("tmux"))),
+                    .when(self.conn == Conn::Open, |d| {
+                        d.child(huntaway_a11y::text("tmux"))
+                    }),
             )
             .child(restart)
             .child(end)

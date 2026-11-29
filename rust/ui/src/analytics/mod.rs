@@ -532,7 +532,12 @@ impl Analytics {
                     },
                 ))
             })
-            .child(text(14., 21.).flex_none().semibold().child(huntaway_a11y::text("Analytics")))
+            .child(
+                text(14., 21.)
+                    .flex_none()
+                    .semibold()
+                    .child(huntaway_a11y::text("Analytics")),
+            )
             .child(segmented(
                 "analytics-tab",
                 TABS.iter()
@@ -633,7 +638,10 @@ impl Analytics {
                         .px(px(6.))
                         .text_size(px(12.5))
                         .text_color(theme::fg())
-                        .child(huntaway_a11y::text(format!("{:02}/{:02}/{}", p.month, p.day, p.year)))
+                        .child(huntaway_a11y::text(format!(
+                            "{:02}/{:02}/{}",
+                            p.month, p.day, p.year
+                        )))
                 };
                 row = row.child(
                     div()

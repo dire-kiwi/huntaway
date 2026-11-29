@@ -310,7 +310,12 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
             .when_some(pen, |d, p| {
                 d.child(icon(Icon::Fence, 12., pen_rgb(p.color).0))
             })
-            .child(div().max_w(px(200.)).truncate().child(huntaway_a11y::text(label.to_string())))
+            .child(
+                div()
+                    .max_w(px(200.))
+                    .truncate()
+                    .child(huntaway_a11y::text(label.to_string())),
+            )
             .child(count(n(key)))
             .on_click(pick(key.to_string()))
     };

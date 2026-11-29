@@ -60,5 +60,9 @@ pub fn not_yet(what: impl Into<SharedString>) -> Div {
                 .child(what.into()),
         )
         // One line: as tall as Chromium draws it (text::line_box).
-        .child(div().h(line_box(13., 1.5)).child(crate::a11y::text("Not yet on this server.")))
+        .child(
+            div()
+                .h(line_box(13., 1.5))
+                .child(crate::a11y::text("Not yet on this server.")),
+        )
 }

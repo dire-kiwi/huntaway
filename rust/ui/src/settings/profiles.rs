@@ -681,7 +681,8 @@ fn switch(
                 cx.notify();
             });
         }),
-        Help::new(SharedString::from(format!("help-{id}")), label).child(div().child(huntaway_a11y::text(help))),
+        Help::new(SharedString::from(format!("help-{id}")), label)
+            .child(div().child(huntaway_a11y::text(help))),
     )
     .into_any_element()
 }
@@ -1027,13 +1028,17 @@ impl Render for ProfileForm {
                     div()
                         .text_px(11.5)
                         .text_color(theme::faint())
-                        .child(huntaway_a11y::text(format!("Couldn't list gh's accounts: {e}")))
+                        .child(huntaway_a11y::text(format!(
+                            "Couldn't list gh's accounts: {e}"
+                        )))
                 }))
                 .when(
                     accounts.as_ref().is_some_and(|r| r.is_ok()) && list.is_empty(),
                     |d| {
                         d.child(div().text_px(11.5).text_color(theme::faint()).child(
-                            huntaway_a11y::text("gh isn't signed in to any accounts on this host (gh auth login)."),
+                            huntaway_a11y::text(
+                                "gh isn't signed in to any accounts on this host (gh auth login).",
+                            ),
                         ))
                     },
                 )
@@ -1416,11 +1421,9 @@ fn access_picker(
                         });
                     }),
                 )
-                .child(
-                    div()
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text("Every profile, including ones added later")),
-                )
+                .child(div().text_color(theme::muted()).child(huntaway_a11y::text(
+                    "Every profile, including ones added later",
+                )))
         })
         .into_any_element()
 }

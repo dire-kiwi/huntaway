@@ -511,7 +511,9 @@ pub fn overlays(
                 .text_center()
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .child(huntaway_a11y::text("Drop a task here to be reminded about it: it leaves its column until then"))
+                .child(huntaway_a11y::text(
+                    "Drop a task here to be reminded about it: it leaves its column until then",
+                ))
                 .into_any_element()
         });
         out.push(
@@ -660,7 +662,12 @@ fn bin_popover(
 }
 
 /// `s` with the search's words marked (`<mark>`: the accent behind them, in the text's colour).
-fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> huntaway_a11y::Semantic {
+fn highlight(
+    s: &str,
+    words: &[String],
+    base: Hsla,
+    family: &'static str,
+) -> huntaway_a11y::Semantic {
     let runs = model::highlighted(s, words);
     let text: String = runs.iter().map(|(t, _)| t.as_str()).collect();
     let styles = runs

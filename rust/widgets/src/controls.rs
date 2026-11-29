@@ -188,8 +188,7 @@ impl RenderOnce for Button {
                     d.on_click(move |e, w, cx| f(e, w, cx))
                 })
         };
-        let node = Node::new(Role::Button)
-            .disabled(self.disabled);
+        let node = Node::new(Role::Button).disabled(self.disabled);
         let node = match &self.tooltip {
             Some(t) => node.title(t.clone()),
             None => node,
@@ -397,7 +396,9 @@ pub fn input(value: &str, placeholder: &str, focused: bool) -> Div {
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(crate::a11y::text(SharedString::from(placeholder.to_string())))
+                .child(crate::a11y::text(SharedString::from(
+                    placeholder.to_string(),
+                )))
         } else {
             div()
                 .whitespace_nowrap()
@@ -414,7 +415,9 @@ pub fn textarea(value: &str, placeholder: &str, rows: usize, focused: bool) -> D
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(crate::a11y::text(SharedString::from(placeholder.to_string())))
+                .child(crate::a11y::text(SharedString::from(
+                    placeholder.to_string(),
+                )))
         } else {
             div().child(crate::a11y::text(SharedString::from(value.to_string())))
         })
@@ -666,7 +669,9 @@ pub fn open_link_bar(
         .child(
             div()
                 .flex_none()
-                .child(crate::a11y::text(SharedString::from(format!("The {what} opens a link:")))),
+                .child(crate::a11y::text(SharedString::from(format!(
+                    "The {what} opens a link:"
+                )))),
         )
         .child(
             div()

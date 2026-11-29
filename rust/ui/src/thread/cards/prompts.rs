@@ -228,7 +228,11 @@ impl ThreadView {
                 .hover(|s| s.text_color(theme::muted()))
                 .on_click(cx.listener(move |v, _, _, cx| v.show_subagent(Some(show.clone()), cx)))
                 .child(icon(Icon::Bot, 12., theme::faint()))
-                .child(div().truncate().child(huntaway_a11y::text(format!("from {}", sub.title()))))
+                .child(
+                    div()
+                        .truncate()
+                        .child(huntaway_a11y::text(format!("from {}", sub.title()))),
+                )
                 .into_any_element(),
         )
     }
@@ -275,7 +279,11 @@ impl ThreadView {
                     } else {
                         "Permission for\u{a0}".to_owned()
                     })
-                    .child(div().mono().child(huntaway_a11y::text(data.tool_name.clone()))),
+                    .child(
+                        div()
+                            .mono()
+                            .child(huntaway_a11y::text(data.tool_name.clone())),
+                    ),
             )
             .children(from)
             .children(status_pill);
@@ -1115,7 +1123,10 @@ impl ThreadView {
                 t(12., 18.)
                     .mt(px(6.))
                     .text_color(theme::faint())
-                    .child(huntaway_a11y::text(format!("Continued in {}.", mode_label(&m))))
+                    .child(huntaway_a11y::text(format!(
+                        "Continued in {}.",
+                        mode_label(&m)
+                    )))
             });
         frame(open)
             .child(head)
@@ -1533,20 +1544,17 @@ impl ThreadView {
                                 .child(huntaway_a11y::text("identity")),
                         )
                     })
-                    .child(
-                        t(11., 16.5)
-                            .flex_none()
-                            .text_color(theme::faint())
-                            .child(huntaway_a11y::text(format!(
-                                "{cookies} cookie{}{}",
-                                if *cookies == 1. { "" } else { "s" },
-                                if *storage > 0. {
-                                    format!(" \u{b7} {storage} storage")
-                                } else {
-                                    String::new()
-                                }
-                            ))),
-                    ),
+                    .child(t(11., 16.5).flex_none().text_color(theme::faint()).child(
+                        huntaway_a11y::text(format!(
+                            "{cookies} cookie{}{}",
+                            if *cookies == 1. { "" } else { "s" },
+                            if *storage > 0. {
+                                format!(" \u{b7} {storage} storage")
+                            } else {
+                                String::new()
+                            }
+                        )),
+                    )),
             );
         }
         let count = ticked.len();
@@ -1847,7 +1855,8 @@ fn block(text: String, to: bool) -> AnyElement {
         .text_color(if to { rgb(0xc9c9d6) } else { theme::faint() })
         .map(|d| {
             if text.is_empty() {
-                d.text_color(theme::faint()).child(huntaway_a11y::text("(empty)"))
+                d.text_color(theme::faint())
+                    .child(huntaway_a11y::text("(empty)"))
             } else {
                 d.child(huntaway_a11y::text(text))
             }
@@ -1914,7 +1923,12 @@ fn change_detail(i: &Value) -> AnyElement {
                                 .child(huntaway_a11y::text(from)),
                         )
                         .child(icon(Icon::ArrowRight, 12., theme::faint()))
-                        .child(div().truncate().text_color(theme::fg()).child(huntaway_a11y::text(to)))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(theme::fg())
+                                .child(huntaway_a11y::text(to)),
+                        )
                         .into_any_element()
                 }),
         );
@@ -1956,23 +1970,24 @@ fn creation_detail(i: &Value) -> AnyElement {
     let git = field(i, "git").and_then(Value::as_bool) == Some(true);
     let project = field(i, "project");
     let mode = mode_label(str_of(i, "permission_mode").unwrap_or("")).to_owned();
-    let folder = div()
-        .child(t(12., 18.).mono().child(shown(field(i, "repo_path"))))
-        .when(!exists, |d| {
-            d.child(
-                t(12., 18.)
-                    .text_color(alpha(tw::amber_200(), 0.9))
-                    .child(huntaway_a11y::text("Doesn't exist yet: it's created, as a git repository with a README.")),
-            )
-        })
-        .when(exists && !git, |d| {
-            d.child(
-                t(12., 18.)
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text("Not a git repository.")),
-            )
-        })
-        .into_any_element();
+    let folder =
+        div()
+            .child(t(12., 18.).mono().child(shown(field(i, "repo_path"))))
+            .when(!exists, |d| {
+                d.child(t(12., 18.).text_color(alpha(tw::amber_200(), 0.9)).child(
+                    huntaway_a11y::text(
+                        "Doesn't exist yet: it's created, as a git repository with a README.",
+                    ),
+                ))
+            })
+            .when(exists && !git, |d| {
+                d.child(
+                    t(12., 18.)
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Not a git repository.")),
+                )
+            })
+            .into_any_element();
     t(13., 19.5)
         .flex()
         .flex_col()

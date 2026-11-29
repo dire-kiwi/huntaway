@@ -127,10 +127,14 @@ pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
                 )
             })
             .when(behind && !outdated, |d| {
-                d.child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
-                    "differs from this board ({})",
-                    short(local.and_then(|l| l.commit.as_deref())).unwrap_or_default()
-                ))))
+                d.child(
+                    div()
+                        .text_color(theme::muted())
+                        .child(huntaway_a11y::text(format!(
+                            "differs from this board ({})",
+                            short(local.and_then(|l| l.commit.as_deref())).unwrap_or_default()
+                        ))),
+                )
             })
             .into_any_element(),
     )
@@ -512,7 +516,10 @@ impl SettingsPage {
                         },
                     ),
                     Help::new(SharedString::from(format!("help-mesh-{}", host.id)), label)
-                        .children(help.into_iter().map(|h| div().child(huntaway_a11y::text(h)).into_any_element())),
+                        .children(
+                            help.into_iter()
+                                .map(|h| div().child(huntaway_a11y::text(h)).into_any_element()),
+                        ),
                 ))
                 .children(action.error.map(error_line))
                 .into_any_element(),

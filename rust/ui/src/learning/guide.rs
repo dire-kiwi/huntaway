@@ -356,7 +356,12 @@ impl GuideView {
                             .text_color(theme::faint())
                             .child((i + 1).to_string()),
                     )
-                    .child(div().min_w_0().flex_1().child(huntaway_a11y::text(p.title.clone())))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(huntaway_a11y::text(p.title.clone())),
+                    )
                     .when(waiting.get(&p.path).copied().unwrap_or(0) > 0, |d| {
                         d.child(
                             div()
@@ -499,7 +504,9 @@ impl GuideView {
                         .mb(px(4.))
                         .text_px(12.)
                         .text_color(tw::amber_300())
-                        .child(huntaway_a11y::text(format!("The diagram couldn't be drawn: {e}"))),
+                        .child(huntaway_a11y::text(format!(
+                            "The diagram couldn't be drawn: {e}"
+                        ))),
                 )
                 .child(code)
                 .into_any_element(),
@@ -697,7 +704,9 @@ impl GuideView {
                             .py(px(8.))
                             .text_px(12.5)
                             .text_color(tw::amber_200())
-                            .child(huntaway_a11y::text(format!("This editor can't be shown: {why}")))
+                            .child(huntaway_a11y::text(format!(
+                                "This editor can't be shown: {why}"
+                            )))
                             .into_any_element(),
                     ),
                     Ok(spec) => {
@@ -804,12 +813,20 @@ impl GuideView {
                                 g.set_draft(Some(Draft::default()), cx);
                             })),
                     )
-                    .child(huntaway_a11y::text("Or select some of its text to ask about that."))
+                    .child(huntaway_a11y::text(
+                        "Or select some of its text to ask about that.",
+                    ))
                 } else {
-                    d.child(huntaway_a11y::text("Its thread was deleted, so there is no agent to ask."))
+                    d.child(huntaway_a11y::text(
+                        "Its thread was deleted, so there is no agent to ask.",
+                    ))
                 }
             })
-            .child(div().ml_auto().child(huntaway_a11y::text(format!("Written {written}"))));
+            .child(
+                div()
+                    .ml_auto()
+                    .child(huntaway_a11y::text(format!("Written {written}"))),
+            );
         let pick = self.pick.as_ref().map(|p| {
             let origin = self.article.get().map(|b| b.origin).unwrap_or_default();
             let width = self.article.get().map_or(0., |b| f32::from(b.size.width));
@@ -894,7 +911,11 @@ impl Render for GuideView {
             let inner: Vec<AnyElement> = if let Some(e) = failed {
                 vec![error_box(e).into_any_element()]
             } else if guide.is_none() {
-                vec![div().child(huntaway_a11y::text("Loading the guide…")).into_any_element()]
+                vec![
+                    div()
+                        .child(huntaway_a11y::text("Loading the guide…"))
+                        .into_any_element(),
+                ]
             } else {
                 let mut v = vec![
                     div()
@@ -1071,7 +1092,12 @@ impl Render for GuideView {
                 .when(back, |d| {
                     d.child(icon(Icon::ArrowLeft, 14., theme::muted()))
                 })
-                .child(div().min_w_0().truncate().child(huntaway_a11y::text(p.title.clone())))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(huntaway_a11y::text(p.title.clone())),
+                )
                 .when(!back, |d| {
                     d.child(icon(Icon::ArrowRight, 14., theme::muted()))
                 })

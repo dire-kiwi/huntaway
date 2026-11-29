@@ -282,6 +282,82 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The browser checks on the Rust port's other pairings (HE-141, docs/plan/rust/03-testing.md, The UI checks on the
+  # GPUI page): the React app on the Rust host, and the GPUI board (rust-ui's web build, served with --ui-dir and
+  # driven through its accessibility mirror) on each host. Each runs the files tests/parity/pairings.json lists for it,
+  # the ones that passed there, so none of them fails unnoticed; React on TypeScript is the `ui` job above, every file.
+  ui-pairing:
+    name: ui (${{ matrix.pairing }})
+    needs: [tree, rust-ui]
+    if: needs.tree.outputs.skip != 'true'
+    runs-on: *runs-on
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        pairing: [react-rust, gpui-ts, gpui-rust]
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Tidy the checkout
+        if: runner.environment == 'self-hosted'
+        run: *tidy
+
+      - uses: *setup-vp
+        with: *setup-vp-with
+
+      - name: Rust toolchain
+        if: endsWith(matrix.pairing, '-rust')
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted' && endsWith(matrix.pairing, '-rust')
+
+      - name: Chromium
+        if: runner.environment == 'github-hosted'
+        working-directory: apps/web
+        run: |
+          pnpm exec playwright-core install --with-deps chromium && exit 0
+          echo "::warning::installing Chromium's system packages failed; installing the browser alone"
+          pnpm exec playwright-core install chromium
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: startsWith(matrix.pairing, 'gpui-')
+        with:
+          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rust/web/dist
+
+      # The React app's build for react-rust; the Rust host (test-server.sh --rust builds it too, but under its time
+      # limit for a start).
+      - name: Build
+        run: |
+          if [[ ${{ matrix.pairing }} == react-* ]]; then pnpm build; fi
+          if [[ ${{ matrix.pairing }} == *-rust ]]; then cargo build --locked -p huntaway-server; fi
+
+      - name: The pairing's files
+        working-directory: apps/web
+        env:
+          HUNTAWAY_TEST_UI: ${{ startsWith(matrix.pairing, 'gpui-') && 'gpui' || 'react' }}
+          HUNTAWAY_TEST_HOST: ${{ endsWith(matrix.pairing, '-rust') && 'rust' || 'ts' }}
+          HUNTAWAY_UI_TEST_JOBS: "4"
+        run: |
+          mapfile -t files < <(node -e 'for (const f of require("../../tests/parity/pairings.json")[process.argv[1]].files) console.log(`/${f}`)' "${{ matrix.pairing }}")
+          if [ "${#files[@]}" -eq 0 ]; then echo "no files pass on ${{ matrix.pairing }} yet"; exit 0; fi
+          pnpm exec vp test --config tests/ui/vitest.config.ts "${files[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ui-check-failures-${{ matrix.pairing }}
+          path: /tmp/ui-check-*-failed.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The Rust port held to the TypeScript (HE-141, docs/plan/rust/03-testing.md): the same RPCs answered the same by both
   # hosts over HTTP and the websocket (wire-diff.mjs), a folder the TypeScript host wrote read the same by the Rust host
   # and back (folder-swap.sh), and the GPUI board's screens against the React app's (ui-compare.mjs, under each screen's
@@ -363,7 +439,7 @@ jobs:
 
   # Records that this run's tree passed, for `tree` in later runs: it runs only when every job above succeeded.
   green:
-    needs: [tree, rust, rust-ui, check, test, e2e, ui, parity]
+    needs: [tree, rust, rust-ui, check, test, e2e, ui, ui-pairing, parity]
     if: needs.tree.outputs.skip != 'true' && needs.tree.outputs.tree != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5

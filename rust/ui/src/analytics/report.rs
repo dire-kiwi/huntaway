@@ -197,7 +197,11 @@ pub(super) fn day_tip(
     div()
         .child(div().mb(px(4.)).child(chart::weekday_day_month(day)))
         .when(parts.is_empty(), |d| {
-            d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(none.to_string())))
+            d.child(
+                div()
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(none.to_string())),
+            )
         })
         .children(parts.iter().map(|(c, name, v)| {
             div()
@@ -448,7 +452,11 @@ pub(super) fn task_table(
                             theme::faint(),
                         )))
                         .child(swatch(hex(g.project.color)))
-                        .child(div().flex_none().child(huntaway_a11y::text(g.project.name.clone())))
+                        .child(
+                            div()
+                                .flex_none()
+                                .child(huntaway_a11y::text(g.project.name.clone())),
+                        )
                         .child(
                             div()
                                 .flex_none()
@@ -767,7 +775,10 @@ pub(super) fn prompt_log(
                         cx.notify();
                     });
                 })
-                .child(huntaway_a11y::text(SharedString::from(format!("Show all {}", list.len()))))
+                .child(huntaway_a11y::text(SharedString::from(format!(
+                    "Show all {}",
+                    list.len()
+                ))))
                 .into_any_element(),
         );
     }

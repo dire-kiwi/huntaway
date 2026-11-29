@@ -80,10 +80,14 @@ pub fn selection_bar(count: usize, narrow: bool, app: Entity<AppState>) -> Optio
                     .py(px(8.))
                     .text_size(px(12.5))
                     .shadow(theme::shadow_2xl(0.5))
-                    .child(div().text_color(theme::fg()).child(huntaway_a11y::text(format!(
-                        "{count} task{} picked",
-                        if count == 1 { "" } else { "s" }
-                    ))))
+                    .child(
+                        div()
+                            .text_color(theme::fg())
+                            .child(huntaway_a11y::text(format!(
+                                "{count} task{} picked",
+                                if count == 1 { "" } else { "s" }
+                            ))),
+                    )
                     .child(
                         div()
                             .id("clear-picked")

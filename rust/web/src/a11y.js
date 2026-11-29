@@ -21,6 +21,9 @@ const STYLE = `
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
+/* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
+   field. It keeps the keyboard at no size. */
+body > textarea { width: 0 !important; height: 0 !important; padding: 0 !important; border: 0 !important; }
 `
 
 // Keys a text field's mirror edits itself (its `input` event carries the change): the rest go to GPUI.

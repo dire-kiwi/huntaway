@@ -316,7 +316,9 @@ impl SettingsPage {
                             .border_1()
                             .border_color(theme::line())
                             .p(px(12.))
-                            .child(huntaway_a11y::text(format!("This server can't transcribe: {u}.")))
+                            .child(huntaway_a11y::text(format!(
+                                "This server can't transcribe: {u}."
+                            )))
                     }))
                     .children(err.map(|e| div().text_color(tw::red_400()).child(e)))
                     .when(failed.is_object(), |d| {

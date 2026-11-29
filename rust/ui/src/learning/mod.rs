@@ -101,7 +101,12 @@ pub(crate) fn header(
             }))
         })
         .child(crumb)
-        .child(div().text_color(theme::faint()).text_px(14.).child(huntaway_a11y::text("/")))
+        .child(
+            div()
+                .text_color(theme::faint())
+                .text_px(14.)
+                .child(huntaway_a11y::text("/")),
+        )
         .child(title)
         .children(action.map(|a| div().ml_auto().child(a)))
 }
@@ -171,7 +176,9 @@ fn experiment_off(app: &Entity<AppState>) -> AnyElement {
         .flex()
         .justify_center()
         .flex_wrap()
-        .child(huntaway_a11y::text("Learning is an experiment. Switch it on in\u{a0}"))
+        .child(huntaway_a11y::text(
+            "Learning is an experiment. Switch it on in\u{a0}",
+        ))
         .child(
             div()
                 .id("to-experiments")

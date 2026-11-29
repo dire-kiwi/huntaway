@@ -484,8 +484,6 @@ impl Render for ContextMenu {
                 ));
             }
         }
-        div()
-            .child(root.a11y(Node::new(Role::Menu)))
-            .children(subs)
+        div().child(root.a11y(Node::new(Role::Menu))).children(subs)
     }
 }

@@ -92,7 +92,13 @@ pub fn nav_item(
             huntaway_a11y::Node::new(huntaway_a11y::Role::Button).pressed(active),
         ))
         .child(div().flex_none().flex().child(icon))
-        .child(div().flex_1().min_w_0().truncate().child(label.into_label()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(label.into_label()),
+        )
         .children(right)
         .child(huntaway_a11y::close())
 }
@@ -168,7 +174,10 @@ pub fn attention_badge(n: usize) -> Option<Div> {
         n,
         alpha(theme::status(huntaway_widgets::Status::NeedsAttention), 0.2),
         theme::tw::amber_300(),
-        Some(format!("{n} need{} attention", if n == 1 { "s" } else { "" })),
+        Some(format!(
+            "{n} need{} attention",
+            if n == 1 { "s" } else { "" }
+        )),
     )
 }
 

@@ -694,12 +694,7 @@ mod tests {
                             .child(text("To do"))
                             .a11y(Node::new(Role::Region).attr("data-column", "todo")),
                     )
-                    .child(
-                        div()
-                            .h(px(20.))
-                            .w(px(80.))
-                            .a11y(button("New task")),
-                    ),
+                    .child(div().h(px(20.)).w(px(80.)).a11y(button("New task"))),
             )
         }
     }

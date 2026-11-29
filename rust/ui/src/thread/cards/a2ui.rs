@@ -708,7 +708,9 @@ impl ThreadView {
                 .text_tw_xs()
                 .italic()
                 .text_color(theme::faint())
-                .child(huntaway_a11y::text("This changes an interactive reply from earlier in the thread.\u{a0}"))
+                .child(huntaway_a11y::text(
+                    "This changes an interactive reply from earlier in the thread.\u{a0}",
+                ))
                 .child(
                     div()
                         .id(id(format!("{key}:earlier")))
@@ -803,7 +805,9 @@ impl ThreadView {
                     .gap(px(6.))
                     .text_color(theme::fg())
                     .child(icon(Icon::CircleAlert, 13., tw::amber_400()))
-                    .child(huntaway_a11y::text("This interactive reply couldn't be drawn")),
+                    .child(huntaway_a11y::text(
+                        "This interactive reply couldn't be drawn",
+                    )),
             )
             .child(
                 div()
@@ -1758,7 +1762,10 @@ impl ThreadView {
                     .mt(px(6.))
                     .text_color(theme::muted())
                     .child(if lines.is_empty() {
-                        div().mono().child(huntaway_a11y::text(c.action.name.clone())).into_any_element()
+                        div()
+                            .mono()
+                            .child(huntaway_a11y::text(c.action.name.clone()))
+                            .into_any_element()
                     } else {
                         code_block(format!("{k}:ctx"), &lines.join("\n"), 320., false, None)
                     })

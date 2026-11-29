@@ -282,7 +282,11 @@ impl Render for DiskUsage {
             .border_color(theme::line())
             .px(px(20.))
             .py(px(8.))
-            .child(text(12., 18.).text_color(theme::faint()).child(huntaway_a11y::text(status)))
+            .child(
+                text(12., 18.)
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(status)),
+            )
             .child(
                 div()
                     .ml_auto()
@@ -402,27 +406,32 @@ impl DiskUsage {
             .text_size(px(12.5))
             .line_height(px(18.75))
             .child(
-                div().flex().items_center().gap(px(8.)).child(huntaway_a11y::text(head)).child(
-                    div()
-                        .id("disk-dismiss")
-                        .ml_auto()
-                        .text_size(px(11.5))
-                        .text_color(theme::faint())
-                        .hover(|s| s.text_color(theme::fg()))
-                        .on_click(move |_, _, cx| {
-                            let _ = this.update(cx, |d, cx| {
-                                d.reclaimed = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(huntaway_a11y::text("Dismiss")),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(huntaway_a11y::text(head))
+                    .child(
+                        div()
+                            .id("disk-dismiss")
+                            .ml_auto()
+                            .text_size(px(11.5))
+                            .text_color(theme::faint())
+                            .hover(|s| s.text_color(theme::fg()))
+                            .on_click(move |_, _, cx| {
+                                let _ = this.update(cx, |d, cx| {
+                                    d.reclaimed = None;
+                                    cx.notify();
+                                });
+                            })
+                            .child(huntaway_a11y::text("Dismiss")),
+                    ),
             )
-            .children(
-                errors
-                    .iter()
-                    .map(|e| div().text_color(tw::red_300()).child(huntaway_a11y::text(e.clone()))),
-            )
+            .children(errors.iter().map(|e| {
+                div()
+                    .text_color(tw::red_300())
+                    .child(huntaway_a11y::text(e.clone()))
+            }))
             .child(
                 div()
                     .flex()
@@ -444,7 +453,12 @@ impl DiskUsage {
                                     })
                                     .child(huntaway_a11y::text(r.key.clone())),
                             )
-                            .child(div().min_w_0().truncate().child(huntaway_a11y::text(r.title.clone())))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(huntaway_a11y::text(r.title.clone())),
+                            )
                             .child(
                                 div()
                                     .ml_auto()
@@ -560,7 +574,10 @@ impl DiskUsage {
                                             .flex_none()
                                             .text_size(px(11.5))
                                             .text_color(theme::faint())
-                                            .child(huntaway_a11y::text(format!("on {}", p.host_name))),
+                                            .child(huntaway_a11y::text(format!(
+                                                "on {}",
+                                                p.host_name
+                                            ))),
                                     )
                                 })
                                 .child(
@@ -613,7 +630,10 @@ impl DiskUsage {
                                         .ml(px(8.))
                                         .text_size(px(11.5))
                                         .text_color(theme::faint())
-                                        .child(huntaway_a11y::text(format!("· {} in .git", bytes(g.bytes)))),
+                                        .child(huntaway_a11y::text(format!(
+                                            "· {} in .git",
+                                            bytes(g.bytes)
+                                        ))),
                                 )
                             }),
                     ),
@@ -625,8 +645,12 @@ impl DiskUsage {
                 )
                 .child(match &p.repo {
                     Some(r) => cell(Some(96.), true).child(bytes(r.bytes)),
-                    None => cell(Some(96.), true)
-                        .child(div().italic().text_color(theme::faint()).child(huntaway_a11y::text("Missing"))),
+                    None => cell(Some(96.), true).child(
+                        div()
+                            .italic()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("Missing")),
+                    ),
                 })
                 .into_any_element(),
             );
@@ -859,8 +883,14 @@ impl DiskUsage {
             .text_size(px(11.5))
             .line_height(px(11.5 * 1.625))
             .text_color(theme::faint())
-            .child(huntaway_a11y::styled(StyledText::new(text_all).with_runs(runs)))
-            .children(lines.into_iter().map(|l| div().child(huntaway_a11y::text(l))))
+            .child(huntaway_a11y::styled(
+                StyledText::new(text_all).with_runs(runs),
+            ))
+            .children(
+                lines
+                    .into_iter()
+                    .map(|l| div().child(huntaway_a11y::text(l))),
+            )
             .into_any_element()
     }
 }

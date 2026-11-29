@@ -419,39 +419,44 @@ impl Render for SubjectPage {
             let g = self.guide_view(host, detail, cx);
             div().flex_1().min_h_0().child(g).into_any_element()
         } else {
-            let inner: AnyElement =
-                if !on {
-                    div()
-                        .child(huntaway_a11y::text("Learning is an experiment: switch it on in Settings → Experiments."))
-                        .into_any_element()
-                } else if gone {
-                    let app = self.app.clone();
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .child(huntaway_a11y::text("This subject isn't there any more.\u{a0}"))
-                        .child(
-                            div()
-                                .id("back-to-learn")
-                                .text_color(theme::accent())
-                                .hover(|s| s.underline())
-                                .cursor_pointer()
-                                .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
-                                .child(huntaway_a11y::text("Back to the Learn page")),
-                        )
-                        .into_any_element()
-                } else if let Some(e) = &failed {
-                    error_box(error_text(e)).into_any_element()
-                } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
-                    div()
-                        .child(div().mb(px(16.)).child(
-                            huntaway_a11y::text("Its thread was deleted: what was asked and answered is kept here."),
-                        ))
-                        .child(aside.clone())
-                        .into_any_element()
-                } else {
-                    div().child(huntaway_a11y::text("Loading the subject…")).into_any_element()
-                };
+            let inner: AnyElement = if !on {
+                div()
+                    .child(huntaway_a11y::text(
+                        "Learning is an experiment: switch it on in Settings → Experiments.",
+                    ))
+                    .into_any_element()
+            } else if gone {
+                let app = self.app.clone();
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .child(huntaway_a11y::text(
+                        "This subject isn't there any more.\u{a0}",
+                    ))
+                    .child(
+                        div()
+                            .id("back-to-learn")
+                            .text_color(theme::accent())
+                            .hover(|s| s.underline())
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
+                            .child(huntaway_a11y::text("Back to the Learn page")),
+                    )
+                    .into_any_element()
+            } else if let Some(e) = &failed {
+                error_box(error_text(e)).into_any_element()
+            } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
+                div()
+                    .child(div().mb(px(16.)).child(huntaway_a11y::text(
+                        "Its thread was deleted: what was asked and answered is kept here.",
+                    )))
+                    .child(aside.clone())
+                    .into_any_element()
+            } else {
+                div()
+                    .child(huntaway_a11y::text("Loading the subject…"))
+                    .into_any_element()
+            };
             if (detail.is_some() || failed.is_some() || !on)
                 && let Some(f) = self.on_drawn.take()
             {
@@ -723,7 +728,11 @@ impl SubjectAside {
                 ));
             }
             if asked.is_empty() {
-                body = body.child(div().text_color(theme::faint()).child(huntaway_a11y::text("Not asked yet.")));
+                body = body.child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Not asked yet.")),
+                );
             } else {
                 for q in &asked {
                     let counts = o.counting.contains(&q.id);
@@ -1017,7 +1026,9 @@ impl Render for SubjectAside {
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .text_color(theme::faint())
-                    .child(huntaway_a11y::text("None yet: the agent proposes them at the first sitting.")),
+                    .child(huntaway_a11y::text(
+                        "None yet: the agent proposes them at the first sitting.",
+                    )),
             );
         } else {
             for o in &current {

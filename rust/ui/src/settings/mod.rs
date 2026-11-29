@@ -531,7 +531,9 @@ impl SettingsPage {
                     .id(SharedString::from(format!("settings-tab-{}", t.id())))
                     .role(gpui::Role::Tab)
                     .aria_selected(active)
-                    .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active)))
+                    .child(huntaway_a11y::open(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                    ))
                     .relative()
                     .size_full()
                     .rounded(px(6.))
@@ -605,7 +607,13 @@ impl SettingsPage {
         };
         page_frame(
             window,
-            header(window, div().text_px(14.).semibold().child(huntaway_a11y::text("Settings"))),
+            header(
+                window,
+                div()
+                    .text_px(14.)
+                    .semibold()
+                    .child(huntaway_a11y::text("Settings")),
+            ),
             div()
                 .id("settings-scroll")
                 .flex_1()
@@ -628,7 +636,9 @@ impl SettingsPage {
                             div()
                                 .id("settings-tab-panel")
                                 .role(gpui::Role::TabPanel)
-                                .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)))
+                                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                                    huntaway_a11y::Role::TabPanel,
+                                )))
                                 .min_w_0()
                                 .flex_1()
                                 .child(panel),

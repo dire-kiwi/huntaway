@@ -142,7 +142,12 @@ fn section(
                 .child(hits.len().to_string()),
         )
         .when(files.is_empty(), |d| {
-            d.child(div().px(px(12.)).text_color(theme::faint()).child(huntaway_a11y::text(empty)))
+            d.child(
+                div()
+                    .px(px(12.))
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(empty)),
+            )
         })
         .children(files.into_iter().map(|(path, list)| {
             let dir = &path[..path.len() - base_name(path).len()];
@@ -312,7 +317,13 @@ pub fn outline_panel(
                             .hover(|s| s.bg(theme::raised()).text_color(theme::fg()))
                     })
                     .on_click(move |_, w, cx| f(l, w, cx))
-                    .child(div().min_w_0().flex_1().truncate().child(huntaway_a11y::text(e.name.clone())))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .child(huntaway_a11y::text(e.name.clone())),
+                    )
                     .child(
                         div()
                             .flex_none()

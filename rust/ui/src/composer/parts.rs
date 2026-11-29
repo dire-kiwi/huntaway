@@ -433,7 +433,12 @@ pub fn skill_hint(i: &SkillItem) -> impl IntoElement {
                     i.args.unwrap_or("[arguments]")
                 ))),
         )
-        .child(div().min_w_0().truncate().child(huntaway_a11y::text(description)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(huntaway_a11y::text(description)),
+        )
 }
 
 /// The projects and tasks the text names, each once (`RefChips`): `px-4 pt-1 pb-2`.
@@ -480,7 +485,12 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
                         .text_color(theme::accent())
                         .child(huntaway_a11y::text(m.value.clone())),
                 )
-                .child(div().min_w_0().truncate().child(huntaway_a11y::text(m.title.clone())))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(huntaway_a11y::text(m.title.clone())),
+                )
         }))
 }
 
@@ -504,7 +514,12 @@ fn chip(name: &str, pending: bool) -> Div {
         } else {
             icon(Icon::FileText, 13., theme::muted()).into_any_element()
         })
-        .child(div().min_w_0().truncate().child(huntaway_a11y::text(name.to_string())))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(huntaway_a11y::text(name.to_string())),
+        )
 }
 
 /// A picture's thumbnail, which opens it full size; another file's chip (`Thumb`).
@@ -637,7 +652,12 @@ pub fn lightbox(
                     .rounded(px(6.))
                     .object_fit(ObjectFit::Contain),
             )
-            .child(div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(name))),
+            .child(
+                div()
+                    .text_px(12.)
+                    .text_color(theme::muted())
+                    .child(huntaway_a11y::text(name)),
+            ),
     )
     .priority(3)
 }

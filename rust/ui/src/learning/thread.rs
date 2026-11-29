@@ -491,9 +491,13 @@ impl Render for CommentThread {
                 .child(huntaway_a11y::text("· resolved"))
                 .into_any_element()
         } else if waiting {
-            div().child(huntaway_a11y::text("· waiting for the answer")).into_any_element()
+            div()
+                .child(huntaway_a11y::text("· waiting for the answer"))
+                .into_any_element()
         } else {
-            div().child(huntaway_a11y::text("· answered")).into_any_element()
+            div()
+                .child(huntaway_a11y::text("· answered"))
+                .into_any_element()
         };
         let this = cx.entity().downgrade();
         let resolve_btn = if c.resolved {

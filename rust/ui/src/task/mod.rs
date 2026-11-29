@@ -1451,7 +1451,9 @@ impl TaskView {
                         .justify_center()
                         .text_px(13.)
                         .text_color(theme::muted())
-                        .child(huntaway_a11y::text("This terminal tool isn't one of the host's any more."))
+                        .child(huntaway_a11y::text(
+                            "This terminal tool isn't one of the host's any more.",
+                        ))
                         .into_any_element();
                 }
                 let on_close = tool.as_ref().map(|t| {

@@ -179,9 +179,18 @@ impl SettingsPage {
                         .child(huntaway_a11y::text("Settings"))
                         .on_click(back("link")),
                 )
-                .child(div().text_color(theme::faint()).child(huntaway_a11y::text("/")))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("/")),
+                )
                 .child(huntaway_widgets::icon(Icon::Server, 14., theme::muted()))
-                .child(div().text_px(14.).semibold().child(huntaway_a11y::text(host.name.clone())))
+                .child(
+                    div()
+                        .text_px(14.)
+                        .semibold()
+                        .child(huntaway_a11y::text(host.name.clone())),
+                )
                 .child(dot(
                     6.,
                     if host.connected {
@@ -224,7 +233,9 @@ impl SettingsPage {
                 div()
                     .text_px(13.)
                     .text_color(theme::muted())
-                    .child(huntaway_a11y::text("This host is offline. Its settings can be changed once it reconnects."))
+                    .child(huntaway_a11y::text(
+                        "This host is offline. Its settings can be changed once it reconnects.",
+                    ))
                     .into_any_element(),
             );
         } else {

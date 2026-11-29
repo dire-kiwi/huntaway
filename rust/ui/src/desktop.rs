@@ -191,7 +191,11 @@ impl Render for DesktopPane {
             .text_px(12.5)
             .line_height(px(18.75))
             .child(icon(Icon::Monitor, 13., theme::muted()))
-            .child(div().font_weight(gpui::FontWeight::BOLD).child(huntaway_a11y::text("Desktop")))
+            .child(
+                div()
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .child(huntaway_a11y::text("Desktop")),
+            )
             .child(
                 div()
                     .min_w_0()
@@ -263,7 +267,9 @@ impl Render for DesktopPane {
                 .pb(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(huntaway_a11y::text("Nothing yet: its reads aren't listed, only what it does."))
+                .child(huntaway_a11y::text(
+                    "Nothing yet: its reads aren't listed, only what it does.",
+                ))
                 .into_any_element()
         } else {
             div()
@@ -285,18 +291,21 @@ impl Render for DesktopPane {
                                 .rounded_full()
                                 .bg(status_color(o.status)),
                         )
-                        .child(div().min_w_0().flex_1().child(
-                            div().text_color(theme::fg()).child(huntaway_a11y::text(o.summary.clone())).when(
-                                o.status != DesktopOpStatus::Ok,
-                                |d| {
-                                    d.child(
-                                        div()
-                                            .text_color(theme::muted())
-                                            .child(huntaway_a11y::text(format!(" · {}", status_name(o.status)))),
-                                    )
-                                },
+                        .child(
+                            div().min_w_0().flex_1().child(
+                                div()
+                                    .text_color(theme::fg())
+                                    .child(huntaway_a11y::text(o.summary.clone()))
+                                    .when(o.status != DesktopOpStatus::Ok, |d| {
+                                        d.child(div().text_color(theme::muted()).child(
+                                            huntaway_a11y::text(format!(
+                                                " · {}",
+                                                status_name(o.status)
+                                            )),
+                                        ))
+                                    }),
                             ),
-                        ))
+                        )
                         .child(
                             div()
                                 .flex_none()

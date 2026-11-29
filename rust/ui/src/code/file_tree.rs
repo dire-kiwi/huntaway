@@ -598,7 +598,9 @@ impl Render for FileTree {
                                 .py(px(8.))
                                 .text_px(11.)
                                 .text_color(theme::faint())
-                                .child(huntaway_a11y::text("Only the first 50,000 files are listed.")),
+                                .child(huntaway_a11y::text(
+                                    "Only the first 50,000 files are listed.",
+                                )),
                         )
                     })
                     .when(!finding && no_files, |d| {

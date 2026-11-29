@@ -204,7 +204,12 @@ impl Render for TestDelivery {
                 .px(px(12.))
                 .py(px(8.))
                 .text_px(12.5)
-                .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(color)
+                        .child(huntaway_a11y::text(status)),
+                )
                 .children(r.task_id.as_ref().map(|_| {
                     match &r.task {
                         Some(t) => div()
@@ -212,7 +217,9 @@ impl Render for TestDelivery {
                             .truncate()
                             .text_color(theme::muted())
                             .child(huntaway_a11y::text(format!("{} {}", t.key, t.title))),
-                        None => div().text_color(theme::faint()).child(huntaway_a11y::text("(task deleted)")),
+                        None => div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("(task deleted)")),
                     }
                 }))
                 .children(r.detail.clone().map(|d| {

@@ -301,7 +301,9 @@ fn choice(
             } else {
                 d.border_color(theme::line_strong())
                     .text_color(theme::faint())
-                    .when(keys && n <= 9, |d| d.child(huntaway_a11y::text(n.to_string())))
+                    .when(keys && n <= 9, |d| {
+                        d.child(huntaway_a11y::text(n.to_string()))
+                    })
             }
         });
     let described = option
@@ -338,9 +340,17 @@ fn choice(
             div()
                 .min_w_0()
                 .flex_1()
-                .child(div().text_color(theme::fg()).child(huntaway_a11y::text(option.label.clone())))
+                .child(
+                    div()
+                        .text_color(theme::fg())
+                        .child(huntaway_a11y::text(option.label.clone())),
+                )
                 .when_some(described, |d, text| {
-                    d.child(t(12., 18.).text_color(theme::muted()).child(huntaway_a11y::text(text)))
+                    d.child(
+                        t(12., 18.)
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(text)),
+                    )
                 }),
         )
         .when_some(on_pick.filter(|_| clickable), |d, f| {

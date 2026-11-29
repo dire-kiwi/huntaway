@@ -708,7 +708,11 @@ fn counts(adds: u32, dels: u32) -> impl IntoElement {
                 .text_color(tw::emerald_400())
                 .child(huntaway_a11y::text(format!("+{adds}"))),
         )
-        .child(div().text_color(tw::red_400()).child(huntaway_a11y::text(format!("−{dels}"))))
+        .child(
+            div()
+                .text_color(tw::red_400())
+                .child(huntaway_a11y::text(format!("−{dels}"))),
+        )
 }
 
 impl Render for ChangesView {

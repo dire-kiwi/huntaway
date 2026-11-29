@@ -362,7 +362,12 @@ impl SettingsPage {
                 div()
                     .flex()
                     .gap(px(4.))
-                    .child(div().w(px(12.)).flex_none().child(huntaway_a11y::text(format!("{n}."))))
+                    .child(
+                        div()
+                            .w(px(12.))
+                            .flex_none()
+                            .child(huntaway_a11y::text(format!("{n}."))),
+                    )
                     .child(div().min_w_0().flex_1().children(children))
             };
             how = how.child(

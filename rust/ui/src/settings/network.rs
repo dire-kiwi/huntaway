@@ -219,76 +219,77 @@ impl SettingsPage {
                     let tries = p["tries_left"].as_i64().unwrap_or(0);
                     let busy = start.busy || stop.busy;
                     let (this2, host2) = (this.clone(), host_s.clone());
-                    inner =
-                        inner.child(
-                            div()
-                                .rounded(px(12.))
-                                .border_1()
-                                .border_color(theme::alpha(theme::accent(), 0.4))
-                                .bg(theme::alpha(theme::accent(), 0.05))
-                                .px(px(16.))
-                                .py(px(12.))
-                                .child(div().text_px(12.5).text_color(theme::muted()).child(
-                                    huntaway_a11y::text("In the Huntaway app, pick this board and type the PIN:"),
-                                ))
-                                .child(
-                                    div()
-                                        .mt(px(4.))
-                                        .mono()
-                                        .text_px(28.)
-                                        .semibold()
-                                        .text_color(theme::fg())
-                                        .child(spaced(p["pin"].as_str().unwrap_or_default())),
-                                )
-                                .child(
-                                    div()
-                                        .mt(px(4.))
-                                        .flex()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .gap_x(px(12.))
-                                        .gap_y(px(8.))
-                                        .text_px(11.5)
-                                        .text_color(theme::faint())
-                                        .child(huntaway_a11y::text(format!(
-                                            "Good for {} and one phone · {tries} wrong {} left",
-                                            clock(left),
-                                            if tries == 1 { "try" } else { "tries" }
-                                        )))
-                                        .child(
-                                            div()
-                                                .ml_auto()
-                                                .flex()
-                                                .gap(px(8.))
-                                                .child(
-                                                    Button::new("new-pin")
-                                                        .small()
-                                                        .disabled(busy)
-                                                        .label("New PIN")
-                                                        .on_click(begin.clone()),
-                                                )
-                                                .child(
-                                                    Button::new("stop-pairing")
-                                                        .small()
-                                                        .ghost()
-                                                        .disabled(busy)
-                                                        .label("Stop pairing")
-                                                        .on_click(move |_, _, cx| {
-                                                            let _ = this2.update(cx, |p, cx| {
-                                                                p.mutate(
-                                                                    "pair-stop",
-                                                                    &host2,
-                                                                    "hub.devices.stopPairing",
-                                                                    Value::Null,
-                                                                    |_, _, _| {},
-                                                                    cx,
-                                                                )
-                                                            });
-                                                        }),
-                                                ),
-                                        ),
+                    inner = inner.child(
+                        div()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(theme::alpha(theme::accent(), 0.4))
+                            .bg(theme::alpha(theme::accent(), 0.05))
+                            .px(px(16.))
+                            .py(px(12.))
+                            .child(div().text_px(12.5).text_color(theme::muted()).child(
+                                huntaway_a11y::text(
+                                    "In the Huntaway app, pick this board and type the PIN:",
                                 ),
-                        );
+                            ))
+                            .child(
+                                div()
+                                    .mt(px(4.))
+                                    .mono()
+                                    .text_px(28.)
+                                    .semibold()
+                                    .text_color(theme::fg())
+                                    .child(spaced(p["pin"].as_str().unwrap_or_default())),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(4.))
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x(px(12.))
+                                    .gap_y(px(8.))
+                                    .text_px(11.5)
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(format!(
+                                        "Good for {} and one phone · {tries} wrong {} left",
+                                        clock(left),
+                                        if tries == 1 { "try" } else { "tries" }
+                                    )))
+                                    .child(
+                                        div()
+                                            .ml_auto()
+                                            .flex()
+                                            .gap(px(8.))
+                                            .child(
+                                                Button::new("new-pin")
+                                                    .small()
+                                                    .disabled(busy)
+                                                    .label("New PIN")
+                                                    .on_click(begin.clone()),
+                                            )
+                                            .child(
+                                                Button::new("stop-pairing")
+                                                    .small()
+                                                    .ghost()
+                                                    .disabled(busy)
+                                                    .label("Stop pairing")
+                                                    .on_click(move |_, _, cx| {
+                                                        let _ = this2.update(cx, |p, cx| {
+                                                            p.mutate(
+                                                                "pair-stop",
+                                                                &host2,
+                                                                "hub.devices.stopPairing",
+                                                                Value::Null,
+                                                                |_, _, _| {},
+                                                                cx,
+                                                            )
+                                                        });
+                                                    }),
+                                            ),
+                                    ),
+                            ),
+                    );
                 }
                 let devices = l["devices"].as_array().cloned().unwrap_or_default();
                 if !devices.is_empty() {

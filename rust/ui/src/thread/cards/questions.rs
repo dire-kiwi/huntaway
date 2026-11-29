@@ -773,7 +773,10 @@ impl ThreadView {
                             .child(huntaway_a11y::text("Final task")),
                     )
                 } else if !objectives.is_empty() {
-                    d.child(huntaway_a11y::text(format!("\u{b7} {}", objectives.join(", "))))
+                    d.child(huntaway_a11y::text(format!(
+                        "\u{b7} {}",
+                        objectives.join(", ")
+                    )))
                 } else {
                     d
                 }

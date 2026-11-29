@@ -407,12 +407,9 @@ impl BriefView {
                                 .text_color(theme::fg())
                                 .child(huntaway_a11y::text(it.title.clone())),
                         )
-                        .child(
-                            div()
-                                .text_px(11.5)
-                                .text_color(theme::faint())
-                                .child(huntaway_a11y::text(format!("{} · {}", kind_label(it.kind), it.topic))),
-                        ),
+                        .child(div().text_px(11.5).text_color(theme::faint()).child(
+                            huntaway_a11y::text(format!("{} · {}", kind_label(it.kind), it.topic)),
+                        )),
                 );
             for v in ["up", "down"] {
                 let pressed = r.as_deref() == Some(v);
@@ -714,9 +711,9 @@ impl Render for BriefView {
                     .p(px(32.))
                     .text_px(13.)
                     .text_color(gpui::black())
-                    .child(
-                        huntaway_a11y::text("The brief is a page of its own: open the board in a browser to read it."),
-                    )
+                    .child(huntaway_a11y::text(
+                        "The brief is a page of its own: open the board in a browser to read it.",
+                    ))
                     .into_any_element()
             };
             div()

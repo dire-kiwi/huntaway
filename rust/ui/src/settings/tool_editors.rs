@@ -632,7 +632,9 @@ impl Render for ServerForm {
             .child(
                 div().flex_1().min_w_0().child(
                     Field::new("Name")
-                        .hint(div().child(huntaway_a11y::text("Its tools are named mcp__<name>__<tool>.")))
+                        .hint(div().child(huntaway_a11y::text(
+                            "Its tools are named mcp__<name>__<tool>.",
+                        )))
                         .child(self.name.clone()),
                 ),
             )
@@ -644,51 +646,50 @@ impl Render for ServerForm {
                         .child(Field::new("Transport").child(transport)),
                 )
             });
-        let body =
-            match &self.json {
-                Some(j) => div().child(
-                    Field::new("Config")
-                        .hint(hint_code(&[
-                            (false, "An entry of "),
-                            (true, "mcpServers"),
-                            (false, ", as in "),
-                            (true, ".mcp.json"),
-                            (false, "."),
-                        ]))
-                        .child(j.clone()),
+        let body = match &self.json {
+            Some(j) => div().child(
+                Field::new("Config")
+                    .hint(hint_code(&[
+                        (false, "An entry of "),
+                        (true, "mcpServers"),
+                        (false, ", as in "),
+                        (true, ".mcp.json"),
+                        (false, "."),
+                    ]))
+                    .child(j.clone()),
+            ),
+            None if self.kind == "stdio" => div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(
+                    Field::new("Command")
+                        .hint(div().child(huntaway_a11y::text(
+                            "Run on the project's host, in the agent's working directory.",
+                        )))
+                        .child(self.command.clone()),
+                )
+                .child(
+                    Field::new("Arguments")
+                        .hint(div().child(huntaway_a11y::text("One per line.")))
+                        .child(self.args.clone()),
+                )
+                .child(
+                    Field::new("Environment")
+                        .hint(div().child(huntaway_a11y::text("KEY=value, one per line.")))
+                        .child(self.env.clone()),
                 ),
-                None if self.kind == "stdio" => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .child(
-                        Field::new("Command")
-                            .hint(div().child(
-                                huntaway_a11y::text("Run on the project's host, in the agent's working directory."),
-                            ))
-                            .child(self.command.clone()),
-                    )
-                    .child(
-                        Field::new("Arguments")
-                            .hint(div().child(huntaway_a11y::text("One per line.")))
-                            .child(self.args.clone()),
-                    )
-                    .child(
-                        Field::new("Environment")
-                            .hint(div().child(huntaway_a11y::text("KEY=value, one per line.")))
-                            .child(self.env.clone()),
-                    ),
-                None => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .child(Field::new("URL").child(self.url.clone()))
-                    .child(
-                        Field::new("Headers")
-                            .hint(div().child(huntaway_a11y::text("Name: value, one per line.")))
-                            .child(self.headers.clone()),
-                    ),
-            };
+            None => div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(Field::new("URL").child(self.url.clone()))
+                .child(
+                    Field::new("Headers")
+                        .hint(div().child(huntaway_a11y::text("Name: value, one per line.")))
+                        .child(self.headers.clone()),
+                ),
+        };
         let switch = Button::new("server-mode")
             .ghost()
             .label(if self.json.is_none() {

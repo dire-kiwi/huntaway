@@ -492,7 +492,12 @@ fn card_todos(t: &HTask) -> Div {
                 .text_color(color)
                 .when(t.status == TodoStatus::Completed, |d| d.line_through())
                 .child(div().flex_none().child(huntaway_a11y::text(mark)))
-                .child(div().min_w_0().truncate().child(huntaway_a11y::text(t.text.clone())))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(huntaway_a11y::text(t.text.clone())),
+                )
         }))
         .when(more > 0, |d| {
             d.child(
@@ -761,7 +766,11 @@ pub fn task_card(
                         .text_size(px(12.))
                         .line_height(px(16.5))
                         .text_color(alpha(tw::amber_200(), 0.9))
-                        .child(div().line_clamp(3).child(huntaway_a11y::text(reason.clone()))),
+                        .child(
+                            div()
+                                .line_clamp(3)
+                                .child(huntaway_a11y::text(reason.clone())),
+                        ),
                 )
             },
         )

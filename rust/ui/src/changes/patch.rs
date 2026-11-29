@@ -794,15 +794,17 @@ impl ChangesView {
                 px6(div())
                     .pb(px(8.))
                     .when_some(d.merge_base.clone().flatten(), |el, mb| {
-                        el.child(div().text_color(theme::faint()).child(huntaway_a11y::text(format!(
-                            "From {} on {base}{}",
-                            &mb[..mb.len().min(8)],
-                            match &d.branch {
-                                Some(b) =>
-                                    format!(": the commits on {b} (the task has no worktree)"),
-                                None => ", with uncommitted changes".into(),
-                            }
-                        ))))
+                        el.child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                            format!(
+                                "From {} on {base}{}",
+                                &mb[..mb.len().min(8)],
+                                match &d.branch {
+                                    Some(b) =>
+                                        format!(": the commits on {b} (the task has no worktree)"),
+                                    None => ", with uncommitted changes".into(),
+                                }
+                            ),
+                        )))
                     })
                     .when_some(
                         d.commits
@@ -819,12 +821,9 @@ impl ChangesView {
                         },
                     )
                     .when(parsed.cut, |el| {
-                        el.child(
-                            div()
-                                .mt(px(4.))
-                                .text_color(tw::amber_300())
-                                .child(huntaway_a11y::text("The diff is too big to show all of it.")),
-                        )
+                        el.child(div().mt(px(4.)).text_color(tw::amber_300()).child(
+                            huntaway_a11y::text("The diff is too big to show all of it."),
+                        ))
                     })
                     .into_any_element()
             }
@@ -839,14 +838,21 @@ impl ChangesView {
                         div()
                             .flex()
                             .text_color(theme::faint())
-                            .child(huntaway_a11y::text(format!("{} files changed, ", files.len())))
+                            .child(huntaway_a11y::text(format!(
+                                "{} files changed, ",
+                                files.len()
+                            )))
                             .child(
                                 div()
                                     .text_color(tw::emerald_400())
                                     .child(huntaway_a11y::text(format!("+{adds}"))),
                             )
                             .child(huntaway_a11y::text(" "))
-                            .child(div().text_color(tw::red_400()).child(huntaway_a11y::text(format!("−{dels}")))),
+                            .child(
+                                div()
+                                    .text_color(tw::red_400())
+                                    .child(huntaway_a11y::text(format!("−{dels}"))),
+                            ),
                     )
                     .children(files.iter().enumerate().map(|(k, f)| {
                         let w = this.clone();
