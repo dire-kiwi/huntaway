@@ -221,6 +221,12 @@ export default defineConfig({
           "import/no-unassigned-import": "off",
         },
       },
+      // HE-137: Monaco registers its features, its languages' colours and its worker by being imported; these two files
+      // are where the guide's editors load them.
+      {
+        files: ["apps/web/src/components/learning/guide/monaco.ts", "apps/web/src/components/learning/guide/monaco.worker.ts"],
+        rules: { "import/no-unassigned-import": "off" },
+      },
       // Tests may use the test fixtures.
       { files: ["**/*.test.ts", "**/*.test.tsx", "**/tests/**"], rules: { "no-restricted-imports": "off" } },
       // The tools agents and tests drive the board with (ui-check.mjs and the like): plain Node scripts with a promise

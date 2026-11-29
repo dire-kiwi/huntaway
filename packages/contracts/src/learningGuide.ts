@@ -254,6 +254,26 @@ export interface NewGuideQuestion extends Schema.Schema.Type<typeof NewGuideQues
 // ---- language servers ------------------------------------------------------------------------------------------
 
 /**
+ * The language servers the board knows how to run on a host, each with the languages it serves (as the protocol names
+ * them). What a host runs for each is its own to find (`apps/server/src/lsp/servers.ts`); a client keeps one connection
+ * to a server for all its languages.
+ */
+export const LANGUAGE_SERVERS = [
+  { id: "typescript", name: "TypeScript", languages: ["typescript", "typescriptreact", "javascript", "javascriptreact"] },
+  { id: "rust", name: "rust-analyzer", languages: ["rust"] },
+  { id: "go", name: "gopls", languages: ["go"] },
+  { id: "python", name: "Pyright", languages: ["python"] },
+  { id: "clangd", name: "clangd", languages: ["c", "cpp"] },
+] as const satisfies ReadonlyArray<{ readonly id: string; readonly name: string; readonly languages: ReadonlyArray<string> }>
+
+/** A language server's id. */
+export type LanguageServerId = (typeof LANGUAGE_SERVERS)[number]["id"]
+
+/** The server for a language; null when the board knows none. */
+export const languageServerFor = (language: string): (typeof LANGUAGE_SERVERS)[number] | null =>
+  LANGUAGE_SERVERS.find((s) => s.languages.some((l) => l === language)) ?? null
+
+/**
  * What opens a language server's socket once, within a minute (`/api/lsp/<ticket>`: a text frame is one JSON-RPC
  * message of the Language Server Protocol, either way), and what its client needs to know of it: the folders it works
  * in, as `file://` addresses on the host. The host itself tells the server those folders and its options (it writes

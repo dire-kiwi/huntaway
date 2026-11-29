@@ -10,13 +10,13 @@ import { experimentsAtom, hostHasExperiment, query, type HostProject as Project 
 import { ProfileId, ProjectId, type LearningSubject } from "@huntaway/contracts"
 import { Atom } from "effect/reactivity"
 import { clsx } from "clsx"
-import { BookOpen, GraduationCap, Loader2, Plus } from "lucide-react"
+import { BookOpen, FileText, GraduationCap, Loader2, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useBoard } from "../../state/board"
 import { navigate } from "../../state/route"
 import { useProject } from "../boardHelpers"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, RunningDot } from "../ui"
-import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID } from "./learning"
+import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID, subjectGuideRoute } from "./learning"
 import { NewSubjectModal } from "./NewSubject"
 
 /** `/p/<project>/learn`: the project's subjects. */
@@ -257,14 +257,23 @@ function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; 
             "Not sat yet"
           )}
         </span>
-        {subject.guide ? (
-          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}>
+        {subject.guide_at ? (
+          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(subjectGuideRoute(subject))}>
             <BookOpen size={12} /> Guide
           </button>
         ) : (
           <span className="flex items-center gap-1 text-faint">
             <BookOpen size={12} /> No guide yet
           </span>
+        )}
+        {subject.guide && (
+          <button
+            className="flex items-center gap-1 text-faint hover:text-accent hover:underline"
+            title="The Docs document it refers to"
+            onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}
+          >
+            <FileText size={12} /> Docs
+          </button>
         )}
       </div>
     </li>

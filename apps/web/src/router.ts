@@ -7,8 +7,11 @@ export type Route =
   /** The profile's assistant, full width. */
   | { name: "assistant"; profile: string }
   | { name: "board"; projectId: string }
-  /** HE-130: a project's Learn page, its subjects (the `learning` experiment's), or one subject's page. */
-  | { name: "learn"; projectId: string; subject?: string }
+  /**
+   * HE-130: a project's Learn page, its subjects (the `learning` experiment's), or one subject's page. HE-137: `guide` is
+   * the page of the subject's guide being read ("" for its first), and missing on the subject's thread.
+   */
+  | { name: "learn"; projectId: string; subject?: string; guide?: string }
   /** HE-130: a profile's Learn page, every one of its projects' subjects. */
   | { name: "profileLearn"; profile: string }
   | { name: "group"; hostId: string; group: string }
@@ -70,7 +73,11 @@ export function parse(path: string): Route {
     case "p":
       if (!second) break
       if (third === "settings") return { name: "projectSettings", projectId: second, ...(fourth && { tab: decode(fourth) }) }
-      if (third === "learn") return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }) }
+      if (third === "learn") {
+        // `/p/<project>/learn/<subject>/guide/<page…>`: a page's path may have folders in it.
+        const guide = fourth && parts[4] === "guide" ? { guide: parts.slice(5).map(decode).join("/") } : {}
+        return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }), ...guide }
+      }
       return { name: "board", projectId: second }
     case undefined:
       break
@@ -90,7 +97,10 @@ export function href(r: Route): string {
     case "profileLearn":
       return `/profile/${encodeURIComponent(r.profile)}/learn`
     case "learn":
-      return `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}`
+      return (
+        `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}` +
+        (r.subject && r.guide !== undefined ? `/guide${r.guide === "" ? "" : `/${r.guide.split("/").map(encodeURIComponent).join("/")}`}` : "")
+      )
     case "assistant":
       return `/assistant/${encodeURIComponent(r.profile)}`
     case "settings":

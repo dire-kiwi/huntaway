@@ -1,6 +1,8 @@
 // The language servers the board knows how to run (HE-137, docs/plan/16-learning.md, "Language servers"): for a
 // language, the programs to look for on the host, in order, and what to say when none is there. Pure: finding one is
 // `LanguageServers`'.
+import { LANGUAGE_SERVERS } from "@huntaway/contracts"
+import type { LanguageServerId } from "@huntaway/contracts"
 
 /** A program that is a language server, as it's looked for. */
 export interface Candidate {
@@ -14,7 +16,7 @@ export interface Candidate {
 
 export interface ServerSpec {
   /** `typescript`: what a client keys its connection on. */
-  readonly id: string
+  readonly id: LanguageServerId
   /** As shown: "TypeScript". */
   readonly name: string
   /** The languages it serves, as the protocol names them. */
@@ -26,11 +28,9 @@ export interface ServerSpec {
   readonly options?: (dirs: { readonly repo: string; readonly work: string }) => unknown
 }
 
-export const SERVERS: ReadonlyArray<ServerSpec> = [
-  {
-    id: "typescript",
-    name: "TypeScript",
-    languages: ["typescript", "typescriptreact", "javascript", "javascriptreact"],
+/** How each server the contract names (`LANGUAGE_SERVERS`) is found and started on a host. */
+const HOW: { readonly [Id in LanguageServerId]: Pick<ServerSpec, "candidates" | "install" | "options"> } = {
+  typescript: {
     candidates: [
       { command: "tsc", args: ["--lsp", "--stdio"], local: true, typescript7: true },
       { command: "typescript-language-server", args: ["--stdio"], local: true },
@@ -39,26 +39,14 @@ export const SERVERS: ReadonlyArray<ServerSpec> = [
     ],
     install: "typescript 7 or later in the project (its tsc is one), or typescript-language-server (npm install -g typescript-language-server typescript)",
   },
-  {
-    id: "rust",
-    name: "rust-analyzer",
-    languages: ["rust"],
+  rust: {
     candidates: [{ command: "rust-analyzer", args: [] }],
     install: "rust-analyzer (rustup component add rust-analyzer)",
     // Its checks build into a folder of the thread's own: the repository is read, never written.
     options: (dirs) => ({ cargo: { targetDir: `${dirs.work}/.lsp/rust-target` } }),
   },
-  {
-    id: "go",
-    name: "gopls",
-    languages: ["go"],
-    candidates: [{ command: "gopls", args: [] }],
-    install: "gopls (go install golang.org/x/tools/gopls@latest)",
-  },
-  {
-    id: "python",
-    name: "Pyright",
-    languages: ["python"],
+  go: { candidates: [{ command: "gopls", args: [] }], install: "gopls (go install golang.org/x/tools/gopls@latest)" },
+  python: {
     candidates: [
       { command: "basedpyright-langserver", args: ["--stdio"] },
       { command: "pyright-langserver", args: ["--stdio"] },
@@ -66,14 +54,10 @@ export const SERVERS: ReadonlyArray<ServerSpec> = [
     ],
     install: "pyright (npm install -g pyright) or python-lsp-server",
   },
-  {
-    id: "clangd",
-    name: "clangd",
-    languages: ["c", "cpp"],
-    candidates: [{ command: "clangd", args: [] }],
-    install: "clangd",
-  },
-]
+  clangd: { candidates: [{ command: "clangd", args: [] }], install: "clangd" },
+}
+
+export const SERVERS: ReadonlyArray<ServerSpec> = LANGUAGE_SERVERS.map((s) => Object.assign({}, s, HOW[s.id]))
 
 /** The server for a language; null when the board knows none. */
 export const serverFor = (language: string): ServerSpec | null => SERVERS.find((s) => s.languages.includes(language)) ?? null

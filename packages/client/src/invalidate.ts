@@ -106,6 +106,8 @@ export const triggers: { readonly [M in keyof Methods]?: BoardTrigger<M> } = {
   // made, changed or removed, a question asked, answered or marked).
   "learning.subjects": (board, p) => board.learning.get(p.project_id ?? p.profile_id ?? "") ?? 0,
   "learning.subject": (board, p) => board.learning.get(p.id) ?? 0,
+  // HE-137: a subject's guide, on each `learning` event about the subject (published again, a question asked or answered).
+  "learning.guide": (board, p) => board.learning.get(p.id) ?? 0,
 }
 
 /** The key a host's group is invalidated by. */

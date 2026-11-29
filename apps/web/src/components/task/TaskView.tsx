@@ -193,11 +193,22 @@ function useMarkSeen(task: HostTask | undefined) {
   }, [unread, visible, host, id])
 }
 
+/** A tab of the caller's own, first of the task's tabs (a learning subject's guide: HE-137). */
+export interface ExtraTab {
+  readonly id: string
+  /** What fills the main area while it's shown. */
+  readonly content: ReactNode
+  /** The caller shows it (its route says so): the view is on it whatever tab was picked before. */
+  readonly shown: boolean
+  /** A tab was picked: the caller's own (`true`) or another. */
+  readonly onPick: (own: boolean) => void
+}
+
 /**
  * `aside`: what the column beside the thread shows in place of the key items, and a tab of its own where there's no room
- * for the column (a learning subject's objectives, on the subject's page: HE-130).
+ * for the column (a learning subject's objectives, on the subject's page: HE-130). `extra`: a tab of the caller's.
  */
-export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mode?: Mode; aside?: ReactNode }) {
+export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: string; mode?: Mode; aside?: ReactNode; extra?: ExtraTab }) {
   const boardTask = useBoard((s) => s.tasks[taskId])
   const sought = useSoughtTask(taskId, !!boardTask)
   const task = boardTask ?? sought.task
@@ -231,7 +242,9 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
   const workflows = useWorkflowRuns(task)
   // The opening tab is picked when the task opens (or once it's loaded), not again as its status moves on.
   const found = !!task
-  const [tab, setTab] = useState<Tab>(() => openingTab(task))
+  const [picked, setTab] = useState<Tab>(() => openingTab(task))
+  // The caller's tab while its route shows it; else the tab picked here.
+  const tab = extra?.shown === true ? extra.id : picked
   // Terminals are mounted from their first visit on, so switching tabs keeps the connection.
   const [mounted, setMounted] = useState<Tab[]>([])
   const [shownFor, setShownFor] = useState({ taskId, found })
@@ -288,6 +301,7 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
   const labels = task.document_at ? taskLabels(task) : []
   const docsOnly = documentsOnly(task)
   const tabs: Tab[] = [
+    ...(extra === undefined ? [] : [extra.id]),
     ...labels,
     ...(group !== undefined || scratch || assistant || routine || pensThread || learning || docsOnly ? ["thread"] : ["thread", "changes", "code"]),
   ]
@@ -317,7 +331,8 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
   // A terminal needs the room: from the side panel it expands into the dialog.
   const selectTab = (t: Tab) => {
     if (isTerminalTab(t) && mode === "panel") setPanelExpanded(true)
-    setTab(t)
+    if (extra !== undefined) extra.onPick(t === extra.id)
+    if (t !== extra?.id) setTab(t)
   }
   const showTool = (t: TerminalTool) => {
     openTool({ hostId: task.host_id, taskId: task.id, toolId: t.id })
@@ -415,7 +430,16 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
   // The column beside the main area. A document, the changes' panels, the code and the terminals get the room; so do the
   // desktop, the browser, the memory and the brief.
   const side =
-    wide && !desktop && !browser && !docShown && shown !== "changes" && shown !== "code" && shown !== "memory" && shown !== "brief" && !isTerminalTab(tab)
+    wide &&
+    !desktop &&
+    !browser &&
+    !docShown &&
+    shown !== "changes" &&
+    shown !== "code" &&
+    shown !== "memory" &&
+    shown !== "brief" &&
+    shown !== extra?.id &&
+    !isTerminalTab(tab)
   const keyItems = side && shown !== "details" && !pensThread
 
   const controls = (
@@ -565,7 +589,9 @@ export function TaskView({ taskId, mode = "page", aside }: { taskId: string; mod
                 </Suspense>
               </div>
             ))}
-          {shown === "objectives" && aside !== undefined ? (
+          {extra !== undefined && shown === extra.id ? (
+            extra.content
+          ) : shown === "objectives" && aside !== undefined ? (
             <div className="h-full overflow-y-auto">{aside}</div>
           ) : (
             <TabContent
