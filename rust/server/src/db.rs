@@ -190,6 +190,21 @@ impl Db {
         self.read(profiles)
     }
 
+    /// `configs.list`: as the snapshot has them.
+    pub fn configs_list(&self) -> Result<Vec<AgentConfig>, Fail> {
+        self.read(|c| configs(c, self.home.as_deref()))
+    }
+
+    /// `host.settings`.
+    pub fn host_settings(&self) -> Result<HostSettings, Fail> {
+        self.read(settings)
+    }
+
+    /// `host.usage`: what is known without fetching.
+    pub fn usage(&self) -> Result<Vec<Usage>, Fail> {
+        self.read(usage)
+    }
+
     /// `projects.list`: a profile's projects by name, its archived ones with `archived: true`. `NotFound("profile", id)`
     /// for a profile that isn't here.
     pub fn projects_list(&self, payload: &ProjectsList) -> Result<Vec<Project>, Fail> {

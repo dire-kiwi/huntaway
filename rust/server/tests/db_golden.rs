@@ -4,12 +4,8 @@
 //! `tasks.get`, `profiles.list`, `projects.list`, `projects.get`). What the Rust reads give must encode to the same
 //! bytes.
 
-#[path = "../src/db.rs"]
-#[allow(dead_code)]
-mod db;
-
-use db::{Db, Fail};
 use huntaway_protocol::domain::{ProjectsGet, ProjectsList, TasksGet, TasksList};
+use huntaway_server::db::{Db, Fail};
 use serde_json::Value;
 
 const DEMO: &str = include_str!("fixtures/demo.sql");
