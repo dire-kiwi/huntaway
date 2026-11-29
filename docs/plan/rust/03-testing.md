@@ -532,8 +532,13 @@ starting its own test servers ([06-switch.md](06-switch.md) is how a machine swi
 
 Not reached: the GPUI+Rust pairing running the suite (G6.3's "done when"). `apps/web/tests/ui` finds things in the
 DOM, and the GPUI page has no accessibility mirror yet ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed), G0.3),
-so `ui-check.mjs --ui gpui` opens the GPUI page but its steps find nothing on it. The React+Rust pairing (the suite
-with `HUNTAWAY_IMPL=rust`) wasn't run whole either: the e2e suite above is the Rust host's.
+so `ui-check.mjs --ui gpui` opens the GPUI page but its steps find nothing on it.
+
+**The React+Rust pairing**, `HUNTAWAY_IMPL=rust pnpm test:ui` (every file, the React app on the Rust host through the
+launcher): 118 of 120 files, 352 of 354 tests. The two that fail need RPCs the Rust host answers `Unavailable`:
+`systemPromptPreview.test.mjs` (`projects.systemPrompt`, the project's prompt preview) and `worktreeSetup.test.mjs`
+(`projects.setupThread`, a folder's setup thread). They are R9.5's "done when" left: the pairing whole once those two
+are ported.
 
 ## Tools for agents
 

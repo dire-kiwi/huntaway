@@ -448,7 +448,8 @@ R9.5's code is built in HE-141; the switch on each machine is the user's ([06-sw
   two `HUNTAWAY_NODE` cases (48 of 50) with `HUNTAWAY_IMPL=rust`, after fixing a steer written twice; wire-diff (1069
   same, 0 missing), mcp-diff, folder-swap, hosts-pairs, runs-flow (Claude, Codex, ACP) and runs-swap (every mode) the
   same; cli-diff 89 same and 3 known; the rehearsal check passing with 5 reads the Rust host doesn't serve on a
-  rehearsal.
+  rehearsal. The React+Rust pairing (`HUNTAWAY_IMPL=rust pnpm test:ui`): 118 of 120 files; the two others need
+  `projects.systemPrompt` and `projects.setupThread`, which the Rust host answers `Unavailable` (its "done when" left).
 - **Not done**: the TypeScript server's removal (one release after the switch: [06-switch.md](06-switch.md#the-last-step-one-release-later)),
   and publishing the Rust package under the `huntaway-server` name, which moves every release host onto it.
 
