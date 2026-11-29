@@ -20,8 +20,10 @@ pub struct AsanaTask {
     pub completed: bool,
     /// Its description, as plain text.
     pub notes: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub assignee: Option<String>,
     pub projects: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub workspace: Option<String>,
 }
 

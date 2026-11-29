@@ -13,9 +13,11 @@ use crate::contracts::*;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectChange {
     pub project: ProjectChangeProject,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<ProjectChangeTask>,
     /// Each setting it changes, and whether that one needs the user.
     pub changes: Vec<ProjectChangeChangesItem>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
@@ -24,12 +26,14 @@ pub struct ProjectChangeProject {
     pub id: String,
     pub key: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub host: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectChangeTask {
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub key: Option<String>,
     pub title: String,
 }
@@ -48,6 +52,7 @@ pub struct ProjectCreation {
     pub op: lit::Create,
     /// As it would be added (it has no id yet).
     pub project: ProjectChangeProject,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<ProjectChangeTask>,
     /// The profile whose board it is added to.
     pub board: String,
@@ -58,17 +63,21 @@ pub struct ProjectCreation {
     pub git: bool,
     /// The permission mode its tasks get: the host's default.
     pub permission_mode: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
 /// A task an agent asked to delete.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TaskDeletion {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project: Option<ProjectChangeProject>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<ProjectChangeTask>,
     pub delete: TaskDeletionDelete,
     /// The branch is deleted too.
     pub delete_branch: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
@@ -78,6 +87,7 @@ pub struct TaskDeletionDelete {
     pub key: String,
     pub title: String,
     pub status: Status,
+    #[serde(deserialize_with = "crate::json::required")]
     pub branch: Option<String>,
     pub running: bool,
 }
@@ -94,10 +104,13 @@ pub struct AutomationView {
     pub action: Value,
     /// A webhook's deliveries must be signed with a secret.
     pub signed: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub target: Option<AutomationViewTarget>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub config: Option<AutomationViewConfig>,
     /// What a run is checked against first: the automation's `ActiveHours`, a precheck command, a budget.
     pub active_hours: Value,
+    #[serde(deserialize_with = "crate::json::required")]
     pub precheck: Option<String>,
     #[serde(with = "crate::json::js_number::option")]
     pub budget_usd: Option<f64>,
@@ -161,18 +174,25 @@ impl std::fmt::Display for ChangeOp {
 pub struct AutomationChange {
     pub op: ChangeOp,
     /// A project's automation.
+    #[serde(deserialize_with = "crate::json::required")]
     pub project: Option<ProjectChangeProject>,
     /// A profile's routine.
+    #[serde(deserialize_with = "crate::json::required")]
     pub profile: Option<AutomationChangeProfile>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<ProjectChangeTask>,
     /// As it would be (or, to delete, as it is).
     pub automation: AutomationView,
     /// For a change: as it is.
+    #[serde(deserialize_with = "crate::json::required")]
     pub before: Option<AutomationView>,
     /// For a change: name, trigger, action, enabled, generate_secret, secret or rotate_token.
+    #[serde(deserialize_with = "crate::json::required")]
     pub changes: Option<Vec<String>>,
     /// The host's time zone, which times of day are in.
+    #[serde(deserialize_with = "crate::json::required")]
     pub time_zone: Option<AutomationChangeTimeZone>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
@@ -180,11 +200,13 @@ pub struct AutomationChange {
 pub struct AutomationChangeProfile {
     pub id: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub host: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationChangeTimeZone {
+    #[serde(deserialize_with = "crate::json::required")]
     pub name: Option<String>,
     pub offset: String,
 }
@@ -213,11 +235,15 @@ pub struct WorkflowViewConfigsItem {
 pub struct WorkflowChange {
     pub op: ChangeOp,
     pub project: ProjectChangeProject,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<ProjectChangeTask>,
     pub workflow: WorkflowView,
+    #[serde(deserialize_with = "crate::json::required")]
     pub before: Option<WorkflowView>,
     /// For a change: name, graph or enabled.
+    #[serde(deserialize_with = "crate::json::required")]
     pub changes: Option<Vec<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
@@ -290,6 +316,7 @@ pub enum Approval {
 pub struct ApprovalObject {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -302,6 +329,7 @@ pub struct ApprovalObject {
 pub struct ApprovalObject2 {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -314,6 +342,7 @@ pub struct ApprovalObject2 {
 pub struct ApprovalObject3 {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -326,6 +355,7 @@ pub struct ApprovalObject3 {
 pub struct ApprovalObject4 {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -338,6 +368,7 @@ pub struct ApprovalObject4 {
 pub struct ApprovalObject5 {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -392,6 +423,7 @@ impl std::fmt::Display for ApprovalObject5ToolName {
 pub struct ApprovalObject6 {
     pub request_id: String,
     pub status: ApprovalStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub task_id: String,
     pub created_at: String,
@@ -658,6 +690,7 @@ pub struct ApprovalAction {
     pub id: String,
     pub task_id: String,
     /// The prompt it raised, for an ask.
+    #[serde(deserialize_with = "crate::json::required")]
     pub request_id: Option<String>,
     pub tool_name: String,
     /// What it was called with, in a line.
@@ -666,8 +699,10 @@ pub struct ApprovalAction {
     pub rule: String,
     pub decision: ApprovalActionDecision,
     pub outcome: ActionOutcome,
+    #[serde(deserialize_with = "crate::json::required")]
     pub answered_by: Option<AnsweredBy>,
     pub created_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub decided_at: Option<String>,
 }
 
@@ -715,8 +750,10 @@ pub struct PendingPermission {
     pub input: Value,
     pub created_at: String,
     /// A routine run's prompt is denied at this time if nobody answers it.
+    #[serde(deserialize_with = "crate::json::required")]
     pub expires_at: Option<String>,
     /// The approval rule that asked it, if one did.
+    #[serde(deserialize_with = "crate::json::required")]
     pub rule: Option<String>,
 }
 

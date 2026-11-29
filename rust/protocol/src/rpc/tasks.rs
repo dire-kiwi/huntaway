@@ -113,6 +113,7 @@ pub struct ContextPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextSuccess {
+    #[serde(deserialize_with = "crate::json::required")]
     pub context: Option<crate::contracts::Context>,
     pub detail: Value,
 }

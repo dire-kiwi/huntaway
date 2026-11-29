@@ -14,6 +14,7 @@ use crate::session::Scope;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnalyticsTask {
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub kind: String,
     pub number: i64,
@@ -43,6 +44,7 @@ pub struct AnalyticsRun {
     pub task_id: String,
     pub kind: String,
     pub started_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub ended_at: Option<String>,
 }
 
@@ -61,14 +63,21 @@ pub struct ContextStat {
     pub at: String,
     pub task_id: String,
     pub kind: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub tokens: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub start_tokens: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub post_tokens: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub max_tokens: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub source: Option<String>,
     #[serde(with = "crate::json::js_number::option")]
     pub cost_usd: Option<f64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub duration_ms: Option<i64>,
 }
 
@@ -82,8 +91,11 @@ pub struct ContextReport {
 /// What one run used of one model, or one model call that isn't a run (a title, a window restart).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageRow {
+    #[serde(deserialize_with = "crate::json::required")]
     pub run_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub call_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
     pub kind: String,
     pub at: String,
@@ -93,7 +105,9 @@ pub struct UsageRow {
     pub output_tokens: i64,
     pub cache_read_tokens: i64,
     pub cache_write_tokens: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub cache_write_1h_tokens: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub cache_write_5m_tokens: Option<i64>,
     pub reasoning_tokens: i64,
     #[serde(with = "crate::json::js_number::option")]
@@ -109,12 +123,17 @@ pub struct ReviewRow {
     pub at: String,
     pub verdict: String,
     pub serious: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub minor: Option<i64>,
     pub minor_noted: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub label: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
     pub round: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub effort: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_model: Option<String>,
 }
 
@@ -140,18 +159,23 @@ pub struct FollowUp {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageTask {
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub kind: String,
     pub number: i64,
     pub title: String,
     pub status: String,
     /// A review thread's task.
+    #[serde(deserialize_with = "crate::json::required")]
     pub parent_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_type: Option<String>,
     /// Always false: subprojects are gone (docs/plan/14-dropped-and-open.md); kept for the components that read it.
     pub subproject: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub group_name: Option<String>,
     /// The model its own runs used most (by output).
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
 }
 
@@ -178,10 +202,15 @@ pub struct DiskSize {
 /// A worktree; `task_id` null for a stray one (a worktree of the repository no task has).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DiskWorktree {
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub kind: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub number: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub title: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub status: Option<String>,
     pub path: String,
     pub size: DiskSize,
@@ -194,7 +223,9 @@ pub struct DiskProject {
     pub key: String,
     pub repo_path: String,
     /// The repository folder (its `.git` included), worktrees and the data folder inside it aside; null when it's gone.
+    #[serde(deserialize_with = "crate::json::required")]
     pub repo: Option<DiskSize>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub git: Option<DiskSize>,
     /// Biggest first.
     pub worktrees: Vec<DiskWorktree>,
@@ -213,7 +244,9 @@ pub struct DiskReport {
     /// The host's database (all profiles together).
     #[serde(with = "crate::json::js_number::option")]
     pub database: Option<f64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub backups: Option<DiskSize>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub filesystem: Option<DiskReportFilesystem>,
     #[serde(with = "crate::json::js_number")]
     pub elapsed_ms: f64,

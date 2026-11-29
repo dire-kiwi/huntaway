@@ -97,10 +97,11 @@ fn a_method_knows_its_types() {
         .unwrap();
     assert_eq!(req.tag(), "tasks.get");
     assert!(tasks::Request::decode("projects.get", Value::Null).is_none());
+    assert_eq!(rpc::board::Watch::INFO, *rpc::find("board.watch").unwrap());
     assert!(
-        rpc::board::Watch::STREAM,
+        rpc::find("board.watch").unwrap().stream,
         "board.watch streams its messages"
     );
     assert_eq!(rpc::public::Health::SCOPE, None);
-    assert!(!rpc::public::Health::AUTH);
+    assert!(!rpc::find("public.health").unwrap().auth);
 }

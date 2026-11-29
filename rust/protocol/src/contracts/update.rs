@@ -86,6 +86,7 @@ pub struct ReleaseDownload {
     pub bytes: f64,
     #[serde(with = "crate::json::js_number::option")]
     pub total: Option<f64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -141,6 +142,7 @@ impl std::fmt::Display for ReleaseDownloadPhase {
 pub struct RestartJob {
     pub phase: RestartPhase,
     pub log: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -172,8 +174,10 @@ pub struct StartupStep {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Deployed {
     /// The commit it runs (kept from an earlier check while it can't be reached).
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
     pub checked_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -184,6 +188,7 @@ pub struct ReleaseAsset {
     pub url: String,
     #[serde(with = "crate::json::js_number")]
     pub size: f64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub sha256: Option<String>,
 }
 
@@ -192,7 +197,9 @@ pub struct ReleaseAsset {
 pub struct ReleaseLatest {
     pub version: String,
     pub prerelease: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub published_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub notes: Option<String>,
     pub url: String,
     /// Its server tarball for this platform.
@@ -204,11 +211,14 @@ pub struct ReleaseLatest {
 /// The desktop app that started this server, and whether the latest release needs a new package of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DesktopShell {
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
     /// `pacman`, `appimage`, `mac` or `other`.
     pub install: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub path: Option<String>,
     pub outdated: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub package: Option<ReleaseAsset>,
 }
 
@@ -219,21 +229,32 @@ pub struct ReleaseStatus {
     /// The version this server runs.
     pub running: String,
     /// Where it runs from: `<data dir>/app/<v>/huntaway`, the desktop app's own server, or a tarball's.
+    #[serde(deserialize_with = "crate::json::required")]
     pub exe: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub latest: Option<ReleaseLatest>,
     pub prereleases: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub checked_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rate_limit_reset: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub shell: Option<DesktopShell>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub bundled_server: Option<String>,
     /// Downloaded and checked, for Update to restart onto.
+    #[serde(deserialize_with = "crate::json::required")]
     pub staged: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub download: Option<ReleaseDownload>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub previous: Option<String>,
     /// Versions rolled back from or that didn't start: not offered again.
     pub bad: Vec<String>,
     /// What Roll back would start: a version, `bundled` (the server the host was installed as), or null.
+    #[serde(deserialize_with = "crate::json::required")]
     pub rollback_to: Option<String>,
 }
 
@@ -249,6 +270,7 @@ pub struct ServiceStatus {
     /// This server runs as that service.
     pub running: bool,
     /// Another systemd service this server runs as (`<unit>`, or `<unit> (system)`).
+    #[serde(deserialize_with = "crate::json::required")]
     pub other: Option<String>,
     /// Lingering is on, so the user's services start at boot.
     pub linger: bool,
@@ -261,13 +283,17 @@ pub struct ServerStatus {
     pub boot_id: String,
     pub started_at: String,
     pub version: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub updates_from: Option<UpdatesFrom>,
     /// The repository root it rebuilds from, if any.
+    #[serde(deserialize_with = "crate::json::required")]
     pub source_dir: Option<String>,
     /// The commit this process runs.
+    #[serde(deserialize_with = "crate::json::required")]
     pub running_commit: Option<String>,
     #[serde(with = "crate::json::js_number")]
     pub running_agents: f64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub restart: Option<RestartJob>,
     /// With a checkout: its HEAD now, its branch, uncommitted changes, and the commits since the running one (max 30).
     #[serde(

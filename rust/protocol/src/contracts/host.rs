@@ -13,14 +13,19 @@ use crate::contracts::*;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostSettings {
     /// Used when the thread, project and profile pick none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub default_model: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub default_effort: Option<HostEffort>,
     /// Used when the thread and project pick none; null is `default`.
+    #[serde(deserialize_with = "crate::json::required")]
     pub default_permission_mode: Option<PermissionMode>,
     /// On a host that cannot run agents: the linked host its scratch tasks go to.
+    #[serde(deserialize_with = "crate::json::required")]
     pub scratch_host: Option<String>,
     pub terminal_tools: Vec<TerminalTool>,
     /// Where the host is reached from outside, which webhook and document URLs are given with.
+    #[serde(deserialize_with = "crate::json::required")]
     pub public_url: Option<String>,
     /// Release checks include prereleases.
     pub release_prereleases: bool,
@@ -250,6 +255,7 @@ pub struct Health {
     /// Its named capabilities.
     pub capabilities: Vec<String>,
     /// The commit it runs, if it runs from a checkout.
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
     /// Its name, for a phone that found it on the network to show (HE-91); absent from hosts before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -272,7 +278,9 @@ pub struct HostInfo {
     /// (9.1; docs/plan/11-migration.md, Rehearsal). Absent elsewhere, and from hosts older than it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rehearsal: Option<HostInfoRehearsal>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub updates_from: Option<UpdatesFrom>,
     /// It can run agents, and which agents' CLIs it has.
     pub agents: bool,
@@ -283,6 +291,7 @@ pub struct HostInfo {
     pub data_dir: String,
     /// The machine's name, and the home folder of the user it runs as.
     pub hostname: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub home: Option<String>,
 }
 
@@ -306,15 +315,23 @@ pub struct Host {
     /// (`--hub`); `mesh`: one of the hub's neighbours reaches it (`through`), HE-46.
     pub mode: HostMode,
     /// It can run agents (false for a hub that only shows other hosts).
+    #[serde(deserialize_with = "crate::json::required")]
     pub agents: Option<bool>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub url: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub protocol: Option<i64>,
     pub capabilities: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub updates_from: Option<UpdatesFrom>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_seen: Option<String>,
     /// When the hub last heard from it; pings keep a connected host's within about 20 seconds.
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_message_at: Option<String>,
     /// Its agents may use this board's tools, up the link.
     pub uplink: bool,

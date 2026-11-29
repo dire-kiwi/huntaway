@@ -20,6 +20,7 @@ pub struct Project {
     pub repo_path: String,
     pub scratch_path: String,
     pub worktrees_root: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub base_branch: Option<String>,
     pub setup_script: String,
     pub teardown_script: String,
@@ -37,9 +38,12 @@ pub struct Project {
     /// Cached: it has a commit checked out, which a worktree branches from.
     pub has_commits: bool,
     /// The thread that helps the user get the folder ready for worktrees.
+    #[serde(deserialize_with = "crate::json::required")]
     pub setup_task_id: Option<String>,
     /// null uses the host's default.
+    #[serde(deserialize_with = "crate::json::required")]
     pub permission_mode: Option<PermissionMode>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
     /// HE-111: the output style its Claude tasks are given, unless a task has its own; null follows the profile. Absent from older servers.
     #[serde(
@@ -49,6 +53,7 @@ pub struct Project {
     )]
     pub output_style: Option<Option<String>>,
     /// Overrides the profile's configs when set.
+    #[serde(deserialize_with = "crate::json::required")]
     pub claude_config_ids: Option<Vec<String>>,
     /// Review each task's work when its agent finishes, the task in In progress meanwhile (not with `use_workflows`).
     pub auto_review: bool,
@@ -66,21 +71,30 @@ pub struct Project {
     /// Empty uses the profile's.
     pub summarizers: Vec<Reviewer>,
     /// Merges wait for the user's approval of a summary; null follows the profile.
+    #[serde(deserialize_with = "crate::json::required")]
     pub merge_approval: Option<bool>,
     /// Ready for merge needs an approving review on GitHub; null follows the profile.
+    #[serde(deserialize_with = "crate::json::required")]
     pub require_pr_approval: Option<bool>,
     /// Its instructions for an agent's start, review and merge prompts; null uses the host's.
+    #[serde(deserialize_with = "crate::json::required")]
     pub start_prompt: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub review_prompt: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub merge_prompt: Option<String>,
     /// The sidebar group it is in, which has a board of all its projects' tasks.
+    #[serde(deserialize_with = "crate::json::required")]
     pub group_name: Option<String>,
     /// Archived: off the board, agents do not start, merges and waits freeze.
+    #[serde(deserialize_with = "crate::json::required")]
     pub archived_at: Option<String>,
     /// Overrides the profile's GitHub account.
+    #[serde(deserialize_with = "crate::json::required")]
     pub github_account: Option<String>,
     pub watch_pull_requests: WatchPullRequests,
     /// A pull request's preview, with `{pr}` for its number: a task gets it as its `preview_url`.
+    #[serde(deserialize_with = "crate::json::required")]
     pub pr_preview_url: Option<String>,
     pub created_at: String,
 }
@@ -109,9 +123,12 @@ pub struct StatusScripts {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reviewer {
     /// null uses the task's config.
+    #[serde(deserialize_with = "crate::json::required")]
     pub claude_config_id: Option<String>,
     /// null uses the default (the project's, profile's or host's).
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub effort: Option<String>,
     /// A summarizer's name where its summary is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]

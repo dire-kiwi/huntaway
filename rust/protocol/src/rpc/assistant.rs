@@ -16,16 +16,23 @@ use crate::session::Scope;
 pub struct AssistantTask {
     pub id: String,
     pub profile_id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub kind: crate::contracts::TaskKind,
+    #[serde(deserialize_with = "crate::json::required")]
     pub parent_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_type: Option<crate::contracts::TaskType>,
     pub labels: Vec<crate::contracts::DocumentLabel>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub group_name: Option<String>,
     pub number: i64,
     pub key: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pen_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub fanout_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub created_by: Option<String>,
     #[serde(
         default,
@@ -41,24 +48,35 @@ pub struct AssistantTask {
     pub learning_subject_id: Option<Option<String>>,
     #[serde(with = "crate::json::js_number")]
     pub position: f64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub work_dir: Option<String>,
     pub title: String,
     pub title_pinned: bool,
     pub description: String,
     pub status: crate::contracts::Status,
+    #[serde(deserialize_with = "crate::json::required")]
     pub resolution: Option<crate::contracts::Resolution>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub done_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub attention_reason: Option<String>,
     pub starred: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub remind_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reminder: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub preview_url: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pr_url: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pr_checks: Option<crate::contracts::PrChecks>,
     pub external_links: Vec<crate::contracts::ExternalLink>,
     pub todos: Vec<crate::contracts::Todo>,
     pub tracked: Vec<crate::contracts::TrackedItem>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub context: Option<crate::contracts::Context>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub document_at: Option<String>,
     #[serde(with = "crate::json::js_number")]
     pub cost_usd: f64,
@@ -66,10 +84,14 @@ pub struct AssistantTask {
     pub created_at: String,
     pub updated_at: String,
     pub use_worktree: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub worktree_path: Option<String>,
     pub worktree_state: crate::contracts::WorktreeState,
+    #[serde(deserialize_with = "crate::json::required")]
     pub worktree_error: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub branch: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub base_branch: Option<String>,
     #[serde(
         default,
@@ -77,24 +99,36 @@ pub struct AssistantTask {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub set_branch: Option<Option<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub start_from: Option<crate::contracts::StartFrom>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub merges_into: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub carries: Option<crate::contracts::Carries>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub restack: Option<crate::contracts::TaskRestack>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub github_stack: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_title: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_description: Option<String>,
     pub stack_pinned: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_run: Option<String>,
     pub merging: bool,
     pub remerge: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub merge_approval: Option<crate::contracts::TaskMergeApproval>,
     pub depends_on: Vec<String>,
     pub waiting: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub session_id: Option<String>,
     pub running: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub run_started_at: Option<String>,
     pub steerable: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub limit_reset_at: Option<String>,
     #[serde(
         default,
@@ -102,13 +136,19 @@ pub struct AssistantTask {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub model_fallback: Option<Option<crate::contracts::ModelFallback>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub agent_wait: Option<crate::contracts::AgentWait>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub background_work: Option<crate::contracts::BackgroundWork>,
     pub servers: Vec<crate::contracts::TaskServer>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub queued_message: Option<String>,
     pub steering: Vec<crate::contracts::Steer>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub effort: Option<crate::contracts::Effort>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub permission_mode: Option<crate::contracts::PermissionMode>,
     #[serde(
         default,
@@ -116,12 +156,15 @@ pub struct AssistantTask {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub output_style: Option<Option<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub claude_config_id: Option<String>,
     pub auto_allow: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub review: Option<crate::contracts::Review>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_unread: Option<bool>,
     pub summaries: Vec<crate::contracts::ChangeSummary>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rewind: Option<crate::contracts::Rewind>,
     pub host_id: String,
 }

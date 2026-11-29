@@ -223,11 +223,15 @@ pub enum Action {
     CreateTask {
         title: String,
         description: String,
+        #[serde(deserialize_with = "crate::json::required")]
         task_type: Option<lit::Scratch>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         labels: Option<Vec<DocumentLabel>>,
+        #[serde(deserialize_with = "crate::json::required")]
         claude_config_id: Option<String>,
+        #[serde(deserialize_with = "crate::json::required")]
         model: Option<String>,
+        #[serde(deserialize_with = "crate::json::required")]
         effort: Option<String>,
         status: ActionCreateTaskStatus,
         start: bool,
@@ -633,23 +637,31 @@ pub struct AutomationRun {
     pub automation_id: String,
     pub source: RunSource,
     pub status: AutomationRunStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub detail: Option<String>,
     /// For a routine's run in a fresh thread, once its agent has stopped.
+    #[serde(deserialize_with = "crate::json::required")]
     pub outcome: Option<RunOutcome>,
     /// What its agent's runs cost: once they ended, or so far while its thread (or the run that took its message) works.
     #[serde(with = "crate::json::js_number::option")]
     pub cost_usd: Option<f64>,
     /// The task it created or messaged.
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub delivery_id: Option<String>,
     /// A delivery's event and action, e.g. `issues.opened`.
+    #[serde(deserialize_with = "crate::json::required")]
     pub event: Option<String>,
     /// Deliveries in it (coalesced ones count).
     pub count: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub batch_id: Option<String>,
     /// When it was due: a scheduled run's time, or when a coalesced one runs.
+    #[serde(deserialize_with = "crate::json::required")]
     pub due_at: Option<String>,
     pub created_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub finished_at: Option<String>,
     /// The task it created or messaged, if it's still there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -670,19 +682,24 @@ pub struct Automation {
     pub id: String,
     pub profile_id: String,
     /// null for a profile's routine.
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub name: String,
     pub enabled: bool,
     pub trigger: Trigger,
     pub action: Action,
+    #[serde(deserialize_with = "crate::json::required")]
     pub active_hours: Option<ActiveHours>,
     /// A bash command run before each run: exit 1 skips the run, and what it prints is `{{precheck}}`.
+    #[serde(deserialize_with = "crate::json::required")]
     pub precheck: Option<String>,
     /// What its runs may cost a day (in the host's time zone).
     #[serde(with = "crate::json::js_number::option")]
     pub budget_usd: Option<f64>,
     /// When its schedule next runs (UTC); null for a webhook, or while it's off.
+    #[serde(deserialize_with = "crate::json::required")]
     pub next_run_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_run_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -697,12 +714,14 @@ pub struct Automation {
     /// Only a webhook's: whether it checks deliveries' signatures (the secret itself is never sent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_secret: Option<bool>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_run: Option<AutomationRun>,
 }
 
 /// The host's time zone, which an automation's times of day are in: its name where the system says, and its offset now (`+13:00`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostTimeZone {
+    #[serde(deserialize_with = "crate::json::required")]
     pub name: Option<String>,
     pub offset: String,
 }
@@ -718,11 +737,13 @@ pub struct AutomationList {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationRuns {
     pub runs: Vec<AutomationRun>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub latest_delivery: Option<AutomationRunsLatestDelivery>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationRunsLatestDelivery {
     pub body: Value,
+    #[serde(deserialize_with = "crate::json::required")]
     pub event: Option<String>,
 }

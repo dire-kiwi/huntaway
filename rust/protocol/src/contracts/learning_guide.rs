@@ -62,6 +62,7 @@ pub struct GuideFile {
     pub content: String,
     pub edited: bool,
     /// Its language as a language server names it (`typescript`, `rust`…), from its name; null when unknown.
+    #[serde(deserialize_with = "crate::json::required")]
     pub language: Option<String>,
     pub uri: String,
 }
@@ -175,6 +176,7 @@ pub const GUIDE_QUESTION_MAX: i64 = 8000;
 pub struct LearningGuide {
     pub subject_id: String,
     /// When it was last published; null while it has none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub published_at: Option<String>,
     pub pages: Vec<GuidePage>,
     pub comments: Vec<GuideComment>,

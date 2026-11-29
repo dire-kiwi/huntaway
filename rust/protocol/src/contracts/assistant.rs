@@ -68,6 +68,7 @@ pub struct MemoryFileInfo {
     /// Its length in characters, for the files a run is told (USER.md, MEMORY.md, today's and yesterday's logs); null for the rest.
     #[serde(with = "crate::json::js_number::option")]
     pub chars: Option<f64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub modified: Option<String>,
 }
 
@@ -96,6 +97,7 @@ pub struct MemoryOverview {
 pub struct MemoryFileContent {
     pub path: String,
     pub content: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rev: Option<String>,
 }
 
@@ -104,6 +106,7 @@ pub struct MemoryFileContent {
 pub struct MemoryWrite {
     pub path: String,
     pub content: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
 }
 
@@ -166,11 +169,14 @@ pub struct GoogleServer {
 pub struct GoogleStatus {
     pub connected: bool,
     /// The account it acts as, once connected.
+    #[serde(deserialize_with = "crate::json::required")]
     pub account: Option<String>,
     /// What's in the way, in words.
+    #[serde(deserialize_with = "crate::json::required")]
     pub problem: Option<String>,
     /// What's off but doesn't stop it.
     pub warnings: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub server: Option<GoogleServer>,
     pub client_secret: GoogleFile,
     pub credentials_dir: String,
@@ -192,7 +198,9 @@ pub struct GoogleStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionState {
     pub connected: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub account: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub problem: Option<String>,
 }
 
@@ -299,8 +307,10 @@ pub struct BriefItem {
 /// A rating's line in MEMORY.md (none for `clear`), what MEMORY.md says now, and its commit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BriefFeedback {
+    #[serde(deserialize_with = "crate::json::required")]
     pub line: Option<String>,
     pub content: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
 }
 
@@ -401,8 +411,11 @@ pub struct TaskSuggestion {
     pub title: String,
     pub reason: String,
     pub actions: Vec<SuggestionAction>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub remind_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub message: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub outcome: Option<SuggestionOutcome>,
 }
 

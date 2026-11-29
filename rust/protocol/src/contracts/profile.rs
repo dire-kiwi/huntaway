@@ -15,6 +15,7 @@ pub struct Profile {
     pub name: String,
     /// The configs its threads can use, the default first.
     pub claude_config_ids: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub default_model: Option<String>,
     /// HE-111: the output style its Claude tasks are given, unless a project or the task has its own; null for Claude
     /// Code's settings'. Absent from older servers.
@@ -27,10 +28,13 @@ pub struct Profile {
     /// Names of the profiles whose agents may use this board's tools (`*` for all). Names, as profiles match by name across hosts.
     pub agent_access: Vec<String>,
     /// The GitHub account its agents' gh acts as: a login, or `HOST/LOGIN`. null uses gh's active account.
+    #[serde(deserialize_with = "crate::json::required")]
     pub github_account: Option<String>,
     /// Where the new project dialog clones repositories; null is `~/<name>`.
+    #[serde(deserialize_with = "crate::json::required")]
     pub clone_dir: Option<String>,
     /// Whose Asana token it has, as Asana named them; null when it has none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub asana_user: Option<String>,
     pub asana_enabled: bool,
     /// A run that runs out of usage waits in In progress for the limit to reset, then carries on.
@@ -45,15 +49,19 @@ pub struct Profile {
     /// Ready for merge needs an approving review on GitHub (its projects can say otherwise).
     pub require_pr_approval: bool,
     /// The linked host its assistant runs on; null for this host.
+    #[serde(deserialize_with = "crate::json::required")]
     pub assistant_host: Option<String>,
     /// The config its assistant and routines start a conversation with; null for the default.
+    #[serde(deserialize_with = "crate::json::required")]
     pub assistant_config_id: Option<String>,
     /// The same for its pens thread and its pens' threads.
+    #[serde(deserialize_with = "crate::json::required")]
     pub threads_config_id: Option<String>,
     /// Its tasks' events go to the host's telemetry store.
     pub telemetry: bool,
     pub telemetry_titles: bool,
     /// `#rrggbb` the board tints its theme with while this profile is active; null for the stock theme.
+    #[serde(deserialize_with = "crate::json::required")]
     pub tint: Option<String>,
     pub created_at: String,
 }

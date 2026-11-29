@@ -22,6 +22,7 @@ pub struct DirEntry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DirListing {
     pub path: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub parent: Option<String>,
     pub exists: bool,
     pub is_git: bool,

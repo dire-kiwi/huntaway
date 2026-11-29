@@ -51,12 +51,14 @@ pub struct RemoveSourcePayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AddSkillPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub skill: crate::contracts::SkillInput,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateSkillPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub id: String,
     pub skill: crate::contracts::SkillInput,
@@ -64,18 +66,21 @@ pub struct UpdateSkillPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoveSkillPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AddServerPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub server: crate::contracts::McpServerInput,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateServerPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub id: String,
     pub server: crate::contracts::McpServerInput,
@@ -83,6 +88,7 @@ pub struct UpdateServerPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoveServerPayload {
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub id: String,
 }

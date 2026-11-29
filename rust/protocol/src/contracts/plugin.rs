@@ -59,15 +59,20 @@ pub struct PluginInfo {
     pub id: String,
     pub name: String,
     pub version: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub description: Option<String>,
     /// The menu's entry for its page, if it has one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub nav: Option<PluginInfoNav>,
     /// Its section of Settings, if it has one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub settings: Option<PluginInfoSettings>,
     /// Whether it has a panel on tasks' pages.
     pub task: bool,
     /// Whether agents get its MCP server (`mcp__<id>`), and its tools' names.
+    #[serde(deserialize_with = "crate::json::required")]
     pub mcp: Option<PluginInfoMcp>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -94,6 +99,7 @@ pub struct PluginPageRequest {
     /// Under `/<plugin id>/`, no leading `/`.
     pub path: String,
     pub query: IndexMap<String, String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
 }
 
@@ -103,6 +109,7 @@ pub struct PluginPageRequest {
 pub enum PluginPage {
     #[serde(rename = "html")]
     Html {
+        #[serde(deserialize_with = "crate::json::required")]
         title: Option<String>,
         html: String,
         empty: bool,

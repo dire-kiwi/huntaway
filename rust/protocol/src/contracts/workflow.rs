@@ -785,20 +785,24 @@ pub struct WorkflowRun {
     pub id: String,
     pub workflow_id: String,
     /// Null once the workflow is deleted.
+    #[serde(deserialize_with = "crate::json::required")]
     pub workflow_name: Option<String>,
     pub task_id: String,
     pub source: WorkflowRunSource,
     pub state: WorkflowRunState,
     /// The task's commit when it started.
+    #[serde(deserialize_with = "crate::json::required")]
     pub head: Option<String>,
     pub graph: WorkflowGraph,
     pub nodes: IndexMap<String, WorkflowNodeRun>,
     /// Sends in a row per send node (and In progress), carried from one run to the next.
     pub rounds: IndexMap<String, i64>,
     /// Why it was stopped.
+    #[serde(deserialize_with = "crate::json::required")]
     pub detail: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub finished_at: Option<String>,
 }
 

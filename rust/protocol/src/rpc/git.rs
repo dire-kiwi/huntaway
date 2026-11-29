@@ -56,14 +56,17 @@ pub struct DiffResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MergeWork {
     /// The branch its work goes to (`TaskBase.taskBase`), if any.
+    #[serde(deserialize_with = "crate::json::required")]
     pub base: Option<String>,
     /// Its branch: there (`ok`), `none` of its own (or no git repository), or `gone` (deleted, the task still naming it).
     pub branch: MergeWorkBranch,
     /// Its worktree: there (`ok`), `none` (not set up, or removed by the board), or `gone` (ready on the board, its folder deleted).
     pub worktree: MergeWorkWorktree,
     /// The commits on its branch that `base` doesn't have; null when they can't be counted (no branch, no base).
+    #[serde(deserialize_with = "crate::json::required")]
     pub commits: Option<i64>,
     /// The files in its worktree with uncommitted changes, untracked ones too; null with no worktree to look in.
+    #[serde(deserialize_with = "crate::json::required")]
     pub uncommitted: Option<i64>,
 }
 
@@ -157,6 +160,7 @@ impl std::fmt::Display for MergeWorkWorktree {
 pub struct GitFile {
     pub path: String,
     /// Where a renamed or copied file came from.
+    #[serde(deserialize_with = "crate::json::required")]
     pub orig_path: Option<String>,
     pub x: String,
     pub y: String,

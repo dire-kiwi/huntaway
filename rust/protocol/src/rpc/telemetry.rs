@@ -102,16 +102,20 @@ impl std::fmt::Display for TelemetryState {
 /// The host's telemetry settings, without the password, and how sending is going.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TelemetryStatus {
+    #[serde(deserialize_with = "crate::json::required")]
     pub url: Option<String>,
     pub database: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub user: Option<String>,
     pub has_password: bool,
     pub logs: TelemetryLogs,
     /// Runs send their agents' own OpenTelemetry events (for the profiles that send).
     pub agents: bool,
     /// `--telemetry-url`'s ClickHouse without its login, which is used while the settings have none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub flag_url: Option<String>,
     /// Where the address in use came from.
+    #[serde(deserialize_with = "crate::json::required")]
     pub from: Option<TelemetryStatusFrom>,
     pub state: TelemetryState,
     /// Rows waiting in the outbox, by table.
@@ -120,9 +124,13 @@ pub struct TelemetryStatus {
     pub sent: i64,
     /// Rows dropped since sending last worked.
     pub dropped: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_ok_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_error: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_error_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub next_attempt_at: Option<String>,
 }
 
@@ -198,6 +206,7 @@ pub struct TelemetryPatch {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TelemetryTestResult {
     pub ok: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -215,6 +224,7 @@ pub struct EventLoopReport {
     pub since: String,
     #[serde(with = "crate::json::js_number")]
     pub stall_log_ms: f64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub delay_ms: Option<EventLoopReportDelayMs>,
     pub stalls: Vec<EventLoopStall>,
 }

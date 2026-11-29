@@ -216,22 +216,29 @@ impl std::fmt::Display for DocumentLabel {
 pub struct Task {
     pub id: String,
     pub profile_id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub kind: TaskKind,
     /// A review thread's task; a routine thread's assistant.
+    #[serde(deserialize_with = "crate::json::required")]
     pub parent_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_type: Option<TaskType>,
     pub labels: Vec<DocumentLabel>,
     /// A group task: the group whose projects it plans.
+    #[serde(deserialize_with = "crate::json::required")]
     pub group_name: Option<String>,
     /// The `n` of its key; 0 for review threads.
     pub number: i64,
     /// "HE-2": worked out by the server (`keyLetter`), so no client derives it.
     pub key: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pen_id: Option<String>,
     /// Shared by the tasks made together from one prompt, each run by another agent.
+    #[serde(deserialize_with = "crate::json::required")]
     pub fanout_id: Option<String>,
     /// The task whose agent created this one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub created_by: Option<String>,
     /// The lead of the set it was made in, one task per repository on one branch (HE-117, `also_in`): null for the lead and
     /// for every task not in a set. Absent from older servers.
@@ -253,29 +260,40 @@ pub struct Task {
     #[serde(with = "crate::json::js_number")]
     pub position: f64,
     /// Where its agent works when not where its kind and project say: absolute, or relative to the data folder.
+    #[serde(deserialize_with = "crate::json::required")]
     pub work_dir: Option<String>,
     pub title: String,
     /// Renamed by hand, so a user's prompt does not re-title it.
     pub title_pinned: bool,
     pub description: String,
     pub status: Status,
+    #[serde(deserialize_with = "crate::json::required")]
     pub resolution: Option<Resolution>,
     /// When it moved into Done; set while it is done. Done for two days is archived (worked out by clients).
+    #[serde(deserialize_with = "crate::json::required")]
     pub done_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub attention_reason: Option<String>,
     pub starred: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub remind_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reminder: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub preview_url: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pr_url: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pr_checks: Option<PrChecks>,
     pub external_links: Vec<ExternalLink>,
     /// Its agent's todo list as its latest update left it; empty if it has none.
     pub todos: Vec<Todo>,
     /// An assistant's tracked work; empty for other tasks.
     pub tracked: Vec<TrackedItem>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub context: Option<Context>,
     /// When one of its documents last changed.
+    #[serde(deserialize_with = "crate::json::required")]
     pub document_at: Option<String>,
     #[serde(with = "crate::json::js_number")]
     pub cost_usd: f64,
@@ -283,10 +301,14 @@ pub struct Task {
     pub created_at: String,
     pub updated_at: String,
     pub use_worktree: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub worktree_path: Option<String>,
     pub worktree_state: WorktreeState,
+    #[serde(deserialize_with = "crate::json::required")]
     pub worktree_error: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub branch: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub base_branch: Option<String>,
     /// A set's task (HE-117): the branch its worktree is to be made on, the same in every repository of the set. `branch`
     /// stays null until the worktree's setup makes it. Null for every task not in a set. Absent from older servers.
@@ -296,35 +318,47 @@ pub struct Task {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub set_branch: Option<Option<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub start_from: Option<StartFrom>,
     /// The task in the same project whose branch this one merges into. Kept once done and when the target is deleted.
+    #[serde(deserialize_with = "crate::json::required")]
     pub merges_into: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub carries: Option<Carries>,
     /// A stack level's restack: `due` once the task below is merged, `conflict` when its agent has to do it.
+    #[serde(deserialize_with = "crate::json::required")]
     pub restack: Option<TaskRestack>,
     /// The GitHub stack number its pull request is in.
+    #[serde(deserialize_with = "crate::json::required")]
     pub github_stack: Option<i64>,
     /// A stack's title and description, on the stack's bottom task only.
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_title: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_description: Option<String>,
     pub stack_pinned: bool,
     /// The whole-stack merge run this level is in.
+    #[serde(deserialize_with = "crate::json::required")]
     pub stack_run: Option<String>,
     /// Moved to Ready for merge and not merged yet.
     pub merging: bool,
     /// Stepped out of the merge queue to fix something; rejoins it when its run ends.
     pub remerge: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub merge_approval: Option<TaskMergeApproval>,
     /// Tasks in the same project that have to be merged before its agent starts.
     pub depends_on: Vec<String>,
     /// Queued in In progress for its dependencies or a usage limit's reset.
     pub waiting: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub session_id: Option<String>,
     pub running: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub run_started_at: Option<String>,
     /// Its run takes messages while it works, rather than queueing them.
     pub steerable: bool,
     /// When the usage limit its agent last ran out of resets.
+    #[serde(deserialize_with = "crate::json::required")]
     pub limit_reset_at: Option<String>,
     /// The model Claude Code fell back to for its session, while it answers (HE-59). Absent from older servers.
     #[serde(
@@ -333,17 +367,23 @@ pub struct Task {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub model_fallback: Option<Option<ModelFallback>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub agent_wait: Option<AgentWait>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub background_work: Option<BackgroundWork>,
     /// The ports its processes listen on (Linux only); empty if none.
     pub servers: Vec<TaskServer>,
     /// Worked out from the task's queue rows: the next prompt once the run ends.
+    #[serde(deserialize_with = "crate::json::required")]
     pub queued_message: Option<String>,
     /// Worked out from the task's steer rows: sent to the running agent and not taken in yet.
     pub steering: Vec<Steer>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub effort: Option<Effort>,
     /// null inherits the project's, then the host's.
+    #[serde(deserialize_with = "crate::json::required")]
     pub permission_mode: Option<PermissionMode>,
     /// The output style its Claude Code runs are given (HE-102, `/output-style <name>`): a name Claude Code knows; null
     /// for what Claude Code's own settings say. Absent from older servers.
@@ -354,9 +394,11 @@ pub struct Task {
     )]
     pub output_style: Option<Option<String>>,
     /// The agent config it runs with, picked when it is created; null (or deleted since) means its project's or profile's default.
+    #[serde(deserialize_with = "crate::json::required")]
     pub claude_config_id: Option<String>,
     /// Tool rules always allowed for it.
     pub auto_allow: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub review: Option<Review>,
     /// Came into In review and not opened by the user since (HE-65): set each time it moves in, unless the user moved it,
     /// and cleared by opening it (`review_unread: false`) or by moving it out. Absent from older servers.
@@ -364,6 +406,7 @@ pub struct Task {
     pub review_unread: Option<bool>,
     /// One from each summarizer; possibly empty.
     pub summaries: Vec<ChangeSummary>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rewind: Option<Rewind>,
 }
 
@@ -585,6 +628,7 @@ pub struct FailedCheck {
     pub name: String,
     /// `failure`, `cancelled`, `timed_out`…
     pub conclusion: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub url: Option<String>,
 }
 
@@ -653,11 +697,15 @@ impl std::fmt::Display for TodoStatus {
 pub struct TrackedItem {
     pub id: String,
     pub title: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub note: Option<String>,
     pub status: TrackedItemStatus,
     /// The board task it follows (on this host or a linked one), as `get_task` named it when it was linked.
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_key: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub url: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -719,12 +767,16 @@ impl std::fmt::Display for TrackedItemStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Context {
     pub tokens: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub max_tokens: Option<i64>,
     /// Where Claude Code compacts the session by itself, if it does.
+    #[serde(deserialize_with = "crate::json::required")]
     pub compact_at: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub model: Option<String>,
     pub updated_at: String,
     /// When the breakdown of what is in it was taken, if there is one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub detail_at: Option<String>,
 }
 
@@ -803,7 +855,9 @@ pub enum StartFrom {
 /// Commits a task may still carry from a closed or deleted task it was built on, from `commit` back; `key` is that task's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Carries {
+    #[serde(deserialize_with = "crate::json::required")]
     pub key: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
 }
 
@@ -926,6 +980,7 @@ impl std::fmt::Display for ModelFallbackReason {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentWait {
     /// In the agent's words.
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
     pub since: String,
     /// When the wait ends at the latest.
@@ -1045,10 +1100,14 @@ pub struct BackgroundWork {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BackgroundItem {
     /// Claude Code's id for it.
+    #[serde(deserialize_with = "crate::json::required")]
     pub id: Option<String>,
     pub kind: BackgroundItemKind,
+    #[serde(deserialize_with = "crate::json::required")]
     pub description: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub command: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub since: Option<String>,
     /// A shell the agent said it waits on: it keeps the task working.
     pub waited: bool,
@@ -1203,7 +1262,9 @@ pub struct Review {
     pub thread_id: String,
     pub state: ReviewState,
     /// The commit reviewed.
+    #[serde(deserialize_with = "crate::json::required")]
     pub head: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub summary: Option<String>,
     /// Serious issues, which go back to the task's agent to fix.
     pub issues: Vec<String>,
@@ -1278,6 +1339,7 @@ pub struct ReviewerRun {
     /// Which agent reviews, e.g. "Codex · gpt-5.1".
     pub label: String,
     pub state: ReviewState,
+    #[serde(deserialize_with = "crate::json::required")]
     pub summary: Option<String>,
     pub issues: Vec<String>,
     /// Set by `submit_review` while it runs: pass or issues.
@@ -1305,8 +1367,10 @@ pub struct ChangeSummary {
     pub custom_prompt: Option<bool>,
     pub state: SummaryState,
     /// The commit summarised.
+    #[serde(deserialize_with = "crate::json::required")]
     pub head: Option<String>,
     /// The summary (Markdown), or why there is none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_run: Option<String>,

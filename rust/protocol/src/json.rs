@@ -43,7 +43,7 @@ pub mod js_number {
                 out.push_str(&digits[1..]);
             }
             out.push('e');
-            out.push(if n - 1 >= 0 { '+' } else { '-' });
+            out.push(if n > 0 { '+' } else { '-' });
             out.push_str(&(n - 1).abs().to_string());
         }
         out
@@ -151,6 +151,16 @@ where
     T: serde::Deserialize<'de>,
 {
     T::deserialize(d).map(Some)
+}
+
+/// A required `Schema.NullOr(…)`: the key must be there (serde reads a missing `Option` as `None` unless its field has
+/// a `deserialize_with`). Use with `#[serde(deserialize_with = "json::required")]`.
+pub fn required<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    <Option<T> as serde::Deserialize>::deserialize(d)
 }
 
 /// `Schema.optional(Schema.NullOr(…))`: an absent key is `None`, `null` is `Some(None)`. Use with

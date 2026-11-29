@@ -225,12 +225,14 @@ pub struct LearningSubject {
     pub id: String,
     pub profile_id: String,
     /// The project it's a part of; null for a subject of no project (HE-135), which is its profile's alone.
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     /// "Roadbook: the language". Unique among the profile's subjects of the project, or among its subjects of no project.
     pub name: String,
     /// What it covers and what for, in the user's words.
     pub scope: String,
     /// A Docs document it refers to (its slug), if it has one. Its guide is the board's own (HE-137, `learning.guide`).
+    #[serde(deserialize_with = "crate::json::required")]
     pub guide: Option<String>,
     /// HE-137: when its guide was last published to the board (`guide_publish`); null while it has none. A host on a build
     /// from before the board had guides doesn't say.
@@ -241,13 +243,17 @@ pub struct LearningSubject {
     )]
     pub guide_at: Option<Option<String>>,
     /// Its thread (`task_type` `learning`); null once that's gone.
+    #[serde(deserialize_with = "crate::json::required")]
     pub task_id: Option<String>,
     /// The commit its questions were last checked against (a subject of a project's).
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
     pub status: SubjectStatus,
     /// When it was last marked known.
+    #[serde(deserialize_with = "crate::json::required")]
     pub known_at: Option<String>,
     /// What the agent said of the user's knowledge when it finished the subject (`learning_finish`), or of the last sitting it paused.
+    #[serde(deserialize_with = "crate::json::required")]
     pub summary: Option<String>,
     /// HE-134: the model its guide and its questions are built on, by its thread's `learning-builder` subagent, while its
     /// thread (on its own model, its task's) talks with the user. Null: the thread's own model builds them too. Claude
@@ -262,6 +268,7 @@ pub struct LearningSubject {
     pub updated_at: String,
     /// Worked out: its objectives' levels, and when its last question was asked.
     pub levels: LevelCounts,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_asked_at: Option<String>,
 }
 
@@ -281,6 +288,7 @@ pub struct LearningObjective {
     /// The kinds of question that can test it.
     pub kinds: Vec<QuestionKind>,
     /// The command that checks an applied answer for it ("Checked with"); null when only reading does.
+    #[serde(deserialize_with = "crate::json::required")]
     pub check: Option<String>,
     /// Taken out of the subject: kept, with its questions, and left out of its levels.
     pub retired: bool,
@@ -289,6 +297,7 @@ pub struct LearningObjective {
     /// Worked out by the rule: its level, the answers that count towards it, and what it still needs (null once solid).
     pub level: Level,
     pub counting: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub needs: Option<ObjectiveNeeds>,
 }
 
@@ -306,24 +315,36 @@ pub struct QuizQuestion {
     /// The question as asked (Markdown).
     pub prompt: String,
     /// A Pick question's options, in the order shown.
+    #[serde(deserialize_with = "crate::json::required")]
     pub options: Option<Vec<String>>,
     /// A code question's starter code, and its language.
+    #[serde(deserialize_with = "crate::json::required")]
     pub starter: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub language: Option<String>,
     /// The answer the agent established before asking, and the command that checks one. Null to a client until it's marked.
+    #[serde(deserialize_with = "crate::json::required")]
     pub expected: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub check: Option<String>,
     /// The commit it was made from.
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
     /// The board question in its thread that asked it, so the card and the record find each other.
+    #[serde(deserialize_with = "crate::json::required")]
     pub request_id: Option<String>,
     pub asked_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub answer: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub answered_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub mark: Option<Mark>,
     /// The user had a hint before answering: a correct answer then counts for nothing.
     pub hinted: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub feedback: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub marked_at: Option<String>,
 }
 
@@ -336,6 +357,7 @@ pub struct LearningSubjectDetail {
     /// Whether the rule says it's known: every core objective solid, and the final task passed after they were.
     pub known: bool,
     /// The final task that passed, if one has.
+    #[serde(deserialize_with = "crate::json::required")]
     pub r#final: Option<String>,
 }
 
@@ -423,8 +445,11 @@ pub struct QuizCard {
     /// The objectives it tests, as `O<number>`.
     pub objectives: Vec<String>,
     pub r#final: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub options: Option<Vec<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub starter: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub language: Option<String>,
     /// HE-128: the hint the agent gave for it (`quiz_hint`), on the card opened again with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

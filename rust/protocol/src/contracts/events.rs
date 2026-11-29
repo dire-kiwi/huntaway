@@ -38,6 +38,7 @@ pub struct TaskChanged {
 pub struct TaskDeleted {
     pub r#type: lit::TaskDeleted,
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub seq: i64,
 }
@@ -124,6 +125,7 @@ pub struct ApprovalLogChanged {
 pub struct ApprovalChanged {
     pub r#type: lit::Approval,
     pub request_id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub approval: Option<Approval>,
     pub seq: i64,
 }
@@ -133,6 +135,7 @@ pub struct ApprovalChanged {
 pub struct RestartChanged {
     pub r#type: lit::Restart,
     pub phase: RestartPhase,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
     pub seq: i64,
 }
@@ -156,6 +159,7 @@ pub struct ReleaseChecked {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReleaseDownloadChanged {
     pub r#type: lit::ReleaseDownload,
+    #[serde(deserialize_with = "crate::json::required")]
     pub download: Option<ReleaseDownload>,
     pub seq: i64,
 }
@@ -240,6 +244,7 @@ impl std::fmt::Display for RoutineReportedOutcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationsChanged {
     pub r#type: lit::AutomationsChanged,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub profile_id: String,
     pub automation_id: String,
@@ -300,6 +305,7 @@ pub struct PluginEventChanged {
     pub r#type: lit::Plugin,
     pub plugin: String,
     pub topic: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub profile_id: Option<String>,
     pub data: Value,
     pub reload: bool,
@@ -313,6 +319,7 @@ pub struct LearningChanged {
     pub r#type: lit::Learning,
     pub profile_id: String,
     /// Null for a subject of no project (HE-135).
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub subject_id: String,
     pub removed: bool,

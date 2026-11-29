@@ -17,8 +17,10 @@ pub struct DesktopInstall {
     /// Bytes downloaded so far, of `total`.
     pub received: i64,
     pub total: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
     pub started_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub finished_at: Option<String>,
 }
 
@@ -79,9 +81,13 @@ impl std::fmt::Display for DesktopInstallPhase {
 pub struct DesktopDriverStatus {
     pub state: DesktopDriverStatusState,
     /// The driver's own version, from its `initialize` answer.
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub started_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_call_at: Option<String>,
     /// How many tools it offers.
     pub tools: i64,
@@ -143,16 +149,22 @@ pub struct DesktopStatus {
     /// Node's name for the host's platform (`linux`, `darwin`).
     pub platform: String,
     /// The release the host's page would install, or null where Cua has none for this platform.
+    #[serde(deserialize_with = "crate::json::required")]
     pub release: Option<DesktopStatusRelease>,
     /// The driver it would run: installed from its page, the server's `HUNTAWAY_CUA_DRIVER`, or one on PATH (whose version isn't known).
+    #[serde(deserialize_with = "crate::json::required")]
     pub installed: Option<DesktopStatusInstalled>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub install: Option<DesktopInstall>,
     pub driver: DesktopDriverStatus,
     /// "wayland", "x11", "macos", or null when the host has no graphical session the driver can see.
+    #[serde(deserialize_with = "crate::json::required")]
     pub session: Option<String>,
     /// Null where the host can't tell.
+    #[serde(deserialize_with = "crate::json::required")]
     pub locked: Option<bool>,
     /// The task driving the desktop now.
+    #[serde(deserialize_with = "crate::json::required")]
     pub in_use_by: Option<DesktopStatusInUseBy>,
 }
 
@@ -166,6 +178,7 @@ pub struct DesktopStatusRelease {
 pub struct DesktopStatusInstalled {
     pub path: String,
     pub source: DesktopStatusInstalledSource,
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
 }
 
@@ -222,12 +235,18 @@ pub struct DesktopStatusInUseBy {
 pub struct DesktopCheck {
     pub enabled: bool,
     pub platform: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub release: Option<DesktopStatusRelease>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub installed: Option<DesktopStatusInstalled>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub install: Option<DesktopInstall>,
     pub driver: DesktopDriverStatus,
+    #[serde(deserialize_with = "crate::json::required")]
     pub session: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub locked: Option<bool>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub in_use_by: Option<DesktopStatusInUseBy>,
     pub check: String,
 }
@@ -243,7 +262,9 @@ pub struct DesktopFrame {
     #[serde(with = "crate::json::js_number::option")]
     pub height: Option<f64>,
     /// The window's (null for the whole desktop).
+    #[serde(deserialize_with = "crate::json::required")]
     pub pid: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub window_id: Option<i64>,
     pub at: String,
 }
@@ -251,6 +272,7 @@ pub struct DesktopFrame {
 /// A frame, or why there is none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DesktopFrameResult {
+    #[serde(deserialize_with = "crate::json::required")]
     pub frame: Option<DesktopFrame>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -309,16 +331,20 @@ impl std::fmt::Display for DesktopOpStatus {
 pub struct DesktopOp {
     pub id: String,
     pub task_id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub run_id: Option<String>,
     /// The agent's name for it, if it gave one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub op_id: Option<String>,
     pub tool: DesktopOpTool,
     /// A line saying what it did, for the board.
     pub summary: String,
     pub status: DesktopOpStatus,
     /// Its text, as the agent got it (images aren't kept).
+    #[serde(deserialize_with = "crate::json::required")]
     pub result: Option<String>,
     pub created_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub finished_at: Option<String>,
 }
 
@@ -368,6 +394,7 @@ impl std::fmt::Display for DesktopOpTool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DesktopTarget {
     pub pid: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub window_id: Option<i64>,
     pub at: String,
 }
@@ -376,5 +403,6 @@ pub struct DesktopTarget {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TaskDesktop {
     pub ops: Vec<DesktopOp>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub target: Option<DesktopTarget>,
 }

@@ -14,14 +14,19 @@ pub struct Usage {
     pub config_id: String,
     pub limits: Vec<UsageLimit>,
     /// From the login: `max`, `pro`…
+    #[serde(deserialize_with = "crate::json::required")]
     pub plan: Option<String>,
     /// When `limits` was last updated, by a fetch or an agent's run.
+    #[serde(deserialize_with = "crate::json::required")]
     pub updated_at: Option<String>,
     /// Why the last fetch failed; `limits` may still hold older numbers.
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
     /// Until when the config is out of usage, as a refused run said.
+    #[serde(deserialize_with = "crate::json::required")]
     pub out_until: Option<String>,
     /// For a config with a proxy: each of the proxy's accounts, which `limits` is picked from. null for other configs.
+    #[serde(deserialize_with = "crate::json::required")]
     pub accounts: Option<Vec<UsageAccount>>,
 }
 
@@ -34,6 +39,7 @@ pub struct UsageLimit {
     /// 0 to 100: how much of the limit is used.
     #[serde(with = "crate::json::js_number")]
     pub percent: f64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub resets_at: Option<String>,
 }
 
@@ -44,5 +50,6 @@ pub struct UsageAccount {
     pub name: String,
     pub limits: Vec<UsageLimit>,
     /// Why its usage could not be read, or why the proxy is not using it.
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }

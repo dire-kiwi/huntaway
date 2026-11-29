@@ -152,6 +152,7 @@ pub struct TeleportImport {
     /// The number of sites sent.
     pub site_count: i64,
     /// When the Space wipes it itself, if a wipe-after was chosen.
+    #[serde(deserialize_with = "crate::json::required")]
     pub expires_at: Option<String>,
     pub created_at: String,
 }

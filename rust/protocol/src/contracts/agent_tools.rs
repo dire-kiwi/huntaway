@@ -19,6 +19,7 @@ pub type SkillSourceId = String;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Skill {
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub name: String,
     /// From the frontmatter.
@@ -28,6 +29,7 @@ pub struct Skill {
     /// A project's own skill can be switched off; global ones are switched per profile and project instead.
     pub enabled: bool,
     /// The skill source it comes from, if it does: it isn't edited or deleted by itself then.
+    #[serde(deserialize_with = "crate::json::required")]
     pub source_id: Option<String>,
     /// HE-129: one the board ships (`learning-guide`, `learning-quiz`), read-only: switched per profile and project like any
     /// global skill, and given to every learning thread. Absent from older servers, and from every other skill.
@@ -118,6 +120,7 @@ impl std::fmt::Display for McpServerConfigType {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpServer {
     pub id: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub project_id: Option<String>,
     pub name: String,
     pub config: McpServerConfig,
@@ -134,15 +137,20 @@ pub struct SkillSource {
     pub id: String,
     pub url: String,
     /// The branch or tag cloned; null for the repository's default branch.
+    #[serde(deserialize_with = "crate::json::required")]
     pub r#ref: Option<String>,
     /// The folder in the repository its skills are taken from; null for the whole repository.
+    #[serde(deserialize_with = "crate::json::required")]
     pub subdir: Option<String>,
     /// The repository's name, for lists.
     pub name: String,
     /// The commit the clone is at.
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub synced_at: Option<String>,
     /// Why the last update failed, if it did: the skills from the update before stay.
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
     /// What in the repository was left out: skills that aren't valid, or whose name is taken.
     pub notes: Vec<String>,
@@ -159,6 +167,7 @@ pub struct SeenSkill {
 /// A server a run reported (claude.ai connectors, a plugin's, the repository's), with when.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeenServer {
+    #[serde(deserialize_with = "crate::json::required")]
     pub name: Option<String>,
     #[serde(
         default,
@@ -277,6 +286,7 @@ pub struct AgentToolSwitch {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub source_id: Option<Option<String>>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub enabled: Option<bool>,
 }
 

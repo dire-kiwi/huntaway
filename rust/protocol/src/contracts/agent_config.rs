@@ -29,8 +29,10 @@ pub struct AgentConfig {
     /// The host starts its plan's next 5-hour window as soon as one ends.
     pub restart_window: bool,
     /// An Anthropic-compatible proxy its Claude Code agents go through (ANTHROPIC_BASE_URL); null for Codex configs.
+    #[serde(deserialize_with = "crate::json::required")]
     pub api_url: Option<String>,
     /// The proxy its folder's settings.json sends Claude Code to, when it does; null for Codex configs.
+    #[serde(deserialize_with = "crate::json::required")]
     pub settings_api_url: Option<String>,
     /// It has the key its agents present to the proxy.
     pub has_api_key: bool,
@@ -44,9 +46,11 @@ pub struct AgentConfig {
 pub struct AgentModel {
     pub id: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub description: Option<String>,
     pub is_default: bool,
     pub efforts: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub default_effort: Option<String>,
 }
 

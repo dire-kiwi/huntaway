@@ -15,6 +15,7 @@ use crate::session::Scope;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PreviewStatus {
     pub up: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub status: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

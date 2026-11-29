@@ -39,6 +39,7 @@ pub struct JoinInfo {
 /// A host found nearby (mDNS, Tailscale) or through a linked host's own links.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FoundHost {
+    #[serde(deserialize_with = "crate::json::required")]
     pub host_id: Option<String>,
     pub name: String,
     pub url: String,
@@ -46,10 +47,13 @@ pub struct FoundHost {
     /// For `mesh`: the linked host that links it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub through: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
     /// The RPC protocol it speaks (`PROTOCOL`): its mDNS record's or its health's; null when neither said.
+    #[serde(deserialize_with = "crate::json::required")]
     pub protocol: Option<i64>,
     /// Its capabilities as its health gave them; null for one heard over mDNS only (the record has no room for them).
+    #[serde(deserialize_with = "crate::json::required")]
     pub capabilities: Option<Vec<String>>,
     /// Linked here already (by its id, or by its URL).
     pub linked: bool,
@@ -116,6 +120,7 @@ pub struct CopyConfig {
 pub struct HostsAddSshSuccess {
     pub id: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub started: Option<bool>,
 }
 
@@ -154,6 +159,7 @@ pub struct HostsRemovePayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostsCopyConfigSuccess {
     pub ok: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub files: Option<Vec<String>>,
 }
 
@@ -175,6 +181,7 @@ pub struct HostsOpenRelayPayload {
 pub struct HostsOpenRelayPayloadAs {
     pub kind: HostsOpenRelayPayloadAsKind,
     pub scopes: Vec<crate::contracts::Scope>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub device_id: Option<String>,
 }
 

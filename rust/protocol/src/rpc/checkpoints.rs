@@ -69,23 +69,31 @@ pub struct Turn {
     pub turn: i64,
     /// Its checkpoint, and the one it started from (null when that is gone).
     pub n: i64,
+    #[serde(deserialize_with = "crate::json::required")]
     pub before_n: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub run_id: Option<String>,
     /// The message it started with (its write number); null for a turn the agent started by itself.
+    #[serde(deserialize_with = "crate::json::required")]
     pub message_id: Option<i64>,
     /// The message's text (up to 300 characters), "" when not known.
     pub text: String,
     /// The board sent the message itself.
     pub auto: bool,
     /// The message asked to fix a review round's issues.
+    #[serde(deserialize_with = "crate::json::required")]
     pub review_round: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub status: Option<TurnStatus>,
     /// A rewind has gone back to before it.
     pub stale: bool,
     pub at: String,
     /// The worktree's HEAD after it, and before it.
+    #[serde(deserialize_with = "crate::json::required")]
     pub head: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub before_head: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub stats: Option<TurnStats>,
     /// Its changes can be shown (`checkpoints.turnDiff` from `before_n` to `n`).
     pub diff: bool,
@@ -142,7 +150,9 @@ pub enum Turns {
 pub struct TurnsObject {
     pub available: lit::True,
     pub turns: Vec<Turn>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub head: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rewind: Option<crate::contracts::Rewind>,
     pub agent: crate::contracts::Agent,
 }
@@ -152,6 +162,7 @@ pub struct TurnsObject2 {
     pub available: lit::False,
     pub reason: String,
     pub turns: Vec<Turn>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub rewind: Option<crate::contracts::Rewind>,
 }
 
@@ -169,12 +180,14 @@ pub struct TurnDiff {
 pub struct RewindResult {
     /// The message rewound to, for the composer to edit and send again.
     pub message: RewindResultMessage,
+    #[serde(deserialize_with = "crate::json::required")]
     pub task: Option<crate::contracts::Task>,
     pub written: i64,
     pub removed: i64,
     /// Left as they were: submodules and other repositories, hidden files and files the checkpoints don't have.
     pub skipped: Vec<String>,
     /// The branch moved back: from the commit it was at to the one it is at now.
+    #[serde(deserialize_with = "crate::json::required")]
     pub branch: Option<RewindResultBranch>,
     /// The ref that keeps the files as they were before the rewind.
     pub kept: String,
@@ -182,6 +195,7 @@ pub struct RewindResult {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RewindResultMessage {
+    #[serde(deserialize_with = "crate::json::required")]
     pub text: Option<String>,
     pub auto: bool,
 }

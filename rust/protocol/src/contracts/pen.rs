@@ -20,6 +20,7 @@ pub struct Pen {
     /// Shown as a tab; an inactive pen keeps its tasks.
     pub active: bool,
     /// Its own thread, once it has been opened.
+    #[serde(deserialize_with = "crate::json::required")]
     pub thread_id: Option<String>,
     pub color: PenColor,
     pub created_at: String,

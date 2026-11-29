@@ -15,9 +15,17 @@ use crate::session::Scope;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "_tag")]
 pub enum ToolOutcome {
-    Ok { value: Value },
-    Err { message: String, not_found: bool },
-    Off { why: Option<String> },
+    Ok {
+        value: Value,
+    },
+    Err {
+        message: String,
+        not_found: bool,
+    },
+    Off {
+        #[serde(deserialize_with = "crate::json::required")]
+        why: Option<String>,
+    },
 }
 
 /// A board tool call for another host, as an agent made it: its profile's name, the tool and its arguments.
@@ -28,6 +36,7 @@ pub struct RemoteToolCall {
     pub tool: String,
     pub args: Value,
     /// The agent's call id (up-calls: the hub runs each at most once by it), or null for a call down a link.
+    #[serde(deserialize_with = "crate::json::required")]
     pub call_id: Option<String>,
     /// The hops of the calling agent's turn (docs/plan/07-agents.md, Hops between agents), so that a message it sends a
     /// task there goes one further; a host on an older build leaves it out (0).
@@ -40,6 +49,7 @@ pub struct CallPayload {
     pub profile: String,
     pub tool: String,
     pub args: Value,
+    #[serde(deserialize_with = "crate::json::required")]
     pub call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hops: Option<i64>,

@@ -17,19 +17,24 @@ pub struct GithubRepo {
     /// `OWNER/NAME`.
     pub full_name: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub description: Option<String>,
     pub private: bool,
     pub fork: bool,
     pub archived: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pushed_at: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub url: Option<String>,
 }
 
 /// The repositories an account can clone, or why there are none (`error`). `account` is who gh acts as.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GithubRepoList {
+    #[serde(deserialize_with = "crate::json::required")]
     pub account: Option<String>,
     pub repos: Vec<GithubRepo>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -49,6 +54,7 @@ pub struct GithubAccount {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GithubAccounts {
     pub accounts: Vec<GithubAccount>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub error: Option<String>,
 }
 
@@ -60,6 +66,7 @@ pub struct CreatedRepo {
     /// Whether the folder's commits were pushed to it (a folder without commits has none to push).
     pub pushed: bool,
     /// Why they weren't, when the repository was made but the push failed.
+    #[serde(deserialize_with = "crate::json::required")]
     pub push_error: Option<String>,
 }
 

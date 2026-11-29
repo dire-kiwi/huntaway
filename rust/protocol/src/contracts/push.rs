@@ -125,13 +125,16 @@ pub struct PushDevice {
     pub endpoint: String,
     pub kind: PushKind,
     /// The paired device that subscribed (the phone app's), if one did.
+    #[serde(deserialize_with = "crate::json::required")]
     pub device_id: Option<String>,
     /// What the device calls itself ("Chrome on Android").
     pub name: String,
     pub events: PushEvents,
     pub created_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_sent_at: Option<String>,
     /// Why the last push to it failed, until one works.
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_error: Option<String>,
 }
 

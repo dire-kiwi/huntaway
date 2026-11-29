@@ -82,12 +82,16 @@ impl std::fmt::Display for SpeechDownloadPhase {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpeechStatus {
     /// Null when this host can transcribe; else why not (no build of the engine for its platform, say).
+    #[serde(deserialize_with = "crate::json::required")]
     pub unsupported: Option<String>,
     pub models: Vec<SpeechModel>,
     /// The model dictation uses: the one chosen, if it is installed, else the first installed; null with none.
+    #[serde(deserialize_with = "crate::json::required")]
     pub active: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub downloading: Option<SpeechDownload>,
     /// The last download that failed, and why; cleared by the next.
+    #[serde(deserialize_with = "crate::json::required")]
     pub failed: Option<SpeechStatusFailed>,
 }
 

@@ -22,6 +22,7 @@ pub const SESSION_HEADER: &str = "x-huntaway-session";
 pub struct AssertedSession {
     pub kind: AssertedSessionKind,
     pub scopes: Vec<Scope>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub device_id: Option<String>,
     pub exp: i64,
 }
@@ -77,9 +78,11 @@ pub struct LinkHello {
     pub protocol: i64,
     pub version: String,
     pub capabilities: Vec<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub commit: Option<String>,
     /// It can run agents.
     pub agents: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub updates_from: Option<UpdatesFrom>,
     /// What it is for (HE-46); absent from hosts before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -26,6 +26,7 @@ pub struct Device {
     pub name: String,
     pub created_at: String,
     /// When its token was last taken, to the minute; null if never.
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_used_at: Option<String>,
 }
 
@@ -41,8 +42,10 @@ pub struct Pairing {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceList {
     pub devices: Vec<Device>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pairing: Option<Pairing>,
     /// The calling device, when a device asks.
+    #[serde(deserialize_with = "crate::json::required")]
     pub current: Option<String>,
 }
 

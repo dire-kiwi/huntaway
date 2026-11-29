@@ -66,11 +66,14 @@ pub struct Space {
     pub image: String,
     pub state: SpaceState,
     /// Docker's word for it ("Up 3 minutes"), what a preparing Space is doing, or why it failed.
+    #[serde(deserialize_with = "crate::json::required")]
     pub detail: Option<String>,
     /// Its spacesd port is published on every interface (a direct link), not only on 127.0.0.1 (the relay alone).
     pub direct: bool,
     /// The configs whose sign-ins and settings it was given.
+    #[serde(deserialize_with = "crate::json::required")]
     pub claude_config_id: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub codex_config_id: Option<String>,
     pub created_at: String,
 }
@@ -89,7 +92,9 @@ pub struct SpacesStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpacesStatusDocker {
     pub available: bool,
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
 }
 
@@ -122,6 +127,7 @@ pub struct NewSpace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpaceView {
     pub relay_path: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub direct_port: Option<i64>,
     pub fragment: String,
     pub expires_at: String,
@@ -138,9 +144,11 @@ pub struct SignIn {
     pub login_url: String,
     pub username: String,
     /// What the user calls it, if anything.
+    #[serde(deserialize_with = "crate::json::required")]
     pub label: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(deserialize_with = "crate::json::required")]
     pub last_used_at: Option<String>,
 }
 

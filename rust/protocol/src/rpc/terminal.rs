@@ -19,9 +19,12 @@ pub struct TerminalStatus {
     /// Whether the session exists (it outlives the browser and the server).
     pub running: bool,
     /// Where it starts: the task's worktree once there is one, otherwise where its agent would work.
+    #[serde(deserialize_with = "crate::json::required")]
     pub cwd: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub reason: Option<String>,
     /// The tool this session runs, when asked for one.
+    #[serde(deserialize_with = "crate::json::required")]
     pub tool: Option<crate::contracts::TerminalTool>,
 }
 

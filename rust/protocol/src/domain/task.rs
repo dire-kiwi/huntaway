@@ -35,6 +35,7 @@ pub fn key_letter(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::TasksList;
 
     #[test]
     fn filter_decodes_as_the_contract_has_it() {

@@ -75,10 +75,13 @@ impl std::fmt::Display for TaskDocumentLabel {
 pub struct TaskDocument {
     pub label: TaskDocumentLabel,
     /// Where its agent writes it, or null.
+    #[serde(deserialize_with = "crate::json::required")]
     pub file: Option<String>,
     pub versions: Vec<DocumentVersion>,
     /// The version given (null when there is none yet).
+    #[serde(deserialize_with = "crate::json::required")]
     pub version: Option<i64>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub content: Option<String>,
     /// 6.7: the brief's items to rate (those its run wrote the same day as the version shown); only the brief's.
     #[serde(default, skip_serializing_if = "Option::is_none")]

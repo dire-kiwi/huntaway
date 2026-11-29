@@ -25,11 +25,14 @@ pub struct FanoutFacts {
     pub uncommitted: Vec<String>,
     pub uncommitted_count: i64,
     /// Why its worktree couldn't be checked for them.
+    #[serde(deserialize_with = "crate::json::required")]
     pub uncommitted_error: Option<String>,
     /// Commits in its worktree that no branch, remote branch or tag has (a detached HEAD's): picking keeps the worktree.
     pub stray_commits: i64,
     /// Its branch, if the repository has it, and where it's pushed (`origin/ia/x-1`).
+    #[serde(deserialize_with = "crate::json::required")]
     pub branch: Option<String>,
+    #[serde(deserialize_with = "crate::json::required")]
     pub pushed: Option<String>,
 }
 
