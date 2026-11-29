@@ -354,9 +354,11 @@ impl Render for ConfirmModal {
         let this = cx.entity();
         let submit = this.clone();
         let busy = self.busy;
-        Modal::new("confirm", self.title.clone(), move |window, cx| {
-            on_close(window, cx)
-        })
+        Modal::new(
+            "confirm",
+            crate::a11y::text(self.title.clone()),
+            move |window, cx| on_close(window, cx),
+        )
         .max_width(self.max_width)
         .on_submit(move |window, cx| submit.update(cx, |m, cx| m.confirm(window, cx)))
         .child(

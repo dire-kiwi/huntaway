@@ -322,9 +322,16 @@ pub fn kanban(
                                     }),
                             ),
                     )
-                    .child(
+                    .child({
+                        let scroll = b.column_scroll(s);
                         div()
                             .id(SharedString::from(format!("cards-{}", s.as_str())))
+                            .track_scroll(&scroll)
+                            .child(huntaway_a11y::open(
+                                Node::new(Role::Generic)
+                                    .attr("class", "overflow-y-auto")
+                                    .scroll_handle(&scroll),
+                            ))
                             .flex()
                             .flex_col()
                             .flex_1()
@@ -334,8 +341,9 @@ pub fn kanban(
                             .px(px(8.))
                             .pt(px(1.))
                             .pb(px(12.))
-                            .children(cards(b, tasks, &env, s, window, cx)),
-                    )
+                            .children(cards(b, tasks, &env, s, window, cx))
+                            .child(huntaway_a11y::close_scroller())
+                    })
                     .a11y(column_node(s))
                     .into_any_element()
             }
@@ -343,9 +351,15 @@ pub fn kanban(
         .collect();
     div()
         .id("kanban")
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic)
+                .attr("class", "overflow-x-auto")
+                .scroll_handle(&b.kanban_scroll),
+        ))
         .flex_1()
         .min_h_0()
         .overflow_x_scroll()
+        .track_scroll(&b.kanban_scroll)
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {
@@ -362,6 +376,7 @@ pub fn kanban(
                 .p(px(16.))
                 .children(columns),
         )
+        .child(huntaway_a11y::close_scroller())
 }
 
 /// A column drawn as a strip: its icon, count and name down it, and what clicking it does (`ColumnStrip`).
@@ -439,7 +454,17 @@ pub fn narrow_columns(
         .iter()
         .position(|s| *s == shown)
         .unwrap_or(0);
-    b.tabs_scroll.scroll_to_item(at);
+    // The picked column's tab into view as the column changes, not every frame (the tabs scroll on their own).
+    // Until the tabs have been laid out once there's nowhere to scroll to: asked again on the next frame.
+    if b.tabs_at.get() != Some(shown) {
+        // The tabs' first child is their mirror node's marker.
+        b.tabs_scroll.scroll_to_item(at + 1);
+        if b.tabs_scroll.bounds_for_item(at + 1).is_some() {
+            b.tabs_at.set(Some(shown));
+        } else {
+            cx.notify();
+        }
+    }
     let can_add_tasks =
         !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
     let ids: Vec<String> = tasks.shown(shown).iter().map(|t| t.id.clone()).collect();
@@ -447,6 +472,30 @@ pub fn narrow_columns(
     env.wide = true;
     let statuses = tasks.shown_statuses.clone();
     let width = f32::from(window.viewport_size().width);
+    // The mirror's columns scroll sideways as React's (`NarrowColumns`), a column a screen wide, the one shown in
+    // view: scrolled there from the page (a swipe), the column it settles on is picked.
+    let columns_node = {
+        let view = cx.entity().downgrade();
+        let list = statuses.clone();
+        Node::new(Role::Generic)
+            .key("narrow-columns")
+            .scroller(at as f32 * width, 0., statuses.len() as f32 * width, 0.)
+            .smooth()
+            .handler(move |r, _, cx| {
+                let huntaway_a11y::Request::Scroll { x, .. } = r else {
+                    return;
+                };
+                let i = (x / width).round();
+                if (x - i * width).abs() > 2. {
+                    return;
+                }
+                if let Some(&s) = list.get(i as usize)
+                    && s != shown
+                {
+                    let _ = view.update(cx, |b, cx| b.pick_column(s, cx));
+                }
+            })
+    };
     // While a swipe is under way, the column follows the finger across (not past the first or the last).
     let swiped = b
         .swipe
@@ -468,6 +517,11 @@ pub fn narrow_columns(
         .child(
             div()
                 .id("column-tabs")
+                .child(huntaway_a11y::open(
+                    Node::new(Role::TabList)
+                        .name("Columns")
+                        .scroll_handle(&b.tabs_scroll),
+                ))
                 .flex()
                 .flex_none()
                 .gap(px(6.))
@@ -481,6 +535,7 @@ pub fn narrow_columns(
                     let on = s == shown;
                     div()
                         .id(SharedString::from(format!("tab-{}", s.as_str())))
+                        .child(huntaway_a11y::open(Node::new(Role::Tab).selected(on)))
                         .flex()
                         .flex_none()
                         .items_center()
@@ -520,61 +575,75 @@ pub fn narrow_columns(
                             .text_color(theme::faint()),
                         )
                         .on_click(cx.listener(move |b, _, _, cx| b.pick_column(s, cx)))
-                })),
+                }))
+                .child(huntaway_a11y::close_scroller()),
         )
         .child(
             div()
-                .id(SharedString::from(format!("panel-{}", shown.as_str())))
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .gap(px(8.))
-                .px(px(12.))
-                .pt(px(12.))
-                .pb(px(24.))
-                .on_drag_move(
-                    cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                        if e.bounds.contains(&e.event.position) {
-                            b.drag_over(shown, &ids, e.event.position.y, cx);
-                        }
-                    }),
-                )
-                .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)))
-                .relative()
-                .left(px(swiped))
-                .children(cards(b, tasks, &env, shown, window, cx))
-                .when(can_add_tasks && model::can_add(shown), |d| {
-                    // HOOK(G2.4): New task's dialog in this column.
-                    d.child(
-                        div()
-                            .id("new-in-column")
-                            .cursor_pointer()
-                            .on_click(
-                                cx.listener(move |b, _, window, cx| {
-                                    b.new_task_in(shown, window, cx)
-                                }),
+                .child(
+                    div()
+                        .id(SharedString::from(format!("panel-{}", shown.as_str())))
+                        .child(huntaway_a11y::open(
+                            Node::new(Role::TabPanel)
+                                .key(format!("panel:{}", shown.as_str()))
+                                .name(model::status_label(shown)),
+                        ))
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .gap(px(8.))
+                        .px(px(12.))
+                        .pt(px(12.))
+                        .pb(px(24.))
+                        .on_drag_move(cx.listener(
+                            move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                                if e.bounds.contains(&e.event.position) {
+                                    b.drag_over(shown, &ids, e.event.position.y, cx);
+                                }
+                            },
+                        ))
+                        .on_drop(
+                            cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)),
+                        )
+                        .relative()
+                        .left(px(swiped))
+                        .children(cards(b, tasks, &env, shown, window, cx))
+                        .when(can_add_tasks && model::can_add(shown), |d| {
+                            // HOOK(G2.4): New task's dialog in this column.
+                            d.child(
+                                div()
+                                    .id("new-in-column")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |b, _, window, cx| {
+                                        b.new_task_in(shown, window, cx)
+                                    }))
+                                    .flex()
+                                    .flex_none()
+                                    .h(px(40.))
+                                    .w_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(6.))
+                                    .rounded(px(8.))
+                                    .border_1()
+                                    .border_dashed()
+                                    .border_color(theme::line())
+                                    .text_size(px(12.5))
+                                    .text_color(theme::muted())
+                                    .child(icon("plus", 14., theme::muted()))
+                                    .child(huntaway_a11y::text(format!(
+                                        "New task in {}",
+                                        model::status_label(shown)
+                                    ))),
                             )
-                            .flex()
-                            .flex_none()
-                            .h(px(40.))
-                            .w_full()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(6.))
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_dashed()
-                            .border_color(theme::line())
-                            .text_size(px(12.5))
-                            .text_color(theme::muted())
-                            .child(icon("plus", 14., theme::muted()))
-                            .child(huntaway_a11y::text(format!(
-                                "New task in {}",
-                                model::status_label(shown)
-                            ))),
-                    )
-                }),
+                        }),
+                )
+                .a11y(columns_node),
         )
 }

@@ -177,13 +177,11 @@ impl Shell {
         if k.modifiers.control || k.modifiers.platform || k.modifiers.alt || e.is_held {
             return;
         }
-        let in_field = window.focused(cx).is_some_and(|f| {
-            f != self.focus
-                && self
-                    .board
-                    .as_ref()
-                    .is_none_or(|(_, b)| f != b.read(cx).focus_handle(cx))
-        });
+        // As a page's keys skip what's typed in a field: a text field (or the code editor) has the keyboard.
+        let in_field = window
+            .context_stack()
+            .iter()
+            .any(|c| c.contains("TextInput") || c.contains(huntaway_editor::code::CODE_CONTEXT));
         let key = k.key_char.clone().unwrap_or_else(|| k.key.clone());
         if k.key == "escape" {
             let app = self.app.read(cx);
@@ -230,19 +228,20 @@ impl Shell {
         let Some(i) = names.iter().position(|n| *n == current) else {
             return;
         };
-        let route = if step == 0 {
-            Route::Assistant { profile: current }
-        } else {
-            if names.len() < 2 {
-                return;
-            }
-            let n = names.len() as i32;
-            Route::Profile {
-                profile: names[((i as i32 + step + n) % n) as usize].clone(),
-            }
-        };
+        if step == 0 {
+            cx.stop_propagation();
+            let route = Route::Assistant { profile: current };
+            self.app.update(cx, |a, cx| a.go(&route, cx));
+            return;
+        }
+        if names.len() < 2 {
+            return;
+        }
+        let n = names.len() as i32;
+        let next = names[((i as i32 + step + n) % n) as usize].clone();
         cx.stop_propagation();
-        self.app.update(cx, |a, cx| a.go(&route, cx));
+        // At the page it was last on, as clicking it in the sidebar opens (HE-64).
+        self.app.update(cx, |a, cx| a.switch_profile(&next, cx));
     }
 
     /// The board the route shows, made anew when it's another board.
@@ -300,10 +299,39 @@ impl Shell {
                 let Some(p) = board.projects.iter().find(|p| &p.id == project_id) else {
                     self.board = None;
                     if let Some(a) = board.archived.iter().find(|p| &p.id == project_id) {
-                        return words(format!(
-                            "{} is archived. Unarchive it in Settings to see its board.",
-                            a.name
-                        ));
+                        let app = self.app.clone();
+                        return div()
+                            .p(px(32.))
+                            .flex()
+                            .flex_wrap()
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(format!(
+                                "{} is archived.\u{a0}",
+                                a.name
+                            )))
+                            .child(
+                                div()
+                                    .id("unarchive-in-settings")
+                                    .child(huntaway_a11y::open(huntaway_a11y::button(
+                                        "Unarchive it in Settings",
+                                    )))
+                                    .cursor_pointer()
+                                    .text_color(theme::accent())
+                                    .hover(|s| s.underline())
+                                    .child("Unarchive it in Settings")
+                                    .on_click(move |_, _, cx| {
+                                        app.update(cx, |a, cx| {
+                                            a.go(
+                                                &Route::Settings {
+                                                    tab: Some("archived".into()),
+                                                },
+                                                cx,
+                                            )
+                                        })
+                                    }),
+                            )
+                            .child(huntaway_a11y::text("\u{a0}to see its board."))
+                            .into_any_element();
                     }
                     return words("Project not found.".into());
                 };
@@ -718,10 +746,22 @@ impl Render for Shell {
                 }
             });
         }
+        // The page's keys work wherever its focus went: a press that left nothing focused (what had it went with the
+        // page it was on, a menu closed) gives it back to the page, as a browser's does to its document.
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus, cx);
+        }
         let route = self.app.read(cx).route();
         self.settle_route(&route, cx);
         let route = self.app.read(cx).route();
         let app = self.app.read(cx);
+        // HE-64: the page open is where the active profile was last, once it's known whose it is.
+        if let Some(active) = huntaway_client::page::active_for(&app.board, &app.store, &route)
+            && huntaway_client::page::is_place(&app.board, &route, &active)
+        {
+            let url = route::without_modal(&app.router.location.with(route::Location::url));
+            huntaway_client::page::save_place(&app.store, &active, &url);
+        }
         let board = app.board.clone();
         let error = app.error.clone();
         let drawer_open = app.drawer_open;
@@ -736,6 +776,16 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .key_context("Shell")
             .on_key_down(cx.listener(Self::on_key))
+            // Escape closes the drawer before anything under it takes the key (`useDrawer`'s).
+            .capture_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
+                if e.keystroke.key == "escape" && s.app.read(cx).drawer_open {
+                    cx.stop_propagation();
+                    s.app.update(cx, |a, cx| {
+                        a.drawer_open = false;
+                        cx.notify();
+                    });
+                }
+            }))
             .size_full()
             .bg(theme::bg())
             .text_color(theme::fg());

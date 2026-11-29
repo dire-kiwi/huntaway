@@ -73,6 +73,18 @@ impl AppState {
         cx.notify();
     }
 
+    /// Moves to profile `name` at the page it was last on, or its board (`switchTo`, HE-64).
+    pub fn switch_profile(&mut self, name: &str, cx: &mut Context<Self>) {
+        let route = self.route();
+        let active = huntaway_client::page::active_for(&self.board, &self.store, &route);
+        let url =
+            huntaway_client::page::switch_target(&self.board, &self.store, name, active.as_deref());
+        huntaway_client::storage::ACTIVE_PROFILE.set(&self.store, Some(name));
+        self.router.navigate(&url, false);
+        self.drawer_open = false;
+        cx.notify();
+    }
+
     /// Opens a task (`openTask`): over a board in its panel, elsewhere its own page.
     pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
         self.router.open_task(id, None, false);

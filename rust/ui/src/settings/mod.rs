@@ -10,6 +10,7 @@
 //! The shell (shell.rs) opens it for the routes [`View::of`] takes (`/settings[/<tab>]`, `/hosts/<id>`,
 //! `/p/<id>/settings[/<tab>]`) with [`SettingsPage::new`], beside its sidebar.
 
+use huntaway_a11y::A11yExt as _;
 use std::collections::HashMap;
 
 use futures::StreamExt;
@@ -619,10 +620,9 @@ impl SettingsPage {
             window,
             header(
                 window,
-                div()
-                    .text_px(14.)
-                    .semibold()
-                    .child(huntaway_a11y::text("Settings")),
+                div().text_px(14.).semibold().child("Settings").a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Settings"),
+                ),
             ),
             div()
                 .id("settings-scroll")
@@ -687,6 +687,9 @@ impl SettingsPage {
 pub fn header(window: &Window, title: impl IntoElement) -> gpui::Div {
     let narrow = huntaway_widgets::narrow(window);
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Banner,
+        )))
         .flex()
         .flex_none()
         .items_center()

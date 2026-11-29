@@ -20,7 +20,9 @@ use huntaway_widgets::{Icon, Status as WStatus};
 
 use crate::app::AppState;
 use crate::model::{self, Entry, HProject, Marks, ProjectLists, SidebarStats, Stats, hidden_key};
-use crate::parts::{Weight, counts, icon, nav_item, profile_avatar, star_filled, text};
+use crate::parts::{
+    Weight, counts, icon, nav_item, nav_item_titled, profile_avatar, star_filled, text,
+};
 
 /// The sidebar's width beside the page (`w-60`).
 pub const WIDTH: f32 = 240.;
@@ -32,6 +34,10 @@ pub struct Sidebar {
     /// Hosts whose hidden projects are shown (for this session).
     show_hidden: HashSet<String>,
     menu: Option<Entity<ContextMenu>>,
+    /// A project's dialog: archiving it, or naming a group.
+    dialog: Option<gpui::AnyView>,
+    /// Why the last change of a project's group failed.
+    group_error: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -49,6 +55,8 @@ impl Sidebar {
             drawer,
             show_hidden: HashSet::new(),
             menu: None,
+            dialog: None,
+            group_error: None,
             _subscriptions: subs,
         }
     }
@@ -100,7 +108,133 @@ impl Sidebar {
         cx.notify();
     }
 
-    /// A project's menu (`useProjectMenus`): favourite, pin to every profile, hide.
+    fn show_menu(
+        &mut self,
+        at: Point<Pixels>,
+        title: String,
+        items: Vec<MenuItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = cx.new(|cx| ContextMenu::new(at, Some(title.into()), items, window, cx));
+        cx.subscribe(&menu, |s, _, _: &MenuClosed, cx| {
+            s.menu = None;
+            cx.notify();
+        })
+        .detach();
+        self.menu = Some(menu);
+        cx.notify();
+    }
+
+    /// Puts `list` in group `name` (None takes them out of theirs); the sidebar says why if it fails. `then` runs once
+    /// it has worked.
+    fn set_group(
+        &mut self,
+        list: Vec<HProject>,
+        name: Option<String>,
+        then: impl FnOnce(&mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        self.group_error = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let mut err = None;
+            for p in list {
+                if let Err(e) = client
+                    .mutate(
+                        &p.host_id,
+                        "projects.update",
+                        serde_json::json!({"id": p.id, "patch": {"group_name": name}}),
+                    )
+                    .await
+                {
+                    err.get_or_insert(crate::task::model::error_text(&e).unwrap_or_default());
+                }
+            }
+            let _ = this.update(cx, |s, cx| {
+                match err {
+                    Some(e) => s.group_error = Some(e),
+                    None => then(cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens the dialog that names a group for `projects` (`initial` its name before, for a rename).
+    fn name_group(
+        &mut self,
+        title: String,
+        initial: String,
+        projects: Vec<HProject>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (app, this) = (self.app.clone(), cx.entity());
+        let d = cx.new(|cx| {
+            crate::project_dialogs::GroupNameDialog::new(
+                title,
+                initial,
+                projects,
+                app,
+                move |_, cx| {
+                    this.update(cx, |s, cx| {
+                        s.dialog = None;
+                        cx.notify();
+                    })
+                },
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    fn archive(&mut self, p: HProject, cx: &mut Context<Self>) {
+        let (app, this) = (self.app.clone(), cx.entity());
+        let d = cx.new(|_| {
+            crate::project_dialogs::ArchiveDialog::new(p, app, move |_, cx| {
+                this.update(cx, |s, cx| {
+                    s.dialog = None;
+                    cx.notify();
+                })
+            })
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// Sets each of `list` hidden, pinned or a favourite (`on`), in the set `list_of` keeps; a favourite is shown too.
+    fn mark(
+        store: &storage::Store,
+        list_of: fn() -> storage::Json<Vec<String>>,
+        projects: &[HProject],
+        on: bool,
+        also_show: bool,
+    ) {
+        let mut keys = list_of().get(store);
+        for p in projects {
+            let key = hidden_key(p);
+            keys.retain(|k| *k != key);
+            if on {
+                keys.push(key);
+            }
+        }
+        list_of().set(store, &keys);
+        if also_show {
+            let mut hidden = storage::hidden_projects().get(store);
+            hidden.retain(|k| !projects.iter().any(|p| hidden_key(p) == *k));
+            storage::hidden_projects().set(store, &hidden);
+        }
+    }
+
+    /// A project's menu (`useProjectMenus`' `projectMenu`): the groups to put it in, favourite, pin to every profile,
+    /// hide, archive.
     fn project_menu(
         &mut self,
         p: &HProject,
@@ -110,55 +244,201 @@ impl Sidebar {
     ) {
         let marks = self.marks(cx);
         let key = hidden_key(p);
-        let store = self.app.read(cx).store.clone();
-        let toggle = |list: fn() -> storage::Json<Vec<String>>, on: bool, also_show: bool| {
-            let (store, key) = (store.clone(), key.clone());
-            move |_: &mut Window, _: &mut App| {
-                let mut keys = list().get(&store);
-                keys.retain(|k| *k != key);
-                if on {
-                    keys.push(key.clone());
-                }
-                list().set(&store, &keys);
-                if also_show {
-                    let mut hidden = storage::hidden_projects().get(&store);
-                    hidden.retain(|k| *k != key);
-                    storage::hidden_projects().set(&store, &hidden);
-                }
+        let app = self.app.read(cx);
+        let store = app.store.clone();
+        let names = huntaway_client::page::profile_names(&app.board);
+        // The groups of the project's profile on its host, in the sidebar's order (`profileGroupNames`).
+        let mut groups: Vec<String> = vec![];
+        for q in app.board.projects.iter() {
+            if q.host_id == p.host_id
+                && q.profile_id == p.profile_id
+                && let Some(g) = &q.group_name
+                && !groups.contains(g)
+            {
+                groups.push(g.clone());
             }
-        };
-        let fav = marks.is_favorite(p);
+        }
+        let this = cx.entity();
+        let mut items: Vec<MenuItem> = groups
+            .into_iter()
+            .map(|name| {
+                let (this, p, n) = (this.clone(), p.clone(), name.clone());
+                MenuItem::new(name.clone())
+                    .checked(p.group_name.as_deref() == Some(name.as_str()))
+                    .on_select(move |_, cx| {
+                        let (p, n) = (p.clone(), n.clone());
+                        this.update(cx, |s, cx| s.set_group(vec![p], Some(n), |_| {}, cx))
+                    })
+            })
+            .collect();
+        {
+            let (this, q) = (this.clone(), p.clone());
+            items.push(MenuItem::new("New group…").on_select(move |window, cx| {
+                let q = q.clone();
+                this.update(cx, |s, cx| {
+                    s.name_group(
+                        format!("New group for {}", q.name),
+                        String::new(),
+                        vec![q],
+                        window,
+                        cx,
+                    )
+                })
+            }));
+        }
+        {
+            let (this, q) = (this.clone(), p.clone());
+            items.push(
+                MenuItem::new("No group")
+                    .checked(p.group_name.is_none())
+                    .on_select(move |_, cx| {
+                        let q = q.clone();
+                        this.update(cx, |s, cx| s.set_group(vec![q], None, |_| {}, cx))
+                    }),
+            );
+        }
+        let fav = marks.favorites.contains(&key);
         let pinned = marks.is_pinned(p);
         let hidden = marks.hidden.contains(&key);
-        let items = vec![
+        let with = |list: fn() -> storage::Json<Vec<String>>, on: bool, show: bool| {
+            let (store, q, app) = (store.clone(), p.clone(), self.app.clone());
+            move |_: &mut Window, cx: &mut App| {
+                Self::mark(&store, list, std::slice::from_ref(&q), on, show);
+                app.update(cx, |_, cx| cx.notify());
+            }
+        };
+        items.push(
             MenuItem::new(if fav {
                 "Remove from favorites"
             } else {
                 "Add to favorites"
             })
-            .on_select(toggle(storage::favorite_projects, !fav, !fav)),
-            MenuItem::new(if pinned {
-                "Unpin from every profile"
-            } else {
-                "Pin to every profile"
-            })
-            .on_select(toggle(storage::pinned_projects, !pinned, false)),
+            .divider()
+            .on_select(with(storage::favorite_projects, !fav, !fav)),
+        );
+        if names.len() > 1 || pinned {
+            items.push(
+                MenuItem::new(if pinned {
+                    "Unpin"
+                } else {
+                    "Pin to every profile"
+                })
+                .on_select(with(storage::pinned_projects, !pinned, false)),
+            );
+        }
+        items.push(
             MenuItem::new(if hidden {
                 "Show in sidebar"
             } else {
                 "Hide from sidebar"
             })
-            .on_select(toggle(storage::hidden_projects, !hidden, false)),
-        ];
-        let menu =
-            cx.new(|cx| ContextMenu::new(at, Some(p.name.clone().into()), items, window, cx));
-        cx.subscribe(&menu, |s, _, _: &MenuClosed, cx| {
-            s.menu = None;
-            cx.notify();
-        })
-        .detach();
-        self.menu = Some(menu);
-        cx.notify();
+            .on_select(with(storage::hidden_projects, !hidden, false)),
+        );
+        {
+            let (this, q) = (this.clone(), p.clone());
+            items.push(MenuItem::new("Archive…").on_select(move |_, cx| {
+                let q = q.clone();
+                this.update(cx, |s, cx| s.archive(q, cx))
+            }));
+        }
+        self.show_menu(at, format!("Group {} in", p.name), items, window, cx);
+    }
+
+    /// A group's menu (`groupMenu`): rename it, ungroup it, pin its projects to every profile, hide them. `all` is the
+    /// group's projects of every profile, `listed` those the sidebar lists.
+    fn group_menu(
+        &mut self,
+        name: String,
+        host_id: String,
+        listed: Vec<HProject>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let marks = self.marks(cx);
+        let app = self.app.read(cx);
+        let store = app.store.clone();
+        let names = huntaway_client::page::profile_names(&app.board);
+        let all: Vec<HProject> = app
+            .board
+            .projects
+            .iter()
+            .filter(|p| *p.host_id == *host_id && p.group_name.as_deref() == Some(name.as_str()))
+            .cloned()
+            .collect();
+        let this = cx.entity();
+        let mut items = vec![];
+        {
+            let (this, all, n) = (this.clone(), all.clone(), name.clone());
+            items.push(MenuItem::new("Rename group…").on_select(move |window, cx| {
+                let (all, n) = (all.clone(), n.clone());
+                this.update(cx, |s, cx| {
+                    s.name_group(format!("Rename {n}"), n.clone(), all, window, cx)
+                })
+            }));
+        }
+        {
+            let (this, all, n, h) = (this.clone(), all.clone(), name.clone(), host_id.clone());
+            let app = self.app.clone();
+            items.push(MenuItem::new("Ungroup").on_select(move |_, cx| {
+                let (all, n, h, app) = (all.clone(), n.clone(), h.clone(), app.clone());
+                let first = all.first().map(|p| p.id.clone());
+                this.update(cx, |s, cx| {
+                    s.set_group(
+                        all,
+                        None,
+                        move |cx| {
+                            // Off the board of the group that's gone.
+                            let a = app.read(cx);
+                            if let Some(id) = first
+                                && a.route()
+                                    == (Route::Group {
+                                        host_id: h,
+                                        group: n,
+                                    })
+                            {
+                                a.router.navigate(
+                                    &huntaway_client::route::href(&Route::Board { project_id: id }),
+                                    true,
+                                );
+                                app.update(cx, |_, cx| cx.notify());
+                            }
+                        },
+                        cx,
+                    )
+                })
+            }));
+        }
+        let any_pinned = listed.iter().any(|p| marks.is_pinned(p));
+        if names.len() > 1 || any_pinned {
+            let all_pinned = listed.iter().all(|p| marks.is_pinned(p));
+            let (store, list, app) = (store.clone(), listed.clone(), self.app.clone());
+            items.push(
+                MenuItem::new(if all_pinned {
+                    "Unpin"
+                } else {
+                    "Pin to every profile"
+                })
+                .divider()
+                .on_select(move |_, cx| {
+                    Self::mark(&store, storage::pinned_projects, &list, !all_pinned, false);
+                    app.update(cx, |_, cx| cx.notify());
+                }),
+            );
+        }
+        {
+            let (store, list, app) = (store.clone(), listed.clone(), self.app.clone());
+            let item = MenuItem::new("Hide from sidebar").on_select(move |_, cx| {
+                Self::mark(&store, storage::hidden_projects, &list, true, false);
+                app.update(cx, |_, cx| cx.notify());
+            });
+            items.push(if names.len() < 2 && !any_pinned {
+                item.divider()
+            } else {
+                item
+            });
+        }
+        self.show_menu(at, name, items, window, cx);
     }
 
     /// A project's row (`ProjectRow`).
@@ -563,7 +843,14 @@ impl Render for Sidebar {
                 });
                 let current = several && Some(name) == active.as_ref();
                 let n = name.clone();
-                nav_item(
+                let title = if current {
+                    format!("All of {name}'s tasks. The sidebar lists {name}'s projects")
+                } else if several {
+                    format!("Switch to {name}, back on the page you were on there last")
+                } else {
+                    format!("All of {name}'s tasks")
+                };
+                nav_item_titled(
                     SharedString::from(format!("profile-{name}")),
                     profile_avatar(name, several && Some(name) != active.as_ref(), 18., 10.),
                     name.clone(),
@@ -571,10 +858,13 @@ impl Render for Sidebar {
                     current,
                     narrow,
                     bar.map(IntoElement::into_any_element),
+                    Some(title),
+                    None,
                 )
-                .on_click(
-                    cx.listener(move |s, _, _, cx| s.go(Route::Profile { profile: n.clone() }, cx)),
-                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    let n = n.clone();
+                    s.app.update(cx, |a, cx| a.switch_profile(&n, cx))
+                }))
             }))
             .child(
                 nav_item(
@@ -757,7 +1047,23 @@ impl Render for Sidebar {
                                 .any(|p| active_project.as_deref() == Some(p.id.as_str()));
                         let lit = on_group || hides_active;
                         let (k1, h1, n1) = (key.clone(), host_id.clone(), name.clone());
+                        let (h2, n2) = (host_id.clone(), name.clone());
+                        let listed: Vec<HProject> = projects.to_vec();
                         let row = div()
+                            .id(SharedString::from(format!("group-row-{key}")))
+                            .on_mouse_down(
+                                gpui::MouseButton::Right,
+                                cx.listener(move |s, e: &gpui::MouseDownEvent, window, cx| {
+                                    s.group_menu(
+                                        n2.clone(),
+                                        h2.clone(),
+                                        listed.clone(),
+                                        e.position,
+                                        window,
+                                        cx,
+                                    )
+                                }),
+                            )
                             .flex()
                             .h(px(if narrow { 40. } else { 32. }))
                             .items_center()
@@ -773,6 +1079,15 @@ impl Render for Sidebar {
                             } else {
                                 div()
                                     .id(SharedString::from(format!("fold-{key}")))
+                                    .child(huntaway_a11y::open(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .name(format!(
+                                                "{} {name}",
+                                                if open { "Collapse" } else { "Expand" }
+                                            ))
+                                            .title(if open { "Collapse" } else { "Expand" })
+                                            .expanded(open),
+                                    ))
                                     .flex()
                                     .flex_none()
                                     .items_center()
@@ -797,6 +1112,13 @@ impl Render for Sidebar {
                             .child(
                                 div()
                                     .id(SharedString::from(format!("group-{key}")))
+                                    .child(huntaway_a11y::open(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .title(format!("All of {name}'s tasks")),
+                                    ))
+                                    .tooltip(huntaway_widgets::tooltip::text(format!(
+                                        "All of {name}'s tasks"
+                                    )))
                                     .flex()
                                     .flex_1()
                                     .min_w_0()
@@ -864,6 +1186,10 @@ impl Render for Sidebar {
                                     .border_color(theme::line())
                                     .pl(px(4.))
                                     .children(inner)
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Group)
+                                            .name(name.clone()),
+                                    )
                                     .into_any_element(),
                             );
                         }
@@ -884,7 +1210,7 @@ impl Render for Sidebar {
                     .fold(Stats::default(), |a, b| a + b);
                 let host_id = g.host.id.to_string();
                 host_rows.push(
-                    nav_item(
+                    nav_item_titled(
                         SharedString::from(format!("hidden-{}", g.host.id)),
                         icon("eye-off", 14., theme::faint()),
                         format!("{} hidden", off.len()),
@@ -912,6 +1238,15 @@ impl Render for Sidebar {
                                 ))
                                 .into_any_element(),
                         ),
+                        Some(
+                            if open {
+                                "Leave hidden projects out"
+                            } else {
+                                "Show hidden projects"
+                            }
+                            .into(),
+                        ),
+                        Some(open),
                     )
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if !s.show_hidden.remove(&host_id) {
@@ -959,8 +1294,20 @@ impl Render for Sidebar {
                 let key = model::group_key(&g.host.id, name);
                 let s = stats.of(&format!("g:{key}"));
                 let (h, n) = (g.host.id.to_string(), name.clone());
+                let elsewhere = board
+                    .projects
+                    .iter()
+                    .any(|p| *p.host_id == *g.host.id && p.group_name.as_deref() == Some(name));
+                let title = if elsewhere {
+                    format!(
+                        "{name}'s projects are in other profiles; {}'s group tasks in it are here",
+                        active.as_deref().unwrap_or_default()
+                    )
+                } else {
+                    format!("{name} has no projects any more; its group tasks are still here")
+                };
                 host_rows.push(
-                    nav_item(
+                    nav_item_titled(
                         SharedString::from(format!("orphan-{key}")),
                         icon("folder", 14., theme::faint()),
                         div().italic().child(huntaway_a11y::text(name.clone())),
@@ -976,6 +1323,8 @@ impl Render for Sidebar {
                                 .children(counts(s.attention, s.ready))
                                 .into_any_element(),
                         ),
+                        Some(title),
+                        None,
                     )
                     .on_click(cx.listener(move |sb, _, _, cx| {
                         sb.go(
@@ -999,6 +1348,28 @@ impl Render for Sidebar {
                     .into_any_element(),
             );
         }
+        if let Some(err) = self.group_error.clone() {
+            project_rows.push(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(4.))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .text_size(px(11.5))
+                    .text_color(tw::red_400())
+                    .child(div().flex_1().min_w_0().child(huntaway_a11y::text(err)))
+                    .child(
+                        IconButton::new("group-error", Icon::X, 12.)
+                            .title("Dismiss")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.group_error = None;
+                                cx.notify();
+                            })),
+                    )
+                    .into_any_element(),
+            );
+        }
         if lists.shown.is_empty() {
             project_rows.push(
                 div()
@@ -1012,14 +1383,14 @@ impl Render for Sidebar {
                     .text_center()
                     .text_size(px(12.))
                     .text_color(theme::faint())
-                    .child(if board.projects.is_empty() {
+                    .child(huntaway_a11y::text(if board.projects.is_empty() {
                         "No projects yet".to_string()
                     } else {
                         format!(
                             "No projects in {} yet",
                             active.as_deref().unwrap_or("this profile")
                         )
-                    })
+                    }))
                     .into_any_element(),
             );
         }
@@ -1113,19 +1484,25 @@ impl Render for Sidebar {
                     .line_height(px(16.5))
                     .semibold()
                     .text_color(theme::faint())
-                    .child("PROJECTS".a11y(huntaway_a11y::text_node("Projects")))
+                    .child("PROJECTS")
                     .when_some(active.clone().filter(|_| several), |d, a| {
                         d.child(
                             div()
+                                .id("projects-of")
                                 .font_weight(gpui::FontWeight::NORMAL)
-                                .child(huntaway_a11y::text(" · "))
-                                .child(
-                                    div()
-                                        .text_color(theme::accent())
-                                        .child(huntaway_a11y::text(a)),
-                                ),
+                                .tooltip(huntaway_widgets::tooltip::text(format!(
+                                    "{a}'s projects, and the pinned ones"
+                                )))
+                                .child(" · ")
+                                .child(div().text_color(theme::accent()).child(a)),
                         )
-                    }),
+                    })
+                    .a11y(huntaway_a11y::text_node(
+                        match active.clone().filter(|_| several) {
+                            Some(a) => format!("Projects · {a}"),
+                            None => "Projects".into(),
+                        },
+                    )),
             )
             .child(
                 // HOOK(G5.2): New project's dialog.
@@ -1213,5 +1590,6 @@ impl Render for Sidebar {
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
+            .children(self.dialog.clone())
     }
 }
