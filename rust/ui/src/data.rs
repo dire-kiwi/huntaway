@@ -51,53 +51,8 @@ pub struct Project {
     pub archived_at: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    Backlog,
-    Todo,
-    InProgress,
-    NeedsAttention,
-    InReview,
-    ReadyForMerge,
-    Done,
-}
-
-impl Status {
-    /// The board's columns, in order (Ready for merge is a label in the header instead).
-    pub const COLUMNS: [Status; 6] = [
-        Status::Backlog,
-        Status::Todo,
-        Status::InProgress,
-        Status::NeedsAttention,
-        Status::InReview,
-        Status::Done,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Status::Backlog => "Backlog",
-            Status::Todo => "To do",
-            Status::InProgress => "In progress",
-            Status::NeedsAttention => "Needs attention",
-            Status::InReview => "In review",
-            Status::ReadyForMerge => "Ready for merge",
-            Status::Done => "Done",
-        }
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Status::Backlog => "backlog",
-            Status::Todo => "todo",
-            Status::InProgress => "in_progress",
-            Status::NeedsAttention => "needs_attention",
-            Status::InReview => "in_review",
-            Status::ReadyForMerge => "ready_for_merge",
-            Status::Done => "done",
-        }
-    }
-}
+/// A task's column: huntaway-widgets' (its status icons and colours are drawn there).
+pub use huntaway_widgets::Status;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Todo {

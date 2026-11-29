@@ -5,7 +5,7 @@
 # build. The earlier Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
 # HA-339; see apps/server/PORTING.md.
 [workspace]
-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web"]
+members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/widgets", "rust/ui", "rust/web"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.

@@ -8,9 +8,27 @@ use serde_json::{Value, json};
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
-pub fn load(view: Entity<BoardView>, url: String, token: String, cx: &mut App) {
+/// Loads the board into `view`; if the server refuses the token, forgets it and shows the token screen instead.
+pub fn load(
+    view: Entity<BoardView>,
+    url: String,
+    token: String,
+    now_ms: Option<i64>,
+    cx: &mut App,
+) {
     cx.spawn(async move |cx| {
         let result = board(&url, &token).await;
+        if matches!(&result, Err(e) if e.ends_with("HTTP 401")) {
+            crate::forget_token();
+            cx.update(|cx| {
+                if let Some(window) = cx.windows().first().copied() {
+                    let _ = window.update(cx, |_, window, cx| {
+                        window.replace_root(cx, crate::token_screen(url.clone(), now_ms));
+                    });
+                }
+            });
+            return;
+        }
         cx.update(|cx| {
             view.update(cx, |view, cx| match result {
                 Ok(fixture) => view.set_fixture(fixture, cx),

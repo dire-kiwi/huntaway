@@ -10,7 +10,9 @@ use gpui::{
 };
 
 use crate::data::{Fixture, Project, Status, Task, time_ago};
-use crate::theme::{self, alpha, white};
+use huntaway_widgets::agent::{Agent, agent_mark};
+use huntaway_widgets::status::status_icon;
+use huntaway_widgets::theme::{self, alpha, white};
 
 /// The board of the snapshot's first profile, as the web UI's profile page (`/`) shows it.
 pub struct BoardView {
@@ -70,20 +72,9 @@ trait Weight: Styled + Sized {
 }
 impl<T: Styled> Weight for T {}
 
+/// An icon of huntaway-widgets' asset source by its file name (lucide's kebab-case name, or one of the marks).
 fn icon(name: &str, size: f32, color: impl Into<Hsla>) -> Svg {
-    svg()
-        .path(SharedString::from(format!("icons/{name}.svg")))
-        .size(px(size))
-        .flex_none()
-        .text_color(color)
-}
-
-fn status_icon(status: Status, size: u32) -> Svg {
-    icon(
-        &format!("status-{}-{size}", status.id()),
-        size as f32,
-        theme::status(status),
-    )
+    huntaway_widgets::asset_icon(format!("icons/{name}.svg"), size, color)
 }
 
 /// A row of the sidebar's navigation (sidebar/NavItem.tsx).
@@ -249,7 +240,7 @@ impl Render for BoardView {
                 .font_family(theme::SANS)
                 .text_size(px(13.))
                 .text_color(if self.error.is_some() {
-                    theme::amber_300()
+                    theme::tw::amber_300()
                 } else {
                     theme::muted()
                 })
@@ -342,7 +333,7 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
                         .ml_auto()
                         .size(px(6.))
                         .rounded_full()
-                        .bg(theme::emerald_400()),
+                        .bg(theme::tw::emerald_400()),
                 ),
         )
         // The profile's assistant.
@@ -451,14 +442,14 @@ fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
                                     d.child(badge(
                                         ready,
                                         alpha(theme::status(Status::InReview), 0.2),
-                                        theme::violet_300(),
+                                        theme::tw::violet_300(),
                                     ))
                                 })
                                 .when(attention > 0, |d| {
                                     d.child(badge(
                                         attention,
                                         alpha(theme::status(Status::NeedsAttention), 0.2),
-                                        theme::amber_300(),
+                                        theme::tw::amber_300(),
                                     ))
                                 });
                             nav_item(
@@ -880,10 +871,7 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
         .and_then(|id| fixture.snapshot.configs.iter().find(|c| c.id == id))
         .and_then(|c| c.agent.as_deref())
         .unwrap_or("claude");
-    let agent_mark = match agent {
-        "claude" => icon("agent-claude", 11., theme::claude()),
-        _ => icon("sparkles", 11., theme::muted()),
-    };
+    let agent_mark = agent_mark(Agent::parse(agent), 11., theme::muted());
     // The state at the right of the top line, with the time (ui/status.tsx's CardState).
     let (state_icon, state_color): (Option<Svg>, Hsla) = match task.status {
         Status::NeedsAttention => (
@@ -985,7 +973,7 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
                         .py(px(6.))
                         .text_size(px(12.))
                         .line_height(px(16.5))
-                        .text_color(alpha(theme::amber_200(), 0.9))
+                        .text_color(alpha(theme::tw::amber_200(), 0.9))
                         .child(div().line_clamp(3).child(reason.clone())),
                 )
             },
