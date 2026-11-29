@@ -51,6 +51,13 @@ enum Command {
     },
     /// Print the contract's RPC methods: tag, scope, and whether this server serves it or answers Unavailable
     Methods,
+    /// A stdio MCP server that is the board's MCP server at URL (for an agent that only takes stdio servers), with
+    /// the headers in HUNTAWAY_MCP_HEADERS
+    #[command(name = "mcp-stdio", hide = true)]
+    McpStdio {
+        /// The board's MCP server: `<internal url>/api/mcp/<run id>/<server>`
+        url: Option<String>,
+    },
     /// Make the test board of `scripts/test-server.sh --seed` in a data folder no server runs on: an agent config
     /// "test", a "test" profile on it and a project "Test" (key TES) on REPO. Prints the profile and project as the
     /// script's HUNTAWAY_TEST_* lines.
@@ -91,6 +98,15 @@ fn main() {
             }
             Ok(())
         }
+        Some(Command::McpStdio { url }) => runtime().map(|rt| {
+            let headers = huntaway_mcp::stdio::headers_from(
+                std::env::var("HUNTAWAY_MCP_HEADERS").ok().as_deref(),
+            );
+            let url = url.unwrap_or_default();
+            let code = rt.block_on(huntaway_mcp::stdio::run(&url, headers));
+            // Its stdin ended: what's still going stops with it.
+            std::process::exit(code)
+        }),
         Some(Command::Seed {
             data_dir,
             repo,
@@ -202,12 +218,30 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
+    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`. No
+    // waits, prompts or approval rules yet (R4.2, R4.4, R4.5): an ask is refused, and an assistant's board calls too.
+    let mcp = huntaway_mcp::Mcp::new(huntaway_mcp::calls::Parts {
+        db: db.clone(),
+        dirs: Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION)),
+        servers: Arc::new(huntaway_mcp::servers::McpServers::new(VERSION)),
+        hooks: Arc::new(huntaway_mcp::hooks::NoHooks),
+        rules: Arc::new(huntaway_mcp::hooks::UnportedRules { db: db.clone() }),
+        host_id: identity.host_id.clone(),
+        host_name: identity.host_name.clone(),
+    });
+    let mcp_routes = mcp.router(&identity.token);
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
+    // Every thread's log pruned to its last day: now, then every hour.
+    let _thread_pruner = server.threads.spawn_pruner();
     // Startup step 5, then the reactor (lifecycle).
     lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
+    let _reactor = lifecycle::reactor::spawn(server.areas.clone(), server.terminals.clone());
+    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
+    let _reaper = server.terminals.spawn_reaper();
+    // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
+    mcp.start();
     // 6. Listening.
     let listener = tokio::net::TcpListener::bind(&address)
         .await
@@ -229,7 +263,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
     });
     println!("HUNTAWAY_READY {ready}");
-    let app = http::router(server);
+    let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .expect("a TERM handler");

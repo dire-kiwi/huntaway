@@ -260,6 +260,14 @@ impl Markdown {
         }
     }
 
+    /// The document's height as last laid out, unrounded (GPUI gives its box the next whole pixel): a list of
+    /// documents (a thread) adds up what the boxes leave out, as Chromium places each one where the last ended.
+    pub fn laid_height(&self) -> Option<f32> {
+        let built = self.built.as_ref()?;
+        let cache = built.cache.borrow();
+        cache.as_ref().map(|(_, laid)| laid.height)
+    }
+
     /// Where block `index`'s text was last painted, and its text.
     pub fn block(&self, index: usize) -> Option<(gpui::Bounds<Pixels>, &str)> {
         let bounds = self.geometry.borrow().get(index)?.as_ref()?.bounds;

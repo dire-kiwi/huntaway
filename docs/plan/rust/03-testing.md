@@ -9,6 +9,7 @@ answers, files and pixels with the reference directly.
 | Tier | Where | Runs | Checks |
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
+| MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
@@ -100,6 +101,26 @@ contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, sh
 instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
+
+## MCP
+
+The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
+against a TypeScript and a Rust test server on copies of one demo board, to which it adds the same runs (a task of each
+kind, a live run of it, its folder's `mcp-run.json`) once both have started, so the runs' ids and secrets are the same
+on both. A case is a request (`body`, `raw` text, or a `tools/call`'s `call`; a method, an `accept`, a
+`Last-Event-ID`) to each of its `servers` for each of its `runs` and `auths`; what is compared is the status, the
+content type, `allow` and the body as JSON text (an event stream as its events, keepalives and progress left out, the
+call's id in an event id as `<call>`). The cases cover `initialize` and `tools/list` for every server and every kind of
+caller (a thread, a review, a learning thread, plan mode, a run with the machine's servers and a GitHub account), the
+transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
+kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
+too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
+the docs plugin's server (no plugins on the Rust host, R7.13), an assistant's board call (the approval rules, R4.5),
+and a board tool's real answer (R4.3). As R4.3 and later port tools, their calls join the cases and leave `known`.
+
+Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own messages for thousands of arguments
+`rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
+the recorded listings, without Node.
 
 ## Folder
 
@@ -259,6 +280,41 @@ to come), a pull request, a preview, a dependency, an external link and an unrea
 tasks.update`, the board measured 1.94 % (1.66 % wide), the list 1.60 %, the sidebar's Starred folded 1.76 % and the
 Reminders bin open 1.92 %. Those aren't in the cases file, whose screens are the plain demo board's (running agents,
 costs, branches and attention reasons need runs, and a screen that changes the board changes the next one's).
+
+### The thread
+
+G3.2 added two things to a screen: `clip`, a CSS selector on the React page (its element is the screenshot, and the GPUI
+page's viewport is its size), so a part of a page drawn on its own is compared (the thread's scroller,
+`[data-autoscroll]`, against rust/web's `?page=thread`); and `steps`, done on both pages before the shot: `click
+<text>` clicks the React element with that text (or label, or title) and the GPUI page at the same point of the clip,
+so a click lands where the GPUI layout should have the thing; `wheel <dy>` scrolls both. Headless Chromium hides
+scrollbars, so the GPUI page is given `scrollbars=0`, and `still=1` stops its spinner and running dot as the React
+page's animations are stopped for the shot.
+
+The threads are made by `scripts/thread-seed.sh` (`> $TMPDIR/thread-env`, then `--env $TMPDIR/thread-env --only
+'^thread'`): a TS test server with `--seed` whose `claude` is `scripts/thread-claude.mjs`, Claude Code's stream-json in
+the shapes of the recorded sessions, so the TS server's translator makes the items it makes of a real run, and five
+tasks TES-1 to TES-5: tools (thinking, a group of nine calls, a Markdown reply, the board's follow-up about the todo
+list), a subagent, a turn still running, sixty steps (308 items: the window is 300, so the page before loads when
+scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `thread.tools` (scrolled to the end) | 3.14 % | 3.3 % | 0.89 % | 1 % |
+| `thread.tools.open` (the earlier calls shown, a failed command and the todo list opened) | 2.16–2.32 % | 2.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.subagent` (its row opened) | 1.82–1.96 % | 2.2 % | 0.20–0.22 % | 0.3 % |
+| `thread.subagent.own` (its own thread, with the bar) | 1.54 % | 2 % | 0.54 % | 0.7 % |
+| `thread.running` | 1.02–1.15 % | 1.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.streaming` | 1.47 % | 2 % | 0.02 % | 0.1 % |
+| `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
+| `thread.long.middle` (3000px up) | 2.24 % | 2.6 % | 0.00 % | 0.1 % |
+| `thread.long.top` (the page before loaded) | 2.52–2.67 % | 2.9 % | 0.00–0.02 % | 0.1 % |
+
+What's left is text drawn by two rasterizers, but for `thread.tools`, over the plan's 3 %: in Chromium's thread each of
+the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
+crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
+half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
+composer too, which the GPUI page doesn't draw.
 
 ## Tools for agents
 

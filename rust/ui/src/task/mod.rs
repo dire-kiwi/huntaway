@@ -83,8 +83,18 @@ pub fn thread_view(
             ),
         ]
     };
-    cx.new(|_| slots::ThreadPlaceholder { notice, composer })
-        .into()
+    // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
+    let thread = (task.running || task.session_id.is_some()).then(|| {
+        let client = client.clone();
+        let id = task.id.clone();
+        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
+    });
+    cx.new(|_| slots::ThreadPlaceholder {
+        notice,
+        composer,
+        thread,
+    })
+    .into()
 }
 
 /// The composer under a tab (the thread's, kept under every other tab): what is typed in it goes to the task's agent.

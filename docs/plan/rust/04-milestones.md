@@ -152,6 +152,19 @@ before (R0.3, `tests/seed.rs`).
 | R3.6 | Usage, titles, tokens | `Titles`, `TitleModel`, `UsageWindow`, `Tokens`, `tokens/`, `ContextMeter`, `ContextStatsRepo`, `Compaction`, `SideCalls`, `WindowPrompt`, `StackTitles`, `profiles/usage` | 2,900 | R3.5 | ../07 Titles, usage, tokens | Wire scenarios for `host.usage`, `tasks.context` |
 | R3.7 | Background work, dev servers | `BackgroundWork`, `background.ts`, `DevServers`, `devServers/proc`, `PortForwards`, `TaskTmp`, model fallback | 1,600 | R3.5 | ../07; inv 02 §2.11 | Their e2e cases |
 
+R3.2 is done in HE-141, with the threads half of R1.5 (`ThreadStore`, `Threads`, `ThreadReaders`, `threads.watch`,
+`threads.page`; the plan's 2.2) in `huntaway-threads`, as [01-crates.md](01-crates.md#as-built-in-r32-threads-and-the-claude-driver)
+says. Checked: every recorded Claude session (22), translate.test.ts's 36 histories, every recorded line and launch
+against what the TypeScript makes of them, byte for byte; `threads.watch` and `threads.page` with `wire-diff.mjs` on
+the demo board (`wire-cases.json`) and on threads fake-claude filled (`wire-cases-threads.json`, 26 cases the same: a
+TypeScript test server with `--seed --fake-claude`, TES-1 sent "fake-subagent" twice and TES-2 "fake-ask-permission",
+and `test-server.sh --rust --from=` its folder); those runs' `out.jsonl` replayed through `ClaudeOutput` give the
+thread the TypeScript server answered with, and its run rows (`rust/runs/tests/claude_output.rs`); its first run's
+folder is written byte for byte as the TypeScript server wrote it (`claude_launch.rs`). Left for R3.4: what
+`runs/claude/output.ts` hands to `RunInput`, `AgentRequests`, `BackgroundWork`, `ContextMeter`, `Usage`, `RunWaits`,
+`Checkpoints`, `AgentTools` and `TurnHooks` (a `ClaudeHooks` call after each line is the place), and several lines to
+a transaction (`handleChunk`).
+
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
 the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before going on.
@@ -165,6 +178,16 @@ the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before go
 | R4.3 | Board tools | The read tools, `create_task`, `update_task`, `send_to_task`, `request_user_input`, `finish_work`, pens, tracking, suggestions, connections, `submit_review`'s call (`mcp/tools/` but automations, workflows, learning, gh) | 2,200 | R4.2 | ../07 Board tools; inv 03 §2.3–2.5 | `boardTools.test.ts`, `mcp.test.ts` in `e2e-rust` |
 | R4.4 | Approvals and wait | `Approvals` and the tools that always ask; `Wait`, `wait/`, `background_wait` | 1,400 | R4.3 | ../07 `wait` | Their cases |
 | R4.5 | Approval rules and hooks | `huntaway-shared` (approval rules, the shell reader, gh's rules); `ApprovalRules`; `huntaway-hooks`' three binaries, which the launcher runs | 3,000 (`packages/shared`, `agents/ApprovalRules`, `rules`, `hooks/`) | R4.2 | ../06 Hook commands | `hooks.test.ts` in `e2e-rust`; a hook's median start under 5 ms |
+
+R4.1 was done in HE-141 ahead of R3.2–R3.5 ([01-crates.md](01-crates.md#as-built-in-r41-the-mcp-dispatcher-huntaway-mcp)):
+`huntaway-mcp` with the dispatcher, `mcp_calls`, the HTTP, control and Codex transports, the `mcp-stdio` bridge, every
+built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's argument check; mounted in `huntaway-rs`;
+`tools/list` the TypeScript's for every server and audience, and `scripts/mcp-diff.mjs` the same on both hosts (93
+requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
+key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
+`OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
+waits, prompts and approval rules behind `McpHooks`/`Rules` with R4.2, R4.4 and R4.5 (until then an ask is refused and
+an assistant's board calls too); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
 
 ## R5: git, GitHub, review, merge
 
@@ -192,7 +215,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 
 | Task | Title | Does | Size | Needs | Read | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
-| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing |
+| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
@@ -280,6 +303,12 @@ backdrop differ; what's left of each row is listed there.
 | G3.5 | Review, rewind, documents | `Review`, `Reviewers`, `Rewind`, `Context`, `ContextStats`, `Document` with `planTheme` and `htmlFrame` in frames, Mermaid | 2,700 | G3.2, R7.7 | a review, rewind, a plan, context stats (3 %) | Their files |
 | G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
 | G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
+
+G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
+screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
+`Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's
+link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
+are the model's unit tests and the screens so far).
 
 ## G4: code
 

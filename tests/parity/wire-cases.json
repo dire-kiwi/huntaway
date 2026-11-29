@@ -308,143 +308,194 @@
       }
     },
     {
-      "name": "git.status, a demo task",
-      "method": "git.status",
+      "name": "threads.watch, a task with no thread yet",
+      "method": "threads.watch",
       "payload": {
-        "id": "$tasks[key=DEMO-3].id"
+        "task_id": "$tasks[key=DEMO-3].id",
+        "limit": 50
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.watch, no such task",
+      "method": "threads.watch",
+      "payload": {
+        "task_id": "nope",
+        "limit": 50
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.watch, no limit",
+      "method": "threads.watch",
+      "payload": {
+        "task_id": "nope"
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.page",
+      "method": "threads.page",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "before": 10,
+        "limit": 5
       }
     },
     {
-      "name": "git.status, no such task",
-      "method": "git.status",
+      "name": "threads.page, no such task",
+      "method": "threads.page",
       "payload": {
-        "id": "nope"
+        "task_id": "nope",
+        "before": 10,
+        "limit": 5
       }
     },
     {
-      "name": "git.diff, a demo task",
-      "method": "git.diff",
+      "name": "threads.page, no token",
+      "method": "threads.page",
       "payload": {
-        "id": "$tasks[key=DEMO-3].id",
-        "path": "README.md"
-      }
+        "task_id": "nope",
+        "before": 10,
+        "limit": 5
+      },
+      "token": "none"
     },
     {
-      "name": "git.files, a demo task",
-      "method": "git.files",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id",
-        "ignored": true
-      }
-    },
-    {
-      "name": "git.readFile, a demo task",
-      "method": "git.readFile",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id",
-        "path": "README.md"
-      }
-    },
-    {
-      "name": "git.symbol, a demo task",
-      "method": "git.symbol",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id",
-        "name": "Demo"
-      }
-    },
-    {
-      "name": "git.taskDiff, a demo task",
-      "method": "git.taskDiff",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id"
-      }
-    },
-    {
-      "name": "git.taskDiff, no such task",
-      "method": "git.taskDiff",
-      "payload": {
-        "id": "nope"
-      }
-    },
-    {
-      "name": "git.mergeWork, a demo task",
-      "method": "git.mergeWork",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id"
-      }
-    },
-    {
-      "name": "git.show, not a hash",
-      "method": "git.show",
-      "payload": {
-        "id": "$tasks[key=DEMO-3].id",
-        "rev": "HEAD"
-      }
-    },
-    {
-      "name": "projects.branches, the demo",
-      "method": "projects.branches",
-      "payload": {
-        "id": "$projects[key=DEMO].id"
-      }
-    },
-    {
-      "name": "projects.branches, no such project",
-      "method": "projects.branches",
-      "payload": {
-        "id": "nope"
-      }
-    },
-    {
-      "name": "projects.removeMergedWorktrees, no such project",
-      "method": "projects.removeMergedWorktrees",
-      "payload": {
-        "id": "nope"
-      }
-    },
-    {
-      "name": "checkpoints.turns, a demo task",
-      "method": "checkpoints.turns",
+      "name": "terminal.status, a task's shell",
+      "method": "terminal.status",
       "payload": {
         "task_id": "$tasks[key=DEMO-3].id"
       }
     },
     {
-      "name": "checkpoints.turns, no such task",
-      "method": "checkpoints.turns",
-      "payload": {
-        "task_id": "nope"
-      }
-    },
-    {
-      "name": "checkpoints.turnDiff, no worktree",
-      "method": "checkpoints.turnDiff",
+      "name": "terminal.status, a task's shell, tool null",
+      "method": "terminal.status",
       "payload": {
         "task_id": "$tasks[key=DEMO-3].id",
-        "from": 0,
-        "to": 1
+        "tool": null
       }
     },
     {
-      "name": "checkpoints.cancelRewind, no such task",
-      "method": "checkpoints.cancelRewind",
+      "name": "terminal.status, tool empty is the shell",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-1].id",
+        "tool": ""
+      }
+    },
+    {
+      "name": "terminal.status, no such tool",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "nope"
+      }
+    },
+    {
+      "name": "terminal.status, no such task",
+      "method": "terminal.status",
       "payload": {
         "task_id": "nope"
       }
     },
     {
-      "name": "tasks writes: tasks.create, a description and no title",
-      "method": "tasks.create",
+      "name": "terminal.status, no task id",
+      "method": "terminal.status",
+      "payload": {}
+    },
+    {
+      "name": "terminal.status, no token",
+      "method": "terminal.status",
       "payload": {
-        "task": {
-          "project_id": "$projects[key=DEMO].id",
-          "description": "Write the release notes for the next version\nand send them round"
-        }
+        "task_id": "$tasks[key=DEMO-3].id"
       },
-      "transports": ["http"],
-      "as": "described",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+      "token": "none"
+    },
+    {
+      "name": "terminal.status, a wrong token",
+      "method": "terminal.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "token": "bad"
+    },
+    {
+      "name": "terminal.open, a task's shell",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "terminal.open, no such tool",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "nope"
+      }
+    },
+    {
+      "name": "terminal.open, no such task",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "nope",
+        "tool": null
+      }
+    },
+    {
+      "name": "terminal.open, no token",
+      "method": "terminal.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "token": "none"
+    },
+    {
+      "name": "terminal.kill, nothing running",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "terminal.kill, a tool that isn't in the settings",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "gone"
+      }
+    },
+    {
+      "name": "terminal.kill, no such task",
+      "method": "terminal.kill",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "terminal.keepalive",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "tool": "lg"
+      }
+    },
+    {
+      "name": "terminal.keepalive, no tool",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "terminal.keepalive, no such task",
+      "method": "terminal.keepalive",
+      "payload": {
+        "task_id": "nope",
+        "tool": "lg"
+      }
     },
     {
       "name": "host.updateSettings",
@@ -2587,6 +2638,132 @@
       },
       "stream": 1,
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "git.status, a demo task",
+      "method": "git.status",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "git.status, no such task",
+      "method": "git.status",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "git.diff, a demo task",
+      "method": "git.diff",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "path": "README.md"
+      }
+    },
+    {
+      "name": "git.files, a demo task",
+      "method": "git.files",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "ignored": true
+      }
+    },
+    {
+      "name": "git.readFile, a demo task",
+      "method": "git.readFile",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "path": "README.md"
+      }
+    },
+    {
+      "name": "git.symbol, a demo task",
+      "method": "git.symbol",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "name": "Demo"
+      }
+    },
+    {
+      "name": "git.taskDiff, a demo task",
+      "method": "git.taskDiff",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "git.taskDiff, no such task",
+      "method": "git.taskDiff",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "git.mergeWork, a demo task",
+      "method": "git.mergeWork",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "git.show, not a hash",
+      "method": "git.show",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "rev": "HEAD"
+      }
+    },
+    {
+      "name": "projects.branches, the demo",
+      "method": "projects.branches",
+      "payload": {
+        "id": "$projects[key=DEMO].id"
+      }
+    },
+    {
+      "name": "projects.branches, no such project",
+      "method": "projects.branches",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "projects.removeMergedWorktrees, no such project",
+      "method": "projects.removeMergedWorktrees",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "checkpoints.turns, a demo task",
+      "method": "checkpoints.turns",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "checkpoints.turns, no such task",
+      "method": "checkpoints.turns",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "checkpoints.turnDiff, no worktree",
+      "method": "checkpoints.turnDiff",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "from": 0,
+        "to": 1
+      }
+    },
+    {
+      "name": "checkpoints.cancelRewind, no such task",
+      "method": "checkpoints.cancelRewind",
+      "payload": {
+        "task_id": "nope"
+      }
     }
   ]
 }

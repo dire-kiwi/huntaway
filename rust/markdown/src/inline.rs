@@ -1,7 +1,7 @@
 //! A block of inline content laid out and painted as a browser does it: runs of text in several fonts and sizes on one
 //! baseline (a paragraph's 14px text with 12px inline code and a 10.5px footnote number), inline code's padded and
 //! rounded background, underlines and strike-throughs, checkboxes and icons, white space collapsed (or kept, in code),
-//! lines broken at spaces and after a hyphen between letters. GPUI's own text element has one size per element and no
+//! lines broken at spaces and after a hyphen after a letter. GPUI's own text element has one size per element and no
 //! inline boxes, so this one does the line breaking itself, on lines GPUI shapes.
 //!
 //! Where each paragraph was painted goes to a [`Geometry`], which the Markdown view hit-tests for selection and links.
@@ -379,12 +379,13 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                         start = j;
                         continue;
                     }
-                    // A hyphen between letters: a break after it.
+                    // A hyphen after a letter, before a letter or a digit: a break after it (Chromium breaks a
+                    // path's `857c-3199` there too).
                     if !p.pre
                         && c == b'-'
                         && j > 0
                         && bytes[j - 1].is_ascii_alphabetic()
-                        && bytes.get(j + 1).is_some_and(|b| b.is_ascii_alphabetic())
+                        && bytes.get(j + 1).is_some_and(|b| b.is_ascii_alphanumeric())
                     {
                         out.push(text_piece(i, start..j + 1, x(j + 1) - x(start), true));
                         j += 1;

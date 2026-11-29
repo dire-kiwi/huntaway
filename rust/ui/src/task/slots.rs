@@ -55,6 +55,8 @@ fn runs(
 pub struct ThreadPlaceholder {
     pub notice: Vec<(bool, &'static str)>,
     pub composer: gpui::AnyView,
+    /// The task's thread (G3.2), once it has one; until then the notice.
+    pub thread: Option<gpui::Entity<crate::thread::ThreadView>>,
 }
 
 impl Render for ThreadPlaceholder {
@@ -63,8 +65,9 @@ impl Render for ThreadPlaceholder {
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                div().min_h_0().flex_1().child(
+            .child(match &self.thread {
+                Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
+                None => div().min_h_0().flex_1().child(
                     div()
                         .mx_auto()
                         .w_full()
@@ -73,7 +76,7 @@ impl Render for ThreadPlaceholder {
                         .py(px(24.))
                         .child(empty_notice(self.notice.clone())),
                 ),
-            )
+            })
             .child(self.composer.clone())
     }
 }

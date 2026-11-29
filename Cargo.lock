@@ -2780,6 +2780,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-agents"
+version = "0.1.0"
+dependencies = [
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-shared",
+ "huntaway-store",
+ "huntaway-threads",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "huntaway-board"
 version = "0.1.0"
 dependencies = [
@@ -2857,12 +2872,17 @@ dependencies = [
 name = "huntaway-machine"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "futures-util",
+ "getrandom 0.3.4",
+ "huntaway-git",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-speech-worker",
  "huntaway-store",
+ "libc",
  "reqwest",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -2887,6 +2907,30 @@ dependencies = [
  "serde_json",
  "ttf-parser",
  "url",
+]
+
+[[package]]
+name = "huntaway-mcp"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures-util",
+ "huntaway-a2ui",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-shared",
+ "huntaway-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2933,8 +2977,11 @@ name = "huntaway-runs"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "huntaway-agents",
  "huntaway-platform",
+ "huntaway-protocol",
  "huntaway-store",
+ "huntaway-threads",
  "libc",
  "regex",
  "rusqlite",
@@ -2959,9 +3006,12 @@ dependencies = [
  "huntaway-board",
  "huntaway-git",
  "huntaway-machine",
+ "huntaway-mcp",
  "huntaway-platform",
  "huntaway-protocol",
+ "huntaway-runs",
  "huntaway-store",
+ "huntaway-threads",
  "regex",
  "reqwest",
  "rusqlite",
@@ -3013,6 +3063,22 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "huntaway-threads"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-protocol",
+ "huntaway-store",
+ "indexmap",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
  "tracing",
 ]
 

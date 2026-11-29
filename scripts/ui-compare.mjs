@@ -34,6 +34,12 @@
 // (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
 // {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
+// A screen can also have `clip`, a CSS selector on A: only that element of A is compared, and B's page is sized to it (a
+// part of a page drawn on its own, e.g. the thread at `?page=thread`); `replay`, done on both pages before the shot:
+// "click <text>" clicks the middle of the first element of A whose text has <text> (or whose label or title is it), and
+// B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
+// scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page); and `steps`, ui-check.mjs's steps
+// (click, type, press…) run on the React page only, after opening its path, and `seed`, the script that made its data.
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
 // replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
@@ -196,12 +202,13 @@ async function runActions(page, steps = []) {
 }
 
 /** Screenshots until two in a row are the same (the page has settled: fonts, data, the canvas's first frames). */
-async function settledShot(page, file, timeout, ready) {
+async function settledShot(page, file, timeout, ready, clip = () => null) {
   const deadline = Date.now() + timeout
   await ready(deadline)
   let last = null
   for (;;) {
-    const shot = await page.screenshot({ animations: "disabled" })
+    const box = clip()
+    const shot = await page.screenshot({ animations: "disabled", ...(box ? { clip: box } : {}) })
     if (last && shot.equals(last)) {
       fs.writeFileSync(file, shot)
       return
@@ -214,6 +221,50 @@ async function settledShot(page, file, timeout, ready) {
     last = shot
     await page.waitForTimeout(300)
   }
+}
+
+/** Two animation frames: what a step changed has been drawn. */
+const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+/**
+ * Does a screen's step (see --help) on A, answering it as B does it: at a point relative to `box` (A's clip, or the
+ * page).
+ */
+async function stepOnA(page, step, box, timeout) {
+  const [verb, ...rest] = step.split(" ")
+  const arg = rest.join(" ")
+  if (verb === "click") {
+    // Its text, else its label or title (an icon's button).
+    const el = page
+      .getByText(arg)
+      .or(page.getByLabel(arg, { exact: true }))
+      .or(page.getByTitle(arg, { exact: true }))
+      .first()
+    await el.waitFor({ timeout })
+    const r = await el.boundingBox()
+    const at = [r.x + r.width / 2 - box.x, r.y + r.height / 2 - box.y]
+    await page.mouse.click(at[0] + box.x, at[1] + box.y)
+    await frames(page)
+    return { click: at }
+  }
+  if (verb === "wheel") {
+    const at = [box.width / 2, box.height / 2]
+    await page.mouse.move(at[0] + box.x, at[1] + box.y)
+    await page.mouse.wheel(0, Number(arg))
+    await frames(page)
+    return { wheel: Number(arg), at }
+  }
+  throw new Error(`unknown step ${step}`)
+}
+
+/** Does on B what `stepOnA` answered. */
+async function stepOnB(page, done) {
+  if (done.click) await page.mouse.click(...done.click)
+  else {
+    await page.mouse.move(...done.at)
+    await page.mouse.wheel(0, done.wheel)
+  }
+  await frames(page)
 }
 
 /** Resizes `page`'s window until its viewport is `width` x `height` CSS pixels (for a page with no emulated viewport). */
@@ -375,13 +426,30 @@ async function compareScreen(o, env, served, screen) {
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
     if (screen.scale !== 1) await fitWindow(a, width, height)
+    if (screen.clip && screen.scale !== 1) throw new Error(`${screen.name}: a clip is compared at scale 1 only`)
     if (ui) await ui.run([`goto ${screen.path}`, ...screen.steps])
     else await a.goto(aUrl)
-    await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
-      await a.waitForLoadState("networkidle").catch(() => {})
-      await a.evaluate(() => document.fonts.ready)
-      await runActions(a, screen.actions)
-    }).catch((e) => failed.push(`A: ${e.message}`))
+    // A's clip (CSS pixels), and the `replay` steps as B does them.
+    let box = { x: 0, y: 0, width, height }
+    const done = []
+    await settledShot(
+      a,
+      path.join(screen.out, "a.png"),
+      o.timeout,
+      async () => {
+        await a.waitForLoadState("networkidle").catch(() => {})
+        await a.evaluate(() => document.fonts.ready)
+        await runActions(a, screen.actions)
+        if (screen.clip) {
+          const el = a.locator(screen.clip).first()
+          await el.waitFor({ timeout: o.timeout })
+          const r = await el.boundingBox()
+          box = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+        }
+        for (const step of screen.replay ?? []) done.push(await stepOnA(a, step, box, o.timeout))
+      },
+      () => (screen.clip ? box : null),
+    ).catch((e) => failed.push(`A: ${e.message}`))
     // Where A draws text and icons: their pixels differ with any two rasterizers, so the mismatch is also given without
     // them (what's left is layout, boxes and colours).
     const glyphs = await a
@@ -402,18 +470,21 @@ async function compareScreen(o, env, served, screen) {
         }
         return rects.filter(([, , w, h]) => w > 0 && h > 0)
       })
+      .then((rects) => rects.map(([x, y, w, h]) => [x - box.x, y - box.y, w, h]))
       .catch(() => [])
 
     const b = await context.newPage()
     watchErrors(b, "B")
     console.log(`B: ${bUrl.replace(/token=[^&]+/, "token=…")}`)
     if (screen.scale !== 1) await fitWindow(b, width, height)
+    if (screen.clip) await b.setViewportSize({ width: box.width, height: box.height })
     await b.goto(bUrl)
     await settledShot(b, path.join(screen.out, "b.png"), o.timeout, async (deadline) => {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
       await b.waitForFunction(() => document.body.dataset.drawn === "1", null, { timeout: Math.max(1, deadline - Date.now()) })
-      await b.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      await frames(b)
       await runActions(b, screen.actions)
+      for (const step of done) await stepOnB(b, step)
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 

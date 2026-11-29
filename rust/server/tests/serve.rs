@@ -358,6 +358,44 @@ async fn serves_the_http_edge_as_the_ts_server() {
     let escape = get("/%2e%2e/board.db", &[]).await.unwrap();
     assert_eq!(escape.status().as_u16(), 404);
 
+    // The MCP servers (huntaway-mcp's routes, beside the RPC's): a run's own secret only, and a run whose launch
+    // recorded its servers' settings.
+    let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let mcp = |method: reqwest::Method, secret: &str| {
+        client
+            .request(method, format!("{}/api/mcp/r1/huntaway", served.url))
+            .header("authorization", format!("Bearer {secret}"))
+            .body(ping)
+            .send()
+    };
+    let refused = mcp(reqwest::Method::POST, TOKEN).await.unwrap();
+    assert_eq!(refused.status().as_u16(), 401);
+    assert_eq!(refused.headers()["access-control-allow-origin"], "*");
+    let secret = huntaway_store::datadir::identity::run_secret(TOKEN, "r1");
+    let unknown = mcp(reqwest::Method::POST, &secret).await.unwrap();
+    assert_eq!(unknown.status().as_u16(), 404);
+    assert_eq!(unknown.text().await.unwrap(), r#"{"error":"unknown run"}"#);
+    std::fs::create_dir_all(served.dir.join("runs/r1")).unwrap();
+    std::fs::write(
+        served.dir.join("runs/r1/mcp-run.json"),
+        r#"{"cwd":"/tmp","github_account":null,"review":false,"in_process":false,"desktop":false}"#,
+    )
+    .unwrap();
+    let pong = mcp(reqwest::Method::POST, &secret).await.unwrap();
+    assert_eq!(pong.status().as_u16(), 200);
+    assert_eq!(
+        pong.text().await.unwrap(),
+        r#"{"jsonrpc":"2.0","id":1,"result":{}}"#
+    );
+    let put = mcp(reqwest::Method::PUT, &secret).await.unwrap();
+    assert_eq!(
+        (put.status().as_u16(), put.text().await.unwrap()),
+        (
+            404,
+            r#"{"error":"no such API route: PUT /api/mcp/r1/huntaway"}"#.to_owned()
+        )
+    );
+
     // A body over 16 MiB is refused.
     let big = client
         .post(format!("{}/api/rpc", served.url))
