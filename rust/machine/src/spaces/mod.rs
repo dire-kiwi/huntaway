@@ -2,7 +2,17 @@
 //! sign-ins (HE-48), teleport (HE-49), the `spaces.*`, `signIns.*` and `teleport.*` RPCs' services and the `spaces`
 //! server's tools. R7.9.
 
+pub mod agent_files;
+pub mod containers;
+pub mod docker;
+pub mod fill;
+pub mod driver_mcp;
+pub mod service;
+pub mod sign_ins;
+pub mod spacesd;
 pub mod teleport;
+
+pub use service::{RelayTarget, Spaces, SpacesParts, TOOLS_SETTING};
 
 use futures_util::future::BoxFuture;
 use huntaway_protocol::contracts::Space;

@@ -22,6 +22,7 @@ pub mod profile;
 pub mod project;
 pub mod run;
 pub mod settings;
+pub mod sign_in;
 pub mod task;
 pub mod thread;
 
