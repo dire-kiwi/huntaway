@@ -59,9 +59,59 @@ actions!(
         AltEnter,
         Escape,
         Tab,
+        ShiftTab,
         ShowCharacterPalette,
     ]
 );
+
+/// What indenting with Tab inserts in a code box (QuizCard.tsx's `INDENT`).
+const INDENT: &str = "  ";
+
+/// QuizCard.tsx's `indented`: Tab indents in a code box (the selected lines, or at the caret), Shift+Tab takes an indent
+/// off the selected lines. The new text and selection (byte offsets), or `None` to leave the key be.
+pub fn indented(
+    text: &str,
+    start: usize,
+    end: usize,
+    outdent: bool,
+) -> Option<(String, usize, usize)> {
+    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    if !outdent && start == end {
+        let at = start + INDENT.len();
+        return Some((
+            format!("{}{INDENT}{}", &text[..start], &text[end..]),
+            at,
+            at,
+        ));
+    }
+    let block = &text[line_start..end];
+    let lines: Vec<&str> = block.split('\n').collect();
+    let changed: Vec<String> = lines
+        .iter()
+        .map(|l| {
+            if outdent {
+                if let Some(rest) = l.strip_prefix('\t') {
+                    rest.to_string()
+                } else {
+                    let n = l.len() - l.trim_start_matches(' ').len();
+                    l[n.min(2)..].to_string()
+                }
+            } else {
+                format!("{INDENT}{l}")
+            }
+        })
+        .collect();
+    let first = changed.first().map_or(0, |c| c.len()) as isize
+        - lines.first().map_or(0, |l| l.len()) as isize;
+    let next = changed.join("\n");
+    let new_start = (start as isize + first).max(line_start as isize) as usize;
+    let new_end = (end as isize + next.len() as isize - block.len() as isize) as usize;
+    Some((
+        format!("{}{next}{}", &text[..line_start], &text[end..]),
+        new_start,
+        new_end,
+    ))
+}
 
 /// What one of the Enter keys does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +220,8 @@ pub struct TextInput {
     disabled: bool,
     read_only: bool,
     soft_wrap: bool,
+    /// Tab and Shift+Tab indent (a quiz card's code box) rather than move the focus.
+    tab_indent: bool,
     completion: Option<CompletionSource>,
     menu: Option<Menu>,
     menu_scroll: ScrollHandle,
@@ -253,6 +305,7 @@ impl TextInput {
             disabled: false,
             read_only: false,
             soft_wrap: true,
+            tab_indent: false,
             completion: None,
             menu: None,
             menu_scroll: ScrollHandle::new(),
@@ -309,6 +362,12 @@ impl TextInput {
     /// Whether a text area's lines wrap at its width (else it scrolls sideways).
     pub fn with_soft_wrap(mut self, wrap: bool) -> Self {
         self.soft_wrap = wrap;
+        self
+    }
+    /// Tab indents the selected lines (or puts two spaces at the caret) and Shift+Tab takes an indent off, as a quiz
+    /// card's code box (QuizCard.tsx's `indented`).
+    pub fn with_tab_indent(mut self, on: bool) -> Self {
+        self.tab_indent = on;
         self
     }
     pub fn with_completions(mut self, source: CompletionSource) -> Self {
@@ -879,8 +938,44 @@ impl TextInput {
                 let lit = m.lit;
                 self.pick(lit, cx);
             }
+            None if self.tab_indent && self.editable() => self.indent_lines(false, cx),
             None => cx.propagate(),
         }
+    }
+    fn shift_tab(&mut self, _: &ShiftTab, _: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_indent && self.editable() {
+            self.indent_lines(true, cx);
+        } else {
+            cx.propagate();
+        }
+    }
+    /// The new text in at once, as one undo step, with the selection where `indented` puts it.
+    fn indent_lines(&mut self, outdent: bool, cx: &mut Context<Self>) {
+        let text = self.buffer.text();
+        let r = self.buffer.selection().range();
+        let Some((next, start, end)) = indented(&text, r.start, r.end, outdent) else {
+            return;
+        };
+        if next == text {
+            return;
+        }
+        // Only what changed is replaced.
+        let head = text
+            .bytes()
+            .zip(next.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let tail = text[head..]
+            .bytes()
+            .rev()
+            .zip(next[head..].bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        self.buffer
+            .replace_range(head..text.len() - tail, &next[head..next.len() - tail]);
+        self.buffer.select(Selection::new(start, end));
+        self.buffer.close_undo_group();
+        self.changed(cx);
     }
     fn show_character_palette(
         &mut self,
@@ -1375,6 +1470,7 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::alt_enter))
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::tab))
+            .on_action(cx.listener(Self::shift_tab))
             .on_action(cx.listener(Self::show_character_palette))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))

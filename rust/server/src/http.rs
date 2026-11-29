@@ -65,6 +65,14 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
         )
         .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
         .route("/api/lsp/{ticket}", axum::routing::get(lsp_socket))
+        .route(
+            "/api/relay/{ticket}",
+            axum::routing::get(crate::hosts_routes::relay_socket),
+        )
+        .route(
+            "/api/link/stream/{id}",
+            axum::routing::get(crate::hosts_routes::link_stream),
+        )
         .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(otlp))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
@@ -194,7 +202,87 @@ async fn api_not_found(request: Request) -> Response {
     json(StatusCode::NOT_FOUND, body.to_string())
 }
 
+/// R7.13: a plugin's route, `/plugins/<id><path>` (http/plugins.ts), answered by the plugin host. A route is the
+/// board's unless it says it's public: it then needs the board token as its bearer token.
+async fn plugin_route(
+    server: &Arc<Server>,
+    plugins: &huntaway_mcp::plugins::Plugins,
+    matched: huntaway_mcp::plugins::Matched,
+    request: Request,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    if matched.route.auth != "public" {
+        let given = huntaway_protocol::session::bearer(
+            request
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok()),
+        );
+        if !given
+            .is_some_and(|t| huntaway_platform::identity::same_secret(t, &server.identity.token))
+        {
+            return json(
+                StatusCode::UNAUTHORIZED,
+                serde_json::json!({ "error": "unauthorized" }).to_string(),
+            );
+        }
+    }
+    let method = request.method().as_str().to_owned();
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("127.0.0.1")
+        .to_owned();
+    let url = format!(
+        "http://{host}{}",
+        request
+            .uri()
+            .path_and_query()
+            .map_or(path.as_str(), |p| p.as_str())
+    );
+    let headers = header_pairs(request.headers());
+    let Ok(body) = axum::body::to_bytes(request.into_body(), MAX_BODY).await else {
+        return json(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            serde_json::json!({ "error": "the body is too large" }).to_string(),
+        );
+    };
+    let reply = match plugins.route(&method, &url, headers, &body).await {
+        Ok(r) => r,
+        Err(f) => {
+            tracing::error!(
+                module = "plugins",
+                plugin = matched.plugin,
+                "{path}: {}",
+                f.message
+            );
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let mut response = Response::builder()
+        .status(StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
+    for (name, value) in reply.headers {
+        // The body is whole here: its length is axum's to give.
+        if name.eq_ignore_ascii_case("content-length")
+            || name.eq_ignore_ascii_case("transfer-encoding")
+        {
+            continue;
+        }
+        response = response.header(name, value);
+    }
+    response
+        .body(Body::from(reply.body))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
 async fn ui(State(server): State<Arc<Server>>, request: Request) -> Response {
+    if request.uri().path().starts_with("/plugins/") {
+        let plugins = server.plugins();
+        if let Some(matched) = plugins.route_for(request.method().as_str(), request.uri().path()) {
+            return plugin_route(&server, &plugins, matched, request).await;
+        }
+    }
     let url = request
         .uri()
         .path_and_query()

@@ -1,6 +1,6 @@
 //! Settings → Plugins (Plugins.tsx): the plugins this page's host runs (`plugins.list`), what each adds (its MCP
 //! server's tools), and why one isn't running. A plugin's own section of settings is a page of its own in a frame
-//! (plugins/PluginFrame.tsx), G5.5's: it isn't drawn here yet.
+//! (plugins/PluginFrame.tsx, G5.5: `crate::plugins`), as tall as its page.
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, px};
 use huntaway_client::board::Board;
@@ -30,6 +30,55 @@ impl SettingsPage {
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
         let muted = theme::muted();
+        let host = board.local_host_id.clone();
+        // Each running plugin's section of settings: its page, read while it shows.
+        let sections: Vec<Option<AnyElement>> = plugins
+            .iter()
+            .map(|p| {
+                let host = host.clone()?;
+                if !p["error"].is_null() || !p["settings"].is_object() {
+                    return None;
+                }
+                let id = p["id"].as_str().unwrap_or_default().to_owned();
+                if !crate::plugins::available(cx) {
+                    return Some(crate::plugins::no_frames(12.5));
+                }
+                let payload = serde_json::json!({
+                    "plugin": id, "slot": "settings", "path": "", "query": {}, "task_id": null,
+                });
+                let page = self.query(&host, "plugins.page", payload, QueryOptions::default(), cx);
+                let el = match page.value {
+                    None => huntaway_widgets::loading::spinner(13., theme::fg()),
+                    Some(Err(e)) => huntaway_widgets::modal::error_box(
+                        crate::task::model::error_text(&e).unwrap_or_default(),
+                    )
+                    .into_any_element(),
+                    Some(Ok(page)) if page["type"] != "html" || page["empty"] == true => {
+                        div().into_any_element()
+                    }
+                    Some(Ok(page)) => {
+                        let context = crate::plugins::FrameContext {
+                            host: host.clone(),
+                            plugin: id.clone(),
+                            slot: "settings",
+                            path: String::new(),
+                            task_id: None,
+                        };
+                        let title = page["title"].as_str().unwrap_or(&id).to_owned();
+                        let html = page["html"].as_str().unwrap_or_default();
+                        self.plugin_frames.frame(
+                            format!("settings/{host}/{id}"),
+                            context,
+                            html,
+                            &title,
+                            false,
+                            cx,
+                        )
+                    }
+                };
+                Some(div().pt(px(4.)).child(el).into_any_element())
+            })
+            .collect();
         div()
             .child(panel_heading(
                 "Plugins",
@@ -50,7 +99,7 @@ impl SettingsPage {
                     .when(plugins.is_empty(), |d| {
                         d.child(div().text_px(12.5).text_color(muted).child("This host runs no plugins."))
                     })
-                    .children(plugins.iter().map(|p| {
+                    .children(plugins.iter().zip(sections).map(|(p, section)| {
                         let id = p["id"].as_str().unwrap_or_default();
                         let tools: Vec<&str> = p["mcp"]["tools"]
                             .as_array()
@@ -98,6 +147,7 @@ impl SettingsPage {
                             .children(p["error"].as_str().map(|e| {
                                 div().text_color(tw::red_400()).child(format!("It isn't running: {e}"))
                             }))
+                            .children(section)
                     })),
             )
             .into_any_element()

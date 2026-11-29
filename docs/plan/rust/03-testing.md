@@ -64,7 +64,7 @@ took, so `board.watch` with `events_only` before an area's writes gives its `hel
 `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
 answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
-A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
+A case can be a `known` difference, with why (`plugins.list` was one until R7.13 ran the plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
 writes the TypeScript side's messages, one `{case, transport, sent, got, events}` a line, for fixtures under
@@ -122,6 +122,19 @@ instead. Missing fails the run with `--fail-missing`, which CI passes: its cases
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
 
+**R7.14's cases** (`tests/parity/r714-wire.sh`, over `tests/parity/wire-cases-r714.json`) need a fixture of their own:
+a TypeScript test server (`--seed --no-agents --fake-gh`, its "test" config on an empty folder) with three tasks made
+from one prompt, configs on folders of their own and two projects on repositories of their own (one moved outside the
+board). Both hosts run over the fake gh (o/r cloned from a folder of the script's) and **the fake Asana**, rust/board's
+`fake-asana` binary on a free port given as `$HUNTAWAY_ASANA_URL` (the same data and answers as
+packages/testing/bin/fake-asana.ts). The TypeScript host on the fixture saves its answers, the fixture is restored, the
+Rust host must give the same (72 answers over both transports, each write with its event count): Asana's search and
+token check, `configs.exportArchive`/`importArchive` (an archive's bytes aside: tar stages the login with the time it
+was read), `tasks.fanout`/`pickFanout`, `projects.clone`/`createOnGithub`, and relocation's refusals, a move and a
+folder followed. Then a TypeScript host on a copy of the Rust host's folder reads the projects, tasks and profile as
+the Rust host read them. `seq` is left out of its events: the TypeScript host publishes one event before the run's
+watch opens.
+
 ## MCP
 
 The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
@@ -135,7 +148,8 @@ caller (a thread, a review, a learning thread, plan mode, a run with the machine
 transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
 kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
-the docs plugin's server (no plugins on the Rust host, R7.13) and an assistant's board call (the approval rules, R4.5).
+an assistant's board call (the approval rules, R4.5); the docs plugin's server was one until R7.13 (now its
+`tools/list`, `initialize` per kind of run, `resources/list`, `prompts/list` and calls are the same).
 Since R4.3/R4.4 the cases call the board's tools too (78 of them): every read tool on the demo board, the thread tools'
 refusals, the assistant's tracked work and suggestions, `request_user_input`'s card, waits on the fake GitHub's pull
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
@@ -432,6 +446,31 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
+
+### Learning and the code editor
+
+G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
+`tests/parity/ui-seed-learning.sh` run on it, which writes `src/add.c`, switches Learning on, makes a subject whose
+fake quiz publishes a guide of two pages (an exercise's editor; an editor on `repo:src/add.c` at lines 4-6) and asks,
+puts in a third page with a Mermaid diagram, and writes the subject's id to the env file as `HUNTAWAY_TEST_SUBJECT`.
+ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^learn\.'`).
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `learn.project` (a project's Learn page) | 0.47–0.49 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.profile` (the profile's) | 0.46–0.48 % | 1.0 % | 0.05 % | 0.2 % |
+| `learn.subject` (the thread's task view and the subject's column; the thread, `main`, masked) | 1.64–1.70 % | 2.5 % | 0.10–0.11 % | 0.4 % |
+| `learn.guide` (the first page: a folded answer, the exercise's editor) | 1.81–1.83 % | 2.7 % | 0.87 % | 1.3 % |
+| `learn.guide.editor` (an editor on a repository file at its lines, clangd's status) | 0.84–0.86 % | 1.5 % | 0.10 % | 0.3 % |
+| `learn.guide.hover` (clangd's hover open; needs clangd) | 1.07–1.09 % | 2.0 % | 0.13 % | 0.4 % |
+| `learn.guide.diagram` (a Mermaid diagram by the page's mermaid.js) | 1.18–1.20 % | 2.0 % | 0.39 % | 0.6 % |
+| `learn.new` (New subject) | 0.50–0.53 % | 1.0 % | 0.08 % | 0.2 % |
+
+Behaviour: `node rust/editor/parity/code-editor.mjs --env <that env>` types the same keys into the `src/add.c` editor
+on both pages (Enter, an `if` with its brackets and braces, a call with a string, a comment at Home, Shift+Tab, a pair
+taken back by Backspace, Tab) as a person types them (Monaco decides what a key does from tokens it works out a moment
+after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
+opens clangd's hover on `add` in both: the same text.
 
 ## Tools for agents
 

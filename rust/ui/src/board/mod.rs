@@ -850,7 +850,7 @@ impl TaskBoard {
             })
         };
         let narrow = self.app.read(cx).narrow;
-        let (title, items) = if narrow {
+        let (title, mut items) = if narrow {
             (format!("Move {key} to"), {
                 let mut m = moves;
                 m.push(star.divider());
@@ -859,6 +859,15 @@ impl TaskBoard {
         } else {
             (key, vec![MenuItem::new("Move to").submenu(moves), star])
         };
+        // The tasks made from its prompt, compared (R7.14).
+        let siblings = crate::sets::fanout_of(self.app.read(cx).board.tasks.values(), &task).len();
+        if siblings > 1 {
+            let (app, id) = (self.app.clone(), task.id.clone());
+            items.push(
+                MenuItem::new(format!("Compare all {siblings} from its prompt"))
+                    .on_select(move |_, cx| app.read(cx).router.open_compare(&id)),
+            );
+        }
         self.show_menu(at, Some(title.into()), items, window, cx);
     }
 

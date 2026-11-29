@@ -529,9 +529,127 @@ pub fn inline_text(inlines: &[Inline]) -> String {
     s
 }
 
+/// A code fence: its info string's first word, what follows it, and its text without the last newline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fence {
+    pub lang: Option<String>,
+    pub meta: String,
+    pub text: String,
+}
+
+/// A top-level block of a document as a guide's page reads it (GuideMarkdown.tsx's `withSlots`): where its source is,
+/// its text as the page shows it (for finding the passage a question is about), and its fence if it's a code fence.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TopBlock {
+    pub range: std::ops::Range<usize>,
+    pub text: String,
+    pub fence: Option<Fence>,
+}
+
+/// The text a block shows (an element's `textContent`).
+pub fn block_text(b: &Block) -> String {
+    match b {
+        Block::Paragraph(i) | Block::Heading { content: i, .. } => inline_text(i),
+        Block::Quote(bs) => bs.iter().map(block_text).collect(),
+        Block::List(l) => l
+            .items
+            .iter()
+            .flat_map(|it| it.blocks.iter().map(block_text))
+            .collect(),
+        Block::Code { text, .. } => text.clone(),
+        Block::Table(t) => t
+            .head
+            .iter()
+            .chain(t.rows.iter().flatten())
+            .map(|c| inline_text(c))
+            .collect(),
+        Block::Rule => String::new(),
+        Block::Html(t) => t.clone(),
+        Block::Footnotes(n) => n.iter().flatten().map(block_text).collect(),
+    }
+}
+
+/// `text`'s top-level blocks, in order (footnote definitions left out).
+pub fn top_blocks(text: &str) -> Vec<TopBlock> {
+    let arena = Arena::new();
+    let root = parse_document(&arena, text, &options());
+    // Where each line starts.
+    let mut starts = vec![0usize];
+    starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
+    let at = |line: usize, col: usize| -> usize {
+        let base = starts
+            .get(line.saturating_sub(1))
+            .copied()
+            .unwrap_or(text.len());
+        (base + col.saturating_sub(1)).min(text.len())
+    };
+    let mut cx = Cx {
+        task_refs: false,
+        notes: HashMap::new(),
+        order: Vec::new(),
+        refs: HashMap::new(),
+    };
+    let mut out = Vec::new();
+    for node in root.children() {
+        let data = node.data();
+        if matches!(data.value, NodeValue::FootnoteDefinition(_)) {
+            continue;
+        }
+        let pos = data.sourcepos;
+        let start = at(pos.start.line, pos.start.column);
+        // The end column is the last byte's, from 1.
+        let end = (at(pos.end.line, pos.end.column) + 1)
+            .min(text.len())
+            .max(start);
+        let fence = match &data.value {
+            NodeValue::CodeBlock(code) if code.fenced => {
+                let info = code.info.trim();
+                let (lang, meta) = match info.split_once(char::is_whitespace) {
+                    Some((l, m)) => (l, m.trim()),
+                    None => (info, ""),
+                };
+                Some(Fence {
+                    lang: (!lang.is_empty()).then(|| lang.to_string()),
+                    meta: meta.to_string(),
+                    text: code
+                        .literal
+                        .strip_suffix('\n')
+                        .unwrap_or(&code.literal)
+                        .to_string(),
+                })
+            }
+            _ => None,
+        };
+        drop(data);
+        let shown = cx.block(node).map(|b| block_text(&b)).unwrap_or_default();
+        out.push(TopBlock {
+            range: start..end,
+            text: shown,
+            fence,
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_blocks_with_their_sources_and_fences() {
+        let t =
+            "# Title\n\nA *para*\ngraph.\n\n```editor repo:a.c lines=1-2\n```\n\n- one\n- two\n";
+        let b = top_blocks(t);
+        assert_eq!(b.len(), 4);
+        assert_eq!(&t[b[0].range.clone()], "# Title");
+        assert_eq!(b[1].text, "A para\ngraph.");
+        assert_eq!(&t[b[1].range.clone()], "A *para*\ngraph.");
+        let f = b[2].fence.as_ref().unwrap();
+        assert_eq!(f.lang.as_deref(), Some("editor"));
+        assert_eq!(f.meta, "repo:a.c lines=1-2");
+        assert_eq!(f.text, "");
+        assert!(t[b[3].range.clone()].starts_with("- one"));
+    }
 
     /// The keys marked in `md`, as `[key, profile, text]` (taskRefs.test.ts's `refs`).
     fn refs(md: &str) -> Vec<[String; 3]> {

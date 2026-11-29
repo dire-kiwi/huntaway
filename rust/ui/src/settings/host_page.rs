@@ -4,7 +4,7 @@
 //! board.
 //!
 //! Not ported yet: a linked host's server and the systemd service
-//! (server/RemoteServer.tsx), computer use (HostDesktop.tsx) and spaces (HostSpaces.tsx, G5.5's).
+//! (server/RemoteServer.tsx) and computer use (HostDesktop.tsx). Spaces (HostSpaces.tsx) are G5.5's `crate::spaces`.
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
@@ -272,6 +272,8 @@ impl SettingsPage {
             if host.local {
                 sections.push(self.render_server(&board, true, window, cx));
             }
+            // G5.5: the host's Spaces (HostSpaces.tsx), last.
+            sections.extend(self.host_spaces(&host, window, cx));
         }
         if !host.local {
             let (this, id, name) = (this.clone(), host.id.clone(), host.name.clone());

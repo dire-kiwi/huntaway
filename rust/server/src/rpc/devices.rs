@@ -3,20 +3,17 @@
 
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::devices as d;
-use huntaway_protocol::session::{SessionKind, bearer};
+use huntaway_protocol::session::SessionKind;
 
 use super::{Call, Registry, Reply, fail, success};
 
 /// The device asking, if a paired device is.
 fn current(call: &Call) -> Option<String> {
     let session = call.session.as_ref()?;
-    if session.kind != SessionKind::Device {
-        return None;
-    }
-    let authorization = call.header("authorization");
-    call.server
-        .devices
-        .by_token(bearer(authorization.as_deref())?)
+    // A device of this board's, not one a hub relays for.
+    (session.kind == SessionKind::Device && session.via_link.is_none())
+        .then(|| session.device_id.clone())
+        .flatten()
 }
 
 fn done(r: Result<(), RpcError>) -> Reply {

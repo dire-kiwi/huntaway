@@ -2,7 +2,9 @@
 //! repositories ("1 of 3", the lead's with a crown, HE-117), and for tasks made from one prompt with several models,
 //! the model it runs with (IA-227). [`card_badges`] is what the card's top line shows of them.
 
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+};
 use huntaway_protocol::domain::{Agent, Task};
 use huntaway_widgets::status::card_badge;
 use huntaway_widgets::theme;
@@ -81,8 +83,14 @@ pub fn set_of<'a>(all: impl Iterator<Item = &'a T> + Clone, task: &T) -> Vec<&'a
     lead.into_iter().chain(rest).collect()
 }
 
-/// The badges the card of task `id` shows of its set and of the prompt it was made from with others.
-pub fn card_badges(this: &Entity<Extras>, id: &str, cx: &App) -> Vec<AnyElement> {
+/// The badges the card of task `id` shows of its set and of the prompt it was made from with others. The model's badge
+/// opens the compare view (`FanoutBadge`).
+pub fn card_badges(
+    this: &Entity<Extras>,
+    app: &Entity<crate::app::AppState>,
+    id: &str,
+    cx: &App,
+) -> Vec<AnyElement> {
     let e = this.read(cx);
     let Some(task) = e.board.tasks.get(id) else {
         return vec![];
@@ -100,10 +108,28 @@ pub fn card_badges(this: &Entity<Extras>, id: &str, cx: &App) -> Vec<AnyElement>
         };
         let labels = harness_labels(&fanout, config);
         let i = fanout.iter().position(|t| t.id == task.id).unwrap_or(0);
+        let others: Vec<String> = fanout
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.id != task.id)
+            .map(|(k, t)| format!("{} ({})", t.key, labels[k]))
+            .collect();
+        let title = format!(
+            "Made from the same prompt as {}\n\nClick to compare them.",
+            others.join(", ")
+        );
+        let (app, open) = (app.clone(), task.id.clone());
         out.push(
             card_badge()
+                .id(SharedString::from(format!("fanout-{}", task.id)))
                 .min_w_0()
                 .text_color(theme::muted())
+                .hover(|s| s.text_color(theme::fg()).underline())
+                .tooltip(huntaway_widgets::tooltip::text(title))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    app.read(cx).router.open_compare(&open);
+                })
                 .child(icon(Icon::Cpu, 11., theme::muted()))
                 .child(
                     div()

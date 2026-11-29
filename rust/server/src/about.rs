@@ -10,6 +10,7 @@ use huntaway_store::datadir::files::ImportRecord;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::identity::Identity;
 
+#[derive(Clone)]
 pub struct About {
     pub health: Health,
     info: HostInfo,

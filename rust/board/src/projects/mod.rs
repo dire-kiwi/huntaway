@@ -26,6 +26,7 @@ use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::projects::Branch;
 use huntaway_store::rows::json::{self as store_json, TaskKind};
 use huntaway_store::rows::project::{self, ProjectRow};
+use huntaway_store::rows::relocation as relocation_rows;
 use huntaway_store::rows::{agent_config, profile, task};
 use rusqlite::Connection;
 use serde_json::Value;
@@ -134,6 +135,23 @@ fn agents_running(n: i64) -> String {
         "{n} of the project's agents {} running",
         if n == 1 { "is" } else { "are" }
     )
+}
+
+/// 6.11: a project's paths after its folder moved (`Relocation`), to store with the change that moved it. The
+/// worktrees and scratch folders are given when they were inside the repository folder and moved with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relocated {
+    pub repo_path: String,
+    pub worktrees_root: Option<String>,
+    pub scratch_path: Option<String>,
+    /// The new folder's fingerprint (`Projects.fingerprint`).
+    pub repo_root: String,
+}
+
+/// Whether a fingerprint is the commits a repository's history started from, which tell it apart from others (unlike
+/// `git`, a repository without commits yet, or "", a folder that wasn't one when it was looked at) (`isHistory`).
+pub fn is_history(fingerprint: Option<&str>) -> bool {
+    matches!(fingerprint, Some(f) if !f.is_empty() && f != "git")
 }
 
 /// How `write` is writing: a change, or a preview (rolled back).
@@ -313,31 +331,13 @@ impl Areas {
         })
     }
 
-    /// `projects.update` (`Relocation.update`, then `Projects.update`): its settings changed under its lock. A new
-    /// folder (`repo_path` elsewhere, `move_repo`) is relocation's, which this host doesn't do yet. `archived` archives
-    /// it (refused while one of its agents runs) or brings it back. Emits `project`.
+    /// `Projects.update`: its settings changed under its lock. A new folder (`repo_path` elsewhere, `move_repo`) is
+    /// refused: that is relocation's (`huntaway_git::relocation::Relocation::update`, which `projects.update` is).
+    /// `archived` archives it (refused while one of its agents runs) or brings it back. Emits `project`.
     pub async fn projects_update(&self, id: &str, patch: &ProjectPatch) -> Result<Project, Fail> {
-        let before = self.projects_get(id)?;
-        let given = patch.repo_path.as_deref().map(trim);
-        let moves = given.is_some_and(|g| expand_tilde(g, &self.home_text()) != before.repo_path);
-        if patch.move_repo == Some(true) && !moves {
-            return Err(invalid(
-                "move_repo",
-                "move_repo needs a new repo_path to move the folder to",
-            ));
-        }
-        if moves {
-            return Err(Fail::Error(RpcError::Unavailable {
-                what: "projects.update on the Rust host".into(),
-                reason: "moving a project's folder, or following it to a new one, comes with huntaway-git (R5)"
-                    .into(),
-            }));
-        }
-        let mut rest = patch.clone();
-        rest.move_repo = None;
         let _held = self.locks.lock(LockKey::Project(id.to_owned())).await;
         let before = self.projects_get(id)?;
-        let after = self.write(id, &rest, Writing::Update).await?;
+        let after = self.write(id, patch, Writing::Update, None).await?;
         // What its tasks take from its settings follows them, by the reactor (4.5: previews of pull requests); 6.6:
         // and one that starts using workflows has its Review tab's reviews moved into one.
         if after.pr_preview_url != before.pr_preview_url
@@ -351,9 +351,109 @@ impl Areas {
         Ok(after)
     }
 
+    /// `Projects.relocate` (6.11): under the project's lock, the rest of the patch written and rolled back first (so a
+    /// change that can't be stored doesn't leave the folder somewhere the project doesn't say), then `move_` (which
+    /// moves or follows the folder), then the change stored with the new paths, which are stored alone if the change
+    /// then fails. Emits `project`.
+    pub async fn projects_relocate<F, Fut>(
+        &self,
+        id: &str,
+        patch: &ProjectPatch,
+        move_: F,
+    ) -> Result<Project, Fail>
+    where
+        F: FnOnce(Project) -> Fut,
+        Fut: std::future::Future<Output = Result<Relocated, Fail>>,
+    {
+        let _held = self.locks.lock(LockKey::Project(id.to_owned())).await;
+        let before = self.projects_get(id)?;
+        let mut rest = patch.clone();
+        rest.repo_path = None;
+        rest.move_repo = None;
+        self.write(id, &rest, Writing::Preview, None).await?;
+        let moved = move_(before.clone()).await?;
+        let after = match self.write(id, &rest, Writing::Update, Some(&moved)).await {
+            Ok(a) => a,
+            Err(e) => {
+                // The folder has moved all the same, so the project says where it is now.
+                let stored = self.db.tx(|tx| {
+                    let mut r = row(tx, id)?;
+                    r.repo_path = moved.repo_path.clone();
+                    r.repo_root = Some(moved.repo_root.clone());
+                    if let Some(s) = &moved.scratch_path {
+                        r.scratch_path = s.clone();
+                    }
+                    if let Some(w) = &moved.worktrees_root {
+                        r.worktrees_root = w.clone();
+                    }
+                    project::update(tx, &r)?;
+                    let p = wire::wire_project(&row(tx, id)?)?;
+                    tx.emit("project", [("project".into(), to_value(&p)?)]);
+                    Ok::<_, Fail>(())
+                });
+                if let Err(f) = stored {
+                    tracing::warn!(module = "projects", "storing {id}'s new folder: {f:?}");
+                }
+                return Err(e);
+            }
+        };
+        if after.pr_preview_url != before.pr_preview_url {
+            self.changes.offer(Change::ProjectChanged {
+                before: Box::new(before),
+                after: Box::new(after.clone()),
+            });
+        }
+        Ok(after)
+    }
+
+    /// `Projects.fingerprint`: what tells the repository at `dir` apart after a move.
+    pub async fn projects_fingerprint(&self, dir: &str) -> String {
+        git::fingerprint(&self.proc, dir, None).await
+    }
+
+    /// `Projects.repoRoot`: the fingerprint recorded for the project.
+    pub fn projects_repo_root(&self, id: &str) -> Result<Option<String>, Fail> {
+        Ok(self.db.read(|c| relocation_rows::repo_root(c, id))?)
+    }
+
+    async fn record_at(&self, id: &str, repo_path: &str, root: Option<&str>) {
+        if is_history(root) || !Path::new(repo_path).is_dir() {
+            return;
+        }
+        let now = self.projects_fingerprint(repo_path).await;
+        if Some(now.as_str()) != root
+            && let Err(e) = self
+                .db
+                .tx(|tx| relocation_rows::record_root(tx, id, repo_path, &now))
+        {
+            tracing::warn!(module = "projects", "recording {id}'s fingerprint: {e}");
+        }
+    }
+
+    /// `Projects.recordFingerprint`: the project's fingerprint recorded if its history isn't known yet (it has become
+    /// a repository, or has its first commit).
+    pub async fn projects_record_fingerprint(&self, id: &str) {
+        let Ok(Some(p)) = self.db.read(|c| project::get(c, id)) else {
+            return;
+        };
+        let root = self.projects_repo_root(id).ok().flatten();
+        self.record_at(id, &p.repo_path, root.as_deref()).await;
+    }
+
+    /// `Projects.recordFingerprints`: `projects_record_fingerprint` for every project, while their folders are where
+    /// the board expects them (the recorder's pass).
+    pub async fn projects_record_fingerprints(&self) {
+        let Ok(list) = self.db.read(relocation_rows::unrecorded) else {
+            return;
+        };
+        for (id, repo_path, root) in list {
+            self.record_at(&id, &repo_path, root.as_deref()).await;
+        }
+    }
+
     /// `Projects.preview`: what `update` would make of it, checked as `update` checks it, without changing it.
     pub async fn projects_preview(&self, id: &str, patch: &ProjectPatch) -> Result<Project, Fail> {
-        self.write(id, patch, Writing::Preview).await
+        self.write(id, patch, Writing::Preview, None).await
     }
 
     /// The patch's fields that need the file system or git, checked outside the transaction.
@@ -411,10 +511,21 @@ impl Areas {
     }
 
     /// The patch checked and written: the project after it. Emits `project`. A preview is rolled back with its event.
-    async fn write(&self, id: &str, patch: &ProjectPatch, how: Writing) -> Result<Project, Fail> {
+    /// `relocated`: the paths of a folder that moved, stored with it (6.11).
+    async fn write(
+        &self,
+        id: &str,
+        patch: &ProjectPatch,
+        how: Writing,
+        relocated: Option<&Relocated>,
+    ) -> Result<Project, Fail> {
         let first = self.projects_get(id)?;
         let outside = self.check_outside(&first, patch, how).await?;
-        let facts = git::facts(&self.proc, &first.repo_path).await;
+        let facts = git::facts(
+            &self.proc,
+            relocated.map_or(&first.repo_path, |r| &r.repo_path),
+        )
+        .await;
         let result = self.db.tx(|tx| {
             let before = row(tx, id)?;
             let profile = profile::get(tx, &before.profile_id)?;
@@ -620,6 +731,17 @@ impl Areas {
             r.has_commits = facts.has_commits;
             if let Some(p) = outside.repo_path.clone() {
                 r.repo_path = p;
+            }
+            // 6.11: where the folder and what moved with it are now. Folders set by the patch win.
+            if let Some(m) = relocated {
+                r.repo_path = m.repo_path.clone();
+                r.repo_root = Some(m.repo_root.clone());
+                if let Some(s) = &m.scratch_path {
+                    r.scratch_path = s.clone();
+                }
+                if let (Some(w), None) = (&m.worktrees_root, &outside.worktrees_root) {
+                    r.worktrees_root = w.clone();
+                }
             }
             project::update(tx, &r)?;
             let after = wire::wire_project(&row(tx, id)?)?;

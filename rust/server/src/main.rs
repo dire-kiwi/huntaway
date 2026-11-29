@@ -445,6 +445,19 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // R7.14: an agent's approved `update_project` with a new folder relocates it; projects' fingerprints are
+    // recorded at start and hourly (`Projects.recorder`).
+    let _ = tools.relocation.set(server.git().relocation.clone());
+    let _recorder = tokio::spawn({
+        let areas = server.areas.clone();
+        async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+            loop {
+                every.tick().await;
+                areas.projects_record_fingerprints().await;
+            }
+        }
+    });
     // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
     server.git().restack.set_is_running(Arc::new({
         let runs = runs.runs.clone();
@@ -482,7 +495,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .map_err(|e| StartupError(e.to_string()))?
         .port();
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
+    let _hosts = server.hosts.start(&server.config, &server.identity, port);
     server.telemetry.set_port(port);
+    // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
+    // runs it starts again are served their servers.
+    huntaway_server::plugins_area::start(&server, &mcp.servers, runs.port.clone()).await;
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {
@@ -519,6 +537,16 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
     // task's documents and skills folders, and a deleted project's tasks' documents, removed.
     let _sources = server.agent_tools.spawn_catching_up();
+    let _settings_sync = huntaway_server::settings_sync::spawn_observer(
+        server.settings_sync().clone(),
+        &server.events,
+    );
+    // R8.3: settings sync's exchange over the live links (and on this host's own synced changes).
+    let _sync_exchange = huntaway_hosts::sync_links::spawn(
+        server.hosts.conns.clone(),
+        server.settings_sync().clone(),
+        &server.events,
+    );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();

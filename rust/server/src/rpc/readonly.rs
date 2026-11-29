@@ -211,7 +211,9 @@ pub fn authorize(
     if scope == Scope::Read {
         Ok(Session {
             kind: huntaway_protocol::session::SessionKind::Board,
-            scopes: &[Scope::Read],
+            scopes: vec![Scope::Read],
+            device_id: None,
+            via_link: None,
         })
     } else {
         Err(RpcError::forbidden(scope.as_str()))

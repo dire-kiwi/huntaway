@@ -55,7 +55,7 @@ pub fn register(r: &mut Registry) {
         projects::Update::SCOPE,
         |call, p: UpdatePayload| async move {
             answer(board(
-                call.server.areas.projects_update(&p.id, &p.patch).await,
+                call.server.git().relocation.update(&p.id, &p.patch).await,
             ))
         },
     );

@@ -257,7 +257,17 @@ impl BoardServers for McpServed {
                 desktop: servers.serves("desktop").await,
                 spaces: servers.serves("spaces").await,
                 browser: servers.serves("browser").await,
-                plugins: vec![],
+                // R7.13: the plugins' servers that have tools, in the order they were defined.
+                plugins: servers
+                    .defined()
+                    .into_iter()
+                    .map(
+                        |(name, pre_approved)| huntaway_agents::claude::launch::PluginServer {
+                            name,
+                            pre_approved,
+                        },
+                    )
+                    .collect(),
             }
         })
     }
@@ -618,6 +628,8 @@ impl RunsArea {
         }));
         // R7.2: a run's skills (written to its folder) and MCP servers.
         facts.set_agent_tools(server.agent_tools.clone());
+        // R7.14: a launch waits while its project's folder moves.
+        facts.set_relocation(server.git().relocation.clone());
         let runs = Runs::new(RunsParts {
             areas: server.areas.clone(),
             repo: repo.clone(),
