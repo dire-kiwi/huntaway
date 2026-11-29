@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
     WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_editor::{InputStyle, TextInput};
 use huntaway_protocol::domain::{Agent, AgentConfig};
@@ -171,7 +172,8 @@ impl SettingsPage {
                             .py(px(10.))
                             .text_px(13.)
                             .medium()
-                            .child(huntaway_a11y::text(name.clone())),
+                            .child(name.clone())
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).text(name.clone())),
                     )
                     .children(rows.iter().map(|c| {
                         let label = host_name(board, &c.host_id);

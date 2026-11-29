@@ -340,7 +340,7 @@ impl SettingsPage {
                 .child(huntaway_a11y::text(text))
         };
         Some(
-            div()
+            super::host_page::section_box()
                 .child(super::host_page::section_title("Telemetry"))
                 .child(
                     div().mb(px(12.)).child(

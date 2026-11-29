@@ -262,7 +262,14 @@ impl RenderOnce for Modal {
 
 /// A dialog's buttons, with the error above them (`ModalFooter`).
 pub fn modal_footer() -> gpui::Div {
-    div().flex().flex_col().gap(px(12.))
+    div()
+        .relative()
+        .child(crate::a11y::open(
+            Node::new(Role::Generic).attr("class", "space-y-3"),
+        ))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
 }
 
 /// A red box with an error in it (`ErrorBox`).

@@ -48,7 +48,7 @@ fn mode_label(m: &str) -> &str {
 
 /// A section of the page: its heading and the line under it (`text-[13px] font-semibold`, `mb-1`).
 fn section(title: &str, about: Option<Para>, body: AnyElement) -> AnyElement {
-    div()
+    section_box()
         .child(section_title(title))
         .children(about.map(|a| div().mb(px(12.)).child(a)))
         .child(body)
@@ -58,11 +58,23 @@ fn section(title: &str, about: Option<Para>, body: AnyElement) -> AnyElement {
 /// A section's heading: 13px semibold on Chromium's 19.5px line, 4px over what follows.
 pub fn section_title(title: &str) -> gpui::Div {
     div()
+        .relative()
+        // Its text is the node's own (a span in it would be what `h2:text-is(…)` finds, not the heading).
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(2)).text(title.to_string()),
+        ))
         .mb(px(4.))
         .h(px(19.5))
         .text_px(13.)
         .semibold()
-        .child(huntaway_a11y::text(title.to_string()))
+        .child(title.to_string())
+}
+
+/// A `<section>` of the page, holding its heading and what's under it.
+pub fn section_box() -> gpui::Div {
+    div()
+        .relative()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Region)))
 }
 
 /// The muted paragraph under a section's heading.
@@ -927,7 +939,7 @@ impl SettingsPage {
         let action = self.action(&name);
         let this = cx.entity().downgrade();
         Some(
-            div()
+            section_box()
                 .child(section_title("SOCKS proxy"))
                 .child(
                     div().mb(px(12.)).child(

@@ -43,6 +43,10 @@ pub struct Local {
     pub typing_model: bool,
     /// A host's terminal tools as edited, before they're saved: (id, name, command).
     pub terminal_draft: Option<Vec<(String, String, String)>>,
+    /// Skills and MCP: the host whose tools are shown, once settled.
+    pub tools_host: Option<String>,
+    /// A project's Skills and MCP tab.
+    pub tools_tab: super::project_tools::ToolsTab,
     /// Skills and MCP: which section is open.
     pub tools_open: Option<String>,
     /// A project's Remove merged worktrees: what it did with each done task's worktree.

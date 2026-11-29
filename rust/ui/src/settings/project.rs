@@ -459,6 +459,7 @@ impl SettingsPage {
         let body: Vec<AnyElement> = match current.id {
             "general" => self.project_general(&board, &item, &project, &form, window, cx),
             "agents" => self.project_agents(&board, &host, &form, window, cx),
+            "tools" => self.project_tools(&host, project_id, window, cx),
             "worktrees" => self.project_worktrees(&project, &form, window, cx),
             "prompts" => self.project_prompts(&host, project_id, &form, window, cx),
             "review" => self.project_review(&board, &host, &form, window, cx),

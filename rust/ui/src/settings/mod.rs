@@ -43,6 +43,7 @@ pub mod parts;
 mod plugins;
 mod profiles;
 mod project;
+mod project_tools;
 mod server;
 mod shortcuts;
 mod telemetry;
