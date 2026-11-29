@@ -1,0 +1,253 @@
+{
+  "runs": {
+    "learning": { "task": "learning", "mcp_run": { "learning": true } },
+    "thread": { "task": "thread", "mcp_run": {} },
+    "elsewhere": { "task": "plan", "mcp_run": {} }
+  },
+  "setup": {
+    "experiments": ["learning"],
+    "subjects": { "learning": { "name": "Charts", "scope": "how a chart runs" } },
+    "files": {
+      "learning": {
+        "guide/index.md": "# Charts\n\nA chart starts in its first state.\n\n```editor work:exercises/first.ts lines=1-2 title=\"Try it\"\n```\n\n~~~answer\nThe **first** one.\n~~~\n",
+        "guide/how-it-runs.md": "# How it runs\n\nEvents move a chart from state to state.\n\n<Details>old</Details>\n",
+        "guide/bad name.md": "# Not a page\n",
+        "exercises/first.ts": "const a = 1\nconst b = 2\n"
+      }
+    }
+  },
+  "mask_times": true,
+  "cases": [
+    { "name": "tools/list", "runs": ["learning", "thread"], "servers": ["huntaway"], "body": { "jsonrpc": "2.0", "id": 2, "method": "tools/list" } },
+    { "name": "learning_get, a new subject", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "learning_get", "arguments": {} } },
+    { "name": "learning_get, not a learning thread", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "learning_get", "arguments": {} } },
+    {
+      "name": "learning_set, from another task by name",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "learning_set",
+        "arguments": {
+          "subject": "charts",
+          "guide": " charts-doc ",
+          "objectives": [
+            { "text": "Read a chart's states", "kinds": ["pick", "predict", "pick"], "refs": [" guide:index ", ""] },
+            { "id": "O3", "text": "Write a transition", "core": true, "kinds": ["read", "write"], "check": "npm test" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "learning_set, a subject the profile hasn't",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_set", "arguments": { "subject": "Rockets" } }
+    },
+    {
+      "name": "learning_set, no subject outside a learning thread",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_set", "arguments": {} }
+    },
+    {
+      "name": "learning_set, a bad id",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_set", "arguments": { "objectives": [{ "id": "X1", "text": "x" }] } }
+    },
+    {
+      "name": "learning_set, an id twice",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_set", "arguments": { "objectives": [{ "id": "O7", "text": "x" }, { "id": "o7", "text": "y" }] } }
+    },
+    {
+      "name": "learning_set, a new one by its id without its text",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_set", "arguments": { "objectives": [{ "id": "O9" }] } }
+    },
+    {
+      "name": "learning_set, its own, changed and added",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "learning_set",
+        "arguments": {
+          "commit": "abc123",
+          "objectives": [{ "id": "O4", "refs": ["guide:index", " src/a.ts "] }, { "text": "Extra", "core": false }, { "id": "O2", "text": "Pick a state", "kinds": ["pick", "explain"], "check": null }]
+        }
+      }
+    },
+    {
+      "name": "quiz_ask, no objectives",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "kind": "read", "prompt": "What?", "expected": "x" } }
+    },
+    {
+      "name": "quiz_ask, an objective it hasn't",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O8"], "kind": "read", "prompt": "What?", "expected": "x" } }
+    },
+    {
+      "name": "quiz_ask, one option",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "pick", "prompt": "Which?", "options": ["a"], "expected": "a" } }
+    },
+    {
+      "name": "quiz_ask, the card's own option",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "pick", "prompt": "Which?", "options": ["a", "Hint"], "expected": "a" } }
+    },
+    {
+      "name": "quiz_ask, options on a read question",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "read", "prompt": "Which?", "options": ["a", "b"], "expected": "a" } }
+    },
+    {
+      "name": "quiz_ask, no expected",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "read", "prompt": "Which?", "expected": " " } }
+    },
+    {
+      "name": "quiz_ask, not a learning thread",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "read", "prompt": "Which?", "expected": "a" } }
+    },
+    {
+      "name": "quiz_ask",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "quiz_ask",
+        "arguments": { "objectives": ["O3", "O3", "O2"], "kind": "pick", "prompt": "\n Which state comes first? \n\nMore.", "options": [" first ", "last"], "expected": "first" }
+      }
+    },
+    {
+      "name": "quiz_ask, while one is open",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "objectives": ["O3"], "kind": "read", "prompt": "Which?", "expected": "a" } }
+    },
+    { "name": "learning_get, a question open", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "learning_get", "arguments": {} } },
+    { "name": "quiz_hint, no hint", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "quiz_hint", "arguments": { "hint": " " } } },
+    { "name": "quiz_hint", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "quiz_hint", "arguments": { "hint": "Where does it start?" } } },
+    {
+      "name": "quiz_mark, a question it hasn't",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "question": "Q5", "mark": "correct" } }
+    },
+    {
+      "name": "quiz_mark, expected without contested",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "mark": "correct", "expected": "other" } }
+    },
+    {
+      "name": "quiz_mark",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "mark": "correct", "feedback": " Right. ", "answer": " first " } }
+    },
+    { "name": "quiz_mark, none open", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "quiz_mark", "arguments": { "mark": "wrong" } } },
+    {
+      "name": "quiz_mark, marked already",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "question": "Q1", "mark": "wrong" } }
+    },
+    {
+      "name": "quiz_mark, contested",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_mark", "arguments": { "question": "q1", "mark": "partly", "contested": true, "expected": "the first" } }
+    },
+    {
+      "name": "quiz_prepare, a whole question",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "quiz_prepare",
+        "arguments": { "objectives": ["O3"], "kind": "write", "prompt": "Write the transition.", "starter": "function go() {}\n", "language": " ts ", "expected": "go = …", "check": "npm test" }
+      }
+    },
+    {
+      "name": "quiz_prepare, no kind",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_prepare", "arguments": { "objectives": ["O3"], "prompt": "x", "expected": "y" } }
+    },
+    {
+      "name": "quiz_ask, a prepared one it hasn't",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "prepared": "P9" } }
+    },
+    {
+      "name": "quiz_ask, a prepared one with more",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "prepared": "P1", "kind": "read" } }
+    },
+    { "name": "learning_get, one prepared", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "learning_get", "arguments": {} } },
+    { "name": "quiz_ask, a prepared one", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "quiz_ask", "arguments": { "prepared": "p1" } } },
+    {
+      "name": "learning_finish, not known",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_finish", "arguments": { "summary": "Knows it." } }
+    },
+    {
+      "name": "learning_finish, paused",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_finish", "arguments": { "paused": true, "summary": "Half way." } }
+    },
+    {
+      "name": "quiz_ask, a prepared one asked already",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "quiz_ask", "arguments": { "prepared": "P1" } }
+    },
+    {
+      "name": "guide_publish, a page that isn't there",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "guide_publish", "arguments": { "pages": ["index", "gone"] } }
+    },
+    {
+      "name": "guide_publish, not a learning thread",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "guide_publish", "arguments": {} }
+    },
+    { "name": "guide_publish", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "guide_publish", "arguments": {} } },
+    {
+      "name": "guide_publish, in the order given",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "guide_publish", "arguments": { "pages": ["how-it-runs.md"] } }
+    },
+    {
+      "name": "guide_answer, a question it hasn't",
+      "runs": ["learning"],
+      "servers": ["huntaway"],
+      "call": { "name": "guide_answer", "arguments": { "comment": "C4", "answer": "x" } }
+    },
+    { "name": "learning_get, at the end", "runs": ["learning"], "servers": ["huntaway"], "call": { "name": "learning_get", "arguments": {} } },
+    {
+      "name": "learning_get, a thread in plan mode",
+      "runs": ["elsewhere"],
+      "servers": ["huntaway"],
+      "call": { "name": "learning_get", "arguments": {} }
+    }
+  ]
+}
