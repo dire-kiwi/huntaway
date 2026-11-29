@@ -280,7 +280,7 @@ impl BringSignIns {
                                 "An identity provider: bringing it can hand over the account it signs you into.",
                             ))
                             .child(icon(Icon::ShieldAlert, 12., tw::amber_400()))
-                            .child("identity"),
+                            .child(huntaway_a11y::text("identity")),
                     )
                 })
                 .child(

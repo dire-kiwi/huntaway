@@ -211,7 +211,7 @@ pub fn comments(comments: &[Comment], cx: &mut Context<Composer>) -> impl IntoEl
                     .flex_none()
                     .mono()
                     .text_color(theme::muted())
-                    .child(format!("{file}:{lines}")),
+                    .child(huntaway_a11y::text(format!("{file}:{lines}"))),
             )
             .child(
                 div()
@@ -253,14 +253,14 @@ pub fn comments(comments: &[Comment], cx: &mut Context<Composer>) -> impl IntoEl
                 .text_px(11.)
                 .text_color(theme::faint())
                 .child(icon(Icon::MessageSquare, 11., theme::accent()))
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "{} on the diff, sent with this message",
                     if n == 1 {
                         "A comment".to_string()
                     } else {
                         format!("{n} comments")
                     }
-                )),
+                ))),
         )
         .child(div().flex().flex_wrap().gap(px(6.)).children(chips))
 }
@@ -335,7 +335,7 @@ pub fn skill_menu(
                         .px(px(4.))
                         .text_px(10.5)
                         .text_color(theme::muted())
-                        .child("current"),
+                        .child(huntaway_a11y::text("current")),
                 )
             })
             .when(!i.description.is_empty(), |d| {
@@ -426,12 +426,12 @@ pub fn skill_hint(i: &SkillItem) -> impl IntoElement {
                 .flex_none()
                 .mono()
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "{}{} {}",
                     i.prefix,
                     i.name,
                     i.args.unwrap_or("[arguments]")
-                )),
+                ))),
         )
         .child(div().min_w_0().truncate().child(description))
 }
@@ -448,7 +448,7 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
         .gap(px(6.))
         .text_px(12.)
         .text_color(theme::faint())
-        .child(div().mr(px(2.)).child("Mentions"))
+        .child(div().mr(px(2.)).child(huntaway_a11y::text("Mentions")))
         .children(items.iter().enumerate().map(|(n, m)| {
             let lead = match m.status {
                 Some(st) => {
@@ -781,7 +781,7 @@ pub fn mode_select(
                             .pb(px(2.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("Changes apply from the next message. Bypass and Don't ask also settle prompts in the current run."),
+                            .child(huntaway_a11y::text("Changes apply from the next message. Bypass and Don't ask also settle prompts in the current run.")),
                     )
                 });
             float(target, Anchor::TopLeft, Anchor::BottomLeft, (0., -6.), 8., 2, panel)

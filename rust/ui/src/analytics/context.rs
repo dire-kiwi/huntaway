@@ -174,18 +174,18 @@ fn histogram_section(turns: &[CTurn], tip: &Entity<Tip>) -> AnyElement {
             move || {
                 let b = &b2;
                 div()
-                    .child(div().child(format!("{} tokens", bucket_label(b))))
-                    .child(div().mt(px(2.)).text_color(theme::muted()).child(format!(
+                    .child(div().child(huntaway_a11y::text(format!("{} tokens", bucket_label(b)))))
+                    .child(div().mt(px(2.)).text_color(theme::muted()).child(huntaway_a11y::text(format!(
                         "{} turn{} · {}",
                         b.turns,
                         if b.turns == 1 { "" } else { "s" },
                         pct(b.turns as f64 / total as f64)
-                    )))
+                    ))))
                     .when(b.cost > 0., |d| {
                         d.child(
                             div()
                                 .text_color(theme::muted())
-                                .child(format!("{} spent on them", usd(b.cost))),
+                                .child(huntaway_a11y::text(format!("{} spent on them", usd(b.cost)))),
                         )
                     })
                     .into_any_element()
@@ -320,7 +320,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         let w = |k: usize| widths[k];
         cells.push(
             auto_col(w(0), false)
-                .child(format!("{} tokens", tokens(row.limit as f64)))
+                .child(huntaway_a11y::text(format!("{} tokens", tokens(row.limit as f64))))
                 .into_any_element(),
         );
         cells.push(
@@ -329,7 +329,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
                 .child(
                     div()
                         .text_color(theme::faint())
-                        .child(format!("\u{a0}· {}", pct(row.share))),
+                        .child(huntaway_a11y::text(format!("\u{a0}· {}", pct(row.share)))),
                 )
                 .into_any_element(),
         );
@@ -346,7 +346,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
                     .child(
                         div()
                             .text_color(theme::faint())
-                            .child(format!("\u{a0}· {}", pct(row.cost_share))),
+                            .child(huntaway_a11y::text(format!("\u{a0}· {}", pct(row.cost_share)))),
                     )
                     .into_any_element(),
             );
@@ -445,7 +445,7 @@ fn show_all(
                 cx.notify();
             });
         })
-        .child(format!("Show all {n}"))
+        .child(huntaway_a11y::text(format!("Show all {n}")))
         .into_any_element()
 }
 
@@ -476,10 +476,10 @@ fn compactions_section(
         .items_center()
         .gap(px(12.))
         .child(
-            text(13., 19.5).flex().child("Compactions").child(
+            text(13., 19.5).flex().child(huntaway_a11y::text("Compactions")).child(
                 div()
                     .text_color(theme::faint())
-                    .child(format!("\u{a0}· {}", shown.len())),
+                    .child(huntaway_a11y::text(format!("\u{a0}· {}", shown.len()))),
             ),
         )
         .child(segmented(
@@ -509,11 +509,11 @@ fn compactions_section(
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(cell(Some(144.), false).child("When"))
-        .child(cell(None, false).child("Task"))
-        .child(cell(Some(112.), false).child("Source"))
-        .child(cell(Some(144.), true).child("Before → after"))
-        .child(cell(Some(80.), true).child("Took"));
+        .child(cell(Some(144.), false).child(huntaway_a11y::text("When")))
+        .child(cell(None, false).child(huntaway_a11y::text("Task")))
+        .child(cell(Some(112.), false).child(huntaway_a11y::text("Source")))
+        .child(cell(Some(144.), true).child(huntaway_a11y::text("Before → after")))
+        .child(cell(Some(80.), true).child(huntaway_a11y::text("Took")));
     let rows: Vec<AnyElement> = list
         .iter()
         .map(|c| {
@@ -547,10 +547,10 @@ fn compactions_section(
                             c.tokens
                                 .map_or_else(|| "–".to_string(), |n| tokens(n as f64)),
                         )
-                        .child(div().text_color(theme::faint()).child(format!(
+                        .child(div().text_color(theme::faint()).child(huntaway_a11y::text(format!(
                             "\u{a0}→ {}",
                             c.post_tokens.map_or_else(|| "–".to_string(), |n| tokens(n as f64))
-                        ))),
+                        )))),
                 )
                 .child(cell(Some(80.), true).text_color(theme::muted()).child(
                     c.duration_ms.map_or(String::new(), |d| {
@@ -624,12 +624,12 @@ fn tasks_section(
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(cell(None, false).child("Task"))
-        .child(cell(Some(96.), true).child("Peak"))
-        .child(cell(Some(96.), true).child("Last turn"))
-        .child(cell(Some(80.), true).child("Turns"))
-        .child(cell(Some(112.), true).child("Compactions"))
-        .when(costs, |d| d.child(cell(Some(96.), true).child("Cost")));
+        .child(cell(None, false).child(huntaway_a11y::text("Task")))
+        .child(cell(Some(96.), true).child(huntaway_a11y::text("Peak")))
+        .child(cell(Some(96.), true).child(huntaway_a11y::text("Last turn")))
+        .child(cell(Some(80.), true).child(huntaway_a11y::text("Turns")))
+        .child(cell(Some(112.), true).child(huntaway_a11y::text("Compactions")))
+        .when(costs, |d| d.child(cell(Some(96.), true).child(huntaway_a11y::text("Cost"))));
     let body: Vec<AnyElement> = list
         .iter()
         .map(|t| {

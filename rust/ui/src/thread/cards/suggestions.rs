@@ -267,14 +267,14 @@ impl ThreadView {
                             theme::faint().into()
                         },
                     ))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "The assistant suggests what to do with {}",
                         if n == 1 {
                             "a task".to_owned()
                         } else {
                             format!("{n} tasks")
                         }
-                    ))
+                    )))
                     .child(if left == 0 {
                         outcome(Tone::Good, "all done")
                     } else {

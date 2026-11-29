@@ -58,7 +58,7 @@ pub fn preview_dot(url: impl Into<SharedString>, up: bool, label: bool) -> impl 
         } else {
             tw::amber_400()
         }))
-        .when(label, |d| d.child("preview"))
+        .when(label, |d| d.child(crate::a11y::text("preview")))
 }
 
 /// A task's pull request as an icon (with `label`, also its number) that links to it (`PrIcon`).

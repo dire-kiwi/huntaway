@@ -588,7 +588,7 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
                 .p(px(32.))
                 .text_size(px(13.))
                 .text_color(theme::muted())
-                .child(format!("This page comes with {task} of the port.")),
+                .child(huntaway_a11y::text(format!("This page comes with {task} of the port."))),
         )
 }
 
@@ -666,7 +666,7 @@ fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl Int
                         .p(px(32.))
                         .text_size(px(13.))
                         .text_color(theme::muted())
-                        .child("The task view comes with G3.1 of the port."),
+                        .child(huntaway_a11y::text("The task view comes with G3.1 of the port.")),
                 ),
         )
 }
@@ -750,7 +750,7 @@ impl Render for Shell {
                     div()
                         .p(px(32.))
                         .text_color(theme::muted())
-                        .child("No profiles yet: onboarding comes with G5.1 of the port."),
+                        .child(huntaway_a11y::text("No profiles yet: onboarding comes with G5.1 of the port.")),
                 )
                 .into_any_element();
         }

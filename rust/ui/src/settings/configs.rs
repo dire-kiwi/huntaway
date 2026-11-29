@@ -190,7 +190,7 @@ impl SettingsPage {
                                 .py(px(8.))
                                 .text_px(11.5)
                                 .text_color(theme::faint())
-                                .child("Not set up on:")
+                                .child(huntaway_a11y::text("Not set up on:"))
                                 .children(missing.iter().map(|h| {
                                     let (this, host, name) =
                                         (this.clone(), h.id.clone(), name.clone());
@@ -250,7 +250,7 @@ impl SettingsPage {
                         (true, ACP_DEFAULT_COMMAND),
                         (false, ", for Gemini models) unless its config names another."),
                     ]),
-                    div().child("Configs with the same name on different hosts appear together.").into_any_element(),
+                    div().child(huntaway_a11y::text("Configs with the same name on different hosts appear together.")).into_any_element(),
                 ]),
                 false,
                 vec![add.into_any_element()],
@@ -269,7 +269,7 @@ impl SettingsPage {
                                 .py(px(12.))
                                 .text_px(12.5)
                                 .text_color(theme::faint())
-                                .child("No agent configs yet."),
+                                .child(huntaway_a11y::text("No agent configs yet.")),
                         )
                     }),
             )
@@ -305,7 +305,7 @@ impl SettingsPage {
                         div()
                             .text_px(13.)
                             .semibold()
-                            .child("Agent configs on this host"),
+                            .child(huntaway_a11y::text("Agent configs on this host")),
                     )
                     .child(
                         Button::new("add-host-config")
@@ -333,7 +333,7 @@ impl SettingsPage {
                                 .py(px(12.))
                                 .text_px(12.5)
                                 .text_color(theme::faint())
-                                .child("No agent configs yet."),
+                                .child(huntaway_a11y::text("No agent configs yet.")),
                         )
                     }),
             )
@@ -824,7 +824,7 @@ impl Render for ConfigForm {
         if editing {
             dir_help.push(
                 div()
-                    .child("Changing it moves agents to the new directory, but threads already started keep their conversation in the old one.")
+                    .child(huntaway_a11y::text("Changing it moves agents to the new directory, but threads already started keep their conversation in the old one."))
                     .into_any_element(),
             );
         }
@@ -903,7 +903,7 @@ impl Render for ConfigForm {
                     let f = Field::new("Agent");
                     let f = if editing {
                         f.help(Help::new("help-agent", "Agent").child(div().child(
-                            "Threads that have started keep the agent their conversation is with.",
+                            huntaway_a11y::text("Threads that have started keep the agent their conversation is with."),
                         )))
                     } else {
                         f
@@ -949,7 +949,7 @@ impl Render for ConfigForm {
                     d.child(
                         Field::new("Proxy API key")
                             .help(Help::new("help-api-key", "Proxy API key").child(div().child(
-                                "One of the proxy's client keys (ANTHROPIC_AUTH_TOKEN). It stays on the host.",
+                                huntaway_a11y::text("One of the proxy's client keys (ANTHROPIC_AUTH_TOKEN). It stays on the host."),
                             )))
                             .child(self.api_key.clone()),
                     )

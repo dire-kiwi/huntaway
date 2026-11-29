@@ -355,7 +355,7 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                             .on_click(move |_, w, cx| f(&full, w, cx))
                             .child(p.to_string()),
                     )
-                    .child(div().px(px(4.)).text_color(theme::faint()).child("/"))
+                    .child(div().px(px(4.)).text_color(theme::faint()).child(huntaway_a11y::text("/")))
                     .into_any_element()
             }
         }))
@@ -505,10 +505,10 @@ impl Render for CodeView {
                 .p(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "No files to show: {}.",
                     t.reason.as_deref().unwrap_or("not a git repository")
-                ))
+                )))
                 .into_any_element(),
             (None, Loaded::Failed(e)) => {
                 Loaded::<()>::Failed(e.clone()).render(|_| div().into_any_element())
@@ -599,7 +599,7 @@ impl Render for CodeView {
                     .flex_1()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("Pick a file")
+                    .child(huntaway_a11y::text("Pick a file"))
                     .into_any_element(),
             })
             .when_some(at.clone(), |d, a| {
@@ -839,7 +839,7 @@ impl CodeView {
                     d.child(
                         div()
                             .text_color(tw::amber_300())
-                            .child("Not UTF-8: shown with what couldn't be read replaced."),
+                            .child(huntaway_a11y::text("Not UTF-8: shown with what couldn't be read replaced.")),
                     )
                 })
                 .when(markdown, |d| {

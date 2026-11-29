@@ -860,7 +860,7 @@ impl Render for BrowserStream {
                             .mr(px(6.))
                             .child(huntaway_widgets::loading::spinner(13., theme::muted())),
                     )
-                    .child("Opening the task's browser…"),
+                    .child(huntaway_a11y::text("Opening the task's browser…")),
             );
         }
         let message = |text: String, red: bool| {
@@ -918,7 +918,7 @@ impl Render for BrowserStream {
                                     .py(px(4.))
                                     .text_color(theme::fg())
                                     .hover(|s| s.bg(white(0.05)))
-                                    .child("Retry")
+                                    .child(huntaway_a11y::text("Retry"))
                                     .on_click(move |_, w, cx| {
                                         retry.update(cx, |b, cx| {
                                             b.done = false;
@@ -966,7 +966,7 @@ impl Render for BrowserStream {
                             .id("browser-dismiss")
                             .text_color(theme::muted())
                             .hover(|s| s.text_color(theme::fg()))
-                            .child("Dismiss")
+                            .child(huntaway_a11y::text("Dismiss"))
                             .on_click(move |_, _, cx| {
                                 dismiss.update(cx, |b, cx| {
                                     b.failure = None;

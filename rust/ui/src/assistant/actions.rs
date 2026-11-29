@@ -116,7 +116,7 @@ impl Render for ActionLogView {
                 div()
                     .text_px(12.5)
                     .text_color(tw::red_400())
-                    .child(format!("Couldn't load the log: {e}")),
+                    .child(huntaway_a11y::text(format!("Couldn't load the log: {e}"))),
             );
         }
         if log.is_none() && error.is_none() {
@@ -124,7 +124,7 @@ impl Render for ActionLogView {
                 div()
                     .text_px(12.5)
                     .text_color(theme::faint())
-                    .child("Loading…"),
+                    .child(huntaway_a11y::text("Loading…")),
             );
         }
         if log.as_ref().is_some_and(Vec::is_empty) {
@@ -138,7 +138,7 @@ impl Render for ActionLogView {
                     .text_center()
                     .text_px(13.)
                     .text_color(theme::muted())
-                    .child("Nothing yet: calls that a rule asks about or blocks are listed here."),
+                    .child(huntaway_a11y::text("Nothing yet: calls that a rule asks about or blocks are listed here.")),
             );
         }
         let mut list = div().flex().flex_col().gap(px(6.));
@@ -157,7 +157,7 @@ impl Render for ActionLogView {
                             r.navigate(&format!("/t/{id}"), false);
                         }
                     })
-                    .child(format!("in {}", t.title))
+                    .child(huntaway_a11y::text(format!("in {}", t.title)))
             });
             list = list.child(
                 div()
@@ -219,9 +219,9 @@ impl Render for ActionLogView {
                             .child(
                                 div()
                                     .flex()
-                                    .child("rule ")
+                                    .child(huntaway_a11y::text("rule "))
                                     .child(div().mono().child(a.rule.clone()))
-                                    .child(format!(" ({})", a.decision.as_str())),
+                                    .child(huntaway_a11y::text(format!(" ({})", a.decision.as_str()))),
                             )
                             .children(other)
                             .child(div().ml_auto().child(time_ago(&a.created_at))),

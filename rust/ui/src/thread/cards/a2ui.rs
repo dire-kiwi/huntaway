@@ -708,7 +708,7 @@ impl ThreadView {
                 .text_tw_xs()
                 .italic()
                 .text_color(theme::faint())
-                .child("This changes an interactive reply from earlier in the thread.\u{a0}")
+                .child(huntaway_a11y::text("This changes an interactive reply from earlier in the thread.\u{a0}"))
                 .child(
                     div()
                         .id(id(format!("{key}:earlier")))
@@ -716,7 +716,7 @@ impl ThreadView {
                         .underline()
                         .hover(|s| s.text_color(theme::fg()))
                         .on_click(cx.listener(|v, _, _, cx| v.load_older(cx)))
-                        .child("Load earlier messages"),
+                        .child(huntaway_a11y::text("Load earlier messages")),
                 )
                 .into_any_element(),
             Some(BlockView::Failed { error, .. }) => self.blocked(&key, &error, source, cx),
@@ -803,7 +803,7 @@ impl ThreadView {
                     .gap(px(6.))
                     .text_color(theme::fg())
                     .child(icon(Icon::CircleAlert, 13., tw::amber_400()))
-                    .child("This interactive reply couldn't be drawn"),
+                    .child(huntaway_a11y::text("This interactive reply couldn't be drawn")),
             )
             .child(
                 div()
@@ -823,10 +823,10 @@ impl ThreadView {
                         }
                         cx.notify();
                     }))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "{} Its source",
                         if open { "\u{25be}" } else { "\u{25b8}" }
-                    )),
+                    ))),
             )
             .when(open, |d| {
                 d.child(div().mt(px(6.)).child(code_block(
@@ -1249,7 +1249,7 @@ impl ThreadView {
             other => div()
                 .text_tw_xs()
                 .text_color(theme::faint())
-                .child(format!("({other})"))
+                .child(huntaway_a11y::text(format!("({other})")))
                 .into_any_element(),
         }
     }

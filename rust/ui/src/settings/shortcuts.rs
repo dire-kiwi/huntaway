@@ -327,7 +327,7 @@ impl SettingsPage {
                                     .gap(px(4.))
                                     .text_color(theme::faint())
                                     .hover(|s| s.text_color(theme::fg()))
-                                    .child("Reset to")
+                                    .child(huntaway_a11y::text("Reset to"))
                                     .child(kbd(window, s.key))
                                     .on_click(move |_, _, cx| {
                                         let _ =
@@ -353,7 +353,7 @@ impl SettingsPage {
                                     div()
                                         .text_px(11.)
                                         .text_color(theme::fg())
-                                        .child("Press a key…")
+                                        .child(huntaway_a11y::text("Press a key…"))
                                         .into_any_element()
                                 } else {
                                     kbd(window, keys[id].clone()).into_any_element()

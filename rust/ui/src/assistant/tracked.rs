@@ -176,7 +176,7 @@ pub fn section_of(
             .tooltip(huntaway_widgets::tooltip::text(format!(
                 "{waiting} waiting on you"
             )))
-            .child(format!("{waiting} waiting on you"))
+            .child(huntaway_a11y::text(format!("{waiting} waiting on you")))
     });
     let remove = {
         let (client, host, id, local) = (
@@ -210,7 +210,7 @@ pub fn section_of(
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .text_color(theme::faint())
-                    .child("Nothing yet: the assistant lists here what it's doing or following for you."),
+                    .child(huntaway_a11y::text("Nothing yet: the assistant lists here what it's doing or following for you.")),
             );
         }
         for (item, linked, status) in rows.iter().filter(|r| !(hide_done && r.2 == TrackedItemStatus::Done)) {
@@ -312,14 +312,14 @@ pub fn section_of(
                             })
                             .child(if hide_done { format!("Show {n} done") } else { format!("Hide {n} done") }),
                     )
-                    .child("·")
+                    .child(huntaway_a11y::text("·"))
                     .child(
                         div()
                             .id("tracked-clear-done")
                             .hover(|s| s.text_color(theme::muted()))
                             .tooltip(huntaway_widgets::tooltip::text("Take the done items off the assistant's list"))
                             .on_click(move |_, _, cx| remove(done2.clone(), cx))
-                            .child("Clear done"),
+                            .child(huntaway_a11y::text("Clear done")),
                     ),
             );
         }

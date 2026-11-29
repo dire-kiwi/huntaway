@@ -397,11 +397,11 @@ pub fn input(value: &str, placeholder: &str, focused: bool) -> Div {
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(SharedString::from(placeholder.to_string()))
+                .child(crate::a11y::text(SharedString::from(placeholder.to_string())))
         } else {
             div()
                 .whitespace_nowrap()
-                .child(SharedString::from(value.to_string()))
+                .child(crate::a11y::text(SharedString::from(value.to_string())))
         })
 }
 
@@ -414,9 +414,9 @@ pub fn textarea(value: &str, placeholder: &str, rows: usize, focused: bool) -> D
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(SharedString::from(placeholder.to_string()))
+                .child(crate::a11y::text(SharedString::from(placeholder.to_string())))
         } else {
-            div().child(SharedString::from(value.to_string()))
+            div().child(crate::a11y::text(SharedString::from(value.to_string())))
         })
 }
 
@@ -666,7 +666,7 @@ pub fn open_link_bar(
         .child(
             div()
                 .flex_none()
-                .child(SharedString::from(format!("The {what} opens a link:"))),
+                .child(crate::a11y::text(SharedString::from(format!("The {what} opens a link:")))),
         )
         .child(
             div()

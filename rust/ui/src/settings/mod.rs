@@ -604,7 +604,7 @@ impl SettingsPage {
         };
         page_frame(
             window,
-            header(window, div().text_px(14.).semibold().child("Settings")),
+            header(window, div().text_px(14.).semibold().child(huntaway_a11y::text("Settings"))),
             div()
                 .id("settings-scroll")
                 .flex_1()

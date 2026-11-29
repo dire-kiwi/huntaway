@@ -1059,7 +1059,7 @@ pub fn stacks_switch(this: &Entity<Extras>, window: &Window, cx: &App) -> Option
                     theme::muted()
                 },
             ))
-            .when(labelled, |d| d.child("Stacks gathered"))
+            .when(labelled, |d| d.child(huntaway_a11y::text("Stacks gathered")))
             .child(
                 div()
                     .flex()

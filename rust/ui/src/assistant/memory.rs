@@ -564,7 +564,7 @@ impl MemoryView {
                         div()
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("new")
+                            .child(huntaway_a11y::text("new"))
                             .into_any_element(),
                     )
                 } else {
@@ -669,7 +669,7 @@ impl MemoryView {
                             .text_tw_xs()
                             .medium()
                             .text_color(theme::muted())
-                            .child("Memory"),
+                            .child(huntaway_a11y::text("Memory")),
                     )
                     .child(import),
             )
@@ -836,10 +836,10 @@ impl MemoryView {
                 .py(px(8.))
                 .text_px(12.5)
                 .text_color(tw::amber_200())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "The assistant changed {} since you opened it.",
                     self.path
-                ))
+                )))
                 .child(
                     Button::new("memory-load-theirs")
                         .small()
@@ -964,7 +964,7 @@ impl MemoryView {
                     .p(px(12.))
                     .text_px(12.)
                     .text_color(theme::muted())
-                    .child("No history yet."),
+                    .child(huntaway_a11y::text("No history yet.")),
             );
         }
         let this = cx.entity();
@@ -1023,7 +1023,7 @@ impl MemoryView {
                                     .mono()
                                     .child(c.sha.chars().take(7).collect::<String>()),
                             )
-                            .when(i == 0, |d| d.child("(current)")),
+                            .when(i == 0, |d| d.child(huntaway_a11y::text("(current)"))),
                     ),
             );
         }
@@ -1055,12 +1055,12 @@ impl MemoryView {
             .px(px(16.))
             .py(px(8.))
             .text_px(12.5)
-            .child(div().text_color(theme::muted()).child(format!(
+            .child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
                 "{} · {}, {}",
                 commit.message,
                 commit.author,
                 crate::automations::text::locale_string(&commit.date)
-            )))
+            ))))
             .child(
                 div()
                     .ml_auto()
@@ -1122,7 +1122,7 @@ impl MemoryView {
                     body = body.child(
                         div()
                             .text_color(theme::muted())
-                            .child(format!("No changes to {} in this commit.", self.path)),
+                            .child(huntaway_a11y::text(format!("No changes to {} in this commit.", self.path))),
                     );
                 } else {
                     for l in lines {
@@ -1183,7 +1183,7 @@ impl Render for MemoryView {
                 .text_color(theme::muted())
                 .child(match error {
                     Some(e) => div()
-                        .child(format!("Couldn't open the assistant's memory: {e}"))
+                        .child(huntaway_a11y::text(format!("Couldn't open the assistant's memory: {e}")))
                         .into_any_element(),
                     None => spinner(14., theme::muted()),
                 });
@@ -1367,7 +1367,7 @@ impl Render for ImportDialog {
                         .flex_col()
                         .gap(px(6.))
                         .child(div().text_color(theme::muted()).child(
-                            "1. Paste this into the assistant that knows you (ChatGPT, Claude.ai, Gemini…), in a chat where it can use its memory:",
+                            huntaway_a11y::text("1. Paste this into the assistant that knows you (ChatGPT, Claude.ai, Gemini…), in a chat where it can use its memory:"),
                         ))
                         .child(
                             div()
@@ -1408,7 +1408,7 @@ impl Render for ImportDialog {
                         .flex_col()
                         .gap(px(6.))
                         .child(div().text_color(theme::muted()).child(
-                            "2. Paste its answer here. Your assistant folds it into USER.md and MEMORY.md, and tells you what it changed.",
+                            huntaway_a11y::text("2. Paste its answer here. Your assistant folds it into USER.md and MEMORY.md, and tells you what it changed."),
                         ))
                         .child(self.input.clone()),
                 ),

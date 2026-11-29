@@ -504,7 +504,7 @@ pub fn name_modal(this: &Entity<Extras>, cx: &App) -> Option<AnyElement> {
                             .text_px(12.)
                             .line_height(px(18.))
                             .text_color(theme::faint())
-                            .child("A pen holds tasks from any of the profile's projects, and shows as a tab on its board."),
+                            .child(huntaway_a11y::text("A pen holds tasks from any of the profile's projects, and shows as a tab on its board.")),
                     )
                     .child(
                         modal_footer()

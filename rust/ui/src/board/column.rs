@@ -135,7 +135,7 @@ pub fn cards(
                 .text_color(theme::faint())
                 .hover(|s| s.bg(alpha(theme::raised(), 0.4)).text_color(theme::fg()))
                 .child(icon("archive", 12., theme::faint()))
-                .child(format!("{} archived", tasks.shown_archived.len()))
+                .child(huntaway_a11y::text(format!("{} archived", tasks.shown_archived.len())))
                 .on_click(cx.listener(|b, _, _, cx| b.show_archived(cx)))
                 .into_any_element(),
         );
@@ -502,7 +502,7 @@ pub fn narrow_columns(
                             .text_size(px(12.5))
                             .text_color(theme::muted())
                             .child(icon("plus", 14., theme::muted()))
-                            .child(format!("New task in {}", model::status_label(shown))),
+                            .child(huntaway_a11y::text(format!("New task in {}", model::status_label(shown)))),
                     )
                 }),
         )

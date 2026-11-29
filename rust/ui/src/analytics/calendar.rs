@@ -200,7 +200,7 @@ fn month_grid(page: &Analytics, view: &View, cx: &mut Context<Analytics>) -> Any
                             e.child(
                                 text(10.5, 15.75)
                                     .text_color(theme::faint())
-                                    .child(format!("+{} more", top.len() - 3)),
+                                    .child(huntaway_a11y::text(format!("+{} more", top.len() - 3))),
                             )
                         })
                     })
@@ -209,11 +209,11 @@ fn month_grid(page: &Analytics, view: &View, cx: &mut Context<Analytics>) -> Any
                             text(10.5, 15.75)
                                 .mt_auto()
                                 .text_color(theme::faint())
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "{} prompt{}",
                                     info.prompts,
                                     if info.prompts == 1 { "" } else { "s" }
-                                )),
+                                ))),
                         )
                     }),
             )
@@ -248,7 +248,7 @@ fn month_grid(page: &Analytics, view: &View, cx: &mut Context<Analytics>) -> Any
                 .child(
                     text(12., 18.)
                         .text_color(theme::faint())
-                        .child(format!("{} active", hm(month_total))),
+                        .child(huntaway_a11y::text(format!("{} active", hm(month_total)))),
                 ),
         )
         .child(
@@ -364,7 +364,7 @@ fn week_grid(
                 )
                 .child(match info.filter(|i| i.total > 0) {
                     Some(i) => text(12., 18.).child(hm(i.total)),
-                    None => text(12., 18.).text_color(theme::faint()).child("—"),
+                    None => text(12., 18.).text_color(theme::faint()).child(huntaway_a11y::text("—")),
                 })
         }));
     let hours_col = div()
@@ -531,7 +531,7 @@ fn week_grid(
                     Some(
                         div()
                             .text_color(theme::faint())
-                            .child("Blocks: you prompting · thin bars: agents running")
+                            .child(huntaway_a11y::text("Blocks: you prompting · thin bars: agents running"))
                             .into_any_element(),
                     ),
                 )),

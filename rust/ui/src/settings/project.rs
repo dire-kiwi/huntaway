@@ -315,7 +315,7 @@ impl SettingsPage {
             return div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child("Project not found.")
+                .child(huntaway_a11y::text("Project not found."))
                 .into_any_element();
         };
         if self.local.project.project_id != project_id {
@@ -457,7 +457,7 @@ impl SettingsPage {
             "scripts" => Some(vec![
                 div()
                     .child(
-                        "They run in the task's worktree (or the repository without one), e.g. to send a notification or clean up a finished build. Output shows in the task's thread.",
+                        huntaway_a11y::text("They run in the task's worktree (or the repository without one), e.g. to send a notification or clean up a finished build. Output shows in the task's thread."),
                     )
                     .into_any_element(),
                 help_code(&[
@@ -569,14 +569,14 @@ impl SettingsPage {
                                         .truncate()
                                         .text_px(12.)
                                         .text_color(theme::faint())
-                                        .child(format!("Unsaved changes in {}", names.join(", "))),
+                                        .child(huntaway_a11y::text(format!("Unsaved changes in {}", names.join(", ")))),
                                 )
                             } else if self.local.project.saved {
                                 d.child(
                                     div()
                                         .text_px(12.)
                                         .text_color(tw::emerald_400())
-                                        .child("Saved"),
+                                        .child(huntaway_a11y::text("Saved")),
                                 )
                             } else {
                                 d
@@ -615,8 +615,8 @@ impl SettingsPage {
                     .items_center()
                     .gap(px(12.))
                     .child(board_link)
-                    .child(div().text_color(theme::faint()).child("/"))
-                    .child(div().text_px(14.).semibold().child("Settings")),
+                    .child(div().text_color(theme::faint()).child(huntaway_a11y::text("/")))
+                    .child(div().text_px(14.).semibold().child(huntaway_a11y::text("Settings"))),
             ))
             .child(
                 div()
@@ -771,10 +771,10 @@ impl SettingsPage {
                         .child(div().w(px(120.)).flex_none().child(Field::new("Key").child(key))),
                 )
                 .when(key_changed, |d| {
-                    d.child(div().text_tw_xs().text_color(theme::faint()).child(format!(
+                    d.child(div().text_tw_xs().text_color(theme::faint()).child(huntaway_a11y::text(format!(
                         "Task keys change with the key. Old ones still find their tasks{}.",
                         if former.is_empty() { String::new() } else { format!(" ({})", former_rev.join(", ")) }
-                    )))
+                    ))))
                 })
                 .into_any_element(),
             Field::new("Group")
@@ -825,14 +825,14 @@ impl SettingsPage {
                 .border_1()
                 .border_color(theme::alpha(tw::red_500(), 0.3))
                 .p(px(16.))
-                .child(div().text_px(13.).semibold().child("Danger zone"))
+                .child(div().text_px(13.).semibold().child(huntaway_a11y::text("Danger zone")))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(12.))
                         .child(div().flex_1().text_px(12.).text_color(theme::faint()).child(
-                            "Off the board until it's unarchived in Settings. Everything is kept.",
+                            huntaway_a11y::text("Off the board until it's unarchived in Settings. Everything is kept."),
                         ))
                         .child(Button::new("archive-project").icon(Icon::Archive, 13.).label("Archive project").on_click(
                             move |_, _, cx| {
@@ -861,7 +861,7 @@ impl SettingsPage {
                                 .flex_1()
                                 .text_px(12.)
                                 .text_color(theme::faint())
-                                .child("Deletes its tasks, their threads and their worktrees."),
+                                .child(huntaway_a11y::text("Deletes its tasks, their threads and their worktrees.")),
                         )
                         .child(Button::new("delete-project").danger().icon(Icon::Trash2, 13.).label("Delete project").on_click(
                             move |_, _, cx| {
@@ -1284,7 +1284,7 @@ impl SettingsPage {
                 }))
                 .when(!is_git && use_worktrees, |d| {
                     d.child(div().text_px(12.).text_color(theme::faint()).child(
-                        "The folder isn't a git repository yet. New tasks get worktrees once it is.",
+                        huntaway_a11y::text("The folder isn't a git repository yet. New tasks get worktrees once it is."),
                     ))
                 })
                 .into_any_element(),
@@ -1511,7 +1511,7 @@ impl SettingsPage {
                                             .text_px(12.)
                                             .text_color(theme::muted())
                                             .hover(|s| s.text_color(theme::fg()))
-                                            .child("Reset to default")
+                                            .child(huntaway_a11y::text("Reset to default"))
                                             .on_click(move |_, _, cx| {
                                                 let _ = this.update(cx, |p, cx| {
                                                     p.set_field(field, Value::Null, cx);
@@ -1779,7 +1779,7 @@ impl SettingsPage {
                     .p(px(10.))
                     .text_px(12.)
                     .text_color(theme::muted())
-                    .child("This project uses workflows, so their steps review and summarise its tasks, not settings here.")
+                    .child(huntaway_a11y::text("This project uses workflows, so their steps review and summarise its tasks, not settings here."))
                     .into_any_element(),
             ];
         }

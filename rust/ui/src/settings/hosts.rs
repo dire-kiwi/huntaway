@@ -123,14 +123,14 @@ pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
                         .px(px(6.))
                         .py(px(1.))
                         .text_color(tw::amber_300())
-                        .child("Needs an update"),
+                        .child(huntaway_a11y::text("Needs an update")),
                 )
             })
             .when(behind && !outdated, |d| {
-                d.child(div().text_color(theme::muted()).child(format!(
+                d.child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
                     "differs from this board ({})",
                     short(local.and_then(|l| l.commit.as_deref())).unwrap_or_default()
-                )))
+                ))))
             })
             .into_any_element(),
     )
@@ -423,7 +423,7 @@ impl SettingsPage {
                 .items_center()
                 .gap(px(6.))
                 .text_px(12.5)
-                .child(div().text_color(theme::muted()).child("For"))
+                .child(div().text_color(theme::muted()).child(huntaway_a11y::text("For")))
                 .child(if reachable {
                     Select::new(
                         SharedString::from(format!("role-{id}")),
@@ -570,7 +570,7 @@ impl SettingsPage {
                         div()
                             .text_px(11.5)
                             .text_color(theme::alpha(tw::amber_200(), 0.9))
-                            .child("It dials in, so any host given the hub token could claim to be it."),
+                            .child(huntaway_a11y::text("It dials in, so any host given the hub token could claim to be it.")),
                     )
                 })
                 .children(action.error.map(error_line))
@@ -631,7 +631,7 @@ impl SettingsPage {
                     .items_center()
                     .gap(px(8.))
                     .child(huntaway_widgets::icon(Icon::Radar, 14., theme::muted()))
-                    .child(div().text_px(12.5).medium().child("Nearby hosts"))
+                    .child(div().text_px(12.5).medium().child(huntaway_a11y::text("Nearby hosts")))
                     .child(
                         div().mr_auto().child(Help::new("help-nearby", "Nearby hosts").child(help_code(&[
                             (
@@ -674,9 +674,9 @@ impl SettingsPage {
                     d.child(error_line(format!("Couldn't search: {e}")).mt(px(4.)))
                 } else if found.is_some() && unlinked.is_empty() {
                     d.child(
-                        div().mt(px(4.)).text_px(11.5).text_color(theme::faint()).child(format!(
+                        div().mt(px(4.)).text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                             "No other hosts found {place}, or linked from the hosts linked here."
-                        )),
+                        ))),
                     )
                 } else {
                     d.child(div().mt(px(8.)).flex().flex_col().gap(px(6.)).children(unlinked.iter().map(|h| {

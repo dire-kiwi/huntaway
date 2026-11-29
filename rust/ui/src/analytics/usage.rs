@@ -264,7 +264,7 @@ fn limit_row(l: &UsageLimit, now: i64) -> Div {
                 } else {
                     theme::muted().into()
                 })
-                .child(format!("{left}%")),
+                .child(huntaway_a11y::text(format!("{left}%"))),
         )
         .child(
             div()
@@ -320,10 +320,10 @@ fn account_row(a: &UsageAccount) -> Div {
             } else {
                 theme::faint().into()
             })
-            .child(format!(
+            .child(huntaway_a11y::text(format!(
                 "{} {left}%",
                 if l.id == "session" { "S" } else { "W" }
-            ))
+            )))
     }))
 }
 
@@ -530,7 +530,7 @@ impl Render for UsagePanel {
                                     .truncate()
                                     .text_size(px(10.))
                                     .text_color(theme::faint())
-                                    .child(format!("· {}", host_name(host))),
+                                    .child(huntaway_a11y::text(format!("· {}", host_name(host)))),
                             )
                         })
                         .when_some(u.plan.clone(), |d, plan| {

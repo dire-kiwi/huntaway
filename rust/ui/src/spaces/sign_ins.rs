@@ -148,7 +148,7 @@ impl Render for SiteSignIns {
                                         div()
                                             .truncate()
                                             .text_color(theme::muted())
-                                            .child(format!("{}{used}", s.username)),
+                                            .child(huntaway_a11y::text(format!("{}{used}", s.username))),
                                     ),
                             )
                             .child(

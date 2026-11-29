@@ -336,7 +336,7 @@ impl Render for NewSubject {
                         d.child(
                             Field::new("Project")
                                 .help(Help::new("ns-project", "Project").child(
-                                    "A subject of a project is learnt from its repository: the agent reads the code, and checks your answers against it. One of no project is anything else you'd like to learn: the agent finds and reads sources for it.",
+                                    huntaway_a11y::text("A subject of a project is learnt from its repository: the agent reads the code, and checks your answers against it. One of no project is anything else you'd like to learn: the agent finds and reads sources for it."),
                                 ))
                                 .child(
                                     Select::new(
@@ -370,7 +370,7 @@ impl Render for NewSubject {
                     .child(
                         Field::new("What it should cover, and what for")
                             .help(Help::new("ns-scope", "What it should cover, and what for").child(
-                                "In your own words: what's in and what's out, and what you want to be able to do afterwards. The agent proposes objectives from it, and you can correct them before it writes anything.",
+                                huntaway_a11y::text("In your own words: what's in and what's out, and what you want to be able to do afterwards. The agent proposes objectives from it, and you can correct them before it writes anything."),
                             ))
                             .child(div().pb(px(6.)).child(self.scope.clone())),
                     )
@@ -388,10 +388,10 @@ impl Render for NewSubject {
                                         div()
                                             .text_tw_xs()
                                             .text_color(theme::muted())
-                                            .child("Docs to work from"),
+                                            .child(huntaway_a11y::text("Docs to work from")),
                                     )
                                     .child(Help::new("ns-docs", "Docs to work from").child(
-                                        "The agent writes the subject's guide and publishes it on the subject's page: what it does, how it works, the real files in editors (for a project's subject) or worked examples from its sources, and the objectives. If a Docs document already covers the subject, give its link or its slug: the agent reads it first and works from it.",
+                                        huntaway_a11y::text("The agent writes the subject's guide and publishes it on the subject's page: what it does, how it works, the real files in editors (for a project's subject) or worked examples from its sources, and the objectives. If a Docs document already covers the subject, give its link or its slug: the agent reads it first and works from it."),
                                     )),
                             )
                             .child(
@@ -435,7 +435,7 @@ impl Render for NewSubject {
                                 div().flex_1().min_w_0().child(
                                     Field::new("Thread's model")
                                         .help(Help::new("ns-model", "Thread's model").child(
-                                            "The model you talk with in the subject's thread: it asks the questions, marks your answers and says what was right. A fast one keeps a sitting moving. Change it later beside the thread's message box.",
+                                            huntaway_a11y::text("The model you talk with in the subject's thread: it asks the questions, marks your answers and says what was right. A fast one keeps a sitting moving. Change it later beside the thread's message box."),
                                         ))
                                         .child(picker("ns-thread-model", &self.model, model_options(none), Box::new(|p, v| p.model = v), t1)),
                                 ),
@@ -444,7 +444,7 @@ impl Render for NewSubject {
                                 div().flex_1().min_w_0().child(
                                     Field::new("Guide and questions")
                                         .help(Help::new("ns-build-model", "Guide and questions").child(
-                                            "The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only.",
+                                            huntaway_a11y::text("The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only."),
                                         ))
                                         .child(picker("ns-build", &self.build_model, model_options("Same as the thread".into()), Box::new(|p, v| p.build_model = v), t2)),
                                 ),

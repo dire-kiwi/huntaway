@@ -252,7 +252,7 @@ impl RoutinesView {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(format!("{} · {}", trigger_text(&a.trigger, tz), detail(a))),
+                    .child(huntaway_a11y::text(format!("{} · {}", trigger_text(&a.trigger, tz), detail(a)))),
             );
         let aside = div()
             .id(SharedString::from(format!("routine-cost-{id}")))
@@ -263,15 +263,15 @@ impl RoutinesView {
             .tooltip(huntaway_widgets::tooltip::text(
                 "What its runs cost today, and all its runs kept",
             ))
-            .child(div().child(format!(
+            .child(div().child(huntaway_a11y::text(format!(
                 "{} today{}",
                 usd(a.cost_today_usd),
                 a.budget_usd
                     .filter(|b| *b != 0.)
                     .map(|b| format!(" of {}", usd(b)))
                     .unwrap_or_default()
-            )))
-            .child(div().child(format!("{} in all", usd(a.cost_usd))));
+            ))))
+            .child(div().child(huntaway_a11y::text(format!("{} in all", usd(a.cost_usd)))));
         let run = {
             let (this, id) = (this.clone(), id.clone());
             Button::new(SharedString::from(format!("routine-run-{id}")))
@@ -375,7 +375,7 @@ impl RoutinesView {
                     .child(
                         div()
                             .flex_none()
-                            .child(format!("Last {}:", time_ago(&last.created_at))),
+                            .child(huntaway_a11y::text(format!("Last {}:", time_ago(&last.created_at)))),
                     )
                     .child(div().flex_none().text_color(color).child(status));
                 if last.status != AutomationRunStatus::Ok
@@ -424,15 +424,15 @@ impl RoutinesView {
                     .ml_auto()
                     .flex_none()
                     .tooltip(huntaway_widgets::tooltip::text(locale_string(next)))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "Next {} ({})",
                         time_until(next, huntaway_widgets::time::now_ms()),
                         local_time(next)
-                    )),
+                    ))),
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child("Paused"));
+            line = line.child(div().ml_auto().flex_none().child(huntaway_a11y::text("Paused")));
         }
         let history = open.then(|| self.history(a, cx));
         div()
@@ -475,7 +475,7 @@ impl RoutinesView {
                 .pl(px(16.))
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child("Nothing yet.")
+                .child(huntaway_a11y::text("Nothing yet."))
                 .into_any_element();
         }
         let mut list = div()
@@ -525,7 +525,7 @@ impl RoutinesView {
                                     .min_w_0()
                                     .truncate()
                                     .text_color(theme::muted())
-                                    .child(format!("{} {}", t.key, t.title))
+                                    .child(huntaway_a11y::text(format!("{} {}", t.key, t.title)))
                             }))
                             .children(r.cost_usd.filter(|c| *c != 0.).map(|c| {
                                 div()
@@ -623,7 +623,7 @@ impl Render for RoutinesView {
                 div()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("No routines yet. Try asking the assistant: \"Every weekday at 8, check my inbox.\""),
+                    .child(huntaway_a11y::text("No routines yet. Try asking the assistant: \"Every weekday at 8, check my inbox.\"")),
             );
         }
         if let Some(e) = self.error.clone().or(failed) {

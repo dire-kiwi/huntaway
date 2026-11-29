@@ -475,7 +475,7 @@ impl Render for FileTree {
                     .px(px(12.))
                     .py(px(8.))
                     .text_color(theme::faint())
-                    .child("No file matches.")
+                    .child(huntaway_a11y::text("No file matches."))
                     .into_any_element()
             } else {
                 let this = cx.entity().downgrade();
@@ -598,7 +598,7 @@ impl Render for FileTree {
                                 .py(px(8.))
                                 .text_px(11.)
                                 .text_color(theme::faint())
-                                .child("Only the first 50,000 files are listed."),
+                                .child(huntaway_a11y::text("Only the first 50,000 files are listed.")),
                         )
                     })
                     .when(!finding && no_files, |d| {

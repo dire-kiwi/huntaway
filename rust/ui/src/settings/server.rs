@@ -234,7 +234,7 @@ impl SettingsPage {
         );
         let mut lines: Vec<AnyElement> = Vec::new();
         match &status {
-            None => lines.push(div().child("Loading…").into_any_element()),
+            None => lines.push(div().child(huntaway_a11y::text("Loading…")).into_any_element()),
             Some(s) => {
                 lines.extend(running_server(s, info.as_ref()));
                 if let Some(dir) = &source {

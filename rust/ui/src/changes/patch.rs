@@ -719,13 +719,13 @@ impl ChangesView {
                 div()
                     .flex_none()
                     .text_color(tw::emerald_400())
-                    .child(format!("+{}", f.adds)),
+                    .child(huntaway_a11y::text(format!("+{}", f.adds))),
             )
             .child(
                 div()
                     .flex_none()
                     .text_color(tw::red_400())
-                    .child(format!("−{}", f.dels)),
+                    .child(huntaway_a11y::text(format!("−{}", f.dels))),
             )
             .when(f.new_path.is_some(), |d| {
                 d.child(
@@ -762,7 +762,7 @@ impl ChangesView {
             Item::Unavailable(reason) => px6(div())
                 .text_px(12.)
                 .text_color(tw::red_400())
-                .child(format!("Diff unavailable: {reason}"))
+                .child(huntaway_a11y::text(format!("Diff unavailable: {reason}")))
                 .into_any_element(),
             Item::Unread(path) => {
                 let (w, p) = (this.clone(), path.clone());
@@ -771,7 +771,7 @@ impl ChangesView {
                     .text_px(13.)
                     .line_height(px(19.5))
                     .text_color(theme::muted())
-                    .child("A new file. Its contents aren't in the diff, which reads only the first 50 new files and its first 2 MB:")
+                    .child(huntaway_a11y::text("A new file. Its contents aren't in the diff, which reads only the first 50 new files and its first 2 MB:"))
                     .child(
                         div()
                             .id("open-unread")
@@ -780,13 +780,13 @@ impl ChangesView {
                             .on_click(move |_, window, cx| {
                                 w.update(cx, |v, cx| v.open_path(&p, None, window, cx)).ok();
                             })
-                            .child("open it in the Code tab to see it."),
+                            .child(huntaway_a11y::text("open it in the Code tab to see it.")),
                     )
                     .into_any_element()
             }
             Item::Empty => px6(div())
                 .text_color(theme::faint())
-                .child("No changes yet.")
+                .child(huntaway_a11y::text("No changes yet."))
                 .into_any_element(),
             Item::Head => {
                 let d = &parsed.diff;
@@ -794,7 +794,7 @@ impl ChangesView {
                 px6(div())
                     .pb(px(8.))
                     .when_some(d.merge_base.clone().flatten(), |el, mb| {
-                        el.child(div().text_color(theme::faint()).child(format!(
+                        el.child(div().text_color(theme::faint()).child(huntaway_a11y::text(format!(
                             "From {} on {base}{}",
                             &mb[..mb.len().min(8)],
                             match &d.branch {
@@ -802,7 +802,7 @@ impl ChangesView {
                                     format!(": the commits on {b} (the task has no worktree)"),
                                 None => ", with uncommitted changes".into(),
                             }
-                        )))
+                        ))))
                     })
                     .when_some(
                         d.commits
@@ -823,7 +823,7 @@ impl ChangesView {
                             div()
                                 .mt(px(4.))
                                 .text_color(tw::amber_300())
-                                .child("The diff is too big to show all of it."),
+                                .child(huntaway_a11y::text("The diff is too big to show all of it.")),
                         )
                     })
                     .into_any_element()
@@ -839,14 +839,14 @@ impl ChangesView {
                         div()
                             .flex()
                             .text_color(theme::faint())
-                            .child(format!("{} files changed, ", files.len()))
+                            .child(huntaway_a11y::text(format!("{} files changed, ", files.len())))
                             .child(
                                 div()
                                     .text_color(tw::emerald_400())
-                                    .child(format!("+{adds}")),
+                                    .child(huntaway_a11y::text(format!("+{adds}"))),
                             )
-                            .child(" ")
-                            .child(div().text_color(tw::red_400()).child(format!("−{dels}"))),
+                            .child(huntaway_a11y::text(" "))
+                            .child(div().text_color(tw::red_400()).child(huntaway_a11y::text(format!("−{dels}")))),
                     )
                     .children(files.iter().enumerate().map(|(k, f)| {
                         let w = this.clone();
@@ -882,14 +882,14 @@ impl ChangesView {
                                 div()
                                     .flex_none()
                                     .text_color(tw::emerald_400())
-                                    .child(format!("+{}", f.adds)),
+                                    .child(huntaway_a11y::text(format!("+{}", f.adds))),
                             )
                             .child(
                                 div()
                                     .flex_none()
                                     .w(px(6. * ch))
                                     .text_color(tw::red_400())
-                                    .child(format!("−{}", f.dels)),
+                                    .child(huntaway_a11y::text(format!("−{}", f.dels))),
                             )
                     }))
                     .into_any_element()
@@ -907,7 +907,7 @@ impl ChangesView {
                 if f.binary {
                     px6(div())
                         .text_color(theme::muted())
-                        .child("Binary file")
+                        .child(huntaway_a11y::text("Binary file"))
                         .into_any_element()
                 } else {
                     let lines: Vec<String> = if f.combined {
@@ -919,7 +919,7 @@ impl ChangesView {
                         .whitespace_nowrap()
                         .when(f.combined, |d| {
                             d.child(div().mb(px(4.)).text_color(tw::amber_300()).child(
-                                "A conflict: resolve it in the file, then stage it from the files panel.",
+                                huntaway_a11y::text("A conflict: resolve it in the file, then stage it from the files panel."),
                             ))
                         })
                         .children(lines.into_iter().map(|l| {
@@ -1175,7 +1175,7 @@ impl ChangesView {
                     div()
                         .ml(px(8.))
                         .text_color(theme::faint())
-                        .child("⏎̸ no newline at end"),
+                        .child(huntaway_a11y::text("⏎̸ no newline at end")),
                 )
             }))
             .when(commentable, |d| {
@@ -1240,7 +1240,7 @@ impl ChangesView {
                             .line_height(px(16.5))
                             .text_color(theme::faint())
                             .child(icon(Icon::MessageSquarePlus, 11., theme::accent()))
-                            .child(format!(
+                            .child(huntaway_a11y::text(format!(
                                 "{} {}",
                                 if of {
                                     "Change the comment on"
@@ -1248,7 +1248,7 @@ impl ChangesView {
                                     "Comment for the agent on"
                                 },
                                 line_range(&d.lines)
-                            )),
+                            ))),
                     )
                     .children(self.drafts.get(&d.id).cloned())
                     .child(
@@ -1262,10 +1262,10 @@ impl ChangesView {
                                     .mr_auto()
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(format!(
+                                    .child(huntaway_a11y::text(format!(
                                         "Enter to {} · Shift+Enter for a new line · Esc to leave it",
                                         if of { "save" } else { "add" }
-                                    )),
+                                    ))),
                             )
                             .child(
                                 Button::new(SharedString::from(format!("drop:{id1}")))
@@ -1311,10 +1311,10 @@ impl ChangesView {
                             .line_height(px(16.5))
                             .text_color(theme::faint())
                             .child(icon(Icon::MessageSquare, 11., theme::accent()))
-                            .child(format!(
+                            .child(huntaway_a11y::text(format!(
                                 "Comment for the agent on {}, not sent yet",
                                 line_range(&c.lines)
-                            ))
+                            )))
                             .child(
                                 div()
                                     .ml_auto()
@@ -1332,7 +1332,7 @@ impl ChangesView {
                                                 })
                                                 .ok();
                                             })
-                                            .child("Edit"),
+                                            .child(huntaway_a11y::text("Edit")),
                                     )
                                     .child(
                                         div()
@@ -1348,7 +1348,7 @@ impl ChangesView {
                                                 })
                                                 .ok();
                                             })
-                                            .child("Delete"),
+                                            .child(huntaway_a11y::text("Delete")),
                                     ),
                             ),
                     )

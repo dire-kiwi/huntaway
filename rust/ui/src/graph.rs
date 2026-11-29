@@ -583,7 +583,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                         .border_dashed()
                         .border_color(alpha(theme::accent(), 0.4)),
                 )
-                .child("one prompt, several agents"),
+                .child(huntaway_a11y::text("one prompt, several agents")),
         );
     let edges: Vec<(EdgeKind, f32, f32, f32, f32)> = {
         let at: HashMap<&str, &Placed> = l.placed.iter().map(|p| (p.task.id.as_str(), p)).collect();
@@ -626,7 +626,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                         .text_px(10.5)
                         .line_height(px(14.))
                         .text_color(theme::faint())
-                        .child(format!("one prompt · {} agents", b.n)),
+                        .child(huntaway_a11y::text(format!("one prompt · {} agents", b.n))),
                 )
         }))
         .child(
@@ -668,7 +668,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .text_color(theme::faint())
-                    .child("No task on this board was created by another, waits for another, or was made from the same prompt as another, so there's nothing to link."),
+                    .child(huntaway_a11y::text("No task on this board was created by another, waits for another, or was made from the same prompt as another, so there's nothing to link.")),
             )
         })
         .when(!unlinked.is_empty(), |d| {
@@ -686,7 +686,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                             .text_px(12.)
                             .line_height(px(18.))
                             .text_color(theme::muted())
-                            .child("Not linked to other tasks")
+                            .child(huntaway_a11y::text("Not linked to other tasks"))
                             .child(div().text_color(theme::faint()).child(unlinked.len().to_string())),
                     )
                     .child(

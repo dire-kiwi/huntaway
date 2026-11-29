@@ -415,7 +415,7 @@ impl DiskUsage {
                                 cx.notify();
                             });
                         })
-                        .child("Dismiss"),
+                        .child(huntaway_a11y::text("Dismiss")),
                 ),
             )
             .children(
@@ -487,12 +487,12 @@ impl DiskUsage {
             .text_size(px(11.5))
             .line_height(px(17.25))
             .text_color(theme::faint())
-            .child(cell(None, false).child("Folder"))
+            .child(cell(None, false).child(huntaway_a11y::text("Folder")))
             .when(md, |d| {
-                d.child(cell(Some(144.), false).child("Task status"))
+                d.child(cell(Some(144.), false).child(huntaway_a11y::text("Task status")))
             })
-            .child(cell(Some(96.), true).child("Files"))
-            .child(cell(Some(96.), true).child("Size"));
+            .child(cell(Some(96.), true).child(huntaway_a11y::text("Files")))
+            .child(cell(Some(96.), true).child(huntaway_a11y::text("Size")));
         let mut body: Vec<AnyElement> = vec![];
         // A row: `py` 8 or 6 (with 18.75px of text), a line over all but the first.
         let row = |py: f32, rows: &mut Rows, first: bool| {
@@ -560,7 +560,7 @@ impl DiskUsage {
                                             .flex_none()
                                             .text_size(px(11.5))
                                             .text_color(theme::faint())
-                                            .child(format!("on {}", p.host_name)),
+                                            .child(huntaway_a11y::text(format!("on {}", p.host_name))),
                                     )
                                 })
                                 .child(
@@ -598,7 +598,7 @@ impl DiskUsage {
                             .whitespace_nowrap()
                             .pl(px(36.))
                             .pr(px(12.))
-                            .child("Repository")
+                            .child(huntaway_a11y::text("Repository"))
                             .child(
                                 div()
                                     .ml(px(4.))
@@ -613,7 +613,7 @@ impl DiskUsage {
                                         .ml(px(8.))
                                         .text_size(px(11.5))
                                         .text_color(theme::faint())
-                                        .child(format!("· {} in .git", bytes(g.bytes))),
+                                        .child(huntaway_a11y::text(format!("· {} in .git", bytes(g.bytes)))),
                                 )
                             }),
                     ),
@@ -626,7 +626,7 @@ impl DiskUsage {
                 .child(match &p.repo {
                     Some(r) => cell(Some(96.), true).child(bytes(r.bytes)),
                     None => cell(Some(96.), true)
-                        .child(div().italic().text_color(theme::faint()).child("Missing")),
+                        .child(div().italic().text_color(theme::faint()).child(huntaway_a11y::text("Missing"))),
                 })
                 .into_any_element(),
             );
@@ -1111,7 +1111,7 @@ fn bars(data: &Disk, tip: &Entity<Tip>) -> AnyElement {
         .child(
             div()
                 .text_color(theme::faint())
-                .child("in each project's colour"),
+                .child(huntaway_a11y::text("in each project's colour")),
         );
     div()
         .child(heading("By project").mb(px(8.)))

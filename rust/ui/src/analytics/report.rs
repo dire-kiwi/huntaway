@@ -398,13 +398,13 @@ pub(super) fn task_table(
             .text_size(px(11.5))
             .line_height(px(17.25))
             .text_color(theme::faint())
-            .child(cell(None, false).child("Task"))
-            .child(cell(Some(80.), true).child("Prompts"))
-            .child(cell(Some(96.), true).child("Active"))
-            .child(cell(Some(96.), true).child("Agent"))
+            .child(cell(None, false).child(huntaway_a11y::text("Task")))
+            .child(cell(Some(80.), true).child(huntaway_a11y::text("Prompts")))
+            .child(cell(Some(96.), true).child(huntaway_a11y::text("Active")))
+            .child(cell(Some(96.), true).child(huntaway_a11y::text("Agent")))
             .when(wide, |d| {
-                d.child(cell(Some(144.), false).child("First prompt"))
-                    .child(cell(Some(144.), false).child("Last prompt"))
+                d.child(cell(Some(144.), false).child(huntaway_a11y::text("First prompt")))
+                    .child(cell(Some(144.), false).child(huntaway_a11y::text("Last prompt")))
             })
     };
     let mut body: Vec<AnyElement> = vec![];
@@ -454,10 +454,10 @@ pub(super) fn task_table(
                                 .flex_none()
                                 .text_size(px(11.5))
                                 .text_color(theme::faint())
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "{n} {}",
                                     if n == 1 { "thread" } else { "threads" }
-                                )),
+                                ))),
                         ),
                 )
                 .child(cell(Some(80.), true).child(g.prompts.to_string()))
@@ -578,7 +578,7 @@ pub(super) fn task_table(
             .border_t_1()
             .border_color(theme::line())
             .bg(theme::panel())
-            .child(cell(None, false).child("Total"))
+            .child(cell(None, false).child(huntaway_a11y::text("Total")))
             .child(cell(Some(80.), true).child(total.2.to_string()))
             .child(cell(Some(96.), true).child(hm(total.0)))
             .child(cell(Some(96.), true).child(hm(total.1)))
@@ -645,7 +645,7 @@ pub(super) fn prompt_log(
             .child(
                 div()
                     .text_color(theme::faint())
-                    .child(format!("· {}", events.len())),
+                    .child(huntaway_a11y::text(format!("· {}", events.len()))),
             )
     };
     let mut section = div().child(toggle);
@@ -767,7 +767,7 @@ pub(super) fn prompt_log(
                         cx.notify();
                     });
                 })
-                .child(SharedString::from(format!("Show all {}", list.len())))
+                .child(huntaway_a11y::text(SharedString::from(format!("Show all {}", list.len()))))
                 .into_any_element(),
         );
     }

@@ -97,7 +97,7 @@ impl SettingsPage {
                     .flex_col()
                     .gap(px(16.))
                     .when(plugins.is_empty(), |d| {
-                        d.child(div().text_px(12.5).text_color(muted).child("This host runs no plugins."))
+                        d.child(div().text_px(12.5).text_color(muted).child(huntaway_a11y::text("This host runs no plugins.")))
                     })
                     .children(plugins.iter().zip(sections).map(|(p, section)| {
                         let id = p["id"].as_str().unwrap_or_default();
@@ -124,10 +124,10 @@ impl SettingsPage {
                                             .text_color(theme::fg())
                                             .child(p["name"].as_str().unwrap_or_default().to_string()),
                                     )
-                                    .child(div().mono().text_px(11.5).text_color(theme::faint()).child(format!(
+                                    .child(div().mono().text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                                         "{id} {}",
                                         p["version"].as_str().unwrap_or_default()
-                                    ))),
+                                    )))),
                             )
                             .children(
                                 p["description"]
@@ -145,7 +145,7 @@ impl SettingsPage {
                                 d.child(div().child(r.sans(".", muted).para(12.5, 18.75)))
                             })
                             .children(p["error"].as_str().map(|e| {
-                                div().text_color(tw::red_400()).child(format!("It isn't running: {e}"))
+                                div().text_color(tw::red_400()).child(huntaway_a11y::text(format!("It isn't running: {e}")))
                             }))
                             .children(section)
                     })),

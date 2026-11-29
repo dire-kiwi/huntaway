@@ -336,7 +336,7 @@ impl BriefView {
             .border_color(theme::line())
             .p(px(20.))
             .text_px(13.)
-            .child(div().text_color(theme::fg()).child("A morning brief"))
+            .child(div().text_color(theme::fg()).child(huntaway_a11y::text("A morning brief")))
             .child(Para::new(
                 "Each morning your assistant reads today's calendar, unread and starred mail, Drive files changed lately and what's waiting for you on the board, writes a brief here, and sends you a short summary. Rate its items with 👍 and 👎, and later briefs follow your ratings. It needs Google (Settings → Assistant) for mail, calendar and Drive; it only reads and drafts.",
                 theme::muted(),
@@ -355,7 +355,7 @@ impl BriefView {
                             .items_center()
                             .gap(px(8.))
                             .text_color(theme::muted())
-                            .child("At")
+                            .child(huntaway_a11y::text("At"))
                             .child(
                                 div()
                                     .relative()
@@ -411,7 +411,7 @@ impl BriefView {
                             div()
                                 .text_px(11.5)
                                 .text_color(theme::faint())
-                                .child(format!("{} · {}", kind_label(it.kind), it.topic)),
+                                .child(huntaway_a11y::text(format!("{} · {}", kind_label(it.kind), it.topic))),
                         ),
                 );
             for v in ["up", "down"] {
@@ -478,7 +478,7 @@ impl BriefView {
                     .py(px(8.))
                     .text_px(12.)
                     .text_color(theme::muted())
-                    .child("Rate its items: 👍 more like this, 👎 less. Each rating is a line in your assistant's memory, by the topic shown."),
+                    .child(huntaway_a11y::text("Rate its items: 👍 more like this, 👎 less. Each rating is a line in your assistant's memory, by the topic shown.")),
             )
             .when(items.is_empty(), |d| {
                 d.child(
@@ -487,7 +487,7 @@ impl BriefView {
                         .py(px(12.))
                         .text_px(12.)
                         .text_color(theme::faint())
-                        .child("This brief has no items to rate."),
+                        .child(huntaway_a11y::text("This brief has no items to rate.")),
                 )
             })
             .child(list)
@@ -556,7 +556,7 @@ impl Render for BriefView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(icon(Icon::Newspaper, 12., theme::muted()))
-                    .child("Brief"),
+                    .child(huntaway_a11y::text("Brief")),
             );
         if !versions.is_empty() {
             let options = versions
@@ -605,7 +605,7 @@ impl Render for BriefView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(spinner(12., theme::muted()))
-                    .child("Writing today's…"),
+                    .child(huntaway_a11y::text("Writing today's…")),
             );
         }
         if let Some(r) = &routine {
@@ -715,7 +715,7 @@ impl Render for BriefView {
                     .text_px(13.)
                     .text_color(gpui::black())
                     .child(
-                        "The brief is a page of its own: open the board in a browser to read it.",
+                        huntaway_a11y::text("The brief is a page of its own: open the board in a browser to read it."),
                     )
                     .into_any_element()
             };
@@ -739,11 +739,11 @@ impl Render for BriefView {
                         .text_center()
                         .text_px(13.)
                         .text_color(theme::muted())
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "No brief yet. {} runs {}: press Run now for one today.",
                             r.name,
                             trigger_text(&r.trigger, tz.as_ref()).replacen("At", "at", 1)
-                        ))
+                        )))
                         .into_any_element(),
                 ),
                 (Some(_), None) => Some(self.setup(window, cx)),

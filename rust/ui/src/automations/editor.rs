@@ -1677,7 +1677,7 @@ impl AutomationEditor {
                 div()
                     .text_px(12.)
                     .text_color(theme::status(huntaway_widgets::Status::NeedsAttention))
-                    .child("Its agent runs with the project's permission mode on what the delivery says. Keep that mode asking for approval if anyone outside can trigger it.")
+                    .child(huntaway_a11y::text("Its agent runs with the project's permission mode on what the delivery says. Keep that mode asking for approval if anyone outside can trigger it."))
                     .into_any_element(),
             );
         }
@@ -2057,7 +2057,7 @@ impl Render for AutomationEditor {
                             .mr_auto()
                             .text_px(11.5)
                             .text_color(theme::faint())
-                            .child(format!("{} to save", submit_keys())),
+                            .child(huntaway_a11y::text(format!("{} to save", submit_keys()))),
                     )
                     .child(
                         Button::new("automation-cancel")

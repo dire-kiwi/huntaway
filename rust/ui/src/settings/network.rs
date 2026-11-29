@@ -229,7 +229,7 @@ impl SettingsPage {
                                 .px(px(16.))
                                 .py(px(12.))
                                 .child(div().text_px(12.5).text_color(theme::muted()).child(
-                                    "In the Huntaway app, pick this board and type the PIN:",
+                                    huntaway_a11y::text("In the Huntaway app, pick this board and type the PIN:"),
                                 ))
                                 .child(
                                     div()
@@ -250,11 +250,11 @@ impl SettingsPage {
                                         .gap_y(px(8.))
                                         .text_px(11.5)
                                         .text_color(theme::faint())
-                                        .child(format!(
+                                        .child(huntaway_a11y::text(format!(
                                             "Good for {} and one phone · {tries} wrong {} left",
                                             clock(left),
                                             if tries == 1 { "try" } else { "tries" }
-                                        ))
+                                        )))
                                         .child(
                                             div()
                                                 .ml_auto()

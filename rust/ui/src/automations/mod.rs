@@ -242,7 +242,7 @@ impl SettingsPage {
                 div()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("No automations yet.")
+                    .child(huntaway_a11y::text("No automations yet."))
                     .into_any_element(),
             );
         }
@@ -368,7 +368,7 @@ impl SettingsPage {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(format!("{} · {detail}", text::trigger_text(&a.trigger, tz))),
+                    .child(huntaway_a11y::text(format!("{} · {detail}", text::trigger_text(&a.trigger, tz)))),
             );
         let run_button = {
             let (this, state, id, host, a, client) = (
@@ -539,15 +539,15 @@ impl SettingsPage {
                     .ml_auto()
                     .flex_none()
                     .tooltip(huntaway_widgets::tooltip::text(text::locale_string(next)))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "Next {} ({})",
                         text::time_until(next, huntaway_widgets::time::now_ms()),
                         text::local_time(next)
-                    )),
+                    ))),
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child("Off"));
+            line = line.child(div().ml_auto().flex_none().child(huntaway_a11y::text("Off")));
         }
         let _ = window;
         div()
@@ -603,7 +603,7 @@ impl SettingsPage {
                 .pl(px(16.))
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child("Nothing yet.")
+                .child(huntaway_a11y::text("Nothing yet."))
                 .into_any_element();
         }
         let router = self.router.clone();
@@ -621,7 +621,7 @@ impl SettingsPage {
             let task = r.task_id.clone().map(|id| match &r.task {
                 None => div()
                     .text_color(theme::faint())
-                    .child("(task deleted)")
+                    .child(huntaway_a11y::text("(task deleted)"))
                     .into_any_element(),
                 Some(t) => {
                     let router = router.clone();
@@ -685,7 +685,7 @@ impl SettingsPage {
                                     div()
                                         .flex_none()
                                         .text_color(theme::faint())
-                                        .child(format!("×{}", r.count)),
+                                        .child(huntaway_a11y::text(format!("×{}", r.count))),
                                 )
                             })
                             .children(task)

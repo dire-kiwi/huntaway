@@ -494,7 +494,7 @@ pub fn overlays(
                 .text_center()
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .child("Drop a task here to be reminded about it: it leaves its column until then")
+                .child(huntaway_a11y::text("Drop a task here to be reminded about it: it leaves its column until then"))
                 .into_any_element()
         });
         out.push(
@@ -760,14 +760,14 @@ fn search_hits(
                         .text_size(px(11.))
                         .line_height(px(16.5))
                         .text_color(theme::faint())
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "{}{}",
                             match (&h.project, many) {
                                 (Some(p), true) => format!("{p} · "),
                                 _ => String::new(),
                             },
                             if h.archived { "Archived" } else { status }
-                        )),
+                        ))),
                 )
                 .into_any_element()
         })
@@ -797,7 +797,7 @@ fn search_hits(
                     .py(px(6.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child("No tasks found"),
+                    .child(huntaway_a11y::text("No tasks found")),
             )
         })
         .when(found > hits.len(), |d| {
@@ -808,10 +808,10 @@ fn search_hits(
                     .pb(px(2.))
                     .text_size(px(11.5))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "{} more: type more to narrow the search",
                         found - hits.len()
-                    )),
+                    ))),
             )
         });
     float(
@@ -1001,7 +1001,7 @@ fn filter_menu(
                 .text_color(theme::muted())
                 .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
                 .child(icon("x", 13., theme::muted()))
-                .child("Clear filters")
+                .child(huntaway_a11y::text("Clear filters"))
                 .on_click(cx.listener(|b, _, _, cx| b.set_query(BoardQuery::default(), cx)))
                 .into_any_element(),
         );

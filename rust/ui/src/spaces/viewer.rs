@@ -194,14 +194,14 @@ impl Render for SpaceViewer {
                 .text_px(12.5)
                 .line_height(px(18.75))
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "This host's desktop opens in its own window: use New window{} above.",
                     if self.direct.is_some() {
                         " or Direct"
                     } else {
                         ""
                     }
-                ))
+                )))
                 .into_any_element(),
         };
         Modal::new("space-viewer-modal", title, move |_, cx: &mut App| {

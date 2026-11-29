@@ -108,7 +108,7 @@ pub fn card_badges(this: &Entity<Extras>, id: &str, cx: &App) -> Vec<AnyElement>
                 .child(
                     div()
                         .truncate()
-                        .child(SharedString::from(labels[i].clone())),
+                        .child(huntaway_a11y::text(SharedString::from(labels[i].clone()))),
                 )
                 .into_any_element(),
         );
@@ -133,11 +133,11 @@ pub fn card_badges(this: &Entity<Extras>, id: &str, cx: &App) -> Vec<AnyElement>
                     11.,
                     color,
                 ))
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "{place} of {}{}",
                     set.len(),
                     if lead { " lead" } else { "" }
-                ))
+                )))
                 .gap(px(4.))
                 .into_any_element(),
         );

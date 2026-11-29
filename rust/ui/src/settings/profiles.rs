@@ -189,7 +189,7 @@ impl SettingsPage {
                                 .py(px(8.))
                                 .text_px(11.5)
                                 .text_color(theme::faint())
-                                .child("Not set up on:")
+                                .child(huntaway_a11y::text("Not set up on:"))
                                 .children(missing.iter().map(|h| {
                                     let (this, host, name) = (this.clone(), h.id.clone(), name.clone());
                                     div()
@@ -262,7 +262,7 @@ impl SettingsPage {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_px(13.).semibold().child("Profiles on this host"))
+                    .child(div().text_px(13.).semibold().child(huntaway_a11y::text("Profiles on this host")))
                     .child(Button::new("add-host-profile").small().icon(Icon::Plus, 13.).label("Add profile").on_click({
                         let (this, host) = (this.clone(), host_s.clone());
                         move |_, window, cx| {
@@ -321,7 +321,7 @@ impl SettingsPage {
                             )
                     }))
                     .when(profiles.is_empty(), |d| {
-                        d.child(div().px(px(16.)).py(px(12.)).text_px(12.5).text_color(theme::faint()).child("No profiles yet."))
+                        d.child(div().px(px(16.)).py(px(12.)).text_px(12.5).text_color(theme::faint()).child(huntaway_a11y::text("No profiles yet.")))
                     }),
             )
             .into_any_element()
@@ -755,9 +755,9 @@ impl Render for ProfileForm {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().text_tw_xs().medium().text_color(theme::muted()).child("Theme tint"))
+                    .child(div().text_tw_xs().medium().text_color(theme::muted()).child(huntaway_a11y::text("Theme tint")))
                     .child(Help::new("help-tint", "Theme tint").child(div().child(
-                        "The board takes on this colour's hue while this profile is the one in the sidebar, in every browser.",
+                        huntaway_a11y::text("The board takes on this colour's hue while this profile is the one in the sidebar, in every browser."),
                     ))),
             )
             .child(
@@ -814,7 +814,7 @@ impl Render for ProfileForm {
             agents.push(
                 Field::new("Agent configs")
                     .help(Help::new("help-agent-configs", "Agent configs").child(div().child(
-                        "The ones its agents can use; projects can pick their own. With more than one, new tasks ask which, starting with the default.",
+                        huntaway_a11y::text("The ones its agents can use; projects can pick their own. With more than one, new tasks ask which, starting with the default."),
                     )))
                     .child(config_picker(&this, &configs, &self.config_ids))
                     .into_any_element(),
@@ -834,7 +834,7 @@ impl Render for ProfileForm {
         agents.push(
             Field::new("Default model")
                 .help(Help::new("help-default-model", "Default model").child(div().child(
-                    "The model its agents run, unless a project or a thread has its own. Blank follows the host's agent defaults.",
+                    huntaway_a11y::text("The model its agents run, unless a project or a thread has its own. Blank follows the host's agent defaults."),
                 )))
                 .child(self.model.clone())
                 .into_any_element(),
@@ -923,7 +923,7 @@ impl Render for ProfileForm {
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .child(div().text_tw_xs().medium().text_color(theme::muted()).child("When a config runs out of usage"))
+                .child(div().text_tw_xs().medium().text_color(theme::muted()).child(huntaway_a11y::text("When a config runs out of usage")))
                 .child(switch(
                     &this,
                     "limit-wait",
@@ -1027,13 +1027,13 @@ impl Render for ProfileForm {
                     div()
                         .text_px(11.5)
                         .text_color(theme::faint())
-                        .child(format!("Couldn't list gh's accounts: {e}"))
+                        .child(huntaway_a11y::text(format!("Couldn't list gh's accounts: {e}")))
                 }))
                 .when(
                     accounts.as_ref().is_some_and(|r| r.is_ok()) && list.is_empty(),
                     |d| {
                         d.child(div().text_px(11.5).text_color(theme::faint()).child(
-                            "gh isn't signed in to any accounts on this host (gh auth login).",
+                            huntaway_a11y::text("gh isn't signed in to any accounts on this host (gh auth login)."),
                         ))
                     },
                 )
@@ -1041,13 +1041,13 @@ impl Render for ProfileForm {
         let github_group = vec![
             Field::new("GitHub account")
                 .help(Help::new("help-github", "GitHub account").child(div().child(
-                    "The account its agents act as on GitHub through their gh tools (pull requests, issues, the API, pushes over HTTPS), from gh's logins on this host. Projects can pick their own.",
+                    huntaway_a11y::text("The account its agents act as on GitHub through their gh tools (pull requests, issues, the API, pushes over HTTPS), from gh's logins on this host. Projects can pick their own."),
                 )))
                 .child(github)
                 .into_any_element(),
             Field::new("Clone folder")
                 .help(Help::new("help-clone", "Clone folder").child(div().child(
-                    "Where Add project's GitHub tab clones repositories on this host, each into a folder named after it.",
+                    huntaway_a11y::text("Where Add project's GitHub tab clones repositories on this host, each into a folder named after it."),
                 )))
                 .child(self.clone_dir.clone())
                 .into_any_element(),
@@ -1068,7 +1068,7 @@ impl Render for ProfileForm {
                         div()
                             .text_tw_xs()
                             .text_color(theme::faint())
-                            .child("Connect it with a personal access token once the profile is created."),
+                            .child(huntaway_a11y::text("Connect it with a personal access token once the profile is created.")),
                     )
                 })
                 .into_any_element(),
@@ -1097,7 +1097,7 @@ impl Render for ProfileForm {
         let mut access_group = vec![
             Field::new("Agents from other profiles")
                 .help(Help::new("help-access", "Agents from other profiles").child(div().child(
-                    "Agents in these profiles can list, read, create and change this profile's projects and tasks with their board tools. Tasks they create here run with this profile's agent configs.",
+                    huntaway_a11y::text("Agents in these profiles can list, read, create and change this profile's projects and tasks with their board tools. Tasks they create here run with this profile's agent configs."),
                 )))
                 .child(access_picker(&this, &board, name_text.trim(), &self.access))
                 .into_any_element(),
@@ -1308,7 +1308,7 @@ fn config_picker(
                         div()
                             .text_px(11.)
                             .text_color(theme::accent())
-                            .child("default"),
+                            .child(huntaway_a11y::text("default")),
                     )
                 })
                 .when(i.is_some_and(|i| i > 0), |d| {
@@ -1320,7 +1320,7 @@ fn config_picker(
                             .text_px(11.)
                             .text_color(theme::faint())
                             .hover(|s| s.text_color(theme::fg()))
-                            .child("Make default")
+                            .child(huntaway_a11y::text("Make default"))
                             .on_click(move |_, _, cx| {
                                 let next: Vec<String> = [id3.clone()]
                                     .into_iter()
@@ -1346,7 +1346,7 @@ fn config_picker(
                 .text_px(12.)
                 .text_color(theme::faint())
                 .child(huntaway_widgets::icon(Icon::Plus, 12., theme::faint()))
-                .child("New config…"),
+                .child(huntaway_a11y::text("New config…")),
         )
         .into_any_element()
 }
@@ -1419,7 +1419,7 @@ fn access_picker(
                 .child(
                     div()
                         .text_color(theme::muted())
-                        .child("Every profile, including ones added later"),
+                        .child(huntaway_a11y::text("Every profile, including ones added later")),
                 )
         })
         .into_any_element()

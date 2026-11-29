@@ -13,6 +13,9 @@
 //   --allow-error <regex>   don't fail on page and console errors that match (repeatable)
 //   --chromium <path>       default $CHROMIUM, else /usr/bin/chromium, else Playwright's own browser
 //                           (`pnpm exec playwright-core install chromium` at the top of the checkout)
+//   --ui gpui               the server serves the GPUI build (rust/web/dist, --ui-dir): the browser gets WebGPU and
+//                           WebGL on SwiftShader, and `goto` waits for the accessibility mirror's first frame, which the
+//                           steps find things in (HE-141)
 //
 // Steps (a <target> is a CSS or Playwright selector if it starts with # . [ // or css= text= role= and so on,
 // or tag[...]; anything else is text, matched case-insensitively against what's shown, then against
@@ -129,17 +132,24 @@ let noShell = false
  * in apps/web), else as without: it has no notifications or push, but it's lighter than the full Chromium, which took
  * the browser checks half as long again on a runner with 2 CPUs.
  */
-export async function launch(chromium = defaultChromium(), { shell = false } = {}) {
+export async function launch(chromium = defaultChromium(), { shell = false, ui = "react" } = {}) {
+  const args = ui === "gpui" ? GPUI_ARGS : []
   if (shell && !noShell) {
     try {
-      return await playwright().chromium.launch({ env: launchOptions(chromium).env })
+      return await playwright().chromium.launch({ env: launchOptions(chromium).env, args })
     } catch (e) {
       if (!/Executable doesn't exist/.test(e.message)) throw e
       noShell = true
     }
   }
-  return playwright().chromium.launch(launchOptions(chromium))
+  return playwright().chromium.launch({ ...launchOptions(chromium), args })
 }
+
+/** The GPUI page's renderer without a GPU: WebGPU on SwiftShader's Vulkan, WebGL2 on SwiftShader (as ui-compare.mjs). */
+export const GPUI_ARGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader"]
+
+/** On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). */
+export const mirrored = (page) => page.waitForFunction(() => Number(document.body?.dataset.a11y) > 0, null, { timeout: 30000 })
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
@@ -158,11 +168,12 @@ export async function open({
   log = console.log,
   browser: shared,
   onMiss,
+  ui = "react",
 } = {}) {
   if (!url) throw new Error("no server URL: pass --env <file|data dir>, or --url and --token (variables set with `. <env file>` aren't exported)")
   const base = url.replace(/\/+$/, "")
   const [width, height] = parseSize(size)
-  const browser = shared ?? (await launch(chromium))
+  const browser = shared ?? (await launch(chromium, { ui }))
   const context = await browser.newContext({ viewport: { width, height }, ...(touch && { hasTouch: true, isMobile: true }) })
   // Signed in before the app's first script runs, so any page can be opened directly. Init scripts run in
   // every frame, and plans render in a sandboxed frame where touching localStorage throws: only the app's own page.
@@ -247,6 +258,7 @@ export async function open({
     switch (verb) {
       case "goto":
         await page.goto(/^https?:/.test(rest) ? rest : base + (rest.startsWith("/") ? rest : `/${rest}`))
+        if (ui === "gpui") await mirrored(page)
         break
       case "click":
       case "rclick":
@@ -370,6 +382,7 @@ function parseArgs(argv) {
     else if (a === "--timeout") o.timeout = Number(val())
     else if (a === "--allow-error") o.allowErrors.push(val())
     else if (a === "--chromium") o.chromium = val()
+    else if (a === "--ui") o.ui = val()
     else if (a === "-f") {
       const f = val()
       const text = fs.readFileSync(f === "-" ? 0 : f, "utf8")

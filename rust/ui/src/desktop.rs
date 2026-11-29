@@ -191,7 +191,7 @@ impl Render for DesktopPane {
             .text_px(12.5)
             .line_height(px(18.75))
             .child(icon(Icon::Monitor, 13., theme::muted()))
-            .child(div().font_weight(gpui::FontWeight::BOLD).child("Desktop"))
+            .child(div().font_weight(gpui::FontWeight::BOLD).child(huntaway_a11y::text("Desktop")))
             .child(
                 div()
                     .min_w_0()
@@ -263,7 +263,7 @@ impl Render for DesktopPane {
                 .pb(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child("Nothing yet: its reads aren't listed, only what it does.")
+                .child(huntaway_a11y::text("Nothing yet: its reads aren't listed, only what it does."))
                 .into_any_element()
         } else {
             div()
@@ -292,7 +292,7 @@ impl Render for DesktopPane {
                                     d.child(
                                         div()
                                             .text_color(theme::muted())
-                                            .child(format!(" · {}", status_name(o.status))),
+                                            .child(huntaway_a11y::text(format!(" · {}", status_name(o.status)))),
                                     )
                                 },
                             ),
@@ -324,7 +324,7 @@ impl Render for DesktopPane {
                 .text_px(11.5)
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(theme::faint())
-                .child("WHAT IT DID"),
+                .child(huntaway_a11y::text("WHAT IT DID")),
         )
         .child(list);
         div()

@@ -499,7 +499,7 @@ impl GuideView {
                         .mb(px(4.))
                         .text_px(12.)
                         .text_color(tw::amber_300())
-                        .child(format!("The diagram couldn't be drawn: {e}")),
+                        .child(huntaway_a11y::text(format!("The diagram couldn't be drawn: {e}"))),
                 )
                 .child(code)
                 .into_any_element(),
@@ -527,7 +527,7 @@ impl GuideView {
                     .line_height(px(16.5))
                     .semibold()
                     .text_color(theme::faint())
-                    .child("ASKED ON THIS PAGE"),
+                    .child(huntaway_a11y::text("ASKED ON THIS PAGE")),
             );
         }
         let can_ask = self.can_ask();
@@ -697,7 +697,7 @@ impl GuideView {
                             .py(px(8.))
                             .text_px(12.5)
                             .text_color(tw::amber_200())
-                            .child(format!("This editor can't be shown: {why}"))
+                            .child(huntaway_a11y::text(format!("This editor can't be shown: {why}")))
                             .into_any_element(),
                     ),
                     Ok(spec) => {
@@ -804,12 +804,12 @@ impl GuideView {
                                 g.set_draft(Some(Draft::default()), cx);
                             })),
                     )
-                    .child("Or select some of its text to ask about that.")
+                    .child(huntaway_a11y::text("Or select some of its text to ask about that."))
                 } else {
-                    d.child("Its thread was deleted, so there is no agent to ask.")
+                    d.child(huntaway_a11y::text("Its thread was deleted, so there is no agent to ask."))
                 }
             })
-            .child(div().ml_auto().child(format!("Written {written}")));
+            .child(div().ml_auto().child(huntaway_a11y::text(format!("Written {written}"))));
         let pick = self.pick.as_ref().map(|p| {
             let origin = self.article.get().map(|b| b.origin).unwrap_or_default();
             let width = self.article.get().map_or(0., |b| f32::from(b.size.width));
@@ -850,7 +850,7 @@ impl GuideView {
                     }
                 }))
                 .child(icon(Icon::MessageCircleQuestion, 13., theme::accent()))
-                .child("Ask about this")
+                .child(huntaway_a11y::text("Ask about this"))
         });
         div()
             .relative()
@@ -894,7 +894,7 @@ impl Render for GuideView {
             let inner: Vec<AnyElement> = if let Some(e) = failed {
                 vec![error_box(e).into_any_element()]
             } else if guide.is_none() {
-                vec![div().child("Loading the guide…").into_any_element()]
+                vec![div().child(huntaway_a11y::text("Loading the guide…")).into_any_element()]
             } else {
                 let mut v = vec![
                     div()
@@ -906,10 +906,10 @@ impl Render for GuideView {
                         .semibold()
                         .text_color(theme::fg())
                         .child(icon(Icon::BookOpen, 16., theme::fg()))
-                        .child("No guide yet")
+                        .child(huntaway_a11y::text("No guide yet"))
                         .into_any_element(),
                     div()
-                        .child("The subject's agent writes it first: it proposes an outline and objectives in the thread, you correct them, and it publishes the guide here. It's read on this tab, with the code it explains in editors you can explore and change, and you can ask about anything in it.")
+                        .child(huntaway_a11y::text("The subject's agent writes it first: it proposes an outline and objectives in the thread, you correct them, and it publishes the guide here. It's read on this tab, with the code it explains in editors you can explore and change, and you can ask about anything in it."))
                         .into_any_element(),
                 ];
                 if let Some(slug) = docs {
@@ -918,7 +918,7 @@ impl Render for GuideView {
                         div()
                             .flex()
                             .flex_wrap()
-                            .child("It refers to a Docs document:\u{a0}")
+                            .child(huntaway_a11y::text("It refers to a Docs document:\u{a0}"))
                             .child(
                                 div()
                                     .id("guide-docs")
@@ -997,7 +997,7 @@ impl Render for GuideView {
                     .cursor_pointer()
                     .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                     .child(icon(Icon::BookOpen, 12., theme::faint()))
-                    .child(format!("Docs: {slug}"))
+                    .child(huntaway_a11y::text(format!("Docs: {slug}")))
             });
             crate::task::section::scroll_column(
                 "guide-pages",
@@ -1013,7 +1013,7 @@ impl Render for GuideView {
                             .line_height(px(16.5))
                             .semibold()
                             .text_color(theme::faint())
-                            .child("GUIDE"),
+                            .child(huntaway_a11y::text("GUIDE")),
                     )
                     .child(list)
                     .children(docs_link),

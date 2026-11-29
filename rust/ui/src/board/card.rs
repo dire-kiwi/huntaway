@@ -150,7 +150,7 @@ fn label_info(l: DocumentLabel) -> (&'static str, &'static str) {
 fn progress_count(env: &CardEnv, compact: bool, p: Progress) -> Div {
     div()
         .flex()
-        .child(format!("{}/{}", p.done, p.total))
+        .child(huntaway_a11y::text(format!("{}/{}", p.done, p.total)))
         .children(words(env, compact, " done"))
 }
 
@@ -165,7 +165,7 @@ fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
                 .child(icon("folder", 11., theme::accent()))
                 .map(|d| match progress {
                     Some(p) if compact => d.child(progress_count(env, compact, p)),
-                    Some(p) => d.child(format!("{}/{} done", p.done, p.total)),
+                    Some(p) => d.child(huntaway_a11y::text(format!("{}/{} done", p.done, p.total))),
                     None => d.children(words(env, compact, "group task")),
                 })
                 .into_any_element(),
@@ -498,10 +498,10 @@ fn card_todos(t: &HTask) -> Div {
                 div()
                     .h(px(stacked_row(CARD_TODOS, 16.5, 2.)))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "({more} more item{})",
                         if more == 1 { "" } else { "s" }
-                    )),
+                    ))),
             )
         })
 }

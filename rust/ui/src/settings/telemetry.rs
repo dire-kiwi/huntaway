@@ -407,7 +407,7 @@ impl SettingsPage {
                                     .on_change(move |v, _, cx| set_agents(if v { "1".into() } else { String::new() }, cx)),
                                 )
                                 .child(div().text_tw_xs().text_color(theme::faint()).child(
-                                    "Claude Code's and Codex's OpenTelemetry events (API requests, tool calls and their times), for the profiles that send, unless a login already sends its own. Without who's logged in, or what tools were given and gave back.",
+                                    huntaway_a11y::text("Claude Code's and Codex's OpenTelemetry events (API requests, tool calls and their times), for the profiles that send, unless a login already sends its own. Without who's logged in, or what tools were given and gave back."),
                                 )),
                         )
                         .children(tested.map(|t| {

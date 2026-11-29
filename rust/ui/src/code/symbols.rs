@@ -53,7 +53,7 @@ pub fn symbol_panel(
             .px(px(12.))
             .py(px(8.))
             .text_color(theme::faint())
-            .child("Searching…")
+            .child(huntaway_a11y::text("Searching…"))
             .into_any_element(),
         other => other.render(|r| {
             let (defs, refs): (Vec<&GitSymbolHit>, Vec<&GitSymbolHit>) =
@@ -68,7 +68,7 @@ pub fn symbol_panel(
                             .pt(px(8.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("Only the first 1,000 lines are shown."),
+                            .child(huntaway_a11y::text("Only the first 1,000 lines are shown.")),
                     )
                 })
                 .child(
@@ -77,7 +77,7 @@ pub fn symbol_panel(
                         .pt(px(12.))
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child("Found by searching for the name as a word, so a definition is a line that looks like one."),
+                        .child(huntaway_a11y::text("Found by searching for the name as a word, so a definition is a line that looks like one.")),
                 )
                 .into_any_element()
         }),
@@ -330,7 +330,7 @@ pub fn outline_panel(
             div()
                 .text_px(12.)
                 .text_color(theme::fg())
-                .child("Symbols in this file")
+                .child(huntaway_a11y::text("Symbols in this file"))
                 .into_any_element(),
             "Close",
             on_close,

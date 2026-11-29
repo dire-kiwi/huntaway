@@ -1337,7 +1337,7 @@ impl Render for NewTask {
 
         // Reads as.
         let mut reads: Vec<AnyElement> =
-            vec![div().mr(px(2.)).child("Reads as").into_any_element()];
+            vec![div().mr(px(2.)).child(huntaway_a11y::text("Reads as")).into_any_element()];
         if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
             reads.push(
                 chip(
@@ -1651,7 +1651,7 @@ impl Render for NewTask {
             )
             .when(facts.task_type == Some("scratch") && facts.project.is_some(), |d| {
                 d.child(div().text_px(12.).line_height(px(18.)).text_color(theme::muted()).child(
-                    "Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge.",
+                    huntaway_a11y::text("Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge."),
                 ))
             })
             .child(
@@ -1724,7 +1724,7 @@ impl Render for NewTask {
                                                 .text_color(theme::muted())
                                                 .id("created")
                                                 .tooltip(huntaway_widgets::tooltip::text(title))
-                                                .child(format!("Created {key}")),
+                                                .child(huntaway_a11y::text(format!("Created {key}"))),
                                         )
                                     }),
                             )

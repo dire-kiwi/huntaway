@@ -101,7 +101,7 @@ pub(crate) fn header(
             }))
         })
         .child(crumb)
-        .child(div().text_color(theme::faint()).text_px(14.).child("/"))
+        .child(div().text_color(theme::faint()).text_px(14.).child(huntaway_a11y::text("/")))
         .child(title)
         .children(action.map(|a| div().ml_auto().child(a)))
 }
@@ -141,10 +141,10 @@ fn learn_title() -> AnyElement {
                 .line_height(px(20.))
                 .semibold()
                 .child(icon(Icon::GraduationCap, 15., theme::accent()))
-                .child("Learn"),
+                .child(huntaway_a11y::text("Learn")),
         )
         .child(Help::new("learn-help", "Learn").child(
-            "An agent teaches you one subject, then questions you on it, one question at a time, until the board's rule says you know it. A subject is a part of a project, where each answer is checked against the code, or anything else you'd like to learn (from the profile's Learn page), where it's checked against sources the agent reads. Each subject has its own thread and record, so you can stop and carry on later, and learn several at once.",
+            huntaway_a11y::text("An agent teaches you one subject, then questions you on it, one question at a time, until the board's rule says you know it. A subject is a part of a project, where each answer is checked against the code, or anything else you'd like to learn (from the profile's Learn page), where it's checked against sources the agent reads. Each subject has its own thread and record, so you can stop and carry on later, and learn several at once."),
         ))
         .into_any_element()
 }
@@ -171,7 +171,7 @@ fn experiment_off(app: &Entity<AppState>) -> AnyElement {
         .flex()
         .justify_center()
         .flex_wrap()
-        .child("Learning is an experiment. Switch it on in\u{a0}")
+        .child(huntaway_a11y::text("Learning is an experiment. Switch it on in\u{a0}"))
         .child(
             div()
                 .id("to-experiments")
@@ -188,9 +188,9 @@ fn experiment_off(app: &Entity<AppState>) -> AnyElement {
                         )
                     })
                 })
-                .child("Settings → Experiments"),
+                .child(huntaway_a11y::text("Settings → Experiments")),
         )
-        .child(".")
+        .child(huntaway_a11y::text("."))
         .into_any_element()])
     .into_any_element()
 }
@@ -587,7 +587,7 @@ impl LearnPage {
                             .cursor_pointer()
                             .on_click(move |_, _, cx| o3(Some(""), cx))
                             .child(icon(Icon::BookOpen, 12., theme::accent()))
-                            .child("Guide")
+                            .child(huntaway_a11y::text("Guide"))
                             .into_any_element()
                     } else {
                         div()
@@ -596,7 +596,7 @@ impl LearnPage {
                             .gap(px(4.))
                             .text_color(theme::faint())
                             .child(icon(Icon::BookOpen, 12., theme::faint()))
-                            .child("No guide yet")
+                            .child(huntaway_a11y::text("No guide yet"))
                             .into_any_element()
                     })
                     .children(docs.map(|slug| {
@@ -611,7 +611,7 @@ impl LearnPage {
                             .cursor_pointer()
                             .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                             .child(icon(Icon::FileText, 12., theme::faint()))
-                            .child("Docs")
+                            .child(huntaway_a11y::text("Docs"))
                     })),
             )
             .into_any_element()
@@ -646,7 +646,7 @@ impl LearnPage {
             let this = cx.entity().downgrade();
             out.push(
                 dashed([div()
-                    .child("No subjects yet. ")
+                    .child(huntaway_a11y::text("No subjects yet. "))
                     .child(
                         div()
                             .id("new-subject-link")
@@ -656,7 +656,7 @@ impl LearnPage {
                             .on_click(move |_, window, cx| {
                                 let _ = this.update(cx, |p, cx| p.open_new(window, cx));
                             })
-                            .child("New subject"),
+                            .child(huntaway_a11y::text("New subject")),
                     )
                     .child(if with_project {
                         " starts one: a part of one of your projects, or anything else, small enough to learn in a few sittings, such as “how a rocket engine’s turbopump works”."
@@ -740,10 +740,10 @@ impl Render for LearnPage {
                             .map_or("another host".to_string(), |h| h.name.clone());
                         vec![
                             dashed([div()
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "{} is on {host}, which hasn't Learning. {WHY_WITHOUT}",
                                     p.name
-                                ))
+                                )))
                                 .into_any_element()])
                             .into_any_element(),
                         ]
@@ -754,7 +754,7 @@ impl Render for LearnPage {
                     vec![
                         div()
                             .text_color(theme::muted())
-                            .child("Loading the project…")
+                            .child(huntaway_a11y::text("Loading the project…"))
                             .into_any_element(),
                     ]
                 };
@@ -806,10 +806,10 @@ impl Render for LearnPage {
                                     .text_px(12.)
                                     .line_height(px(18.))
                                     .text_color(theme::faint())
-                                    .child(format!(
+                                    .child(huntaway_a11y::text(format!(
                                         "Not shown: {name}'s subjects on {names}, which {} Learning. {WHY_WITHOUT}",
                                         if without.len() == 1 { "hasn't" } else { "haven't" }
-                                    ))
+                                    )))
                                     .into_any_element(),
                             );
                     }

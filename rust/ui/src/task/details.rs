@@ -324,14 +324,14 @@ impl TaskView {
                             div()
                                 .min_w_0()
                                 .flex_1()
-                                .child("Set by hand, so it doesn't follow your messages."),
+                                .child(huntaway_a11y::text("Set by hand, so it doesn't follow your messages.")),
                         )
                         .child(
                             div()
                                 .id("unpin-title")
                                 .flex_none()
                                 .hover(|s| s.text_color(theme::fg()))
-                                .child("Unpin")
+                                .child(huntaway_a11y::text("Unpin"))
                                 .on_click(move |_, _, cx| {
                                     this.update(cx, |v, cx| {
                                         v.details.title_err = None;
@@ -359,7 +359,7 @@ impl TaskView {
                             // A line's 19.5px, which GPUI's text would round to 19: 20 ends the section on Chromium's pixel.
                             .min_h(px(20.))
                             .text_color(theme::fg())
-                            .child(SharedString::from(task.title.clone())),
+                            .child(huntaway_a11y::text(SharedString::from(task.title.clone()))),
                     )
                     .children(unpin)
                     .children(self.details.title_err.clone().map(red_box))
@@ -449,7 +449,7 @@ impl TaskView {
                             div()
                                 .text_px(11.5)
                                 .text_color(alpha(tw::amber_200(), 0.9))
-                                .child("It was changed while you were editing it: saving replaces that change."),
+                                .child(huntaway_a11y::text("It was changed while you were editing it: saving replaces that change.")),
                         )
                     })
                     .children(self.details.desc_err.clone().map(error))
@@ -697,7 +697,7 @@ impl TaskView {
                 .items_center()
                 .gap(px(8.))
                 .text_px(12.)
-                .child(div().text_color(theme::faint()).child("Resolution"))
+                .child(div().text_color(theme::faint()).child(huntaway_a11y::text("Resolution")))
                 .child(seg)
         });
         let body = div()
@@ -1511,7 +1511,7 @@ impl TaskView {
                                     .flex_none()
                                     .text_px(11.)
                                     .text_color(theme::status(huntaway_widgets::Status::Done))
-                                    .child("merged"),
+                                    .child(huntaway_a11y::text("merged")),
                             )
                         })
                         .when(!list_only, |r| {
@@ -1550,7 +1550,7 @@ impl TaskView {
             && !matches!(task.status, Status::Done | Status::ReadyForMerge)
         {
             body = body.child(div().text_px(12.).text_color(theme::faint()).child(
-                "Moved to In progress, it waits for these to be merged before its agent starts.",
+                huntaway_a11y::text("Moved to In progress, it waits for these to be merged before its agent starts."),
             ));
         }
         let candidates = model::dependency_candidates(board, task);
@@ -1723,7 +1723,7 @@ impl TaskView {
             list = list.child(
                 div()
                     .text_color(theme::faint())
-                    .child(format!("and {} more", checks.more_failed)),
+                    .child(huntaway_a11y::text(format!("and {} more", checks.more_failed))),
             );
         }
         let sent = self.details.sent_head.as_deref() == Some(checks.head.as_str());
@@ -1747,10 +1747,10 @@ impl TaskView {
                             div()
                                 .flex()
                                 .gap(px(4.))
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "{n} check{} failed on",
                                     if n == 1 { "" } else { "s" }
-                                ))
+                                )))
                                 .child(
                                     div()
                                         .mono()
@@ -1780,7 +1780,7 @@ impl TaskView {
                                 div()
                                     .text_px(11.)
                                     .text_color(theme::muted())
-                                    .child("Sent to the agent"),
+                                    .child(huntaway_a11y::text("Sent to the agent")),
                             )
                         })
                         .when(checks.pending > 0, |d| {
@@ -1789,7 +1789,7 @@ impl TaskView {
                                     .ml_auto()
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(format!("{} still running", checks.pending)),
+                                    .child(huntaway_a11y::text(format!("{} still running", checks.pending))),
                             )
                         }),
                 )
@@ -2076,7 +2076,7 @@ impl TaskView {
                     "Session",
                     match &task.session_id {
                         Some(s) => div().mono().text_px(11.).child(s.clone()),
-                        None => div().child("—"),
+                        None => div().child(huntaway_a11y::text("—")),
                     },
                 ))
                 .child(row(
@@ -2265,10 +2265,10 @@ impl TaskView {
                                 } else {
                                     gpui::Hsla::from(tw::red_300())
                                 })
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "Worktree {}",
                                     task.worktree_state.as_str().replace('_', " ")
-                                )),
+                                ))),
                         )
                     })
                     .children(
@@ -2321,7 +2321,7 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
     let right = div()
         .text_px(11.5)
         .text_color(theme::faint())
-        .child(format!("{done}/{}", task.todos.len()))
+        .child(huntaway_a11y::text(format!("{done}/{}", task.todos.len())))
         .into_any_element();
     Some(section("Todo list", Some(right), Some(list.into_any_element())).into_any_element())
 }

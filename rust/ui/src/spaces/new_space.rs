@@ -168,7 +168,7 @@ impl Render for NewSpace {
                             "new-space-direct",
                             self.direct,
                             div().child(
-                                "Direct link: reachable on this host's network, not only through the board",
+                                huntaway_a11y::text("Direct link: reachable on this host's network, not only through the board"),
                             ),
                         )
                         .on_change(move |v, _, cx| {

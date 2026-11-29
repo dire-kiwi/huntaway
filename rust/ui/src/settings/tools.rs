@@ -193,7 +193,7 @@ impl SettingsPage {
                                             )
                                         }),
                                     )
-                                    .child("Allow all tools"),
+                                    .child(huntaway_a11y::text("Allow all tools")),
                             )
                         })
                         .when(editable, |d| {
@@ -227,7 +227,7 @@ impl SettingsPage {
                             .gap(px(6.))
                             .text_px(11.5)
                             .text_color(theme::faint())
-                            .child("On by default in")
+                            .child(huntaway_a11y::text("On by default in"))
                             .children(profiles.iter().map(|(pid, pname)| {
                                 let on = is_on(pid, &id);
                                 let (run, pid, item_id) = (run.clone(), pid.clone(), id.clone());
@@ -325,7 +325,7 @@ impl SettingsPage {
                         .p(px(16.))
                         .text_px(12.5)
                         .text_color(theme::faint())
-                        .child("No global skills or MCP servers on this host yet.")
+                        .child(huntaway_a11y::text("No global skills or MCP servers on this host yet."))
                         .into_any_element(),
                 );
             }
@@ -395,11 +395,11 @@ impl SettingsPage {
                                                                 .medium()
                                                                 .child(huntaway_widgets::icon(Icon::GitBranch, 12., theme::faint()))
                                                                 .child(div().truncate().child(name.clone()))
-                                                                .child(div().text_px(11.5).text_color(theme::faint()).child(format!(
+                                                                .child(div().text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                                                                     "{} skill{}",
                                                                     in_src.len(),
                                                                     if in_src.len() == 1 { "" } else { "s" }
-                                                                ))),
+                                                                )))),
                                                         )
                                                         .child(
                                                             div()
@@ -448,9 +448,9 @@ impl SettingsPage {
                                         ),
                                 )
                                 .children(src["error"].as_str().map(|e| {
-                                    div().text_px(11.5).text_color(theme::tw::red_400()).child(format!(
+                                    div().text_px(11.5).text_color(theme::tw::red_400()).child(huntaway_a11y::text(format!(
                                         "The last update failed, so these skills are as they were: {e}"
-                                    ))
+                                    )))
                                 })),
                         )
                         .children(in_src.into_iter().enumerate().map(|(n, i)| row(i, n + 1)))
@@ -469,7 +469,7 @@ impl SettingsPage {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .child("Built into the board")
+                            .child(huntaway_a11y::text("Built into the board"))
                             .child(Help::new("help-builtin", "About the built-in skills").children(help_text(&[
                                 "These come with the board and can't be edited. Every learning thread has them, whatever is switched on here.",
                                 "Other tasks have them only where they're switched on. A skill of yours with the same name takes the place of one.",
@@ -494,7 +494,7 @@ impl SettingsPage {
                 Some(vec![
                     div()
                         .child(
-                            "Each profile switches them on or off by default for its projects, and a project can override that in its settings, or add its own.",
+                            huntaway_a11y::text("Each profile switches them on or off by default for its projects, and a project can override that in its settings, or add its own."),
                         )
                         .into_any_element(),
                     help_code(&[

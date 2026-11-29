@@ -532,7 +532,7 @@ impl Analytics {
                     },
                 ))
             })
-            .child(text(14., 21.).flex_none().semibold().child("Analytics"))
+            .child(text(14., 21.).flex_none().semibold().child(huntaway_a11y::text("Analytics")))
             .child(segmented(
                 "analytics-tab",
                 TABS.iter()
@@ -549,7 +549,7 @@ impl Analytics {
                 d.child(
                     text(11.5, 17.25)
                         .text_color(theme::faint())
-                        .child("Loading…"),
+                        .child(huntaway_a11y::text("Loading…")),
                 )
             })
     }
@@ -633,7 +633,7 @@ impl Analytics {
                         .px(px(6.))
                         .text_size(px(12.5))
                         .text_color(theme::fg())
-                        .child(format!("{:02}/{:02}/{}", p.month, p.day, p.year))
+                        .child(huntaway_a11y::text(format!("{:02}/{:02}/{}", p.month, p.day, p.year)))
                 };
                 row = row.child(
                     div()
@@ -643,7 +643,7 @@ impl Analytics {
                         .text_size(px(12.))
                         .text_color(theme::faint())
                         .child(date(&self.custom.from))
-                        .child("to")
+                        .child(huntaway_a11y::text("to"))
                         .child(date(&self.custom.to)),
                 );
             } else {

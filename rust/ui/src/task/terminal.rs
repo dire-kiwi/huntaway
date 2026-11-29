@@ -493,9 +493,9 @@ impl TerminalPane {
                     .text_color(theme::faint())
                     .when(self.conn == Conn::Connecting, |d| {
                         d.child(huntaway_widgets::loading::spinner(12., theme::faint()))
-                            .child("Connecting…")
+                            .child(huntaway_a11y::text("Connecting…"))
                     })
-                    .when(self.conn == Conn::Open, |d| d.child("tmux")),
+                    .when(self.conn == Conn::Open, |d| d.child(huntaway_a11y::text("tmux"))),
             )
             .child(restart)
             .child(end)
@@ -576,10 +576,10 @@ impl Render for TerminalPane {
                 .text_center()
                 .text_px(13.)
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "Terminal unavailable: {}",
                     s.reason.as_deref().unwrap_or("unknown reason")
-                ))
+                )))
                 .into_any_element();
         }
         let _ = window;

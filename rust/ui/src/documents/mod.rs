@@ -308,7 +308,7 @@ impl DocumentView {
                         .gap(px(6.))
                         .text_color(theme::muted())
                         .child(huntaway_widgets::status::running_dot())
-                        .child("Writing…"),
+                        .child(huntaway_a11y::text("Writing…")),
                 )
             })
             .when(self.picked.is_some(), |d| {
@@ -318,7 +318,7 @@ impl DocumentView {
                         .id("doc-latest")
                         .text_color(theme::accent())
                         .hover(|s| s.underline())
-                        .child("Back to the latest")
+                        .child(huntaway_a11y::text("Back to the latest"))
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |d, cx| d.pick(None, cx));
                         }),
@@ -403,9 +403,9 @@ impl DocumentView {
                         .text_px(13.)
                         .line_height(px(19.5))
                         .text_color(theme::muted())
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "This task has no {label} here: its agent publishes it with docs, and gives you the link in the thread."
-                        )),
+                        ))),
                 )
                 .into_any_element();
         };
@@ -503,7 +503,7 @@ impl DocumentView {
                             .id("doc-show-source")
                             .text_color(theme::accent())
                             .hover(|s| s.underline())
-                            .child("Show its source")
+                            .child(huntaway_a11y::text("Show its source"))
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |d, cx| {
                                     d.source = true;
@@ -587,7 +587,7 @@ impl Render for DocumentView {
                     .gap(px(4.))
                     .hover(|s| s.text_color(theme::fg()))
                     .child(icon(Icon::MessagesSquare, 12., theme::muted()))
-                    .child("Thread")
+                    .child(huntaway_a11y::text("Thread"))
                     .on_click(move |_, w, cx| show(w, cx)),
             );
         let overlay = div().flex_none().child(row).child(self.composer.clone());

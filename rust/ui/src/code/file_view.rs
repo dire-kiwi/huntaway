@@ -266,7 +266,7 @@ impl Render for CodeLines {
                                         f(n + 1, window, cx)
                                     }
                                 })
-                                .child(SharedString::from((n + 1).to_string())),
+                                .child(huntaway_a11y::text(SharedString::from((n + 1).to_string()))),
                         )
                         .into_any_element()
                 })

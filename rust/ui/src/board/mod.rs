@@ -1204,7 +1204,7 @@ fn pen_tabs(total: usize, narrow: bool) -> impl IntoElement {
                 .px(px(10.))
                 .border_b_2()
                 .border_color(theme::accent())
-                .child(text(12.5, 18.75).child("All"))
+                .child(text(12.5, 18.75).child(huntaway_a11y::text("All")))
                 .child(
                     text(11., 16.5)
                         .text_color(theme::faint())
@@ -1231,7 +1231,7 @@ fn pen_tabs(total: usize, narrow: bool) -> impl IntoElement {
                 .line_height(px(16.))
                 .text_color(theme::muted())
                 .child(icon("messages-square", 14., theme::muted()))
-                .when(!narrow, |d| d.child("Pens thread")),
+                .when(!narrow, |d| d.child(huntaway_a11y::text("Pens thread"))),
         )
 }
 
@@ -1284,7 +1284,7 @@ impl Render for TaskBoard {
             View::Triage => div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child("Triage is not yet on this server: it comes with threads.")
+                .child(huntaway_a11y::text("Triage is not yet on this server: it comes with threads."))
                 .into_any_element(),
             // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
@@ -1294,7 +1294,7 @@ impl Render for TaskBoard {
                     div()
                         .p(px(32.))
                         .text_color(theme::muted())
-                        .child("The graph view of this board comes with G2.3.")
+                        .child(huntaway_a11y::text("The graph view of this board comes with G2.3."))
                         .into_any_element()
                 }),
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
