@@ -10,8 +10,8 @@
 //! - `delete_project`, `delete_profile` refuse (TODO R2.1, R2.2: `Profiles.delete`, `Projects.delete`).
 //! - `stop_leftovers`, `hold_project`, `record_fingerprint` do nothing, as `huntaway-git`'s defaults (TODO R2.3's
 //!   `Leftovers`, R7.14's `Relocation`, R2.2's `Projects`); `forget_checkpoints` is the checkpoints'.
-//! - GitHub is `NoGitHub` (TODO R5.3: `GithubRemote`), and the worktree lock is the area's own `KeyedLock` until the
-//!   server has one for every area.
+//! - GitHub is gh's (R5.3, [`GitHub`]); the worktree lock is the area's own `KeyedLock` until the server has one for
+//!   every area.
 
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -19,7 +19,13 @@ use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskN
 use huntaway_git::changes_tab::ChangesTab;
 use huntaway_git::checkpoints::Checkpoints;
 use huntaway_git::files_tab::FilesTab;
-use huntaway_git::github_access::{BoxFut, NoGitHub};
+use huntaway_git::github::access::GitHubAccessLive;
+use huntaway_git::github::gh::{Gh, GhConfig};
+use huntaway_git::github::merged_watcher::MergedWatcher;
+use huntaway_git::github::pr_watch::PrWatch;
+use huntaway_git::github::pull_requests::PullRequests;
+use huntaway_git::github::repos::GithubRepos;
+use huntaway_git::github_access::BoxFut;
 use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
@@ -120,8 +126,19 @@ impl Board for ServerBoard {
     }
 }
 
+/// The github area's services (`GithubLive`, `PullRequests`, `PrWatch`, `MergedWatcher`).
+pub struct GitHub {
+    pub gh: Arc<Gh>,
+    pub prs: Arc<PrWatch>,
+    pub pull_requests: Arc<PullRequests>,
+    pub merged: Arc<MergedWatcher>,
+    pub repos: Arc<GithubRepos>,
+}
+
 /// The git area's services.
 pub struct GitArea {
+    /// The github area's (R5.3).
+    pub github: GitHub,
     pub board: Arc<ServerBoard>,
     pub base: Arc<TaskBase>,
     pub worktrees: Arc<Worktrees>,
@@ -135,19 +152,42 @@ impl GitArea {
         config: &ServerConfig,
         db: Arc<Db>,
         threads: Arc<huntaway_threads::threads::Threads>,
+        areas: Arc<huntaway_board::Areas>,
     ) -> GitArea {
         let home = config.home.to_string_lossy().into_owned();
         let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone(), threads));
         let git = Git::new(config.agent_env());
+        // R5.3: GitHub through gh, as each task's account (`GithubLive`).
+        let gh = Arc::new(Gh::new(GhConfig::of(config), git.clone()));
         let base = Arc::new(TaskBase::new(
             git.clone(),
-            Arc::new(NoGitHub),
+            Arc::new(GitHubAccessLive { gh: gh.clone() }),
             Reads::new(db.clone()),
             board.clone(),
             home.clone(),
-            None,
+            config
+                .ssh_config
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
         ));
         let worktrees = Worktrees::new(base.clone(), KeyedLock::new());
+        let prs = Arc::new(PrWatch::new(gh.clone(), base.clone()));
+        let github = GitHub {
+            pull_requests: Arc::new(PullRequests::new(gh.clone(), base.clone(), areas.clone())),
+            // Whether its agent runs: the task's `running` column until `main.rs` gives it the runs area's.
+            merged: Arc::new(MergedWatcher::new(
+                prs.clone(),
+                worktrees.clone(),
+                areas,
+                Arc::new({
+                    let reads = Reads::new(db.clone());
+                    move |id: &str| reads.task(id).is_some_and(|t| t.running)
+                }),
+            )),
+            repos: Arc::new(GithubRepos::new(gh.clone())),
+            prs,
+            gh,
+        };
         let checkpoints = Checkpoints::new(
             git,
             db,
@@ -157,6 +197,7 @@ impl GitArea {
         );
         let _ = board.checkpoints.set(Arc::downgrade(&checkpoints));
         GitArea {
+            github,
             changes: ChangesTab::new(base.clone()),
             files: FilesTab::new(base.clone()),
             board,

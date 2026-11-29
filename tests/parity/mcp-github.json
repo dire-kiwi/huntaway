@@ -1,0 +1,34 @@
+{
+  "accounts": [
+    { "host": "github.com", "login": "octo", "token": "tok-octo", "active": true },
+    { "host": "github.com", "login": "second", "token": "tok-second" },
+    { "host": "acme.ghe.com", "login": "Octo-Cat", "token": "tok-acme" }
+  ],
+  "orgs": { "octo": ["acme"] },
+  "repos": {
+    "octo/hunt": { "description": "The board", "pushed_at": "2026-11-01T00:00:00Z" },
+    "octo/old": { "private": true, "archived": true, "pushed_at": "2025-01-01T00:00:00Z" },
+    "acme/hunting-tools": { "fork": true, "pushed_at": "2026-10-01T00:00:00Z", "contributors": ["octo"] },
+    "acme/other": { "pushed_at": null, "collaborators": ["octo"] },
+    "o/r": {
+      "pulls": [
+        {
+          "number": 1,
+          "title": "PR 1",
+          "body": "",
+          "state": "OPEN",
+          "head": "x",
+          "base": "main",
+          "checks": [{ "name": "ci", "state": "PENDING", "bucket": "pending" }]
+        },
+        { "number": 6, "title": "PR 6", "body": "", "state": "MERGED", "head": "a", "base": "main", "stack": 4, "merged_at": "2026-11-09T00:00:00Z" },
+        { "number": 7, "title": "PR 7", "body": "", "state": "OPEN", "head": "b", "base": "a", "stack": 4 },
+        { "number": 8, "title": "PR 8", "body": "", "state": "OPEN", "head": "c", "base": "b", "stack": 5 },
+        { "number": 9, "title": "PR 9", "body": "", "state": "OPEN", "head": "d", "base": "main" }
+      ],
+      "stacks": { "4": [6, 7], "5": [7, 8] },
+      "issues": [{ "number": 20, "title": "Bug", "body": "it breaks", "state": "OPEN" }],
+      "runs": [{ "databaseId": 5, "workflowName": "ci", "headBranch": "x", "status": "completed", "conclusion": "failure", "log": "the log" }]
+    }
+  }
+}

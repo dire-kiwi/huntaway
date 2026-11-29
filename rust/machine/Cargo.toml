@@ -3,7 +3,7 @@ name = "huntaway-machine"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Huntaway's areas that drive this machine (apps/server/src/{terminal,desktop,spaces,browser,speech}); speech and terminal so far"
+description = "Huntaway's areas that drive this machine (apps/server/src/{terminal,desktop,spaces,browser,speech}); speech, terminal and browser so far"
 
 [dependencies]
 huntaway-protocol = { path = "../protocol" }
@@ -23,9 +23,18 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # R7.1: the terminals' pty (openpty, ioctl, setsid) and their tickets.
 libc = "0.2"
 getrandom = "0.3"
+# R7.7: the browser's tools go on the board's MCP servers (machine is below mcp in the dependency order); addresses
+# through `browser_url`, a desktop pane's parts through `PaneJoin`, pages through `html_render`.
+huntaway-mcp = { path = "../mcp" }
+huntaway-shared = { path = "../shared" }
+# R7.7: screencast frames and screenshots are base64; Chrome for Testing's zip is checked against its SHA-256.
+base64 = "0.22"
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"
-sha2 = "0.10"
 chrono = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+# R7.7: the browser's tests call its tools as a run does, through the dispatcher.
+huntaway-runs = { path = "../runs" }
+uuid = { workspace = true }

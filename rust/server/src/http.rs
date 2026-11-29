@@ -1,6 +1,7 @@
 //! The HTTP edge (apps/server/src/Main.ts `RoutesLive`, http/routes.ts; docs/plan/05-protocol.md, Plain HTTP): RPC
 //! over a websocket and over HTTP POST on `/api/rpc`, `GET /api/health`, a JSON 404 for any other `/api` path, the
-//! built UI for everything else; a task's terminal on `GET /api/terminal/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
+//! built UI for everything else; a task's terminal on `GET /api/terminal/<ticket>`, its browser on
+//! `GET /api/browser/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
 //! answered 413.
 
 use std::sync::Arc;
@@ -38,6 +39,7 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
             "/api/terminal/{ticket}",
             axum::routing::get(terminal_socket),
         )
+        .route("/api/browser/{ticket}", axum::routing::get(browser_socket))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -280,8 +282,71 @@ async fn terminal_socket(
     }
 }
 
+/// `GET /api/browser/<ticket>?width=&height=&url=` (apps/server/src/http/browser.ts): a task's browser as a websocket,
+/// opened by a ticket from `browser.open` (a viewer of its headless page's stream) or `browser.pane` (the desktop app's
+/// pane handing its <webview> to the server). A bad ticket is answered 403 before the upgrade.
+async fn browser_socket(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path(ticket): axum::extract::Path<String>,
+    request: Request,
+) -> Response {
+    use huntaway_machine::browser::{DEFAULT_SIZE, ViewQuery};
+    let query = request.uri().query().unwrap_or("");
+    let first = |key: &str| {
+        url::form_urlencoded::parse(query.as_bytes())
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    };
+    // `Number(v)`, when it's a positive number; else the default.
+    let int = |v: Option<String>, fallback: i64| {
+        v.and_then(|v| {
+            let t = v.trim();
+            if t.is_empty() {
+                Some(0.0)
+            } else {
+                t.parse::<f64>().ok()
+            }
+        })
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .map_or(fallback, |n| n.round() as i64)
+    };
+    let view = ViewQuery {
+        width: int(first("width"), DEFAULT_SIZE.width),
+        height: int(first("height"), DEFAULT_SIZE.height),
+        url: first("url").filter(|u| !u.is_empty()),
+    };
+    let serve = match server.browsers.prepare(&ticket) {
+        Ok(s) => s,
+        Err(_) => {
+            return json(
+                StatusCode::FORBIDDEN,
+                serde_json::json!({ "error": "no such browser ticket, or it expired" }).to_string(),
+            );
+        }
+    };
+    let (mut parts, _) = request.into_parts();
+    match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+        Ok(upgrade) => upgrade
+            .max_message_size(MAX_BODY)
+            .on_upgrade(move |socket| {
+                relay_socket(socket, move |from, to| serve.run(view, from, to))
+            }),
+        Err(rejection) => rejection.into_response(),
+    }
+}
+
 /// The terminal's websocket as the channels `Attach::run` relays.
 async fn terminal_session(attach: Attach, socket: WebSocket) {
+    relay_socket(socket, move |from, to| attach.run(from, to)).await;
+}
+
+/// A websocket as a pair of channels for `run` (its frames in, what it sends out), until `run` ends; a close frame
+/// `run` sends ends the socket with its code and reason, and the socket closes once `run` is done.
+async fn relay_socket<F, Fut>(socket: WebSocket, run: F)
+where
+    F: FnOnce(mpsc::Receiver<Incoming>, mpsc::Sender<Outgoing>) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
     let (mut sink, mut stream) = socket.split();
     let (incoming, from) = mpsc::channel::<Incoming>(64);
     let (to, mut outgoing) = mpsc::channel::<Outgoing>(64);
@@ -318,7 +383,7 @@ async fn terminal_session(attach: Attach, socket: WebSocket) {
             }
         }
     });
-    attach.run(from, to).await;
+    run(from, to).await;
     let _ = writer.await;
     reader.abort();
 }
