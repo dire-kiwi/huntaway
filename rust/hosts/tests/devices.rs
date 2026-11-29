@@ -67,9 +67,9 @@ fn pairs_one_phone_per_pin_keeps_its_token_as_a_hash_only_and_knows_the_token() 
         listed
             .devices
             .iter()
-            .map(|d| d.id.clone())
+            .map(|d| d.id.as_str())
             .collect::<Vec<_>>(),
-        [paired.device.id.clone()]
+        [paired.device.id.as_str()]
     );
     assert!(listed.pairing.is_none());
     let row =
