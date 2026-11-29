@@ -78,6 +78,15 @@ impl Layout {
             .map_or(self.line_height, |row| row.y + self.line_height)
     }
 
+    /// The top of the box a browser gives the caret at `offset` (an inline box's `offsetTop`: the line's top and half
+    /// its leading), from the top of the text.
+    pub fn caret_top(&self, offset: usize, font_size: Pixels) -> Pixels {
+        let Some(row) = self.rows.get(self.row_of(offset)) else {
+            return px(0.);
+        };
+        row.y * 2. + self.line_height - self.caret_bottom(offset, font_size)
+    }
+
     pub fn caret_bottom(&self, offset: usize, font_size: Pixels) -> Pixels {
         let Some(row) = self.rows.get(self.row_of(offset)) else {
             return self.line_height;

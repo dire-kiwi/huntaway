@@ -28,6 +28,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod page;
 mod router;
@@ -95,6 +96,7 @@ pub fn start() {
         // task view until the board's shell opens tasks from its cards.
         Some("task") => {
             let Some(url) = server else { return };
+            let attach = param("attach"); // G3.4 hook
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {
@@ -103,7 +105,9 @@ pub fn start() {
                     }
                     let client = huntaway_ui::live::connect(cx, url, token);
                     auth::start(&client, &store);
-                    huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
+                    composer::start(&store, cx); // G3.4 hook
+                    let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
+                    huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
                 });
             return;
         }
@@ -184,6 +188,7 @@ pub fn start() {
                 return;
             };
             let client = huntaway_ui::live::connect(cx, url, token);
+            composer::start(&store, cx); // G3.4 hook
             extras::start(
                 &view,
                 Some(client.clone()),

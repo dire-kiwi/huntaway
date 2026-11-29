@@ -993,19 +993,43 @@ impl TextInput {
             layout.point_for(start).x,
             // Chrome's list lands on the whole pixel above.
             (if menu.completions.below_line {
-                layout.line_bottom(start)
+                // caretRect's: the caret's box's top and a line's height.
+                layout.caret_top(start, self.style.font_size) + self.style.line_height
             } else {
                 layout.caret_bottom(start, self.style.font_size)
             } + px(2.))
             .floor(),
         );
-        let anchor = layout.bounds.origin - layout.scroll + at;
+        let mut anchor = layout.bounds.origin - layout.scroll + at;
+        // A list under the caret's line goes over it where there's more room there and not enough under it
+        // (RefCompletion.tsx's `RefMenu`): as tall as it can be there, from 80 to 280.
+        let mut corner = gpui::Anchor::TopLeft;
+        let mut max_h = px(280.);
+        if menu.completions.below_line {
+            let top = layout.bounds.origin.y - layout.scroll.y
+                + layout.caret_top(start, self.style.font_size);
+            let below = window.viewport_size().height - (anchor.y - px(2.)) - px(10.);
+            let above = top - px(10.);
+            let rows = menu.completions.items.len() as f32 * 26.75
+                + if menu.completions.title.is_some() {
+                    26.
+                } else {
+                    0.
+                };
+            let tall = px(rows + 10.);
+            let up = tall > below && above > below;
+            max_h = (if up { above } else { below }).min(px(280.)).max(px(80.));
+            if up {
+                corner = gpui::Anchor::BottomLeft;
+                anchor.y = top - px(2.);
+            }
+        }
         let shadow = MenuColors::shadow();
         let list = div()
             .id("completions")
             .occlude()
             .w(menu.completions.width)
-            .max_h(px(280.))
+            .max_h(max_h)
             .overflow_y_scroll()
             .track_scroll(&self.menu_scroll)
             .rounded_lg()
@@ -1051,8 +1075,12 @@ impl TextInput {
             })
             .children(menu.completions.items.iter().enumerate().map(|(i, item)| {
                 let lit = i == menu.lit;
+                // Chromium's rows are 26.75 high (`py-1` round a line of 18.75), each edge on the nearest pixel: so
+                // many whole-pixel rows of 27 would drift down the list.
+                let edge = |k: usize| (k as f32 * 26.75 + 0.001).round();
                 div()
                     .id(i)
+                    .h(px(edge(i + 1) - edge(i)))
                     .flex()
                     .items_center()
                     .gap_2()
@@ -1114,6 +1142,7 @@ impl TextInput {
             deferred(
                 anchored()
                     .position(anchor)
+                    .anchor(corner)
                     .snap_to_window_with_margin(px(8.))
                     .child(list),
             )

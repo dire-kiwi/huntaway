@@ -88,32 +88,17 @@ pub fn thread_view(
 }
 
 /// The composer under a tab (the thread's, kept under every other tab): what is typed in it goes to the task's agent.
-/// `placeholder` is the field's own for a kind of thread (the assistant's…), else the composer's.
-///
-/// G3.4 replaces this with the composer; until then it's its empty look.
+/// `placeholder` is the field's own for a kind of thread (the assistant's…), else the composer's. G3.4's
+/// ([`crate::composer`]).
 pub fn composer_view(
-    _client: &Client,
-    _host: &str,
+    client: &Client,
+    host: &str,
     task: &Task,
     placeholder: Option<&'static str>,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let can_start_empty = !task.running && task.session_id.is_none();
-    let placeholder = placeholder.unwrap_or(if can_start_empty {
-        "Add extra instructions, or press Enter to start"
-    } else {
-        "Reply to the agent…"
-    });
-    let session = match &task.session_id {
-        Some(s) => format!("session {}", s.chars().take(8).collect::<String>()),
-        None => "new session".into(),
-    };
-    cx.new(|_| slots::ComposerPlaceholder {
-        placeholder: placeholder.into(),
-        session: session.into(),
-    })
-    .into()
+    crate::composer::composer_view(client, host, task, placeholder, window, cx)
 }
 
 /// The composer's placeholder for a kind of thread (TabContent.tsx's `placeholder`).
