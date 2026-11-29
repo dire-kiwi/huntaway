@@ -154,3 +154,7 @@ pub fn merge_request_text(rows: &[Task], input: &MergeRequestInput<'_>) -> Resul
     }
     Ok(text)
 }
+
+#[cfg(test)]
+#[path = "request_tests.rs"]
+mod tests;
