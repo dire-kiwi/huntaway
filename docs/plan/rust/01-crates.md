@@ -142,6 +142,19 @@ rows and publish its events, checked against folders the TS server made (`rust/s
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
 `settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
 
+#### As built in R2.2 to R2.4: the board's writes
+
+`huntaway-board` (`rust/board`) holds what the board's areas write. What its services share is one struct,
+`huntaway_board::Areas` (the database, `KeyedLock`, the reactor's `Changes`, the data folder, home, `Proc`,
+`--no-agents`), built in `rpc::Server::new` and reached as `call.server.areas`; each area adds its methods in an
+`impl Areas` block of its own module (`tasks::service`, `projects`, `pens`, `attachments`, `tasks::dependencies`), so
+an area is a module, not a field. A method returns `Result<_, huntaway_board::Fail>` (the contract's `RpcError`, or a
+defect), which an RPC file maps to the server's `board::Fail` (`rpc::pens::board_fail`). A change runs as the
+TypeScript's does: `self.locks.lock(LockKey::Task(id)).await`, then `self.db.tx(|tx| …)` reading, deciding (the pure
+rules), writing and `tx.emit`ting, then `self.changes.offer(…)` after the commit. `huntaway_board::wire` has the rows'
+wire conversions the writes give back, the same as `board.rs`'s reads (which R1.4 moves here: they should then share
+them). `huntaway_board::git` is the little of the system git the projects area and sets run, until `huntaway-git`.
+
 ## The toolchain and Cranelift
 
 ```toml
