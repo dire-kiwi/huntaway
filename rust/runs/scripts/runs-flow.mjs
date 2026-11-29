@@ -190,6 +190,8 @@ const normal = (v) =>
           .replace(TIME, "<time>")
           .replace(/stream:[^"]*/u, "stream:<id>")
           .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
+          // When a fake limit resets: the fake says so from its clock.
+          .replace(/resets \d{1,2}:\d\d(am|pm)/gu, "resets <clock>")
           // Commits: each host's run makes its own.
           .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
           .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
