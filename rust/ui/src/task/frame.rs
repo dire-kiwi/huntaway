@@ -35,6 +35,9 @@ pub struct TaskPanel {
     pub any_page: bool,
     /// Where the page was when the mouse was pressed outside the side panel (see its `on_mouse_up_out`).
     pressed_from: Option<String>,
+    /// The task the panel shows: when it changes (another, or none), a subagent's thread shown in it is left, so
+    /// the task opens again on its main thread (Thread.tsx's subagent view is the open panel's).
+    shown_task: Option<String>,
     _follow: gpui::Task<()>,
 }
 
@@ -79,6 +82,7 @@ impl TaskPanel {
             on_drawn: None,
             any_page: false,
             pressed_from: None,
+            shown_task: None,
             _follow: follow,
         }
     }
@@ -192,6 +196,11 @@ impl Render for TaskPanel {
                 }
                 this.close(this.modal.is_some());
             }));
+        let shown = panel.as_ref().map(|p| p.task_id.clone());
+        if shown != self.shown_task {
+            self.shown_task = shown;
+            crate::thread::leave_subagent(cx);
+        }
         let Some(panel) = panel else {
             self.panel = None;
             return self.with_modal(root, modal_id, vw, vh, narrow, window, cx);

@@ -985,7 +985,10 @@ impl TaskView {
             .flex_none()
             .border_b_1()
             .border_color(theme::line())
-            .child(row)
+            // The title's row, the h1's parent (what's beside the title is in it, a row of its own isn't).
+            .child(
+                row.a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).key("title-row")),
+            )
             .children(second)
             .children(err)
             .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Banner))

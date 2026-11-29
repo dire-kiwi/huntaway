@@ -1039,6 +1039,17 @@ pub fn back_from_subagent(cx: &mut App) -> bool {
     view.update(cx, |v, cx| v.back(cx))
 }
 
+/// The main thread again where a subagent's own thread is shown (its task closed, or another opened in its place).
+pub fn leave_subagent(cx: &mut App) {
+    if let Some(view) = VIEWING
+        .with(|v| v.borrow().clone())
+        .and_then(|v| v.upgrade())
+    {
+        // Later: the panel is being drawn.
+        cx.defer(move |cx| view.update(cx, |v, cx| v.show_subagent(None, cx)));
+    }
+}
+
 /// What a row the list doesn't draw says, as the runs of text the drawn row's nodes have (so a check reads the same
 /// text either way), for its node in the mirror ([`ThreadView::undrawn_rows`]).
 fn entry_text(entry: &Entry, cwd: Option<&str>) -> Vec<String> {
