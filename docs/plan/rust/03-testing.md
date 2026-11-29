@@ -141,6 +141,13 @@ storage are the same on both pages. For each screen it:
 Viewports: 1900×1000 (`ui-check.mjs`'s default, where the Done column fits), 1280×800, and 390×844 with touch (the
 phone layout).
 
+Until the accessibility mirror, a screen behind a click (a dialog, a tab, the graph view) is reached two ways: the
+React page by `steps` (`ui-check.mjs`'s), the GPUI page by its `query` (`huntaway-web`'s page switches: `view=graph`,
+`pen=<name>`, `new=<status>&text=…&attach=<name>`). `seed` names what makes the screen's rows: G2.3 and G2.4's screens
+need `tests/parity/ui-seed.sh` run on a fresh `--demo` server first (a stack, pens, tasks that wait for others and two
+from one prompt), which changes the demo board's All tab too, so the plain `board` screens run on a server of their
+own (`--only`).
+
 ### Thresholds
 
 Two text rasterisers never agree pixel for pixel: Chromium draws glyphs with Skia and FreeType, `gpui_wgpu` with

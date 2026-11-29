@@ -24,6 +24,120 @@
       "threshold": 1.9,
       "outside": 0.21,
       "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside"
+    },
+    {
+      "name": "stack.board",
+      "path": "/",
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3,
+      "outside": 0.8,
+      "why": "G2.3: the seeded demo board's All tab: a gathered stack's card in In review, pen labels over cards, the fanout badges. Measured 2.77%, 0.66% outside (HE-141): the rest is the header's controls and the cards' own (G2.2), not the stack's card"
+    },
+    {
+      "name": "stack.open",
+      "path": "/",
+      "steps": ["click role=tab[name=/Stack/]", "wait New API fields on the card"],
+      "query": {
+        "pen": "Stack"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 1.4,
+      "why": "G2.3: the Stack pen's tab, its stack gathered into one card. Measured 2.14%, 1.17% outside: the React board draws the empty To do and Needs attention columns as strips (taskBoard/model.ts asStrip), which is G2.2's"
+    },
+    {
+      "name": "pens.tab",
+      "path": "/",
+      "steps": ["click role=tab[name=/Release/]", "wait Release thread"],
+      "query": {
+        "pen": "Release"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.7,
+      "why": "G2.3: the Release pen's tab, with the Active and Inactive views, the inactive pens, the pen's and the pens thread. Measured 1.42%, 0.54% outside"
+    },
+    {
+      "name": "graph",
+      "path": "/",
+      "steps": ["click Graph", "wait Not linked to other tasks"],
+      "query": {
+        "view": "graph"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.7,
+      "why": "G2.3: the graph view: a stack's levels landing after each other, a task waiting for two, two tasks from one prompt boxed, the rest in a grid. Measured 2.02%, 0.54% outside (the header's bins, which the React board leaves out in the graph view, are G2.2's)"
+    },
+    {
+      "name": "new-task",
+      "path": "/",
+      "steps": ["click New task", "wait Reads as"],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.7,
+      "outside": 0.8,
+      "why": "G2.4: the new task dialog, empty. Measured 2.40%, 0.62% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.attachment",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type Make the login page remember the last user",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[aria-label=Description]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "Make the login page remember the last user",
+        "attach": "notes.txt"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 0.5,
+      "why": "G2.4: a description and a file attached (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 2.09%, 0.38% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.completion",
+      "path": "/",
+      "steps": ["click New task", "type Fix it /", "wait Type, label or command"],
+      "query": {
+        "new": "todo",
+        "text": "Fix it /"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "G2.4: the `/` token's list open. Measured 2.26%, 0.42% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.at",
+      "path": "/",
+      "steps": ["click New task", "type See @DEMO-1", "wait Projects and tasks"],
+      "query": {
+        "new": "todo",
+        "text": "See @DEMO-1"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3.1,
+      "outside": 0.7,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside: its rows are 27px where Chromium's are 26.75 (huntaway-editor's list). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.phone",
+      "path": "/",
+      "size": "390x844",
+      "steps": ["click New task", "wait Reads as", "hover Reads as"],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 6.5,
+      "outside": 4.2,
+      "why": "G2.4: the dialog on a phone. Measured 6.08%, 3.83% outside: the placeholder's first line is within a pixel of the text area's width, and GPUI wraps it a word sooner than Chromium, which moves every line under it; and the board behind is the desktop one (the phone board is G2.1's and G2.2's)"
     }
   ]
 }

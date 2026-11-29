@@ -11,8 +11,15 @@ use gpui::{
 
 pub mod board;
 pub mod data;
+pub mod extras;
+pub mod graph;
 pub mod live;
+pub mod new_task;
+pub mod pens;
+pub mod sets;
+pub mod stacks;
 pub mod token;
+pub mod tokens;
 mod vertical;
 
 pub use board::BoardView;
