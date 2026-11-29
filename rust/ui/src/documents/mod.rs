@@ -3,12 +3,14 @@
 //! composer to talk to the agent. Read with `tasks.document` (huntaway-client reads it again as the task's
 //! `document_at` changes).
 //!
-//! What GPUI can't draw yet: an HTML page (a plan in the board's theme, an artifact) goes in the frames layer
-//! (`htmlFrame.ts`, G0.3/G3.3's, not on this branch yet), and a Mermaid diagram is drawn by Mermaid in the browser
-//! (G4.3's "Mermaid through the host"). Until then the preview says so and offers the source, which is drawn here as
-//! the React page's Source view is; Download (the browser's `download()`) isn't reachable from huntaway-ui yet, so it
-//! copies the source instead. The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the
-//! composer (G3.5), in the Markdown's own 14px rather than the React one's 12.5px.
+//! An HTML page (a plan in the board's theme, an artifact) is in the frames layer (`HtmlFrame`): [`scripts`] makes the
+//! same page `frameDoc` and `themedPlan` do, under the same policy; what floats over its bottom (the reply, Summary,
+//! Thread, the composer) is cut out of the frame, which is told the room it leaves (`iaInset`), and a link it asks to
+//! open after the user's input asks in the bar (`OpenLinkBar`). A Mermaid diagram, a plan's `<ia-diagram>` too, is
+//! drawn by the page's mermaid.js ([`set_mermaid`], rust/web's); natively there's neither, and the preview says so.
+//! The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the composer (G3.5), in the
+//! Markdown's own 14px rather than the React one's 12.5px. Not as React: the gradient over the frame's foot (GPUI draws
+//! under the frames layer).
 
 pub mod scripts;
 
