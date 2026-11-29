@@ -398,7 +398,7 @@ impl Render for SubjectPage {
                 .hover(|s| s.underline())
                 .cursor_pointer()
                 .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
-                .child("What was asked")
+                .child(huntaway_a11y::text("What was asked"))
                 .into_any_element()
         });
         let head = super::header(
@@ -419,39 +419,44 @@ impl Render for SubjectPage {
             let g = self.guide_view(host, detail, cx);
             div().flex_1().min_h_0().child(g).into_any_element()
         } else {
-            let inner: AnyElement =
-                if !on {
-                    div()
-                        .child("Learning is an experiment: switch it on in Settings → Experiments.")
-                        .into_any_element()
-                } else if gone {
-                    let app = self.app.clone();
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .child("This subject isn't there any more.\u{a0}")
-                        .child(
-                            div()
-                                .id("back-to-learn")
-                                .text_color(theme::accent())
-                                .hover(|s| s.underline())
-                                .cursor_pointer()
-                                .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
-                                .child("Back to the Learn page"),
-                        )
-                        .into_any_element()
-                } else if let Some(e) = &failed {
-                    error_box(error_text(e)).into_any_element()
-                } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
-                    div()
-                        .child(div().mb(px(16.)).child(
-                            "Its thread was deleted: what was asked and answered is kept here.",
-                        ))
-                        .child(aside.clone())
-                        .into_any_element()
-                } else {
-                    div().child("Loading the subject…").into_any_element()
-                };
+            let inner: AnyElement = if !on {
+                div()
+                    .child(huntaway_a11y::text(
+                        "Learning is an experiment: switch it on in Settings → Experiments.",
+                    ))
+                    .into_any_element()
+            } else if gone {
+                let app = self.app.clone();
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .child(huntaway_a11y::text(
+                        "This subject isn't there any more.\u{a0}",
+                    ))
+                    .child(
+                        div()
+                            .id("back-to-learn")
+                            .text_color(theme::accent())
+                            .hover(|s| s.underline())
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
+                            .child(huntaway_a11y::text("Back to the Learn page")),
+                    )
+                    .into_any_element()
+            } else if let Some(e) = &failed {
+                error_box(error_text(e)).into_any_element()
+            } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
+                div()
+                    .child(div().mb(px(16.)).child(huntaway_a11y::text(
+                        "Its thread was deleted: what was asked and answered is kept here.",
+                    )))
+                    .child(aside.clone())
+                    .into_any_element()
+            } else {
+                div()
+                    .child(huntaway_a11y::text("Loading the subject…"))
+                    .into_any_element()
+            };
             if (detail.is_some() || failed.is_some() || !on)
                 && let Some(f) = self.on_drawn.take()
             {
@@ -633,7 +638,7 @@ impl SubjectAside {
                         .text_px(12.)
                         .line_height(px(18.))
                         .text_color(theme::muted())
-                        .child(div().flex_none().child("Guide and questions"))
+                        .child(div().flex_none().child(huntaway_a11y::text("Guide and questions")))
                         .child(
                             Select::new("build-model", value, options)
                                 .aria_label("Model for the guide and questions")
@@ -661,14 +666,14 @@ impl SubjectAside {
                                 }),
                         )
                         .child(Help::new("build-model-help", "Guide and questions").child(
-                            "The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only. A change applies from the thread's next turn.",
+                            huntaway_a11y::text("The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only. A change applies from the thread's next turn."),
                         )),
                 )
                 .children(self.model_error.clone().map(|e| {
                     div()
                         .text_px(11.5)
                         .text_color(tw::red_400())
-                        .child(format!("Couldn't change the model: {e}"))
+                        .child(huntaway_a11y::text(format!("Couldn't change the model: {e}")))
                 }))
                 .into_any_element(),
         )
@@ -699,7 +704,7 @@ impl SubjectAside {
                 body = body.child(
                     div()
                         .text_color(theme::muted())
-                        .child(format!("Needs {}.", needs_text(n))),
+                        .child(huntaway_a11y::text(format!("Needs {}.", needs_text(n)))),
                 );
             }
             if !o.refs.is_empty() {
@@ -718,12 +723,16 @@ impl SubjectAside {
                             } else {
                                 theme::muted()
                             })
-                            .child(r.clone())
+                            .child(huntaway_a11y::text(r.clone()))
                     }),
                 ));
             }
             if asked.is_empty() {
-                body = body.child(div().text_color(theme::faint()).child("Not asked yet."));
+                body = body.child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Not asked yet.")),
+                );
             } else {
                 for q in &asked {
                     let counts = o.counting.contains(&q.id);
@@ -776,21 +785,21 @@ impl SubjectAside {
                             .font_family(theme::MONO)
                             .text_px(11.5)
                             .text_color(theme::faint())
-                            .child(format!("O{}", o.number)),
+                            .child(huntaway_a11y::text(format!("O{}", o.number))),
                     )
                     .child(
                         div()
                             .min_w_0()
                             .flex_1()
                             .text_color(theme::fg())
-                            .child(o.text.clone())
+                            .child(huntaway_a11y::text(o.text.clone()))
                             .when(!o.core, |d| {
                                 d.child(
                                     div()
                                         .ml(px(6.))
                                         .text_px(11.)
                                         .text_color(theme::faint())
-                                        .child("(extra)"),
+                                        .child(huntaway_a11y::text("(extra)")),
                                 )
                             }),
                     )
@@ -834,7 +843,7 @@ impl SubjectAside {
                     .p(px(8.))
                     .font_family(theme::MONO)
                     .text_px(11.5)
-                    .child(a)
+                    .child(huntaway_a11y::text(a))
             } else {
                 div()
                     .rounded(px(4.))
@@ -844,7 +853,7 @@ impl SubjectAside {
                     .px(px(8.))
                     .py(px(4.))
                     .text_color(theme::muted())
-                    .child(a)
+                    .child(huntaway_a11y::text(a))
             };
             div()
                 .child(
@@ -852,7 +861,7 @@ impl SubjectAside {
                         .mb(px(2.))
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child("Your answer"),
+                        .child(huntaway_a11y::text("Your answer")),
                 )
                 .child(shown)
         });
@@ -884,11 +893,11 @@ impl SubjectAside {
                         div()
                             .font_family(theme::MONO)
                             .text_color(theme::muted())
-                            .child(format!("Q{}", q.number)),
+                            .child(huntaway_a11y::text(format!("Q{}", q.number))),
                     )
-                    .child(format!("· {}", kind_label(q.kind)))
-                    .when(q.hinted, |d| d.child("· hinted"))
-                    .when(counts, |d| d.child("· counts"))
+                    .child(huntaway_a11y::text(format!("· {}", kind_label(q.kind))))
+                    .when(q.hinted, |d| d.child(huntaway_a11y::text("· hinted")))
+                    .when(counts, |d| d.child(huntaway_a11y::text("· counts")))
                     .map(|d| match mark {
                         Some(m) => d.child(m),
                         None => d.child(div().ml_auto().child(if q.answer.is_none() {
@@ -965,7 +974,7 @@ impl Render for SubjectAside {
                 .cursor_pointer()
                 .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                 .child(icon(Icon::BookOpen, 12., theme::accent()))
-                .child("Guide")
+                .child(huntaway_a11y::text("Guide"))
         });
         let docs_link = s.guide.clone().map(|slug| {
             let r = docs_route(&s.profile_id, &slug);
@@ -980,7 +989,7 @@ impl Render for SubjectAside {
                 .cursor_pointer()
                 .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                 .child(icon(Icon::BookOpen, 12., theme::faint()))
-                .child("Docs")
+                .child(huntaway_a11y::text("Docs"))
         });
         let summary = s.summary.clone().map(|t| {
             let md = self.mds.get("summary", &t, false, cx);
@@ -1017,7 +1026,9 @@ impl Render for SubjectAside {
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .text_color(theme::faint())
-                    .child("None yet: the agent proposes them at the first sitting."),
+                    .child(huntaway_a11y::text(
+                        "None yet: the agent proposes them at the first sitting.",
+                    )),
             );
         } else {
             for o in &current {
@@ -1052,7 +1063,7 @@ impl Render for SubjectAside {
                     .items_center()
                     .gap(px(6.))
                     .child(disclosure(open, theme::faint().into()))
-                    .child(format!("RETIRED ({})", retired.len())),
+                    .child(huntaway_a11y::text(format!("RETIRED ({})", retired.len()))),
             );
             if open {
                 let mut list = div().mt(px(8.)).flex().flex_col().gap(px(4.)).opacity(0.7);
@@ -1088,7 +1099,7 @@ impl Render for SubjectAside {
                                     .line_height(px(21.))
                                     .semibold()
                                     .text_color(theme::fg())
-                                    .child(s.name.clone()),
+                                    .child(huntaway_a11y::text(s.name.clone())),
                             )
                             .child(pill(status, sbg, sfg)),
                     )
@@ -1128,14 +1139,14 @@ impl Render for SubjectAside {
                                             cx.notify();
                                         }))
                                         .child(disclosure(scope_open, theme::faint().into()))
-                                        .child("What it covers"),
+                                        .child(huntaway_a11y::text("What it covers")),
                                 )
                                 .when(scope_open, |d| {
                                     d.child(
                                         div()
                                             .mt(px(4.))
                                             .text_color(theme::muted())
-                                            .child(s.scope.clone()),
+                                            .child(huntaway_a11y::text(s.scope.clone())),
                                     )
                                 }),
                         )
@@ -1166,7 +1177,7 @@ impl Render for SubjectAside {
                             .cursor_pointer()
                             .on_click(cx.listener(|a, _, window, cx| a.remove(window, cx)))
                             .child(icon(Icon::Trash2, 12., tw::red_300()))
-                            .child("Remove subject"),
+                            .child(huntaway_a11y::text("Remove subject")),
                     ),
             )
             .children(self.confirm.clone())

@@ -197,7 +197,7 @@ fn str_of<S: serde::Serialize>(v: &S) -> String {
 
 /// The profile a scratch task in no project goes to (`scratchHost`): on the board's own host if it runs agents,
 /// else on the first connected host that does.
-fn scratch_profile(board: &Board, profile: &str) -> Option<(String, String)> {
+pub(crate) fn scratch_profile(board: &Board, profile: &str) -> Option<(String, String)> {
     let can = |h: &huntaway_protocol::host::Host| h.connected && h.agents != Some(false);
     let mut hosts: Vec<&str> = board
         .hosts
@@ -1336,8 +1336,12 @@ impl Render for NewTask {
         let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
 
         // Reads as.
-        let mut reads: Vec<AnyElement> =
-            vec![div().mr(px(2.)).child("Reads as").into_any_element()];
+        let mut reads: Vec<AnyElement> = vec![
+            div()
+                .mr(px(2.))
+                .child(huntaway_a11y::text("Reads as"))
+                .into_any_element(),
+        ];
         if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
             reads.push(
                 chip(
@@ -1474,9 +1478,11 @@ impl Render for NewTask {
                 .id(SharedString::from(id))
                 .flex_none()
                 .w(w + px(0.001))
+                // The `<button>`'s line: the mono `<code>` in it makes it 18.25px, not 11.5px's 17.25.
+                .h(px(18.25))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .child(StyledText::new(text).with_runs(runs))
+                .child(huntaway_a11y::styled(StyledText::new(text).with_runs(runs)))
                 .on_click(move |_, window, cx| {
                     let _ = this.update(cx, |d, cx| {
                         d.input.update(cx, |i, cx| {
@@ -1553,7 +1559,7 @@ impl Render for NewTask {
                     Icon::Paperclip => icon(ic, 14., theme::faint()).into_any_element(),
                     _ => huntaway_widgets::agent::asana_mark(13.).into_any_element(),
                 })
-                .when(!label.is_empty(), |d| d.child(label))
+                .when(!label.is_empty(), |d| d.child(huntaway_a11y::text(label)))
         };
         let attach_click = {
             let this = this.clone();
@@ -1617,7 +1623,7 @@ impl Render for NewTask {
                                                 13.,
                                                 theme::muted(),
                                             ))
-                                            .child(div().truncate().child(name))
+                                            .child(div().truncate().child(huntaway_a11y::text(name)))
                                     }),
                             ),
                         )
@@ -1651,7 +1657,7 @@ impl Render for NewTask {
             )
             .when(facts.task_type == Some("scratch") && facts.project.is_some(), |d| {
                 d.child(div().text_px(12.).line_height(px(18.)).text_color(theme::muted()).child(
-                    "Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge.",
+                    huntaway_a11y::text("Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge."),
                 ))
             })
             .child(
@@ -1670,7 +1676,9 @@ impl Render for NewTask {
                     })
                     .child(
                         div()
-                            .my(px(-4.))
+                            // `-my-1`; on a line of its own (a phone), Chromium gives it its whole 28px line under the toggles.
+                            .mt(px(if narrow { 0. } else { -4. }))
+                            .mb(px(if narrow { 0. } else { -4. }))
                             .ml_auto()
                             .flex()
                             .items_center()
@@ -1724,7 +1732,7 @@ impl Render for NewTask {
                                                 .text_color(theme::muted())
                                                 .id("created")
                                                 .tooltip(huntaway_widgets::tooltip::text(title))
-                                                .child(format!("Created {key}")),
+                                                .child(huntaway_a11y::text(format!("Created {key}"))),
                                         )
                                     }),
                             )
@@ -1738,20 +1746,25 @@ impl Render for NewTask {
                                         huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
                                             .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
                                     )
-                                    .child(
-                                        div()
-                                            .text_px(11.)
-                                            .line_height(px(16.5))
-                                            .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
-                                            .child(submit_keys()),
-                                    )
+                                    // The keys, but on a touch screen (`touch:hidden`).
+                                    .when(!huntaway_widgets::touch(), |b| {
+                                        b.child(
+                                            div()
+                                                .text_px(11.)
+                                                .line_height(px(16.5))
+                                                .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
+                                                .child(submit_keys()),
+                                        )
+                                    })
                                     .on_click(move |_, w, cx| submit_click(w, cx)),
                             ),
                     ),
             );
 
         // Chromium's line of 14px text, which places it in the header's row.
-        let title = div().line_height(px(21.)).child(title);
+        let title = div()
+            .line_height(px(21.))
+            .child(huntaway_a11y::styled(title));
         Modal::new("new-task", title, close)
             .max_width(576.)
             .keep_on_backdrop(has_content)

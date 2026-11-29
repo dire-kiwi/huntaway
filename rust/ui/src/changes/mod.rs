@@ -795,9 +795,13 @@ fn counts(adds: u32, dels: u32) -> impl IntoElement {
         .child(
             div()
                 .text_color(tw::emerald_400())
-                .child(format!("+{adds}")),
+                .child(huntaway_a11y::text(format!("+{adds}"))),
         )
-        .child(div().text_color(tw::red_400()).child(format!("−{dels}")))
+        .child(
+            div()
+                .text_color(tw::red_400())
+                .child(huntaway_a11y::text(format!("−{dels}"))),
+        )
 }
 
 impl Render for ChangesView {
@@ -874,10 +878,10 @@ impl Render for ChangesView {
                 .p(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "No changes to show: {}.",
                     p.diff.reason.as_deref().unwrap_or("not a git repository")
-                ))
+                )))
                 .into_any_element(),
             (None, Loaded::Failed(e)) => {
                 Loaded::<()>::Failed(e.clone()).render(|_| div().into_any_element())
@@ -931,14 +935,14 @@ impl Render for ChangesView {
                             .on_click(move |_, window, cx| {
                                 w.update(cx, |v, cx| v.pick_file(None, window, cx)).ok();
                             })
-                            .child("All changes"),
+                            .child(huntaway_a11y::text("All changes")),
                     )
                     .child(
                         div()
                             .flex_none()
                             .px(px(4.))
                             .text_color(theme::faint())
-                            .child("/"),
+                            .child(huntaway_a11y::text("/")),
                     )
                     .child(
                         div()
@@ -948,7 +952,7 @@ impl Render for ChangesView {
                             .mono()
                             .text_px(12.)
                             .text_color(theme::fg())
-                            .child(path.clone()),
+                            .child(huntaway_a11y::text(path.clone())),
                     )
                     .when_some(file.as_ref(), |d, f| {
                         d.child(
@@ -1063,7 +1067,7 @@ impl Render for ChangesView {
                                             .py(px(6.))
                                             .text_px(11.5)
                                             .text_color(tw::amber_300())
-                                            .child("The diff is too big to read whole: the files after its first 2 MB aren't listed."),
+                                            .child(huntaway_a11y::text("The diff is too big to read whole: the files after its first 2 MB aren't listed.")),
                                     )
                                 })
                                 .child(tree_view),
@@ -1093,7 +1097,7 @@ impl Render for ChangesView {
                         .py(px(4.))
                         .text_px(11.5)
                         .text_color(theme::muted())
-                        .child(f),
+                        .child(huntaway_a11y::text(f)),
                 )
             })
             .children(self.confirm.clone())
@@ -1118,7 +1122,7 @@ impl ChangesView {
                         .line_height(px(18.))
                         .mono()
                         .text_color(tw::red_400())
-                        .child(format!("Diff unavailable: {e}")),
+                        .child(huntaway_a11y::text(format!("Diff unavailable: {e}"))),
                 )
                 .into_any_element(),
             (None, _) => div()
@@ -1133,7 +1137,7 @@ impl ChangesView {
                         .line_height(px(18.))
                         .text_color(theme::faint())
                         .child(huntaway_widgets::loading::spinner(12., theme::faint()))
-                        .child("Loading the diff…"),
+                        .child(huntaway_a11y::text("Loading the diff…")),
                 )
                 .into_any_element(),
         };
@@ -1179,7 +1183,7 @@ impl ChangesView {
                             w.update(cx, |v, cx| v.toggle_layout(cx)).ok();
                         }
                     })
-                    .child(label)
+                    .child(huntaway_a11y::text(label))
             }))
     }
 }

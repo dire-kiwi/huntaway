@@ -521,7 +521,7 @@ fn field_error(valid: bool, errors: &[String]) -> Option<AnyElement> {
         div()
             .text_tw_xs()
             .text_color(tw::red_400())
-            .child(e.clone())
+            .child(huntaway_a11y::text(e.clone()))
             .into_any_element()
     })
 }
@@ -708,7 +708,9 @@ impl ThreadView {
                 .text_tw_xs()
                 .italic()
                 .text_color(theme::faint())
-                .child("This changes an interactive reply from earlier in the thread.\u{a0}")
+                .child(huntaway_a11y::text(
+                    "This changes an interactive reply from earlier in the thread.\u{a0}",
+                ))
                 .child(
                     div()
                         .id(id(format!("{key}:earlier")))
@@ -716,7 +718,7 @@ impl ThreadView {
                         .underline()
                         .hover(|s| s.text_color(theme::fg()))
                         .on_click(cx.listener(|v, _, _, cx| v.load_older(cx)))
-                        .child("Load earlier messages"),
+                        .child(huntaway_a11y::text("Load earlier messages")),
                 )
                 .into_any_element(),
             Some(BlockView::Failed { error, .. }) => self.blocked(&key, &error, source, cx),
@@ -769,7 +771,7 @@ impl ThreadView {
                                         .gap(px(4.))
                                         .text_color(theme::faint())
                                         .children(mark)
-                                        .child(said),
+                                        .child(huntaway_a11y::text(said)),
                                 )
                             }),
                     );
@@ -803,7 +805,9 @@ impl ThreadView {
                     .gap(px(6.))
                     .text_color(theme::fg())
                     .child(icon(Icon::CircleAlert, 13., tw::amber_400()))
-                    .child("This interactive reply couldn't be drawn"),
+                    .child(huntaway_a11y::text(
+                        "This interactive reply couldn't be drawn",
+                    )),
             )
             .child(
                 div()
@@ -823,10 +827,10 @@ impl ThreadView {
                         }
                         cx.notify();
                     }))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "{} Its source",
                         if open { "\u{25be}" } else { "\u{25b8}" }
-                    )),
+                    ))),
             )
             .when(open, |d| {
                 d.child(div().mt(px(6.)).child(code_block(
@@ -888,7 +892,7 @@ impl ThreadView {
                 let said = text("text");
                 if str_prop(raw, "variant") == "caption" {
                     grow(div().text_tw_xs().text_color(theme::muted()), raw)
-                        .child(said)
+                        .child(huntaway_a11y::text(said))
                         .into_any_element()
                 } else {
                     let md = self.markdown(&format!("a2ui/{sid}/{cid}{base}"), &said, cx);
@@ -1249,7 +1253,7 @@ impl ThreadView {
             other => div()
                 .text_tw_xs()
                 .text_color(theme::faint())
-                .child(format!("({other})"))
+                .child(huntaway_a11y::text(format!("({other})")))
                 .into_any_element(),
         }
     }
@@ -1420,7 +1424,7 @@ impl ThreadView {
                             d.hover(|s| s.text_color(theme::fg()))
                                 .on_click(cx.listener(move |v, _, _, cx| pick(v, cx)))
                         })
-                        .child(said),
+                        .child(huntaway_a11y::text(said)),
                 );
             } else {
                 let mark = if multi {
@@ -1459,7 +1463,7 @@ impl ThreadView {
                             d.on_click(cx.listener(move |v, _, _, cx| pick(v, cx)))
                         })
                         .child(mark)
-                        .child(said),
+                        .child(huntaway_a11y::text(said)),
                 );
             }
         }
@@ -1472,7 +1476,7 @@ impl ThreadView {
                         .text_tw_xs()
                         .medium()
                         .text_color(theme::muted())
-                        .child(legend),
+                        .child(huntaway_a11y::text(legend)),
                 )
             })
             .children(filter)
@@ -1758,7 +1762,10 @@ impl ThreadView {
                     .mt(px(6.))
                     .text_color(theme::muted())
                     .child(if lines.is_empty() {
-                        div().mono().child(c.action.name.clone()).into_any_element()
+                        div()
+                            .mono()
+                            .child(huntaway_a11y::text(c.action.name.clone()))
+                            .into_any_element()
                     } else {
                         code_block(format!("{k}:ctx"), &lines.join("\n"), 320., false, None)
                     })
@@ -1778,7 +1785,7 @@ impl ThreadView {
                                 cx.notify();
                             }))
                             .child(icon(Icon::MousePointerClick, 13., theme::faint()))
-                            .child(said),
+                            .child(huntaway_a11y::text(said)),
                     )
                     .children(detail),
             );

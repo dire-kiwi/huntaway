@@ -83,7 +83,7 @@ pub(crate) fn quote_el(quote: &str, place: Option<String>) -> Option<AnyElement>
                     .font_family(theme::MONO)
                     .text_px(11.)
                     .text_color(theme::faint())
-                    .child(p)
+                    .child(huntaway_a11y::text(p))
             }))
             .when(!quote.is_empty(), |d| {
                 d.child(
@@ -139,7 +139,7 @@ fn writing_box(
                         .ml_auto()
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child("Ctrl+Enter"),
+                        .child(huntaway_a11y::text("Ctrl+Enter")),
                 ),
         )
         .into_any_element()
@@ -301,7 +301,7 @@ impl Render for AskBox {
                     .line_height(huntaway_widgets::text::line(1.7))
                     .text_color(theme::fg())
                     .child(icon(Icon::MessageCircleQuestion, 13., theme::accent()))
-                    .child("Ask about this"),
+                    .child(huntaway_a11y::text("Ask about this")),
             )
             .children(quote_el(
                 &self.draft.quote,
@@ -478,7 +478,7 @@ impl Render for CommentThread {
                     div()
                         .flex_none()
                         .font_family(theme::MONO)
-                        .child(format!("C{}", c.number)),
+                        .child(huntaway_a11y::text(format!("C{}", c.number))),
                 )
                 .child(div().truncate().child(brief(&first, 100)))
                 .into_any_element();
@@ -488,12 +488,16 @@ impl Render for CommentThread {
         let status: AnyElement = if c.resolved {
             div()
                 .text_color(tw::emerald_300())
-                .child("· resolved")
+                .child(huntaway_a11y::text("· resolved"))
                 .into_any_element()
         } else if waiting {
-            div().child("· waiting for the answer").into_any_element()
+            div()
+                .child(huntaway_a11y::text("· waiting for the answer"))
+                .into_any_element()
         } else {
-            div().child("· answered").into_any_element()
+            div()
+                .child(huntaway_a11y::text("· answered"))
+                .into_any_element()
         };
         let this = cx.entity().downgrade();
         let resolve_btn = if c.resolved {
@@ -557,7 +561,7 @@ impl Render for CommentThread {
                     .text_px(13.)
                     .line_height(huntaway_widgets::text::line(1.7))
                     .text_color(theme::fg())
-                    .child(m.text.clone())
+                    .child(huntaway_a11y::text(m.text.clone()))
                     .into_any_element(),
                 GuideMessageBy::Agent => {
                     let md = self.mds.get(&format!("{}:{i}", c.id), &m.text, true, cx);
@@ -583,7 +587,7 @@ impl Render for CommentThread {
                                     .mt(px(4.))
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(format!("Answered {ago}")),
+                                    .child(huntaway_a11y::text(format!("Answered {ago}"))),
                             ),
                         )
                         .into_any_element()
@@ -599,7 +603,7 @@ impl Render for CommentThread {
                     .text_px(12.)
                     .text_color(theme::muted())
                     .child(icon(Icon::Loader2, 12., theme::muted()))
-                    .child("The subject's agent is answering…"),
+                    .child(huntaway_a11y::text("The subject's agent is answering…")),
             );
         }
         let reply: Option<AnyElement> = self.can_ask.then(|| match &self.reply {
@@ -637,7 +641,7 @@ impl Render for CommentThread {
                 .hover(|s| s.text_color(theme::accent()))
                 .cursor_pointer()
                 .on_click(cx.listener(|t, _, window, cx| t.start_reply(window, cx)))
-                .child("Reply…")
+                .child(huntaway_a11y::text("Reply…"))
                 .into_any_element(),
         });
         let guide = self.guide.clone();
@@ -672,7 +676,7 @@ impl Render for CommentThread {
                         div()
                             .font_family(theme::MONO)
                             .text_color(theme::muted())
-                            .child(format!("C{}", c.number)),
+                            .child(huntaway_a11y::text(format!("C{}", c.number))),
                     )
                     .child(status)
                     .child(

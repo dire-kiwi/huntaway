@@ -774,7 +774,7 @@ impl TaskView {
                         }
                     })
                     .child(self.title_box.measure())
-                    .child(SharedString::from(task.title.clone()))
+                    .child(huntaway_a11y::text(SharedString::from(task.title.clone())))
                     .into_any_element()
             }
         };
@@ -1040,7 +1040,7 @@ impl TaskView {
                         "Its agent starts once the tasks it depends on are merged",
                     ))
                     .child(icon(Icon::Clock, 12., theme::muted()))
-                    .child("Queued")
+                    .child(huntaway_a11y::text("Queued"))
                     .into_any_element()
             });
         }
@@ -1216,7 +1216,9 @@ impl TaskView {
                                             .flex_none()
                                             .w(px(*w + 0.001))
                                             .whitespace_nowrap()
-                                            .child(SharedString::from(tab_label(t))),
+                                            .child(huntaway_a11y::text(SharedString::from(
+                                                tab_label(t),
+                                            ))),
                                     ),
                             )
                             .on_click(move |_, _, cx| {
@@ -1359,7 +1361,7 @@ impl TaskView {
                                     .bg(theme::tw::emerald_400()),
                             )
                         })
-                        .child(t.name.clone())
+                        .child(huntaway_a11y::text(t.name.clone()))
                         .tooltip(huntaway_widgets::tooltip::text(if is_open {
                             format!("{} (open)", t.command)
                         } else {
@@ -1503,7 +1505,9 @@ impl TaskView {
                         .justify_center()
                         .text_px(13.)
                         .text_color(theme::muted())
-                        .child("This terminal tool isn't one of the host's any more.")
+                        .child(huntaway_a11y::text(
+                            "This terminal tool isn't one of the host's any more.",
+                        ))
                         .into_any_element();
                 }
                 let on_close = tool.as_ref().map(|t| {

@@ -175,7 +175,7 @@ pub fn sized_text(
         .flex_none()
         .w(w + px(0.001))
         .whitespace_nowrap()
-        .child(text)
+        .child(crate::a11y::text(text))
 }
 
 /// The page's text, as index.css's `body` sets it: the sans at 14px on 1.5, in the theme's text colour.

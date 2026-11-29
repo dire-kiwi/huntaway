@@ -504,7 +504,12 @@ impl Render for AssistantPage {
                     .px(px(12.))
                     .children(picker),
             )
-            .child(div().p(px(32.)).text_color(theme::muted()).child(words))
+            .child(
+                div()
+                    .p(px(32.))
+                    .text_color(theme::muted())
+                    .child(huntaway_a11y::text(words)),
+            )
             .into_any_element()
     }
 }

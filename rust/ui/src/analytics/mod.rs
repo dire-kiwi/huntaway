@@ -532,7 +532,12 @@ impl Analytics {
                     },
                 ))
             })
-            .child(text(14., 21.).flex_none().semibold().child("Analytics"))
+            .child(
+                text(14., 21.)
+                    .flex_none()
+                    .semibold()
+                    .child(huntaway_a11y::text("Analytics")),
+            )
             .child(segmented(
                 "analytics-tab",
                 TABS.iter()
@@ -549,7 +554,7 @@ impl Analytics {
                 d.child(
                     text(11.5, 17.25)
                         .text_color(theme::faint())
-                        .child("Loading…"),
+                        .child(huntaway_a11y::text("Loading…")),
                 )
             })
     }
@@ -633,7 +638,10 @@ impl Analytics {
                         .px(px(6.))
                         .text_size(px(12.5))
                         .text_color(theme::fg())
-                        .child(format!("{:02}/{:02}/{}", p.month, p.day, p.year))
+                        .child(huntaway_a11y::text(format!(
+                            "{:02}/{:02}/{}",
+                            p.month, p.day, p.year
+                        )))
                 };
                 row = row.child(
                     div()
@@ -643,7 +651,7 @@ impl Analytics {
                         .text_size(px(12.))
                         .text_color(theme::faint())
                         .child(date(&self.custom.from))
-                        .child("to")
+                        .child(huntaway_a11y::text("to"))
                         .child(date(&self.custom.to)),
                 );
             } else {
@@ -736,19 +744,21 @@ impl Analytics {
                     });
                 }),
         ));
-        let mut right = div().ml_auto().flex().items_center().gap(px(8.));
+        let mut right = div().ml_auto().min_w_0().flex().items_center().gap(px(8.));
         if !matches!(self.tab, Tab::Context | Tab::Tokens) {
             let rule =
                 |id: &'static str, label: &'static str, value: f64, choices: &[f64], idle: bool| {
                     let t = this.clone();
+                    // On a phone the label wraps rather than the row running off the page (a `<label>`'s text).
                     div()
+                        .min_w_0()
                         .flex()
                         .items_center()
                         .gap(px(6.))
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(theme::faint())
-                        .child(label)
+                        .child(div().min_w_0().child(huntaway_a11y::text(label)))
                         .child(select_box(
                             Select::new(
                                 id,
@@ -851,7 +861,7 @@ impl Analytics {
                         .py(px(8.))
                         .text_size(px(12.5))
                         .text_color(theme::tw::amber_200())
-                        .child(e.clone())
+                        .child(huntaway_a11y::text(e.clone()))
                         .into_any_element(),
                 );
             }

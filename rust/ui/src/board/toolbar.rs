@@ -16,6 +16,7 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{BinShown, TaskBoard};
 use crate::model::{self, BoardQuery, BoardTasks, FLAGS, KINDS, SortKey, VIEWS, View, ws};
 use crate::parts::{icon, text};
+use huntaway_a11y::A11yExt as _;
 
 /// A control's words (`text-xs`), as wide as Chromium makes them.
 pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
@@ -25,6 +26,9 @@ pub fn label(window: &Window, s: impl Into<SharedString>) -> Div {
 /// A button of the controls (`BUTTON`, `BUTTON_STATE`): lit while it's set or open.
 fn button(id: &'static str, lit: bool, narrow: bool) -> gpui::Stateful<Div> {
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Button,
+        )))
         .id(id)
         .relative()
         .flex()
@@ -204,7 +208,7 @@ fn filter_button(
                     .px(px(4.))
                     .text_size(px(11.))
                     .text_color(theme::fg())
-                    .child(count.to_string()),
+                    .child(huntaway_a11y::text(count.to_string())),
             )
         })
         .on_click(cx.listener(|b, _, _, cx| {
@@ -261,7 +265,7 @@ fn view_toggle(
         .border_1()
         .border_color(theme::line())
         .p(px(2.))
-        .children(VIEWS.iter().map(|&(v, id, label, _)| {
+        .children(VIEWS.iter().map(|&(v, id, label, title)| {
             let on = v == current;
             let labelled = (roomy || (wide && on)) && !narrow;
             let icon_name = match v {
@@ -291,6 +295,12 @@ fn view_toggle(
                 ))
                 .when(labelled, |d| d.child(self::label(window, label)))
                 .on_click(cx.listener(move |b, _, _, cx| b.set_view(v, cx)))
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                        .name(format!("{label} view"))
+                        .title(title)
+                        .pressed(on),
+                )
         }))
 }
 
@@ -310,7 +320,14 @@ fn bin_label(
     window: &Window,
 ) -> gpui::Stateful<Div> {
     let open = shown != BinShown::Closed;
+    let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open);
+    let node = if id == "merge-bin" {
+        node.attr("data-status", "ready_for_merge")
+    } else {
+        node
+    };
     div()
+        .child(huntaway_a11y::open(node))
         .id(id)
         .relative()
         .flex()
@@ -352,7 +369,7 @@ fn bin_label(
                 } else {
                     theme::faint()
                 })
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
 }
 
@@ -477,7 +494,8 @@ pub fn overlays(
     if b.filter_open
         && let Some(at) = b.filter_button.get()
     {
-        out.push(filter_menu(b, tasks, at, wide, cx).into_any_element());
+        let viewport = window.viewport_size();
+        out.push(filter_menu(b, tasks, at, wide, viewport, cx).into_any_element());
     }
     if b.reminders_bin != BinShown::Closed
         && let Some(at) = b.reminders_button.get()
@@ -494,7 +512,9 @@ pub fn overlays(
                 .text_center()
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .child("Drop a task here to be reminded about it: it leaves its column until then")
+                .child(huntaway_a11y::text(
+                    "Drop a task here to be reminded about it: it leaves its column until then",
+                ))
                 .into_any_element()
         });
         out.push(
@@ -609,17 +629,17 @@ fn bin_popover(
                                 .pt(px(12.))
                                 .pb(px(7.))
                                 .child(icon_el)
-                                .child(text(12.5, 18.75).child(name))
+                                .child(text(12.5, 18.75).child(huntaway_a11y::text(name)))
                                 .child(
                                     text(12., 18.)
                                         .text_color(theme::faint())
-                                        .child(count.to_string()),
+                                        .child(huntaway_a11y::text(count.to_string())),
                                 )
                                 .child(
                                     text(11.5, 17.25)
                                         .ml_auto()
                                         .text_color(theme::faint())
-                                        .child(note),
+                                        .child(huntaway_a11y::text(note)),
                                 ),
                         )
                         .child(
@@ -643,7 +663,12 @@ fn bin_popover(
 }
 
 /// `s` with the search's words marked (`<mark>`: the accent behind them, in the text's colour).
-fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> StyledText {
+fn highlight(
+    s: &str,
+    words: &[String],
+    base: Hsla,
+    family: &'static str,
+) -> huntaway_a11y::Semantic {
     let runs = model::highlighted(s, words);
     let text: String = runs.iter().map(|(t, _)| t.as_str()).collect();
     let styles = runs
@@ -657,7 +682,7 @@ fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> Sty
             strikethrough: None,
         })
         .collect::<Vec<_>>();
-    StyledText::new(text).with_runs(styles)
+    huntaway_a11y::styled(StyledText::new(text).with_runs(styles))
 }
 
 /// The search's list of the tasks it finds, under the field (`SearchBox`'s listbox).
@@ -760,14 +785,14 @@ fn search_hits(
                         .text_size(px(11.))
                         .line_height(px(16.5))
                         .text_color(theme::faint())
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "{}{}",
                             match (&h.project, many) {
                                 (Some(p), true) => format!("{p} · "),
                                 _ => String::new(),
                             },
                             if h.archived { "Archived" } else { status }
-                        )),
+                        ))),
                 )
                 .into_any_element()
         })
@@ -797,7 +822,7 @@ fn search_hits(
                     .py(px(6.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child("No tasks found"),
+                    .child(huntaway_a11y::text("No tasks found")),
             )
         })
         .when(found > hits.len(), |d| {
@@ -808,10 +833,10 @@ fn search_hits(
                     .pb(px(2.))
                     .text_size(px(11.5))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "{} more: type more to narrow the search",
                         found - hits.len()
-                    )),
+                    ))),
             )
         });
     float(
@@ -909,6 +934,7 @@ fn filter_menu(
     tasks: &BoardTasks,
     button: gpui::Bounds<gpui::Pixels>,
     wide: bool,
+    viewport: gpui::Size<gpui::Pixels>,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let q = b.query.clone();
@@ -920,7 +946,7 @@ fn filter_menu(
             on,
             vec![
                 status_icon(ws(s), 13).into_any_element(),
-                div().child(label).into_any_element(),
+                div().child(huntaway_a11y::text(label)).into_any_element(),
             ],
             move |b, cx| {
                 let mut q = b.query.clone();
@@ -936,7 +962,7 @@ fn filter_menu(
             items.push(check_item(
                 format!("f-k-{label}").into(),
                 q.kinds.contains(&k),
-                vec![div().child(label).into_any_element()],
+                vec![div().child(huntaway_a11y::text(label)).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.kinds = model::toggled(&q.kinds, k);
@@ -953,7 +979,7 @@ fn filter_menu(
             items.push(check_item(
                 format!("f-p-{id}").into(),
                 on,
-                vec![div().child(label).into_any_element()],
+                vec![div().child(huntaway_a11y::text(label)).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.projects = model::toggled(&q.projects, id.clone());
@@ -968,7 +994,7 @@ fn filter_menu(
         items.push(check_item(
             format!("f-f-{label}").into(),
             q.flags.contains(&f),
-            vec![div().child(label).into_any_element()],
+            vec![div().child(huntaway_a11y::text(label)).into_any_element()],
             move |b, cx| {
                 let mut q = b.query.clone();
                 q.flags = model::toggled(&q.flags, f);
@@ -1001,7 +1027,7 @@ fn filter_menu(
                 .text_color(theme::muted())
                 .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
                 .child(icon("x", 13., theme::muted()))
-                .child("Clear filters")
+                .child(huntaway_a11y::text("Clear filters"))
                 .on_click(cx.listener(|b, _, _, cx| b.set_query(BoardQuery::default(), cx)))
                 .into_any_element(),
         );
@@ -1011,7 +1037,8 @@ fn filter_menu(
         .occlude()
         .mt(px(4.))
         .w(px(240.))
-        .max_h(px(560.))
+        // `max-h-[70vh]`.
+        .max_h(viewport.height * 0.7)
         .overflow_y_scroll()
         .rounded(px(8.))
         .border_1()
@@ -1030,23 +1057,36 @@ fn filter_menu(
             }
         }))
         .children(items);
-    float(
-        button,
-        if wide {
-            gpui::Anchor::BottomRight
-        } else {
-            gpui::Anchor::BottomLeft
-        },
-        if wide {
-            gpui::Anchor::TopRight
-        } else {
-            gpui::Anchor::TopLeft
-        },
-        (0., 0.),
-        8.,
-        4,
-        panel,
-    )
+    if wide {
+        float(
+            button,
+            gpui::Anchor::BottomRight,
+            gpui::Anchor::TopRight,
+            (0., 0.),
+            8.,
+            4,
+            panel,
+        )
+        .into_any_element()
+    } else {
+        // `left-0`: under the button, running off the window's right edge where it's narrower than that (a phone),
+        // as the React menu does.
+        gpui::deferred(
+            gpui::anchored()
+                .attach(button, gpui::Anchor::BottomLeft)
+                .anchor(gpui::Anchor::TopLeft)
+                .snap_to_window_with_margin(gpui::Edges {
+                    top: px(8.),
+                    bottom: px(8.),
+                    left: px(8.),
+                    // GPUI moves it back by its overflow and this margin: by nothing.
+                    right: -(button.left() + px(240.) - viewport.width).max(px(0.)),
+                })
+                .child(panel),
+        )
+        .priority(4)
+        .into_any_element()
+    }
 }
 
 /// A filter in the filter bar, to take off (`chip`).

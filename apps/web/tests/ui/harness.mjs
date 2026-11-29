@@ -27,6 +27,17 @@ export class RpcError extends Error {
 let requestId = 0
 
 /**
+ * The pairing the checks run on (HE-141, docs/plan/rust/03-testing.md, The UI checks on the GPUI page): the UI is
+ * $HUNTAWAY_TEST_UI, `react` (apps/web/dist, the default) or `gpui` (rust/web/dist, rust/web/build.sh's, which the
+ * server serves with --ui-dir and the checks drive through its accessibility mirror); the host is $HUNTAWAY_TEST_HOST,
+ * `ts` (the default) or `rust` (test-server.sh --rust). tests/parity/pairings.json lists the files that pass on each.
+ */
+export const UI = process.env["HUNTAWAY_TEST_UI"] === "gpui" ? "gpui" : "react"
+export const HOST = process.env["HUNTAWAY_TEST_HOST"] === "rust" ? "rust" : "ts"
+const gpuiDist = fileURLToPath(new URL("../../../../rust/web/dist", import.meta.url))
+const pairing = () => [...(HOST === "rust" ? ["--rust"] : []), ...(UI === "gpui" ? ["--ui-dir", gpuiDist] : [])]
+
+/**
  * Start a test server (agents off, no open token, so a browser without the token sees the token screen). Returns { url, token, dataDir, rpc, stop }.
  */
 export function startServer(...args) {
@@ -34,6 +45,7 @@ export function startServer(...args) {
   // progress sends the message that starts its agent. A check that needs agents to run (a Start button, a run) asks for
   // the fake one with `--fake-claude`.
   if (!args.includes("--fake-claude") && !args.includes("--no-agents")) args = [...args, "--no-agents"]
+  args = [...pairing(), ...args]
   const out = execFileSync(script, ["start", ...args], {
     encoding: "utf8",
     env: { ...process.env, HUNTAWAY_TEST_OPEN_TOKEN: "0" },
@@ -146,7 +158,7 @@ let failures = 0
 // and push.
 const browsers = new Map()
 const sharedBrowser = async (full = false) => {
-  if (!(await browsers.get(full))?.isConnected()) browsers.set(full, launch(undefined, { shell: !full }))
+  if (!(await browsers.get(full))?.isConnected()) browsers.set(full, launch(undefined, { shell: !full, ui: UI }))
   return browsers.get(full)
 }
 afterAll(async () => {
@@ -174,7 +186,7 @@ function noMotion() {
  * notifications and push.
  */
 export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) {
-  const ui = await open({ url: server.url, token: server.token, log: () => {}, ...opts, browser: opts.browser ?? (await sharedBrowser(fullBrowser)) })
+  const ui = await open({ url: server.url, token: server.token, log: () => {}, ui: UI, ...opts, browser: opts.browser ?? (await sharedBrowser(fullBrowser)) })
   await ui.context.addInitScript(noMotion)
   try {
     await fn(ui)

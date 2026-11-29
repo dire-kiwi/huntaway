@@ -1,0 +1,779 @@
+//! The semantic layer of Huntaway's GPUI views (HE-141, G0.3; docs/plan/rust/02-ui.md, Accessibility).
+//!
+//! GPUI at the pinned revision builds an AccessKit tree, but only natively: on wasm32 its adapter is never set up, so
+//! nothing is recorded, and its tree has no hooks for us. This crate is the views' own: an element says what it is
+//! (a [`Node`]: its [`Role`], name, text, value and states) by being wrapped with [`A11yExt::a11y`], and when GPUI lays
+//! the frame out the wrapper records the node with the bounds it was laid out at (window pixels, the CSS pixels of the
+//! page) and the part of it that shows, under the nearest wrapped ancestor. [`root`] round the window's view starts a
+//! frame's tree. [`with_tree`] reads the last frame's, which rust/web's mirror puts in the page as a DOM of the same
+//! roles over the canvas, for screen readers and for the Playwright checks of `apps/web/tests/ui`.
+//!
+//! Recording is off until [`set_enabled`] (the web build turns it on); natively it costs nothing.
+
+use std::cell::{Cell, RefCell};
+use std::ops::Range;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId,
+    IntoElement, LayoutId, Pixels, SharedString, Window,
+};
+use smallvec::SmallVec;
+
+/// What an element is, as ARIA says (and the tag the mirror makes for it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Role {
+    /// A box with no role of its own: a `<div>` that holds others (a card's body).
+    #[default]
+    Generic,
+    /// A run of text: a `<span>`.
+    Text,
+    Paragraph,
+    Heading(u8),
+    /// A field's label, round its text and its control (`<label>`).
+    Label,
+    Button,
+    Link,
+    /// A one-line text field.
+    TextBox,
+    /// A text area.
+    TextArea,
+    Checkbox,
+    Switch,
+    Radio,
+    /// A `Select`'s trigger.
+    ComboBox,
+    ListBox,
+    Option,
+    Menu,
+    MenuItem,
+    MenuItemCheckbox,
+    MenuItemRadio,
+    Tab,
+    TabList,
+    TabPanel,
+    Dialog,
+    AlertDialog,
+    Alert,
+    Status,
+    Tooltip,
+    Group,
+    Toolbar,
+    /// `<section>`.
+    Region,
+    /// `<aside>`.
+    Complementary,
+    /// `<nav>`.
+    Navigation,
+    /// `<main>`.
+    Main,
+    /// `<header>`.
+    Banner,
+    /// `<article>`.
+    Article,
+    List,
+    ListItem,
+    Image,
+    Separator,
+    ProgressBar,
+    Table,
+    Row,
+    Cell,
+    ColumnHeader,
+    /// `<pre>`.
+    Pre,
+    /// `<code>`.
+    Code,
+}
+
+impl Role {
+    /// The tag the mirror makes, and the `role` attribute it gives it (where the tag doesn't say it).
+    pub fn tag(self) -> (&'static str, Option<&'static str>) {
+        use Role::*;
+        match self {
+            Generic => ("div", None),
+            Text => ("span", None),
+            Paragraph => ("p", None),
+            Heading(1) => ("h1", None),
+            Heading(2) => ("h2", None),
+            Heading(3) => ("h3", None),
+            Heading(4) => ("h4", None),
+            Heading(5) => ("h5", None),
+            Heading(_) => ("h6", None),
+            Label => ("label", None),
+            Button => ("button", None),
+            Link => ("a", None),
+            TextBox => ("input", None),
+            TextArea => ("textarea", None),
+            Checkbox => ("input", None),
+            Radio => ("input", None),
+            Switch => ("button", Some("switch")),
+            ComboBox => ("button", Some("combobox")),
+            ListBox => ("div", Some("listbox")),
+            Option => ("div", Some("option")),
+            Menu => ("div", Some("menu")),
+            MenuItem => ("div", Some("menuitem")),
+            MenuItemCheckbox => ("div", Some("menuitemcheckbox")),
+            MenuItemRadio => ("div", Some("menuitemradio")),
+            Tab => ("button", Some("tab")),
+            TabList => ("div", Some("tablist")),
+            TabPanel => ("div", Some("tabpanel")),
+            Dialog => ("div", Some("dialog")),
+            AlertDialog => ("div", Some("alertdialog")),
+            Alert => ("div", Some("alert")),
+            Status => ("div", Some("status")),
+            Tooltip => ("div", Some("tooltip")),
+            Group => ("div", Some("group")),
+            Toolbar => ("div", Some("toolbar")),
+            Region => ("section", None),
+            Complementary => ("aside", None),
+            Navigation => ("nav", None),
+            Main => ("main", None),
+            Banner => ("header", None),
+            Article => ("article", None),
+            List => ("ul", None),
+            ListItem => ("li", None),
+            Image => ("div", Some("img")),
+            Separator => ("div", Some("separator")),
+            ProgressBar => ("div", Some("progressbar")),
+            Table => ("div", Some("table")),
+            Row => ("div", Some("row")),
+            Cell => ("div", Some("cell")),
+            ColumnHeader => ("div", Some("columnheader")),
+            Pre => ("pre", None),
+            Code => ("code", None),
+        }
+    }
+
+    /// Whether the mirror's element is a text field.
+    pub fn is_text_field(self) -> bool {
+        matches!(self, Role::TextBox | Role::TextArea)
+    }
+}
+
+/// What the page asks of an element: the mirror's side of the user's actions that don't go through the canvas.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// Give it the keyboard (its mirror was focused).
+    Focus,
+    /// A text field's text is now `text`, with the selection at `selection` (UTF-16 offsets, as the DOM counts): its
+    /// mirror was typed in or filled.
+    SetValue {
+        text: String,
+        selection: Range<usize>,
+    },
+}
+
+/// What an element does with a [`Request`].
+pub type Handler = Rc<dyn Fn(&Request, &mut Window, &mut App)>;
+
+/// What an element is: see the module. Built with [`Node::new`] (or [`button`], [`text`]…) and its setters.
+#[derive(Clone, Default)]
+pub struct Node {
+    pub role: Role,
+    /// Its accessible name, where its text doesn't say it (`aria-label`).
+    pub name: Option<SharedString>,
+    /// The text it shows, inside it.
+    pub text: Option<SharedString>,
+    /// `title`: its tooltip.
+    pub title: Option<SharedString>,
+    pub placeholder: Option<SharedString>,
+    /// A field's text.
+    pub value: Option<SharedString>,
+    pub checked: Option<bool>,
+    pub selected: Option<bool>,
+    pub expanded: Option<bool>,
+    pub pressed: Option<bool>,
+    pub disabled: bool,
+    pub password: bool,
+    /// Other attributes, as the React app's element has them: `data-task`, `data-value`, `id`, `aria-controls`, `href`.
+    pub attrs: SmallVec<[(SharedString, SharedString); 2]>,
+    /// What keeps it the same element from frame to frame among its siblings (else its role and place).
+    pub key: Option<SharedString>,
+    /// What takes the keyboard for it: whether it has it is read as it's laid out.
+    pub focus: Option<FocusHandle>,
+    pub handler: Option<Handler>,
+}
+
+impl std::fmt::Debug for Node {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Node")
+            .field("role", &self.role)
+            .field("name", &self.name)
+            .field("text", &self.text)
+            .field("value", &self.value)
+            .field("attrs", &self.attrs)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Node {
+    pub fn new(role: Role) -> Self {
+        Self {
+            role,
+            ..Default::default()
+        }
+    }
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
+        self
+    }
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn password(mut self, password: bool) -> Self {
+        self.password = password;
+        self
+    }
+    /// An attribute of the React app's element (`data-task`, `id`, `href`…).
+    pub fn attr(mut self, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+        self.attrs.push((name.into(), value.into()));
+        self
+    }
+    pub fn key(mut self, key: impl Into<SharedString>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
+    }
+    pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
+        self.handler = Some(Rc::new(f));
+        self
+    }
+    /// The name a check finds it by: its name, else its text, else its title.
+    pub fn label(&self) -> Option<&SharedString> {
+        self.name
+            .as_ref()
+            .or(self.text.as_ref())
+            .or(self.title.as_ref())
+    }
+}
+
+/// A button named by its text.
+pub fn button(text: impl Into<SharedString>) -> Node {
+    Node::new(Role::Button).text(text)
+}
+
+/// A run of text.
+pub fn text_node(text: impl Into<SharedString>) -> Node {
+    Node::new(Role::Text).text(text)
+}
+
+/// A node as it was laid out in a frame.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    pub node: Node,
+    /// Where its element is, in window pixels.
+    pub bounds: Bounds<Pixels>,
+    /// The part of it that shows (inside its content masks); empty where none does.
+    pub clip: Bounds<Pixels>,
+    /// Its nearest recorded ancestor's index in the frame's nodes.
+    pub parent: Option<usize>,
+    /// Whether it had the keyboard.
+    pub focused: bool,
+}
+
+/// A frame's nodes, parents before their children.
+#[derive(Default)]
+pub struct Tree {
+    /// Counts the frames laid out.
+    pub frame: u64,
+    pub nodes: Vec<Placed>,
+    stack: Vec<usize>,
+    /// The nodes [`open`] began that [`close`] hasn't ended.
+    opened: Vec<usize>,
+}
+
+thread_local! {
+    static TREE: RefCell<Tree> = RefCell::new(Tree::default());
+    static ENABLED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Turns recording on (the web build, for its mirror) or off.
+pub fn set_enabled(on: bool) {
+    ENABLED.with(|e| e.set(on));
+}
+
+/// Whether nodes are recorded.
+pub fn enabled() -> bool {
+    ENABLED.with(Cell::get)
+}
+
+/// Reads the last frame's tree (or the one being laid out, from inside a frame).
+pub fn with_tree<R>(f: impl FnOnce(&Tree) -> R) -> R {
+    TREE.with(|t| f(&t.borrow()))
+}
+
+fn begin_frame() {
+    TREE.with(|t| {
+        let mut t = t.borrow_mut();
+        t.frame += 1;
+        t.nodes.clear();
+        t.stack.clear();
+        t.opened.clear();
+    });
+}
+
+/// Whether `inner` starts in `outer` (to a pixel): what's laid out in an element starts in it, though its text may run
+/// past its end; what comes after the element starts at or past its end.
+fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
+    let slack = gpui::px(1.);
+    let half = gpui::px(0.5);
+    inner.origin.x >= outer.origin.x - slack
+        && inner.origin.y >= outer.origin.y - slack
+        && inner.origin.x < outer.origin.x + outer.size.width - half
+        && inner.origin.y < outer.origin.y + outer.size.height - half
+}
+
+/// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
+/// isn't inside is closed first: its parent element ended without a [`close`].
+fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
+    let clip = bounds.intersect(&window.content_mask().bounds);
+    let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
+    TREE.with(|t| {
+        let mut t = t.borrow_mut();
+        while let Some(&top) = t.stack.last() {
+            if t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds) {
+                t.stack.pop();
+                t.opened.pop();
+            } else {
+                break;
+            }
+        }
+        let parent = t.stack.last().copied();
+        let index = t.nodes.len();
+        t.nodes.push(Placed {
+            node,
+            bounds,
+            clip,
+            parent,
+            focused,
+        });
+        t.stack.push(index);
+        index
+    })
+}
+
+/// Closes node `index` (and the [`open`] ones inside it).
+fn pop_to(index: usize) {
+    TREE.with(|t| {
+        let mut t = t.borrow_mut();
+        while let Some(top) = t.stack.pop() {
+            if t.opened.last() == Some(&top) {
+                t.opened.pop();
+            }
+            if top == index {
+                break;
+            }
+        }
+    });
+}
+
+/// Records `node` at `bounds` with no children, from an element's prepaint (one that lays its own parts out, as a
+/// Markdown document does its paragraphs).
+pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
+    if enabled() {
+        let at = push(node, bounds, window);
+        pop_to(at);
+    }
+}
+
+/// The first child of an element (a `div` whose type its builder keeps, say) that makes the element a node: `open`
+/// fills its parent (`absolute`, `inset-0`), so its bounds are the parent's, and the children laid out after it,
+/// until [`close`], are the node's: `div().child(open(button("Go")))…​.child("Go").child(close())`. Without a
+/// [`close`], the first node laid out after it that isn't inside its bounds ends it.
+pub fn open(node: Node) -> Marker {
+    Marker { node: Some(node) }
+}
+
+/// Ends the node of the [`open`] before it (the parent's last child).
+pub fn close() -> Marker {
+    Marker { node: None }
+}
+
+/// [`open`]'s and [`close`]'s element: lays out as nothing over its parent.
+pub struct Marker {
+    node: Option<Node>,
+}
+
+impl Element for Marker {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = gpui::Style {
+            position: gpui::Position::Absolute,
+            ..Default::default()
+        };
+        if self.node.is_some() {
+            style.inset = gpui::Edges::all(gpui::px(0.).into());
+        }
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        if !enabled() {
+            return;
+        }
+        match self.node.take() {
+            Some(node) => {
+                let at = push(node, bounds, window);
+                TREE.with(|t| t.borrow_mut().opened.push(at));
+            }
+            None => {
+                if let Some(at) = TREE.with(|t| t.borrow().opened.last().copied()) {
+                    pop_to(at);
+                }
+            }
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+}
+
+/// Wraps an element to say what it is: `div()…​.a11y(Node::new(Role::Region).name("To do"))`. Call it last: the
+/// wrapper is an element of its own, not styled.
+pub trait A11yExt: IntoElement + Sized {
+    fn a11y(self, node: Node) -> Semantic {
+        Semantic {
+            node: Some(node),
+            child: Some(self.into_any_element()),
+            layout: None,
+        }
+    }
+}
+
+impl<E: IntoElement> A11yExt for E {}
+
+/// A text element that is also a [`Role::Text`] node of its text.
+pub fn text(text: impl Into<SharedString>) -> Semantic {
+    let text = text.into();
+    text.clone().a11y(text_node(text))
+}
+
+/// A `StyledText` that is also a [`Role::Text`] node of its text (read from its layout once it's laid out).
+pub fn styled(text: gpui::StyledText) -> Semantic {
+    let layout = text.layout().clone();
+    Semantic {
+        node: Some(text_node(SharedString::default())),
+        child: Some(text.into_any_element()),
+        layout: None,
+    }
+    .text_from(layout)
+}
+
+/// [`A11yExt::a11y`]'s element: lays its child out as it is, recording its node.
+pub struct Semantic {
+    node: Option<Node>,
+    child: Option<AnyElement>,
+    /// Where its node's text is read from as it's laid out ([`styled`]).
+    layout: Option<gpui::TextLayout>,
+}
+
+impl Semantic {
+    fn text_from(mut self, layout: gpui::TextLayout) -> Self {
+        self.layout = Some(layout);
+        self
+    }
+}
+
+impl Element for Semantic {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let mut child = self.child.take().expect("laid out once");
+        (child.request_layout(window, cx), child)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let node = self.node.take().filter(|_| enabled());
+        let at = node.map(|mut node| {
+            if let Some(l) = &self.layout {
+                node.text = Some(l.text().into());
+            }
+            push(node, bounds, window)
+        });
+        child.prepaint(window, cx);
+        if let Some(at) = at {
+            pop_to(at);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.paint(window, cx);
+    }
+}
+
+/// The element round a window's view that starts each frame's tree: what's laid out after it in the same frame
+/// (deferred popovers) joins the tree at its top.
+pub fn root(child: impl IntoElement) -> Root {
+    Root {
+        child: Some(child.into_any_element()),
+    }
+}
+
+/// [`root`]'s element.
+pub struct Root {
+    child: Option<AnyElement>,
+}
+
+impl Element for Root {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let mut child = self.child.take().expect("laid out once");
+        (child.request_layout(window, cx), child)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if enabled() {
+            begin_frame();
+        }
+        child.prepaint(window, cx);
+        // What's laid out after it (deferred popovers) is at the top.
+        TREE.with(|t| {
+            let mut t = t.borrow_mut();
+            t.stack.clear();
+            t.opened.clear();
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.paint(window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Render, TestAppContext, div, prelude::*, px};
+
+    struct View;
+
+    impl Render for View {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            root(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .h(px(40.))
+                            .child(text("To do"))
+                            .a11y(Node::new(Role::Region).attr("data-column", "todo")),
+                    )
+                    .child(div().h(px(20.)).w(px(80.)).a11y(button("New task"))),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn records_nodes_with_their_bounds_and_parents(cx: &mut TestAppContext) {
+        set_enabled(true);
+        let window = cx.add_window(|_, _| View);
+        cx.run_until_parked();
+        let _ = window.update(cx, |_, window, _| window.refresh());
+        cx.run_until_parked();
+        with_tree(|tree| {
+            assert!(tree.frame >= 1);
+            let roles: Vec<_> = tree.nodes.iter().map(|n| n.node.role).collect();
+            assert_eq!(roles, [Role::Region, Role::Text, Role::Button]);
+            assert_eq!(tree.nodes[1].parent, Some(0));
+            assert_eq!(tree.nodes[2].parent, None);
+            assert_eq!(tree.nodes[2].bounds.origin.y, px(40.));
+            assert_eq!(tree.nodes[2].bounds.size.width, px(80.));
+            assert_eq!(tree.nodes[1].node.text.as_deref(), Some("To do"));
+        });
+    }
+
+    /// Rows made buttons by `open` (with no `close`): a row's text is its button's, the next row isn't.
+    struct Rows;
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |name: &'static str| {
+                div()
+                    .relative()
+                    .h(px(30.))
+                    .child(open(Node::new(Role::Button)))
+                    .child(text(name))
+            };
+            root(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(row("First"))
+                    .child(row("Second"))
+                    .child(
+                        div()
+                            .h(px(20.))
+                            .child(open(Node::new(Role::Region)))
+                            .child(text("Third"))
+                            .child(close()),
+                    ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn an_open_node_takes_what_is_inside_it(cx: &mut TestAppContext) {
+        set_enabled(true);
+        let window = cx.add_window(|_, _| Rows);
+        cx.run_until_parked();
+        let _ = window.update(cx, |_, window, _| window.refresh());
+        cx.run_until_parked();
+        with_tree(|tree| {
+            let shape: Vec<_> = tree
+                .nodes
+                .iter()
+                .map(|n| (n.node.role, n.parent, n.node.text.clone()))
+                .collect();
+            assert_eq!(
+                shape,
+                [
+                    (Role::Button, None, None),
+                    (Role::Text, Some(0), Some("First".into())),
+                    (Role::Button, None, None),
+                    (Role::Text, Some(2), Some("Second".into())),
+                    (Role::Region, None, None),
+                    (Role::Text, Some(4), Some("Third".into())),
+                ]
+            );
+            assert_eq!(tree.nodes[2].bounds.origin.y, px(30.));
+            assert_eq!(tree.nodes[2].bounds.size.height, px(30.));
+        });
+    }
+}

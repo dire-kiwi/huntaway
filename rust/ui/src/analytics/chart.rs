@@ -347,7 +347,7 @@ pub fn legend(named: &Named, ids: &[String], more: Option<AnyElement>) -> Div {
                 .items_center()
                 .gap(px(6.))
                 .child(swatch(hex(p.color)))
-                .child(p.name.clone())
+                .child(huntaway_a11y::text(p.name.clone()))
         }))
         .children(more)
 }
@@ -399,6 +399,6 @@ pub fn day_labels(days: &[i64], left: f32, today: Option<&str>) -> Div {
                 } else {
                     theme::faint()
                 })
-                .child(label)
+                .child(huntaway_a11y::text(label))
         }))
 }

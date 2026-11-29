@@ -15,6 +15,7 @@ path = "src/lib.rs"
 [target.'cfg(target_family = "wasm")'.dependencies]
 huntaway-client = { path = "../client" }
 huntaway-ui = { path = "../ui" }
+huntaway-a11y = { path = "../a11y" }
 huntaway-editor = { path = "../editor" }
 huntaway-widgets = { path = "../widgets" }
 huntaway-markdown = { path = "../markdown" }

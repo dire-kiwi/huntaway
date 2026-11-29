@@ -257,9 +257,9 @@ impl ThreadView {
                 .px(px(12.))
                 .py(px(8.))
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "The page \u{201c}{title}\u{201d} isn't there any more."
-                ))
+                )))
                 .into_any_element(),
             Text::Loading => t(12.5, 18.75)
                 .h(px(asked_height.map_or(40., clamp_height)))
@@ -269,7 +269,7 @@ impl ThreadView {
                 .px(px(8.))
                 .text_color(theme::faint())
                 .child(spinner(12., theme::faint()))
-                .child(title)
+                .child(huntaway_a11y::text(title))
                 .into_any_element(),
             Text::Read(doc, html) => {
                 self.page_view(&kept.id, &kept.name, &title, &page, doc, html, cx)
@@ -535,7 +535,7 @@ impl ThreadView {
                     .flex_1()
                     .truncate()
                     .text_color(theme::fg())
-                    .child(title.clone()),
+                    .child(huntaway_a11y::text(title.clone())),
             )
             .child(
                 IconButton::new("full-zoom-out", Icon::Minus, 13.)
@@ -553,7 +553,7 @@ impl ThreadView {
                     .justify_center()
                     .hover(|s| s.text_color(theme::fg()))
                     .on_click(cx.listener(set_zoom(1.)))
-                    .child(format!("{}%", (zoom * 100.).round())),
+                    .child(huntaway_a11y::text(format!("{}%", (zoom * 100.).round()))),
             )
             .child(
                 IconButton::new("full-zoom-in", Icon::Plus, 13.)

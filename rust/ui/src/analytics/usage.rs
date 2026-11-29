@@ -264,7 +264,7 @@ fn limit_row(l: &UsageLimit, now: i64) -> Div {
                 } else {
                     theme::muted().into()
                 })
-                .child(format!("{left}%")),
+                .child(huntaway_a11y::text(format!("{left}%"))),
         )
         .child(
             div()
@@ -273,7 +273,7 @@ fn limit_row(l: &UsageLimit, now: i64) -> Div {
                 .truncate()
                 .text_right()
                 .text_color(theme::faint())
-                .child(reset),
+                .child(huntaway_a11y::text(reset)),
         )
 }
 
@@ -300,7 +300,7 @@ fn account_row(a: &UsageAccount) -> Div {
                 } else {
                     theme::muted()
                 })
-                .child(a.name.clone()),
+                .child(huntaway_a11y::text(a.name.clone())),
         );
     if a.error.is_some() && shown.is_empty() {
         return row.child(
@@ -320,10 +320,10 @@ fn account_row(a: &UsageAccount) -> Div {
             } else {
                 theme::faint().into()
             })
-            .child(format!(
+            .child(huntaway_a11y::text(format!(
                 "{} {left}%",
                 if l.id == "session" { "S" } else { "W" }
-            ))
+            )))
     }))
 }
 
@@ -520,7 +520,7 @@ impl Render for UsagePanel {
                                 .min_w_0()
                                 .truncate()
                                 .text_color(theme::fg())
-                                .child(name.clone()),
+                                .child(huntaway_a11y::text(name.clone())),
                         )
                         .children(alert_icon(alert.as_ref(), 11.))
                         .when(multi_host, |d| {
@@ -530,7 +530,7 @@ impl Render for UsagePanel {
                                     .truncate()
                                     .text_size(px(10.))
                                     .text_color(theme::faint())
-                                    .child(format!("· {}", host_name(host))),
+                                    .child(huntaway_a11y::text(format!("· {}", host_name(host)))),
                             )
                         })
                         .when_some(u.plan.clone(), |d, plan| {
@@ -545,7 +545,7 @@ impl Render for UsagePanel {
                                     .flex_none()
                                     .text_size(px(10.))
                                     .text_color(theme::faint())
-                                    .child(plan),
+                                    .child(huntaway_a11y::text(plan)),
                             )
                         });
                     let accounts: Vec<&UsageAccount> = u.accounts.iter().flatten().collect();

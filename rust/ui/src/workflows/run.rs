@@ -290,7 +290,7 @@ pub fn tab_view(
                 div()
                     .text_px(12.5)
                     .text_color(theme::muted())
-                    .child("Nothing here yet: a workflow's steps show their output here once they run.")
+                    .child(huntaway_a11y::text("Nothing here yet: a workflow's steps show their output here once they run."))
                     .into_any_element()
             } else {
                 let mut col = div().flex().flex_col().gap(px(20.)).text_px(12.5);
@@ -313,7 +313,7 @@ pub fn tab_view(
         _ => div()
             .text_px(12.5)
             .text_color(theme::muted())
-            .child("Loading…")
+            .child(huntaway_a11y::text("Loading…"))
             .into_any_element(),
     };
     div()
@@ -432,12 +432,12 @@ fn run_block(
                     .unwrap_or_else(|| "A deleted workflow".into()),
             ),
         )
-        .child(div().child(format!("· {}", run_line(run))))
+        .child(div().child(huntaway_a11y::text(format!("· {}", run_line(run)))))
         .when_some(
             run.detail
                 .clone()
                 .filter(|_| run.state == WorkflowRunState::Stopped),
-            |d, detail| d.child(div().child(format!("· {detail}"))),
+            |d, detail| d.child(div().child(huntaway_a11y::text(format!("· {detail}")))),
         )
         .child(div().ml_auto().flex().gap(px(6.)).children(button));
     let several = steps.len() > 1;
@@ -464,15 +464,19 @@ fn run_block(
                     .gap(px(6.))
                     .text_color(tone)
                     .child(icon(glyph, 12., tone))
-                    .child(div().child(text))
+                    .child(div().child(huntaway_a11y::text(text)))
                     .child(
                         div()
                             .medium()
                             .text_color(theme::fg())
-                            .child(format!("· {}", a.name)),
+                            .child(huntaway_a11y::text(format!("· {}", a.name))),
                     )
                     .when_some(r.label.clone(), |d, l| {
-                        d.child(div().text_color(theme::faint()).child(format!("· {l}")))
+                        d.child(
+                            div()
+                                .text_color(theme::faint())
+                                .child(huntaway_a11y::text(format!("· {l}"))),
+                        )
                     }),
             );
         if let Some(issues) = r.issues.as_ref().filter(|i| !i.is_empty())
@@ -489,7 +493,7 @@ fn run_block(
                                 .left(px(-20.))
                                 .w(px(16.))
                                 .text_right()
-                                .child(format!("{}.", i + 1)),
+                                .child(huntaway_a11y::text(format!("{}.", i + 1))),
                         )
                         .child(markdown(
                             format!("wf-issue:{}:{}:{i}:{issue}", run.id, a.id),
@@ -576,7 +580,7 @@ pub fn workflows_list(
                     .when(!w.enabled, |d| {
                         d.tooltip(huntaway_widgets::tooltip::text("Off: it runs only by hand"))
                     })
-                    .child(w.name.clone()),
+                    .child(huntaway_a11y::text(w.name.clone())),
             )
             .when_some(last, |d, last| {
                 d.child(

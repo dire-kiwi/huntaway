@@ -136,7 +136,7 @@ fn keys_hint(what: &str) -> gpui::AnyElement {
         .mr_auto()
         .text_px(11.5)
         .text_color(theme::faint())
-        .child(format!("{} {what}", submit_keys()))
+        .child(huntaway_a11y::text(format!("{} {what}", submit_keys())))
         .into_any_element()
 }
 
@@ -632,7 +632,9 @@ impl Render for ServerForm {
             .child(
                 div().flex_1().min_w_0().child(
                     Field::new("Name")
-                        .hint(div().child("Its tools are named mcp__<name>__<tool>."))
+                        .hint(div().child(huntaway_a11y::text(
+                            "Its tools are named mcp__<name>__<tool>.",
+                        )))
                         .child(self.name.clone()),
                 ),
             )
@@ -644,51 +646,50 @@ impl Render for ServerForm {
                         .child(Field::new("Transport").child(transport)),
                 )
             });
-        let body =
-            match &self.json {
-                Some(j) => div().child(
-                    Field::new("Config")
-                        .hint(hint_code(&[
-                            (false, "An entry of "),
-                            (true, "mcpServers"),
-                            (false, ", as in "),
-                            (true, ".mcp.json"),
-                            (false, "."),
-                        ]))
-                        .child(j.clone()),
+        let body = match &self.json {
+            Some(j) => div().child(
+                Field::new("Config")
+                    .hint(hint_code(&[
+                        (false, "An entry of "),
+                        (true, "mcpServers"),
+                        (false, ", as in "),
+                        (true, ".mcp.json"),
+                        (false, "."),
+                    ]))
+                    .child(j.clone()),
+            ),
+            None if self.kind == "stdio" => div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(
+                    Field::new("Command")
+                        .hint(div().child(huntaway_a11y::text(
+                            "Run on the project's host, in the agent's working directory.",
+                        )))
+                        .child(self.command.clone()),
+                )
+                .child(
+                    Field::new("Arguments")
+                        .hint(div().child(huntaway_a11y::text("One per line.")))
+                        .child(self.args.clone()),
+                )
+                .child(
+                    Field::new("Environment")
+                        .hint(div().child(huntaway_a11y::text("KEY=value, one per line.")))
+                        .child(self.env.clone()),
                 ),
-                None if self.kind == "stdio" => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .child(
-                        Field::new("Command")
-                            .hint(div().child(
-                                "Run on the project's host, in the agent's working directory.",
-                            ))
-                            .child(self.command.clone()),
-                    )
-                    .child(
-                        Field::new("Arguments")
-                            .hint(div().child("One per line."))
-                            .child(self.args.clone()),
-                    )
-                    .child(
-                        Field::new("Environment")
-                            .hint(div().child("KEY=value, one per line."))
-                            .child(self.env.clone()),
-                    ),
-                None => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .child(Field::new("URL").child(self.url.clone()))
-                    .child(
-                        Field::new("Headers")
-                            .hint(div().child("Name: value, one per line."))
-                            .child(self.headers.clone()),
-                    ),
-            };
+            None => div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(Field::new("URL").child(self.url.clone()))
+                .child(
+                    Field::new("Headers")
+                        .hint(div().child(huntaway_a11y::text("Name: value, one per line.")))
+                        .child(self.headers.clone()),
+                ),
+        };
         let switch = Button::new("server-mode")
             .ghost()
             .label(if self.json.is_none() {
@@ -847,13 +848,13 @@ impl Render for SourceForm {
                 )
                 .child(
                     Field::new("Branch or tag (optional)")
-                        .hint(div().child("The repository's default branch if left empty."))
+                        .hint(div().child(huntaway_a11y::text("The repository's default branch if left empty.")))
                         .child(self.git_ref.clone()),
                 )
                 .child(
                     Field::new("Subfolder (optional)")
                         .hint(div().child(
-                            "Only the skills in this folder of the repository, for one that has several sets, such as a language each. The whole repository if left empty.",
+                            huntaway_a11y::text("Only the skills in this folder of the repository, for one that has several sets, such as a language each. The whole repository if left empty."),
                         ))
                         .child(self.subdir.clone()),
                 ),
@@ -867,7 +868,7 @@ impl Render for SourceForm {
                         .mr_auto()
                         .text_px(11.5)
                         .text_color(theme::faint())
-                        .child("Cloning…")
+                        .child(huntaway_a11y::text("Cloning…"))
                         .into_any_element()
                 } else {
                     keys_hint("to add")

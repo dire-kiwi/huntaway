@@ -8,7 +8,7 @@
 // With --env (test-server.sh's output, as ui-check.mjs takes it), A is the server's web UI at --path, signed in, and B
 // is the GPUI board from --dist (rust/web/dist, built by rust/web/build.sh), served on a free port on 127.0.0.1 and
 // pointed at the same server (?server=…&token=…), so both draw the same tasks at the same time. --fixture shows B's
-// bundled demo board instead (`?demo=1`; its times are relative to when it was captured, so they differ). A is opened
+// bundled demo board instead (`?fixture=1`; its times are relative to when it was captured, so they differ). A is opened
 // with the `huntaway_ui=react` cookie, as the server serves the GPUI build at / to a page without it (G6.3).
 //
 // Options:
@@ -20,6 +20,8 @@
 //   --timeout <ms>       how long each page may take to settle, default 30000
 //   --backend <name>     GPUI's renderer: webgpu or webgl (default: GPUI picks, WebGPU where the browser has it)
 //   --chromium <path>    default $CHROMIUM, else /usr/bin/chromium, else Playwright's own (as ui-check.mjs)
+//   --touch              a phone's touch screen on both pages (Playwright's hasTouch and isMobile: pointer: coarse,
+//                        hover: none, overlay scrollbars), as a screen's `touch: true`
 //
 // It prints the share of pixels that differ by more than the tolerance, overall and outside the text and icons A draws
 // (which differ between any two rasterizers; what is left is layout, boxes and colours), and writes diff.png: A faded
@@ -34,6 +36,8 @@
 // storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), actions
 // (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
 // {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
+// A screen's `touch: true` opens both pages as a phone's touch screen (hasTouch, isMobile: `pointer: coarse` and `hover:
+// none` match, scrollbars overlay the page) and moves the mouse off the page after each action, as no finger hovers.
 // A screen's `mask` (CSS selectors on A) leaves those elements' boxes out of the comparison altogether, on both shots: what
 // neither page draws itself, such as the browser's stream of the host's page.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
@@ -91,6 +95,7 @@ function parseArgs(argv) {
     else if (a === "--backend") o.backend = next()
     else if (a === "--chromium") o.chromium = next()
     else if (a === "--fixture") o.fixture = true
+    else if (a === "--touch") o.touch = true
     else if (a === "--cases") o.cases = next()
     else if (a === "--only") o.only = new RegExp(next())
     else if (a === "-h" || a === "--help") {
@@ -205,6 +210,15 @@ async function runActions(page, steps = []) {
     else throw new Error(`a step it doesn't know: ${JSON.stringify(s)}`)
     await page.waitForTimeout(150)
   }
+}
+
+/**
+ * Takes the mouse off the page: on a touch screen nothing hovers (`hover: none` leaves the React page's hover styles
+ * out), and the GPUI page stops hovering what the last click was over once its pointer leaves the canvas.
+ */
+async function unhover(page) {
+  await page.mouse.move(-10, -10)
+  await page.waitForTimeout(150)
 }
 
 /** Screenshots until two in a row are the same (the page has settled: fonts, data, the canvas's first frames). */
@@ -392,7 +406,8 @@ async function compareScreen(o, env, served, screen) {
   if (env && !o.fixture) {
     query.set("server", env.url)
     query.set("token", env.token)
-  } else if (!o.b) query.set("demo", "1")
+  }
+  if (o.fixture) query.set("fixture", "1")
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
   // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.
@@ -412,7 +427,9 @@ async function compareScreen(o, env, served, screen) {
     // A scale other than 1 is the browser's own (--force-device-scale-factor, with each window sized to the viewport), not
     // Playwright's emulation of it: under that, ResizeObserver's devicePixelContentBoxSize is in CSS pixels, and gpui_web
     // sizes its canvas from it, drawing the board at twice its size in a quarter of the page.
-    const context = await browser.newContext(screen.scale === 1 ? { viewport: { width, height } } : { viewport: null })
+    // A phone's touch screen (`touch`): both pages match `pointer: coarse` and `hover: none`, and scroll by overlay bars.
+    const touch = screen.touch ? { hasTouch: true, isMobile: true } : {}
+    const context = await browser.newContext(screen.scale === 1 ? { viewport: { width, height }, ...touch } : { viewport: null, ...touch })
     // A is the React page, which the server gives behind the `huntaway_ui` cookie (G6.3; its default is the GPUI build).
     if (env) await context.addCookies([{ name: "huntaway_ui", value: "react", url: env.url }])
     if (env)
@@ -445,7 +462,8 @@ async function compareScreen(o, env, served, screen) {
       )
 
     // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
-    const ui = screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, browser, log: () => {} }) : null
+    const ui =
+      screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, touch: !!screen.touch, browser, log: () => {} }) : null
     const a = ui ? ui.page : await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
@@ -464,6 +482,7 @@ async function compareScreen(o, env, served, screen) {
         await a.waitForLoadState("networkidle").catch(() => {})
         await a.evaluate(() => document.fonts.ready)
         await runActions(a, screen.actions)
+        if (screen.touch) await unhover(a)
         if (screen.clip) {
           const el = a.locator(screen.clip).first()
           await el.waitFor({ timeout: o.timeout })
@@ -471,6 +490,7 @@ async function compareScreen(o, env, served, screen) {
           box = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
         }
         for (const step of screen.replay ?? []) done.push(await stepOnA(a, step, box, o.timeout))
+        if (screen.touch && screen.replay?.length) await unhover(a)
       },
       () => (screen.clip ? box : null),
     ).catch((e) => failed.push(`A: ${e.message}`))
@@ -524,6 +544,7 @@ async function compareScreen(o, env, served, screen) {
       await frames(b)
       await runActions(b, screen.actions)
       for (const step of done) await stepOnB(b, step)
+      if (screen.touch) await unhover(b)
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 
@@ -564,6 +585,7 @@ function loadScreens(o) {
     s.size ??= "1600x900"
     s.scale ??= 1
     s.backend ??= o.backend
+    s.touch ??= o.touch
     s.out = path.join(o.out, s.name)
   }
   return screens.filter((s) => !o.only || o.only.test(s.name))
@@ -627,7 +649,7 @@ async function main() {
   try {
     if (o.cases) {
       if (!(await runCases(o, env, served))) process.exitCode = 1
-    } else await compareScreen(o, env, served, { out: o.out, size: o.size, scale: o.scale, path: o.path, backend: o.backend })
+    } else await compareScreen(o, env, served, { out: o.out, size: o.size, scale: o.scale, path: o.path, backend: o.backend, touch: o.touch })
   } finally {
     await served?.stop()
   }

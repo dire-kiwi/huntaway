@@ -71,6 +71,42 @@ impl EdgeKind {
     }
 }
 
+/// The legend's last item.
+const ONE_PROMPT: &str = "one prompt, several agents";
+
+/// Flex items of widths `bases` in `room`: shrunk in proportion to their bases (`flex-shrink: 1`), none below its
+/// `mins` (a frozen item's share goes to the others), as CSS's flexbox resolves them.
+fn flex_shrink(bases: &[f32], mins: &[f32], room: f32) -> Vec<f32> {
+    let mut w = bases.to_vec();
+    let mut frozen = vec![false; w.len()];
+    loop {
+        let over: f32 = w.iter().sum::<f32>() - room;
+        if over <= 0.01 {
+            return w;
+        }
+        let free: f32 = (0..w.len()).filter(|&i| !frozen[i]).map(|i| bases[i]).sum();
+        if free <= 0. {
+            return w;
+        }
+        let mut clamped = false;
+        let open: Vec<usize> = (0..w.len()).filter(|&i| !frozen[i]).collect();
+        for &i in &open {
+            let next = w[i] - over * bases[i] / free;
+            if next <= mins[i] {
+                w[i] = mins[i];
+                frozen[i] = true;
+                clamped = true;
+            }
+        }
+        if !clamped {
+            for &i in &open {
+                w[i] -= over * bases[i] / free;
+            }
+            return w;
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edge {
     pub from: String,
@@ -472,11 +508,12 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
                 .line_height(px(16.5))
                 .text_color(theme::faint())
                 .child(status_icon(st, 12))
-                .child(div().mono().child(key))
-                .children(
-                    tags.into_iter()
-                        .map(|t| div().text_color(theme::accent()).child(t)),
-                )
+                .child(div().mono().child(huntaway_a11y::text(key)))
+                .children(tags.into_iter().map(|t| {
+                    div()
+                        .text_color(theme::accent())
+                        .child(huntaway_a11y::text(t))
+                }))
                 .when(working, |d| d.child(div().ml_auto().child(running_dot()))),
         )
         .child(
@@ -489,7 +526,7 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
                 } else {
                     theme::fg()
                 })
-                .child(task.title.clone()),
+                .child(huntaway_a11y::text(task.title.clone())),
         )
 }
 
@@ -529,10 +566,49 @@ fn paint_edges(
 
 /// The board's graph view of `tasks` (`GraphView`): `width` is the space it's drawn in, for the grid of the tasks
 /// with no links.
-pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -> AnyElement {
+pub fn graph_view(
+    this: &Entity<Extras>,
+    tasks: &[T],
+    width: Pixels,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let e = this.read(cx);
     let l = layout(tasks, &e.board.tasks);
     let key = |t: &T| e.key_of(t);
+    // Where the view is narrower than the legend (a phone), its items shrink as Chromium's flex items do, each to no
+    // less than its longest word, their words wrapping.
+    let mut labels: Vec<&'static str> = EDGE_KINDS.iter().map(|k| k.legend()).collect();
+    labels.push(ONE_PROMPT);
+    let measure = |t: &str| {
+        f32::from(huntaway_widgets::text::text_width(
+            window,
+            t,
+            theme::SANS,
+            11.,
+            gpui::FontWeight::NORMAL,
+        ))
+    };
+    let marks = [28., 28., 28., 28., 20.];
+    let bases: Vec<f32> = labels
+        .iter()
+        .zip(marks)
+        .map(|(t, m)| m + 6. + measure(t))
+        .collect();
+    let mins: Vec<f32> = labels
+        .iter()
+        .zip(marks)
+        .map(|(t, m)| m + 6. + t.split(' ').map(measure).fold(0., f32::max))
+        .collect();
+    let room = f32::from(width) - 48. - 16. * (labels.len() as f32 - 1.);
+    let widths = flex_shrink(&bases, &mins, room);
+    // The words get a pixel more than their box: GPUI wraps a line a hair wider than Chromium measures it.
+    let label = |i: usize| {
+        let w = widths[i] - marks[i] - 6.;
+        div()
+            .w(px(w))
+            .child(div().w(px(w + 1.)).child(huntaway_a11y::text(labels[i])))
+    };
     let legend = div()
         .flex()
         .items_center()
@@ -543,9 +619,10 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
         // Chromium's 16.5, which puts the map on the half pixel below.
         .line_height(px(17.))
         .text_color(theme::faint())
-        .children(EDGE_KINDS.iter().map(|&k| {
+        .children(EDGE_KINDS.iter().enumerate().map(|(i, &k)| {
             div()
                 .flex()
+                .flex_none()
                 .items_center()
                 .gap(px(6.))
                 .child(
@@ -564,18 +641,21 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                             }
                         },
                     )
+                    .flex_none()
                     .w(px(28.))
                     .h(px(6.)),
                 )
-                .child(k.legend())
+                .child(label(i))
         }))
         .child(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
                 .gap(px(6.))
                 .child(
                     div()
+                        .flex_none()
                         .w(px(20.))
                         .h(px(12.))
                         .rounded(px(4.))
@@ -583,7 +663,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                         .border_dashed()
                         .border_color(alpha(theme::accent(), 0.4)),
                 )
-                .child("one prompt, several agents"),
+                .child(label(EDGE_KINDS.len())),
         );
     let edges: Vec<(EdgeKind, f32, f32, f32, f32)> = {
         let at: HashMap<&str, &Placed> = l.placed.iter().map(|p| (p.task.id.as_str(), p)).collect();
@@ -626,7 +706,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                         .text_px(10.5)
                         .line_height(px(14.))
                         .text_color(theme::faint())
-                        .child(format!("one prompt · {} agents", b.n)),
+                        .child(huntaway_a11y::text(format!("one prompt · {} agents", b.n))),
                 )
         }))
         .child(
@@ -668,7 +748,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                     .text_px(12.5)
                     .line_height(px(18.75))
                     .text_color(theme::faint())
-                    .child("No task on this board was created by another, waits for another, or was made from the same prompt as another, so there's nothing to link."),
+                    .child(huntaway_a11y::text("No task on this board was created by another, waits for another, or was made from the same prompt as another, so there's nothing to link.")),
             )
         })
         .when(!unlinked.is_empty(), |d| {
@@ -686,7 +766,7 @@ pub fn graph_view(this: &Entity<Extras>, tasks: &[T], width: Pixels, cx: &App) -
                             .text_px(12.)
                             .line_height(px(18.))
                             .text_color(theme::muted())
-                            .child("Not linked to other tasks")
+                            .child(huntaway_a11y::text("Not linked to other tasks"))
                             .child(div().text_color(theme::faint()).child(unlinked.len().to_string())),
                     )
                     .child(

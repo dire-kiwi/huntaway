@@ -129,6 +129,27 @@ impl AppState {
 }
 
 /// What a failed call says to the user (`errorText`): the host's message where it gave one.
+/// The page's state, for views made without it (settings, a plugin's page) to reach the drawer through.
+struct Page(gpui::WeakEntity<AppState>);
+
+impl gpui::Global for Page {}
+
+/// Makes `app` the page's state for [`open_drawer`] (the shell does, as it's made).
+pub fn set_page(app: &gpui::Entity<AppState>, cx: &mut gpui::App) {
+    cx.set_global(Page(app.downgrade()));
+}
+
+/// Opens the narrow layout's sidebar drawer (a page header's menu button, `MenuButton`).
+pub fn open_drawer(cx: &mut gpui::App) {
+    let Some(app) = cx.try_global::<Page>().and_then(|p| p.0.upgrade()) else {
+        return;
+    };
+    app.update(cx, |a, cx| {
+        a.drawer_open = true;
+        cx.notify();
+    });
+}
+
 pub fn error_text(e: &CallError) -> String {
     match e {
         CallError::Failed(v) => v

@@ -204,15 +204,22 @@ impl Render for TestDelivery {
                 .px(px(12.))
                 .py(px(8.))
                 .text_px(12.5)
-                .child(div().flex_none().text_color(color).child(status))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(color)
+                        .child(huntaway_a11y::text(status)),
+                )
                 .children(r.task_id.as_ref().map(|_| {
                     match &r.task {
                         Some(t) => div()
                             .min_w_0()
                             .truncate()
                             .text_color(theme::muted())
-                            .child(format!("{} {}", t.key, t.title)),
-                        None => div().text_color(theme::faint()).child("(task deleted)"),
+                            .child(huntaway_a11y::text(format!("{} {}", t.key, t.title))),
+                        None => div()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("(task deleted)")),
                     }
                 }))
                 .children(r.detail.clone().map(|d| {
@@ -220,7 +227,7 @@ impl Render for TestDelivery {
                         .min_w_0()
                         .truncate()
                         .text_color(theme::faint())
-                        .child(d)
+                        .child(huntaway_a11y::text(d))
                 }))
         });
         let footer = modal_footer()
@@ -240,7 +247,7 @@ impl Render for TestDelivery {
                             .mr_auto()
                             .text_px(11.5)
                             .text_color(theme::faint())
-                            .child(format!("{} to send", submit_keys())),
+                            .child(huntaway_a11y::text(format!("{} to send", submit_keys()))),
                     )
                     .child(
                         Button::new("test-close")
@@ -278,7 +285,7 @@ impl Render for TestDelivery {
                     div()
                         .text_px(12.)
                         .text_color(theme::faint())
-                        .child("Runs it now with this delivery, through its filters (but not its secret, duplicate check or coalescing), whether or not it's on. It starts from the latest delivery it got."),
+                        .child(huntaway_a11y::text("Runs it now with this delivery, through its filters (but not its secret, duplicate check or coalescing), whether or not it's on. It starts from the latest delivery it got.")),
                 )
                 .child(Field::new("Event (X-GitHub-Event)").children(self.event.clone()))
                 .child(

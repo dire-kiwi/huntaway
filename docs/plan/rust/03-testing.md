@@ -248,11 +248,35 @@ The four pairings, each a CI job:
 | GPUI | Rust | The end state. **The port is done when this pairing passes the whole suite** |
 
 A file joins a pairing's job when the task that ports its area makes it pass there; the job runs the files listed in
-`tests/parity/pairings.json` for it, so nothing that passed can fail unnoticed. R0.5 did not make that file: React on
-TypeScript is today's `ui` job, which runs every file, and no file passes on another pairing yet (the Rust host
-serves only the board's reads, and nothing reaches it through `bin/huntaway` without `HUNTAWAY_IMPL=rust`; the GPUI
-page has no routes or mirror). The first task that makes a file pass on another pairing adds the file, with that
-pairing's list, and the pairing's job.
+`tests/parity/pairings.json` for it, so nothing that passed can fail unnoticed.
+
+### As built: the pairings (G0.3)
+
+`apps/web/tests/ui/harness.mjs` takes the pairing from the environment: `HUNTAWAY_TEST_UI=gpui` starts each test
+server with `--ui-dir rust/web/dist` (the GPUI build, which without `?server=` connects to the host that served it) and
+gives `ui-check.mjs` `ui: "gpui"` (`--ui gpui`: WebGPU and WebGL on SwiftShader, and `goto` waits for the mirror's first
+frame, `<body data-a11y>`); `HUNTAWAY_TEST_HOST=rust` adds `--rust`. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
+runs exactly those files (a name on vitest's command line is a substring filter: `sets.test.mjs` also runs
+`workflowPresets.test.mjs`). `tests/parity/pairings.json` lists each pairing's passing files, and the `ui-pairing` job
+of `.github/workflows/test.yml` runs them for `react-rust`, `gpui-ts` and `gpui-rust` (after `rust-ui`, whose web
+build it takes); `react-ts` is the `ui` job, every file. The first counts, 30 November 2026, all 120 files:
+
+| Pairing | Files passing | Tests passing | What fails |
+| --- | ---: | ---: | --- |
+| React + TypeScript | 120 | 354 of 355 (1 skipped) | — |
+| React + Rust | 109 | 327 | workflows (`workflows.list`/`create` unported: workflows, workflowPresets, workflowWires), Asana links, GitHub clone, `compare` (the worktree's uncommitted change), a host page's login copy, a stack's merge, `confirmErrors`, `systemPromptPreview`, `worktreeSetup` |
+| GPUI + TypeScript | 6 | 30 | below |
+| GPUI + Rust | 6 | 16 (all of those files') | run on the GPUI + TypeScript files only |
+
+GPUI + TypeScript passes `board`, `liveUpdates`, `hideProjects`, `profileBoard`, `select` and `planTheme`. The other
+114 fail on the views more than on the mirror: screens and features the GPUI build doesn't have yet or has differently
+(the task page's dialog and side panel, threads' cards and runs, the graph on a project's board, a card's Delete and
+Archive, workflows, settings sections, the docs, guide and learning pages), text a view draws without a node yet
+(element-typed children, unwrapped `StyledText`, canvas-painted charts), React class names and styles the checks read
+(`.animate-slide-in-right`, `.fixed.inset-3`, `div.rounded-xl`), and React DOM details the mirror doesn't give
+(`#archived-tasks`, `[data-thread]`, `[data-merge-work]`, `[data-pen-label]`, a filter menu's `menuitemcheckbox`).
+Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
+pairing.
 
 ## Screens
 
@@ -510,6 +534,32 @@ taken back by Backspace, Tab) as a person types them (Monaco decides what a key 
 after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
 opens clangd's hover on `add` in both: the same text.
 
+### The phone
+
+G6.1 (HE-141) gave `ui-compare.mjs` a screen's `touch` (and `--touch`): both pages in a context with Playwright's
+`hasTouch` and `isMobile` (`pointer: coarse` and `hover: none` match, scrollbars overlay the page; `steps` run in one
+too), and the mouse moved off the page after the actions, as no finger hovers. The `*.phone` cases are 390×844 (and
+360×780 for `board.phone.360`, `guide.hosts.phone`) with touch, on an unseeded `--demo` server but `new-task.phone`,
+`stack.board.phone`, `graph.phone` and `new-task.attachment.phone` (`ui-seed.sh`'s). Each threshold is the measure and
+a quarter again (the old `board.phone`, `board.phone.menu`, `task.phone`, `composer.phone`, `new-task.phone` kept the
+lower of theirs), its `why` the measures:
+
+| Screens | Measured | Outside text |
+| --- | ---: | ---: |
+| `board.phone`, `.menu`, `.360`, `.list`, `.filtered`, `.sort.menu`, `.backlog`, `.column`, `stack.board.phone` | 1.16 % to 1.99 % | 0.19 % to 0.88 % |
+| `board.phone.filter.menu`, `.card-menu`, `.searched` | 3.17 %, 3.67 %, 5.12 % | 0.40 %, 0.99 %, 0.40 % |
+| `task.phone`, `composer.phone`, `composer.attachment.phone` | 3.03 %, 2.11 %, 2.16 % | 0.68 %, 0.38 %, 0.39 % |
+| `settings.*.phone` (eleven tabs), `plugin.docs.phone`, `analytics.phone` | 1.20 % to 4.01 % | 0 % to 1.82 % |
+| `new-task.phone`, `new-task.attachment.phone`, `graph.phone` | 4.92 %, 2.56 %, 7.80 % | 3.02 %, 0.57 %, 3.55 % |
+| `guide.phone`, `guide.hosts.phone` (and the desktop `guide`, `guide.concepts`, `guide.agents`) | 7.99 %, 6.34 % (5.34 %, 4.79 %, 3.31 %) | 0.34 %, 0.33 % (0.03 % to 0.01 %) |
+
+Many are over their kind's threshold plus the point a phone was allowed where text wraps differently: a phone's
+screen is mostly text, and the mismatch counts glyph edges (two rasterisers), so the same layout measures two or three
+times what it does on a desktop screen with room around its text; the guide, laid out to the pixel (0.03 % outside
+text), measures 5 % to 8 % for that alone. The outside-text measure is the layout check there, and it is under the
+desktop screens' but where a `why` says what differs (a menu's missing items, a wrap a word sooner, frames a pixel
+lower).
+
 ## The switch (R9.5 and G6.3)
 
 The whole verification, run in HE-141 after G6.3 and `huntaway-testing` (30 November 2026), on one checkout, each tool
@@ -530,12 +580,15 @@ starting its own test servers ([06-switch.md](06-switch.md) is how a machine swi
 | `ui-compare.mjs` on `board`, `settings.server`, `settings.shortcuts`, `settings.experiments` | 1.57 %, 0.98 %, 0.88 %, 0.42 % (the new *Use the new UI* switch, on in the GPUI page and off in the React one by design, masked) |
 | By hand: both servers, `/` with no cookie and no `?server=` | the GPUI board, live (a task made over RPC shows); Settings → Experiments → *Use the new UI* off gives the React app (`huntaway_ui=react`), on gives the GPUI one; `test-server.sh --ui react` gives React with no cookie, kept across `restart` |
 
-Not reached: the GPUI+Rust pairing running the suite (G6.3's "done when"). `apps/web/tests/ui` finds things in the
-DOM, and the GPUI page has no accessibility mirror yet ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed), G0.3),
-so `ui-check.mjs --ui gpui` opens the GPUI page but its steps find nothing on it.
+Not reached: the GPUI+Rust pairing through the suite (G6.3's "done when"): 6 of 120 files, as
+[above](#as-built-the-pairings-g03) (not run again here); each screen's task adds its files. The pairings' harness
+serves the GPUI build with `--ui-dir rust/web/dist`, which with G6.3's servers is the only build there (no `web/`
+beside it), so either cookie gets it.
 
 **The React+Rust pairing**, `HUNTAWAY_IMPL=rust pnpm test:ui` (every file, the React app on the Rust host through the
-launcher): 118 of 120 files, 352 of 354 tests. The two that fail need RPCs the Rust host answers `Unavailable`:
+launcher): 118 of 120 files, 352 of 354 tests, which `tests/parity/pairings.json`'s `react-rust` now lists (the 109
+above, and `asanaLinks`, `compare`, `confirmErrors`, `githubClone`, `hostPage`, `stacks` and the three workflows files,
+which the hosts' later work made pass). The two that fail need RPCs the Rust host answers `Unavailable`:
 `systemPromptPreview.test.mjs` (`projects.systemPrompt`, the project's prompt preview) and `worktreeSetup.test.mjs`
 (`projects.setupThread`, a folder's setup thread). They are R9.5's "done when" left: the pairing whole once those two
 are ported.
@@ -546,8 +599,8 @@ are ported.
 | --- | --- |
 | `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` (G6.3) sets `HUNTAWAY_UI`, the build a page without the `huntaway_ui` cookie gets at `/` (by default the GPUI one where `rust/web/dist` is built, else React; it builds nothing). `restart` and `stop` as now |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
-| `scripts/ui-check.mjs` | `--ui react\|gpui` (G6.3): the `huntaway_ui` cookie it opens pages with, `react` by default (its steps, and `apps/web/tests/ui`, drive the React app). Waiting for the mirror after a navigation (`--ui gpui`) isn't built: there is no mirror yet |
-| `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
+| `scripts/ui-check.mjs` | `--ui react\|gpui`: the `huntaway_ui` cookie it opens pages with (G6.3), `react` by default; with `gpui`, WebGPU on SwiftShader and a wait for the mirror after a navigation (built, G0.3) |
+| `scripts/ui-compare.mjs` | New: above. A screen's `touch` (or `--touch`) is a phone's touch screen (G6.1). `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
 | `scripts/cli-diff.mjs` | New (R9.3): `bin/huntaway <args>` and `HUNTAWAY_IMPL=rust bin/huntaway <args>` in a sandbox each (home, XDG folders, cwd), stdout, stderr and exit code compared, `rpc` against a TypeScript test server of its own too; `--only <substring>`, `--show` |

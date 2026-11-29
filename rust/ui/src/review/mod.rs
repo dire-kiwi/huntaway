@@ -419,13 +419,13 @@ impl ReviewView {
                     .truncate()
                     .medium()
                     .text_color(theme::fg())
-                    .child(label),
+                    .child(huntaway_a11y::text(label)),
             )
             .child(
                 div()
                     .flex_none()
                     .text_color(tone_text(d.tone))
-                    .child(d.label),
+                    .child(huntaway_a11y::text(d.label)),
             )
             .child(
                 div()
@@ -500,7 +500,7 @@ impl ReviewView {
                     .text_px(11.5)
                     .medium()
                     .text_color(theme::muted())
-                    .child("What each round of fixes changed"),
+                    .child(huntaway_a11y::text("What each round of fixes changed")),
             );
         for r in rounds {
             col = col.child(self.fix_round(&r, cx));
@@ -563,7 +563,7 @@ impl ReviewView {
                     .flex_none()
                     .medium()
                     .text_color(theme::fg())
-                    .child(format!("Round {}", r.round)),
+                    .child(huntaway_a11y::text(format!("Round {}", r.round))),
             )
             .child(
                 div()
@@ -571,7 +571,7 @@ impl ReviewView {
                     .flex_1()
                     .truncate()
                     .text_color(theme::faint())
-                    .child(stat),
+                    .child(huntaway_a11y::text(stat)),
             )
             .child(
                 div()
@@ -601,17 +601,17 @@ impl ReviewView {
                                 .text_px(11.5)
                                 .text_color(theme::faint())
                                 .tooltip(huntaway_widgets::tooltip::text(d.excluded.join("\n")))
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "Left out: {n} file{} git brought in (a merge, pull or rebase).",
                                     if n == 1 { "" } else { "s" }
-                                )),
+                                ))),
                         );
                     }
                     col = col.child(if d.too_large {
                         div()
                             .text_px(11.5)
                             .text_color(tw::amber_300())
-                            .child("The diff is too big to show here: see the Changes tab's Turns.")
+                            .child(huntaway_a11y::text("The diff is too big to show here: see the Changes tab's Turns."))
                             .into_any_element()
                     } else {
                         patch_box(&d.patch, "No changes in this round")
@@ -684,7 +684,7 @@ fn list_item(n: usize, body: AnyElement) -> AnyElement {
                 .pr(px(3.5))
                 .text_px(12.5)
                 .line_height(px(22.4))
-                .child(format!("{n}.")),
+                .child(huntaway_a11y::text(format!("{n}."))),
         )
         .into_any_element()
 }
@@ -730,34 +730,39 @@ pub fn patch_box(patch: &str, empty: &str) -> AnyElement {
                 .border_color(theme::line())
                 .bg(theme::panel_2())
                 .px(px(6.))
-                .child(div().text_color(theme::faint()).child("▼"))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("▼")),
+                )
                 .child(
                     div()
                         .min_w_0()
                         .flex_1()
                         .truncate()
                         .text_color(theme::fg())
-                        .child(label),
+                        .child(huntaway_a11y::text(label)),
                 )
                 .child(
                     div()
                         .flex_none()
                         .text_color(tw::emerald_400())
-                        .child(format!("+{}", f.adds)),
+                        .child(huntaway_a11y::text(format!("+{}", f.adds))),
                 )
                 .child(
                     div()
                         .flex_none()
                         .text_color(tw::red_400())
-                        .child(format!("−{}", f.dels)),
+                        .child(huntaway_a11y::text(format!("−{}", f.dels))),
                 ),
         );
         for h in &f.hunks {
-            col = col.child(div().px(px(6.)).text_color(theme::faint()).child(format!(
-                "{}{}",
-                h.header(),
-                h.heading
-            )));
+            col = col.child(
+                div()
+                    .px(px(6.))
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(format!("{}{}", h.header(), h.heading))),
+            );
             for l in &h.lines {
                 let (fg, bg): (Hsla, Hsla) = match l.kind {
                     '+' => (tw::emerald_300().into(), alpha(tw::emerald_500(), 0.1)),
@@ -770,7 +775,7 @@ pub fn patch_box(patch: &str, empty: &str) -> AnyElement {
                         .whitespace_nowrap()
                         .text_color(fg)
                         .bg(bg)
-                        .child(format!("{}{}", l.kind, l.text)),
+                        .child(huntaway_a11y::text(format!("{}{}", l.kind, l.text))),
                 );
             }
         }
@@ -813,7 +818,7 @@ impl Render for ReviewView {
                         } else {
                             icon(Icon::ScanSearch, 12., headline_color(d.tone)).into_any_element()
                         })
-                        .child(div().child(d.headline.clone()))
+                        .child(div().child(huntaway_a11y::text(d.headline.clone())))
                         .when_some(r.head.clone(), |el, head| {
                             el.child(
                                 div()
@@ -857,14 +862,17 @@ impl Render for ReviewView {
                             .when_some(snap.take(Some(17.25)), |d, h| d.h(px(h)))
                             .text_px(11.5)
                             .text_color(theme::faint())
-                            .child(format!("Sent to the agent to fix (round {}{of}).", r.fixes)),
+                            .child(huntaway_a11y::text(format!(
+                                "Sent to the agent to fix (round {}{of}).",
+                                r.fixes
+                            ))),
                     );
                 }
             }
             _ => {
-                col = col.child(div().text_color(theme::muted()).child(
+                col = col.child(div().text_color(theme::muted()).child(huntaway_a11y::text(
                     "Not reviewed yet. The task's changes are reviewed when its agent finishes.",
-                ));
+                )));
             }
         }
         // The buttons.
@@ -1028,6 +1036,6 @@ pub fn error_line(text: String) -> AnyElement {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(text)
+        .child(huntaway_a11y::text(text))
         .into_any_element()
 }

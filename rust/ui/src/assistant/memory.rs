@@ -564,7 +564,7 @@ impl MemoryView {
                         div()
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("new")
+                            .child(huntaway_a11y::text("new"))
                             .into_any_element(),
                     )
                 } else {
@@ -621,7 +621,7 @@ impl MemoryView {
                                 .truncate()
                                 .mono()
                                 .text_px(12.)
-                                .child(name),
+                                .child(huntaway_a11y::text(name)),
                         )
                         .when(unsaved, |d| {
                             d.child(
@@ -669,7 +669,7 @@ impl MemoryView {
                             .text_tw_xs()
                             .medium()
                             .text_color(theme::muted())
-                            .child("Memory"),
+                            .child(huntaway_a11y::text("Memory")),
                     )
                     .child(import),
             )
@@ -738,7 +738,7 @@ impl MemoryView {
                     .mono()
                     .text_px(13.)
                     .text_color(theme::fg())
-                    .child(self.path.clone()),
+                    .child(huntaway_a11y::text(self.path.clone())),
             );
         if let Some(cap) = cap {
             let mut t = format!(
@@ -771,7 +771,7 @@ impl MemoryView {
                     .tooltip(huntaway_widgets::tooltip::text(
                         "How much of it the assistant is told at the start of each run",
                     ))
-                    .child(t),
+                    .child(huntaway_a11y::text(t)),
             );
         }
         let mut buttons = div().ml_auto().flex().items_center().gap(px(6.));
@@ -836,10 +836,10 @@ impl MemoryView {
                 .py(px(8.))
                 .text_px(12.5)
                 .text_color(tw::amber_200())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "The assistant changed {} since you opened it.",
                     self.path
-                ))
+                )))
                 .child(
                     Button::new("memory-load-theirs")
                         .small()
@@ -949,7 +949,7 @@ impl MemoryView {
                     .p(px(12.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(e.clone()),
+                    .child(huntaway_a11y::text(e.clone())),
             );
         }
         let Some(h) = h else {
@@ -964,7 +964,7 @@ impl MemoryView {
                     .p(px(12.))
                     .text_px(12.)
                     .text_color(theme::muted())
-                    .child("No history yet."),
+                    .child(huntaway_a11y::text("No history yet.")),
             );
         }
         let this = cx.entity();
@@ -995,7 +995,7 @@ impl MemoryView {
                             .truncate()
                             .text_px(12.5)
                             .text_color(theme::fg())
-                            .child(c.message.clone()),
+                            .child(huntaway_a11y::text(c.message.clone())),
                     )
                     .child(
                         div()
@@ -1008,7 +1008,7 @@ impl MemoryView {
                             .child(
                                 div()
                                     .when(c.author == "You", |d| d.text_color(theme::accent()))
-                                    .child(c.author.clone()),
+                                    .child(huntaway_a11y::text(c.author.clone())),
                             )
                             .child(
                                 div()
@@ -1023,7 +1023,7 @@ impl MemoryView {
                                     .mono()
                                     .child(c.sha.chars().take(7).collect::<String>()),
                             )
-                            .when(i == 0, |d| d.child("(current)")),
+                            .when(i == 0, |d| d.child(huntaway_a11y::text("(current)"))),
                     ),
             );
         }
@@ -1055,12 +1055,16 @@ impl MemoryView {
             .px(px(16.))
             .py(px(8.))
             .text_px(12.5)
-            .child(div().text_color(theme::muted()).child(format!(
-                "{} · {}, {}",
-                commit.message,
-                commit.author,
-                crate::automations::text::locale_string(&commit.date)
-            )))
+            .child(
+                div()
+                    .text_color(theme::muted())
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {}, {}",
+                        commit.message,
+                        commit.author,
+                        crate::automations::text::locale_string(&commit.date)
+                    ))),
+            )
             .child(
                 div()
                     .ml_auto()
@@ -1119,11 +1123,9 @@ impl MemoryView {
             Some(d) => {
                 let lines: Vec<&str> = d.diff.split('\n').filter(|l| !is_header(l)).collect();
                 if lines.concat().trim().is_empty() {
-                    body = body.child(
-                        div()
-                            .text_color(theme::muted())
-                            .child(format!("No changes to {} in this commit.", self.path)),
-                    );
+                    body = body.child(div().text_color(theme::muted()).child(huntaway_a11y::text(
+                        format!("No changes to {} in this commit.", self.path),
+                    )));
                 } else {
                     for l in lines {
                         let (bg, fg): (Option<Hsla>, Hsla) = if l.starts_with('+') {
@@ -1183,7 +1185,9 @@ impl Render for MemoryView {
                 .text_color(theme::muted())
                 .child(match error {
                     Some(e) => div()
-                        .child(format!("Couldn't open the assistant's memory: {e}"))
+                        .child(huntaway_a11y::text(format!(
+                            "Couldn't open the assistant's memory: {e}"
+                        )))
                         .into_any_element(),
                     None => spinner(14., theme::muted()),
                 });
@@ -1367,7 +1371,7 @@ impl Render for ImportDialog {
                         .flex_col()
                         .gap(px(6.))
                         .child(div().text_color(theme::muted()).child(
-                            "1. Paste this into the assistant that knows you (ChatGPT, Claude.ai, Gemini…), in a chat where it can use its memory:",
+                            huntaway_a11y::text("1. Paste this into the assistant that knows you (ChatGPT, Claude.ai, Gemini…), in a chat where it can use its memory:"),
                         ))
                         .child(
                             div()
@@ -1381,7 +1385,7 @@ impl Render for ImportDialog {
                                 .text_px(12.5)
                                 .line_height(px(12.5 * 1.625))
                                 .text_color(theme::fg())
-                                .child(self.prompt.clone())
+                                .child(huntaway_a11y::text(self.prompt.clone()))
                                 .child(
                                     div().absolute().top(px(8.)).right(px(8.)).child(
                                         Button::new("import-copy")
@@ -1408,7 +1412,7 @@ impl Render for ImportDialog {
                         .flex_col()
                         .gap(px(6.))
                         .child(div().text_color(theme::muted()).child(
-                            "2. Paste its answer here. Your assistant folds it into USER.md and MEMORY.md, and tells you what it changed.",
+                            huntaway_a11y::text("2. Paste its answer here. Your assistant folds it into USER.md and MEMORY.md, and tells you what it changed."),
                         ))
                         .child(self.input.clone()),
                 ),

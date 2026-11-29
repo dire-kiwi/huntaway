@@ -52,6 +52,10 @@ these, so each proposal below is what is built. A later answer changes the plan 
 3. **What "exactly like the web UI" accepts.** Proposed: under a pixel threshold per kind of screen (1.5 % to 4 %
    of pixels, anti-aliased pixels not counted) and every named element within 2 to 3 px of its place, with the diff
    images in each pull request. Pixel-exact is not possible across Chromium's and GPUI's text rasterisers.
+   G6.1 found text alone exceeds the kinds' thresholds where text is dense: the guide, laid out to the pixel (0.03 %
+   outside text), measures 3.3 % to 5.3 % on a desktop and 6 % to 8 % on a phone, and settings tabs 2 % to 4 % on a
+   phone ([03-testing.md](03-testing.md#the-phone)). Proposed: such screens be held by their outside-text measure,
+   with the overall one only lowered.
 4. **Fonts.** The React app asks for Inter and does not ship it, so it draws in whatever the machine falls back to.
    Proposed: ship Inter (OFL) in the React app as it ships JetBrains Mono, so both apps draw the same faces. On a
    machine without Inter this changes how the React app looks today.

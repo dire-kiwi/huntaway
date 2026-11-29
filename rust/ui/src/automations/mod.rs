@@ -242,7 +242,7 @@ impl SettingsPage {
                 div()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("No automations yet.")
+                    .child(huntaway_a11y::text("No automations yet."))
                     .into_any_element(),
             );
         }
@@ -359,7 +359,13 @@ impl SettingsPage {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(a.name.clone())),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .medium()
+                            .child(huntaway_a11y::text(a.name.clone())),
+                    ),
             )
             .child(
                 div()
@@ -368,7 +374,10 @@ impl SettingsPage {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(format!("{} · {detail}", text::trigger_text(&a.trigger, tz))),
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {detail}",
+                        text::trigger_text(&a.trigger, tz)
+                    ))),
             );
         let run_button = {
             let (this, state, id, host, a, client) = (
@@ -471,7 +480,7 @@ impl SettingsPage {
 
         // The last and next run, which open the history.
         let last = a.last_run.as_ref();
-        let small = |t: String| div().flex_none().child(t);
+        let small = |t: String| div().flex_none().child(huntaway_a11y::text(t));
         let mut line = div()
             .id(SharedString::from(format!("automation-runs-{id}")))
             .mt(px(4.))
@@ -515,12 +524,18 @@ impl SettingsPage {
                 let (status, color) = run_status(run);
                 line = line
                     .child(small(format!("Last {word} {}:", time_ago(&run.created_at))))
-                    .child(div().flex_none().text_color(color).child(status))
-                    .children(
-                        run.task
-                            .as_ref()
-                            .map(|t| div().min_w_0().truncate().child(t.key.clone())),
-                    );
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(color)
+                            .child(huntaway_a11y::text(status)),
+                    )
+                    .children(run.task.as_ref().map(|t| {
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(huntaway_a11y::text(t.key.clone()))
+                    }));
             }
             None => {
                 line = line.child(div().child(if webhook {
@@ -539,15 +554,20 @@ impl SettingsPage {
                     .ml_auto()
                     .flex_none()
                     .tooltip(huntaway_widgets::tooltip::text(text::locale_string(next)))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "Next {} ({})",
                         text::time_until(next, huntaway_widgets::time::now_ms()),
                         text::local_time(next)
-                    )),
+                    ))),
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child("Off"));
+            line = line.child(
+                div()
+                    .ml_auto()
+                    .flex_none()
+                    .child(huntaway_a11y::text("Off")),
+            );
         }
         let _ = window;
         div()
@@ -603,7 +623,7 @@ impl SettingsPage {
                 .pl(px(16.))
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child("Nothing yet.")
+                .child(huntaway_a11y::text("Nothing yet."))
                 .into_any_element();
         }
         let router = self.router.clone();
@@ -621,7 +641,7 @@ impl SettingsPage {
             let task = r.task_id.clone().map(|id| match &r.task {
                 None => div()
                     .text_color(theme::faint())
-                    .child("(task deleted)")
+                    .child(huntaway_a11y::text("(task deleted)"))
                     .into_any_element(),
                 Some(t) => {
                     let router = router.clone();
@@ -641,8 +661,12 @@ impl SettingsPage {
                             div()
                                 .flex()
                                 .gap(px(3.))
-                                .child(div().font_family(theme::MONO).child(t.key.clone()))
-                                .child(t.title.clone()),
+                                .child(
+                                    div()
+                                        .font_family(theme::MONO)
+                                        .child(huntaway_a11y::text(t.key.clone())),
+                                )
+                                .child(huntaway_a11y::text(t.title.clone())),
                         )
                         .into_any_element()
                 }
@@ -672,7 +696,12 @@ impl SettingsPage {
                                     .text_color(theme::faint())
                                     .child(source_label(r.source)),
                             )
-                            .child(div().flex_none().text_color(color).child(status))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(color)
+                                    .child(huntaway_a11y::text(status)),
+                            )
                             .children(r.event.clone().map(|e| {
                                 div()
                                     .flex_none()
@@ -685,7 +714,7 @@ impl SettingsPage {
                                     div()
                                         .flex_none()
                                         .text_color(theme::faint())
-                                        .child(format!("×{}", r.count)),
+                                        .child(huntaway_a11y::text(format!("×{}", r.count))),
                                 )
                             })
                             .children(task)
@@ -701,7 +730,12 @@ impl SettingsPage {
                         r.detail
                             .clone()
                             .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(d)),
+                            .map(|d| {
+                                div()
+                                    .pl(px(136.))
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(d))
+                            }),
                     ),
             );
         }

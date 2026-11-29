@@ -53,7 +53,7 @@ pub fn symbol_panel(
             .px(px(12.))
             .py(px(8.))
             .text_color(theme::faint())
-            .child("Searching…")
+            .child(huntaway_a11y::text("Searching…"))
             .into_any_element(),
         other => other.render(|r| {
             let (defs, refs): (Vec<&GitSymbolHit>, Vec<&GitSymbolHit>) =
@@ -68,7 +68,7 @@ pub fn symbol_panel(
                             .pt(px(8.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("Only the first 1,000 lines are shown."),
+                            .child(huntaway_a11y::text("Only the first 1,000 lines are shown.")),
                     )
                 })
                 .child(
@@ -77,7 +77,7 @@ pub fn symbol_panel(
                         .pt(px(12.))
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child("Found by searching for the name as a word, so a definition is a line that looks like one."),
+                        .child(huntaway_a11y::text("Found by searching for the name as a word, so a definition is a line that looks like one.")),
                 )
                 .into_any_element()
         }),
@@ -93,7 +93,7 @@ pub fn symbol_panel(
                 .mono()
                 .text_px(12.5)
                 .text_color(theme::fg())
-                .child(name.to_string())
+                .child(huntaway_a11y::text(name.to_string()))
                 .into_any_element(),
             "Close (Esc)",
             on_close,
@@ -142,7 +142,12 @@ fn section(
                 .child(hits.len().to_string()),
         )
         .when(files.is_empty(), |d| {
-            d.child(div().px(px(12.)).text_color(theme::faint()).child(empty))
+            d.child(
+                div()
+                    .px(px(12.))
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(empty)),
+            )
         })
         .children(files.into_iter().map(|(path, list)| {
             let dir = &path[..path.len() - base_name(path).len()];
@@ -167,7 +172,7 @@ fn section(
                                 .truncate()
                                 .text_px(11.)
                                 .text_color(theme::faint())
-                                .child(dir.to_string()),
+                                .child(huntaway_a11y::text(dir.to_string())),
                         ),
                 )
                 .children(list.into_iter().map(|x| {
@@ -197,7 +202,7 @@ fn section(
                                 .flex()
                                 .justify_end()
                                 .text_color(theme::faint())
-                                .child(x.line.to_string()),
+                                .child(huntaway_a11y::text(x.line.to_string())),
                         )
                         .child(hit_text(
                             x,
@@ -219,7 +224,7 @@ fn hit_text(hit: &GitSymbolHit, name: &str, color: Hsla) -> impl IntoElement {
     let col = hit.column - indent as i64;
     let base = div().min_w_0().truncate();
     if hit.column < 0 || col < 0 {
-        return base.child(text.to_string());
+        return base.child(huntaway_a11y::text(text.to_string()));
     }
     // `column` is in characters.
     let start = text
@@ -248,7 +253,9 @@ fn hit_text(hit: &GitSymbolHit, name: &str, color: Hsla) -> impl IntoElement {
     .into_iter()
     .filter(|r| r.len > 0)
     .collect();
-    base.child(gpui::StyledText::new(text.to_string()).with_runs(runs))
+    base.child(huntaway_a11y::styled(
+        gpui::StyledText::new(text.to_string()).with_runs(runs),
+    ))
 }
 
 /// `OutlinePanel`: the names the file defines, indented as they are in it, filtered by `filter`'s text.
@@ -310,13 +317,19 @@ pub fn outline_panel(
                             .hover(|s| s.bg(theme::raised()).text_color(theme::fg()))
                     })
                     .on_click(move |_, w, cx| f(l, w, cx))
-                    .child(div().min_w_0().flex_1().truncate().child(e.name.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .child(huntaway_a11y::text(e.name.clone())),
+                    )
                     .child(
                         div()
                             .flex_none()
                             .text_px(10.5)
                             .text_color(theme::faint())
-                            .child(e.line.to_string()),
+                            .child(huntaway_a11y::text(e.line.to_string())),
                     )
             }))
             .into_any_element()
@@ -330,7 +343,7 @@ pub fn outline_panel(
             div()
                 .text_px(12.)
                 .text_color(theme::fg())
-                .child("Symbols in this file")
+                .child(huntaway_a11y::text("Symbols in this file"))
                 .into_any_element(),
             "Close",
             on_close,

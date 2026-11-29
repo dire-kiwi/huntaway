@@ -12,6 +12,7 @@ description = "Huntaway's Markdown in GPUI: the thread's react-markdown and rema
 screenshot = ["gpui/test-support", "dep:gpui_wgpu", "gpui_wgpu/test-support", "dep:image"]
 
 [dependencies]
+huntaway-a11y = { path = "../a11y" }
 anyhow = "1"
 # The parser: cmark-gfm's port, which remark-gfm follows (tables, task lists, strikethrough, autolinks, footnotes).
 comrak = { version = "1.2", default-features = false }

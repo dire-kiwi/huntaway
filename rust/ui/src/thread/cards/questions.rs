@@ -319,7 +319,7 @@ impl ThreadView {
         let question = t(13.5, 20.25)
             .semibold()
             .text_color(if pending { theme::fg() } else { theme::muted() })
-            .child(q.question.clone());
+            .child(huntaway_a11y::text(q.question.clone()));
         let list = (!options.is_empty()).then(|| {
             let mut list = div().mt(px(8.)).flex().flex_col().gap(px(6.));
             for (i, o) in options.iter().enumerate() {
@@ -550,24 +550,24 @@ impl ThreadView {
                 t(13.5, 20.25)
                     .semibold()
                     .text_color(if pending { theme::fg() } else { theme::muted() })
-                    .child(format!("Connect {label}")),
+                    .child(huntaway_a11y::text(format!("Connect {label}"))),
             )
-            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(reason)))
+            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(huntaway_a11y::text(reason))))
             .when(status == "connected", |d| {
                 d.child(
                     t(12.5, 18.75)
                         .mt(px(8.))
                         .text_color(tw::emerald_300())
-                        .child(format!("Connected as {}", first("account").unwrap_or_else(|| "?".into()))),
+                        .child(huntaway_a11y::text(format!("Connected as {}", first("account").unwrap_or_else(|| "?".into())))),
                 )
             })
             .when(pending, |d| {
-                d.when_some(problem, |d, p| d.child(t(12.5, 18.75).mt(px(8.)).text_color(tw::amber_300()).child(p)))
+                d.when_some(problem, |d, p| d.child(t(12.5, 18.75).mt(px(8.)).text_color(tw::amber_300()).child(huntaway_a11y::text(p))))
                     .children(buttons)
-                    .child(t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(format!(
+                    .child(t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                         "{}The board also looks every 30 seconds while this is open, and tells the assistant to carry on once it's connected.",
                         if still { "Still not connected. " } else { "" }
-                    )))
+                    ))))
             })
             .children(self.cards.errors.get(key).map(|e| div().mt(px(6.)).child(error_line(e))))
             .into_any_element()
@@ -758,9 +758,9 @@ impl ThreadView {
                 div()
                     .mono()
                     .text_color(theme::muted())
-                    .child(format!("Q{number}")),
+                    .child(huntaway_a11y::text(format!("Q{number}"))),
             )
-            .child(format!("\u{b7} {kind}"))
+            .child(huntaway_a11y::text(format!("\u{b7} {kind}")))
             .map(|d| {
                 if is_final {
                     d.child(
@@ -770,10 +770,13 @@ impl ThreadView {
                             .px(px(6.))
                             .py(px(2.))
                             .text_color(theme::accent())
-                            .child("Final task"),
+                            .child(huntaway_a11y::text("Final task")),
                     )
                 } else if !objectives.is_empty() {
-                    d.child(format!("\u{b7} {}", objectives.join(", ")))
+                    d.child(huntaway_a11y::text(format!(
+                        "\u{b7} {}",
+                        objectives.join(", ")
+                    )))
                 } else {
                     d
                 }
@@ -854,7 +857,7 @@ impl ThreadView {
                                     },
                                 ))
                             })
-                            .child(o.clone()),
+                            .child(huntaway_a11y::text(o.clone())),
                     );
                 }
                 chips.into_any_element()
@@ -931,7 +934,7 @@ impl ThreadView {
                             .mt(px(8.))
                             .italic()
                             .text_color(theme::muted())
-                            .child("I don't know.")
+                            .child(huntaway_a11y::text("I don't know."))
                             .into_any_element(),
                     );
                 }
@@ -944,7 +947,7 @@ impl ThreadView {
                             t(11.5, 17.25)
                                 .mb(px(4.))
                                 .text_color(theme::faint())
-                                .child("Your answer"),
+                                .child(huntaway_a11y::text("Your answer")),
                         )
                         .child(given(g))
                         .into_any_element()

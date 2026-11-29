@@ -482,6 +482,47 @@ fn paint_marker(m: &Marker, origin: Point<f32>, baseline: f32, window: &mut Wind
 }
 
 /// The links' boxes in a laid-out node, at `origin`.
+/// Each paragraph and table cell as a text node of the accessibility tree, at its box.
+fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
+    let leaf = |text: &str, at: Point<f32>, w: f32, h: f32| {
+        huntaway_a11y::leaf(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(text.to_string()),
+            Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h))),
+            window,
+        )
+    };
+    match (node, &laid.kind) {
+        (Node::Text { para, .. }, LaidKind::Text(_)) => {
+            leaf(&para.text, origin, laid.width, laid.height)
+        }
+        (
+            Node::Box {
+                children: nodes, ..
+            },
+            LaidKind::Box { children, .. },
+        ) => {
+            for (node, (at, child)) in nodes.iter().zip(children) {
+                a11y_text(node, child, point(origin.x + at.x, origin.y + at.y), window);
+            }
+        }
+        (Node::Table { rows, .. }, LaidKind::Table { rows: laid_rows }) => {
+            for (row, laid_row) in rows.iter().zip(laid_rows) {
+                for (cell, laid_cell) in row.cells.iter().zip(&laid_row.cells) {
+                    if let Some((para, _)) = &cell.text {
+                        leaf(
+                            &para.text,
+                            point(origin.x + laid_cell.x, origin.y + laid_row.top),
+                            laid_cell.width,
+                            laid_row.height,
+                        );
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn link_boxes(node: &Node, laid: &Laid, origin: Point<f32>, out: &mut Vec<Bounds<Pixels>>) {
     let mut add = |l: &inline::Layout, at: Point<f32>| {
         for (b, _) in inline::link_boxes(l) {
@@ -602,6 +643,9 @@ impl Element for Document {
         let mut boxes = Vec::new();
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         link_boxes(&self.root, &laid, o, &mut boxes);
+        if huntaway_a11y::enabled() {
+            a11y_text(&self.root, &laid, o, window);
+        }
         let links = boxes
             .into_iter()
             .map(|b| window.insert_hitbox(b, HitboxBehavior::Normal))

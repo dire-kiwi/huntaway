@@ -62,7 +62,7 @@ pub fn section_title(title: &str) -> gpui::Div {
         .h(px(19.5))
         .text_px(13.)
         .semibold()
-        .child(title.to_string())
+        .child(huntaway_a11y::text(title.to_string()))
 }
 
 /// The muted paragraph under a section's heading.
@@ -143,7 +143,7 @@ impl SettingsPage {
             return div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child("Host not found.")
+                .child(huntaway_a11y::text("Host not found."))
                 .into_any_element();
         };
         let this = cx.entity().downgrade();
@@ -176,12 +176,21 @@ impl SettingsPage {
                         .text_px(12.5)
                         .text_color(theme::muted())
                         .hover(|s| s.text_color(theme::fg()))
-                        .child("Settings")
+                        .child(huntaway_a11y::text("Settings"))
                         .on_click(back("link")),
                 )
-                .child(div().text_color(theme::faint()).child("/"))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("/")),
+                )
                 .child(huntaway_widgets::icon(Icon::Server, 14., theme::muted()))
-                .child(div().text_px(14.).semibold().child(host.name.clone()))
+                .child(
+                    div()
+                        .text_px(14.)
+                        .semibold()
+                        .child(huntaway_a11y::text(host.name.clone())),
+                )
                 .child(dot(
                     6.,
                     if host.connected {
@@ -210,7 +219,7 @@ impl SettingsPage {
                 .gap(px(4.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(div().h(px(18.75)).child(info))
+                .child(div().h(px(18.75)).child(huntaway_a11y::text(info)))
                 .children(host_version(&board, &host, 0.))
                 .when(host.connected && !agents, |d| {
                     d.child(about(
@@ -224,7 +233,9 @@ impl SettingsPage {
                 div()
                     .text_px(13.)
                     .text_color(theme::muted())
-                    .child("This host is offline. Its settings can be changed once it reconnects.")
+                    .child(huntaway_a11y::text(
+                        "This host is offline. Its settings can be changed once it reconnects.",
+                    ))
                     .into_any_element(),
             );
         } else {
@@ -290,7 +301,7 @@ impl SettingsPage {
                     .text_px(12.5)
                     .text_color(theme::muted())
                     .child(div().flex_1().child(
-                        "Take this host off the board. Its projects, threads and agents stay on the host.",
+                        huntaway_a11y::text("Take this host off the board. Its projects, threads and agents stay on the host."),
                     ))
                     .child(
                         Button::new("remove-host")
@@ -568,7 +579,7 @@ impl SettingsPage {
                         .flex()
                         .flex_col()
                         .gap(px(8.))
-                        .child(div().text_px(12.5).medium().child("Overwritten values"))
+                        .child(div().text_px(12.5).medium().child(huntaway_a11y::text("Overwritten values")))
                         .children(lost.iter().map(|e| {
                             let ename = e["name"].as_str().unwrap_or_default().to_string();
                             let keep = {
@@ -673,7 +684,7 @@ impl SettingsPage {
                 div()
                     .text_px(12.5)
                     .text_color(theme::faint())
-                    .child("No tools yet.")
+                    .child(huntaway_a11y::text("No tools yet."))
                     .into_any_element(),
             );
         }

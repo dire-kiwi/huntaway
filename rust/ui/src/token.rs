@@ -94,7 +94,7 @@ impl Render for TokenScreen {
                             .text_px(15.)
                             .semibold()
                             .child(icon(Icon::KeyRound, 16., theme::fg()))
-                            .child("Access token required"),
+                            .child(huntaway_a11y::text("Access token required")),
                     )
                     .child(div().text_px(12.5).child(with_code(
                         &[

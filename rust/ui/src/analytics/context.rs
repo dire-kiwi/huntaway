@@ -155,7 +155,7 @@ fn histogram_section(turns: &[CTurn], tip: &Entity<Tip>) -> AnyElement {
                             .mb(px(4.))
                             .text_center()
                             .text_color(theme::muted())
-                            .child(b.turns.to_string()),
+                            .child(huntaway_a11y::text(b.turns.to_string())),
                     )
                 })
                 .child(
@@ -174,19 +174,22 @@ fn histogram_section(turns: &[CTurn], tip: &Entity<Tip>) -> AnyElement {
             move || {
                 let b = &b2;
                 div()
-                    .child(div().child(format!("{} tokens", bucket_label(b))))
-                    .child(div().mt(px(2.)).text_color(theme::muted()).child(format!(
-                        "{} turn{} · {}",
-                        b.turns,
-                        if b.turns == 1 { "" } else { "s" },
-                        pct(b.turns as f64 / total as f64)
-                    )))
+                    .child(div().child(huntaway_a11y::text(format!("{} tokens", bucket_label(b)))))
+                    .child(
+                        div()
+                            .mt(px(2.))
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(format!(
+                                "{} turn{} · {}",
+                                b.turns,
+                                if b.turns == 1 { "" } else { "s" },
+                                pct(b.turns as f64 / total as f64)
+                            ))),
+                    )
                     .when(b.cost > 0., |d| {
-                        d.child(
-                            div()
-                                .text_color(theme::muted())
-                                .child(format!("{} spent on them", usd(b.cost))),
-                        )
+                        d.child(div().text_color(theme::muted()).child(huntaway_a11y::text(
+                            format!("{} spent on them", usd(b.cost)),
+                        )))
                     })
                     .into_any_element()
             },
@@ -303,68 +306,69 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         })
         .collect();
     let mut r = Rows::new();
-    let head = div()
-        .flex()
-        .h(px(r.next(33.25)))
-        .bg(theme::panel())
-        .text_size(px(11.5))
-        .line_height(px(17.25))
-        .text_color(theme::faint())
-        .children(
-            cols.iter()
-                .zip(&widths)
-                .map(|((h, right, _), w)| auto_col(*w, *right).child(h.clone())),
-        );
-    let body = rows.iter().map(|row| {
-        let mut cells: Vec<AnyElement> = vec![];
-        let w = |k: usize| widths[k];
-        cells.push(
-            auto_col(w(0), false)
-                .child(format!("{} tokens", tokens(row.limit as f64)))
-                .into_any_element(),
-        );
-        cells.push(
-            auto_col(w(1), true)
-                .child(row.turns.to_string())
-                .child(
-                    div()
-                        .text_color(theme::faint())
-                        .child(format!("\u{a0}· {}", pct(row.share))),
-                )
-                .into_any_element(),
-        );
-        cells.push(
-            auto_col(w(2), true)
-                .child(row.tasks.to_string())
-                .into_any_element(),
-        );
-        let mut k = 3;
-        if costs {
+    let head =
+        div()
+            .flex()
+            .h(px(r.next(33.25)))
+            .bg(theme::panel())
+            .text_size(px(11.5))
+            .line_height(px(17.25))
+            .text_color(theme::faint())
+            .children(cols.iter().zip(&widths).map(|((h, right, _), w)| {
+                auto_col(*w, *right).child(huntaway_a11y::text(h.clone()))
+            }));
+    let body =
+        rows.iter().map(|row| {
+            let mut cells: Vec<AnyElement> = vec![];
+            let w = |k: usize| widths[k];
             cells.push(
-                auto_col(w(3), true)
-                    .child(usd(row.cost))
+                auto_col(w(0), false)
+                    .child(huntaway_a11y::text(format!(
+                        "{} tokens",
+                        tokens(row.limit as f64)
+                    )))
+                    .into_any_element(),
+            );
+            cells.push(
+                auto_col(w(1), true)
+                    .child(huntaway_a11y::text(row.turns.to_string()))
                     .child(
                         div()
                             .text_color(theme::faint())
-                            .child(format!("\u{a0}· {}", pct(row.cost_share))),
+                            .child(huntaway_a11y::text(format!("\u{a0}· {}", pct(row.share)))),
                     )
                     .into_any_element(),
             );
-            k = 4;
-        }
-        cells.push(
-            auto_col(w(k), true)
-                .child(row.compactions.to_string())
-                .into_any_element(),
-        );
-        div()
-            .flex()
-            .h(px(r.next(31.75)))
-            .border_t_1()
-            .border_color(theme::line())
-            .bg(alpha(theme::panel(), 0.6))
-            .children(cells)
-    });
+            cells.push(
+                auto_col(w(2), true)
+                    .child(huntaway_a11y::text(row.tasks.to_string()))
+                    .into_any_element(),
+            );
+            let mut k = 3;
+            if costs {
+                cells.push(
+                    auto_col(w(3), true)
+                        .child(usd(row.cost))
+                        .child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                            format!("\u{a0}· {}", pct(row.cost_share)),
+                        )))
+                        .into_any_element(),
+                );
+                k = 4;
+            }
+            cells.push(
+                auto_col(w(k), true)
+                    .child(huntaway_a11y::text(row.compactions.to_string()))
+                    .into_any_element(),
+            );
+            div()
+                .flex()
+                .h(px(r.next(31.75)))
+                .border_t_1()
+                .border_color(theme::line())
+                .bg(alpha(theme::panel(), 0.6))
+                .children(cells)
+        });
     let body: Vec<Div> = body.collect();
     div()
         .child(heading("If threads were compacted past…").mb(px(8.)))
@@ -445,7 +449,7 @@ fn show_all(
                 cx.notify();
             });
         })
-        .child(format!("Show all {n}"))
+        .child(huntaway_a11y::text(format!("Show all {n}")))
         .into_any_element()
 }
 
@@ -476,11 +480,14 @@ fn compactions_section(
         .items_center()
         .gap(px(12.))
         .child(
-            text(13., 19.5).flex().child("Compactions").child(
-                div()
-                    .text_color(theme::faint())
-                    .child(format!("\u{a0}· {}", shown.len())),
-            ),
+            text(13., 19.5)
+                .flex()
+                .child(huntaway_a11y::text("Compactions"))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(format!("\u{a0}· {}", shown.len()))),
+                ),
         )
         .child(segmented(
             "compaction-source",
@@ -509,11 +516,11 @@ fn compactions_section(
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(cell(Some(144.), false).child("When"))
-        .child(cell(None, false).child("Task"))
-        .child(cell(Some(112.), false).child("Source"))
-        .child(cell(Some(144.), true).child("Before → after"))
-        .child(cell(Some(80.), true).child("Took"));
+        .child(cell(Some(144.), false).child(huntaway_a11y::text("When")))
+        .child(cell(None, false).child(huntaway_a11y::text("Task")))
+        .child(cell(Some(112.), false).child(huntaway_a11y::text("Source")))
+        .child(cell(Some(144.), true).child(huntaway_a11y::text("Before → after")))
+        .child(cell(Some(80.), true).child(huntaway_a11y::text("Took")));
     let rows: Vec<AnyElement> = list
         .iter()
         .map(|c| {
@@ -547,9 +554,11 @@ fn compactions_section(
                             c.tokens
                                 .map_or_else(|| "–".to_string(), |n| tokens(n as f64)),
                         )
-                        .child(div().text_color(theme::faint()).child(format!(
+                        .child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                            format!(
                             "\u{a0}→ {}",
                             c.post_tokens.map_or_else(|| "–".to_string(), |n| tokens(n as f64))
+                        ),
                         ))),
                 )
                 .child(cell(Some(80.), true).text_color(theme::muted()).child(
@@ -624,12 +633,14 @@ fn tasks_section(
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(cell(None, false).child("Task"))
-        .child(cell(Some(96.), true).child("Peak"))
-        .child(cell(Some(96.), true).child("Last turn"))
-        .child(cell(Some(80.), true).child("Turns"))
-        .child(cell(Some(112.), true).child("Compactions"))
-        .when(costs, |d| d.child(cell(Some(96.), true).child("Cost")));
+        .child(cell(None, false).child(huntaway_a11y::text("Task")))
+        .child(cell(Some(96.), true).child(huntaway_a11y::text("Peak")))
+        .child(cell(Some(96.), true).child(huntaway_a11y::text("Last turn")))
+        .child(cell(Some(80.), true).child(huntaway_a11y::text("Turns")))
+        .child(cell(Some(112.), true).child(huntaway_a11y::text("Compactions")))
+        .when(costs, |d| {
+            d.child(cell(Some(96.), true).child(huntaway_a11y::text("Cost")))
+        });
     let body: Vec<AnyElement> = list
         .iter()
         .map(|t| {

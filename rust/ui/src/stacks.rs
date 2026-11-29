@@ -780,7 +780,7 @@ fn header_button(
 pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -> AnyElement {
     let e = this.read(cx);
     let all: HashMap<String, &T> = e.board.tasks.iter().map(|(k, v)| (k.clone(), v)).collect();
-    let narrow = huntaway_widgets::narrow(window);
+    let narrow = huntaway_widgets::narrow(window) || huntaway_widgets::touch();
     let thread = e.board.tasks.values().find(|t| {
         t.kind == TaskKind::Task
             && t.task_type == Some(TaskType::Stack)
@@ -875,7 +875,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                                 .text_color(theme::accent())
                                 .child(stack_name(s)),
                         )
-                        .child(div().truncate().child(levels))
+                        .child(div().truncate().child(huntaway_a11y::text(levels)))
                         .child(
                             div()
                                 .ml_auto()
@@ -922,7 +922,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                         .text_px(13.)
                         .line_height(px(17.875))
                         .text_color(theme::fg())
-                        .child(title),
+                        .child(huntaway_a11y::text(title)),
                 )
                 .when_some(description, |d, desc| {
                     d.child(
@@ -932,7 +932,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                             .line_height(px(16.5))
                             .text_color(theme::muted())
                             .line_clamp(3)
-                            .child(desc),
+                            .child(huntaway_a11y::text(desc)),
                     )
                 })
                 .when(!notes.is_empty(), |d| {
@@ -1008,7 +1008,7 @@ pub fn stack_tab(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyEl
             .text_color(theme::accent())
             .cursor_pointer()
             .child(icon(Icon::Layers, 10., theme::accent()))
-            .child(label)
+            .child(huntaway_a11y::text(label))
             .child(icon(Icon::FoldVertical, 10., alpha(theme::accent(), 0.7)))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
@@ -1059,7 +1059,9 @@ pub fn stacks_switch(this: &Entity<Extras>, window: &Window, cx: &App) -> Option
                     theme::muted()
                 },
             ))
-            .when(labelled, |d| d.child("Stacks gathered"))
+            .when(labelled, |d| {
+                d.child(huntaway_a11y::text("Stacks gathered"))
+            })
             .child(
                 div()
                     .flex()

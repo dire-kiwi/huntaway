@@ -169,7 +169,9 @@ impl Render for PluginPage {
                         .p(px(20.))
                         .text_px(13.)
                         .text_color(tw::red_400())
-                        .child(format!("{name} isn't running: {error}"))
+                        .child(huntaway_a11y::text(format!(
+                            "{name} isn't running: {error}"
+                        )))
                         .into_any_element(),
                 );
             } else if !super::available(cx) {
@@ -252,7 +254,12 @@ impl Render for PluginPage {
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::fg()))
                 .child(icon(Icon::ChevronLeft, 14., theme::muted()))
-                .child(div().max_w(px(192.)).truncate().child(text))
+                .child(
+                    div()
+                        .max_w(px(192.))
+                        .truncate()
+                        .child(huntaway_a11y::text(text)),
+                )
                 .on_click(move |_, _, _| r.navigate(&to, false))
         });
         let header = crate::settings::header(
@@ -269,7 +276,7 @@ impl Render for PluginPage {
                         .truncate()
                         .text_px(14.)
                         .semibold()
-                        .child(SharedString::from(title)),
+                        .child(huntaway_a11y::text(SharedString::from(title))),
                 ),
         );
         let page = div()

@@ -137,7 +137,7 @@ fn title_link(id: &str, label: &str, url: String, title: Option<&str>) -> impl I
             d.tooltip(huntaway_widgets::tooltip::text(t))
         })
         .child(icon(Icon::ExternalLink, 12., theme::accent()))
-        .child(label.to_string())
+        .child(huntaway_a11y::text(label.to_string()))
         .on_click(move |_, _, cx| cx.open_url(&url))
 }
 
@@ -148,7 +148,7 @@ impl Render for SpaceViewer {
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(self.space.name.clone())
+            .child(huntaway_a11y::text(self.space.name.clone()))
             .children(
                 self.relay
                     .clone()
@@ -194,14 +194,14 @@ impl Render for SpaceViewer {
                 .text_px(12.5)
                 .line_height(px(18.75))
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "This host's desktop opens in its own window: use New window{} above.",
                     if self.direct.is_some() {
                         " or Direct"
                     } else {
                         ""
                     }
-                ))
+                )))
                 .into_any_element(),
         };
         Modal::new("space-viewer-modal", title, move |_, cx: &mut App| {

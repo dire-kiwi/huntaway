@@ -52,7 +52,7 @@ fn text_box(text: &str) -> gpui::Div {
         .py(px(4.))
         .text_px(12.)
         .text_color(theme::muted())
-        .child(text.to_string())
+        .child(huntaway_a11y::text(text.to_string()))
 }
 
 /// A workflow's steps (`WorkflowSteps`), muted for how it is now (`from`).
@@ -79,7 +79,7 @@ fn workflow_steps(w: &WorkflowView, from: bool) -> AnyElement {
                         .flex_none()
                         .medium()
                         .text_color(theme::fg())
-                        .child(w.name.clone()),
+                        .child(huntaway_a11y::text(w.name.clone())),
                 )
                 .when(!w.enabled, |d| {
                     d.child(
@@ -91,7 +91,7 @@ fn workflow_steps(w: &WorkflowView, from: bool) -> AnyElement {
                             .py(px(2.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child("Off"),
+                            .child(huntaway_a11y::text("Off")),
                     )
                 })
                 .children(g.as_ref().map(|g| {
@@ -113,34 +113,31 @@ fn workflow_steps(w: &WorkflowView, from: bool) -> AnyElement {
                 .map(|e| format!("{} → {}", port_label(Some(n), &e.port), title(&e.to)))
                 .collect();
             let config = w.configs.iter().find(|c| c.node == n.id());
-            let mut item = div()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(theme::alpha(theme::line(), 0.7))
-                .px(px(10.))
-                .py(px(6.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_color(tone)
-                        .child(div().flex_none().child(icon(glyph, 12., tone)))
-                        .child(
-                            div()
-                                .flex_none()
-                                .medium()
-                                .text_color(theme::fg())
-                                .child(node_title(n)),
-                        )
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(theme::faint())
-                                .child(format!("· {}", node_text(n, Some(g)))),
-                        ),
-                );
+            let mut item =
+                div()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme::alpha(theme::line(), 0.7))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_color(tone)
+                            .child(div().flex_none().child(icon(glyph, 12., tone)))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .medium()
+                                    .text_color(theme::fg())
+                                    .child(node_title(n)),
+                            )
+                            .child(div().min_w_0().truncate().text_color(theme::faint()).child(
+                                huntaway_a11y::text(format!("· {}", node_text(n, Some(g)))),
+                            )),
+                    );
             if let WorkflowNode::Agent(a) = n {
                 let who = match config {
                     Some(c) => format!(
@@ -172,7 +169,7 @@ fn workflow_steps(w: &WorkflowView, from: bool) -> AnyElement {
                         .gap(px(4.))
                         .text_px(12.)
                         .text_color(theme::muted())
-                        .child(div().child(line))
+                        .child(div().child(huntaway_a11y::text(line)))
                         .when(!trim(&a.prompt).is_empty(), |d| {
                             d.child(text_box(&a.prompt))
                         }),
@@ -225,7 +222,7 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                 .px(px(12.))
                 .py(px(8.))
                 .text_color(theme::muted())
-                .child(r.clone()),
+                .child(huntaway_a11y::text(r.clone())),
         );
     }
     if update && let Some(before) = &change.before {
@@ -260,7 +257,7 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                                 .truncate()
                                 .line_through()
                                 .text_color(theme::faint())
-                                .child(before.name.clone()),
+                                .child(huntaway_a11y::text(before.name.clone())),
                         )
                         .child(
                             div()
@@ -272,7 +269,7 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                                 .min_w_0()
                                 .truncate()
                                 .text_color(theme::fg())
-                                .child(w.name.clone()),
+                                .child(huntaway_a11y::text(w.name.clone())),
                         ),
                 );
             }
@@ -305,7 +302,7 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                         .mb(px(8.))
                         .text_px(12.)
                         .text_color(theme::muted())
-                        .child("As it would be:"),
+                        .child(huntaway_a11y::text("As it would be:")),
                 )
             })
             .child(workflow_steps(w, false)),
@@ -326,19 +323,17 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                         .text_px(12.)
                         .text_color(theme::muted())
                         .child(icon(Icon::ChevronRight, 12., theme::muted()))
-                        .child("As it is now"),
+                        .child(huntaway_a11y::text("As it is now")),
                 ),
         );
     }
     if op == "create" {
-        out = out.child(div().text_color(theme::muted()).child("Its agent steps run in threads of their own on the project's tasks, and it can send the tasks' agents messages and move the tasks."));
+        out = out.child(div().text_color(theme::muted()).child(huntaway_a11y::text("Its agent steps run in threads of their own on the project's tasks, and it can send the tasks' agents messages and move the tasks.")));
     }
     if op == "delete" {
-        out = out.child(
-            div()
-                .text_color(theme::muted())
-                .child("Its runs stop, and their output goes from the tasks' tabs."),
-        );
+        out = out.child(div().text_color(theme::muted()).child(huntaway_a11y::text(
+            "Its runs stop, and their output goes from the tasks' tabs.",
+        )));
     }
     out.into_any_element()
 }

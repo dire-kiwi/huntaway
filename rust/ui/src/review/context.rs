@@ -71,10 +71,15 @@ impl ContextPill {
                     .text_px(20.)
                     .line_height(px(30.))
                     .semibold()
-                    .child(big),
+                    .child(huntaway_a11y::text(big)),
             )
             // On the big number's baseline (`items-baseline`): its 30px line's baseline is 8.2px below this one's.
-            .child(div().mt(px(8.)).text_color(theme::muted()).child(of));
+            .child(
+                div()
+                    .mt(px(8.))
+                    .text_color(theme::muted())
+                    .child(huntaway_a11y::text(of)),
+            );
         if let Some(m) = &ctx.model {
             head = head.child(
                 div()
@@ -85,7 +90,7 @@ impl ContextPill {
                     .mono()
                     .text_px(11.)
                     .text_color(theme::faint())
-                    .child(m.clone()),
+                    .child(huntaway_a11y::text(m.clone())),
             );
         }
         let mut top = div().child(head);
@@ -127,12 +132,16 @@ impl ContextPill {
                     d.child(
                         div()
                             .flex()
-                            .child(div().text_color(theme::fg()).child(h.name))
-                            .child(format!(
+                            .child(
+                                div()
+                                    .text_color(theme::fg())
+                                    .child(huntaway_a11y::text(h.name)),
+                            )
+                            .child(huntaway_a11y::text(format!(
                                 " · {} tokens · {}",
                                 model::tokens(h.tokens),
                                 model::percent(h.tokens, m)
-                            )),
+                            ))),
                     )
                 });
             top = top.child(strip).child(line);
@@ -141,7 +150,7 @@ impl ContextPill {
             div()
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child("No breakdown yet. Claude Code agents send one at the end of each turn; Codex and ACP agents only report the total."),
+                .child(huntaway_a11y::text("No breakdown yet. Claude Code agents send one at the end of each turn; Codex and ACP agents only report the total.")),
         );
         let table = self.table(&bar, max, window, cx);
         Modal::new("context-dialog", "Context usage", move |_, cx| {
@@ -217,7 +226,7 @@ impl ContextPill {
                             .flex_basis(px(names.max(1.)))
                             .py(px(2.))
                             .text_color(theme::fg())
-                            .child(s.name),
+                            .child(huntaway_a11y::text(s.name)),
                     )
                     .child(
                         div()
@@ -293,7 +302,7 @@ impl Render for ContextPill {
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |p, cx| p.open(cx));
                     })
-                    .child("Context")
+                    .child(huntaway_a11y::text("Context"))
                     .when_some(fill, |d, f| {
                         d.child(
                             div()

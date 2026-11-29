@@ -264,7 +264,7 @@ impl BringSignIns {
                         .truncate()
                         .medium()
                         .text_color(theme::fg())
-                        .child(s.site.clone()),
+                        .child(huntaway_a11y::text(s.site.clone())),
                 )
                 .when(s.identity_provider, |d| {
                     d.child(
@@ -280,7 +280,7 @@ impl BringSignIns {
                                 "An identity provider: bringing it can hand over the account it signs you into.",
                             ))
                             .child(icon(Icon::ShieldAlert, 12., tw::amber_400()))
-                            .child("identity"),
+                            .child(huntaway_a11y::text("identity")),
                     )
                 })
                 .child(
@@ -288,7 +288,7 @@ impl BringSignIns {
                         .flex_none()
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child(counts),
+                        .child(huntaway_a11y::text(counts)),
                 )
         }).collect();
         let wipe_options = WIPE_LABELS
@@ -401,7 +401,7 @@ impl BringSignIns {
                                             div()
                                                 .truncate()
                                                 .text_color(theme::fg())
-                                                .child(im.label.clone()),
+                                                .child(huntaway_a11y::text(im.label.clone())),
                                         )
                                         .child(
                                             div()
@@ -409,7 +409,7 @@ impl BringSignIns {
                                                 .text_px(11.)
                                                 .line_height(px(16.5))
                                                 .text_color(theme::faint())
-                                                .child(when),
+                                                .child(huntaway_a11y::text(when)),
                                         ),
                                 )
                                 .child(

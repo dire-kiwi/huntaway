@@ -419,7 +419,12 @@ pub fn column_entries<'a, C>(
 }
 
 /// The graph view of the board's tasks on the tab picked, in place of the columns; `None` in the board view.
-pub fn graph(this: &Entity<Extras>, width: Pixels, cx: &App) -> Option<AnyElement> {
+pub fn graph(
+    this: &Entity<Extras>,
+    width: Pixels,
+    window: &gpui::Window,
+    cx: &App,
+) -> Option<AnyElement> {
     let e = this.read(cx);
     if e.view != View::Graph {
         return None;
@@ -459,7 +464,7 @@ pub fn graph(this: &Entity<Extras>, width: Pixels, cx: &App) -> Option<AnyElemen
             .then(a.position.total_cmp(&b.position))
             .then_with(|| a.created_at.cmp(&b.created_at))
     });
-    Some(crate::graph::graph_view(this, &tasks, width, cx))
+    Some(crate::graph::graph_view(this, &tasks, width, window, cx))
 }
 
 /// Opens the new task dialog, for a task in column `status`.

@@ -107,7 +107,7 @@ fn command(id: &str, text: String) -> gpui::Div {
                 .mono()
                 .text_px(11.)
                 .text_color(theme::alpha(theme::fg(), 0.9))
-                .child(text),
+                .child(huntaway_a11y::text(text)),
         )
         .child(
             div().size(px(20.)).flex_none().child(
@@ -146,7 +146,7 @@ impl SettingsPage {
                                 .text_px(11.)
                                 .semibold()
                                 .text_color(theme::faint())
-                                .child("GOOGLE"),
+                                .child(huntaway_a11y::text("GOOGLE")),
                         )
                         .child(self.google_card(&home.host_id, pid, window, cx))
                         .into_any_element(),
@@ -354,7 +354,7 @@ impl SettingsPage {
                         8.,
                         theme::muted(),
                     ))
-                    .child("How to connect")
+                    .child(huntaway_a11y::text("How to connect"))
                     .on_click(toggle_how),
             );
         if open_how {
@@ -362,7 +362,12 @@ impl SettingsPage {
                 div()
                     .flex()
                     .gap(px(4.))
-                    .child(div().w(px(12.)).flex_none().child(format!("{n}.")))
+                    .child(
+                        div()
+                            .w(px(12.))
+                            .flex_none()
+                            .child(huntaway_a11y::text(format!("{n}."))),
+                    )
                     .child(div().min_w_0().flex_1().children(children))
             };
             how = how.child(
@@ -387,10 +392,10 @@ impl SettingsPage {
                         command("chmod", format!("chmod 600 {secret}")).into_any_element(),
                     ]))
                     .child(step(2, vec![
-                        div().child("Forward the sign-in's port from this machine:").into_any_element(),
+                        div().child(huntaway_a11y::text("Forward the sign-in's port from this machine:")).into_any_element(),
                         command("ssh", format!("ssh -N -L {port}:127.0.0.1:{port} {st_host}")).into_any_element(),
                         div()
-                            .child(format!("then sign in on {st_host}, and open the link it prints here:"))
+                            .child(huntaway_a11y::text(format!("then sign in on {st_host}, and open the link it prints here:")))
                             .into_any_element(),
                         command("consent", st["consent_command"].as_str().unwrap_or_default().to_string())
                             .into_any_element(),
@@ -459,14 +464,14 @@ impl SettingsPage {
                 18.75,
             ))
             .when(st["verified"].as_bool() == Some(true), |d| {
-                d.child(div().text_color(tw::emerald_400()).child("Google took its sign-in just now."))
+                d.child(div().text_color(tw::emerald_400()).child(huntaway_a11y::text("Google took its sign-in just now.")))
             })
-            .children(st["verify_error"].as_str().map(|e| div().text_color(tw::amber_300()).child(e.to_string())))
-            .children(st["problem"].as_str().map(|e| div().text_color(tw::amber_300()).child(e.to_string())))
+            .children(st["verify_error"].as_str().map(|e| div().text_color(tw::amber_300()).child(huntaway_a11y::text(e.to_string()))))
+            .children(st["problem"].as_str().map(|e| div().text_color(tw::amber_300()).child(huntaway_a11y::text(e.to_string()))))
             .children(
                 warnings
                     .into_iter()
-                    .map(|w| div().text_color(theme::alpha(tw::amber_300(), 0.9)).child(w)),
+                    .map(|w| div().text_color(theme::alpha(tw::amber_300(), 0.9)).child(huntaway_a11y::text(w))),
             )
             .when(server_missing, |d| {
                 d.child(

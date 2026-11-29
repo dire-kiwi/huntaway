@@ -9,6 +9,7 @@ use gpui::{
     AnyElement, Bounds, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString,
     Styled, Svg, canvas, div, prelude::*, px, svg,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::theme::{self, alpha, white};
 
 /// The sans at `size` on a line of `line_height` px.
@@ -39,7 +40,7 @@ pub fn star_filled(size: f32, color: impl Into<Hsla>) -> Svg {
 pub fn nav_item(
     id: impl Into<SharedString>,
     icon: impl IntoElement,
-    label: impl IntoElement,
+    label: impl NavLabel,
     active: bool,
     current: bool,
     narrow: bool,
@@ -87,13 +88,62 @@ pub fn nav_item(
                     .bg(theme::accent()),
             )
         })
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).pressed(active),
+        ))
         .child(div().flex_none().flex().child(icon))
-        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(label.into_label()),
+        )
         .children(right)
+        .child(huntaway_a11y::close())
+}
+
+/// A sidebar row's label: text (a text node too), or an element of the caller's.
+pub trait NavLabel {
+    fn into_label(self) -> AnyElement;
+}
+
+impl NavLabel for &'static str {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl NavLabel for String {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl NavLabel for SharedString {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl NavLabel for Div {
+    fn into_label(self) -> AnyElement {
+        self.into_any_element()
+    }
 }
 
 /// A count in a pill (NavItem.tsx's `Badge`): nothing for none.
 pub fn badge(n: usize, bg: Hsla, color: impl Into<Hsla>) -> Option<Div> {
+    badge_titled(n, bg, color, None)
+}
+
+/// [`badge`] with its `title`.
+pub fn badge_titled(
+    n: usize,
+    bg: Hsla,
+    color: impl Into<Hsla>,
+    title: Option<String>,
+) -> Option<Div> {
     (n > 0).then(|| {
         div()
             .flex_none()
@@ -108,23 +158,35 @@ pub fn badge(n: usize, bg: Hsla, color: impl Into<Hsla>) -> Option<Div> {
             .semibold()
             .flex()
             .justify_center()
-            .child(n.to_string())
+            .child({
+                let node = huntaway_a11y::text_node(n.to_string());
+                let node = match title {
+                    Some(t) => node.title(t),
+                    None => node,
+                };
+                n.to_string().a11y(node)
+            })
     })
 }
 
 pub fn attention_badge(n: usize) -> Option<Div> {
-    badge(
+    badge_titled(
         n,
         alpha(theme::status(huntaway_widgets::Status::NeedsAttention), 0.2),
         theme::tw::amber_300(),
+        Some(format!(
+            "{n} need{} attention",
+            if n == 1 { "s" } else { "" }
+        )),
     )
 }
 
 pub fn review_badge(n: usize) -> Option<Div> {
-    badge(
+    badge_titled(
         n,
         alpha(theme::status(huntaway_widgets::Status::InReview), 0.2),
         theme::tw::violet_300(),
+        Some(format!("{n} in review and ready to check")),
     )
 }
 
@@ -199,6 +261,35 @@ impl Places {
                 }
             },
             |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// Over an element, as its child: `f` with where a touch's long press started on it, as a phone's browser fires
+    /// `contextmenu` on a long press (what a right click opens). Its part of the element that shows takes it.
+    pub fn long_press(
+        f: impl Fn(gpui::Point<Pixels>, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> impl IntoElement {
+        let f = std::rc::Rc::new(f);
+        canvas(
+            |bounds, window, _| bounds.intersect(&window.content_mask().bounds),
+            move |_, shown, window, _| {
+                let f = f.clone();
+                window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
+                    if phase.bubble()
+                        && e.phase == gpui::TouchPhase::Started
+                        && !window.default_prevented()
+                        && shown.contains(&e.start_position)
+                    {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        f(e.start_position, window, cx);
+                    }
+                });
+            },
         )
         .absolute()
         .top_0()

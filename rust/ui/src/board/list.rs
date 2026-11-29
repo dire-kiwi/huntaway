@@ -44,13 +44,15 @@ fn rows(
                 .as_ref()
                 .filter(|x| x.before.as_deref() == Some(t.id.as_str()))
                 .map(|x| div().h(px(2.)).bg(status_color(x.status)));
+            // On a phone a row is two lines (its marks, then its title): 71.5px, 72.5 with the border.
+            let pitch = if env.narrow { 72.5 } else { 40.5 };
             // Chromium's row of one line is 39.5px (40.5 with the border above it): whole pixels here, alternating so
             // each starts where Chromium's does.
             let top = |i: usize| {
                 if i == 0 {
                     0.
                 } else {
-                    (i as f32 * 40.5 - 1. + 0.5).floor()
+                    (i as f32 * pitch - 1. + 0.5).floor()
                 }
             };
             div()
@@ -96,11 +98,11 @@ fn heading(
             theme::faint(),
         ))
         .child(icon_el)
-        .child(text(13., 19.5).child(label))
+        .child(text(13., 19.5).child(huntaway_a11y::text(label)))
         .child(
             text(12., 18.)
                 .text_color(theme::faint())
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
 }
 
@@ -121,7 +123,7 @@ fn dashed(t: &'static str, hot: bool) -> impl IntoElement {
         .text_size(px(12.5))
         .line_height(px(18.75))
         .text_color(theme::faint())
-        .child(t)
+        .child(huntaway_a11y::text(t))
 }
 
 /// The list view (`ListView`).
@@ -138,6 +140,7 @@ pub fn list_view(
         !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
     let mut env = env.clone();
     env.wide = true;
+    let narrow = env.narrow;
     let sections: Vec<AnyElement> = tasks
         .shown_statuses
         .iter()
@@ -205,7 +208,7 @@ pub fn list_view(
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .size(px(28.))
+                                    .size(px(if narrow { 36. } else { 28. }))
                                     .rounded(px(6.))
                                     .cursor_pointer()
                                     .hover(|st| st.bg(theme::white(0.05)))

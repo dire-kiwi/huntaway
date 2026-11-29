@@ -300,7 +300,7 @@ pub fn code_block(
     let body: AnyElement = if text.is_empty() {
         div()
             .text_color(theme::faint())
-            .child("(empty)")
+            .child(huntaway_a11y::text("(empty)"))
             .into_any_element()
     } else {
         frac_text(
@@ -428,7 +428,10 @@ fn patch_diff(change: &Value, id: SharedString, drift: &Drift) -> Div {
                 .mono()
                 .text_size(px(11.5))
                 .text_color(theme::muted())
-                .child(format!("{kind}{}{moved}", shown(field(change, "path")))),
+                .child(huntaway_a11y::text(format!(
+                    "{kind}{}{moved}",
+                    shown(field(change, "path"))
+                ))),
         )
         .child(diff_box(
             diff.split('\n')
@@ -534,7 +537,7 @@ pub fn todo_list(input: &Value, drift: &Drift) -> AnyElement {
                         .flex_none()
                         .h(px(0.))
                         .line_height(px(18.75))
-                        .child(mark),
+                        .child(huntaway_a11y::text(mark)),
                 )
                 .child(
                     div()

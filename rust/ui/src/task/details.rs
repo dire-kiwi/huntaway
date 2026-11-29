@@ -320,18 +320,15 @@ impl TaskView {
                         .line_height(px(17.25))
                         .text_color(theme::faint())
                         .child(icon(Icon::Pin, 11., theme::faint()))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .child("Set by hand, so it doesn't follow your messages."),
-                        )
+                        .child(div().min_w_0().flex_1().child(huntaway_a11y::text(
+                            "Set by hand, so it doesn't follow your messages.",
+                        )))
                         .child(
                             div()
                                 .id("unpin-title")
                                 .flex_none()
                                 .hover(|s| s.text_color(theme::fg()))
-                                .child("Unpin")
+                                .child(huntaway_a11y::text("Unpin"))
                                 .on_click(move |_, _, cx| {
                                     this.update(cx, |v, cx| {
                                         v.details.title_err = None;
@@ -359,7 +356,7 @@ impl TaskView {
                             // A line's 19.5px, which GPUI's text would round to 19: 20 ends the section on Chromium's pixel.
                             .min_h(px(20.))
                             .text_color(theme::fg())
-                            .child(SharedString::from(task.title.clone())),
+                            .child(huntaway_a11y::text(SharedString::from(task.title.clone()))),
                     )
                     .children(unpin)
                     .children(self.details.title_err.clone().map(red_box))
@@ -449,7 +446,7 @@ impl TaskView {
                             div()
                                 .text_px(11.5)
                                 .text_color(alpha(tw::amber_200(), 0.9))
-                                .child("It was changed while you were editing it: saving replaces that change."),
+                                .child(huntaway_a11y::text("It was changed while you were editing it: saving replaces that change.")),
                         )
                     })
                     .children(self.details.desc_err.clone().map(error))
@@ -477,7 +474,7 @@ impl TaskView {
                                     .primary()
                                     // "Save", then the keys (`touch:hidden`: not on a phone).
                                     .child(sized_text(window, "Save", theme::SANS, 12., FontWeight::NORMAL))
-                                    .when(!huntaway_widgets::narrow(window), |b| {
+                                    .when(!huntaway_widgets::touch(), |b| {
                                         b.child(
                                             sized_text(
                                                 window,
@@ -629,7 +626,7 @@ impl TaskView {
                                     .items_center()
                                     .child(status_icon(model::widget_status(s), 13)),
                             )
-                            .child(label)
+                            .child(huntaway_a11y::text(label))
                             .when(active && task.running, |d| {
                                 d.child(
                                     div()
@@ -677,7 +674,7 @@ impl TaskView {
                             d.text_color(theme::muted())
                                 .hover(|h| h.text_color(theme::fg()))
                         })
-                        .child(label)
+                        .child(huntaway_a11y::text(label))
                         .on_click(move |_, _, cx| {
                             this.update(cx, |v, cx| {
                                 v.change(
@@ -697,7 +694,11 @@ impl TaskView {
                 .items_center()
                 .gap(px(8.))
                 .text_px(12.)
-                .child(div().text_color(theme::faint()).child("Resolution"))
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text("Resolution")),
+                )
                 .child(seg)
         });
         let body = div()
@@ -726,7 +727,7 @@ impl TaskView {
                 .text_px(12.)
                 .line_height(px(18.))
                 .text_color(theme::muted())
-                .child(text)
+                .child(huntaway_a11y::text(text))
                 .into_any_element()
         };
         let mut out = vec![];
@@ -761,7 +762,7 @@ impl TaskView {
                     .py(px(8.))
                     .text_px(12.)
                     .text_color(alpha(tw::amber_200(), 0.9))
-                    .child(reason.clone())
+                    .child(huntaway_a11y::text(reason.clone()))
                     .into_any_element(),
             );
         }
@@ -957,11 +958,12 @@ impl TaskView {
                 .flex_col()
                 .gap(px(4.))
                 .child(note(text))
-                .children(
-                    task.work_dir
-                        .clone()
-                        .map(|w| row("Folder", div().mono().text_px(11.).child(w))),
-                );
+                .children(task.work_dir.clone().map(|w| {
+                    row(
+                        "Folder",
+                        div().mono().text_px(11.).child(huntaway_a11y::text(w)),
+                    )
+                }));
             out.push(section("Scratch", None, Some(body.into_any_element())).into_any_element());
         }
         if fx.pens_thread {
@@ -1277,7 +1279,7 @@ impl TaskView {
                 12.,
                 theme::accent(),
             ))
-            .child(label)
+            .child(huntaway_a11y::text(label))
             .into_any_element();
         let body: AnyElement = if created.is_empty() {
             note(if group {
@@ -1315,7 +1317,7 @@ impl TaskView {
                                 .mono()
                                 .text_px(11.)
                                 .text_color(theme::faint())
-                                .child(t.key.clone()),
+                                .child(huntaway_a11y::text(t.key.clone())),
                         )
                         .child(
                             div()
@@ -1323,7 +1325,7 @@ impl TaskView {
                                 .flex_1()
                                 .truncate()
                                 .text_color(theme::fg())
-                                .child(t.title.clone()),
+                                .child(huntaway_a11y::text(t.title.clone())),
                         )
                         .when(t.running, |d| {
                             d.child(huntaway_widgets::status::running_dot())
@@ -1395,7 +1397,7 @@ impl TaskView {
                         name.to_lowercase()
                     )))
                     .child(icon(label_icon, 12., color))
-                    .child(name)
+                    .child(huntaway_a11y::text(name))
                     .on_click(move |_, _, cx| {
                         let next = next.clone();
                         this.update(cx, |v, cx| {
@@ -1512,7 +1514,7 @@ impl TaskView {
                                         .truncate()
                                         .text_color(theme::muted())
                                         .group_hover(group.clone(), |s| s.text_color(theme::fg()))
-                                        .child(d.title.clone()),
+                                        .child(huntaway_a11y::text(d.title.clone())),
                                 ),
                         )
                         .when(model::is_merged(d), |r| {
@@ -1521,7 +1523,7 @@ impl TaskView {
                                     .flex_none()
                                     .text_px(11.)
                                     .text_color(theme::status(huntaway_widgets::Status::Done))
-                                    .child("merged"),
+                                    .child(huntaway_a11y::text("merged")),
                             )
                         })
                         .when(!list_only, |r| {
@@ -1560,7 +1562,7 @@ impl TaskView {
             && !matches!(task.status, Status::Done | Status::ReadyForMerge)
         {
             body = body.child(div().text_px(12.).text_color(theme::faint()).child(
-                "Moved to In progress, it waits for these to be merged before its agent starts.",
+                huntaway_a11y::text("Moved to In progress, it waits for these to be merged before its agent starts."),
             ));
         }
         let candidates = model::dependency_candidates(board, task);
@@ -1690,7 +1692,7 @@ impl TaskView {
                                     .text_px(11.)
                                     .line_height(px(16.5))
                                     .text_color(theme::faint())
-                                    .child(line),
+                                    .child(huntaway_a11y::text(line)),
                             ),
                     )
                     .children(err)
@@ -1713,7 +1715,7 @@ impl TaskView {
                             .truncate()
                             .text_color(theme::fg())
                             .when(url.is_some(), |d| d.hover(|s| s.underline()))
-                            .child(c.name.clone()),
+                            .child(huntaway_a11y::text(c.name.clone())),
                     )
                     .child(
                         div()
@@ -1730,11 +1732,9 @@ impl TaskView {
             );
         }
         if checks.more_failed > 0 {
-            list = list.child(
-                div()
-                    .text_color(theme::faint())
-                    .child(format!("and {} more", checks.more_failed)),
-            );
+            list = list.child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                format!("and {} more", checks.more_failed),
+            )));
         }
         let sent = self.details.sent_head.as_deref() == Some(checks.head.as_str());
         Some(
@@ -1757,10 +1757,10 @@ impl TaskView {
                             div()
                                 .flex()
                                 .gap(px(4.))
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "{n} check{} failed on",
                                     if n == 1 { "" } else { "s" }
-                                ))
+                                )))
                                 .child(
                                     div()
                                         .mono()
@@ -1790,7 +1790,7 @@ impl TaskView {
                                 div()
                                     .text_px(11.)
                                     .text_color(theme::muted())
-                                    .child("Sent to the agent"),
+                                    .child(huntaway_a11y::text("Sent to the agent")),
                             )
                         })
                         .when(checks.pending > 0, |d| {
@@ -1799,7 +1799,10 @@ impl TaskView {
                                     .ml_auto()
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(format!("{} still running", checks.pending)),
+                                    .child(huntaway_a11y::text(format!(
+                                        "{} still running",
+                                        checks.pending
+                                    ))),
                             )
                         }),
                 )
@@ -1861,11 +1864,10 @@ impl TaskView {
                 WorktreeState::None => theme::muted().into(),
             };
             let busy = self.details.worktree_busy || task.running;
-            let mut col = div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(row("State", div().text_color(color).child(state)));
+            let mut col = div().flex().flex_col().gap(px(4.)).child(row(
+                "State",
+                div().text_color(color).child(huntaway_a11y::text(state)),
+            ));
             if let Some(b) = &task.branch {
                 col = col.child(row(
                     "Branch",
@@ -1876,11 +1878,17 @@ impl TaskView {
                         .mono()
                         .text_px(11.5)
                         .child(icon(Icon::GitBranch, 11., theme::muted()))
-                        .child(b.clone()),
+                        .child(huntaway_a11y::text(b.clone())),
                 ));
             }
             if let Some(b) = &task.base_branch {
-                col = col.child(row("Base", div().mono().text_px(11.5).child(b.clone())));
+                col = col.child(row(
+                    "Base",
+                    div()
+                        .mono()
+                        .text_px(11.5)
+                        .child(huntaway_a11y::text(b.clone())),
+                ));
             }
             if let Some(p) = &task.worktree_path {
                 let path = p.clone();
@@ -1892,7 +1900,7 @@ impl TaskView {
                         .gap(px(4.))
                         .mono()
                         .text_px(11.)
-                        .child(div().child(p.clone()))
+                        .child(div().child(huntaway_a11y::text(p.clone())))
                         .child(
                             div()
                                 .id("copy-path")
@@ -2085,8 +2093,11 @@ impl TaskView {
                 .child(row(
                     "Session",
                     match &task.session_id {
-                        Some(s) => div().mono().text_px(11.).child(s.clone()),
-                        None => div().child("—"),
+                        Some(s) => div()
+                            .mono()
+                            .text_px(11.)
+                            .child(huntaway_a11y::text(s.clone())),
+                        None => div().child(huntaway_a11y::text("—")),
                     },
                 ))
                 .child(row(
@@ -2173,7 +2184,7 @@ impl TaskView {
                         .when(task.running, |d| {
                             d.child(huntaway_widgets::status::running_dot())
                         })
-                        .child(time)
+                        .child(huntaway_a11y::text(time))
                         .children(spent.map(|s| format!("· {s}"))),
                 );
             let body = div()
@@ -2241,7 +2252,7 @@ impl TaskView {
                         .truncate()
                         .text_color(theme::fg())
                         .hover(|s| s.underline())
-                        .child(shown),
+                        .child(huntaway_a11y::text(shown)),
                 )
                 .on_click(move |_, _, cx| cx.open_url(&u));
             col = col.child(section("Preview", None, Some(body.into_any_element())));
@@ -2275,7 +2286,7 @@ impl TaskView {
                             .child(div().mt(px(2.)).child(
                                 huntaway_widgets::links::BranchIcon::new(b.clone(), theme::faint()),
                             ))
-                            .child(div().min_w_0().child(b))
+                            .child(div().min_w_0().child(huntaway_a11y::text(b)))
                     }))
                     .when(busy || task.worktree_state == WorktreeState::Error, |d| {
                         d.child(
@@ -2287,10 +2298,10 @@ impl TaskView {
                                 } else {
                                     gpui::Hsla::from(tw::red_300())
                                 })
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "Worktree {}",
                                     task.worktree_state.as_str().replace('_', " ")
-                                )),
+                                ))),
                         )
                     })
                     .children(
@@ -2331,19 +2342,19 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
                 .flex()
                 .gap(px(6.))
                 .text_color(color)
-                .child(div().flex_none().child(mark))
+                .child(div().flex_none().child(huntaway_a11y::text(mark)))
                 .child(
                     div()
                         .min_w_0()
                         .when(t.status == TodoStatus::Completed, |d| d.line_through())
-                        .child(t.text.clone()),
+                        .child(huntaway_a11y::text(t.text.clone())),
                 ),
         );
     }
     let right = div()
         .text_px(11.5)
         .text_color(theme::faint())
-        .child(format!("{done}/{}", task.todos.len()))
+        .child(huntaway_a11y::text(format!("{done}/{}", task.todos.len())))
         .into_any_element();
     Some(section("Todo list", Some(right), Some(list.into_any_element())).into_any_element())
 }

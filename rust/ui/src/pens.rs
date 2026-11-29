@@ -275,7 +275,7 @@ fn count(n: usize) -> impl IntoElement {
         .text_px(11.)
         .line_height(px(16.5))
         .text_color(theme::faint())
-        .child(n.to_string())
+        .child(huntaway_a11y::text(n.to_string()))
 }
 
 /// The profile board's tab bar (`PenTabs`): All, its Active and Inactive views, then a tab for each active pen and
@@ -310,7 +310,12 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
             .when_some(pen, |d, p| {
                 d.child(icon(Icon::Fence, 12., pen_rgb(p.color).0))
             })
-            .child(div().max_w(px(200.)).truncate().child(label.to_string()))
+            .child(
+                div()
+                    .max_w(px(200.))
+                    .truncate()
+                    .child(huntaway_a11y::text(label.to_string())),
+            )
             .child(count(n(key)))
             .on_click(pick(key.to_string()))
     };
@@ -328,7 +333,7 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
                     theme::muted()
                 },
             ))
-            .child(label.to_string())
+            .child(huntaway_a11y::text(label.to_string()))
             .child(count(n(key)))
             .on_click(pick(key.to_string()))
     };
@@ -448,7 +453,7 @@ pub fn card_label(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyE
             .text_color(text)
             .cursor_pointer()
             .child(icon(Icon::Fence, 10., text))
-            .child(div().truncate().child(label.name))
+            .child(div().truncate().child(huntaway_a11y::text(label.name)))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 this.update(cx, |e, cx| e.pick_tab(key.clone(), cx));
@@ -504,7 +509,7 @@ pub fn name_modal(this: &Entity<Extras>, cx: &App) -> Option<AnyElement> {
                             .text_px(12.)
                             .line_height(px(18.))
                             .text_color(theme::faint())
-                            .child("A pen holds tasks from any of the profile's projects, and shows as a tab on its board."),
+                            .child(huntaway_a11y::text("A pen holds tasks from any of the profile's projects, and shows as a tab on its board.")),
                     )
                     .child(
                         modal_footer()
@@ -513,7 +518,7 @@ pub fn name_modal(this: &Entity<Extras>, cx: &App) -> Option<AnyElement> {
                                     div()
                                         .text_tw_xs()
                                         .text_color(theme::tw::red_400())
-                                        .child(err),
+                                        .child(huntaway_a11y::text(err)),
                                 )
                             })
                             .child(

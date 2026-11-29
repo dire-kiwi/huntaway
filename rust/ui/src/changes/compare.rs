@@ -572,7 +572,12 @@ impl Render for CompareView {
                 window.on_next_frame(move |_, _| f());
             }
             return root
-                .child(header(&this, div().child("Compare"), Vec::new(), narrow))
+                .child(header(
+                    &this,
+                    div().child(huntaway_a11y::text("Compare")),
+                    Vec::new(),
+                    narrow,
+                ))
                 .child(
                     div()
                         .p(px(24.))
@@ -754,7 +759,7 @@ impl Render for CompareView {
                         .truncate()
                         .text_color(theme::muted())
                         .font_weight(FontWeight::NORMAL)
-                        .child(format!(" · {}", route_task.title)),
+                        .child(huntaway_a11y::text(format!(" · {}", route_task.title))),
                 )
             });
         let mut controls: Vec<AnyElement> = Vec::new();
@@ -804,7 +809,9 @@ impl Render for CompareView {
                     .p(px(24.))
                     .text_px(13.)
                     .text_color(theme::muted())
-                    .child("The other tasks made from this prompt aren't on the board any more."),
+                    .child(huntaway_a11y::text(
+                        "The other tasks made from this prompt aren't on the board any more.",
+                    )),
             );
         } else if !one {
             let columns: Vec<AnyElement> = tasks
@@ -953,7 +960,7 @@ impl Render for CompareView {
                                         .self_center()
                                         .text_px(11.)
                                         .text_color(theme::faint())
-                                        .child("← → to switch"),
+                                        .child(huntaway_a11y::text("← → to switch")),
                                 )
                             }),
                     )
@@ -1175,10 +1182,10 @@ fn files_overview(
             12.,
             theme::muted(),
         ))
-        .child(format!(
+        .child(huntaway_a11y::text(format!(
             "{} changed between them",
             plural(paths.len() as i64, "file")
-        ));
+        )));
     let mut el = div()
         .flex_none()
         .border_b_1()
@@ -1222,7 +1229,13 @@ fn files_overview(
             .flex()
             .h(px(row_h(0)))
             .text_color(theme::faint())
-            .child(div().flex_none().w(px(path_w)).pr(px(16.)).child("File"))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(path_w))
+                    .pr(px(16.))
+                    .child(huntaway_a11y::text("File")),
+            )
             .children(tasks.iter().zip(&col_w).map(|(t, w)| {
                 div()
                     .flex_none()
@@ -1232,7 +1245,7 @@ fn files_overview(
                     .when(current == Some(t.id.as_str()), |d| {
                         d.text_color(theme::fg())
                     })
-                    .child(t.key.clone())
+                    .child(huntaway_a11y::text(t.key.clone()))
             }));
         let rows = paths.iter().enumerate().map(|(r, p)| {
             div()
@@ -1247,7 +1260,7 @@ fn files_overview(
                         .pr(px(16.))
                         .truncate()
                         .text_color(theme::muted())
-                        .child(p.to_string()),
+                        .child(huntaway_a11y::text(p.to_string())),
                 )
                 .children(tasks.iter().zip(&col_w).enumerate().map(|(i, (t, w))| {
                     let c = div().flex_none().w(px(*w)).px(px(8.)).whitespace_nowrap();
@@ -1279,7 +1292,10 @@ fn files_overview(
                             )
                             .into_any_element()
                         }
-                        None => c.text_color(theme::faint()).child("·").into_any_element(),
+                        None => c
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("·"))
+                            .into_any_element(),
                     }
                 }))
         });
@@ -1347,61 +1363,59 @@ fn summary_view(
                 0.
             }
     });
-    let mut facts_list: Vec<(String, AnyElement)> =
-        vec![
-            fact("Status", div().child(status_text(t)).into_any_element()),
-            fact(
-                "Cost",
-                div()
-                    .child(cost(t.cost_usd).unwrap_or_else(|| "—".into()))
+    let mut facts_list: Vec<(String, AnyElement)> = vec![
+        fact("Status", div().child(status_text(t)).into_any_element()),
+        fact(
+            "Cost",
+            div()
+                .child(cost(t.cost_usd).unwrap_or_else(|| "—".into()))
+                .into_any_element(),
+        ),
+        fact(
+            "Agent time",
+            match secs {
+                None => div().child(huntaway_a11y::text("…")).into_any_element(),
+                Some(s) => div()
+                    .flex()
+                    .child(if s >= 1. {
+                        huntaway_widgets::time::duration((s * 1000.) as i64)
+                    } else if s > 0. {
+                        "<1s".into()
+                    } else {
+                        "—".into()
+                    })
+                    .when(facts.is_some_and(|f| f.runs > 1), |d| {
+                        d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(
+                            format!(" · {}", plural(facts.map_or(0, |f| f.runs), "run")),
+                        )))
+                    })
                     .into_any_element(),
-            ),
-            fact(
-                "Agent time",
-                match secs {
-                    None => div().child("…").into_any_element(),
-                    Some(s) => div()
-                        .flex()
-                        .child(if s >= 1. {
-                            huntaway_widgets::time::duration((s * 1000.) as i64)
-                        } else if s > 0. {
-                            "<1s".into()
-                        } else {
-                            "—".into()
-                        })
-                        .when(facts.is_some_and(|f| f.runs > 1), |d| {
-                            d.child(div().text_color(theme::faint()).child(format!(
-                                " · {}",
-                                plural(facts.map_or(0, |f| f.runs), "run")
-                            )))
-                        })
-                        .into_any_element(),
-                },
-            ),
-            fact(
-                "Changes",
-                match diff {
-                    Some(d) if d.loaded && !d.available => div()
-                        .text_color(theme::faint())
-                        .child("none to show")
-                        .into_any_element(),
-                    Some(d) if d.loaded => {
-                        let (n, a, del) = stat(&d.files);
-                        let mut parts =
-                            vec![(format!("{} ", plural(n as i64, "file")), theme::fg().into())];
-                        parts.extend(adds_dels(a, del));
-                        if d.commits > 0 {
-                            parts.push((
-                                format!(" · {}", plural(d.commits as i64, "commit")),
-                                theme::faint().into(),
-                            ));
-                        }
-                        runs_line(window, &parts, theme::SANS, 12.5).into_any_element()
+            },
+        ),
+        fact(
+            "Changes",
+            match diff {
+                Some(d) if d.loaded && !d.available => div()
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text("none to show"))
+                    .into_any_element(),
+                Some(d) if d.loaded => {
+                    let (n, a, del) = stat(&d.files);
+                    let mut parts =
+                        vec![(format!("{} ", plural(n as i64, "file")), theme::fg().into())];
+                    parts.extend(adds_dels(a, del));
+                    if d.commits > 0 {
+                        parts.push((
+                            format!(" · {}", plural(d.commits as i64, "commit")),
+                            theme::faint().into(),
+                        ));
                     }
-                    _ => div().child("…").into_any_element(),
-                },
-            ),
-        ];
+                    runs_line(window, &parts, theme::SANS, 12.5).into_any_element()
+                }
+                _ => div().child(huntaway_a11y::text("…")).into_any_element(),
+            },
+        ),
+    ];
     if let Some(f) = facts.filter(|f| f.uncommitted_count > 0) {
         facts_list.push(fact(
             "Uncommitted",
@@ -1444,7 +1458,7 @@ fn summary_view(
                                 .w(px(widths[i % per_row] + 0.001))
                                 .whitespace_nowrap()
                                 .text_color(theme::faint())
-                                .child(l),
+                                .child(huntaway_a11y::text(l)),
                         )
                         .child(
                             div()
@@ -1486,7 +1500,7 @@ fn summary_view(
                         .mono()
                         .text_px(11.5)
                         .text_color(theme::faint())
-                        .child(t.key.clone()),
+                        .child(huntaway_a11y::text(t.key.clone())),
                 )
                 .child(
                     div()
@@ -1507,7 +1521,7 @@ fn summary_view(
                             .px(px(8.))
                             .text_px(11.)
                             .text_color(tw::emerald_300())
-                            .child("Picked"),
+                            .child(huntaway_a11y::text("Picked")),
                     )
                 }),
         )
@@ -1519,7 +1533,7 @@ fn summary_view(
                         .mb(px(4.))
                         .text_px(11.)
                         .text_color(theme::faint())
-                        .child("REVIEW"),
+                        .child(huntaway_a11y::text("REVIEW")),
                 )
                 .child(review_verdict(this, t, board)),
         )
@@ -1568,7 +1582,7 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
     let Some(r) = &t.review else {
         return div()
             .text_color(theme::faint())
-            .child("Not reviewed yet")
+            .child(huntaway_a11y::text("Not reviewed yet"))
             .into_any_element();
     };
     // Each reviewer's part: a review from before there could be several has just its own.
@@ -1619,7 +1633,7 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                 out.push(
                     div()
                         .text_color(theme::muted())
-                        .child(s.clone())
+                        .child(huntaway_a11y::text(s.clone()))
                         .into_any_element(),
                 );
             }
@@ -1631,12 +1645,9 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                         .gap(px(6.))
                         .pl(px(16.))
                         .text_color(theme::muted())
-                        .children(
-                            issues
-                                .iter()
-                                .enumerate()
-                                .map(|(i, s)| div().child(format!("{}. {s}", i + 1))),
-                        )
+                        .children(issues.iter().enumerate().map(|(i, s)| {
+                            div().child(huntaway_a11y::text(format!("{}. {s}", i + 1)))
+                        }))
                         .into_any_element(),
                 );
             }
@@ -1662,7 +1673,7 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
             } else {
                 icon(Icon::ScanSearch, 12., color).into_any_element()
             })
-            .child(d.headline),
+            .child(huntaway_a11y::text(d.headline)),
     );
     if parts.len() > 1 {
         for (i, (thread, label, state, summary, issues)) in parts.iter().enumerate() {
@@ -1695,7 +1706,12 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                                     label.clone()
                                 },
                             ))
-                            .child(div().flex_none().text_color(c).child(pd.label))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(c)
+                                    .child(huntaway_a11y::text(pd.label)),
+                            )
                             .child(
                                 div()
                                     .id(("reviewer-thread", i))
@@ -1841,7 +1857,7 @@ fn pick_dialog(
                                         12.,
                                         tw::amber_300(),
                                     )))
-                                    .child(div().child(n.clone()))
+                                    .child(div().child(huntaway_a11y::text(n.clone())))
                             }))
                     })),
             )
@@ -1912,7 +1928,7 @@ fn pick_dialog(
                 .gap(px(8.))
                 .text_color(theme::faint())
                 .child(spinner(13., theme::faint()))
-                .child("Checking their worktrees…"),
+                .child(huntaway_a11y::text("Checking their worktrees…")),
         );
     }
     if let Some(e) = &load_err {
@@ -1981,7 +1997,7 @@ fn pick_dialog(
                                 .mono()
                                 .text_px(12.)
                                 .text_color(theme::faint())
-                                .child(t.key.clone()),
+                                .child(huntaway_a11y::text(t.key.clone())),
                         )
                         .child(div().min_w_0().truncate().text_color(theme::fg()).child(label_of(t))),
                 )
@@ -1993,7 +2009,7 @@ fn pick_dialog(
                             .flex_col()
                             .gap(px(2.))
                             .text_px(12.)
-                            .children(notes.into_iter().map(|(n, c)| div().text_color(c).child(n))),
+                            .children(notes.into_iter().map(|(n, c)| div().text_color(c).child(huntaway_a11y::text(n)))),
                     )
                 })
         })));

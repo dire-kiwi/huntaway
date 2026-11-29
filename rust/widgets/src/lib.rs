@@ -31,6 +31,7 @@ pub mod text;
 pub mod time;
 pub mod tooltip;
 
+pub use huntaway_a11y as a11y;
 pub use icons::Icon;
 pub use theme::{Theme, set_theme, set_tint, theme};
 
@@ -102,6 +103,20 @@ pub fn asset_icon(path: impl Into<SharedString>, size: f32, color: impl Into<gpu
 /// Whether the window is in the web UI's narrow layout (narrow.ts's `NARROW_QUERY`: under 700 px wide).
 pub fn narrow(window: &Window) -> bool {
     window.viewport_size().width < px(700.)
+}
+
+thread_local! {
+    static TOUCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the main pointer is a touch screen (narrow.ts's `TOUCH_QUERY`, `pointer: coarse`): the page says so as it
+/// starts (rust/web).
+pub fn touch() -> bool {
+    TOUCH.with(std::cell::Cell::get)
+}
+
+pub fn set_touch(touch: bool) {
+    TOUCH.with(|t| t.set(touch));
 }
 
 thread_local! {

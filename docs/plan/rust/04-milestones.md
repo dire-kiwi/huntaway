@@ -457,8 +457,10 @@ R9.5's code is built in HE-141; the switch on each machine is the user's ([06-sw
 
 G0.1 is R0.4, the skeleton. In HE-141, G0.2 is built (`rust/client`, with the GPUI board following a TS server's board
 live: a title changed with `huntaway rpc tasks.update` redraws in a few milliseconds, and a server restart is followed)
-and G0.3 in part: routes, storage, the token, the title and icon, visibility and focus, not yet the accessibility
-mirror, the frames layer, notifications or the file input ([02-ui.md](02-ui.md#as-built-the-client-and-the-browsers-side-g02-g03)).
+and G0.3 in part: routes, storage, the token, the title and icon, visibility and focus, the frames layer, and the
+accessibility mirror with the pairings' harness switch and CI job ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03),
+[03-testing.md](03-testing.md#as-built-the-pairings-g03)); not yet notifications or the file input
+([02-ui.md](02-ui.md#as-built-the-client-and-the-browsers-side-g02-g03)).
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -577,7 +579,8 @@ G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-au
 a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
 workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
 canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
-G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
+G5.5 is built: the guide (Guide.tsx, [02-ui.md](02-ui.md#as-built-the-guide-g55): `guide*`, 3.31 % to 5.34 %, 0.01 % to
+0.03 % outside text, over the text screens' 3 % for lines broken inside inline code and glyph edges), the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
 a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
 `spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop
 blur).
@@ -594,6 +597,12 @@ G6.2 is built in HE-141 ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)): the
 its own package's updates.
 | G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
 
+G6.1, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-phone-layout-g61)): touch, the swipe between columns and a
+long press, the drawer from every page's menu button, and the phone layouts of the board, its list, menus and search,
+the settings, analytics, the task, the composer, New task, the graph and the guide; 36 phone cases
+([03-testing.md](03-testing.md#the-phone)), measured 1.16 % to 7.99 % (glyph edges on text-dense phone screens; outside
+text 0 % to 3.55 %). Left: the screens 02-ui.md lists, and a card menu's unbuilt items.
+
 G6.3's switch is built in HE-141 ([06-switch.md](06-switch.md#the-ui-the-gpui-build-at--react-behind-a-cookie)): both
 servers (apps/server's `StaticUi`, rust/server's `ui::serve`) serve the GPUI build (`web/` of a release, `rust/web/dist`,
 `HUNTAWAY_WEB_DIR`) at `/` and the React app to a page whose `huntaway_ui` cookie is `react` (`HUNTAWAY_UI=react` makes
@@ -602,8 +611,8 @@ as its host and its files from the root at any route; Settings → Experiments �
 cookie and reloads; both release packages ship `web/` (the release workflow's TypeScript job now builds it);
 `test-server.sh --ui react|gpui`; `ui-check.mjs` (so `apps/web/tests/ui`) and `ui-compare.mjs`'s React page set
 `huntaway_ui=react`, and CI's `ui` jobs run with rust-ui's GPUI build in place. **Not met**: its "done when" (the
-GPUI+Rust pairing through the suite needs the accessibility mirror, G0.3, which isn't built), and the React build's
-removal, a release after the switch.
+GPUI+Rust pairing passes 6 of the 120 files so far, [03-testing.md](03-testing.md#as-built-the-pairings-g03): each
+screen's task adds its files), and the React build's removal, a release after the switch.
 
 ## Order at a glance
 

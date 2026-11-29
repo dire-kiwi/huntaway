@@ -4,9 +4,9 @@
 //!
 //! The page's query string picks what it shows:
 //! - `server=<url>`: the board of a running server, live, over its websocket (`ws(s)://<server>/api/rpc`, with
-//!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the page's own origin's (G6.3:
-//!   a host serves this build at `/`).
-//! - `demo`: the demo board (huntaway-ui's fixture), with no server at all.
+//!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the host the page was served by
+//!   (its origin, over HTTP(S): a host serves this build at `/`, G6.3).
+//! - `fixture`: the demo board (huntaway-ui's fixture) rather than a server's.
 //! - `token=<token>`: the board token, kept in `ia.token` as the React app keeps it and taken off the URL; without it,
 //!   the kept one, or the one a board started with `--open-token` hands out.
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
@@ -34,6 +34,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod a11y; // G0.3: the accessibility mirror
 mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
@@ -103,9 +104,10 @@ pub fn start() {
     // `?token=` once: kept, and taken off the URL (how the desktop shell and shared links sign in).
     let token = auth::initial_token(&store, param("token").as_deref());
     router::take_param("token");
-    // G6.3: served at `/` by a host, the board is that host's; `?demo` shows the bundled demo board instead.
+    // Without `?server=`, the host the page came from (G6.3: a host serves this build at `/`); `?fixture` shows the
+    // demo board instead.
     let server = param("server")
-        .or_else(|| param("demo").is_none().then(own_origin).flatten())
+        .or_else(|| param("fixture").is_none().then(own_origin).flatten())
         .map(|url| huntaway_client::runtime::rpc_ws_url(&url));
     let route = router::router();
     let tab = Rc::new(page::Tab::default());
@@ -127,6 +129,7 @@ pub fn start() {
                         window.on_next_frame(|_, _| mark_drawn());
                         huntaway_widgets::gallery::Gallery::new(open, window, cx)
                     });
+                    a11y::install(cx);
                 });
             return;
         }
@@ -171,6 +174,7 @@ pub fn start() {
                     composer::start(&store, cx); // G3.4 hook
                     let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
                     huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
+                    a11y::install(cx);
                 });
             return;
         }
@@ -192,6 +196,7 @@ pub fn start() {
                         screen.on_drawn(mark_drawn);
                         screen
                     });
+                    a11y::install(cx);
                 });
             return;
         }
@@ -245,6 +250,7 @@ pub fn start() {
                     shell
                 }))
             });
+            a11y::install(cx);
             let view = root.read(cx).board.clone();
             let app = view.read(cx).app.clone();
             let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
@@ -411,6 +417,7 @@ fn thread_page(
         view.scrollbar = scrollbar;
         view
     });
+    a11y::install(cx);
 }
 
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
@@ -468,7 +475,8 @@ impl Root {
             return;
         };
         let this = cx.entity().downgrade();
-        let _ = window.update(cx, |_, window, cx| {
+        // Root is being updated here: the screen is made in the window and kept below, not through `this`.
+        let screen = window.update(cx, |_, window, cx| {
             let screen = cx.new(|cx| {
                 let mut screen = huntaway_ui::TokenScreen::new(window, cx);
                 screen.on_drawn(mark_drawn);
@@ -483,11 +491,12 @@ impl Root {
                 });
             })
             .detach();
-            let _ = this.update(cx, |root, cx| {
-                root.token = Some(screen);
-                cx.notify();
-            });
+            screen
         });
+        if let Ok(screen) = screen {
+            self.token = Some(screen);
+            cx.notify();
+        }
     }
 }
 

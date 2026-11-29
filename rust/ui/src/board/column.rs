@@ -6,17 +6,19 @@
 //! replace [`kanban`] in a pen view.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
+use huntaway_widgets::text::sized_text;
 use huntaway_widgets::theme::{self, alpha};
 
 use super::card::{self, CardEnv, DraggedTask};
 use super::{TaskBoard, status_color};
 use crate::model::{self, BoardTasks, HTask, SortKey, StripAction, ws};
 use crate::parts::{icon, text, vertical_text};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// What a column with nothing to show says (`emptyText`).
 fn empty_text(tasks: &BoardTasks, s: Status, narrow: bool) -> &'static str {
@@ -138,7 +140,10 @@ pub fn cards(
                 .text_color(theme::faint())
                 .hover(|s| s.bg(alpha(theme::raised(), 0.4)).text_color(theme::fg()))
                 .child(icon("archive", 12., theme::faint()))
-                .child(format!("{} archived", tasks.shown_archived.len()))
+                .child(huntaway_a11y::text(format!(
+                    "{} archived",
+                    tasks.shown_archived.len()
+                )))
                 .on_click(cx.listener(|b, _, _, cx| b.show_archived(cx)))
                 .into_any_element(),
         );
@@ -180,6 +185,13 @@ fn drop_column(
             }),
         )
         .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, s, cx)))
+}
+
+/// A column's node: a `section` with its `data-status`, as `DropColumn` is.
+fn column_node(s: Status) -> Node {
+    Node::new(Role::Region)
+        .key(format!("column:{}", s.as_str()))
+        .attr("data-status", s.as_str())
 }
 
 /// A small square icon button (`IconButton` with `h-6 w-6`).
@@ -246,6 +258,7 @@ pub fn kanban(
                     .min_w(px(40.))
                     .flex_none()
                     .child(strip_inside(s, count, action, title, cx))
+                    .a11y(column_node(s))
                     .into_any_element()
             } else {
                 drop_column(id, s, ids, hot, cx)
@@ -261,11 +274,14 @@ pub fn kanban(
                             .pt(px(12.))
                             .pb(px(7.))
                             .child(status_icon(ws(s), 14))
-                            .child(text(12.5, 18.75).child(model::status_label(s)))
+                            .child(
+                                text(12.5, 18.75)
+                                    .child(huntaway_a11y::text(model::status_label(s))),
+                            )
                             .child(
                                 text(12., 18.)
                                     .text_color(theme::faint())
-                                    .child(count.to_string()),
+                                    .child(huntaway_a11y::text(count.to_string())),
                             )
                             .child(
                                 div()
@@ -311,6 +327,7 @@ pub fn kanban(
                             .pb(px(12.))
                             .children(cards(b, tasks, &env, s, window, cx)),
                     )
+                    .a11y(column_node(s))
                     .into_any_element()
             }
         })
@@ -383,9 +400,12 @@ fn strip_inside(
         .child(
             text(12., 18.)
                 .text_color(theme::faint())
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
-        .child(vertical_text(model::status_label(s), theme::muted()))
+        .child(
+            vertical_text(model::status_label(s), theme::muted())
+                .a11y(huntaway_a11y::text_node(model::status_label(s))),
+        )
 }
 
 /// The narrow layout's board: one column at a time, picked by its tab above it (`NarrowColumns`).
@@ -408,7 +428,22 @@ pub fn narrow_columns(
     let ids: Vec<String> = tasks.shown(shown).iter().map(|t| t.id.clone()).collect();
     let mut env = env.clone();
     env.wide = true;
+    let statuses = tasks.shown_statuses.clone();
+    let width = f32::from(window.viewport_size().width);
+    // While a swipe is under way, the column follows the finger across (not past the first or the last).
+    let swiped = b
+        .swipe
+        .filter(|(x, y)| x.abs() > y.abs())
+        .map_or(0., |(x, _)| {
+            let first = at == 0 && x > 0.;
+            let last = at + 1 == statuses.len() && x < 0.;
+            if first || last { x / 3. } else { x }
+        });
     div()
+        .id("narrow-columns")
+        .on_scroll(cx.listener(move |b, e: &gpui::ScrollEvent, _, cx| {
+            b.swipe_columns(e, &statuses, shown, width, cx)
+        }))
         .flex()
         .flex_col()
         .flex_1()
@@ -450,11 +485,22 @@ pub fn narrow_columns(
                             }
                         })
                         .child(status_icon(ws(s), 13))
-                        .child(model::status_label(s))
+                        .child(sized_text(
+                            window,
+                            model::status_label(s),
+                            theme::SANS,
+                            12.5,
+                            FontWeight::NORMAL,
+                        ))
                         .child(
-                            div()
-                                .text_color(theme::faint())
-                                .child(tasks.shown(s).len().to_string()),
+                            sized_text(
+                                window,
+                                tasks.shown(s).len().to_string(),
+                                theme::SANS,
+                                12.5,
+                                FontWeight::NORMAL,
+                            )
+                            .text_color(theme::faint()),
                         )
                         .on_click(cx.listener(move |b, _, _, cx| b.pick_column(s, cx)))
                 })),
@@ -479,6 +525,8 @@ pub fn narrow_columns(
                     }),
                 )
                 .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)))
+                .relative()
+                .left(px(swiped))
                 .children(cards(b, tasks, &env, shown, window, cx))
                 .when(can_add_tasks && model::can_add(shown), |d| {
                     // HOOK(G2.4): New task's dialog in this column.
@@ -505,7 +553,10 @@ pub fn narrow_columns(
                             .text_size(px(12.5))
                             .text_color(theme::muted())
                             .child(icon("plus", 14., theme::muted()))
-                            .child(format!("New task in {}", model::status_label(shown))),
+                            .child(huntaway_a11y::text(format!(
+                                "New task in {}",
+                                model::status_label(shown)
+                            ))),
                     )
                 }),
         )

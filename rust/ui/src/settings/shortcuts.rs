@@ -290,7 +290,13 @@ impl SettingsPage {
                 FontWeight::NORMAL,
             ))
         };
-        let width = (616. - 2. - 32.) - 8.;
+        // The panel is 616px wide beside the tabs; on a phone, the window less `narrow:p-4`.
+        let panel = if huntaway_widgets::narrow(window) {
+            f32::from(window.viewport_size().width) - 32.
+        } else {
+            616.
+        };
+        let width = (panel - 2. - 32.) - 8.;
         let mut items: Vec<(f32, f32, AnyElement)> = Vec::new();
         for (gi, &group) in groups.iter().enumerate() {
             items.push((
@@ -300,7 +306,7 @@ impl SettingsPage {
                     .text_px(12.)
                     .medium()
                     .text_color(theme::fg())
-                    .child(group)
+                    .child(huntaway_a11y::text(group))
                     .into_any_element(),
             ));
             let mut g: Vec<(f32, AnyElement)> = Vec::new();
@@ -311,13 +317,12 @@ impl SettingsPage {
                 g.push((
                     24.75,
                     row()
-                        .child(div().min_w_0().flex_1().child(s.label))
-                        .children(
-                            problem
-                                .as_ref()
-                                .filter(|(p, _)| *p == id)
-                                .map(|(_, t)| div().text_color(tw::amber_200()).child(t.clone())),
-                        )
+                        .child(div().min_w_0().flex_1().child(huntaway_a11y::text(s.label)))
+                        .children(problem.as_ref().filter(|(p, _)| *p == id).map(|(_, t)| {
+                            div()
+                                .text_color(tw::amber_200())
+                                .child(huntaway_a11y::text(t.clone()))
+                        }))
                         .when(changed, |d| {
                             d.child(
                                 div()
@@ -327,7 +332,7 @@ impl SettingsPage {
                                     .gap(px(4.))
                                     .text_color(theme::faint())
                                     .hover(|s| s.text_color(theme::fg()))
-                                    .child("Reset to")
+                                    .child(huntaway_a11y::text("Reset to"))
                                     .child(kbd(window, s.key))
                                     .on_click(move |_, _, cx| {
                                         let _ =
@@ -353,7 +358,7 @@ impl SettingsPage {
                                     div()
                                         .text_px(11.)
                                         .text_color(theme::fg())
-                                        .child("Press a key…")
+                                        .child(huntaway_a11y::text("Press a key…"))
                                         .into_any_element()
                                 } else {
                                     kbd(window, keys[id].clone()).into_any_element()

@@ -229,10 +229,10 @@ impl RewindFlow {
                     div()
                         .min_w_0()
                         .flex_1()
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "The agent's next run carries on from before turn {}: its conversation won't have that message or what came after.",
                             r.turn
-                        ))
+                        )))
                         .when_some(self.note_err.clone(), |d, e| {
                             d.child(div().text_color(tw::red_400()).child(e))
                         }),
@@ -249,7 +249,7 @@ impl RewindFlow {
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |f, cx| f.keep_conversation(cx));
                         })
-                        .child("Keep the conversation"),
+                        .child(huntaway_a11y::text("Keep the conversation")),
                 )
                 .into_any_element(),
         )
@@ -323,10 +323,14 @@ impl RewindFlow {
             .gap(px(12.))
             .text_px(13.)
             .child(div().text_color(theme::muted()).child(
-                "Go back to before one of your messages to reword it: the message comes back here to change and send again, and the worktree's files go back to how they were before it.",
+                huntaway_a11y::text("Go back to before one of your messages to reword it: the message comes back here to change and send again, and the worktree's files go back to how they were before it."),
             ));
         if let Some(why) = why {
-            body = body.child(div().text_color(theme::faint()).child(why));
+            body = body.child(
+                div()
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(why)),
+            );
         } else if data.is_none() {
             body = body.child(
                 div()
@@ -335,7 +339,7 @@ impl RewindFlow {
                     .gap(px(8.))
                     .text_color(theme::faint())
                     .child(spinner(13., theme::faint()))
-                    .child("Loading the messages…"),
+                    .child(huntaway_a11y::text("Loading the messages…")),
             );
         } else {
             let now = huntaway_widgets::time::now_ms();
@@ -392,13 +396,13 @@ impl RewindFlow {
                     .gap(px(8.))
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(format!("Turn {}", t.turn))
+                    .child(huntaway_a11y::text(format!("Turn {}", t.turn)))
                     .child(huntaway_widgets::time::time_ago(at, now));
                 if !stat.is_empty() {
-                    meta = meta.child(stat);
+                    meta = meta.child(huntaway_a11y::text(stat));
                 }
                 if t.auto {
-                    meta = meta.child("from the board");
+                    meta = meta.child(huntaway_a11y::text("from the board"));
                 }
                 let text = if t.text.is_empty() {
                     "(no message)".to_owned()
@@ -434,9 +438,19 @@ impl RewindFlow {
                                 .unwrap_or_else(|| "Rewind to before this message".into()),
                         ))
                         .child(meta)
-                        .child(div().line_clamp(2).text_color(theme::fg()).child(text))
+                        .child(
+                            div()
+                                .line_clamp(2)
+                                .text_color(theme::fg())
+                                .child(huntaway_a11y::text(text)),
+                        )
                         .when_some(reason, |d, r| {
-                            d.child(div().text_px(11.5).text_color(theme::faint()).child(r))
+                            d.child(
+                                div()
+                                    .text_px(11.5)
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(r)),
+                            )
                         }),
                 );
             }
@@ -496,7 +510,7 @@ impl RewindFlow {
             .text_px(13.)
             .child(quote)
             .child(div().text_color(theme::muted()).child(
-                "The worktree's files go back to how they were before this message. Files git ignores (build output) are left alone, and the files as they are now are kept in a git ref, in case.",
+                huntaway_a11y::text("The worktree's files go back to how they were before this message. Files git ignores (build output) are left alone, and the files as they are now are kept in a git ref, in case."),
             ))
             .child(check_row(
                 Checkbox::new("rewind-conversation", self.conversation && convo_ok)
@@ -507,7 +521,7 @@ impl RewindFlow {
                             cx.notify();
                         });
                     }),
-                div().child(convo_text).into_any_element(),
+                div().child(huntaway_a11y::text(convo_text)).into_any_element(),
                 convo_hint,
             ));
         if moved {
@@ -525,9 +539,9 @@ impl RewindFlow {
                 div()
                     .flex()
                     .flex_wrap()
-                    .child("Move the branch back to ")
-                    .child(div().mono().child(before))
-                    .child(" too")
+                    .child(huntaway_a11y::text("Move the branch back to "))
+                    .child(div().mono().child(huntaway_a11y::text(before)))
+                    .child(huntaway_a11y::text(" too"))
                     .into_any_element(),
                 format!(
                     "It's at {now} now. Moving it drops the commits made since from the branch (the reflog still has them); if they're pushed, the next push has to force. Left as it is, those commits stay and the files show as changes undoing them."
@@ -599,11 +613,12 @@ fn check_row(check: Checkbox, label: AnyElement, hint: String) -> AnyElement {
         .gap(px(8.))
         .child(div().flex_none().mt(px(3.)).child(check))
         .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .child(label)
-                .child(div().text_px(11.5).text_color(theme::faint()).child(hint)),
+            div().min_w_0().flex_1().child(label).child(
+                div()
+                    .text_px(11.5)
+                    .text_color(theme::faint())
+                    .child(huntaway_a11y::text(hint)),
+            ),
         )
         .into_any_element()
 }

@@ -10,6 +10,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::help::Help;
 use crate::text::{TextStyles, sized_text};
 use crate::theme::{self, tw, white};
@@ -187,6 +188,11 @@ impl RenderOnce for Button {
                     d.on_click(move |e, w, cx| f(e, w, cx))
                 })
         };
+        let node = Node::new(Role::Button).disabled(self.disabled);
+        let node = match &self.tooltip {
+            Some(t) => node.title(t.clone()),
+            None => node,
+        };
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))
             .when_some(self.icon, |d, (i, size)| {
                 d.child(
@@ -205,6 +211,7 @@ impl RenderOnce for Button {
                     FontWeight::NORMAL,
                 ))
             })
+            .a11y(node)
     }
 }
 
@@ -288,7 +295,14 @@ impl RenderOnce for IconButton {
                     d.on_click(move |e, w, cx| f(e, w, cx))
                 })
         };
+        let mut node = Node::new(Role::Button)
+            .disabled(self.disabled)
+            .pressed(self.active);
+        if let Some(t) = &self.title {
+            node = node.name(t.clone()).title(t.clone());
+        }
         base.when_some(self.title, |d, t| d.tooltip(crate::tooltip::text(t)))
+            .a11y(node)
     }
 }
 
@@ -382,11 +396,13 @@ pub fn input(value: &str, placeholder: &str, focused: bool) -> Div {
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(SharedString::from(placeholder.to_string()))
+                .child(crate::a11y::text(SharedString::from(
+                    placeholder.to_string(),
+                )))
         } else {
             div()
                 .whitespace_nowrap()
-                .child(SharedString::from(value.to_string()))
+                .child(crate::a11y::text(SharedString::from(value.to_string())))
         })
 }
 
@@ -399,9 +415,11 @@ pub fn textarea(value: &str, placeholder: &str, rows: usize, focused: bool) -> D
         .child(if value.is_empty() {
             div()
                 .text_color(theme::faint())
-                .child(SharedString::from(placeholder.to_string()))
+                .child(crate::a11y::text(SharedString::from(
+                    placeholder.to_string(),
+                )))
         } else {
-            div().child(SharedString::from(value.to_string()))
+            div().child(crate::a11y::text(SharedString::from(value.to_string())))
         })
 }
 
@@ -466,6 +484,7 @@ impl RenderOnce for Field {
             })
             .children(self.children)
             .children(hint)
+            .a11y(Node::new(Role::Label))
     }
 }
 
@@ -536,7 +555,9 @@ impl RenderOnce for Toggle {
                             .bg(rgb(0xffffff)),
                     ),
             )
-            .child(self.label)
+            // A `<button>`'s words: they wrap where the row is too narrow for them (a phone), each line centred.
+            .child(div().min_w_0().text_center().child(self.label))
+            .a11y(Node::new(Role::Switch).checked(checked))
     }
 }
 
@@ -617,6 +638,11 @@ impl RenderOnce for Checkbox {
                         d.on_click(move |_, w, cx| f(!checked, w, cx))
                     })
             })
+            .a11y(
+                Node::new(Role::Checkbox)
+                    .checked(checked)
+                    .disabled(self.disabled),
+            )
     }
 }
 
@@ -644,7 +670,9 @@ pub fn open_link_bar(
         .child(
             div()
                 .flex_none()
-                .child(SharedString::from(format!("The {what} opens a link:"))),
+                .child(crate::a11y::text(SharedString::from(format!(
+                    "The {what} opens a link:"
+                )))),
         )
         .child(
             div()
@@ -653,7 +681,7 @@ pub fn open_link_bar(
                 .truncate()
                 .mono()
                 .text_px(11.5)
-                .child(url),
+                .child(crate::a11y::text(url)),
         )
         .child(
             Button::new("open-link")

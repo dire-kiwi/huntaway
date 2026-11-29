@@ -151,7 +151,7 @@ impl ThreadView {
                             .px(px(6.))
                             .py(px(2.))
                             .text_color(theme::faint())
-                            .child(s),
+                            .child(huntaway_a11y::text(s)),
                     )
                 })
                 .when_some(settled, |d, o| {
@@ -237,7 +237,7 @@ impl ThreadView {
                                     .border_color(theme::line())
                                     .pl(px(8.))
                                     .text_color(theme::faint())
-                                    .child(m),
+                                    .child(huntaway_a11y::text(m)),
                             )
                         },
                     )
@@ -267,14 +267,14 @@ impl ThreadView {
                             theme::faint().into()
                         },
                     ))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "The assistant suggests what to do with {}",
                         if n == 1 {
                             "a task".to_owned()
                         } else {
                             format!("{n} tasks")
                         }
-                    ))
+                    )))
                     .child(if left == 0 {
                         outcome(Tone::Good, "all done")
                     } else {
@@ -289,7 +289,7 @@ impl ThreadView {
                     } else {
                         theme::muted()
                     })
-                    .child(title),
+                    .child(huntaway_a11y::text(title)),
             )
             .child(list)
             .into_any_element()

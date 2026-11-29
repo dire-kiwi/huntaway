@@ -671,7 +671,7 @@ fn no_page(children: Option<AnyElement>) -> AnyElement {
                         strikethrough: None,
                     })
                     .collect();
-                gpui::StyledText::new(text).with_runs(runs)
+                huntaway_a11y::styled(gpui::StyledText::new(text).with_runs(runs))
             };
             div()
                 .child(runs(&[
@@ -860,14 +860,14 @@ impl Render for BrowserStream {
                             .mr(px(6.))
                             .child(huntaway_widgets::loading::spinner(13., theme::muted())),
                     )
-                    .child("Opening the task's browser…"),
+                    .child(huntaway_a11y::text("Opening the task's browser…")),
             );
         }
         let message = |text: String, red: bool| {
             div()
                 .max_w(px(448.))
                 .text_color(if red { tw::red_400() } else { theme::muted() })
-                .child(text)
+                .child(huntaway_a11y::text(text))
                 .into_any_element()
         };
         match &state {
@@ -918,7 +918,7 @@ impl Render for BrowserStream {
                                     .py(px(4.))
                                     .text_color(theme::fg())
                                     .hover(|s| s.bg(white(0.05)))
-                                    .child("Retry")
+                                    .child(huntaway_a11y::text("Retry"))
                                     .on_click(move |_, w, cx| {
                                         retry.update(cx, |b, cx| {
                                             b.done = false;
@@ -960,13 +960,13 @@ impl Render for BrowserStream {
                     .py(px(4.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(div().min_w_0().flex_1().child(f))
+                    .child(div().min_w_0().flex_1().child(huntaway_a11y::text(f)))
                     .child(
                         div()
                             .id("browser-dismiss")
                             .text_color(theme::muted())
                             .hover(|s| s.text_color(theme::fg()))
-                            .child("Dismiss")
+                            .child(huntaway_a11y::text("Dismiss"))
                             .on_click(move |_, _, cx| {
                                 dismiss.update(cx, |b, cx| {
                                     b.failure = None;

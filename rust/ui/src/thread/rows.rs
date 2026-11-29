@@ -316,7 +316,7 @@ impl ThreadView {
                     })
                     .child(div().h(px(1.)).flex_1().bg(theme::line()))
                     .child(icon(Icon::Layers, 12., theme::faint()))
-                    .child(text)
+                    .child(huntaway_a11y::text(text))
                     .when(summary.is_some(), |d| {
                         d.child(chevron(11., theme::faint(), open))
                     })
@@ -384,10 +384,15 @@ impl ThreadView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(icon(Icon::Repeat, 12., theme::muted()))
-                    .child(div().min_w_0().truncate().child(format!(
-                        "Routine {} {says}",
-                        data.automation.as_deref().unwrap_or("?")
-                    )))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(huntaway_a11y::text(format!(
+                                "Routine {} {says}",
+                                data.automation.as_deref().unwrap_or("?")
+                            ))),
+                    )
                     .when_some(
                         data.key.clone().filter(|_| data.task_id.is_some()),
                         |d, k| {
@@ -397,7 +402,7 @@ impl ThreadView {
                                     .flex_none()
                                     .mono()
                                     .text_color(theme::faint())
-                                    .child(k),
+                                    .child(huntaway_a11y::text(k)),
                             )
                         },
                     ),
@@ -443,10 +448,10 @@ impl ThreadView {
                             .text_color(theme::faint())
                             .hover(|s| s.text_color(theme::muted()))
                             .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
-                            .child(format!(
+                            .child(huntaway_a11y::text(format!(
                                 "Show {hidden} earlier tool call{}",
                                 if hidden > 1 { "s" } else { "" }
-                            )),
+                            ))),
                     ),
                 )
             })
@@ -493,7 +498,12 @@ impl ThreadView {
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
                     .child(chevron(12., theme::faint(), open))
                     .child(icon(m.icon, 13., theme::muted()))
-                    .child(div().flex_none().text_color(theme::muted()).child(m.label))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text(m.label)),
+                    )
                     .child(
                         div()
                             .min_w_0()
@@ -727,7 +737,7 @@ impl ThreadView {
             out.push(
                 t(12., 18.)
                     .text_color(theme::faint())
-                    .child("Stopped before it finished.")
+                    .child(huntaway_a11y::text("Stopped before it finished."))
                     .into_any_element(),
             );
         }
@@ -806,7 +816,7 @@ impl ThreadView {
                     .text_color(theme::muted())
                     .hover(|s| s.text_color(theme::fg()))
                     .on_click(cx.listener(|v, _, _, cx| v.show_subagent(None, cx)))
-                    .child("Main thread"),
+                    .child(huntaway_a11y::text("Main thread")),
             );
         for o in outer {
             let to = o.id.clone();
@@ -851,7 +861,7 @@ impl ThreadView {
                             .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
                             .on_click(cx.listener(|v, _, _, cx| v.show_subagent(None, cx)))
                             .child(icon(Icon::LocateFixed, 12., theme::muted()))
-                            .child("Show in thread"),
+                            .child(huntaway_a11y::text("Show in thread")),
                     ),
             )
             .into_any_element()
@@ -906,15 +916,17 @@ impl ThreadView {
                     .child(bits.join(" \u{b7} "))
                     .map(|d| {
                         if result.is_some_and(|r| r.interrupted) {
-                            d.child(" \u{b7} Interrupted")
+                            d.child(huntaway_a11y::text(" \u{b7} Interrupted"))
                         } else if error {
-                            d.child(div().text_color(tw::red_400()).child(format!(
-                                " \u{b7} Ended: {}",
-                                result.map_or("error", |r| if r.subtype.is_empty() {
-                                    "error"
-                                } else {
-                                    &r.subtype
-                                })
+                            d.child(div().text_color(tw::red_400()).child(huntaway_a11y::text(
+                                format!(
+                                    " \u{b7} Ended: {}",
+                                    result.map_or("error", |r| if r.subtype.is_empty() {
+                                        "error"
+                                    } else {
+                                        &r.subtype
+                                    })
+                                ),
                             )))
                         } else {
                             d
@@ -936,7 +948,11 @@ impl ThreadView {
             .text_size(px(14.))
             .line_height(px(24.))
             .text_color(theme::fg())
-            .children(paras.into_iter().map(|p| div().child(p)))
+            .children(
+                paras
+                    .into_iter()
+                    .map(|p| div().child(huntaway_a11y::text(p))),
+            )
             .into_any_element()
     }
 
@@ -956,12 +972,12 @@ impl ThreadView {
                     None => "Waiting\u{2026}".to_owned(),
                 };
                 row.child(icon(Icon::Hourglass, 12., theme::muted()))
-                    .child(text)
+                    .child(huntaway_a11y::text(text))
                     .into_any_element()
             }
             None => row
                 .child(running_dot())
-                .child("Working\u{2026}")
+                .child(huntaway_a11y::text("Working\u{2026}"))
                 .into_any_element(),
         }
     }
@@ -986,7 +1002,7 @@ impl ThreadView {
                 t(12., 18.)
                     .pt(px(20.))
                     .text_color(theme::faint())
-                    .child("Couldn't load the thread. Try again"),
+                    .child(huntaway_a11y::text("Couldn't load the thread. Try again")),
             )
             .into_any_element()
     }
@@ -999,7 +1015,7 @@ impl ThreadView {
                 .items_center()
                 .gap(px(6.))
                 .child(spinner(12., theme::faint()))
-                .child("Loading earlier messages\u{2026}")
+                .child(huntaway_a11y::text("Loading earlier messages\u{2026}"))
                 .into_any_element()
         } else {
             div()
@@ -1184,7 +1200,10 @@ fn result_line(data: &model::ResultData) -> AnyElement {
         .gap(px(8.))
         .text_color(color)
         .child(div().h(px(1.)).flex_1().bg(theme::line()))
-        .child(format!("{said} \u{b7} {}", bits.join(" \u{b7} ")))
+        .child(huntaway_a11y::text(format!(
+            "{said} \u{b7} {}",
+            bits.join(" \u{b7} ")
+        )))
         .child(div().h(px(1.)).flex_1().bg(theme::line()))
         .into_any_element()
 }
@@ -1200,7 +1219,7 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                 .px(px(4.))
                 .py(px(1.))
                 .text_color(theme::faint())
-                .child("background"),
+                .child(huntaway_a11y::text("background")),
         );
     }
     let row = match s.status {
@@ -1210,7 +1229,7 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                 .items_center()
                 .gap(px(4.))
                 .text_color(theme::status(Status::NeedsAttention))
-                .child("needs approval")
+                .child(huntaway_a11y::text("needs approval"))
                 .child(icon(
                     Icon::ShieldQuestion,
                     12.,
@@ -1224,13 +1243,17 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                         .max_w(px(256.))
                         .truncate()
                         .text_color(theme::faint())
-                        .child(a),
+                        .child(huntaway_a11y::text(a)),
                 )
             })
             .child(spinner(12., theme::status(Status::InProgress))),
         SubagentStatus::Completed => row
             .when_some(s.duration(), |d, took| {
-                d.child(div().text_color(theme::faint()).child(took))
+                d.child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(took)),
+                )
             })
             .child(icon(Icon::Check, 12., tw::emerald_400())),
         SubagentStatus::Failed => row.child(
@@ -1239,7 +1262,7 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                 .items_center()
                 .gap(px(4.))
                 .text_color(tw::red_400())
-                .child("failed")
+                .child(huntaway_a11y::text("failed"))
                 .child(icon(Icon::X, 12., tw::red_400())),
         ),
         SubagentStatus::Stopped => row.child(
@@ -1248,7 +1271,7 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                 .items_center()
                 .gap(px(4.))
                 .text_color(theme::faint())
-                .child("stopped")
+                .child(huntaway_a11y::text("stopped"))
                 .child(icon(Icon::Square, 9., theme::faint())),
         ),
     };

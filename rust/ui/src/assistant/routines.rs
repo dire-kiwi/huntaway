@@ -243,7 +243,13 @@ impl RoutinesView {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(a.name.clone())),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .medium()
+                            .child(huntaway_a11y::text(a.name.clone())),
+                    ),
             )
             .child(
                 div()
@@ -252,7 +258,11 @@ impl RoutinesView {
                     .truncate()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child(format!("{} · {}", trigger_text(&a.trigger, tz), detail(a))),
+                    .child(huntaway_a11y::text(format!(
+                        "{} · {}",
+                        trigger_text(&a.trigger, tz),
+                        detail(a)
+                    ))),
             );
         let aside = div()
             .id(SharedString::from(format!("routine-cost-{id}")))
@@ -263,15 +273,15 @@ impl RoutinesView {
             .tooltip(huntaway_widgets::tooltip::text(
                 "What its runs cost today, and all its runs kept",
             ))
-            .child(div().child(format!(
+            .child(div().child(huntaway_a11y::text(format!(
                 "{} today{}",
                 usd(a.cost_today_usd),
                 a.budget_usd
                     .filter(|b| *b != 0.)
                     .map(|b| format!(" of {}", usd(b)))
                     .unwrap_or_default()
-            )))
-            .child(div().child(format!("{} in all", usd(a.cost_usd))));
+            ))))
+            .child(div().child(huntaway_a11y::text(format!("{} in all", usd(a.cost_usd)))));
         let run = {
             let (this, id) = (this.clone(), id.clone());
             Button::new(SharedString::from(format!("routine-run-{id}")))
@@ -372,12 +382,16 @@ impl RoutinesView {
             Some(last) => {
                 let (status, color) = run_status(last);
                 line = line
+                    .child(div().flex_none().child(huntaway_a11y::text(format!(
+                        "Last {}:",
+                        time_ago(&last.created_at)
+                    ))))
                     .child(
                         div()
                             .flex_none()
-                            .child(format!("Last {}:", time_ago(&last.created_at))),
-                    )
-                    .child(div().flex_none().text_color(color).child(status));
+                            .text_color(color)
+                            .child(huntaway_a11y::text(status)),
+                    );
                 if last.status != AutomationRunStatus::Ok
                     && let Some(d) = &last.detail
                 {
@@ -403,7 +417,7 @@ impl RoutinesView {
                                     r.open_task(&task_id, None, false);
                                 }
                             })
-                            .child(t.key.clone()),
+                            .child(huntaway_a11y::text(t.key.clone())),
                     );
                 }
             }
@@ -424,15 +438,20 @@ impl RoutinesView {
                     .ml_auto()
                     .flex_none()
                     .tooltip(huntaway_widgets::tooltip::text(locale_string(next)))
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "Next {} ({})",
                         time_until(next, huntaway_widgets::time::now_ms()),
                         local_time(next)
-                    )),
+                    ))),
             );
         }
         if !a.enabled {
-            line = line.child(div().ml_auto().flex_none().child("Paused"));
+            line = line.child(
+                div()
+                    .ml_auto()
+                    .flex_none()
+                    .child(huntaway_a11y::text("Paused")),
+            );
         }
         let history = open.then(|| self.history(a, cx));
         div()
@@ -475,7 +494,7 @@ impl RoutinesView {
                 .pl(px(16.))
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child("Nothing yet.")
+                .child(huntaway_a11y::text("Nothing yet."))
                 .into_any_element();
         }
         let mut list = div()
@@ -495,53 +514,62 @@ impl RoutinesView {
                 RunSource::Webhook => "Webhook",
                 RunSource::Manual => "Run now",
             };
-            list = list.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(time_ago(&r.created_at)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(source),
-                            )
-                            .child(div().flex_none().text_color(color).child(status))
-                            .children(r.task.as_ref().map(|t| {
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(theme::muted())
-                                    .child(format!("{} {}", t.key, t.title))
-                            }))
-                            .children(r.cost_usd.filter(|c| *c != 0.).map(|c| {
-                                div()
-                                    .ml_auto()
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(usd(c))
-                            })),
-                    )
-                    .children(
-                        r.detail
-                            .clone()
-                            .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(d)),
-                    ),
-            );
+            list =
+                list.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .w(px(64.))
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(time_ago(&r.created_at)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(64.))
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text(source)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .text_color(color)
+                                        .child(huntaway_a11y::text(status)),
+                                )
+                                .children(r.task.as_ref().map(|t| {
+                                    div().min_w_0().truncate().text_color(theme::muted()).child(
+                                        huntaway_a11y::text(format!("{} {}", t.key, t.title)),
+                                    )
+                                }))
+                                .children(r.cost_usd.filter(|c| *c != 0.).map(|c| {
+                                    div()
+                                        .ml_auto()
+                                        .flex_none()
+                                        .text_color(theme::faint())
+                                        .child(usd(c))
+                                })),
+                        )
+                        .children(
+                            r.detail
+                                .clone()
+                                .filter(|_| r.status != AutomationRunStatus::Duplicate)
+                                .map(|d| {
+                                    div()
+                                        .pl(px(136.))
+                                        .text_color(theme::faint())
+                                        .child(huntaway_a11y::text(d))
+                                }),
+                        ),
+                );
         }
         list.into_any_element()
     }
@@ -623,7 +651,7 @@ impl Render for RoutinesView {
                 div()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("No routines yet. Try asking the assistant: \"Every weekday at 8, check my inbox.\""),
+                    .child(huntaway_a11y::text("No routines yet. Try asking the assistant: \"Every weekday at 8, check my inbox.\"")),
             );
         }
         if let Some(e) = self.error.clone().or(failed) {

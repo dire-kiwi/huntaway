@@ -42,6 +42,8 @@ pub struct Shell {
     learn: Option<LearnView>,
     /// G5.5: a plugin's page, kept while the route stays on one.
     plugin_page: Option<Entity<crate::plugins::PluginPage>>,
+    /// G5.5: the guide, kept while the route stays on it.
+    guide: Option<Entity<crate::guide::GuidePage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -66,6 +68,8 @@ impl Focusable for Shell {
 
 impl Shell {
     pub fn new(app: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::app::set_page(&app, cx);
+        crate::markdown_ready(cx);
         let sidebar = cx.new(|cx| Sidebar::new(app.clone(), false, cx));
         let drawer = cx.new(|cx| Sidebar::new(app.clone(), true, cx));
         let focus = cx.focus_handle();
@@ -93,6 +97,7 @@ impl Shell {
             settings: None,
             learn: None,
             plugin_page: None,
+            guide: None,
             task_panel: None,
             compare: None,
             any_page_panel: false,
@@ -268,7 +273,7 @@ impl Shell {
             div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child(t)
+                .child(huntaway_a11y::text(t))
                 .into_any_element()
         };
         match route {
@@ -384,6 +389,21 @@ impl Shell {
                     }
                 };
                 page.into_any_element()
+            }
+            // G5.5: the guide (docs/guide).
+            Route::Guide { page } => {
+                self.board = None;
+                let guide = match &self.guide {
+                    Some(g) => g.clone(),
+                    None => {
+                        let app = self.app.clone();
+                        let g = cx.new(|cx| crate::guide::GuidePage::new(app, page.clone(), cx));
+                        self.guide = Some(g.clone());
+                        g
+                    }
+                };
+                guide.update(cx, |g, cx| g.set_page(page.clone(), cx));
+                guide.into_any_element()
             }
             other => {
                 self.board = None;
@@ -546,7 +566,7 @@ enum LearnView {
     Subject(Entity<crate::learning::subject::SubjectPage>),
 }
 
-/// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
+/// A page later tasks port (settings, plugins' pages, a task's own page… on a fixture's board): its name.
 fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoElement {
     let (title, task): (String, &str) = match route {
         // A fixture's board, with no client to read the settings with.
@@ -558,7 +578,6 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
             "G5",
         ),
         Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
-        Route::Guide { .. } => ("Guide".into(), "G5.5"),
         Route::Host { .. } => ("Host".into(), "G5.1"),
         Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
         Route::Assistant { profile } => (format!("{profile}'s assistant"), "G3"),
@@ -585,14 +604,16 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
                 .px(px(20.))
                 .border_b_1()
                 .border_color(theme::line())
-                .child(text(14., 21.).semibold().child(title)),
+                .child(text(14., 21.).semibold().child(huntaway_a11y::text(title))),
         )
         .child(
             div()
                 .p(px(32.))
                 .text_size(px(13.))
                 .text_color(theme::muted())
-                .child(format!("This page comes with {task} of the port.")),
+                .child(huntaway_a11y::text(format!(
+                    "This page comes with {task} of the port."
+                ))),
         )
 }
 
@@ -654,9 +675,14 @@ fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl Int
                             text(11.5, 17.25)
                                 .font_family(theme::MONO)
                                 .text_color(theme::faint())
-                                .child(key),
+                                .child(huntaway_a11y::text(key)),
                         )
-                        .child(text(14., 21.).semibold().truncate().child(title))
+                        .child(
+                            text(14., 21.)
+                                .semibold()
+                                .truncate()
+                                .child(huntaway_a11y::text(title)),
+                        )
                         .child(
                             div().ml_auto().child(
                                 IconButton::new("close-task", Icon::X, 16.)
@@ -670,7 +696,9 @@ fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl Int
                         .p(px(32.))
                         .text_size(px(13.))
                         .text_color(theme::muted())
-                        .child("The task view comes with G3.1 of the port."),
+                        .child(huntaway_a11y::text(
+                            "The task view comes with G3.1 of the port.",
+                        )),
                 ),
         )
 }
@@ -739,6 +767,9 @@ impl Render for Shell {
         if !learn_route {
             self.learn = None;
         }
+        if !matches!(route, Route::Guide { .. }) {
+            self.guide = None;
+        }
         if crate::settings::View::of(&route).is_none() {
             self.settings = None;
         }
@@ -755,7 +786,9 @@ impl Render for Shell {
                     div()
                         .p(px(32.))
                         .text_color(theme::muted())
-                        .child("No profiles yet: onboarding comes with G5.1 of the port."),
+                        .child(huntaway_a11y::text(
+                            "No profiles yet: onboarding comes with G5.1 of the port.",
+                        )),
                 )
                 .into_any_element();
         }

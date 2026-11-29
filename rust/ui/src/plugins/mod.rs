@@ -423,7 +423,9 @@ pub fn no_frames(text_size: f32) -> AnyElement {
         .p(px(20.))
         .text_px(text_size)
         .text_color(huntaway_widgets::theme::muted())
-        .child("A plugin's pages open in the board in a browser.")
+        .child(huntaway_a11y::text(
+            "A plugin's pages open in the board in a browser.",
+        ))
         .into_any_element()
 }
 

@@ -165,7 +165,7 @@ pub fn panel_heading(
                                 .text_px(size)
                                 .line_height(px(size * 1.5))
                                 .semibold()
-                                .child(SharedString::from(title.to_string())),
+                                .child(huntaway_a11y::text(SharedString::from(title.to_string()))),
                         )
                         .children(help.map(|h| {
                             Help::new(
@@ -196,7 +196,7 @@ pub fn help_text(paragraphs: &[&str]) -> Vec<AnyElement> {
         .iter()
         .map(|p| {
             div()
-                .child(SharedString::from(p.to_string()))
+                .child(huntaway_a11y::text(SharedString::from(p.to_string())))
                 .into_any_element()
         })
         .collect()
@@ -232,7 +232,7 @@ pub fn group(title: &str, help: Option<Vec<AnyElement>>, children: Vec<AnyElemen
                         .text_px(13.)
                         .semibold()
                         .text_color(theme::fg())
-                        .child(SharedString::from(title.to_string())),
+                        .child(huntaway_a11y::text(SharedString::from(title.to_string()))),
                 )
                 .children(help.map(|h| {
                     Help::new(
@@ -297,8 +297,8 @@ impl Rich {
         self.push(text, theme::MONO, color.into())
     }
 
-    pub fn build(self) -> StyledText {
-        StyledText::new(self.text).with_runs(self.runs)
+    pub fn build(self) -> huntaway_a11y::Semantic {
+        huntaway_a11y::styled(StyledText::new(self.text).with_runs(self.runs))
     }
 }
 

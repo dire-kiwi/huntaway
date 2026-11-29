@@ -4,8 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Huntaway</title>
-    <!-- Its href is the build's icon.svg, set below. -->
-    <link rel="icon" type="image/svg+xml" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <style>
       /* GPUI appends its canvas to the body and sizes it to fill it. */
       html,
@@ -21,18 +20,15 @@
   <body>
     <script type="module">
       // build.sh writes huntaway_web.js (wasm-bindgen's --target web); its default export loads the .wasm and runs
-      // the crate's #[wasm_bindgen(start)]. The build's folder is where this page is when it is opened as a file of
-      // it (`…/dist/index.html`, the parity pages), else the root: a host serves the build at / and this page at every
-      // route of the board (G6.3), where `./huntaway_web.js` would be under the route.
-      const here = new URL(location.pathname.endsWith("/index.html") ? "." : "/", location.href)
-      const icon = document.querySelector('link[rel="icon"]')
-      if (icon) icon.href = new URL("icon.svg", here).href
-      import(new URL("huntaway_web.js", here).href)
-        .then(({ default: init }) => init({ module_or_path: new URL("huntaway_web_bg.wasm", here) }))
-        .catch((e) => {
-          console.error(e)
-          document.body.textContent = `The board failed to start: ${e}`
-        })
+      // the crate's #[wasm_bindgen(start)].
+      // The build's files are beside this page: in its folder when it's opened as …/index.html, else at the root (a
+      // host serves the page for every route, /p/<id> or /t/<key>, from its --ui-dir).
+      const base = /\.html$/.test(location.pathname) ? new URL(".", location.href) : new URL("/", location.origin)
+      const { default: init } = await import(new URL("huntaway_web.js", base).href)
+      init({ module_or_path: new URL("huntaway_web_bg.wasm", base) }).catch((e) => {
+        console.error(e)
+        document.body.textContent = `The board failed to start: ${e}`
+      })
     </script>
   </body>
 </html>

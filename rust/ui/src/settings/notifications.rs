@@ -252,7 +252,7 @@ fn checkbox_row(
         .gap(px(10.))
         .text_color(theme::fg())
         .child(Checkbox::new(id.into(), checked).on_change(on_change))
-        .child(label.to_string())
+        .child(huntaway_a11y::text(label.to_string()))
 }
 
 impl SettingsPage {
@@ -367,7 +367,7 @@ impl SettingsPage {
                 .text_tw_xs()
                 .medium()
                 .text_color(theme::muted())
-                .child(text.to_string())
+                .child(huntaway_a11y::text(text.to_string()))
         };
         let modes = div()
             .flex()
@@ -384,6 +384,9 @@ impl SettingsPage {
                 div()
                     .id(SharedString::from(format!("notify-{id}")))
                     .role(gpui::Role::RadioButton)
+                    .child(huntaway_a11y::open(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Radio).checked(on),
+                    ))
                     .rounded(px(6.))
                     .px(px(10.))
                     .py(px(4.))
@@ -728,7 +731,9 @@ impl SettingsPage {
                         d.child(
                             div()
                                 .text_color(tw::emerald_300())
-                                .child("Sent. It should show on this device in a moment."),
+                                .child(huntaway_a11y::text(
+                                    "Sent. It should show on this device in a moment.",
+                                )),
                         )
                     })
                     .child(self.device_events(mine, false, cx))
@@ -796,7 +801,7 @@ impl SettingsPage {
                             .text_px(12.)
                             .medium()
                             .text_color(theme::fg())
-                            .child("Other devices"),
+                            .child(huntaway_a11y::text("Other devices")),
                     )
                     .children(rows)
                     .into_any_element(),
@@ -880,16 +885,21 @@ impl SettingsPage {
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .text_color(theme::fg())
-                            .child(shown)
+                            .child(huntaway_a11y::text(shown))
                             .when(d["kind"] == "expo", |d| {
-                                d.child(
-                                    div()
-                                        .text_color(theme::faint())
-                                        .child(" · Huntaway app (its pushes wait for the app)"),
-                                )
+                                d.child(div().text_color(theme::faint()).child(
+                                    huntaway_a11y::text(
+                                        " · Huntaway app (its pushes wait for the app)",
+                                    ),
+                                ))
                             }),
                     )
-                    .child(div().flex_none().text_color(theme::faint()).child(when))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text(when)),
+                    )
                     .child(
                         Button::new(SharedString::from(format!("push-test-{id}")))
                             .small()
@@ -915,7 +925,7 @@ impl SettingsPage {
                     div()
                         .mt(px(4.))
                         .text_color(tw::emerald_300())
-                        .child("Sent."),
+                        .child(huntaway_a11y::text("Sent.")),
                 )
             })
             .when_some(d["last_error"].as_str(), |el, e| {
@@ -923,7 +933,7 @@ impl SettingsPage {
                     div()
                         .mt(px(4.))
                         .text_color(tw::amber_200())
-                        .child(format!("The last push failed: {e}")),
+                        .child(huntaway_a11y::text(format!("The last push failed: {e}"))),
                 )
             })
             .child(div().mt(px(8.)).child(self.device_events(d, true, cx)))
@@ -1007,7 +1017,11 @@ impl SettingsPage {
                 .items_center()
                 .gap_x(px(10.))
                 .gap_y(px(4.))
-                .child(div().text_color(theme::fg()).child("Permission prompts"))
+                .child(
+                    div()
+                        .text_color(theme::fg())
+                        .child(huntaway_a11y::text("Permission prompts")),
+                )
                 .child(
                     Select::new(
                         SharedString::from(format!("push-prompts-{id}")),
@@ -1089,7 +1103,7 @@ impl SettingsPage {
                                 .text_tw_xs()
                                 .medium()
                                 .text_color(theme::muted())
-                                .child("Push when"),
+                                .child(huntaway_a11y::text("Push when")),
                         )
                         .child(
                             Help::new(

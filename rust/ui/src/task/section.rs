@@ -62,7 +62,9 @@ pub fn heading(title: &str) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(theme::faint())
         .whitespace_nowrap()
-        .child(SharedString::from(title.to_uppercase()))
+        .child(huntaway_a11y::text(SharedString::from(
+            title.to_uppercase(),
+        )))
 }
 
 /// The small faint button right of a section's title ("Edit").
@@ -73,7 +75,7 @@ pub fn title_button(label: &'static str) -> Div {
         .text_color(theme::faint())
         .hover(|s| s.text_color(theme::fg()))
         .cursor_pointer()
-        .child(label)
+        .child(huntaway_a11y::text(label))
 }
 
 /// `<Row>`: a label 80px wide, faint, and its value, muted, at 12.5px.
@@ -90,7 +92,7 @@ pub fn row(label: &str, value: impl IntoElement) -> Div {
                 .w(px(80.))
                 .flex_none()
                 .text_color(theme::faint())
-                .child(SharedString::from(label.to_owned())),
+                .child(huntaway_a11y::text(SharedString::from(label.to_owned()))),
         )
         .child(
             div()

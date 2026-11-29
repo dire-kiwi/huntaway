@@ -40,10 +40,7 @@ pub fn open(
     store: Option<Store>,
     on_drawn: impl FnOnce() + 'static,
 ) -> Entity<Shell> {
-    huntaway_markdown::init(cx);
-    if let Err(e) = huntaway_markdown::load_fonts(cx) {
-        log::error!("failed to load Markdown's fonts: {e:#}");
-    }
+    crate::markdown_ready(cx);
     let state = AppState::new(
         router,
         store.unwrap_or_else(Store::memory),

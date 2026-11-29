@@ -9,6 +9,7 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render,
     SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::route::Route;
 use huntaway_client::storage::{self, ACTIVE_PROFILE};
 use huntaway_widgets::controls::IconButton;
@@ -143,9 +144,9 @@ impl Sidebar {
             })
             .on_select(toggle(storage::pinned_projects, !pinned, false)),
             MenuItem::new(if hidden {
-                "Show in the sidebar"
+                "Show in sidebar"
             } else {
-                "Hide from the sidebar"
+                "Hide from sidebar"
             })
             .on_select(toggle(storage::hidden_projects, !hidden, false)),
         ];
@@ -205,7 +206,9 @@ impl Sidebar {
                 .line_height(px(14.25))
                 .semibold()
                 .text_color(theme::muted())
-                .child(p.key.chars().take(3).collect::<String>()),
+                .child(huntaway_a11y::text(
+                    p.key.chars().take(3).collect::<String>(),
+                )),
             p.name.clone(),
             active_project == Some(p.id.as_str()),
             false,
@@ -267,7 +270,7 @@ impl Sidebar {
                     .font_family(theme::MONO)
                     .text_size(px(10.5))
                     .text_color(theme::faint())
-                    .child(t.key.clone()),
+                    .child(huntaway_a11y::text(t.key.clone())),
                 t.title.clone(),
                 open_id.as_deref() == Some(t.id.as_str()),
                 false,
@@ -305,7 +308,13 @@ impl Sidebar {
                     12.,
                     theme::faint(),
                 ))
-                .child(div().flex_1().child(label.to_uppercase()))
+                .child(
+                    div().flex_1().child(
+                        label
+                            .to_uppercase()
+                            .a11y(huntaway_a11y::text_node(label.to_string())),
+                    ),
+                )
                 .children(right)
                 .on_click(cx.listener(move |s, _, _, cx| s.toggle_section(key, cx)))
                 .into_any_element()
@@ -325,7 +334,11 @@ impl Sidebar {
                     .flex()
                     .flex_col()
                     .child(heading("starred", "Starred", open, None, cx))
-                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .child(
+                        div().flex().flex_col().gap(px(2.)).children(rows).a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Starred"),
+                        ),
+                    )
                     .into_any_element(),
             );
         }
@@ -363,7 +376,9 @@ impl Sidebar {
                     .flex()
                     .flex_col()
                     .child(head)
-                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Reminders"),
+                    ))
                     .into_any_element(),
             );
         }
@@ -435,7 +450,11 @@ impl Render for Sidebar {
             .px(px(16.))
             .gap(px(8.))
             .child(img("logo.svg").size(px(20.)).flex_none())
-            .child(text(13.5, 20.25).semibold().child("Huntaway"))
+            .child(
+                text(13.5, 20.25)
+                    .semibold()
+                    .child(huntaway_a11y::text("Huntaway")),
+            )
             .child(
                 div()
                     .id("connection")
@@ -520,6 +539,9 @@ impl Render for Sidebar {
         // The profiles, Analytics and the Guide (`ProfileNav`).
         let several = names.len() > 1;
         let profiles = div()
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Navigation).name("Profiles"),
+            ))
             .flex()
             .flex_col()
             .flex_none()
@@ -577,7 +599,8 @@ impl Render for Sidebar {
                     None,
                 )
                 .on_click(cx.listener(|s, _, _, cx| s.go(Route::Guide { page: None }, cx))),
-            );
+            )
+            .child(huntaway_a11y::close());
 
         // The plugins' pages (`PluginEntries`); none leaves no gap.
         let plugin_rows = (!plugins.is_empty()).then(|| {
@@ -612,41 +635,44 @@ impl Render for Sidebar {
         let marked = self.marked_tasks(&here, narrow, cx);
 
         // The favourites.
-        let favorites = (!lists.favorites.is_empty()).then(|| {
-            let rows: Vec<AnyElement> = lists
-                .favorites
-                .iter()
-                .map(|p| {
-                    self.project_row(
-                        p,
-                        false,
-                        &stats,
-                        &marks,
-                        active.as_deref(),
-                        active_project.as_deref(),
-                        narrow,
-                        cx,
+        let favorites =
+            (!lists.favorites.is_empty()).then(|| {
+                let rows: Vec<AnyElement> = lists
+                    .favorites
+                    .iter()
+                    .map(|p| {
+                        self.project_row(
+                            p,
+                            false,
+                            &stats,
+                            &marks,
+                            active.as_deref(),
+                            active_project.as_deref(),
+                            narrow,
+                            cx,
+                        )
+                    })
+                    .collect();
+                div()
+                    .pb(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .h(px(24.))
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(8.))
+                            .pb(px(4.))
+                            .text_size(px(11.))
+                            .semibold()
+                            .text_color(theme::faint())
+                            .child(icon("star", 11., theme::faint()))
+                            .child("FAVORITES".a11y(huntaway_a11y::text_node("Favorites"))),
                     )
-                })
-                .collect();
-            div()
-                .pb(px(12.))
-                .child(
-                    div()
-                        .flex()
-                        .h(px(24.))
-                        .items_center()
-                        .gap(px(6.))
-                        .px(px(8.))
-                        .pb(px(4.))
-                        .text_size(px(11.))
-                        .semibold()
-                        .text_color(theme::faint())
-                        .child(icon("star", 11., theme::faint()))
-                        .child("FAVORITES"),
-                )
-                .child(div().flex().flex_col().gap(px(2.)).children(rows))
-        });
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows).a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Favorites"),
+                    ))
+            });
 
         // The projects by host, their groups and hidden ones (`HostProjects`).
         let mut project_rows: Vec<AnyElement> = vec![];
@@ -673,7 +699,7 @@ impl Render for Sidebar {
                         } else {
                             tw::red_400().into()
                         }))
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "{}{}",
                             g.host.name,
                             if g.host.connected {
@@ -683,7 +709,7 @@ impl Render for Sidebar {
                             } else {
                                 " · offline"
                             }
-                        ))
+                        )))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.go(
                                 Route::Host {
@@ -781,7 +807,13 @@ impl Render for Sidebar {
                                     .cursor_pointer()
                                     .when(!lit, |d| d.hover(|s| s.text_color(theme::fg())))
                                     .child(icon("folder", 14., theme::muted()))
-                                    .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .child(huntaway_a11y::text(name.clone())),
+                                    )
                                     .when(!open || empty, |d| {
                                         d.child(
                                             div()
@@ -931,7 +963,7 @@ impl Render for Sidebar {
                     nav_item(
                         SharedString::from(format!("orphan-{key}")),
                         icon("folder", 14., theme::faint()),
-                        div().italic().child(name.clone()),
+                        div().italic().child(huntaway_a11y::text(name.clone())),
                         matches!(&route, Route::Group { host_id, group } if *host_id == h && group == name),
                         false,
                         narrow,
@@ -1055,7 +1087,7 @@ impl Render for Sidebar {
                         14.,
                         theme::accent(),
                     ))
-                    .child(div().truncate().child(l))
+                    .child(div().truncate().child(huntaway_a11y::text(l)))
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.go(
                             Route::Settings {
@@ -1081,13 +1113,17 @@ impl Render for Sidebar {
                     .line_height(px(16.5))
                     .semibold()
                     .text_color(theme::faint())
-                    .child("PROJECTS")
+                    .child("PROJECTS".a11y(huntaway_a11y::text_node("Projects")))
                     .when_some(active.clone().filter(|_| several), |d, a| {
                         d.child(
                             div()
                                 .font_weight(gpui::FontWeight::NORMAL)
-                                .child(" · ")
-                                .child(div().text_color(theme::accent()).child(a)),
+                                .child(huntaway_a11y::text(" · "))
+                                .child(
+                                    div()
+                                        .text_color(theme::accent())
+                                        .child(huntaway_a11y::text(a)),
+                                ),
                         )
                     }),
             )
@@ -1104,11 +1140,19 @@ impl Render for Sidebar {
                     .cursor_pointer()
                     .hover(|s| s.bg(white(0.05)))
                     .tooltip(huntaway_widgets::tooltip::text("Add project"))
-                    .child(icon("plus", 14., theme::muted())),
+                    .child(icon("plus", 14., theme::muted()))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .name("Add project")
+                            .title("Add project"),
+                    ),
             );
 
         let menu = self.menu.clone();
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Complementary,
+            )))
             .flex()
             .flex_col()
             .flex_none()
@@ -1164,6 +1208,7 @@ impl Render for Sidebar {
                         ),
                     ),
             )
+            .child(huntaway_a11y::close())
             .children(
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),

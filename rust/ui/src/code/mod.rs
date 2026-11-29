@@ -339,7 +339,7 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                     .flex_shrink(1.)
                     .truncate()
                     .text_color(theme::fg())
-                    .child(p.to_string())
+                    .child(huntaway_a11y::text(p.to_string()))
                     .into_any_element()
             } else {
                 let f = on_folder.clone();
@@ -353,9 +353,14 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                             .text_color(theme::muted())
                             .hover(|s| s.text_color(theme::fg()).underline())
                             .on_click(move |_, w, cx| f(&full, w, cx))
-                            .child(p.to_string()),
+                            .child(huntaway_a11y::text(p.to_string())),
                     )
-                    .child(div().px(px(4.)).text_color(theme::faint()).child("/"))
+                    .child(
+                        div()
+                            .px(px(4.))
+                            .text_color(theme::faint())
+                            .child(huntaway_a11y::text("/")),
+                    )
                     .into_any_element()
             }
         }))
@@ -366,7 +371,7 @@ fn note(text: String) -> AnyElement {
         .p(px(24.))
         .text_px(13.)
         .text_color(theme::muted())
-        .child(text)
+        .child(huntaway_a11y::text(text))
         .into_any_element()
 }
 
@@ -505,10 +510,10 @@ impl Render for CodeView {
                 .p(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(format!(
+                .child(huntaway_a11y::text(format!(
                     "No files to show: {}.",
                     t.reason.as_deref().unwrap_or("not a git repository")
-                ))
+                )))
                 .into_any_element(),
             (None, Loaded::Failed(e)) => {
                 Loaded::<()>::Failed(e.clone()).render(|_| div().into_any_element())
@@ -599,7 +604,7 @@ impl Render for CodeView {
                     .flex_1()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("Pick a file")
+                    .child(huntaway_a11y::text("Pick a file"))
                     .into_any_element(),
             })
             .when_some(at.clone(), |d, a| {
@@ -612,7 +617,7 @@ impl Render for CodeView {
                             .px(px(4.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child(f),
+                            .child(huntaway_a11y::text(f)),
                     )
                 })
                 .child(
@@ -836,11 +841,9 @@ impl CodeView {
                 .py(px(4.))
                 .text_px(11.5)
                 .when(f.not_utf8 == Some(true), |d| {
-                    d.child(
-                        div()
-                            .text_color(tw::amber_300())
-                            .child("Not UTF-8: shown with what couldn't be read replaced."),
-                    )
+                    d.child(div().text_color(tw::amber_300()).child(huntaway_a11y::text(
+                        "Not UTF-8: shown with what couldn't be read replaced.",
+                    )))
                 })
                 .when(markdown, |d| {
                     d.child(
@@ -871,7 +874,7 @@ impl CodeView {
                                         })
                                         .ok();
                                     })
-                                    .child(label)
+                                    .child(huntaway_a11y::text(label))
                             })),
                     )
                 })

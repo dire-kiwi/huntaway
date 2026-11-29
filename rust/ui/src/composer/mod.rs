@@ -127,6 +127,7 @@ pub fn set_recorder(
 /// Whether the screen is a touch screen (`pointer: coarse`): Enter starts a new line, and the button sends.
 pub fn set_touch(touch: bool) {
     TOUCH.with(|t| t.set(touch));
+    huntaway_widgets::set_touch(touch);
 }
 
 fn touch() -> bool {

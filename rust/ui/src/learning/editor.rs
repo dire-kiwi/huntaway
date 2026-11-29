@@ -716,16 +716,18 @@ impl EditorBlock {
                 .items_center()
                 .gap(px(4.))
                 .child(div().size(px(6.)).rounded_full().bg(tw::emerald_400()))
-                .child(name)
+                .child(huntaway_a11y::text(name))
                 .into_any_element(),
             Status::Connecting => small(div())
                 .flex()
                 .items_center()
                 .gap(px(4.))
                 .child(icon(Icon::Loader2, 10., theme::faint()))
-                .child("language server")
+                .child(huntaway_a11y::text("language server"))
                 .into_any_element(),
-            Status::None(_) => small(div()).child("no language server").into_any_element(),
+            Status::None(_) => small(div())
+                .child(huntaway_a11y::text("no language server"))
+                .into_any_element(),
             Status::Closed(why) => {
                 let session = self.session.clone();
                 div()
@@ -742,7 +744,7 @@ impl EditorBlock {
                             s.update(cx, |s, cx| s.again(cx));
                         }
                     })
-                    .child("language server stopped")
+                    .child(huntaway_a11y::text("language server stopped"))
                     .into_any_element()
             }
         })
@@ -822,7 +824,7 @@ fn frame(
                             .font_family(theme::MONO)
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child(name.clone()),
+                            .child(huntaway_a11y::text(name.clone())),
                     )
                 })
                 .when(shown.is_none(), |d| {
@@ -874,7 +876,7 @@ impl Render for EditorBlock {
                         .py(px(12.))
                         .text_px(12.5)
                         .text_color(theme::muted())
-                        .child("Reading the file…")
+                        .child(huntaway_a11y::text("Reading the file…"))
                         .into_any_element(),
                 )
                 .into_any_element();
@@ -890,7 +892,7 @@ impl Render for EditorBlock {
                         .py(px(12.))
                         .text_px(12.5)
                         .text_color(tw::amber_300())
-                        .child(e.clone())
+                        .child(huntaway_a11y::text(e.clone()))
                         .into_any_element(),
                 )
                 .into_any_element();
@@ -938,7 +940,7 @@ impl Render for EditorBlock {
                         });
                     })
                     .child(icon(Icon::ArrowLeft, 11., theme::accent()))
-                    .child(format!("Back to {name}"))
+                    .child(huntaway_a11y::text(format!("Back to {name}")))
                     .into_any_element(),
             );
         } else if self.edited {
@@ -953,7 +955,7 @@ impl Render for EditorBlock {
                     .line_height(huntaway_widgets::text::line(1.7))
                     .text_color(tw::amber_300())
                     .tooltip(huntaway_widgets::tooltip::text("You changed it: your copy is kept for this subject, and the file itself is as it was"))
-                    .child("your copy")
+                    .child(huntaway_a11y::text("your copy"))
                     .into_any_element(),
             );
             let t = this.clone();

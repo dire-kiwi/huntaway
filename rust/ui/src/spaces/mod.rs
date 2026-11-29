@@ -213,7 +213,7 @@ impl SettingsPage {
                     .text_px(13.)
                     .line_height(px(19.5))
                     .semibold()
-                    .child("Spaces"),
+                    .child(huntaway_a11y::text("Spaces")),
             )
             .when(st.docker.available, |d| {
                 let (state, client, host_id) =
@@ -281,9 +281,9 @@ impl SettingsPage {
                     Toggle::new(
                         SharedString::from(format!("space-agent-tools-{host_id}")),
                         st.agent_tools,
-                        div().child(
+                        div().child(huntaway_a11y::text(
                             "Let agents on this host make and use Spaces (from their next run)",
-                        ),
+                        )),
                     )
                     .on_change(move |v, _, cx| {
                         act(
@@ -573,7 +573,7 @@ impl SettingsPage {
                             .truncate()
                             .medium()
                             .text_color(theme::fg())
-                            .child(s.name.clone()),
+                            .child(huntaway_a11y::text(s.name.clone())),
                     )
                     .child(
                         div()
@@ -589,7 +589,12 @@ impl SettingsPage {
                                         .child(spinner(11., detail_color)),
                                 )
                             })
-                            .child(div().min_w_0().truncate().child(detail)),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(huntaway_a11y::text(detail)),
+                            ),
                     ),
             )
             .child(

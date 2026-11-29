@@ -53,7 +53,7 @@ impl SettingsPage {
     pub(super) fn render_voice(
         &mut self,
         board: &Board,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let host = board.local_host_id.clone();
@@ -105,14 +105,14 @@ impl SettingsPage {
             ),
             Some(vec![
                 div()
-                    .child(format!(
+                    .child(huntaway_a11y::text(format!(
                         "Press {} once to start and again to finish, or hold it down while you speak; Esc cancels. A \
                          recording can be up to five minutes. Nothing you say leaves this server: the models come \
                          from Hugging Face (transcribe.cpp's builds, as T3 Code uses), and once one is downloaded, \
                          dictation works offline. The model is loaded the first time you dictate, and let go after \
                          ten minutes without.",
                         dictation_keys()
-                    ))
+                    )))
                     .into_any_element(),
             ]),
             false,
@@ -229,7 +229,7 @@ impl SettingsPage {
                                 .gap_x(px(8.))
                                 .text_px(13.)
                                 .text_color(theme::fg())
-                                .child(name.clone())
+                                .child(huntaway_a11y::text(name.clone()))
                                 .when(m["recommended"].as_bool() == Some(true), |d| {
                                     d.child(
                                         div()
@@ -239,7 +239,7 @@ impl SettingsPage {
                                             .text_px(10.5)
                                             .line_height(px(15.75))
                                             .text_color(theme::accent())
-                                            .child("Recommended"),
+                                            .child(huntaway_a11y::text("Recommended")),
                                     )
                                 })
                                 .when(is_active, |d| {
@@ -251,16 +251,16 @@ impl SettingsPage {
                                             .text_px(11.5)
                                             .text_color(tw::green_400())
                                             .child(huntaway_widgets::icon(Icon::Check, 12., tw::green_400()))
-                                            .child("In use"),
+                                            .child(huntaway_a11y::text("In use")),
                                     )
                                 }),
                         )
-                        .child(div().child(format!(
+                        .child(div().child(huntaway_a11y::text(format!(
                             "{} · {} · {}",
                             m["description"].as_str().unwrap_or_default(),
                             languages(m),
                             size(msize)
-                        )))
+                        ))))
                         .children(mine.map(|d| {
                             let (received, total) = (
                                 d["received"].as_f64().unwrap_or(0.),
@@ -283,7 +283,7 @@ impl SettingsPage {
                                         .gap(px(8.))
                                         .text_color(theme::fg())
                                         .child(huntaway_widgets::loading::spinner(12., theme::accent()))
-                                        .child(label),
+                                        .child(huntaway_a11y::text(label)),
                                 )
                                 .child(
                                     div().h(px(4.)).overflow_hidden().rounded(px(4.)).bg(theme::line()).child(
@@ -316,7 +316,9 @@ impl SettingsPage {
                             .border_1()
                             .border_color(theme::line())
                             .p(px(12.))
-                            .child(format!("This server can't transcribe: {u}."))
+                            .child(huntaway_a11y::text(format!(
+                                "This server can't transcribe: {u}."
+                            )))
                     }))
                     .children(err.map(|e| div().text_color(tw::red_400()).child(e)))
                     .when(failed.is_object(), |d| {
@@ -334,16 +336,17 @@ impl SettingsPage {
                                 .mono()
                                 .text_px(11.5)
                                 .text_color(tw::red_300())
-                                .child(format!(
+                                .child(huntaway_a11y::text(format!(
                                     "Downloading {name} failed: {}",
                                     failed["reason"].as_str().unwrap_or_default()
-                                )),
+                                ))),
                         )
                     })
                     // `divide-y` rows of a 13px line and a 12.5px one in `p-3`: 64.25px (65.25 with the line
                     // between), placed where Chromium snaps them; a download's progress makes its row taller.
                     .child(card().map(|c| {
-                        if downloading.is_some() {
+                        // On a phone the rows' words wrap: each is as tall as they make it.
+                        if downloading.is_some() || huntaway_widgets::narrow(window) {
                             c.children(rows.map(|r| r.h_auto()))
                         } else {
                             c.child(super::parts::stack_gaps(

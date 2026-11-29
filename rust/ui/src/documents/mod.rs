@@ -339,7 +339,7 @@ impl DocumentView {
                     12.,
                     if lit { theme::fg() } else { theme::muted() },
                 ))
-                .child(label)
+                .child(huntaway_a11y::text(label))
                 .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |d, cx| {
                         d.source = on;
@@ -365,7 +365,7 @@ impl DocumentView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(icon(glyph, 12., theme::muted()))
-                    .child(name),
+                    .child(huntaway_a11y::text(name)),
             )
             .children(select)
             .when(writing, |d| {
@@ -376,7 +376,7 @@ impl DocumentView {
                         .gap(px(6.))
                         .text_color(theme::muted())
                         .child(huntaway_widgets::status::running_dot())
-                        .child("Writing…"),
+                        .child(huntaway_a11y::text("Writing…")),
                 )
             })
             .when(self.picked.is_some(), |d| {
@@ -386,7 +386,7 @@ impl DocumentView {
                         .id("doc-latest")
                         .text_color(theme::accent())
                         .hover(|s| s.underline())
-                        .child("Back to the latest")
+                        .child(huntaway_a11y::text("Back to the latest"))
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |d, cx| d.pick(None, cx));
                         }),
@@ -471,9 +471,9 @@ impl DocumentView {
                         .text_px(13.)
                         .line_height(px(19.5))
                         .text_color(theme::muted())
-                        .child(format!(
+                        .child(huntaway_a11y::text(format!(
                             "This task has no {label} here: its agent publishes it with docs, and gives you the link in the thread."
-                        )),
+                        ))),
                 )
                 .into_any_element();
         };
@@ -565,13 +565,13 @@ impl DocumentView {
                     .text_px(13.)
                     .line_height(px(19.5))
                     .text_color(theme::muted())
-                    .child(what)
+                    .child(huntaway_a11y::text(what))
                     .child(
                         div()
                             .id("doc-show-source")
                             .text_color(theme::accent())
                             .hover(|s| s.underline())
-                            .child("Show its source")
+                            .child(huntaway_a11y::text("Show its source"))
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |d, cx| {
                                     d.source = true;
@@ -716,7 +716,7 @@ impl Render for DocumentView {
                             12.,
                             theme::muted(),
                         ))
-                        .child("Summary")
+                        .child(huntaway_a11y::text("Summary"))
                         .on_click(move |_, _, cx| {
                             let _ = toggle.update(cx, |d, cx| {
                                 d.show_reply = !d.show_reply;
@@ -734,7 +734,7 @@ impl Render for DocumentView {
                     .gap(px(4.))
                     .hover(|s| s.text_color(theme::fg()))
                     .child(icon(Icon::MessagesSquare, 12., theme::muted()))
-                    .child("Thread")
+                    .child(huntaway_a11y::text("Thread"))
                     .on_click(move |_, w, cx| show(w, cx)),
             );
         let overlay = div()
