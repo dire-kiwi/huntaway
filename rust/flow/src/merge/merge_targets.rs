@@ -20,9 +20,7 @@ use huntaway_git::restack::Restack;
 use huntaway_git::worktree::changes::start_ref;
 use huntaway_platform::changes::Actor;
 use huntaway_platform::keyed_lock::LockKey;
-use huntaway_protocol::contracts::{
-    ConflictReason, Resolution, Status, Task, TaskKind, TaskPatch,
-};
+use huntaway_protocol::contracts::{ConflictReason, Resolution, Status, Task, TaskKind, TaskPatch};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::queue::Outgoing;
@@ -31,7 +29,9 @@ use huntaway_store::rows::{project, task as task_rows};
 use huntaway_threads::threads::Threads;
 use serde_json::json;
 
-use super::targets::{Choice, Moved, choice_of, held_by, named, restacks, retargets, stack_to_merge};
+use super::targets::{
+    Choice, Moved, choice_of, held_by, named, restacks, retargets, stack_to_merge,
+};
 use crate::writes::FlowError;
 
 fn closed_not_merged(t: Option<&Task>) -> bool {
@@ -145,7 +145,8 @@ impl MergeTargets {
                 .attention_reason
                 .as_deref()
                 .is_some_and(|r| r.ends_with(": choose where it merges now"));
-        if held && before.map(|b| b.attention_reason.clone()) != Some(after.attention_reason.clone())
+        if held
+            && before.map(|b| b.attention_reason.clone()) != Some(after.attention_reason.clone())
         {
             self.say(
                 &after.id,
@@ -199,20 +200,27 @@ impl MergeTargets {
                 "the task isn't in a project",
             ));
         };
-        let rows = self.areas.db.read(|c| repo::project_tasks(c, &project.id))?;
+        let rows = self
+            .areas
+            .db
+            .read(|c| repo::project_tasks(c, &project.id))?;
         let Some(held) = held_by(&rows, &t) else {
             return Err(conflict(
                 ConflictReason::NothingToChoose,
                 "the task it merges into isn't closed or deleted, so there's nothing to choose",
             ));
         };
-        let gone_key = held.gone.as_ref().map(|g| g.key.clone()).unwrap_or_else(|| {
-            if held.stacked {
-                "the deleted task it was stacked on".into()
-            } else {
-                "the deleted task it merged into".into()
-            }
-        });
+        let gone_key = held
+            .gone
+            .as_ref()
+            .map(|g| g.key.clone())
+            .unwrap_or_else(|| {
+                if held.stacked {
+                    "the deleted task it was stacked on".into()
+                } else {
+                    "the deleted task it merged into".into()
+                }
+            });
         if choice == Choice::Close {
             if let Some(busy) = held.siblings.iter().find(|x| x.running) {
                 return Err(conflict(
@@ -331,7 +339,10 @@ impl MergeTargets {
                 conflict(ConflictReason::StackNotReady, r.reason)
             }
         };
-        let rows = self.areas.db.read(|c| repo::project_tasks(c, &project_id))?;
+        let rows = self
+            .areas
+            .db
+            .read(|c| repo::project_tasks(c, &project_id))?;
         let open = stack_to_merge(&rows, &t).map_err(refuse)?;
         // What each move would refuse, before any is made: no changes to merge, a pull request not approved on GitHub.
         for x in &open {
@@ -384,7 +395,10 @@ impl MergeTargets {
                 .lock(LockKey::Merges(project_id.clone()))
                 .await;
             // As it stands now, after the reads of GitHub.
-            let rows = self.areas.db.read(|c| repo::project_tasks(c, &project_id))?;
+            let rows = self
+                .areas
+                .db
+                .read(|c| repo::project_tasks(c, &project_id))?;
             let same = stack_to_merge(&rows, &t).is_ok_and(|again| {
                 again.len() == open.len()
                     && again
@@ -407,12 +421,12 @@ impl MergeTargets {
                 let join = |merging: bool| {
                     let run = run.clone();
                     move |now: &Task| {
-                        (now.status == Status::ReadyForMerge && (!merging || now.merging)).then(|| {
-                            TaskColumns {
+                        (now.status == Status::ReadyForMerge && (!merging || now.merging)).then(
+                            || TaskColumns {
                                 stack_run: Some(Some(run)),
                                 ..Default::default()
-                            }
-                        })
+                            },
+                        )
                     }
                 };
                 if x.status == Status::ReadyForMerge {
@@ -439,7 +453,11 @@ impl MergeTargets {
                         ConflictReason::StackNotReady,
                         format!(
                             "Only {} moved to Ready for merge: {} couldn't ({})",
-                            moved.iter().map(|m| named(m)).collect::<Vec<_>>().join(", "),
+                            moved
+                                .iter()
+                                .map(|m| named(m))
+                                .collect::<Vec<_>>()
+                                .join(", "),
                             named(x),
                             why(&e)
                         ),

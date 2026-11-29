@@ -74,7 +74,9 @@ fn a_stacked_task_targets_the_branch_below_until_merged_then_where_it_went() {
     });
     let said = stacked_merge(&[merged.clone(), second.clone()], &second, Some("main")).unwrap();
     assert!(
-        said.contains("if its pull request still targets `ia/web-1`, change its base to `main` first"),
+        said.contains(
+            "if its pull request still targets `ia/web-1`, change its base to `main` first"
+        ),
         "{said}"
     );
     let restacked = task(2, |t| {
@@ -122,8 +124,9 @@ fn a_task_merging_into_another_merges_onto_its_branch_then_where_it_went() {
         t.resolution = Some(Resolution::Done);
     });
     assert!(
-        text(&[merged, a.clone()], &a, Some("main"))
-            .contains("This task merges into WEB-1, which is merged already, so merge it into `main`")
+        text(&[merged, a.clone()], &a, Some("main")).contains(
+            "This task merges into WEB-1, which is merged already, so merge it into `main`"
+        )
     );
     let not_done = task(1, |t| {
         t.status = Status::Done;

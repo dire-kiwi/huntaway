@@ -132,7 +132,8 @@ fn the_lead_is_told_which_merged_and_why() {
     );
     let moved = row("b", |t| t.status = Status::InReview);
     assert!(
-        set_merge_failed_text(&moved, &[&merged, &merged])
-            .contains("have merged: it left the merge without being merged (it's in In review now)")
+        set_merge_failed_text(&moved, &[&merged, &merged]).contains(
+            "have merged: it left the merge without being merged (it's in In review now)"
+        )
     );
 }

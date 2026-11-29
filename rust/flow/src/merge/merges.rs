@@ -361,10 +361,7 @@ impl Merges {
         if merged_ones.is_empty() {
             return;
         }
-        let lead = set
-            .iter()
-            .find(|t| t.id == lead_of(after))
-            .unwrap_or(after);
+        let lead = set.iter().find(|t| t.id == lead_of(after)).unwrap_or(after);
         self.say(
             &lead.id,
             NoticeLevel::Warning,

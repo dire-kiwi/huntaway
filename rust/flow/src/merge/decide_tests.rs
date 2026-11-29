@@ -34,16 +34,12 @@ pub(crate) fn closed(t: &mut Task) {
 pub(crate) fn into(id: &'static str) -> impl Fn(&mut Task) {
     move |t: &mut Task| {
         t.merges_into = Some(id.into());
-        t.start_from = Some(StartFrom::Task {
-            task_id: id.into(),
-        });
+        t.start_from = Some(StartFrom::Task { task_id: id.into() });
     }
 }
 pub(crate) fn on(id: &'static str) -> impl Fn(&mut Task) {
     move |t: &mut Task| {
-        t.start_from = Some(StartFrom::Task {
-            task_id: id.into(),
-        });
+        t.start_from = Some(StartFrom::Task { task_id: id.into() });
         t.base_branch = Some(format!("ia/x-{id}"));
     }
 }
@@ -123,7 +119,10 @@ fn one_at_a_time_per_lane_in_column_order() {
     );
     // Column order, not age.
     assert_eq!(
-        plan(&[task("c", &[&queued, &at(1.0)]), task("d", &[&queued, &at(0.0)])]),
+        plan(&[
+            task("c", &[&queued, &at(1.0)]),
+            task("d", &[&queued, &at(0.0)])
+        ]),
         starts(&["d"])
     );
 }
@@ -150,7 +149,10 @@ fn a_merge_that_needs_changes_lets_the_queue_go_and_rejoins_at_the_back() {
         starts(&["b"])
     );
     assert_eq!(
-        plan(&[task("a", &[&queued, &at(3.0)]), task("b", &[&merging, &at(2.0)])]),
+        plan(&[
+            task("a", &[&queued, &at(3.0)]),
+            task("b", &[&merging, &at(2.0)])
+        ]),
         none()
     );
     let rows = [task("a", &[&queued, &at(3.0)]), b];
@@ -180,7 +182,10 @@ fn a_merge_waiting_on_the_user_holds_its_lane() {
 
 #[test]
 fn an_archived_projects_merges_wait() {
-    assert_eq!(plan_with(&[task("a", &[&queued])], true, false, &[]), none());
+    assert_eq!(
+        plan_with(&[task("a", &[&queued])], true, false, &[]),
+        none()
+    );
 }
 
 #[test]
@@ -395,21 +400,125 @@ fn a_sets_task_merges_once_its_set_is_in_ready_for_merge() {
         t.status = Status::InProgress;
         t.remerge = true;
     };
-    type Case<'a> = (&'a str, F<'a>, F<'a>, F<'a>, bool, &'a [&'a str], &'a [&'a str]);
+    type Case<'a> = (
+        &'a str,
+        F<'a>,
+        F<'a>,
+        F<'a>,
+        bool,
+        &'a [&'a str],
+        &'a [&'a str],
+    );
     let cases: Vec<Case> = vec![
-        ("the whole set in Ready for merge", &queued, &queued, &queued, false, &["a"], &[]),
-        ("one still in review", &queued, &queued, &wait, false, &[], &[]),
+        (
+            "the whole set in Ready for merge",
+            &queued,
+            &queued,
+            &queued,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "one still in review",
+            &queued,
+            &queued,
+            &wait,
+            false,
+            &[],
+            &[],
+        ),
         ("one in To do", &queued, &todo, &queued, false, &[], &[]),
-        ("one closed as not done", &queued, &closed, &queued, false, &["a"], &[]),
-        ("one closed as won't fix", &queued, &wont, &queued, false, &["a"], &[]),
-        ("one merged already", &queued, &merged_, &queued, false, &["a"], &[]),
-        ("the others merging in their own projects", &queued, &merging, &ready_merging, false, &["a"], &[]),
-        ("one waiting for the user's approval", &queued, &pending, &queued, false, &[], &[]),
-        ("one approved", &queued, &approved, &queued, false, &["a"], &[]),
-        ("one whose merge failed", &queued, &failed, &queued, false, &[], &[]),
-        ("one that stepped out to make changes", &queued, &stepped, &queued, false, &[], &[]),
-        ("a follower waits for its lead too", &wait, &queued, &queued, false, &[], &[]),
-        ("waiting, its merge is still summarised", &queued, &wait, &queued, true, &[], &["a"]),
+        (
+            "one closed as not done",
+            &queued,
+            &closed,
+            &queued,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "one closed as won't fix",
+            &queued,
+            &wont,
+            &queued,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "one merged already",
+            &queued,
+            &merged_,
+            &queued,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "the others merging in their own projects",
+            &queued,
+            &merging,
+            &ready_merging,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "one waiting for the user's approval",
+            &queued,
+            &pending,
+            &queued,
+            false,
+            &[],
+            &[],
+        ),
+        (
+            "one approved",
+            &queued,
+            &approved,
+            &queued,
+            false,
+            &["a"],
+            &[],
+        ),
+        (
+            "one whose merge failed",
+            &queued,
+            &failed,
+            &queued,
+            false,
+            &[],
+            &[],
+        ),
+        (
+            "one that stepped out to make changes",
+            &queued,
+            &stepped,
+            &queued,
+            false,
+            &[],
+            &[],
+        ),
+        (
+            "a follower waits for its lead too",
+            &wait,
+            &queued,
+            &queued,
+            false,
+            &[],
+            &[],
+        ),
+        (
+            "waiting, its merge is still summarised",
+            &queued,
+            &wait,
+            &queued,
+            true,
+            &[],
+            &["a"],
+        ),
     ];
     for (what, a, c, d, approval_required, start, summarise) in cases {
         let a = task("a", &[a]);

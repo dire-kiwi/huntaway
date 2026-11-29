@@ -12,9 +12,7 @@ use huntaway_board::tasks::lanes::{
     StackState, TargetState, first_target, is_held_reason, merge_held, reaching, stack_line,
     stack_state, stacked_below, stacked_levels, target_state,
 };
-use huntaway_protocol::contracts::{
-    Carries, ReviewState, StartFrom, Status, Task, TaskRestack,
-};
+use huntaway_protocol::contracts::{Carries, ReviewState, StartFrom, Status, Task, TaskRestack};
 
 /// Where the open tasks merging into (or stacked on) the same closed or deleted task go now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +64,10 @@ pub fn held_by(rows: &[Task], t: &Task) -> Option<Held> {
             stacked: true,
             gone_id: below.id.to_owned(),
             gone: below.task.cloned(),
-            siblings: stacked_levels(rows, below.id).into_iter().cloned().collect(),
+            siblings: stacked_levels(rows, below.id)
+                .into_iter()
+                .cloned()
+                .collect(),
         });
     }
     None

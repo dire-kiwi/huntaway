@@ -28,3 +28,5 @@ regex = "1"
 [dev-dependencies]
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
+# rust/git's tests' board (tests/merges.rs takes it in with `#[path]`).
+chrono = { workspace = true }
