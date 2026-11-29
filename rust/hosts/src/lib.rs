@@ -22,3 +22,4 @@ pub mod push;
 pub mod relay;
 pub mod seal;
 pub mod settings_sync;
+pub mod sync_links;

@@ -483,6 +483,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         server.settings_sync().clone(),
         &server.events,
     );
+    // R8.3: settings sync's exchange over the live links (and on this host's own synced changes).
+    let _sync_exchange = huntaway_hosts::sync_links::spawn(
+        server.hosts.conns.clone(),
+        server.settings_sync().clone(),
+        &server.events,
+    );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();
