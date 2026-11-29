@@ -201,10 +201,26 @@ export function make_mirror(pull, request, draw) {
         owner = r
         ask(r, "focus")
       })
-      el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
+      // An input method's composition (Japanese, Chinese…) in the mirror is GPUI's marked text: its events go on to
+      // gpui_web's IME textarea, whose handlers mark it in the field and commit it at its end, as they do when the
+      // textarea has the keyboard. Meanwhile the mirror's text is the browser's (written, it would end the
+      // composition) and its `input`s aren't the field's new text.
+      for (const type of ["compositionstart", "compositionupdate", "compositionend"])
+        el.addEventListener(type, (e) => {
+          r.composing = type !== "compositionend"
+          ime()?.dispatchEvent(new CompositionEvent(type, { data: e.data, bubbles: true, cancelable: true }))
+          if (type === "compositionend") {
+            r.sel = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
+            settle()
+          }
+        })
+      el.addEventListener("input", (e) => {
+        if (r.composing || e.isComposing) return
+        ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length)
+      })
       // The caret moved in the mirror (an arrow, Home, a click in it): GPUI's moves with it.
       const moved = () => {
-        if (doc.activeElement !== el || el.value !== r.value) return
+        if (r.composing || doc.activeElement !== el || el.value !== r.value) return
         const [s0, s1] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
         if (r.sel && r.sel[0] === s0 && r.sel[1] === s1) return
         r.sel = [s0, s1]
@@ -257,7 +273,14 @@ export function make_mirror(pull, request, draw) {
     // its text does.
     const box = n.il ? "position:static;display:inline" : `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px`
     let css = `${box}${own ? `;${own}` : ""}${hidden}`
-    if (r.scroll) css += `;overflow:auto;--sw:${r.scroll[2]}px;--sh:${r.scroll[3]}px`
+    // Its content is at least as big as where GPUI has it scrolled to, and its box: a list's height (the sum of its
+    // rows as last measured) can be short of the scroll it shows while a row it has drawn taller isn't summed yet, and
+    // the page's box, clamped to the shorter content, would show its rows that much lower than GPUI draws them (a
+    // press there would miss them).
+    if (r.scroll) {
+      const [sx0, sy0, sw, sh] = r.scroll
+      css += `;overflow:auto;--sw:${Math.max(sw, sx0 + n.w)}px;--sh:${Math.max(sh, sy0 + n.h)}px`
+    }
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -292,7 +315,10 @@ export function make_mirror(pull, request, draw) {
       r.el.textContent = n.v ?? ""
       r.el.setSelectionRange(r.el.value.length, r.el.value.length)
     }
-    if (r.field && n.v !== r.value) {
+    if (r.field && r.composing) {
+      // An input method's text is the browser's in the mirror until the composition ends (see `make`).
+      r.value = n.v
+    } else if (r.field && n.v !== r.value) {
       r.value = n.v
       // A text area's text is its value too, as a React one's is (its default value, the text it was put in the page
       // with), which getByText reads: what's put in it while it doesn't have the keyboard, not what's typed there.
@@ -312,7 +338,7 @@ export function make_mirror(pull, request, draw) {
       }
     }
     // GPUI's selection, where it changed (a key GPUI handled, a pick): the mirror's follows.
-    if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
+    if (r.field && !r.composing && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
       r.gsel = n.sl
       r.sel = n.sl
       // (A number field has no selection to set: `selectionStart` is null.)
@@ -671,7 +697,16 @@ export function make_mirror(pull, request, draw) {
       const card = r?.el.closest?.("[data-task]")
       const task = card?.getAttribute("data-task")
       const before = (card ?? r?.el)?.getBoundingClientRect()
-      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : null)
+      // A control that moved to another parent (the task header's tabs going to a row of their own as the frame that
+      // opened the task is measured) is another element there: it's followed by what it's called, where one element
+      // is called that (the end of its path, a named node's role and name).
+      const tail = r?.path.slice(r.path.lastIndexOf("/") + 1)
+      const moved = () => {
+        if (!tail?.includes(":")) return null
+        const found = [...recs.values()].filter((x) => x.el.isConnected && x.path.endsWith(`/${tail}`))
+        return found.length === 1 ? found[0].el : null
+      }
+      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : moved())
       settle()
       const after = find()?.getBoundingClientRect()
       shift = before && after ? [after.left - before.left, after.top - before.top] : null
@@ -957,6 +992,9 @@ export function make_mirror(pull, request, draw) {
   const keys = (e) => {
     const r = recOf(e.target)
     if (r?.field && e.type === "keydown" && editsText(e)) return
+    // A key an input method takes (its composition's, Enter committing it) is the input method's, as it is in a field
+    // of the React page: GPUI doesn't see it.
+    if (r?.field && (r.composing || e.isComposing || e.keyCode === 229)) return
     // Enter and Space on a mirror button click it (above).
     if (!r?.field && e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return
     const target = ime()

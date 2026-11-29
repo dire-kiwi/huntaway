@@ -16,6 +16,7 @@ pub mod frame;
 pub mod merges;
 pub mod model;
 pub mod page;
+mod review_thread;
 pub mod section;
 pub mod slots;
 pub mod terminal;
@@ -72,6 +73,8 @@ pub fn thread_view(
             false,
             "This is the pen's own thread: one conversation that lasts, about the tasks in this pen. Its agent can say how they're going, add tasks to the pen, start or chase them, and keep notes on what the pen is for.",
         )]
+    } else if task.kind == huntaway_protocol::domain::TaskKind::Review {
+        vec![(false, review_thread::empty_and_placeholder(task).0)]
     } else if model::is_stack_thread(task) {
         vec![(
             false,
@@ -236,6 +239,8 @@ fn composer_placeholder(task: &Task) -> Option<&'static str> {
         Some(
             "Ask about this pen's tasks, or what to do next: e.g. how's it going, or add a task for the footer fix",
         )
+    } else if task.kind == huntaway_protocol::domain::TaskKind::Review {
+        Some(review_thread::empty_and_placeholder(task).1)
     } else {
         None
     }
@@ -303,6 +308,9 @@ pub struct TaskView {
     /// Its width as the frame it's in lays it out (the side panel's, the dialog's), known before it's measured.
     frame_width: Option<f32>,
     title_box: Measured,
+    /// The title row, and the controls at its end (with the panel's buttons), as last laid out: how far they overflow.
+    row_box: Measured,
+    controls_box: Measured,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
@@ -312,6 +320,8 @@ pub struct TaskView {
     context_pill: Option<(String, Entity<crate::review::context::ContextPill>)>,
     /// HE-112: the header's Agents pill, by the task it lists the subagents of.
     agents_pill: Option<(String, Entity<crate::thread::agents::AgentsPill>)>,
+    /// A review thread's view: the latest review or summary beside it, by `<host>:<task>:<thread>`.
+    review_aside: Option<(String, AnyView)>,
     /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
@@ -389,11 +399,14 @@ impl TaskView {
             root: Measured::default(),
             frame_width: None,
             title_box: Measured::default(),
+            row_box: Measured::default(),
+            controls_box: Measured::default(),
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
             context_pill: None,
             agents_pill: None,
+            review_aside: None,
             extra: None,
             aside: None,
             _follow: follow,
@@ -645,6 +658,8 @@ impl TaskView {
     // The header's title.
 
     fn start_title_edit(&mut self, task: &Task, window: &mut Window, cx: &mut Context<Self>) {
+        // The title's box is measured again once it's shown again, perhaps with another title.
+        self.title_box = Measured::default();
         let title = task.title.clone();
         let input = cx.new(|cx| {
             TextInput::new(window, cx)
@@ -805,6 +820,10 @@ impl Render for TaskView {
         // The opening tab is picked when the task opens, or once it's found.
         if self.shown_for != (self.task_id.clone(), true) {
             self.shown_for = (self.task_id.clone(), true);
+            // Another task's header: what was measured of the last one's doesn't count for its controls' fit.
+            self.title_box = Measured::default();
+            self.row_box = Measured::default();
+            self.controls_box = Measured::default();
             self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
             if let Some(tab) = self.open_tab.take() {
                 self.select_tab(tab, cx);
@@ -823,6 +842,12 @@ impl Render for TaskView {
                 .size_full()
                 .child(self.root.measure())
                 .into_any_element();
+        }
+        // A reviewer's, summarizer's or workflow step's thread has a view of its own (`ReviewThreadView`).
+        if task.kind == huntaway_protocol::domain::TaskKind::Review
+            && let Some(w) = width
+        {
+            return self.review_thread(task, board, w, window, cx);
         }
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
@@ -916,11 +941,17 @@ impl TaskView {
         let page = self.mode == Mode::Page;
         let narrow = f.narrow;
 
-        // The controls beside the title, while they fit there; else in a row of their own.
-        let need = &self.controls_need;
-        let in_row =
-            f.wide && (f.width.is_none() || need.0 != task.id || f.width.unwrap_or(0.) >= need.1);
-        if in_row && let (Some(w), Some(title_box)) = (f.width, self.title_box.get()) {
+        // The controls beside the title, while they fit there; else in a row of their own (`useControlsFit`): when the
+        // title (as last laid out) is short of `TITLE_MIN` of its width, or the row overflows, the width they'd need is
+        // kept, and they go back once the view is that wide. Taken as soon as it's measured, in this frame: a notify
+        // from inside the render would wait for the next input to be drawn.
+        let fits = |need: &(String, f32)| {
+            f.wide && (f.width.is_none() || need.0 != task.id || f.width.unwrap_or(0.) >= need.1)
+        };
+        if fits(&self.controls_need)
+            && self.title_edit.is_none()
+            && let (Some(w), Some(title_box)) = (f.width, self.title_box.get())
+        {
             let title_w = f32::from(text_width(
                 window,
                 &task.title,
@@ -928,12 +959,19 @@ impl TaskView {
                 13.5,
                 FontWeight::NORMAL,
             ));
-            let short = title_w.min(model::TITLE_MIN) - f32::from(title_box.size.width);
+            // How far the row's controls run past its padding.
+            let overflow = match (self.row_box.get(), self.controls_box.get()) {
+                (Some(row), Some(controls)) => {
+                    f32::from(controls.right() - (row.right() - px(12.))).max(0.)
+                }
+                _ => 0.,
+            };
+            let short = title_w.min(model::TITLE_MIN) - f32::from(title_box.size.width) + overflow;
             if short > 0.5 {
                 self.controls_need = (task.id.clone(), w + short);
-                cx.notify();
             }
         }
+        let in_row = fits(&self.controls_need);
 
         let this = cx.entity();
         let title: AnyElement = match &self.title_edit {
@@ -1029,6 +1067,8 @@ impl TaskView {
         let run = self.run_button(f, cx);
         let controls = self.controls(f, window, cx);
         let row = div()
+            .relative()
+            .child(self.row_box.measure())
             .flex()
             .h(px(48.))
             .flex_none()
@@ -1086,6 +1126,8 @@ impl TaskView {
             .child(star)
             .child(
                 div()
+                    .relative()
+                    .child(self.controls_box.measure())
                     .ml_auto()
                     .flex()
                     .flex_none()

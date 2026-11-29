@@ -194,49 +194,52 @@ impl Render for InputsPage {
         let [search, title, password, description, composer] =
             [0, 1, 2, 3, 4].map(|i| self.inputs[i].clone());
         let composer_focused = composer.read(cx).is_focused(window);
-        div()
-            .size_full()
-            .relative()
-            .bg(rgb(0x0b0b0e))
-            .text_color(colors::fg())
-            .text_size(px(14.))
-            // The search box: its icon at `left-2`, centred.
-            .child(place(
-                0,
-                div()
-                    .relative()
-                    .child(search)
-                    .child(
-                        svg()
-                            .path("icons/search.svg")
-                            .absolute()
-                            .left(px(8.))
-                            .top(px((28. - 13.) / 2.))
-                            .size(px(13.))
-                            .text_color(colors::faint()),
-                    )
-                    .into_any_element(),
-            ))
-            .child(place(1, title.into_any_element()))
-            .child(place(2, password.into_any_element()))
-            .child(place(3, description.into_any_element()))
-            // The composer's box: `rounded-2xl border border-line-strong bg-panel-2 focus-within:border-accent/50`,
-            // its text area, and a row for its controls (`px-3 pb-2`, `h-7`).
-            .child(place(
-                4,
-                div()
-                    .rounded(px(16.))
-                    .border_1()
-                    .border_color(if composer_focused {
-                        colors::alpha(colors::accent(), 0.5)
-                    } else {
-                        colors::line_strong().into()
-                    })
-                    .bg(colors::panel_2())
-                    .child(composer)
-                    .child(div().px(px(12.)).pb(px(8.)).child(div().h(px(28.))))
-                    .into_any_element(),
-            ))
+        // In the accessibility tree's root, for a page with the mirror (rust/web's `page=inputs&a11y=1`).
+        huntaway_a11y::root(
+            div()
+                .size_full()
+                .relative()
+                .bg(rgb(0x0b0b0e))
+                .text_color(colors::fg())
+                .text_size(px(14.))
+                // The search box: its icon at `left-2`, centred.
+                .child(place(
+                    0,
+                    div()
+                        .relative()
+                        .child(search)
+                        .child(
+                            svg()
+                                .path("icons/search.svg")
+                                .absolute()
+                                .left(px(8.))
+                                .top(px((28. - 13.) / 2.))
+                                .size(px(13.))
+                                .text_color(colors::faint()),
+                        )
+                        .into_any_element(),
+                ))
+                .child(place(1, title.into_any_element()))
+                .child(place(2, password.into_any_element()))
+                .child(place(3, description.into_any_element()))
+                // The composer's box: `rounded-2xl border border-line-strong bg-panel-2 focus-within:border-accent/50`,
+                // its text area, and a row for its controls (`px-3 pb-2`, `h-7`).
+                .child(place(
+                    4,
+                    div()
+                        .rounded(px(16.))
+                        .border_1()
+                        .border_color(if composer_focused {
+                            colors::alpha(colors::accent(), 0.5)
+                        } else {
+                            colors::line_strong().into()
+                        })
+                        .bg(colors::panel_2())
+                        .child(composer)
+                        .child(div().px(px(12.)).pb(px(8.)).child(div().h(px(28.))))
+                        .into_any_element(),
+                )),
+        )
     }
 }
 

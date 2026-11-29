@@ -11,8 +11,8 @@
 //!   the kept one, or the one a board started with `--open-token` hands out.
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
 //! - `backend=webgpu|webgl`: GPUI's renderer; by default WebGPU where the browser has it, else WebGL2.
-//! - `page=inputs&state=<state>`: instead of the board, huntaway-editor's page of the React app's inputs (its
-//!   `gallery`), to compare with rust/editor/parity/inputs.html.
+//! - `page=inputs&state=<state>[&a11y=1]`: instead of the board, huntaway-editor's page of the React app's inputs (its
+//!   `gallery`), to compare with rust/editor/parity/inputs.html; `a11y=1` puts the accessibility mirror over it.
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
@@ -204,6 +204,7 @@ pub fn start() {
         _ => {}
     }
     if param("page").as_deref() == Some("inputs") {
+        let mirror = param("a11y").as_deref() == Some("1");
         let state = huntaway_editor::gallery::PageState::parse(&param("state").unwrap_or_default());
         gpui_platform::application_with_web_backend(backend)
             .with_assets(Assets)
@@ -226,6 +227,11 @@ pub fn start() {
                     gpui::px(size.1),
                 );
                 page.update(cx, |page, _| page.on_drawn(mark_drawn));
+                // `&a11y=1`: with the accessibility mirror over it, as the board has (rust/editor/parity/ime.mjs's
+                // `--mirror`: an input method's composition through a field's mirror).
+                if mirror {
+                    a11y::install(cx);
+                }
             });
         return;
     }

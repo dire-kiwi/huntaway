@@ -780,7 +780,9 @@ impl ThreadView {
             self.open.insert(format!("group:{key}"));
         }
         self.show_subagent(None, cx);
-        // Its rows change height: the list measures them again, then it's scrolled to the row.
+        // Its rows change height: the list measures them again, then it's scrolled to the row. A list following its
+        // end would go back there as it's laid out: it stops, until it's scrolled to the end again.
+        self.list.pause_following_tail();
         self.list.remeasure();
         if let Some(ix) = at {
             self.list.scroll_to_reveal_item(ix);
@@ -1203,7 +1205,10 @@ impl Render for ThreadView {
             node = node.attr("data-thread", "items");
         }
         if let Some(id) = self.viewing.clone() {
+            // The thread's keyboard stays here (a press on a row's "Open subagent thread" gave it to the thread): drawn
+            // without it, the focus would be on nothing on the page, and Escape wouldn't go back.
             return root
+                .track_focus(&self.keys)
                 .child(self.render_subagent_thread(&id, window, cx))
                 .a11y(node)
                 .into_any_element();
