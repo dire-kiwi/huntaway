@@ -65,11 +65,18 @@ pub fn start() {
                 }
                 let size = web_sys::window()
                     .map(|w| {
-                        let get = |v: Result<wasm_bindgen::JsValue, _>| v.ok().and_then(|v| v.as_f64()).unwrap_or(900.) as f32;
+                        let get = |v: Result<wasm_bindgen::JsValue, _>| {
+                            v.ok().and_then(|v| v.as_f64()).unwrap_or(900.) as f32
+                        };
                         (get(w.inner_width()), get(w.inner_height()))
                     })
                     .unwrap_or((900., 700.));
-                let page = huntaway_editor::gallery::open_inputs_window(cx, state, gpui::px(size.0), gpui::px(size.1));
+                let page = huntaway_editor::gallery::open_inputs_window(
+                    cx,
+                    state,
+                    gpui::px(size.0),
+                    gpui::px(size.1),
+                );
                 page.update(cx, |page, _| page.on_drawn(mark_drawn));
             });
         return;

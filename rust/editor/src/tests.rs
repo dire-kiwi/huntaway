@@ -434,3 +434,50 @@ fn the_gallery_opens_its_completion(cx: &mut TestAppContext) {
     });
     assert_eq!(open, Some(4));
 }
+
+gpui::actions!(host, [HostSubmit, HostClose]);
+
+/// A dialog around a field, with its own Ctrl+Enter and Escape.
+struct Host {
+    input: Entity<TextInput>,
+    got: Vec<&'static str>,
+}
+
+impl gpui::Render for Host {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{InteractiveElement, ParentElement};
+        gpui::div()
+            .key_context("Host")
+            .on_action(cx.listener(|this, _: &HostSubmit, _, _| this.got.push("submit")))
+            .on_action(cx.listener(|this, _: &HostClose, _, _| this.got.push("close")))
+            .child(self.input.clone())
+    }
+}
+
+#[gpui::test]
+fn keys_the_field_leaves_reach_the_dialog(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        cx.bind_keys([
+            gpui::KeyBinding::new(keys("mod-enter").leak(), HostSubmit, Some("Host")),
+            gpui::KeyBinding::new("escape", HostClose, Some("Host")),
+        ]);
+    });
+    let (host, cx) = cx.add_window_view(|window, cx| Host {
+        input: cx.new(|cx| TextArea::new(window, cx)),
+        got: Vec::new(),
+    });
+    cx.update(|window, cx| {
+        let focus = host.read(cx).input.read(cx).focus_handle_ref().clone();
+        window.focus(&focus, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("a");
+    cx.simulate_keystrokes(&keys("enter mod-enter escape"));
+    let input = host.read_with(cx, |h, _| h.input.clone());
+    assert_eq!(text(&input, cx), "a\n");
+    assert_eq!(
+        host.read_with(cx, |h, _| h.got.clone()),
+        vec!["submit", "close"]
+    );
+}

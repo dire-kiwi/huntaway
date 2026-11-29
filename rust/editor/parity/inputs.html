@@ -57,9 +57,7 @@
 
     <!-- layout/newTask/Editor.tsx: the description, its text drawn by the mirror behind the transparent text area -->
     <div style="position: absolute; left: 40px; top: 152px; width: 560px">
-      <div
-        class="relative rounded-md border border-line bg-panel focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15"
-      >
+      <div class="relative rounded-md border border-line bg-panel focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15">
         <div
           id="mirror"
           aria-hidden="true"
@@ -89,12 +87,7 @@
     </div>
 
     <!-- The description's completion list (Editor.tsx), for ?state=completion -->
-    <div
-      id="list"
-      role="listbox"
-      hidden
-      class="fixed z-10 overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50 w-72"
-    >
+    <div id="list" role="listbox" hidden class="fixed z-10 overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50 w-72">
       <div class="px-2 pt-1 pb-1 text-[10.5px] font-semibold tracking-wider text-faint uppercase">Type, label or command</div>
     </div>
 

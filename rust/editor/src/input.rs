@@ -819,13 +819,7 @@ impl TextInput {
         self.edit(|b| b.replace_range(range, text).is_some(), cx);
     }
 
-    fn enter_key(
-        &mut self,
-        key: Submit,
-        action: EnterKey,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn enter_key(&mut self, key: Submit, action: EnterKey, cx: &mut Context<Self>) {
         // An open completion list takes a plain Enter.
         if key == Submit::Enter && self.menu.is_some() {
             let lit = self.menu.as_ref().map_or(0, |m| m.lit);
@@ -839,24 +833,18 @@ impl TextInput {
             EnterKey::Newline | EnterKey::Emit => cx.emit(InputEvent::Submit(key)),
             EnterKey::Propagate => cx.propagate(),
         }
-        let _ = window;
     }
-    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
-        self.enter_key(Submit::Enter, self.keys.enter, window, cx);
+    fn enter(&mut self, _: &Enter, _: &mut Window, cx: &mut Context<Self>) {
+        self.enter_key(Submit::Enter, self.keys.enter, cx);
     }
-    fn shift_enter(&mut self, _: &ShiftEnter, window: &mut Window, cx: &mut Context<Self>) {
-        self.enter_key(Submit::ShiftEnter, self.keys.shift_enter, window, cx);
+    fn shift_enter(&mut self, _: &ShiftEnter, _: &mut Window, cx: &mut Context<Self>) {
+        self.enter_key(Submit::ShiftEnter, self.keys.shift_enter, cx);
     }
-    fn secondary_enter(&mut self, _: &SecondaryEnter, window: &mut Window, cx: &mut Context<Self>) {
-        self.enter_key(
-            Submit::SecondaryEnter,
-            self.keys.secondary_enter,
-            window,
-            cx,
-        );
+    fn secondary_enter(&mut self, _: &SecondaryEnter, _: &mut Window, cx: &mut Context<Self>) {
+        self.enter_key(Submit::SecondaryEnter, self.keys.secondary_enter, cx);
     }
-    fn alt_enter(&mut self, _: &AltEnter, window: &mut Window, cx: &mut Context<Self>) {
-        self.enter_key(Submit::AltEnter, self.keys.alt_enter, window, cx);
+    fn alt_enter(&mut self, _: &AltEnter, _: &mut Window, cx: &mut Context<Self>) {
+        self.enter_key(Submit::AltEnter, self.keys.alt_enter, cx);
     }
     fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.menu.take() {
