@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString,
     Styled, Window, div, prelude::*, px, relative, rgb,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_protocol::domain::Context as TaskContext;
 use huntaway_widgets::modal::Modal;
 use huntaway_widgets::text::{TextStyles, text_width};
@@ -325,7 +326,16 @@ impl Render for ContextPill {
                                 ),
                         )
                     })
-                    .child(div().text_color(tone).child(model::pill_text(&ctx))),
+                    .child(
+                        div()
+                            .text_color(tone)
+                            .child(huntaway_a11y::text(model::pill_text(&ctx))),
+                    )
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .key("context-pill")
+                            .title(model::summary_title(&ctx, &ago)),
+                    ),
             )
             .children(dialog)
             .into_any_element()

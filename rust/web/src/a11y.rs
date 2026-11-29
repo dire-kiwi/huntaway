@@ -32,11 +32,13 @@ fn paths(tree: &Tree) -> Vec<String> {
             Some(k) => format!("k:{k}"),
             None => {
                 let role = placed.node.role;
-                // A control is kept by what it's called among its siblings, so one that comes in before it (a pill in
-                // front of the tabs) doesn't take its element, which a click aimed at it would then reach.
+                // A control or a run of text is kept by what it's called among its siblings, so one that comes in
+                // before it (a pill in front of the tabs) doesn't take its element, which a click aimed at it would
+                // then reach.
                 let named = matches!(
                     role,
-                    Role::Button
+                    Role::Text
+                        | Role::Button
                         | Role::Link
                         | Role::Tab
                         | Role::MenuItem

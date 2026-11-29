@@ -1252,15 +1252,29 @@ impl TaskView {
                                             .flex_none()
                                             .w(px(*w + 0.001))
                                             .whitespace_nowrap()
-                                            .child(huntaway_a11y::text(SharedString::from(
-                                                tab_label(t),
-                                            ))),
+                                            .child(SharedString::from(tab_label(t))),
                                     ),
                             )
                             .on_click(move |_, _, cx| {
                                 let pick = pick.clone();
                                 this.update(cx, |v, cx| v.select_tab(pick, cx))
-                            }),
+                            })
+                            // A `<button>` of the tab's id (CSS capitalises it), or a workflow tab's name.
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                    .key(format!("tab:{t}"))
+                                    .text(SharedString::from(
+                                        t.strip_prefix("wf:").unwrap_or(t).to_owned(),
+                                    ))
+                                    .attr(
+                                        "class",
+                                        if active {
+                                            "bg-raised text-fg"
+                                        } else {
+                                            "text-muted"
+                                        },
+                                    ),
+                            ),
                     );
                 }
                 bar.into_any_element()
