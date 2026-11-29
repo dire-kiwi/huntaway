@@ -17,6 +17,11 @@
 //   --only <regex>       only the cases whose name matches
 //   --transport <t>      http, ws or both (default both); a case may name its own (`transports`)
 //   --seed               start the TypeScript server with --seed as well as --demo
+//   --fake-desktop       run both hosts with test-server.sh's --fake-desktop (the fake Cua Driver, an unlocked screen),
+//                        and a Cua Driver release on an unreachable port (HUNTAWAY_CUA_DRIVER_RELEASE), never a real one
+//   --fake-docker        run both hosts with test-server.sh's --fake-docker (Spaces on packages/testing's fake Docker,
+//                        each host its own) and one fake spacesd for both (scripts/fake-spacesd.mjs), never this
+//                        machine's Docker
 //   --fail-missing       a method the Rust host doesn't answer yet fails the run too (CI's cases are all answered)
 //   --record <file>      also write the TypeScript side's messages, NDJSON, one {case, transport, sent, got, events} a line
 //   --keep               leave the servers this started running
@@ -39,6 +44,9 @@
 //   made        what the call made on each host, which differs between them: {"<label>": "path"} (a path into its
 //               answer's value, "" for the value itself, as `as` reads them): from then on each host's value there is
 //               "<label>" wherever it appears, in this case's answers and later ones'
+//   until       {at, is, within}: the call is made again (over HTTP, every 200 ms, for at most `within` seconds) until
+//               its answer's value has `is` at path `at` (as `made` reads paths); the last answer is compared. For
+//               what a host does in the background (a Space being made)
 //   events      how many board events the call is to publish (each transport's call): they are taken from a
 //               `board.watch` with `events_only` the run keeps open on each host, and compared with the answer. An event
 //               no case asked for is reported against the case after it (or at the end)
@@ -55,7 +63,7 @@
 // on the Rust host") is reported as missing, apart from the differences. Exits 1 on a difference (or a missing method
 // with --fail-missing, or a known difference that's gone), 2 on bad arguments.
 
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -64,6 +72,8 @@ import { isDeepStrictEqual } from "node:util"
 const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const PATIENCE = 30_000
+/** The Cua Driver release `--fake-desktop` gives both hosts: nothing answers on port 1. */
+const FAKE_CUA_RELEASE = JSON.stringify({ version: "0.0.0-none", url: "http://127.0.0.1:1/no-downloads", bytes: 1, sha256: "0".repeat(64) })
 
 function usage(message) {
   console.error(`${message} (see --help)`)
@@ -88,6 +98,8 @@ function parseArgs(argv) {
     else if (a === "--transport") o.transport = next()
     else if (a === "--record") o.record = next()
     else if (a === "--seed") o.seed = true
+    else if (a === "--fake-desktop") o.fakeDesktop = true
+    else if (a === "--fake-docker") o.fakeDocker = true
     else if (a === "--fail-missing") o.failMissing = true
     else if (a === "--keep") o.keep = true
     else if (a === "--quiet") o.quiet = true
@@ -123,6 +135,22 @@ function readEnv(where) {
   }
   if (!vars.HUNTAWAY_TEST_URL) throw new Error(`no HUNTAWAY_TEST_URL in ${file}`)
   return { url: vars.HUNTAWAY_TEST_URL.replace(/\/+$/, ""), token: vars.HUNTAWAY_TEST_TOKEN ?? "", dataDir: vars.HUNTAWAY_TEST_DATA_DIR, env: file }
+}
+
+/** Starts scripts/fake-spacesd.mjs and answers its port and process once it listens. */
+function startSpacesd() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(root, "scripts/fake-spacesd.mjs")], {
+      stdio: ["ignore", "pipe", "inherit"],
+    })
+    let out = ""
+    child.stdout.on("data", (chunk) => {
+      out += chunk
+      const m = /^port (\d+)$/mu.exec(out)
+      if (m) resolve({ port: Number(m[1]), child })
+    })
+    child.on("exit", (code) => reject(new Error(`fake-spacesd exited (${code})`)))
+  })
 }
 
 /** Starts a test server (test-server.sh with `args`) and answers its env. */
@@ -345,6 +373,15 @@ function valueAt(value, where) {
   return where === "" ? value : lookup(`$v${where.startsWith("[") || where.startsWith(".") ? where : `.${where}`}`, { v: value })
 }
 
+/** Whether an answer has what a case's `until` waits for: `is` at path `at` of its success value. */
+function reached(messages, until) {
+  try {
+    return isDeepStrictEqual(valueAt(successValue(messages), until.at), until.is)
+  } catch {
+    return false
+  }
+}
+
 /** The value an answer's Exit succeeded with, if it did (for `as`). */
 function successValue(messages) {
   const exit = messages.find((m) => m?._tag === "Exit")?.exit
@@ -421,7 +458,12 @@ async function runAll(host, cases, transports) {
       for (const t of (c.transports ?? (c.stream ? ["ws"] : ["http", "ws"])).filter((x) => transports.includes(x))) {
         const id = String(++n)
         try {
-          const r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
+          let r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
+          // `until`: asked again (over HTTP) until what it answers has the value it waits for, or its time is up.
+          for (const end = Date.now() + (c.until?.within ?? 0) * 1000; c.until && !reached(r.messages, c.until) && Date.now() < end;) {
+            await new Promise((resolve) => setTimeout(resolve, 200))
+            r = await overHttp(host, String(++n), call)
+          }
           if (stray.length) r.messages.unshift({ events_before: stray.splice(0) })
           if (c.events) r.messages.push({ events: await watch.take(c.events) })
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, made, ...r })
@@ -568,6 +610,7 @@ async function main() {
   const started = []
   let ts
   let rust
+  const spacesd = o.fakeDocker ? await startSpacesd() : null
   try {
     if (o.ts) {
       ts = readEnv(o.ts)
@@ -579,9 +622,12 @@ async function main() {
       try {
         // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
         const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
-        ts = startServer(["--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+        if (o.fakeDesktop) gh.HUNTAWAY_CUA_DRIVER_RELEASE = FAKE_CUA_RELEASE
+        if (spacesd !== null) gh.HUNTAWAY_FAKE_SPACESD_PORT = String(spacesd.port)
+        const desktop = [...(o.fakeDesktop ? ["--fake-desktop"] : []), ...(o.fakeDocker ? ["--fake-docker"] : [])]
+        ts = startServer(["--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
         started.push(ts)
-        rust = startServer(["--rust", "--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+        rust = startServer(["--rust", "--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
         started.push(rust)
       } finally {
         stopServer(source)
@@ -595,6 +641,7 @@ async function main() {
   } finally {
     if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)
     else for (const h of started) stopServer(h)
+    spacesd?.child.kill()
   }
 }
 

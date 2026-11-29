@@ -12,6 +12,9 @@ huntaway-platform = { path = "../platform" }
 huntaway-board = { path = "../board" }
 huntaway-threads = { path = "../threads" }
 huntaway-runs = { path = "../runs" }
+huntaway-git = { path = "../git" }
+huntaway-flow = { path = "../flow" }
+huntaway-prompts = { path = "../prompts" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -23,6 +26,12 @@ regex = "1"
 futures-util = { version = "0.3", features = ["sink"] }
 getrandom = "0.3"
 url = "2"
+indexmap = "2"
+jiff = "1"
+libc = "0.2"
+unicode-normalization = "0.1"
+# Google's token endpoint, for a connection's check (`TokenClient`; tests give their own).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [dev-dependencies]
 tempfile = "3"

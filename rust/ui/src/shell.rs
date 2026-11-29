@@ -332,6 +332,19 @@ impl Shell {
                 page.update(cx, |p, cx| p.set_profile(profile.clone(), cx));
                 page.into_any_element()
             }
+            // G3.7: the profile's assistant, full width.
+            Route::Assistant { profile } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let app = self.app.read(cx);
+                let (client, router, store) = (
+                    app.client.clone().expect("a client"),
+                    app.router.clone(),
+                    app.store.clone(),
+                );
+                let drawn = self.on_drawn.take();
+                crate::assistant::page(client, router, store, profile, drawn, window, cx)
+                    .into_any_element()
+            }
             Route::Settings { .. } | Route::ProjectSettings { .. } | Route::Host { .. }
                 if self.app.read(cx).client.is_some() =>
             {
@@ -637,14 +650,15 @@ impl Render for Shell {
                 .child(error.unwrap_or_else(|| "Loading the board…".into()))
                 .into_any_element();
         }
-        let settings_route =
-            crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
+        let settings_route = (crate::settings::View::of(&route).is_some()
+            || crate::assistant::route_profile(&route).is_some())
+            && self.app.read(cx).client.is_some();
         let plugin_route =
             matches!(route, Route::Plugin { .. }) && self.app.read(cx).client.is_some();
         if !plugin_route {
             self.plugin_page = None;
         }
-        if !settings_route {
+        if crate::settings::View::of(&route).is_none() {
             self.settings = None;
         }
         if !settings_route
