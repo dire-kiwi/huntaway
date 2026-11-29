@@ -76,6 +76,15 @@ pub enum Role {
     Image,
     /// A picture as React draws one: an `<img>` (its `alt` an attribute).
     Img,
+    /// An icon as React draws one (a lucide `<svg>`, its class an attribute).
+    Svg,
+    /// An HTML table's parts, as React's are (`<tr>`, `<td>`, `<th>`, `<thead>`): the mirror gives a row (and a head)
+    /// its cells' text, a tab between each, as a page's `innerText` reads a table row, and makes no elements for what's
+    /// in a cell but icons.
+    TableRow,
+    TableCell,
+    TableHeaderCell,
+    TableHead,
     Separator,
     ProgressBar,
     Table,
@@ -137,6 +146,11 @@ impl Role {
             ListItem => ("li", None),
             Image => ("div", Some("img")),
             Img => ("img", None),
+            Svg => ("svg", None),
+            TableRow => ("tr", Some("row")),
+            TableCell => ("td", Some("cell")),
+            TableHeaderCell => ("th", Some("columnheader")),
+            TableHead => ("thead", Some("rowgroup")),
             Separator => ("div", Some("separator")),
             ProgressBar => ("div", Some("progressbar")),
             Table => ("div", Some("table")),
@@ -450,11 +464,19 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
 /// isn't inside is closed first: its parent element ended without a [`close`].
 fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
-    let clip = bounds.intersect(&window.content_mask().bounds);
+    let mask = window.content_mask().bounds;
     let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     let group = node.group.take();
     TREE.with(|t| {
         let mut t = t.borrow_mut();
+        // What a scrolled box holds is where it is in the box's content, though it's scrolled out of view, as a
+        // page's elements are: the mirror's box scrolls to them.
+        let scrolled = t.stack.iter().any(|&i| t.nodes[i].node.scroll.is_some());
+        let clip = if scrolled {
+            bounds
+        } else {
+            bounds.intersect(&mask)
+        };
         loop {
             let Some(&top) = t.stack.last() else { break };
             let ends_open = t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds);

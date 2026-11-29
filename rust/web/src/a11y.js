@@ -214,18 +214,7 @@ export function make_mirror(pull, request, draw) {
       r.sel = n.sl
       if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
-    if (!r.field) {
-      const text = n.s ?? null
-      if (text === null) {
-        if (r.text) {
-          r.text.remove()
-          r.text = null
-        }
-      } else if (!r.text) {
-        r.text = doc.createTextNode(text)
-        r.el.insertBefore(r.text, r.el.firstChild)
-      } else if (r.text.data !== text) r.text.data = text
-    }
+    if (!r.field) setText(r, n.s ?? null)
     scroll(r, n)
     r.focused = !!n.f
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
@@ -258,6 +247,18 @@ export function make_mirror(pull, request, draw) {
     r.sy = top
   }
 
+  function setText(r, text) {
+    if (text === null) {
+      if (r.text) {
+        r.text.remove()
+        r.text = null
+      }
+    } else if (!r.text) {
+      r.text = doc.createTextNode(text)
+      r.el.insertBefore(r.text, r.el.firstChild)
+    } else if (r.text.data !== text) r.text.data = text
+  }
+
   function update(json) {
     const tree = JSON.parse(json)
     frame = tree.frame
@@ -265,7 +266,39 @@ export function make_mirror(pull, request, draw) {
     const seen = new Set()
     const cursor = new Map() // parent element -> the child last put in it
     const top = { el: root, x: 0, y: 0, sy: 0, text: null }
-    for (const n of tree.nodes) {
+    // A table's cells (HE-141): what's in a <td> or <th> is its text, not elements of its own (but an icon's <svg>),
+    // and a row's (or a head's) text is its cells', a tab between each, as innerText reads a table row.
+    const cellOf = [] // node index -> the td/th it's in (-1: none)
+    const rowOf = [] // node index -> the tr/thead it's in, or is (-1: none)
+    const cellText = new Map() // td/th index -> its text
+    const own = new Set() // the cells with text of their own
+    for (const [i, n] of tree.nodes.entries()) {
+      const u = n.u
+      const parentTag = u >= 0 ? tree.nodes[u].t : null
+      cellOf[i] = parentTag === "td" || parentTag === "th" ? u : u >= 0 ? cellOf[u] : -1
+      rowOf[i] = n.t === "tr" || n.t === "thead" ? i : u >= 0 ? rowOf[u] : -1
+      // A cell's own text (the view's, as React's innerText reads it) is its text; else what's in it, run together.
+      if ((n.t === "td" || n.t === "th") && n.s != null) {
+        cellText.set(i, n.s)
+        own.add(i)
+        n.s = undefined
+      }
+      if (cellOf[i] >= 0 && n.s && !own.has(cellOf[i])) cellText.set(cellOf[i], (cellText.get(cellOf[i]) ?? "") + n.s)
+    }
+    const rowCells = new Map() // tr/thead index -> its cells' indexes
+    for (const [i, n] of tree.nodes.entries())
+      if ((n.t === "td" || n.t === "th") && n.u >= 0 && rowOf[n.u] >= 0) {
+        const row = rowOf[n.u]
+        if (!rowCells.has(row)) rowCells.set(row, [])
+        rowCells.get(row).push(i)
+      }
+    const rows = []
+    for (const [i, n] of tree.nodes.entries()) {
+      if (cellOf[i] >= 0 && n.t !== "svg") {
+        // In a cell: its text is the cell's; anything in it (an icon) is placed from the cell.
+        placed.push(n.u >= 0 ? placed[n.u] : top)
+        continue
+      }
       let path = n.p
       while (seen.has(path)) path += "'"
       n.p = path
@@ -286,7 +319,9 @@ export function make_mirror(pull, request, draw) {
       if (r.el.parentNode !== parent.el || r.el !== want) parent.el.insertBefore(r.el, want)
       cursor.set(parent.el, r.el)
       placed.push(r)
+      if (rowCells.has(i)) rows.push([r, rowCells.get(i).map((c) => cellText.get(c) ?? "").join("\t")])
     }
+    for (const [r, text] of rows) setText(r, text)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
         r.el.remove()
