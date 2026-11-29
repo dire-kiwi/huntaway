@@ -538,8 +538,21 @@ impl Render for Markdown {
             )
             .relative()
             .w_full()
+            // MarkdownView's `<div className="prose-chat">` (GuideMarkdown's adds `guide-prose`), which checks find
+            // a message's links in.
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr(
+                    "class",
+                    if self.options.guide {
+                        "prose-chat guide-prose"
+                    } else {
+                        "prose-chat"
+                    },
+                ),
+            ))
             .child(watch)
             .child(doc)
+            .child(huntaway_a11y::close())
     }
 }
 

@@ -743,12 +743,10 @@ fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
         .into_any_element()
 }
 
-/// Opens a link of a message: another page in a new tab; a task or a document isn't opened from here yet.
+/// Opens a link of a message: another page in a new tab, a board document in the board; a task isn't opened from here
+/// yet.
 fn open_link(target: &LinkTarget, cx: &mut App) {
-    match target {
-        LinkTarget::Url(url) => cx.open_url(url),
-        other => log::info!("the thread doesn't open {other:?} yet"),
-    }
+    crate::app::open_markdown_link(target, cx)
 }
 
 impl Render for ThreadView {
@@ -820,15 +818,7 @@ impl Render for ThreadView {
                             .a11y(
                                 huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
                                     .attr("data-autoscroll", "")
-                                    .scroll_with(offset, viewport + max, {
-                                        let state = state.clone();
-                                        move |top| {
-                                            state.set_offset_from_scrollbar(gpui::point(
-                                                px(0.),
-                                                px(-top),
-                                            ))
-                                        }
-                                    }),
+                                    .list_scroller(&state),
                             ),
                     )
                     .when_some(thumb, |d, (top, height)| {

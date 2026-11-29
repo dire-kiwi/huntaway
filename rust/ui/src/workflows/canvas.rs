@@ -17,12 +17,13 @@ use huntaway_widgets::theme::{self, tw};
 
 use super::editor::{CANVAS_H, Gesture, Sel, WorkflowEditor};
 use super::geometry::{
-    IN_Y, NODE_W, PORT_H, bend, edge_ends, extent, in_y, ins_of, node_h, out_pos, out_y, outs_of,
-    port_pos, port_y, ports_of,
+    IN_Y, NODE_W, PORT_H, bend, edge_ends, edge_points, extent, in_y, ins_of, node_h, out_pos,
+    out_y, outs_of, port_pos, port_y, ports_of,
 };
 use super::graph::{join_of, node, pos};
 use super::layout::arrange;
-use super::text::{data_label, kind_style, node_text, node_title, own_text, port_label};
+use super::text::{data_label, kind_style, node_text, node_title, own_text, port_label, port_name};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// A painted curve: from, to (window coordinates), colour, width, dashes.
 struct Curve {
@@ -59,6 +60,19 @@ fn size_of(k: f32) -> gpui::Size<f32> {
         width: k,
         height: k,
     }
+}
+
+/// The box round `pts`: min x, min y, max x, max y.
+fn bounds_of(pts: &[(f32, f32)]) -> [f32; 4] {
+    pts.iter().fold(
+        [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ],
+        |[a, b, c, d], (x, y)| [a.min(*x), b.min(*y), c.max(*x), d.max(*y)],
+    )
 }
 
 fn amber_text() -> Hsla {
@@ -119,6 +133,12 @@ impl WorkflowEditor {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scrolled = self.canvas_scroll.offset();
+        if scrolled != gpui::Point::default() {
+            self.view.x += f32::from(scrolled.x);
+            self.view.y += f32::from(scrolled.y);
+            self.canvas_scroll.set_offset(gpui::Point::default());
+        }
         let v = self.view;
         let k = v.k;
         let cell = self.viewport.clone();
@@ -127,11 +147,24 @@ impl WorkflowEditor {
         let g = &self.graph;
 
         let mut curves: Vec<Curve> = Vec::new();
+        // Each line's `data-edge` and the box round its curve (in the viewport's pixels): the mirror's node of it.
+        let mut edge_boxes: Vec<(String, [f32; 4])> = Vec::new();
         for (i, e) in g.edges.iter().enumerate() {
             let Some((x1, y1, x2, y2)) = edge_ends(g, e) else {
                 continue;
             };
             let data = e.input.is_some();
+            let pts: Vec<(f32, f32)> = edge_points(x1, y1, x2, y2)
+                .into_iter()
+                .map(|(x, y)| at(x, y))
+                .collect();
+            edge_boxes.push((
+                match &e.input {
+                    Some(input) => format!("{}.{}->{}.{input}", e.from, e.port, e.to),
+                    None => format!("{}.{}->{}", e.from, e.port, e.to),
+                },
+                bounds_of(&pts),
+            ));
             let on = self.sel == Sel::Edge(i);
             curves.push(Curve {
                 a: at(x1, y1),
@@ -214,13 +247,56 @@ impl WorkflowEditor {
             nodes.push(self.node_view(n, cx));
         }
 
-        let gesture = self.gesture.is_some();
         let me = cx.entity().downgrade();
         let (ext_w, ext_h) = extent(g);
         let _ = (ext_w, ext_h);
+        // React's `translate(x, y) scale(k)` on the canvas's inner box.
+        let transform = format!(
+            "transform: translate({}px, {}px) scale({}); transform-origin: 0 0",
+            v.x, v.y, k
+        );
+        let cut_box = cut.as_ref().filter(|p| p.len() > 1).map(|p| bounds_of(p));
         let background = canvas(
-            move |b: Bounds<Pixels>, _, _| {
+            move |b: Bounds<Pixels>, window, _| {
                 cell.set(Some(b));
+                if huntaway_a11y::enabled() {
+                    let o = b.origin;
+                    // At least a pixel across, as a straight line's box is none.
+                    let rect = |r: [f32; 4]| {
+                        let (w, h) = ((r[2] - r[0]).max(1.), (r[3] - r[1]).max(1.));
+                        let (cx_, cy_) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+                        Bounds::new(
+                            point(o.x + px(cx_ - w / 2.), o.y + px(cy_ - h / 2.)),
+                            size(px(w), px(h)),
+                        )
+                    };
+                    huntaway_a11y::leaf(
+                        Node::new(Role::Generic)
+                            .key("workflow-canvas")
+                            .attr("data-testid", "workflow-canvas")
+                            .attr("style", transform.clone()),
+                        b,
+                        window,
+                    );
+                    for (edge, r) in &edge_boxes {
+                        huntaway_a11y::leaf(
+                            Node::new(Role::Generic)
+                                .key(format!("edge:{edge}"))
+                                .attr("data-edge", edge.clone()),
+                            rect(*r),
+                            window,
+                        );
+                    }
+                    if let Some(r) = cut_box {
+                        huntaway_a11y::leaf(
+                            Node::new(Role::Generic)
+                                .key("workflow-cut")
+                                .attr("data-testid", "workflow-cut"),
+                            rect(r),
+                            window,
+                        );
+                    }
+                }
                 b
             },
             move |_, b, window, _| {
@@ -273,21 +349,20 @@ impl WorkflowEditor {
                         window.paint_path(path, tw::red_400());
                     }
                 }
-                // While a gesture goes on, the pointer's moves and its release anywhere in the window are its.
-                if gesture {
-                    let moved = me.clone();
-                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            let _ = moved.update(cx, |ed, cx| ed.gesture_move(e.position, cx));
-                        }
-                    });
-                    let up = me.clone();
-                    window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            let _ = up.update(cx, |ed, cx| ed.gesture_up(e.position, cx));
-                        }
-                    });
-                }
+                // While a gesture goes on, the pointer's moves and its release anywhere in the window are its. Listened
+                // for in every frame: a press and its release can both come before the frame the press starts.
+                let moved = me.clone();
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        let _ = moved.update(cx, |ed, cx| ed.gesture_move(e.position, cx));
+                    }
+                });
+                let up = me.clone();
+                window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        let _ = up.update(cx, |ed, cx| ed.gesture_up(e.position, cx));
+                    }
+                });
             },
         )
         .absolute()
@@ -356,7 +431,13 @@ impl WorkflowEditor {
                         e.zoom_to(1., None);
                         cx.notify();
                     }))
-                    .child(huntaway_a11y::text(format!("{zoom}%"))),
+                    .child(format!("{zoom}%"))
+                    .a11y(
+                        Node::new(Role::Button)
+                            .text(format!("{zoom}%"))
+                            .title("Back to 100%")
+                            .attr("data-testid", "workflow-zoom"),
+                    ),
             )
             .child(
                 Button::new("workflow-zoom-in")
@@ -479,6 +560,11 @@ impl WorkflowEditor {
             .children(nodes)
             .child(sockets)
             .child(controls)
+            .a11y(
+                Node::new(Role::Generic)
+                    .attr("data-testid", "workflow-viewport")
+                    .scroller(&self.canvas_scroll),
+            )
             .into_any_element()
     }
 
@@ -581,7 +667,7 @@ impl WorkflowEditor {
                                 .min_w_0()
                                 .truncate()
                                 .text_color(theme::fg())
-                                .child(node_title(n)),
+                                .child(huntaway_a11y::text(node_title(n))),
                         )
                         .when(join_of(n) == Some(WorkflowJoin::All), |d| {
                             d.child(
@@ -617,7 +703,7 @@ impl WorkflowEditor {
                     .gap(s(6.))
                     .text_px(11. * k)
                     .text_color(theme::muted())
-                    .child(port_label(Some(n), p))
+                    .child(huntaway_a11y::text(port_label(Some(n), p)))
                     .child(
                         div()
                             .id(SharedString::from(format!("port-{id}-{p}")))
@@ -650,6 +736,11 @@ impl WorkflowEditor {
                                     });
                                     cx.notify();
                                 }),
+                            )
+                            .a11y(
+                                Node::new(Role::Button)
+                                    .name(format!("Connect {}: {}", node_title(n), port_name(p)))
+                                    .attr("data-port", format!("{id}.{p}")),
                             ),
                     ),
             );
@@ -667,7 +758,7 @@ impl WorkflowEditor {
                     .gap(s(6.))
                     .text_px(11. * k)
                     .text_color(amber_text())
-                    .child(data_label(o).to_string())
+                    .child(huntaway_a11y::text(data_label(o).to_string()))
                     .child(
                         div()
                             .id(SharedString::from(format!("out-{id}-{o}")))
@@ -689,6 +780,11 @@ impl WorkflowEditor {
                                     });
                                     cx.notify();
                                 }),
+                            )
+                            .a11y(
+                                Node::new(Role::Button)
+                                    .name(format!("Wire {}: {}", node_title(n), data_label(o)))
+                                    .attr("data-output", format!("{id}.{o}")),
                             ),
                     ),
             );
@@ -717,16 +813,29 @@ impl WorkflowEditor {
                     .text_px(11. * k)
                     .text_color(amber_text())
                     .child(div().flex_none().ml(s(-6.)).size(s(10.)))
-                    .child(div().flex_none().child(data_label(&i).to_string()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(huntaway_a11y::text(data_label(&i).to_string())),
+                    )
                     .child(
                         div()
                             .min_w_0()
                             .truncate()
                             .text_color(theme::faint())
                             .child(huntaway_a11y::text(what)),
-                    ),
+                    )
+                    .a11y(Node::new(Role::Generic).attr("data-input", format!("{id}.{i}"))),
             );
         }
-        outer.child(border).child(el).into_any_element()
+        outer
+            .child(border)
+            .child(el)
+            .a11y(
+                Node::new(Role::Generic)
+                    .key(format!("node:{id}"))
+                    .attr("data-node", id.clone()),
+            )
+            .into_any_element()
     }
 }

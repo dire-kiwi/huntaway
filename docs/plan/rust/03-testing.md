@@ -223,7 +223,10 @@ A task that ports an area lists the TypeScript test files it covers (`tasks/deci
 with its reason. Tables of cases for pure functions (`decide`, `decideFinish`, `merge/decide`, `workflows/graph`, the
 translators) are written as tables in Rust too. `huntaway-testing` gives what `@huntaway/testing` gives: a `TestBoard`
 of the whole server's services on an in-memory database and a temp folder, builders, a git repository with a bare
-remote, a fake agent for service tests, and the fake GitHub's state.
+remote, a fake agent for service tests, and the fake GitHub's state. As built (R9.5), it has the fakes only
+(`fake-codex`, `fake-acp`, `fake-app-server`, `fake-ssh`, with `HUNTAWAY_FAKES=rust` to choose them,
+[01-crates.md](01-crates.md#as-built-in-r95-the-fakes-huntaway-testing)); the helpers stayed in each crate's
+`tests/common`.
 
 ## The UI checks on the GPUI page
 
@@ -252,7 +255,10 @@ A file joins a pairing's job when the task that ports its area makes it pass the
 `apps/web/tests/ui/harness.mjs` takes the pairing from the environment: `HUNTAWAY_TEST_UI=gpui` starts each test
 server with `--ui-dir rust/web/dist` (the GPUI build, which without `?server=` connects to the host that served it) and
 gives `ui-check.mjs` `ui: "gpui"` (`--ui gpui`: WebGPU and WebGL on SwiftShader, and `goto` waits for the mirror's first
-frame, `<body data-a11y>`); `HUNTAWAY_TEST_HOST=rust` adds `--rust`. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
+frame, `<body data-a11y>`, as does a check's own `page.goto` or `reload` of the board in that context: a second tab's
+page compiles the 50 MB wasm again, which took longer than a step's 5 s on a GitHub runner); `HUNTAWAY_TEST_HOST=rust`
+adds `--rust`. A check that fails keeps its server's log (and the fake agent's) beside its screenshot,
+`<tmp>/ui-check-<pid>-<n>-server.log`, which the CI jobs upload with it. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
 runs exactly those files (a name on vitest's command line is a substring filter: `sets.test.mjs` also runs
 `workflowPresets.test.mjs`). `tests/parity/pairings.json` lists each pairing's passing files, and the `ui-pairing` job
 of `.github/workflows/test.yml` runs them for `react-rust`, `gpui-ts` and `gpui-rust` (after `rust-ui`, whose web
@@ -278,9 +284,9 @@ pairing.
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.
-The server serves both builds at `/`: a test server started with `--ui-dir` and `--ui-dir-alt` serves the alternative
-build to a page whose `huntaway_ui` cookie names it (a test-only switch in both servers, R0.5), so routes and
-storage are the same on both pages. For each screen it:
+The server serves both builds at `/`: the GPUI build, and the React app to a page whose `huntaway_ui` cookie is `react`
+(G6.3 built it as the release's switch, not a test-only one: [06-switch.md](06-switch.md#the-ui-the-gpui-build-at--react-behind-a-cookie)),
+so routes and storage can be the same on both pages. For each screen it:
 
 1. Opens both pages at the screen's viewport with the same clock (`page.clock.install`, which the wasm's
    `Date.now` and `performance.now` follow too), `prefers-reduced-motion`, the caret hidden.
@@ -327,8 +333,8 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 ### What R0.5 built, and the calibration
 
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
-of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
-(not built yet, nor `test-server.sh --ui`/`--ui-alt`). The static server answers any path with the page, so both pages
+of its own and pointed at the test server (`?server=…&token=…`; `?fixture=1` with `--fixture`), not the same origin through
+the `huntaway_ui` cookie (which G6.3 built: the React page, A, is opened with `huntaway_ui=react`). The static server answers any path with the page, so both pages
 open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
 position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
 `session` set keys both apps keep alike before they load (the view, the backlog, a board's filters); there is no
@@ -557,15 +563,46 @@ text), measures 5 % to 8 % for that alone. The outside-text measure is the layou
 desktop screens' but where a `why` says what differs (a menu's missing items, a wrap a word sooner, frames a pixel
 lower).
 
+## The switch (R9.5 and G6.3)
+
+The whole verification, run in HE-141 after G6.3 and `huntaway-testing` (30 November 2026), on one checkout, each tool
+starting its own test servers ([06-switch.md](06-switch.md) is how a machine switches):
+
+| Check | Result |
+| --- | --- |
+| `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` | 47 of 50 (23 of 25 files whole). `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` fail as expected (they test the shell's loop, which `HUNTAWAY_IMPL=rust` gives `huntaway-rs`). `runs.test.ts`'s steer failed once: the Rust host wrote a steer twice when a send and the run's start wrote steers at once (fixed: one writer at a time, `RunInput::write_steers`); 6 runs of the file in a row pass since. So 48 of 50, the 2 expected |
+| `node scripts/wire-diff.mjs --fail-missing` | 1069 same, 0 differ, 0 missing, 6 known |
+| `node scripts/mcp-diff.mjs` | 276 same, 0 differ, 0 known |
+| `scripts/folder-swap.sh` | 29 and 27 same (both cases files), 0 differ, both ways |
+| `node scripts/hosts-pairs.mjs` | 4 pairings, 0 steps differ from ts-ts |
+| `tests/parity/runs-flow.sh claude`, `codex`, `acp` | the same, each; `codex` with `HUNTAWAY_FAKES=rust` (rust/testing's fake-codex) too |
+| `tests/parity/runs-swap.sh` (plain and its background round), `--agent codex` (also with `HUNTAWAY_FAKES=rust`), `--review`, `--workflow` | the same, all four ways each |
+| `node scripts/cli-diff.mjs` | 89 same, 0 differ, 3 known (`import-legacy`, `--wizard`, `--completions zsh`) |
+| `node scripts/rehearsal-check.mjs` | all checks pass; 245 of 250 outcomes the same, the 5 others reads the Rust host doesn't serve on a rehearsal: `board.previewStatus` and `projects.systemPrompt` (not ported on either Rust server), `workflows.list`, `workflows.get`, `workflows.runsOfTask` (a read-only server builds no flow area) |
+| `pnpm test:ui` (React on TypeScript) with the GPUI build in rust/web/dist, so the servers serve it at `/` and the harness's `huntaway_ui=react` cookie gets React | 118 of 120 files at once; the other 2 (`workflowPresets`, `learning`: a page still blank, a quiz's turn, at 5 s and 20 s under the load of 120 files) pass run again on their own |
+| `ui-compare.mjs` on `board`, `settings.server`, `settings.shortcuts`, `settings.experiments` | 1.57 %, 0.98 %, 0.88 %, 0.42 % (the new *Use the new UI* switch, on in the GPUI page and off in the React one by design, masked) |
+| By hand: both servers, `/` with no cookie and no `?server=` | the GPUI board, live (a task made over RPC shows); Settings → Experiments → *Use the new UI* off gives the React app (`huntaway_ui=react`), on gives the GPUI one; `test-server.sh --ui react` gives React with no cookie, kept across `restart` |
+
+Not reached: the GPUI+Rust pairing through the suite (G6.3's "done when"): 6 of 120 files, as
+[above](#as-built-the-pairings-g03) (not run again here); each screen's task adds its files. The pairings' harness
+serves the GPUI build with `--ui-dir rust/web/dist`, which with G6.3's servers is the only build there (no `web/`
+beside it), so either cookie gets it.
+
+**The React+Rust pairing**, `HUNTAWAY_IMPL=rust pnpm test:ui` (every file, the React app on the Rust host through the
+launcher): 118 of 120 files, 352 of 354 tests, which `tests/parity/pairings.json`'s `react-rust` now lists (the 109
+above, and `asanaLinks`, `compare`, `confirmErrors`, `githubClone`, `hostPage`, `stacks` and the three workflows files,
+which the hosts' later work made pass). The two that fail need RPCs the Rust host answers `Unavailable`:
+`systemPromptPreview.test.mjs` (`projects.systemPrompt`, the project's prompt preview) and `worktreeSetup.test.mjs`
+(`projects.setupThread`, a folder's setup thread). They are R9.5's "done when" left: the pairing whole once those two
+are ported.
+
 ## Tools for agents
 
 | Tool | Change |
 | --- | --- |
-| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` chooses the build at `/` (`gpui` builds `huntaway-web` with the `web-dev` profile); `--ui-alt` serves the other for `ui-compare.mjs`. `restart` and `stop` as now |
+| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` (G6.3) sets `HUNTAWAY_UI`, the build a page without the `huntaway_ui` cookie gets at `/` (by default the GPUI one where `rust/web/dist` is built, else React; it builds nothing). `restart` and `stop` as now |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
-| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation (built, G0.3) |
-| `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
-| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation |
+| `scripts/ui-check.mjs` | `--ui react\|gpui`: the `huntaway_ui` cookie it opens pages with (G6.3), `react` by default; with `gpui`, WebGPU on SwiftShader and a wait for the mirror after a navigation (built, G0.3) |
 | `scripts/ui-compare.mjs` | New: above. A screen's `touch` (or `--touch`) is a phone's touch screen (G6.1). `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
@@ -598,19 +635,33 @@ Added to `.github/workflows/test.yml`; `green` needs them all.
 | `compare (shard)` | `ui-compare.mjs` over every screen; the diff images and the table uploaded as an artefact |
 
 What R0.5 added: **`rust-ui`** (the X11, Wayland, xkbcommon and fontconfig development packages; `cargo test -p
-huntaway-ui`; `wasm-bindgen` at the lockfile's version; `rust/web/build.sh`, its `dist` uploaded for the next job) and
-**`parity`** (after `rust-ui`: `pnpm build` and the Cranelift `huntaway-rs`; `wire-diff.mjs --fail-missing`;
-`folder-swap.sh`; `ui-compare.mjs --cases` against a `--demo` server in Playwright's Chromium, the table in the run's
-summary and the images as an artefact). `parity` stands for `wire`, `folder` and `compare` above until they are long
-enough to be worth their own runners. `rust-wasm` (the `web` profile and the size budget) and `rust-release` are not
-there yet; `rust-ui`'s web build is `build.sh`'s release one.
+huntaway-ui`; `wasm-bindgen` at the lockfile's version; `rust/web/build.sh`, its `dist` uploaded for the next jobs) and
+**`parity`** (`pnpm build` and the Cranelift `huntaway-rs`; `wire-diff.mjs --fail-missing`; `folder-swap.sh`).
+`parity` stands for `wire` and `folder` above until they are long enough to be worth their own runners. `rust-wasm`
+(the `web` profile and the size budget) and `rust-release` are not there yet; `rust-ui`'s web build is `build.sh`'s
+release one.
+
+**`compare (shard)`** (HE-141's CI fixes): the screens can't share one server, since most need rows of their own (a
+seed, a `--seed` project, the fake agent's threads, a fake Docker), so `scripts/ui-compare-all.mjs` groups the screens
+of `ui-cases.json` by what makes their data (a screen's `seed`, else its kind: `thread.*` on `thread-seed.sh`'s server,
+`learn.*` on `ui-seed-learning.sh`'s, `agents.*` on a `--demo --fake-claude` one, the screens with a `setup` on a
+`--demo --fake-desktop` one with their RPCs called, `board*` and the rest each on a plain `--demo` one), and gives each
+group a fresh TypeScript test server, its seed, then `ui-compare.mjs --only` its screens; `--list` names the groups,
+`--groups` runs some, `--shard i/n` a share of them by their screens. Every server is safe as the agents' rules say:
+agents off or the fakes, `--codex-bin` the fake codex, `packages/testing/bin` first on PATH and `--seed`'s agent config
+an empty folder. A screen takes 5 to 10 s (the whole file, about 200 screens, is 25 minutes on four CPUs), so the job is
+three runners (`--shard 1/3` …), after `rust-ui` for its web build, with `sqlite3`, `tmux` and `clangd` installed for
+the seeds and screens that need them; each uploads its screens' images and table. A screen that is added needs a group
+that takes it: the script stops on a screen none does.
 
 **The browser**: Chromium headless with WebGPU on SwiftShader (`--enable-unsafe-webgpu --enable-features=Vulkan
 --use-vulkan=swiftshader --use-angle=swiftshader`), so both pages are drawn by the same software renderer on every
 runner and a screenshot does not depend on a GPU. If WebGPU on SwiftShader does not run headless, both pages use WebGL2
 (`gpui_wgpu`'s fallback). WebGPU on SwiftShader runs headless on the owner's machine (Chromium 158), and WebGL2 gives
-the same screenshots; on GitHub's runners, with Playwright's Chromium, it is first tried by the `parity` job, which
-cannot be run before the pull request. The same flags are used by agents on this machine.
+the same screenshots. On GitHub's runners the GPUI page draws in Playwright's headless shell with these flags (the
+`ui (gpui-ts)` and `ui (gpui-rust)` jobs' checks pass there); ui-compare's screenshots there, in the runner's
+`/usr/bin/chromium`, are first measured by the `compare` job, which cannot be run before the pull request. The same
+flags are used by agents on this machine.
 
 Native snapshots of single views (`gpui_wgpu`'s headless renderer, a PNG per view state compared with a stored one)
 are possible and are not in CI at first: they need a Vulkan device (lavapipe), and the parity that matters is the

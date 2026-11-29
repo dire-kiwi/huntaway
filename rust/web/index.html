@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- As apps/web/index.html: frames load only the board's own pages (a document's frame navigated elsewhere loads nothing). -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Huntaway</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />

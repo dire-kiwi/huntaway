@@ -2959,6 +2959,7 @@ dependencies = [
  "huntaway-protocol",
  "huntaway-shared",
  "huntaway-store",
+ "huntaway-testing",
  "huntaway-threads",
  "indexmap",
  "libc",
@@ -3374,6 +3375,7 @@ dependencies = [
  "huntaway-runs",
  "huntaway-shared",
  "huntaway-store",
+ "huntaway-testing",
  "huntaway-threads",
  "huntaway-update",
  "regex",
@@ -3439,10 +3441,21 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "gpui",
+ "huntaway-a11y",
  "log",
  "unicode-width",
  "vte",
  "web-time",
+]
+
+[[package]]
+name = "huntaway-testing"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]

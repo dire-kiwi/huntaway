@@ -145,6 +145,26 @@ pub fn page_store(cx: &gpui::App) -> Option<huntaway_client::storage::Store> {
     Some(app.read(cx).store.clone())
 }
 
+/// Goes to `url`, a path of the board's (a link to one of its documents, DocLink's `navigate`), from a view made
+/// without the page's state.
+pub fn page_navigate(url: &str, cx: &mut gpui::App) {
+    let Some(app) = cx.try_global::<Page>().and_then(|p| p.0.upgrade()) else {
+        return;
+    };
+    app.read(cx).router.navigate(url, false);
+    app.update(cx, |_, cx| cx.notify());
+}
+
+/// Opens a link of a Markdown text as MarkdownView's `<a>` does: a board document in the board (DocLink.tsx), any
+/// other address in a new tab.
+pub fn open_markdown_link(target: &huntaway_markdown::LinkTarget, cx: &mut gpui::App) {
+    match target {
+        huntaway_markdown::LinkTarget::Url(url) => cx.open_url(url),
+        huntaway_markdown::LinkTarget::Doc(doc) => page_navigate(&doc.path, cx),
+        other => log::info!("a Markdown text doesn't open {other:?} here yet"),
+    }
+}
+
 /// Opens the narrow layout's sidebar drawer (a page header's menu button, `MenuButton`).
 pub fn open_drawer(cx: &mut gpui::App) {
     let Some(app) = cx.try_global::<Page>().and_then(|p| p.0.upgrade()) else {

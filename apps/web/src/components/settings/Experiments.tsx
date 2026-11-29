@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react"
 import { experimentsAtom } from "@huntaway/client"
 import { EXPERIMENTS, type ExperimentId } from "@huntaway/contracts"
+import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
 import { useBoard } from "../../state/board"
 import { useMutation } from "../../state/mutation"
+import { gpuiBuiltAtom } from "../../state/uiBuild"
 import { ToggleField } from "../ui"
 import { PanelHeading } from "./parts"
 
@@ -36,8 +38,31 @@ export function ExperimentsPanel() {
         {EXPERIMENTS.map((e) => (
           <ToggleField key={e.id} checked={shown.includes(e.id)} onChange={(v) => set(e.id, v)} label={e.name} help={e.description} />
         ))}
+        <NewUiSwitch />
         {error && <p className="text-[12.5px] text-red-400">{error}</p>}
       </div>
     </section>
+  )
+}
+
+/**
+ * G6.3 (docs/plan/rust/06-switch.md): the server gives the GPUI build at `/` unless this browser's `huntaway_ui` cookie
+ * asks for this app, which is kept one release as the way back. Shown when the server has the GPUI build (its
+ * `huntaway_web.js`); switching it on sets the cookie to `gpui` and loads the page again.
+ */
+function NewUiSwitch() {
+  const built = useAtomValue(gpuiBuiltAtom)
+  if (!AsyncResult.isSuccess(built) || !built.value) return null
+  return (
+    <ToggleField
+      checked={false}
+      onChange={(on) => {
+        if (!on) return
+        document.cookie = "huntaway_ui=gpui; path=/; max-age=31536000; samesite=lax"
+        window.location.reload()
+      }}
+      label="Use the new UI"
+      help="The board drawn by the new UI (GPUI, in WebAssembly), in this browser only. Its Settings → Experiments has the switch back to this one, which is kept for one release."
+    />
   )
 }

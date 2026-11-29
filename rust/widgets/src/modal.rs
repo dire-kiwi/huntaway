@@ -33,6 +33,8 @@ struct ModalState {
     before: Option<FocusHandle>,
     /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
     pressed: bool,
+    /// The body's scroll, which its accessibility node follows.
+    body: gpui::ScrollHandle,
 }
 
 /// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
@@ -111,9 +113,11 @@ impl RenderOnce for Modal {
                 focus,
                 before,
                 pressed: false,
+                body: gpui::ScrollHandle::new(),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
+        let body_scroll = state.read(cx).body.clone();
         let narrow = crate::narrow(window);
         let viewport = window.viewport_size();
         // Closing gives the focus back to what had it before the dialog (if it's still there), as it was in the dialog.
@@ -192,14 +196,20 @@ impl RenderOnce for Modal {
             )
             // No taller than the window: what doesn't fit scrolls, under the title.
             .child(
-                div().id("dialog-body").min_h_0().overflow_y_scroll().child(
-                    div()
-                        .p(px(if narrow { 12. } else { 16. }))
-                        .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
-                            d.pb(px((gap - 12.).max(0.)))
-                        })
-                        .children(self.children),
-                ),
+                div()
+                    .id("dialog-body")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&body_scroll)
+                    .child(
+                        div()
+                            .p(px(if narrow { 12. } else { 16. }))
+                            .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
+                                d.pb(px((gap - 12.).max(0.)))
+                            })
+                            .children(self.children),
+                    )
+                    .a11y(Node::new(Role::Generic).scroller(&body_scroll)),
             )
             .children(self.footer.map(|(f, _)| {
                 div()
@@ -265,7 +275,7 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(crate::a11y::text(text.into()))
+        .child(crate::a11y::text(text))
 }
 
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.

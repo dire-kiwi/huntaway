@@ -74,6 +74,8 @@ pub enum Role {
     List,
     ListItem,
     Image,
+    /// A picture the React app draws with `<img>`: its name is its `alt`.
+    Img,
     Separator,
     ProgressBar,
     Table,
@@ -134,6 +136,7 @@ impl Role {
             List => ("ul", None),
             ListItem => ("li", None),
             Image => ("div", Some("img")),
+            Img => ("img", None),
             Separator => ("div", Some("separator")),
             ProgressBar => ("div", Some("progressbar")),
             Table => ("div", Some("table")),
@@ -156,8 +159,6 @@ impl Role {
 pub enum Request {
     /// Give it the keyboard (its mirror was focused).
     Focus,
-    /// Scroll its content to `top` pixels down: its mirror was scrolled (an element scrolled into view in it).
-    ScrollTo { top: f32 },
     /// A text field's text is now `text`, with the selection at `selection` (UTF-16 offsets, as the DOM counts): its
     /// mirror was typed in or filled.
     SetValue {
@@ -195,13 +196,36 @@ pub struct Node {
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
     pub handler: Option<Handler>,
-    /// A scrolling element's offset down (`scrollTop`) and its content's height (`scrollHeight`): its mirror scrolls,
-    /// with what's in it placed where it is in the content (not cut to what shows), so the page's scrolling an
-    /// element into view scrolls the GPUI element ([`Request::ScrollTo`]).
-    pub scroll: Option<(f32, f32)>,
+    /// A scrolled box's scroll: its mirror scrolls with it, and a scroll of the mirror (a check scrolling an element
+    /// into view) scrolls it.
+    pub scroll: Option<Scroller>,
     /// A run of text inside its parent's (a span of a paragraph): its mirror flows inline in its parent's, unplaced,
     /// so the parent's `innerText` reads as the text does.
     pub inline: bool,
+}
+
+/// What a scrolled box scrolls with: a `ScrollHandle` (`track_scroll`) or a `list`'s state.
+#[derive(Clone)]
+pub enum Scroller {
+    Handle(gpui::ScrollHandle),
+    List(gpui::ListState),
+}
+
+impl Scroller {
+    /// How far it's scrolled, as a `ScrollHandle` says it (negative down and right).
+    pub fn offset(&self) -> gpui::Point<Pixels> {
+        match self {
+            Scroller::Handle(h) => h.offset(),
+            Scroller::List(l) => l.scroll_px_offset_for_scrollbar(),
+        }
+    }
+
+    pub fn set_offset(&self, offset: gpui::Point<Pixels>) {
+        match self {
+            Scroller::Handle(h) => h.set_offset(offset),
+            Scroller::List(l) => l.set_offset_from_scrollbar(offset),
+        }
+    }
 }
 
 impl std::fmt::Debug for Node {
@@ -280,6 +304,17 @@ impl Node {
         self.focus = Some(focus.clone());
         self
     }
+    /// A `list` that scrolls with `state`: see [`Node::scroller`].
+    pub fn list_scroller(mut self, state: &gpui::ListState) -> Self {
+        self.scroll = Some(Scroller::List(state.clone()));
+        self
+    }
+    /// A box that scrolls with `handle` (its `track_scroll`).
+    pub fn scroller(mut self, handle: &gpui::ScrollHandle) -> Self {
+        self.scroll = Some(Scroller::Handle(handle.clone()));
+        self
+    }
+
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
         self.handler = Some(Rc::new(f));
         self
@@ -287,32 +322,6 @@ impl Node {
     /// A run of text in its parent's: see [`Node::inline`].
     pub fn inline(mut self) -> Self {
         self.inline = true;
-        self
-    }
-    /// A scrolling element's node: how far `handle`'s element is scrolled down and how tall its content is, and a
-    /// handler that scrolls it to where the page asks ([`Request::ScrollTo`]). Call it after [`Node::handler`].
-    pub fn scrolls(self, handle: &gpui::ScrollHandle) -> Self {
-        let max = f32::from(handle.max_offset().y).max(0.);
-        let top = (-f32::from(handle.offset().y)).clamp(0., max);
-        let height = max + f32::from(handle.bounds().size.height);
-        let handle = handle.clone();
-        self.scroll_with(top, height, move |top| {
-            let max = f32::from(handle.max_offset().y).max(0.);
-            let o = handle.offset();
-            handle.set_offset(gpui::point(o.x, gpui::px(-top.clamp(0., max))));
-        })
-    }
-
-    /// A scrolling element's node from its offset down and its content's height, and `scroll_to`, which scrolls it
-    /// to an offset (a `list`'s state, say). See [`Node::scrolls`].
-    pub fn scroll_with(mut self, top: f32, height: f32, scroll_to: impl Fn(f32) + 'static) -> Self {
-        self.scroll = Some((top, height));
-        self.handler = Some(Rc::new(move |request, window, _| {
-            if let Request::ScrollTo { top } = request {
-                scroll_to(*top);
-                window.refresh();
-            }
-        }));
         self
     }
     /// The name a check finds it by: its name, else its text, else its title.

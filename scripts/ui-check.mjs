@@ -13,9 +13,10 @@
 //   --allow-error <regex>   don't fail on page and console errors that match (repeatable)
 //   --chromium <path>       default $CHROMIUM, else /usr/bin/chromium, else Playwright's own browser
 //                           (`pnpm exec playwright-core install chromium` at the top of the checkout)
-//   --ui gpui               the server serves the GPUI build (rust/web/dist, --ui-dir): the browser gets WebGPU and
-//                           WebGL on SwiftShader, and `goto` waits for the accessibility mirror's first frame, which the
-//                           steps find things in (HE-141)
+//   --ui react|gpui         which UI: the page is opened with that `huntaway_ui` cookie, which picks the build a
+//                           server gives at / (G6.3: the GPUI one unless it says react). Default react. With gpui the
+//                           browser gets WebGPU and WebGL on SwiftShader, and `goto` waits for the accessibility
+//                           mirror's first frame, which the steps find things in (HE-141)
 //
 // Steps (a <target> is a CSS or Playwright selector if it starts with # . [ // or css= text= role= and so on,
 // or tag[...]; anything else is text, matched case-insensitively against what's shown, then against
@@ -154,12 +155,21 @@ export const GPUI_ARGS = [
   "--enable-unsafe-swiftshader",
 ]
 
-/** On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). */
-export const mirrored = (page) => page.waitForFunction(() => Number(document.body?.dataset.a11y) > 0, null, { timeout: 30000 })
+/**
+ * On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). A page
+ * that isn't the GPUI build (one a check routes in itself, as driver.test.mjs does) has no mirror to wait for: the GPUI
+ * page is the one whose script loads huntaway_web.js (rust/web/index.html).
+ */
+export const mirrored = (page) =>
+  page.waitForFunction(
+    () => Number(document.body?.dataset.a11y) > 0 || ![...document.scripts].some((s) => s.textContent.includes("huntaway_web.js")),
+    null,
+    { timeout: 30000 },
+  )
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
- * Options: url, token, size ("1900x1000"), touch (a touch screen), timeout (ms), allowErrors (regexes), chromium (path),
+ * Options: url, token, size ("1900x1000"), touch (a touch screen), ui ("react" or "gpui": the `huntaway_ui` cookie, default react), timeout (ms), allowErrors (regexes), chromium (path),
  * log (function), browser (one from `launch` to open a context of its own in, which `close` closes instead of the browser),
  * onMiss (an async function run each time a way of matching a target finds nothing, for ui-check's own tests).
  */
@@ -168,7 +178,8 @@ export async function open({
   token = "",
   size = "1900x1000",
   touch = false,
-  timeout = 5000,
+  // $HUNTAWAY_UI_STEP_TIMEOUT: CI's GPUI pairings, where the page renders WebGPU in software (SwiftShader) on 4 CPUs.
+  timeout = Number(process.env.HUNTAWAY_UI_STEP_TIMEOUT) || 5000,
   allowErrors = [],
   chromium = defaultChromium(),
   log = console.log,
@@ -181,6 +192,8 @@ export async function open({
   const [width, height] = parseSize(size)
   const browser = shared ?? (await launch(chromium, { ui }))
   const context = await browser.newContext({ viewport: { width, height }, ...(touch && { hasTouch: true, isMobile: true }) })
+  // G6.3: the servers give the GPUI build at / unless the `huntaway_ui` cookie asks for the React app, which steps drive.
+  await context.addCookies([{ name: "huntaway_ui", value: ui, url: base }])
   // Signed in before the app's first script runs, so any page can be opened directly. Init scripts run in
   // every frame, and plans render in a sandboxed frame where touching localStorage throws: only the app's own page.
   if (token)
@@ -198,6 +211,25 @@ export async function open({
     )
   context.setDefaultTimeout(timeout)
   context.setDefaultNavigationTimeout(Math.max(timeout, 15000))
+  if (ui === "gpui") {
+    // On the GPUI page a navigation is done once the mirror has its first frame, as `goto` waits for: the board's wasm
+    // (50 MB) is compiled again in each context, which took over 5 s on a GitHub runner, so a check's own `goto` of
+    // another page (a second tab) gave up on its first element before the page had any. Pages of other origins (a test's
+    // own server) are left as they are.
+    const settled = async (p, nav) => {
+      const r = await nav()
+      if (p.url().startsWith(`${base}/`) || p.url() === base) await mirrored(p)
+      return r
+    }
+    const waits = (p) => {
+      const [goto, reload] = [p.goto.bind(p), p.reload.bind(p)]
+      p.goto = (...a) => settled(p, () => goto(...a))
+      p.reload = (...a) => settled(p, () => reload(...a))
+      return p
+    }
+    const newPage = context.newPage.bind(context)
+    context.newPage = async (...a) => waits(await newPage(...a))
+  }
   const page = await context.newPage()
   const errors = []
   // The app asks every server for its open token (see fetchOpenToken), and only PR previews have one.

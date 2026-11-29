@@ -5,7 +5,7 @@
 //! The page's query string picks what it shows:
 //! - `server=<url>`: the board of a running server, live, over its websocket (`ws(s)://<server>/api/rpc`, with
 //!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the host the page was served by
-//!   (its origin: a host serving this build with `--ui-dir`).
+//!   (its origin, over HTTP(S): a host serves this build at `/`, G6.3).
 //! - `fixture`: the demo board (huntaway-ui's fixture) rather than a server's.
 //! - `token=<token>`: the board token, kept in `ia.token` as the React app keeps it and taken off the URL; without it,
 //!   the kept one, or the one a board started with `--open-token` hands out.
@@ -40,6 +40,7 @@ mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
 mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
+mod panes; // HE-62: the desktop app's own browser panes
 mod push; // R7.11: notifications and Web Push
 mod router;
 mod storage;
@@ -58,9 +59,35 @@ fn params() -> Vec<(String, String)> {
     huntaway_client::route::search_params(&search)
 }
 
+/// G6.3: back to the React app, which the host serves to a page whose `huntaway_ui` cookie says `react`
+/// (Settings → Experiments' "Use the new UI", switched off).
+fn use_old_ui() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if let Some(document) = window.document() {
+        let _ = js_sys::Reflect::set(
+            &document,
+            &"cookie".into(),
+            &"huntaway_ui=react; path=/; max-age=31536000; samesite=lax".into(),
+        );
+    }
+    let _ = window.location().reload();
+}
+
+/// The page's own origin, when it was served over HTTP(S): the host that serves the board at `/`.
+fn own_origin() -> Option<String> {
+    let location = web_sys::window()?.location();
+    let protocol = location.protocol().ok()?;
+    (protocol == "http:" || protocol == "https:")
+        .then(|| location.origin().ok())
+        .flatten()
+}
+
 #[wasm_bindgen(start)]
 pub fn start() {
     gpui_platform::web_init();
+    huntaway_ui::settings::offer_old_ui(use_old_ui); // G6.3
     let params = params();
     let param = |name: &str| {
         params
@@ -78,15 +105,10 @@ pub fn start() {
     // `?token=` once: kept, and taken off the URL (how the desktop shell and shared links sign in).
     let token = auth::initial_token(&store, param("token").as_deref());
     router::take_param("token");
-    // Without `?server=`, the host the page came from (a host serves this build at `/` with `--ui-dir`); `?fixture`
-    // shows the demo board instead.
+    // Without `?server=`, the host the page came from (G6.3: a host serves this build at `/`); `?fixture` shows the
+    // demo board instead.
     let server = param("server")
-        .or_else(|| {
-            param("fixture")
-                .is_none()
-                .then(|| web_sys::window()?.location().origin().ok())
-                .flatten()
-        })
+        .or_else(|| param("fixture").is_none().then(own_origin).flatten())
         .map(|url| huntaway_client::runtime::rpc_ws_url(&url));
     let route = router::router();
     let tab = Rc::new(page::Tab::default());
@@ -402,6 +424,7 @@ fn thread_page(
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
 fn install_frames(cx: &mut gpui::App) {
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
+    huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

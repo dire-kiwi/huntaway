@@ -295,8 +295,14 @@ async fn ui(State(server): State<Arc<Server>>, request: Request) -> Response {
         )
             .into_response();
     }
+    // G6.3: the GPUI build, or the React one behind the `huntaway_ui` cookie.
+    let (react, web, default) = crate::ui::builds_of(&server.config);
     crate::ui::serve(
-        &server.config.ui_root(),
+        &crate::ui::Builds {
+            react: &react,
+            web: &web,
+            default,
+        },
         request.method(),
         &url,
         request.headers(),

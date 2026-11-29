@@ -9,11 +9,12 @@ description = "The terminal that replaces xterm.js: a VT emulator on vte (its gr
 [features]
 # The GPUI view (huntaway-ui turns it on). Without it the crate is the emulator alone, which builds and tests without
 # GPUI (so it is in the workspace's default members, and CI's `cargo test`).
-view = ["dep:gpui", "dep:anyhow"]
+view = ["dep:gpui", "dep:anyhow", "dep:huntaway-a11y"]
 
 [dependencies]
 anyhow = { version = "1", optional = true }
 base64 = "0.22"
+huntaway-a11y = { path = "../a11y", optional = true }
 log = "0.4"
 unicode-width = "0.2"
 vte = { version = "0.15", features = ["ansi"] }
