@@ -8,7 +8,8 @@
 // With --env (test-server.sh's output, as ui-check.mjs takes it), A is the server's web UI at --path, signed in, and B
 // is the GPUI board from --dist (rust/web/dist, built by rust/web/build.sh), served on a free port on 127.0.0.1 and
 // pointed at the same server (?server=…&token=…), so both draw the same tasks at the same time. --fixture shows B's
-// bundled demo board instead (its times are relative to when it was captured, so they differ).
+// bundled demo board instead (`?demo=1`; its times are relative to when it was captured, so they differ). A is opened
+// with the `huntaway_ui=react` cookie, as the server serves the GPUI build at / to a page without it (G6.3).
 //
 // Options:
 //   --out <dir>          where a.png, b.png and diff.png go (default $TMPDIR/ui-compare)
@@ -391,7 +392,7 @@ async function compareScreen(o, env, served, screen) {
   if (env && !o.fixture) {
     query.set("server", env.url)
     query.set("token", env.token)
-  }
+  } else if (!o.b) query.set("demo", "1")
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
   // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.
@@ -412,6 +413,8 @@ async function compareScreen(o, env, served, screen) {
     // Playwright's emulation of it: under that, ResizeObserver's devicePixelContentBoxSize is in CSS pixels, and gpui_web
     // sizes its canvas from it, drawing the board at twice its size in a quarter of the page.
     const context = await browser.newContext(screen.scale === 1 ? { viewport: { width, height } } : { viewport: null })
+    // A is the React page, which the server gives behind the `huntaway_ui` cookie (G6.3; its default is the GPUI build).
+    if (env) await context.addCookies([{ name: "huntaway_ui", value: "react", url: env.url }])
     if (env)
       await context.addInitScript(
         ([token, origin]) => {

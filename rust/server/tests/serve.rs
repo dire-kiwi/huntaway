@@ -56,6 +56,10 @@ fn data_folder(name: &str) -> PathBuf {
     .unwrap();
     std::fs::write(dir.join("ui/assets/app.js"), "console.log(1)").unwrap();
     std::fs::write(dir.join("ui/assets/app.js.br"), "BROTLI").unwrap();
+    // G6.3: the GPUI web build beside it, as a release has them.
+    std::fs::create_dir_all(dir.join("web")).unwrap();
+    std::fs::write(dir.join("web/index.html"), "<title>GPUI</title>").unwrap();
+    std::fs::write(dir.join("web/huntaway_web.js"), "gpui()").unwrap();
     dir
 }
 
@@ -313,9 +317,22 @@ async fn serves_the_http_edge_as_the_ts_server() {
     );
     assert_eq!(preflight.headers()["access-control-max-age"], "86400");
 
+    // G6.3: the GPUI build at `/`, the React app to a page whose `huntaway_ui` cookie asks for it, and each build's
+    // files whichever the page asks for.
+    let gpui = get("/settings", &[("accept", "text/html")]).await.unwrap();
+    assert_eq!(gpui.headers()["vary"], "Cookie");
+    assert_eq!(gpui.text().await.unwrap(), "<title>GPUI</title>");
+    let cookie = ("cookie", "a=1; huntaway_ui=react");
+    let script = get("/huntaway_web.js", &[cookie]).await.unwrap();
+    assert_eq!(script.text().await.unwrap(), "gpui()");
+    let react_asset = get("/assets/app.js", &[]).await.unwrap();
+    assert_eq!(react_asset.text().await.unwrap(), "console.log(1)");
+
     // The UI: the single-page fallback only for a browser and a path without an extension; assets immutable and
     // precompressed; nothing outside the folder.
-    let page = get("/settings", &[("accept", "text/html")]).await.unwrap();
+    let page = get("/settings", &[("accept", "text/html"), cookie])
+        .await
+        .unwrap();
     assert_eq!(page.status().as_u16(), 200);
     assert_eq!(page.headers()["cache-control"], "no-cache");
     assert!(
@@ -342,7 +359,7 @@ async fn serves_the_http_edge_as_the_ts_server() {
         asset.headers()["cache-control"],
         "public, max-age=31536000, immutable"
     );
-    assert_eq!(asset.headers()["vary"], "Accept-Encoding");
+    assert_eq!(asset.headers()["vary"], "Accept-Encoding, Cookie");
     let etag = asset.headers()["etag"].to_str().unwrap().to_owned();
     assert_eq!(asset.text().await.unwrap(), "BROTLI");
     let again = get(

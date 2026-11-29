@@ -3,10 +3,10 @@ import { tmpdir } from "node:os"
 import { brotliCompressSync, gzipSync } from "node:zlib"
 import { NodeHttpServer } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { ConfigProvider, Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
 import { TestPlatform } from "@huntaway/testing"
-import { acceptsEncoding, StaticUi } from "./routes.ts"
+import { acceptsEncoding, cookieUi, StaticUi } from "./routes.ts"
 
 // The built UI's precompressed files (HE-71): the build writes `.br` and `.gz` beside each text file, and the server
 // sends the one the browser accepts, as the file's own type, with its own ETag.
@@ -40,7 +40,7 @@ describe("the UI's precompressed files", () => {
       assert.strictEqual(br.status, 200)
       assert.strictEqual(br.headers["content-encoding"], "br")
       assert.strictEqual(br.headers["content-type"], "text/javascript; charset=utf-8")
-      assert.strictEqual(br.headers["vary"], "Accept-Encoding")
+      assert.strictEqual(br.headers["vary"], "Accept-Encoding, Cookie")
       assert.strictEqual(br.headers["cache-control"], "public, max-age=31536000, immutable")
       assert.strictEqual(br.text, script)
 
@@ -51,7 +51,7 @@ describe("the UI's precompressed files", () => {
 
       const raw = yield* get("/assets/index-abc.js", { "accept-encoding": "identity" })
       assert.strictEqual(raw.headers["content-encoding"], undefined)
-      assert.strictEqual(raw.headers["vary"], "Accept-Encoding")
+      assert.strictEqual(raw.headers["vary"], "Accept-Encoding, Cookie")
       assert.strictEqual(raw.headers["content-length"], String(script.length))
       assert.strictEqual(raw.text, script)
 
@@ -67,7 +67,7 @@ describe("the UI's precompressed files", () => {
       const tag = br.headers["etag"] ?? ""
       const again = yield* get("/assets/index-abc.js", { "accept-encoding": "br", "if-none-match": tag })
       assert.strictEqual(again.status, 304)
-      assert.strictEqual(again.headers["vary"], "Accept-Encoding")
+      assert.strictEqual(again.headers["vary"], "Accept-Encoding, Cookie")
       const other = yield* get("/assets/index-abc.js", { "accept-encoding": "identity", "if-none-match": tag })
       assert.strictEqual(other.status, 200)
       assert.strictEqual(other.headers["content-encoding"], undefined)
@@ -99,5 +99,59 @@ describe("the UI's precompressed files", () => {
     assert.isFalse(acceptsEncoding("gzip;q=0, *", "gzip"))
     assert.isFalse(acceptsEncoding("identity", "br"))
     assert.isFalse(acceptsEncoding(undefined, "br"))
+  })
+})
+
+// G6.3: the GPUI build at `/`, the React app behind the `huntaway_ui` cookie (docs/plan/rust/06-switch.md).
+const release = mkdtempSync(`${tmpdir()}/huntaway-release-`)
+mkdirSync(`${release}/ui/assets`, { recursive: true })
+mkdirSync(`${release}/web`)
+writeFileSync(`${release}/ui/index.html`, "<title>React</title>")
+writeFileSync(`${release}/ui/assets/index-abc.js`, "react()\n")
+writeFileSync(`${release}/web/index.html`, "<title>GPUI</title>")
+writeFileSync(`${release}/web/huntaway_web.js`, "gpui()\n")
+
+const both = (env: Record<string, string> = {}) =>
+  HttpRouter.serve(StaticUi, { disableListenLog: true, disableLogger: true }).pipe(
+    Layer.provideMerge(NodeHttpServer.layerTest),
+    Layer.provideMerge(TestPlatform({ uiDir: `${release}/ui` })),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+  )
+
+describe("the UI switch", () => {
+  it.effect("serves the GPUI build beside the React one, and the React one to a page whose cookie asks", () =>
+    Effect.gen(function* () {
+      const html = { accept: "text/html" }
+      const gpui = yield* get("/board/p1", html)
+      assert.include(gpui.text, "GPUI")
+      assert.strictEqual(gpui.headers["vary"], "Cookie")
+      assert.include((yield* get("/", { ...html, cookie: "a=1; huntaway_ui=gpui" })).text, "GPUI")
+      assert.include((yield* get("/board/p1", { ...html, cookie: "a=1; huntaway_ui=react" })).text, "React")
+      // Each build's files, whichever the page asked for: a page loaded before a switch keeps working.
+      assert.strictEqual((yield* get("/huntaway_web.js", { cookie: "huntaway_ui=react" })).text, "gpui()\n")
+      assert.strictEqual((yield* get("/assets/index-abc.js", {})).text, "react()\n")
+      assert.strictEqual((yield* get("/assets/missing.js", {})).status, 404)
+    }).pipe(Effect.provide(both())),
+  )
+
+  it.effect("makes React the default with HUNTAWAY_UI=react", () =>
+    Effect.gen(function* () {
+      assert.include((yield* get("/", { accept: "text/html" })).text, "React")
+      assert.include((yield* get("/", { accept: "text/html", cookie: "huntaway_ui=gpui" })).text, "GPUI")
+    }).pipe(Effect.provide(both({ HUNTAWAY_UI: "react" }))),
+  )
+
+  it.effect("serves the React app where there is no GPUI build", () =>
+    Effect.gen(function* () {
+      assert.include((yield* get("/", { accept: "text/html", cookie: "huntaway_ui=gpui" })).text, "Huntaway")
+    }).pipe(Effect.provide(served)),
+  )
+
+  it("reads the cookie among others", () => {
+    assert.strictEqual(cookieUi("x=1; huntaway_ui=react; y=2"), "react")
+    assert.strictEqual(cookieUi("huntaway_ui=gpui"), "gpui")
+    assert.strictEqual(cookieUi("huntaway_ui=other"), undefined)
+    assert.strictEqual(cookieUi("my_huntaway_ui=react"), undefined)
+    assert.strictEqual(cookieUi(undefined), undefined)
   })
 })

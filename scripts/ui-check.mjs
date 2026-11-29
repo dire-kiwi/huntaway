@@ -9,6 +9,8 @@
 //   --url <url> --token <t> instead of --env ($HUNTAWAY_TEST_URL and $HUNTAWAY_TEST_TOKEN also work)
 //   --size <w>x<h>          viewport, default 1900x1000 (the Done column is off-screen below about 1900 wide)
 //   --touch                 a touch screen, as a phone or tablet has (pointer: coarse; below 700 wide is the phone layout)
+//   --ui react|gpui         which UI the server gives the page, by its `huntaway_ui` cookie: react (the default, which
+//                           these steps drive) or gpui (the GPUI build, the servers' default at / since G6.3)
 //   --timeout <ms>          for each step, default 5000
 //   --allow-error <regex>   don't fail on page and console errors that match (repeatable)
 //   --chromium <path>       default $CHROMIUM, else /usr/bin/chromium, else Playwright's own browser
@@ -143,7 +145,7 @@ export async function launch(chromium = defaultChromium(), { shell = false } = {
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
- * Options: url, token, size ("1900x1000"), touch (a touch screen), timeout (ms), allowErrors (regexes), chromium (path),
+ * Options: url, token, size ("1900x1000"), touch (a touch screen), ui ("react" or "gpui": the `huntaway_ui` cookie, default react), timeout (ms), allowErrors (regexes), chromium (path),
  * log (function), browser (one from `launch` to open a context of its own in, which `close` closes instead of the browser),
  * onMiss (an async function run each time a way of matching a target finds nothing, for ui-check's own tests).
  */
@@ -152,6 +154,7 @@ export async function open({
   token = "",
   size = "1900x1000",
   touch = false,
+  ui = "react",
   timeout = 5000,
   allowErrors = [],
   chromium = defaultChromium(),
@@ -164,6 +167,8 @@ export async function open({
   const [width, height] = parseSize(size)
   const browser = shared ?? (await launch(chromium))
   const context = await browser.newContext({ viewport: { width, height }, ...(touch && { hasTouch: true, isMobile: true }) })
+  // G6.3: the servers give the GPUI build at / unless the `huntaway_ui` cookie asks for the React app, which steps drive.
+  await context.addCookies([{ name: "huntaway_ui", value: ui, url: base }])
   // Signed in before the app's first script runs, so any page can be opened directly. Init scripts run in
   // every frame, and plans render in a sandboxed frame where touching localStorage throws: only the app's own page.
   if (token)
@@ -367,6 +372,7 @@ function parseArgs(argv) {
     else if (a === "--token") o.token = val()
     else if (a === "--size") o.size = val()
     else if (a === "--touch") o.touch = true
+    else if (a === "--ui") o.ui = val()
     else if (a === "--timeout") o.timeout = Number(val())
     else if (a === "--allow-error") o.allowErrors.push(val())
     else if (a === "--chromium") o.chromium = val()

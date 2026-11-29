@@ -253,9 +253,11 @@ jobs:
   # checkout, in Playwright's Chromium (the runners have no /usr/bin/chromium). Split between three runners, each running
   # 4 files at a time, as the old repository's were: a runner has 4 CPUs and Chromium keeps them busy, and with M6's
   # checks (71 files) all of them on one runner, 8 at a time, timed steps out.
+  # G6.3: with the GPUI web build (rust-ui's artifact) in rust/web/dist, as a release has it, so the test servers serve
+  # it at / and the checks get the React app by the `huntaway_ui=react` cookie the harness (scripts/ui-check.mjs) sets.
   ui:
     name: ui (${{ matrix.shard }}/3)
-    needs: tree
+    needs: [tree, rust-ui]
     if: needs.tree.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -282,6 +284,11 @@ jobs:
       # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
       - name: Rust toolchain
         run: rustup toolchain install
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rust/web/dist
 
       - name: pnpm test:ui
         run: pnpm test:ui --shard=${{ matrix.shard }}/3
