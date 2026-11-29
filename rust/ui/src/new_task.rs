@@ -1213,6 +1213,8 @@ pub struct NewTask {
     draft_key: Option<String>,
     /// The group whose board it's opened on.
     group: Option<String>,
+    /// What `!` and `^` offered when completion was last asked: models coming in ask it again.
+    offered: String,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -1275,6 +1277,7 @@ impl NewTask {
             when_loaded: None,
             draft_key: None,
             group: None,
+            offered: String::new(),
             _subs: subs,
         }
     }
@@ -1799,8 +1802,12 @@ impl Render for NewTask {
             o.facts = Some(facts.clone());
             o.refs = refs;
             drop(o);
-            // The board came in after the text (a page switch's): what's offered at the caret is asked again.
-            if first {
+            // The board came in after the text (a page switch's), or a config's models did: what's offered at the caret
+            // is asked again.
+            let offered = format!("{}|{}", facts.model_vocab.join(","), facts.effort_list.join(","));
+            let again = !first && self.offered != offered;
+            self.offered = offered;
+            if first || again {
                 let source = self.offer.clone();
                 self.input.update(cx, |i, cx| {
                     i.set_completions(
