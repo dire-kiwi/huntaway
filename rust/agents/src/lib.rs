@@ -1,3 +1,9 @@
 //! Huntaway's agent drivers (apps/server/src/agents; docs/plan/07-agents.md, The two drivers; HE-141, R3.2).
+//!
+//! - [`claude`]: Claude Code's launch, its stream-json lines and their translation into thread events, all pure.
+//! - [`rules`]: the approval rules' Claude half (the defaults, the hooks a run is launched with).
+//! - [`json`]: JSON as the TypeScript handles it (numbers as JavaScript writes them, Effect's optional keys).
 
 pub mod claude;
+pub mod json;
+pub mod rules;

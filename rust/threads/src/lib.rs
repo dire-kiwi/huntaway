@@ -30,6 +30,7 @@ use serde_json::{Map, Value};
 /// An event before it is numbered: what the store is given to save (`NewEvent`, a `SavedEvent` without its
 /// `thread_id` and `seq`). It reads and writes as the TypeScript's object: `{"type": "item.added", "item": …}`.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // Most events add an item: boxing it would cost each an allocation.
 pub enum NewEvent {
     ItemAdded {
         item: Item,
