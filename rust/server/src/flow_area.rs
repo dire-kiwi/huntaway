@@ -113,3 +113,77 @@ impl FlowArea {
 pub fn build(server: &Server, runs: &RunsArea) -> Arc<FlowArea> {
     Arc::new(FlowArea::new(server, runs))
 }
+
+/// The reviewers' tool (mcp/tools/review.ts): `submit_review`, in its stub's place on the board's server. Its verdict
+/// is recorded on the reviewer's part of the review (`Reviews::submit`) and acted on when the reviewer's run ends. As
+/// `threadTool` does, null arguments are dropped and a list given as one string is a list of one, before its
+/// parameters are decoded. A workflow step's verdict (6.6) is R7.4's.
+pub fn register_tools(servers: &huntaway_mcp::servers::McpServers, flow: Arc<FlowArea>) {
+    use huntaway_mcp::servers::{RegisteredTool, ToolDef};
+    use huntaway_mcp::tool::{ToolError, own_thread};
+    use serde_json::{Value, json};
+
+    const TOOL: &str = "submit_review";
+    let Some(mut def) = ToolDef::built_in(huntaway_mcp::tool::BOARD_SERVER, TOOL) else {
+        return;
+    };
+    let node = def.params.take();
+    let tool = RegisteredTool::new(def, move |args, caller| {
+        let flow = flow.clone();
+        let node = node.clone();
+        async move {
+            let (run, thread) = own_thread(&caller, TOOL)?;
+            let as_list = |v: Value| match v {
+                Value::String(s) if s.trim().is_empty() => json!([]),
+                Value::String(s) => json!([s]),
+                other => other,
+            };
+            let mut args: serde_json::Map<String, Value> =
+                args.into_iter().filter(|(_, v)| !v.is_null()).collect();
+            for k in ["serious_issues", "minor_issues"] {
+                if let Some(v) = args.remove(k) {
+                    args.insert(k.to_owned(), as_list(v));
+                }
+            }
+            if let Some(node) = &node
+                && let Err(why) = huntaway_mcp::params::decode(node, &Value::Object(args.clone()))
+            {
+                return Err(ToolError::other(format!(
+                    "{TOOL}'s arguments don't fit its schema: {why}"
+                )));
+            }
+            let strings = |k: &str| -> Option<Vec<String>> {
+                args.get(k).and_then(Value::as_array).map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect()
+                })
+            };
+            let submitted = huntaway_flow::review::model::Submitted {
+                verdict: args
+                    .get("verdict")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                summary: args
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                serious_issues: strings("serious_issues").unwrap_or_default(),
+                minor_issues: strings("minor_issues"),
+            };
+            let task = flow
+                .reviews
+                .areas
+                .db
+                .read(|c| huntaway_board::tasks::repo::get(c, &thread.id))
+                .map_err(|e| ToolError::defect(format!("{e:?}")))?
+                .ok_or_else(|| ToolError::other("unknown task"))?;
+            match flow.reviews.submit(&task, &run.id, &submitted).await {
+                Ok((ok, note)) => Ok(json!({ "ok": ok, "note": note })),
+                Err(e) => Err(ToolError::other(e.text())),
+            }
+        }
+    });
+    servers.add(huntaway_mcp::tool::BOARD_SERVER, vec![tool]);
+}

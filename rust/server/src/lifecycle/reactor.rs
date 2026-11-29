@@ -17,6 +17,7 @@ use huntaway_board::Areas;
 use huntaway_board::tasks::checks::merged;
 use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::{Actor, Change, NoteLevel};
+use huntaway_protocol::contracts::TaskKind;
 use huntaway_protocol::domain::Status;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
@@ -164,7 +165,7 @@ pub async fn handle(r: &Reactor, change: Change) {
         Change::TaskChanged {
             before,
             after,
-            cause: _,
+            cause,
             notes,
         } => {
             let Some(task) = after.as_deref().or(before.as_deref()) else {
@@ -201,6 +202,17 @@ pub async fn handle(r: &Reactor, change: Change) {
             {
                 git.restack.reconcile_dependants(a).await;
             }
+            if let Some(flow) = &r.flow {
+                // 4.8: closed without being merged, what merges into it is held; a new target's branch follows it.
+                flow.targets
+                    .task_changed(before.as_deref(), after.as_deref())
+                    .await;
+                // 4.7: a replaced approval settled, the approval card once its summary run ended, and the merge queue
+                // moved on.
+                flow.merges
+                    .task_changed(before.as_deref(), after.as_deref())
+                    .await;
+            }
             // Done: the tasks stacked on it keep where they took its branch up to (4.1).
             if let (Some(after), Some(git)) = (&after, &r.git)
                 && moved
@@ -214,6 +226,22 @@ pub async fn handle(r: &Reactor, change: Change) {
                 && before.as_ref().map(|b| &b.pr_url) != Some(&a.pr_url)
             {
                 git.github.stacks.link(&a.id);
+            }
+            // 4.6: a task that entered In review (or whose run ended there) is reviewed, if a review is due. Not one the
+            // board moved on from In progress, where it was reviewed (HE-66): that review is over, passed or not, and one
+            // that failed or was stopped would only start again.
+            if let (Some(a), Some(flow)) = (&after, &r.flow) {
+                let ended = before.as_ref().is_some_and(|b| b.running) && !a.running;
+                let reviewed = cause == Actor::Board
+                    && before
+                        .as_ref()
+                        .is_some_and(|b| b.status == Status::InProgress && !b.running);
+                if a.kind == TaskKind::Task
+                    && a.status == Status::InReview
+                    && ((moved && !reviewed) || ended)
+                {
+                    flow.reviews.reconcile(&a.id).await;
+                }
             }
             if let Some(flow) = &r.flow {
                 // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written again
@@ -240,13 +268,49 @@ pub async fn handle(r: &Reactor, change: Change) {
                 }
             }
         }
-        // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).
-        Change::RestackAsk { .. }
-        | Change::ReviewFinished { .. }
-        | Change::ReviewDue { .. }
-        | Change::WorkflowWorkDone { .. }
-        | Change::WorkflowRunSettled { .. }
-        | Change::PromptStarted { .. } => {}
+        // 4.8: the board couldn't restack a level: its agent is asked to.
+        Change::RestackAsk { task, text, reason } => {
+            if let Some(flow) = &r.flow {
+                flow.targets.ask_to_restack(&task, &text, &reason).await;
+            }
+        }
+        // 4.6: a reviewer's (or summarizer's) run ended: its part of the review, and once every part has, the review's
+        // outcome (a round of fixes, the task left for the user, or summaries). A workflow step's is R7.4's.
+        Change::ReviewFinished {
+            thread,
+            run,
+            outcome,
+            attention,
+        } => {
+            if let Some(flow) = &r.flow
+                && let Err(e) = flow
+                    .reviews
+                    .finished(
+                        &thread,
+                        &run,
+                        &huntaway_flow::review::reviews::outcome_of(&outcome),
+                        attention.as_deref(),
+                    )
+                    .await
+            {
+                tracing::error!(module = "reactor", "thread={thread} a review's part ending: {e:?}");
+            }
+        }
+        // 4.6: a task's agent finished with a review due, the task left in In progress for it (HE-66).
+        Change::ReviewDue { task } => {
+            if let Some(flow) = &r.flow {
+                flow.reviews.held(&task).await;
+            }
+        }
+        // 4.6: the agent is changing the work under review: its review and summaries in progress stop (a workflow's
+        // runs with R7.4).
+        Change::PromptStarted { task, .. } => {
+            if let Some(flow) = &r.flow {
+                flow.reviews.supersede(&task).await;
+            }
+        }
+        // Workflows (R7.4).
+        Change::WorkflowWorkDone { .. } | Change::WorkflowRunSettled { .. } => {}
         // R5.3: a project's preview template changed: its tasks' previews of their pull requests follow it.
         Change::ProjectChanged { before, after } => {
             if let Some(git) = &r.git

@@ -22,7 +22,15 @@ pub async fn run(
     match runs {
         Some(runs) => {
             runs.runs.reattach().await;
+            // 4.7: the merges queued when the server stopped start where their lanes are free.
+            if let Some(flow) = flow {
+                flow.merges.reconcile_all().await;
+            }
             runs.runs.start_unblocked(None).await;
+            // 4.6: reviews and summaries left running whose threads have no run going end as their runs did.
+            if let Some(flow) = flow {
+                flow.reviews.reconcile_all().await;
+            }
         }
         None => {
             if let Err(e) = areas.dependencies_reconcile(None) {
