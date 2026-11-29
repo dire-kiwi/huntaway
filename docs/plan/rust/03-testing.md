@@ -41,21 +41,17 @@ values of the `ignore` keys (`boot`, `boot_id`, `started_at`, `fiberId`). Sequen
 prints the call and each path where the answers part, both values, and fails. A stream is taken over the websocket
 only: over HTTP both hosts answer only when the stream ends.
 
-Cases that write (R2.2 on, `tests/parity/wire-writes-*.json`) make rows on each host, so: a payload string starting
-with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers normalise
-back; `"<uuid>"` among the `ignore` keys reads every UUID in a string as `<uuid>` (the ids a write makes, and the
-folders named for them), with `id` and the times (`created_at`, `archived_at`) ignored as keys; and a stream case's
-`as` keeps the values of the chunks it took, so `board.watch` with `events_only` before the writes gives its `hello`
-(`$hello[0].boot`, `$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes
-made, compared like any answer (`seq` ignored: the hosts' numbers differ by what each emitted at startup). A write
-runs over HTTP only (`transports`), its refusals over both.
-
-Writes (R2.4's `tests/parity/wire-writes-pens.json`, the first): a case that writes names one transport
-(`"transports": ["http"]`), so it runs once on each host, and its file ignores the keys of what each host makes on its
-own (`id`, `created_at`, `updated_at`, `last_activity_at`, `thread_id`, an attachment's `path`). What the writes told
-the boards is compared too: `board.watch` with `events_only` first, `as` keeping its chunks' values (a stream's `as` is
-those), and at the end `board.watch` with `since` that hello's `boot` and `seq`, whose first chunk is every event since
-(each host's tail keeps the latest event per entity, so a task's events made and deleted read as its `task_deleted`).
+Cases that write (R2.2 to R2.4: the cases named `projects writes: …`, `pens writes: …` and `tasks writes: …`, after
+the reads in `wire-cases.json`, so their rows don't change what the reads see) make rows on each host, so: a payload
+string starting with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers
+normalise back; each write case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
+`updated_at`, `last_activity_at`, `done_at`, `archived_at`, a pen's `thread_id`, an attachment's `path`, `seq`), and
+`"<uuid>"`, which reads every UUID in a string as `<uuid>` (the ids a write makes, those it links to, and the folders
+named for them); a write names one transport (`"transports": ["http"]`), so it runs once on each host, its refusals
+over both. What the writes told the boards is compared too: a stream case's `as` keeps the values of the chunks it
+took, so `board.watch` with `events_only` before an area's writes gives its `hello` (`$hello[0].boot`,
+`$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
+answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
 A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the

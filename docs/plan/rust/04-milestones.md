@@ -86,8 +86,8 @@ git facts again as the TypeScript does. Not served yet (`Unavailable`, "<method>
 `projects.removeMergedWorktrees` (R5), `projects.systemPrompt` (prompts, R3) and `projects.setupThread` (runs, R3).
 The profile checks the projects area uses (`blank`, reviewers, the GitHub account, config ids, `removeUnusedDir`,
 `usedPaths`) are in `projects::checks` and `projects::repo` until `huntaway-board::profiles` (R2.1) takes them.
-Checked by Projects.test.ts's cases (`rust/board/src/projects/tests.rs`) and `tests/parity/wire-writes-projects.json`
-(70 calls the same on both hosts, the writes' `board.watch` events included).
+Checked by Projects.test.ts's cases (`rust/board/src/projects/tests.rs`) and the `projects writes:` cases of
+`tests/parity/wire-cases.json` (70 calls the same on both hosts, the writes' `board.watch` events included).
 
 ## R3: threads and Claude runs
 
