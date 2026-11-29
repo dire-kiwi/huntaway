@@ -208,7 +208,11 @@ impl LaunchFacts {
     /// whose workspace isn't its own.
     pub async fn workspace_of(&self, task: &Task) -> Option<String> {
         let l = self.assistant()?;
-        l.workspace(task, false, None).await.ok().flatten().map(|w| w.cwd)
+        l.workspace(task, false, None)
+            .await
+            .ok()
+            .flatten()
+            .map(|w| w.cwd)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -590,7 +594,10 @@ impl LaunchFacts {
         // 6.7: the assistant and its routine threads work in its workspace, with its memory.
         let launcher = self.assistant();
         let workspace = match &launcher {
-            Some(l) => l.workspace(&task, compact, Some(text)).await.map_err(LaunchFailed)?,
+            Some(l) => l
+                .workspace(&task, compact, Some(text))
+                .await
+                .map_err(LaunchFailed)?,
             None => None,
         };
         let cwd = match &workspace {

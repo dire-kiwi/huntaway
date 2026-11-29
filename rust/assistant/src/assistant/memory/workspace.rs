@@ -405,12 +405,7 @@ impl Git {
         self.ok(
             dir,
             who,
-            &[
-                "add",
-                "-A",
-                "--pathspec-from-file=-",
-                "--pathspec-file-nul",
-            ],
+            &["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
             Some(stdin),
         )
         .await?;
@@ -545,13 +540,17 @@ impl Git {
 }
 
 fn too_big(dir: &str, rel: &str) -> bool {
-    lstat(&format!("{dir}/{rel}")).is_some_and(|m| m.file_type().is_file() && m.len() > MAX_COMMITTED)
+    lstat(&format!("{dir}/{rel}"))
+        .is_some_and(|m| m.file_type().is_file() && m.len() > MAX_COMMITTED)
 }
 
 /// Whether `rel` is in a repository in the workspace (a folder on the way has a `.git`), whose files the history
 /// leaves out.
 fn in_nested_repo(dir: &str, rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').filter(|c| !c.is_empty() && *c != ".").collect();
+    let parts: Vec<&str> = rel
+        .split('/')
+        .filter(|c| !c.is_empty() && *c != ".")
+        .collect();
     let mut p = dir.to_owned();
     for c in parts.iter().take(parts.len().saturating_sub(1)) {
         p = format!("{p}/{c}");

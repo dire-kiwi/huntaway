@@ -71,7 +71,8 @@ impl AssistantLauncher for Launcher {
         message: Option<&'a str>,
     ) -> huntaway_runs::output::BoxFuture<'a, Result<Option<WorkspaceRun>, String>> {
         Box::pin(async move {
-            let refused = |e: huntaway_board::Fail| format!("the assistant's workspace: {}", reason_of(&e));
+            let refused =
+                |e: huntaway_board::Fail| format!("the assistant's workspace: {}", reason_of(&e));
             let Some(owner) = self.assistant.whose_workspace(task).map_err(refused)? else {
                 return Ok(None);
             };
@@ -127,7 +128,11 @@ impl TurnHook for Turns {
         Box::pin(async {})
     }
 
-    fn turn_ended(&self, task: String, compact: Option<bool>) -> huntaway_runs::requests::BoxFuture {
+    fn turn_ended(
+        &self,
+        task: String,
+        compact: Option<bool>,
+    ) -> huntaway_runs::requests::BoxFuture {
         let assistant = self.assistant.clone();
         let events = self.events.clone();
         Box::pin(async move {

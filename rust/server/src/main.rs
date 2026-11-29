@@ -312,11 +312,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // cards now and every 30 s (`Connections.watcher`).
     let assistant = server.assistant().clone();
     assistant.register(&server, &runs);
-    huntaway_mcp::board::connections::register(
-        &mcp.servers,
-        &tools,
-        assistant.connections.clone(),
-    );
+    huntaway_mcp::board::connections::register(&mcp.servers, &tools, assistant.connections.clone());
     let _connections = assistant.connections.spawn_watcher();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();

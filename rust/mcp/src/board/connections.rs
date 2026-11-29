@@ -27,13 +27,20 @@ fn checked(
     b: &Board,
     args: &Map<String, Value>,
     caller: &Caller,
-) -> Result<(huntaway_runs::Run, huntaway_protocol::contracts::Task, String), ToolError> {
+) -> Result<
+    (
+        huntaway_runs::Run,
+        huntaway_protocol::contracts::Task,
+        String,
+    ),
+    ToolError,
+> {
     let (run, t) = b.own_thread(caller, "request_connection")?;
     let parent = match &t.parent_id {
-        Some(p) => b
-            .db
-            .read(|c| huntaway_board::tasks::repo::get(c, p))
-            .map_err(super::common::told)?,
+        Some(p) => {
+            b.db.read(|c| huntaway_board::tasks::repo::get(c, p))
+                .map_err(super::common::told)?
+        }
         None => None,
     };
     if owner(&t, parent.as_ref()).is_none() {
@@ -115,7 +122,13 @@ pub fn register(servers: &McpServers, board: &Arc<Board>, connections: Arc<Conne
                     )
                     .map_err(|e| ToolError::other(e.to_string()))?;
                 connections
-                    .ask(&t.id, &caller.call_id, kind, &reason, now.problem.as_deref())
+                    .ask(
+                        &t.id,
+                        &caller.call_id,
+                        kind,
+                        &reason,
+                        now.problem.as_deref(),
+                    )
                     .map_err(|_| ToolError::other("unknown task"))?;
                 Ok(tool_result(
                     false,

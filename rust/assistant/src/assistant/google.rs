@@ -62,7 +62,11 @@ const NEEDED: [(&str, &[&str]); 3] = [
 pub fn missing_scopes(scopes: &[String]) -> Vec<String> {
     NEEDED
         .iter()
-        .filter(|(s, broader)| !scopes.iter().any(|g| g == s || broader.contains(&g.as_str())))
+        .filter(|(s, broader)| {
+            !scopes
+                .iter()
+                .any(|g| g == s || broader.contains(&g.as_str()))
+        })
         .map(|(s, _)| s.to_string())
         .collect()
 }
@@ -112,7 +116,10 @@ pub fn account_of(file: &str) -> Option<String> {
     while i < bytes.len() {
         if bytes[i] == b'%'
             && i + 3 <= bytes.len()
-            && let Ok(h) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16)
+            && let Ok(h) = u8::from_str_radix(
+                std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"),
+                16,
+            )
             && bytes[i + 1].is_ascii_hexdigit()
             && bytes[i + 2].is_ascii_hexdigit()
         {
@@ -140,10 +147,19 @@ fn credentials(text: &str) -> Option<Credentials> {
     serde_json::from_str(text).ok()
 }
 
-fn account_from(email: String, file: String, private: bool, c: Option<&Credentials>) -> GoogleAccount {
+fn account_from(
+    email: String,
+    file: String,
+    private: bool,
+    c: Option<&Credentials>,
+) -> GoogleAccount {
     let scopes: Vec<String> = c
         .and_then(|c| c.scopes.as_ref())
-        .map(|s| s.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+        .map(|s| {
+            s.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     GoogleAccount {
         email,
@@ -362,7 +378,9 @@ fn form_urlencoded(form: &[(String, String)]) -> String {
         let mut out = String::new();
         for b in s.bytes() {
             match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => out.push(b as char),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                    out.push(b as char)
+                }
                 b' ' => out.push('+'),
                 _ => out += &format!("%{b:02X}"),
             }
@@ -437,7 +455,9 @@ impl Google {
         GoogleFile {
             path: p.to_owned(),
             exists: m.as_ref().is_some_and(|m| m.is_file()),
-            private: m.as_ref().is_some_and(|m| m.permissions().mode() & 0o077 == 0),
+            private: m
+                .as_ref()
+                .is_some_and(|m| m.permissions().mode() & 0o077 == 0),
         }
     }
 
@@ -570,7 +590,8 @@ impl Google {
             ("client_secret".into(), secret),
             ("grant_type".into(), "refresh_token".into()),
         ];
-        let refused = |e: String| format!("Google turned its refresh token away: sign in again: {e}");
+        let refused =
+            |e: String| format!("Google turned its refresh token away: sign in again: {e}");
         let (status, body) = self.token.post(&uri, form).await.map_err(refused)?;
         let answered = serde_json::from_str::<Value>(&body).is_ok_and(|v| v.is_object());
         if (200..300).contains(&status) && answered {
@@ -636,10 +657,12 @@ impl Google {
                 });
                 if let Err(e) = added {
                     return Err(match e {
-                        Fail::Defect(d) if d.contains("UNIQUE") => Fail::Error(RpcError::Unavailable {
-                            what: "google server".into(),
-                            reason: format!("there's an MCP server named {SERVER} already"),
-                        }),
+                        Fail::Defect(d) if d.contains("UNIQUE") => {
+                            Fail::Error(RpcError::Unavailable {
+                                what: "google server".into(),
+                                reason: format!("there's an MCP server named {SERVER} already"),
+                            })
+                        }
                         e => e,
                     });
                 }
@@ -697,7 +720,16 @@ mod tests {
         assert_eq!(c["command"], "uvx");
         assert_eq!(
             c["args"],
-            json!([PACKAGE, "--single-user", "--tools", "gmail", "calendar", "drive", "--tool-tier", "extended"])
+            json!([
+                PACKAGE,
+                "--single-user",
+                "--tools",
+                "gmail",
+                "calendar",
+                "drive",
+                "--tool-tier",
+                "extended"
+            ])
         );
         assert_eq!(c["env"][EMAIL_ENV], "sam@example.com");
         assert_eq!(
@@ -708,13 +740,20 @@ mod tests {
             c["env"][CREDENTIALS_ENV],
             "/home/sam/.google_workspace_mcp/credentials"
         );
-        assert!(server_config("/home/sam", None)["env"].get(EMAIL_ENV).is_none());
+        assert!(
+            server_config("/home/sam", None)["env"]
+                .get(EMAIL_ENV)
+                .is_none()
+        );
     }
 
     #[test]
     fn a_token_endpoints_refusal_is_told() {
         assert_eq!(
-            token_error(400, r#"{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}"#),
+            token_error(
+                400,
+                r#"{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}"#
+            ),
             "Google said 400 (invalid_grant: Token has been expired or revoked.)"
         );
         assert_eq!(token_error(500, "oops"), "Google said 500");

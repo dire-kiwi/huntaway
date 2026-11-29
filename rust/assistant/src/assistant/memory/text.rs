@@ -514,10 +514,7 @@ mod tests {
             gitlinks("100644 aa 0\tUSER.md\x00160000 bb 0\tclone\x00"),
             vec!["clone"]
         );
-        assert_eq!(
-            changed_message(&["a".into(), "b".into()]),
-            "Update a, b"
-        );
+        assert_eq!(changed_message(&["a".into(), "b".into()]), "Update a, b");
         let six: Vec<String> = ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec();
         assert_eq!(changed_message(&six), "Update a, b, c, d and 2 more");
     }

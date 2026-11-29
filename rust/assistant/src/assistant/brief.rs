@@ -11,7 +11,9 @@ use huntaway_board::Fail;
 use huntaway_flow::automations::Automations;
 use huntaway_flow::automations::service::Owner;
 use huntaway_prompts::texts::memory::MEMORY_FILE;
-use huntaway_protocol::contracts::{Automation, BriefFeedback, BriefRating, NewAutomation, Weekday};
+use huntaway_protocol::contracts::{
+    Automation, BriefFeedback, BriefRating, NewAutomation, Weekday,
+};
 use huntaway_protocol::errors::RpcError;
 use serde_json::json;
 
@@ -65,10 +67,7 @@ Rules for this run:
 
 fn cut(t: &str, max: usize) -> String {
     if t.chars().count() > max {
-        format!(
-            "{}…",
-            t.chars().take(max).collect::<String>().trim_end()
-        )
+        format!("{}…", t.chars().take(max).collect::<String>().trim_end())
     } else {
         t.to_owned()
     }
@@ -322,7 +321,9 @@ impl Brief {
         } else {
             at
         };
-        let days = weekdays.filter(|w| !w.is_empty()).unwrap_or(&check_in::WEEKDAYS);
+        let days = weekdays
+            .filter(|w| !w.is_empty())
+            .unwrap_or(&check_in::WEEKDAYS);
         self.add_routine(profile, &check_in::routine(&at, days, google))
     }
 
@@ -354,7 +355,11 @@ impl Brief {
         } else {
             format!(
                 "Rate the morning brief: {} {kind}: {topic}",
-                if rating == BriefRating::Up { "more" } else { "less" }
+                if rating == BriefRating::Up {
+                    "more"
+                } else {
+                    "less"
+                }
             )
         };
         // Read, changed and committed under the workspace's lock, so two ratings at once (or an edit) both land.
@@ -380,11 +385,34 @@ mod tests {
     #[test]
     fn a_rating_goes_under_its_heading_once() {
         let mem = "# Memory\n\n<!-- note -->\n- The cat is called Mog\n";
-        let one = apply(mem, BriefRating::Up, "mail", "Newsletters from Substack", "2026-11-04");
+        let one = apply(
+            mem,
+            BriefRating::Up,
+            "mail",
+            "Newsletters from Substack",
+            "2026-11-04",
+        );
         assert!(one.starts_with("# Memory\n\n<!-- note -->\n- The cat is called Mog\n\n## Morning brief preferences\n\n<!-- Your ratings"), "{one}");
-        assert!(one.ends_with("-->\n\n- More like this — mail: Newsletters from Substack (rated 2026-11-04)\n"), "{one}");
-        let two = apply(&one, BriefRating::Down, "calendar", "1:1s with Sam", "2026-11-04");
-        let three = apply(&two, BriefRating::Down, "mail", "newsletters from substack", "2026-11-05");
+        assert!(
+            one.ends_with(
+                "-->\n\n- More like this — mail: Newsletters from Substack (rated 2026-11-04)\n"
+            ),
+            "{one}"
+        );
+        let two = apply(
+            &one,
+            BriefRating::Down,
+            "calendar",
+            "1:1s with Sam",
+            "2026-11-04",
+        );
+        let three = apply(
+            &two,
+            BriefRating::Down,
+            "mail",
+            "newsletters from substack",
+            "2026-11-05",
+        );
         let rated: Vec<&str> = three
             .split('\n')
             .filter(|l| l.starts_with("- ") && l.contains(" — "))
@@ -398,16 +426,34 @@ mod tests {
         );
         assert_eq!(three.matches(HEADING).count(), 1);
         assert!(three.contains("- The cat is called Mog"));
-        let four = apply(&three, BriefRating::Clear, "calendar", "1:1s with Sam", "2026-11-05");
+        let four = apply(
+            &three,
+            BriefRating::Clear,
+            "calendar",
+            "1:1s with Sam",
+            "2026-11-05",
+        );
         assert!(!four.contains("1:1s with Sam") && four.contains("newsletters from substack"));
         let between = "# Memory\n\n## Morning brief preferences\n\nKeep it short.\n- More like this — board: Reviews (rated 2026-11-01)\n\n## People\n- Sam is my manager\n";
         assert_eq!(
-            apply(between, BriefRating::Up, "drive", "Budget sheet", "2026-11-04"),
+            apply(
+                between,
+                BriefRating::Up,
+                "drive",
+                "Budget sheet",
+                "2026-11-04"
+            ),
             "# Memory\n\n## Morning brief preferences\n\nKeep it short.\n\n- More like this — board: Reviews (rated 2026-11-01)\n- More like this — drive: Budget sheet (rated 2026-11-04)\n\n## People\n- Sam is my manager\n"
         );
         let mut text = String::new();
         for i in 0..MAX_LINES + 5 {
-            text = apply(&text, BriefRating::Up, "mail", &format!("Topic {i}"), "2026-11-04");
+            text = apply(
+                &text,
+                BriefRating::Up,
+                "mail",
+                &format!("Topic {i}"),
+                "2026-11-04",
+            );
         }
         assert_eq!(
             text.split('\n')
@@ -443,7 +489,9 @@ mod tests {
             "m=\"${HUNTAWAY_MINUTES_SINCE_USER_MESSAGE:-}\"; if [ -n \"$m\" ] && [ \"$m\" -lt 20 ]; then echo \"you messaged the assistant $m min ago\"; exit 1; fi"
         );
         let m = check_in::message(false);
-        assert!(m.starts_with("Check in on the user's work ({{now}}).\n\nLast check-in: {{last_run}}."));
+        assert!(
+            m.starts_with("Check in on the user's work ({{now}}).\n\nLast check-in: {{last_run}}.")
+        );
         assert!(!m.contains("{{google}}") && m.ends_with("anything else.\n"));
         assert!(check_in::message(true).contains("Google ({{google}})"));
     }

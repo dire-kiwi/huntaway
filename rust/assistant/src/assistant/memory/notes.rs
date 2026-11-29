@@ -24,10 +24,13 @@ fn log_name(name: &str) -> bool {
     let b = name.as_bytes();
     b.len() == 13
         && name.ends_with(".md")
-        && b[..10]
-            .iter()
-            .enumerate()
-            .all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+        && b[..10].iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
 }
 
 /// Whether `rel` is a daily log: `memory/YYYY-MM-DD.md`.
@@ -62,7 +65,11 @@ fn uncommented(s: &str) -> String {
     for (i, c) in s.char_indices() {
         if c == '#' && prev_space {
             // The match starts at the whitespace before it, or at the start.
-            cut = Some(if i == 0 { 0 } else { s[..i].char_indices().last().map_or(0, |(j, _)| j) });
+            cut = Some(if i == 0 {
+                0
+            } else {
+                s[..i].char_indices().last().map_or(0, |(j, _)| j)
+            });
             break;
         }
         prev_space = c.is_whitespace();
@@ -202,8 +209,7 @@ pub fn split_frontmatter(text: &str) -> (Option<HashMap<String, Value>>, String)
         };
         if value.starts_with('>') || value.starts_with('|') {
             let mut block = vec![];
-            while i + 1 < ls.len() && (ls[i + 1].trim().is_empty() || indent_of(ls[i + 1]) > ind)
-            {
+            while i + 1 < ls.len() && (ls[i + 1].trim().is_empty() || indent_of(ls[i + 1]) > ind) {
                 i += 1;
                 block.push(ls[i].trim());
             }
@@ -328,7 +334,11 @@ pub fn parse_note(rel: &str, text: &str) -> Option<(Note, String)> {
     Some((
         Note {
             rel: rel.to_owned(),
-            name: if name.is_empty() { base.to_owned() } else { name },
+            name: if name.is_empty() {
+                base.to_owned()
+            } else {
+                name
+            },
             description,
             kind: NOTE_TYPES.contains(&kind.as_str()).then_some(kind),
             keywords,
@@ -458,8 +468,11 @@ mod tests {
     #[test]
     fn a_type_that_isnt_one_of_the_four_is_none() {
         for t in ["user", "feedback", "project", "reference"] {
-            let (n, _) =
-                parse_note("memory/a.md", &format!("---\nkeywords: a\ntype: {t}\n---\n")).unwrap();
+            let (n, _) = parse_note(
+                "memory/a.md",
+                &format!("---\nkeywords: a\ntype: {t}\n---\n"),
+            )
+            .unwrap();
             assert_eq!(n.kind.as_deref(), Some(t));
         }
         let (n, _) = parse_note(
@@ -498,7 +511,11 @@ mod tests {
                 || is_log("2026-11-16.md"))
         );
         assert!(may_be_note("invoices.md"));
-        assert!(!(may_be_note("2026-11-16.md") || may_be_note("notes.txt") || may_be_note(".hidden.md")));
+        assert!(
+            !(may_be_note("2026-11-16.md")
+                || may_be_note("notes.txt")
+                || may_be_note(".hidden.md"))
+        );
     }
 
     #[test]

@@ -79,7 +79,11 @@ pub struct Assistant {
 }
 
 impl Assistant {
-    pub fn new(areas: Arc<huntaway_board::Areas>, host_id: String, memory: Arc<Memory>) -> Arc<Assistant> {
+    pub fn new(
+        areas: Arc<huntaway_board::Areas>,
+        host_id: String,
+        memory: Arc<Memory>,
+    ) -> Arc<Assistant> {
         Arc::new(Assistant {
             db: areas.db.clone(),
             areas,

@@ -29,10 +29,8 @@ use super::google::Google;
 pub const CONNECTION_KINDS: [&str; 1] = ["google"];
 
 /// Each kind as the card and the agent's messages name it.
-pub fn label(kind: &str) -> &'static str {
-    match kind {
-        _ => "Google",
-    }
+pub fn label(_kind: &str) -> &'static str {
+    "Google"
 }
 
 /// How often the board looks again at the connections its open cards ask for.
@@ -132,7 +130,11 @@ pub fn connection_of(request: &ThreadRequest) -> Option<&'static str> {
     CONNECTION_KINDS.into_iter().find(|k| *k == kind)
 }
 
-fn resolution(outcome: RequestResolutionOutcome, message: &str, answers: Option<IndexMap<String, Vec<String>>>) -> RequestResolution {
+fn resolution(
+    outcome: RequestResolutionOutcome,
+    message: &str,
+    answers: Option<IndexMap<String, Vec<String>>>,
+) -> RequestResolution {
     RequestResolution {
         outcome,
         always: None,
@@ -295,10 +297,16 @@ impl Connections {
             .read(|c| huntaway_threads::store::request(c, task, request_id))
             .map_err(store_fail)?;
         let Some(stored) = stored else {
-            return Err(Fail::Error(RpcError::not_found("connection card", request_id)));
+            return Err(Fail::Error(RpcError::not_found(
+                "connection card",
+                request_id,
+            )));
         };
         let Some(kind) = connection_of(&stored.request) else {
-            return Err(Fail::Error(RpcError::not_found("connection card", request_id)));
+            return Err(Fail::Error(RpcError::not_found(
+                "connection card",
+                request_id,
+            )));
         };
         self.still_open(task, &stored)?;
         Ok((t, kind, stored))
@@ -442,7 +450,13 @@ impl Connections {
 }
 
 /// What `request_connection` answers (its result's fields in the tool's order).
-pub fn tool_result(connected: bool, ok: bool, account: Option<Option<&str>>, problem: Option<Option<&str>>, note: &str) -> Value {
+pub fn tool_result(
+    connected: bool,
+    ok: bool,
+    account: Option<Option<&str>>,
+    problem: Option<Option<&str>>,
+    note: &str,
+) -> Value {
     let mut o = serde_json::Map::new();
     o.insert("ok".into(), json!(ok));
     o.insert("connected".into(), json!(connected));

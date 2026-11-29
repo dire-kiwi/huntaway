@@ -1766,8 +1766,7 @@
           "connection": "google",
           "reason": "To read mail"
         }
-      },
-      "known": "the assistant's connections (Google's OAuth) aren't on the Rust host: it checks the caller and reason, then says it isn't available"
+      }
     },
     {
       "name": "update_project with a blank name",

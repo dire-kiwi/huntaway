@@ -101,10 +101,14 @@ pub fn memory_changes(
         let appended = match (was, &f) {
             (
                 Some(MemoryFile::Shown {
-                    shown: w, cut: false, ..
+                    shown: w,
+                    cut: false,
+                    ..
                 }),
                 MemoryFile::Shown {
-                    shown: n, cut: false, ..
+                    shown: n,
+                    cut: false,
+                    ..
                 },
             ) if w.ends_with('\n') && n.starts_with(w.as_str()) => Some(n[w.len()..].to_owned()),
             _ => None,
@@ -295,7 +299,9 @@ impl Memory {
         if workspace::is_repo(dir) {
             return Ok(());
         }
-        self.git.ok(dir, Who::Assistant, &["init", "-q"], None).await?;
+        self.git
+            .ok(dir, Who::Assistant, &["init", "-q"], None)
+            .await?;
         self.git
             .commit_all_locked(dir, Who::Assistant, Some("Start the assistant's memory"))
             .await?;
@@ -323,7 +329,9 @@ impl Memory {
             .read(|c| huntaway_store::rows::task::get(c, task))
             .ok()
             .flatten()
-            .is_some_and(|row| huntaway_git::checkpoints::conversation::pending_rewind(&row).is_some())
+            .is_some_and(|row| {
+                huntaway_git::checkpoints::conversation::pending_rewind(&row).is_some()
+            })
     }
 
     /// What a run in the assistant `assistant`'s workspace is told about its memory, its workspace made ready first (or
@@ -494,7 +502,8 @@ impl Memory {
     /// Waits for the commits going on in the background (tests).
     pub async fn idle(&self) {
         loop {
-            let mut set = std::mem::take(&mut *self.background.lock().unwrap_or_else(|e| e.into_inner()));
+            let mut set =
+                std::mem::take(&mut *self.background.lock().unwrap_or_else(|e| e.into_inner()));
             if set.is_empty() {
                 return;
             }

@@ -34,7 +34,11 @@ fn with_host(task: Task, host: &str) -> Reply {
 pub fn register(r: &mut Registry) {
     r.method::<a::AssistantGet, _, _>(|call, p| async move {
         let area = call.server.assistant();
-        match area.assistant.get(&p.profile_id, p.here.unwrap_or(false)).await {
+        match area
+            .assistant
+            .get(&p.profile_id, p.here.unwrap_or(false))
+            .await
+        {
             Ok(task) => with_host(task, &call.server.identity.host_id),
             Err(e) => reply::<()>(Err(e)),
         }
@@ -51,7 +55,13 @@ pub fn register(r: &mut Registry) {
         }
     });
     r.method::<a::AssistantMemory, _, _>(|call, p| async move {
-        reply(call.server.assistant().assistant.memory_overview(&p.profile_id).await)
+        reply(
+            call.server
+                .assistant()
+                .assistant
+                .memory_overview(&p.profile_id)
+                .await,
+        )
     });
     r.method::<a::AssistantMemoryFile, _, _>(|call, p| async move {
         let rev = p.rev.flatten();

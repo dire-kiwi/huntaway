@@ -434,7 +434,10 @@ impl Automations {
             let mut metadata = m.metadata.clone().unwrap_or_default();
             metadata.insert("read".into(), Value::Bool(true));
             let mut patch = indexmap::IndexMap::new();
-            patch.insert("metadata".to_owned(), serde_json::to_value(metadata).unwrap_or_default());
+            patch.insert(
+                "metadata".to_owned(),
+                serde_json::to_value(metadata).unwrap_or_default(),
+            );
             let _ = self.threads.update_item(assistant, &m.id, patch);
         }
     }
