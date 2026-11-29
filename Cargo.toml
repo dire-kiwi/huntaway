@@ -1,6 +1,7 @@
-# The Rust that stays beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server
-# runs agents under. The Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
-# HA-339; see apps/server/PORTING.md.
+# The Rust beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server runs agents
+# under; and the Rust port of the server (HE-141): huntaway-protocol (rust/protocol), the wire the TS clients speak, and
+# huntaway-server (rust/server), the `huntaway-rs` binary that serves it. The earlier Rust server (server/src/) was
+# removed in HA-179, and the connection broker (rust/broker) in HA-339; see apps/server/PORTING.md.
 [workspace]
-members = ["rust/shim"]
+members = ["rust/shim", "rust/protocol", "rust/server"]
 resolver = "3"
