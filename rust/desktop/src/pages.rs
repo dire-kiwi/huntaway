@@ -40,9 +40,9 @@ fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// Chromium's line box of `size` px at line-height 1.5, as it lands on screen.
+/// A line of `size` px at line-height 1.5, as CSS has it (19.5 px for 13): GPUI snaps where each lands, as Chromium does.
 fn line(size: f32) -> Pixels {
-    huntaway_widgets::text::line_box(size, 1.5)
+    px(size * 1.5)
 }
 
 /// The progress page.
@@ -75,7 +75,8 @@ impl ProgressPage {
 
 /// The disclosure triangle Chromium draws before a closed `<summary>` (pointing down when open), in `color`.
 fn marker(open: bool, size: f32, color: Hsla) -> impl IntoElement {
-    let w = size * 0.55;
+    // As Chromium draws it at 13 px: a triangle 8.5 px across, and the text 14 px on.
+    let w = size * 0.65;
     gpui::canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -98,9 +99,8 @@ fn marker(open: bool, size: f32, color: Hsla) -> impl IntoElement {
             }
         },
     )
-    .w(px(w))
+    .w(px((size * 1.077).round()))
     .h(line(size))
-    .mr(px(size * 0.45))
     .flex_none()
 }
 
@@ -189,7 +189,9 @@ impl Render for ProgressPage {
                         .gap(px(8.))
                         .text_color(c(MUTED))
                         .text_size(px(13.))
-                        .line_height(line(13.))
+                        // Chromium lays out 19.5 and 19.5 and snaps where each lands; GPUI rounds each
+                        // height, so the two take 20 and 19, to land the bar on the same row.
+                        .line_height(px(20.))
                         .mb(px(18.))
                         .child(div().size(px(10.)).rounded(px(3.)).bg(c(ACCENT)))
                         .child("Huntaway"),
@@ -211,8 +213,8 @@ impl Render for ProgressPage {
                     div()
                         .text_color(c(MUTED))
                         .text_size(px(13.))
-                        .line_height(line(13.))
-                        .min_h(line(13.))
+                        .line_height(px(19.))
+                        .min_h(px(19.))
                         .child(SharedString::from(s.detail.clone().unwrap_or_default())),
                 )
                 .child(bar(s.share))
@@ -235,6 +237,9 @@ impl Render for ProgressPage {
                         .child(
                             div()
                                 .id("summary")
+                                // A line Chromium draws a pixel and a half lower in its box than GPUI after the
+                                // two lines above.
+                                .pt(px(1.))
                                 .flex()
                                 .cursor_pointer()
                                 .on_mouse_down(MouseButton::Left, toggle)
