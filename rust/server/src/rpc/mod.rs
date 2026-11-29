@@ -38,6 +38,7 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod analytics;
 pub mod attachments;
 pub mod board;
 pub mod catalog;
@@ -96,6 +97,7 @@ pub fn registry() -> Registry {
     speech::register(&mut r);
     git::register(&mut r);
     checkpoints::register(&mut r);
+    analytics::register(&mut r);
     r
 }
 

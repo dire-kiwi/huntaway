@@ -2962,6 +2962,7 @@ dependencies = [
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-store",
+ "huntaway-update",
  "regex",
  "reqwest",
  "rusqlite",
@@ -3040,6 +3041,22 @@ dependencies = [
  "serde_json",
  "ttf-parser",
  "web-time",
+]
+
+[[package]]
+name = "huntaway-update"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-prompts",
+ "huntaway-protocol",
+ "huntaway-store",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

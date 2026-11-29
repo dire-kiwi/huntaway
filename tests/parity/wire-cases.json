@@ -2587,6 +2587,100 @@
       },
       "stream": 1,
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "analytics.report",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.report, times with zones and fractions",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01 00:00:00.5+13:00",
+        "to": "2099-12-31T23:59:59.123456z"
+      }
+    },
+    {
+      "name": "analytics.report, from not a time",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "yesterday",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.report, no such profile",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.report, no range",
+      "method": "analytics.report",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      }
+    },
+    {
+      "name": "analytics.contextStats",
+      "method": "analytics.contextStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.contextStats, to not a time",
+      "method": "analytics.contextStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "soon"
+      }
+    },
+    {
+      "name": "analytics.tokenStats",
+      "method": "analytics.tokenStats",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "from": "2026-01-01T00:00:00.000Z",
+        "to": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "analytics.tokenStats, no such profile",
+      "method": "analytics.tokenStats",
+      "payload": {
+        "profile_id": "nobody",
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2100-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "analytics.diskUsage",
+      "method": "analytics.diskUsage",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["elapsed_ms", "database", "filesystem"]
+    },
+    {
+      "name": "analytics.diskUsage, no such profile",
+      "method": "analytics.diskUsage",
+      "payload": {
+        "profile_id": "nobody"
+      }
     }
   ]
 }
