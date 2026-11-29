@@ -256,15 +256,15 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
     let _thread_pruner = server.threads.spawn_pruner();
-    // Startup step 5, then the reactor (lifecycle).
-    lifecycle::recovery::run(&server.areas);
-    // Recovery's `permissions.expireOrphans`: prompts whose run had ended expire, before runs are re-attached.
+    // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
+    // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {
         tracing::error!(
             module = "recovery",
             "expiring orphaned prompts failed: {e:?}"
         );
     }
+    lifecycle::recovery::run(&server.areas);
     let _reactor = lifecycle::reactor::spawn_with(server.areas.clone(), server.permissions.clone());
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();
