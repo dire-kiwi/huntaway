@@ -122,6 +122,13 @@ fn main() {
     {
         std::process::exit(code);
     }
+    // The Codex and ACP adapters, a run's own process under ia-shim (`huntaway-rs codex-run <dir>/codex.json`,
+    // `huntaway-rs acp-run [--list-models] <spec.json>`): the TypeScript launcher's entry files, as the hooks are.
+    if let Some(name) = args.get(1)
+        && let Some(code) = huntaway_agents::run_adapter(name, &args[2..])
+    {
+        std::process::exit(code);
+    }
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("huntaway {VERSION}");
         return;
@@ -324,6 +331,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         server.browsers.clone(),
         server.config.data_dir.clone(),
     );
+    // R7.8: the `desktop` server's tools, served while computer use is on and there's a driver.
+    huntaway_machine::desktop::tools::register(
+        &mcp.servers,
+        server.desktop.clone(),
+        &server.identity.host_name,
+    );
     let _browser_reaper = server.browsers.spawn_reaper();
     let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
     // R7.3: the automation tools in their stubs' places.
@@ -343,6 +356,38 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // its `RunLink` with the permission prompts and the questions.
     let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
     server.set_runs(runs.clone());
+    // R7.9: the `spaces` server's tools, served while the host's page has them on and Docker answers. Its links name
+    // the board by `public_url`, else this server on 127.0.0.1.
+    let board_url: Arc<dyn Fn() -> String + Send + Sync> = Arc::new({
+        let (db, runs) = (db.clone(), runs.clone());
+        move || {
+            let set = db
+                .read(huntaway_store::rows::settings::host_settings)
+                .ok()
+                .and_then(|s| s.public_url)
+                .unwrap_or_default();
+            match set.trim() {
+                "" => format!(
+                    "http://127.0.0.1:{}",
+                    runs.port.load(std::sync::atomic::Ordering::Relaxed)
+                ),
+                url => url.to_owned(),
+            }
+        }
+    });
+    huntaway_machine::spaces::tools::register(
+        &mcp.servers,
+        Arc::new(huntaway_machine::spaces::tools::SpacesTools {
+            spaces: server.spaces.clone(),
+            sign_ins: server.sign_ins.clone(),
+            hooks: Arc::new(huntaway_mcp::hooks::PermissionHooks {
+                permissions: server.permissions.clone(),
+            }),
+            host_name: server.identity.host_name.clone(),
+            board_url,
+            teleport: server.teleport.clone(),
+        }),
+    );
     // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
     let github = &server.git().github;
     huntaway_mcp::gh::register(
@@ -406,8 +451,22 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _sweeper = server.permissions.spawn_sweeper();
     // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
     let _reaper = server.terminals.spawn_reaper();
-    // Tasks waiting for a usage limit carry on once it resets.
+    // Tasks waiting for a usage limit carry on once it resets; idle sessions are compacted; the tasks' servers are
+    // looked for; the shares a stopped board left are cleared (`RunLoops`); the 5-hour windows restarted (R3.6, R3.7).
     let _limit_resets = runs.runs.spawn_limit_resets();
+    // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
+    // task's documents and skills folders, and a deleted project's tasks' documents, removed.
+    let _sources = server.agent_tools.spawn_catching_up();
+    let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
+    let _compaction = runs.runs.spawn_compaction();
+    let _scanner = runs.dev_servers.spawn_scanner();
+    if let Err(e) = runs.port_forwards.reset() {
+        tracing::warn!(
+            module = "runs",
+            "clearing the shares a stopped board left: {e:?}"
+        );
+    }
+    let _window = runs.usage_window.spawn_loop();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.
@@ -425,6 +484,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     });
     println!("HUNTAWAY_READY {ready}");
     let browsers = server.browsers.clone();
+    let desktop = server.desktop.clone();
     let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -443,5 +503,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
     // scope does; killed after 5 s at most.
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), browsers.shutdown()).await;
+    // The Cua Driver too: its stdin closed, killed after 5 s.
+    desktop.shutdown().await;
     ended
 }

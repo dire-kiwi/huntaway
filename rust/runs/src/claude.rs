@@ -11,9 +11,10 @@
 //! line (`observe`), and a run followed afresh (a new run, a restart) rebuilds it from the stored items.
 //!
 //! Steers taken in are written in the line's transaction ([`ClaudeHooks::steered`]); a turn's end takes its checkpoint
-//! after the commit ([`ClaudeHooks::turn_recorded`]). Not here yet: background work (R3.7), the context meter, rate
-//! limits and usage (R3.6), the board's tools and output styles seen at `init` (R7.2), and several lines to a
-//! transaction (`handleChunk`): each line is a transaction of its own, as the TypeScript's fallback is.
+//! after the commit ([`ClaudeHooks::turn_recorded`]). Background work, the context meter and rate limits follow the commit
+//! too, through [`ClaudeHooks::after_line`] (`run_hooks.rs`). Not here yet: the board's tools and output styles seen
+//! at `init` (R7.2), and several lines to a transaction (`handleChunk`): each line is a transaction of its own, as the
+//! TypeScript's fallback is.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -54,17 +55,29 @@ pub trait ClaudeHooks: Send + Sync + 'static {
     /// turn's checkpoint (`Checkpoints.afterTurn`).
     fn turn_recorded(&self, _run: Run, _status: TurnStatus) {}
 
-    /// `line` of `run` was recorded; `turn_ended` when it ended a turn (also when recording it failed: its line is not
-    /// read again, and an input left open would keep the agent waiting for good).
+    /// `line` of `run` was recorded, with what it did ([`LineDone`]; a turn's end also when recording it failed: its
+    /// line is not read again, and an input left open would keep the agent waiting for good).
     fn after_line<'a>(
         &'a self,
         _run: &'a Run,
         _line: &'a ClaudeLine,
-        _effects: &'a [LineEffect],
-        _turn_ended: bool,
+        _done: &'a LineDone<'a>,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
+}
+
+/// What a recorded line did, for [`ClaudeHooks::after_line`].
+pub struct LineDone<'a> {
+    pub effects: &'a [LineEffect],
+    /// It ended a turn.
+    pub turn_ended: bool,
+    /// It started a turn of the agent's own (the run was between turns).
+    pub turn_started: bool,
+    /// What the turn it ended cost, as the run's share of its session's (`RunRepo.addCost`'s answer); 0 for none.
+    pub cost: f64,
+    /// It was recorded (false when recording it failed: only the turn's end follows then).
+    pub recorded: bool,
 }
 
 /// Nothing more.
@@ -81,6 +94,14 @@ struct Kept {
     awaited: Option<String>,
 }
 
+/// What `apply` found a line did to the run.
+struct Applied {
+    ended: bool,
+    started: bool,
+    agent_at: Option<String>,
+    fallback: Option<Option<String>>,
+}
+
 /// What a line leaves to do after its transaction commits.
 struct After {
     kept: Kept,
@@ -88,6 +109,8 @@ struct After {
     awaited_before: Option<String>,
     effects: Vec<LineEffect>,
     turn_ended: bool,
+    turn_started: bool,
+    cost: f64,
     /// The model the task's session fell back to, as the line left it (HE-59), if it changed it.
     fallback: Option<Option<String>>,
 }
@@ -194,9 +217,16 @@ pub struct ClaudeOutput {
     /// HE-59: the model each followed task's session fell back to, None for none: read once, then kept as this handler
     /// commits.
     fallbacks: Mutex<HashMap<String, Option<String>>>,
+    /// R7.2: what a run's `init` lists and the output styles its `initialize` answer has go to the agent tools.
+    agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
 }
 
 impl ClaudeOutput {
+    /// Gives the output the agent tools (once), which record what each run had.
+    pub fn set_agent_tools(&self, tools: Arc<huntaway_agents::agent_tools::AgentTools>) {
+        let _ = self.agent_tools.set(tools);
+    }
+
     pub fn new(
         db: Arc<Db>,
         dir: Arc<RunDir>,
@@ -212,6 +242,7 @@ impl ClaudeOutput {
             hooks,
             kept: Mutex::default(),
             fallbacks: Mutex::default(),
+            agent_tools: std::sync::OnceLock::new(),
         }
     }
 
@@ -396,7 +427,6 @@ impl ClaudeOutput {
 
     /// What a line tells the run, in its transaction, given its row as the line found it: whether it ended a turn, the
     /// `agent_at` to save with the offset, and the fallback it left.
-    #[allow(clippy::type_complexity)]
     fn apply(
         &self,
         tx: &mut Tx<'_>,
@@ -405,8 +435,9 @@ impl ClaudeOutput {
         effects: &[LineEffect],
         cost: f64,
         now: &Run,
-    ) -> Result<(bool, Option<String>, Option<Option<String>>), Failed> {
+    ) -> Result<Applied, Failed> {
         let mut ended = false;
+        let mut started = false;
         // The follower is the only writer of `between_turns`: what the line itself does to it is all that changes it.
         let mut between = now.between_turns;
         let mut agent_at = None;
@@ -443,7 +474,7 @@ impl ClaudeOutput {
                     if !matches!(from, huntaway_agents::claude::translate::TurnFrom::Init)
                         || !steered
                     {
-                        run_rows::start_turn(tx, &run.id)?;
+                        started = run_rows::start_turn(tx, &run.id)?;
                         between = false;
                     }
                 }
@@ -513,7 +544,12 @@ impl ClaudeOutput {
                 | LineEffect::Compacted { .. } => {}
             }
         }
-        Ok((ended, agent_at, fallback))
+        Ok(Applied {
+            ended,
+            started,
+            agent_at,
+            fallback,
+        })
     }
 
     /// What a line writes, in its transaction: its events, what it tells the run, and the offset after it. None for a
@@ -556,6 +592,8 @@ impl ClaudeOutput {
                 kept: Kept { awaited, ..before },
                 effects: vec![],
                 turn_ended: false,
+                turn_started: false,
+                cost: 0.0,
                 fallback: None,
             }));
         }
@@ -604,10 +642,27 @@ impl ClaudeOutput {
         for w in &made.warnings {
             tracing::warn!(module = "runs", "run={} {}: {}", run.id, w.code, w.text);
         }
-        let (turn_ended, agent_at, fallback) =
-            self.apply(tx, run, line, &made.effects, cost, &now)?;
+        let Applied {
+            ended: turn_ended,
+            started: turn_started,
+            agent_at,
+            fallback,
+        } = self.apply(tx, run, line, &made.effects, cost, &now)?;
         if let ClaudeLine::ControlResponse(r) = line {
             self.init_answered(tx, run, r)?;
+        }
+        // 6.4: what the run's agent had (skills, MCP servers), for its project's settings.
+        if let ClaudeLine::Init(init) = line
+            && init.subtype == "init"
+            && let Some(tools) = self.agent_tools.get()
+        {
+            let seen = huntaway_agents::agent_tools::effective::InitTools {
+                skills: init.skills.clone(),
+                mcp_servers: init.mcp_servers.clone(),
+            };
+            if let Err(e) = tools.record_seen(tx, &run.task_id, &seen) {
+                tracing::error!(module = "runs", "run={} what it had: {e:?}", run.id);
+            }
         }
         let columns = agent_at.map(|a| RunColumns {
             agent_at: Some(Some(a)),
@@ -624,12 +679,14 @@ impl ClaudeOutput {
             awaited_before: before.awaited,
             effects: made.effects,
             turn_ended,
+            turn_started,
+            cost,
             fallback,
         }))
     }
 
-    /// Claude Code's answer to the `initialize` that gives it the board's tools: refused, the agent goes on without
-    /// them. (Taken, it lists the output styles the task's menu offers: `AgentTools.recordOutputStyles`, R7.2.)
+    /// Claude Code's answer to the `initialize` that gives it the board's tools: taken, it lists the output styles the
+    /// task's `/output-style` menu offers (HE-102); refused, the agent goes on without them.
     fn init_answered(
         &self,
         tx: &mut Tx<'_>,
@@ -639,9 +696,19 @@ impl ClaudeOutput {
         let Some(id) = &line.response.request_id else {
             return Ok(());
         };
-        if !id.starts_with(huntaway_agents::claude::launch::INIT_PREFIX)
-            || line.response.subtype == "success"
-        {
+        if !id.starts_with(huntaway_agents::claude::launch::INIT_PREFIX) {
+            return Ok(());
+        }
+        if line.response.subtype == "success" {
+            if let (Some(tools), Some(styles)) = (
+                self.agent_tools.get(),
+                line.response
+                    .response
+                    .as_ref()
+                    .and_then(huntaway_agents::agent_tools::output_styles::reported_styles),
+            ) {
+                tools.record_output_styles(&run.task_id, styles);
+            }
             return Ok(());
         }
         let why = match &line.response.error {
@@ -730,7 +797,17 @@ impl ClaudeOutput {
             Ok(Some(after)) => {
                 self.follow(run, &after);
                 self.hooks
-                    .after_line(run, &line, &after.effects, after.turn_ended)
+                    .after_line(
+                        run,
+                        &line,
+                        &LineDone {
+                            effects: &after.effects,
+                            turn_ended: after.turn_ended,
+                            turn_started: after.turn_started,
+                            cost: after.cost,
+                            recorded: true,
+                        },
+                    )
                     .await;
             }
             Ok(None) => {}
@@ -738,7 +815,14 @@ impl ClaudeOutput {
                 // Recording it failed: a turn's end still ends the turn (the line isn't read again), and the state
                 // from before the line stays.
                 if matches!(line, ClaudeLine::Result(_)) {
-                    self.hooks.after_line(run, &line, &[], true).await;
+                    let done = LineDone {
+                        effects: &[],
+                        turn_ended: true,
+                        turn_started: false,
+                        cost: 0.0,
+                        recorded: false,
+                    };
+                    self.hooks.after_line(run, &line, &done).await;
                 }
                 tracing::error!(
                     module = "runs",
@@ -765,7 +849,7 @@ fn problem_text(p: &LineProblem) -> String {
     }
 }
 
-fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
+pub(crate) fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
     use huntaway_protocol::thread::SavedEvent;
     match e {
         SavedEvent::ItemAdded(e) => e.seq,
@@ -776,7 +860,7 @@ fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
 }
 
 /// A thread event that is saved (not a delta) as the saved event it is.
-fn saved_of(e: &ThreadEvent) -> Option<huntaway_protocol::thread::SavedEvent> {
+pub(crate) fn saved_of(e: &ThreadEvent) -> Option<huntaway_protocol::thread::SavedEvent> {
     use huntaway_protocol::thread::SavedEvent;
     Some(match e {
         ThreadEvent::ItemAdded(e) => SavedEvent::ItemAdded(e.clone()),

@@ -195,20 +195,41 @@ pub fn register(r: &mut Registry) {
         let runs = runs_of!(call, tasks::DropQueued::TAG);
         runs_answer(runs.runs.drop_queued(&p.id).await)
     });
-    let agents = "this host runs no agents yet (R3)";
+    // R3.7: the servers a task's processes listen on, stopped or shared with tailcat; the banner's Stop of its
+    // agent's background shells.
+    r.method::<tasks::StopServer, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::StopServer::TAG);
+        board(runs.dev_servers.stop(&p.id, p.port).await)
+    });
+    r.method::<tasks::ForwardServer, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::ForwardServer::TAG);
+        board(runs.port_forwards.forward(&p.id, p.port).await)
+    });
+    r.method::<tasks::StopBackground, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::StopBackground::TAG);
+        runs_answer(
+            runs.runs
+                .stop_background(&p.id, p.background_id.as_deref())
+                .await
+                .map(|stopping| tasks::StopBackgroundSuccess { stopping }),
+        )
+    });
+    // R3.6: "Carry on then", and a stack's title and description by hand or written again.
+    r.method::<tasks::WaitForLimit, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::WaitForLimit::TAG);
+        runs_answer(runs.runs.wait_for_reset(&p.id).await)
+    });
+    r.method::<tasks::UpdateStack, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::UpdateStack::TAG);
+        let edit = huntaway_agents::titles::stack::StackEdit {
+            title: p.title,
+            description: p.description,
+            regenerate: p.regenerate,
+        };
+        board(runs.stack_titles.update(&p.id, &edit).await)
+    });
+
     let later = [
-        (tasks::StopServer::TAG, tasks::StopServer::SCOPE, agents),
-        (
-            tasks::ForwardServer::TAG,
-            tasks::ForwardServer::SCOPE,
-            agents,
-        ),
-        (
-            tasks::StopBackground::TAG,
-            tasks::StopBackground::SCOPE,
-            agents,
-        ),
-        (tasks::WaitForLimit::TAG, tasks::WaitForLimit::SCOPE, agents),
         (
             tasks::Review::TAG,
             tasks::Review::SCOPE,
@@ -235,16 +256,10 @@ pub fn register(r: &mut Registry) {
             "merges come with R5",
         ),
         (
-            tasks::UpdateStack::TAG,
-            tasks::UpdateStack::SCOPE,
-            "stacks come with R5",
-        ),
-        (
             tasks::StackThread::TAG,
             tasks::StackThread::SCOPE,
             "stacks come with R5",
         ),
-        (tasks::Skills::TAG, tasks::Skills::SCOPE, agents),
     ];
     for (tag, scope, reason) in later {
         r.unary(tag, scope, move |_call, _p: serde_json::Value| async move {

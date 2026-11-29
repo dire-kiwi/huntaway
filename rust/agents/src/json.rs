@@ -23,6 +23,16 @@ pub fn js_trim(s: &str) -> &str {
     s.trim_matches(js_space)
 }
 
+/// `s.trimEnd()` as JavaScript trims.
+pub fn js_trim_end(s: &str) -> &str {
+    s.trim_end_matches(js_space)
+}
+
+/// Whether `c` is JavaScript's `\s`.
+pub fn is_js_space(c: char) -> bool {
+    js_space(c)
+}
+
 /// `s.trimStart()` as JavaScript trims.
 pub fn js_trim_start(s: &str) -> &str {
     s.trim_start_matches(js_space)

@@ -342,6 +342,135 @@ writes, their statuses, kinds and marks as stored text).
   them. A question's `expected`/`check` kept out of a thread's tool calls is the threads crate's (`keyless`, already
   there).
 
+#### As built in R7.8: computer use
+
+`huntaway-machine::desktop` (`rust/machine/src/desktop`) is `apps/server/src/desktop`, `rpc/desktop.rs` its RPC group
+(`Server.desktop`, built in `Server::new` from `HUNTAWAY_CUA_DRIVER`, `HUNTAWAY_CUA_DRIVER_RELEASE`,
+`HUNTAWAY_DESKTOP_LOCKED` and `PATH`), and its tools go on the MCP servers from `main.rs` (`desktop::tools::register`,
+with the gate `serve_when("desktop", …)`: computer use on and a driver found), as the browser's do.
+
+- **The same driver, the same files**: `driver::CuaDriver` finds `HUNTAWAY_CUA_DRIVER`, else the newest
+  `<data>/cua-driver/<version>/cua-driver` (the TS host's installs are the Rust host's), else `cua-driver` on PATH, and
+  runs `<path> mcp` (`process::DriverProcess`: NDJSON JSON-RPC over its stdio, a writer task, the last 4,000
+  characters of stderr, the TS's exit words `exited (N)`, `stopped (SIGKILL)`, `couldn't start (spawn <path> ENOENT)`).
+  One start at a time (a tokio mutex); the idle stop is a task restarted by each call (10 minutes; `DesktopParts.idle`
+  in tests); a stop closes stdin and SIGKILLs after 5 s; `Desktop::shutdown` does that when the server stops. The
+  session's variables (systemd's, a `wayland-N` socket) and the lock (logind, `pgrep` of the lockers, kept 2 s) are
+  asked only where `HUNTAWAY_DESKTOP_LOCKED` isn't given, as the TS does.
+- **The journal** is `desktop_ops`, through `huntaway_store::rows::desktop_op` (`start` finds an `op_id` the task has
+  in the insert's transaction); `boot` is `Events.boot`, so a `running` row of another boot reads `interrupted`.
+  `claims::DesktopClaims` takes a `Clock` (milliseconds; tests give one at 0, as Effect's `TestClock`).
+- **`install::CuaInstall`**: reqwest, the size refused as it passes, SHA-256 over the whole archive, `tar -t` checked
+  for absolute and `..` paths before `tar -x --no-same-owner` into `.install-<v>-<pid>-<ms>/files`, renamed into place,
+  older versions removed, the driver stopped; `settled` waits on a `watch`.
+- **The tools**: the 11 of the `desktop` server with the TS's texts and argument shaping (`pick`, the task's session
+  `huntaway-<key>` where the driver's tool takes `session`, `read`'s `include_screenshot: false` first, `act`'s
+  `observe: {}`, `clipboard`'s `include_text`), the TS's order of checks (off, plan mode and reviewers, a recorded
+  `op_id`, the lock, the claim), results as `forAgent` makes them (`cua::for_agent`, the structured fields as a line of
+  `JSON.stringify`). `cua` has the pure parts of `cua.ts`.
+- **`fake-cua-driver`** is a binary of `huntaway-machine` (packages/testing/bin/fake-cua-driver.ts ported: the same
+  tools, answers, PNGs and knobs), so `cargo test` needs no node. `scripts/test-server.sh --fake-desktop` still runs
+  the TypeScript fake for both hosts, so a wire or MCP diff compares the hosts over one fake.
+- **Not ported**: nothing of the area's behaviour. The idle stop's case runs on a 300 ms idle time and waits for the
+  stop, where the TS case moves a test clock ten minutes (a paused tokio clock would fire the driver's start timeouts
+  while it waits for its pipes); `LaunchFacts`' case (a run launched while computer use is on gets the server and the
+  desktop note) is the runs area's, not here. A failed download's words are reqwest's, not `fetch`'s.
+- **Tests**: `cua.test.ts`'s and the pinned releases beside the code; `desktop.test.ts`'s and `CuaInstall.test.ts`'s
+  in `rust/machine/tests/desktop.rs` (the tools through the dispatcher on the fake driver; an archive made with `tar`
+  and served on 127.0.0.1). Wire: `tests/parity/wire-cases-desktop.json` with `wire-diff.mjs --fake-desktop` (both
+  hosts on the fake, and a driver release on an unreachable port: never GitHub's), status, on and off, check, frames,
+  ops, stop, uninstall and install: 36 same, 0 differ. MCP: `tests/parity/mcp-cases-desktop.json` (`fake_desktop` and
+  a `setup` of `desktop.setEnabled`, both new in `mcp-diff.mjs`): `tools/list`, every tool on the fake, `op_id` run
+  once, plan mode and a reviewer refused, another task holding the desktop: 23 same, 0 differ. Screens: GPUI's desktop
+  view (G3.6) against the Rust host with `--fake-desktop` (`desktop.setEnabled`, `desktop.check` first): ui-compare's
+  `task.desktop` 1.08%, 0.23% outside (1.11% on the TS host). The case is timing-bound on either host: the fake driver
+  alternates two colours, one a capture, so when the two pages' last frames fall on different captures the frame's
+  pixels differ (21% on both hosts, in about one run of three).
+
+#### As built in R7.9: Spaces
+
+`huntaway-machine::spaces` (`rust/machine/src/spaces`) is `apps/server/src/spaces`; `rpc/spaces.rs` (`spaces.*`,
+`signIns.*`) and `rpc/teleport.rs` its RPC groups, `spaces_relay.rs` the viewer's relay (`/api/spaces/v/<ticket>/…`,
+`http.rs`), and `spaces::tools::register` (from `main.rs`) the `spaces` server's eleven tools in their stubs' places.
+
+- **One module per TypeScript file**: `containers` (containers.ts: `docker run`'s arguments, the labels, `docker
+  inspect` read back with serde, the image's Dockerfile and tag), `docker` (Docker.ts: the CLI through `Proc`,
+  `HUNTAWAY_DOCKER`, the same commands, time limits and "the last lines it said"), `spacesd` (spacesd.ts: the
+  `CreateViewerTicket` protobuf by hand, and the relay's header rules, `request_headers`/`response_headers`/
+  `sandboxed_csp`), `driver_mcp` (driverMcp.ts), `agent_files` (agentFiles.ts, JSON as `JSON.stringify(v, null, 2)`
+  writes it), `service::Spaces` (Spaces.ts), `sign_ins` (SignIns.ts over `huntaway_store::rows::sign_in`, the only
+  reader of `password`), `fill` (signInFill.ts: origins, scrubbing and the form's encodings by the `url` crate, which is
+  WHATWG's URL), `tools` (SpacesTools.ts and tools.ts). `Spaces` is the `SpaceAccess` teleport is built over.
+- **The same state as the TS**: no table; a Space is its container. What is being made, started or failed before it had
+  one is in `Spaces`' pending list (a `Vec`, so a Space keeps its place as a JS `Map` keeps it), its work a tokio task
+  per Space (`FiberMap`: a new one, `stop` and `remove` abort the one going; `settled` waits on its `watch`). The health
+  check is tried 121 times a second apart; the driver's MCP sessions are kept by `<space>/<key>` and opened again once
+  on a 404 or 400; relay tickets last an hour (`open_relay`, which `view` uses and the relay's tests call).
+- **HTTP to a Space** is reqwest with no proxy and redirects refused (a policy that errors, so a redirect reads as
+  "spacesd isn't answering", as `redirect: "error"` does); the relay's own client takes none either and passes a
+  redirect back with its `location` kept under the relay. The relay's media socket is dialed with tokio-tungstenite
+  (the viewer's subprotocols asked for, the first answered to the viewer, as `ws` does) and piped frame for frame.
+- **The tools** ask the user through the server's `PermissionHooks` (`ask_rule` with no rule) for `delete_space`,
+  `space_sign_in` and `space_request_sign_ins`; `space_view`'s link names the board by `public_url`, else this server on
+  127.0.0.1 (`main.rs`'s `board_url`). `serve_when("spaces", tools_available)`: off (the default) asks Docker nothing.
+- **Fakes**: `fake-docker` is a binary of huntaway-machine (packages/testing/bin/fake-docker.ts ported, the same state
+  file and knobs), so `cargo test` needs no node; `rust/machine/tests/support/{docker,spacesd}.rs` are fakeDocker and
+  fakeSpacesd (health, the viewer ticket, `/mcp` with its tools and scripted login tab, the teleport service).
+  `scripts/test-server.sh --fake-docker` runs the TS fake on either host over `<data>/fake-docker`, every Space's
+  spacesd on `$HUNTAWAY_FAKE_SPACESD_PORT`; **without it a test server has no Docker at all** (`HUNTAWAY_DOCKER` names
+  a program that isn't there), so no test server reaches this machine's Docker. `scripts/fake-spacesd.mjs` runs
+  packages/testing's fakeSpacesd as a process for both hosts; `wire-diff.mjs --fake-docker` and mcp-diff's
+  `fake_docker: true` start one. wire-diff cases may wait for background work (`until`), and mcp-diff's `mask`
+  normalises a Space's ids, times and tickets.
+- **Not ported**: nothing of the area's behaviour. A Docker that can't be run is worded by `Proc` (`docker version: …`),
+  whose spawn failures are worded as Rust's, not Node's: the same only when Docker runs, or (as on test servers) the
+  program isn't there at all.
+- **Tests**: `rust/machine/tests/spaces.rs` has Spaces.test.ts's three cases and SpacesTools.test.ts's six over
+  `fake-docker` and the fake spacesd (the user's answers from a scripted `McpHooks`: the prompts are `Permissions`'
+  own), and RequestSignIns.test.ts's (a v10 Chrome profile in the board's home, CHIPS left out, a denial, a trimmed
+  approval, the wipe); signInFill.test.ts and plain.test.ts's cases are beside the code; http/spaces.test.ts's relay
+  cases, and its media socket, are `rust/server/tests/spaces_relay.rs`. Wire: `tests/parity/wire-cases-spaces.json`
+  with `--fake-docker` (80 same: the refusals, two Spaces made and ready, sync, views, stop and start, the sign-ins'
+  CRUD, a sign-in typed into the fake's form, deletes). MCP: `tests/parity/mcp-cases-spaces.json` (42 same, both hosts'
+  fake Dockers asked the same commands the same number of times). Not run: a real Docker, Cua's image or spacesd.
+
+Teleport (`huntaway-machine::spaces::teleport`, apps/server/src/spaces/Teleport.ts and teleport/):
+
+- **One module per TypeScript file**: `browsers` (the catalog in the dialog's order, `roots_of`, `Local State` and
+  `profiles.ini`), `crypto` (chromiumCrypto.ts on RustCrypto: PBKDF2-HMAC-SHA1 over `saltysalt`, one round, AES-128-CBC
+  with 16 spaces as the IV and PKCS#7; `v20` skipped; the host_key's SHA-256 stripped, and required from Cookies
+  version 24), `storage` (chromiumStorage.ts), `leveldb`, `snappy` (both by hand, as the TS), `sites`, `bundle` (the
+  ustar and the manifest), `wire` (the protobuf and gRPC-Web framing of `cua.env.v1.TeleportService`, by hand) and
+  `request` (what `space_request_sign_ins` checks and asks: `check_sites`, `pick_profile`, `ask_input` (a Serialize
+  `AskInput` in the TS's key order), `approved_sites`, `REQUEST_TOOL`). `service::Teleport` is Teleport.ts: `sources`,
+  `sites`, `bring`, `imports`, `remove`, over `Arc<dyn SpaceAccess>` (the Spaces' `find`, `endpoint`, `bash`), the Db
+  (`huntaway_store::rows::space_teleport`, TeleportRepo.ts) and `config.home`/`config.config_home`. Its failures are
+  `teleport::Fail` (the contract's errors, `Unavailable { what: "teleport" }`, or a database defect).
+- **Sites by the `psl` crate** where the TS has `tldts` (ICANN and private sections): `site_of`, `is_public_suffix` and
+  the identity providers' "name before the suffix" give the TS's answers on every case of its tests (`amazon.com.mx`,
+  `someone.github.io`, `mybucket.s3.amazonaws.com`, `localhost`, IPs, `foo.local`, `google.co.nz`). The two lists are
+  snapshots of different dates: a suffix added in between may still be read differently.
+- **The same bytes to spacesd**: bundle entries are written with `huntaway_mcp::js::stringify`, so a Chromium expiry
+  (microseconds since 1601, read as text) goes as the double JavaScript reads it and writes it
+  (`13410000000000000`), and object keys keep the TS's order. Cookie databases are read through a private copy (with
+  their `-wal`/`-shm`) with rusqlite; a row of the wrong shape leaves none, as the TS's decode of the rows does.
+  `secret-tool` is behind a `Keyring` trait (`SecretTool` runs it; tests give theirs). gRPC-Web calls refuse
+  redirects (reqwest's policy errors, so a redirect reads as "spacesd isn't answering", as `redirect: "error"` does).
+- **Over the server's `Spaces`** (`rpc::Server::new` gives it them as its `SpaceAccess`).
+- **Not ported**: nothing of the area's behaviour. Profile ids sort by a plain case-insensitive compare where the TS
+  uses `localeCompare` (the same for profile folder names).
+- **Tests**: teleport/plain.test.ts and crypto.test.ts beside the code (plus Chromium's known `v10` key);
+  Teleport.test.ts in `rust/machine/tests/teleport.rs` (a schema-17 Firefox under the config folder: millisecond
+  expiry, unset SameSite, `localhost`, `com` refused, no partitioned or container cookie, no nested bucket), with a
+  Chromium profile (`v10`, `v11` through the fake keyring, `v20` counted, CHIPS left out, localStorage, wipe-after), a
+  wrong `v11` key counted and not sent, the refusals (no browser, no profile, no Space, a browser that didn't close, a
+  refused manifest) and removing (wiped, wiped already, refused). Over a fake `SpaceAccess` and `FakeSpacesd`
+  (`rust/machine/tests/support/spacesd.rs`: health, a viewer ticket, the teleport service as fakeSpacesd.ts has it,
+  `refuse(rpc, status, message)`). No test reads this machine's browsers or keyring. Wire:
+  `tests/parity/wire-cases-teleport.json` (unknown browser, missing profiles, no token, imports, remove and bring of
+  what isn't there): 20 same, 2 known (a bad `wipe_after` is worded by serde). `teleport.sources` and `sites` of a real
+  profile aren't wire cases: on a test server they read the real home's browsers.
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
@@ -662,9 +791,10 @@ decoded, translated (with the next write number when it makes items) and written
 session and Code Mode, the turn's start, the turn's end with its cost and the task's session, `agent_at`, the model
 fallback) in one transaction with the offset after it; then the translator state kept, the `awaited` file, previews,
 and `ClaudeHooks::after_line`. A run followed afresh rebuilds the state from the thread as stored, and takes in what
-others wrote meanwhile from the log. Not yet (R3.4 onward, through `ClaudeHooks`): closing the input at a turn's end,
-steers taken in, control requests, background work, the context meter, rate limits, checkpoints, documents' hooks, the
-tools an `init` lists, and `handleChunk` (each line is a transaction of its own, the TypeScript's fallback).
+others wrote meanwhile from the log. What follows the commit is `ClaudeHooks` (R3.4 to R3.7: closing the input at a
+turn's end, steers taken in, control requests, checkpoints, documents' hooks, background work, the context meter, rate
+limits). Not yet: the tools an `init` lists (R7.2), and `handleChunk` (each line is a transaction of its own, the
+TypeScript's fallback).
 
 #### As built in R3.4 and R3.5: send, steer, stop, and the end of a run
 
@@ -680,9 +810,8 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   followed, `ended` with whether the task is idle). With none set, `NoPermissions` answers at once as the TypeScript
   `AgentRequests` does with no permissions area registered, `{subtype: "error", request_id, error: "the board doesn't
   handle \"can_use_tool\" requests"}`; any other request is answered with that error too.
-- **`hooks`**: `TurnHooks` (6.2's documents register there), and `Background`, what the runs area reads of a run's
-  background work (R3.7): `NoBackground` has none, so a turn's end closes the input (or waits for its steers) and the
-  background stops, `backgroundChanged`, `tookIn` and the dev servers' detach aren't here.
+- **`hooks`**: `TurnHooks` (6.2's documents register there), and `Background`, what the runs area reads and keeps of
+  a run's background work: R3.7's `background::BackgroundWork` (below); `NoBackground` is for tests that leave it out.
 - **`input::RunInput`** (`RunInput.ts`): steers written in order, taken in (`steered`, in the line's transaction),
   HE-113's queue for the turn's end, a turn's end closing the input (or `STEER_GRACE` for steers waiting), a stop's
   interrupt and `STOP_GRACE`, `rearm` after a restart (`BACKGROUND_GRACE` for a run between turns). Timers are tokio
@@ -691,7 +820,7 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   checkpointed (`Checkpoints::before_run`), the task's temp folder (`TaskTmp.ensure`, its root and folder names the
   TypeScript's), where it works, its model, effort and mode, the start prompt and system prompt (huntaway-agents'
   **`prompts::Prompts`**, `Prompts.ts`: the `PromptContext` gathered from the rows), `claude_launch`, the run's
-  `config_dir` and effort recorded. A Codex or ACP config is refused (R6.1, R6.2). Not ported: the assistant's
+  `config_dir` and effort recorded. A Codex or an ACP config has its own half (R6.1, R6.2, below). Not ported: the assistant's
   workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
   (HE-118), telemetry's environment, the project's agent tools (R7.2), restacks and
   relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
@@ -705,12 +834,12 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   restart"), `start_waiting`, `start_unblocked` and the 30-second pass. Registering is one transaction; a launch is a
   tokio task per thread that a stop while it prepares gives up (a `watch` it selects on before the shim is asked to
   start, and checks after). Errors are `RunsError` (`SendRefused`'s reasons; `to_rpc` is the RPC's `sendRefused`).
-  Not ported: the usage limits but a task already waiting for its reset (R3.6), titles (R3.6: a task created with only
-  a description starts with its placeholder title), the output styles' listing (R7.2: a style is taken as named),
-  `stopBackground` and `waitForReset`.
+  The usage gate, titles, `stopBackground` and `waitForReset` came with R3.6 and R3.7 (below). Not ported: the output
+  styles' listing (R7.2: a style is taken as named).
 - **`ends::RunEnds`** (`RunEnds.ts`): the reactor's `RunExited`. **Decided**: with no reviews area (`reviews: false`,
   until R5.4), a task its project reviews goes on to In review rather than wait in In progress for a review that never
-  starts. Not ported: waits (R4.4), tokens (R3.6), dev servers (R3.7), `PullRequests.findLater` (R5.3), workflows.
+  starts. Tokens and dev servers came with R3.6 and R3.7. Not ported: waits (R4.4), `PullRequests.findLater` (R5.3),
+  workflows.
 - **`run_hooks::RunHooks`** is `ClaudeHooks` for the runs area: steers taken in (`steered`), a turn's checkpoint after
   its commit (`turn_recorded`: `Checkpoints::after_turn`), the agent's requests and their cancellations, the turn
   hooks, then the end of a turn closing the input. `ClaudeOutput` also says in the thread when Claude Code refuses the
@@ -729,9 +858,9 @@ skipped); the reactor expires a deleted task's prompts and applies a changed mod
 
 Checked: the cases of `queue.test.ts`, `finish.test.ts` and `sets.test.ts` (`rust/runs/tests/{queue,finish,sets}.rs`,
 26), and 35 of `Runs.test.ts` and `RunEnds.test.ts` on the board's services with a scripted agent
-(`rust/runs/tests/runs.rs`; left out with their areas: usage, `/output-style`'s listing, background work, the context
-meter, idle compaction, the merge lane). `rust/runs/scripts/runs-flow.mjs` on a TypeScript and a Rust `--seed --fake-claude`
-server gives the same tasks and threads (but the context the TypeScript's meter measures, R3.6);
+(`rust/runs/tests/runs.rs`; left out with their areas: `/output-style`'s listing, the merge lane; R3.6's usage, meter
+and compaction cases were added with it). `rust/runs/scripts/runs-flow.mjs` on a TypeScript and a Rust `--seed --fake-claude`
+server gives the same tasks, contexts and threads;
 `tests/parity/runs-swap.sh` gives the same for a run that one host started and the other re-attached, steered, stopped
 and ended, all four ways; `wire-cases.json` has `tasks.send`, `tasks.stop` and `tasks.dropQueued`'s refusals and no-ops
 (no agents). By hand, the React app against the Rust host: a task started, its thread filling, a message from the
@@ -785,6 +914,87 @@ stderr and exit codes as the TypeScript launcher's, so a run either host launche
 panic fails closed (exit 2; 1 for gh-run): it can't unwind in a Cranelift build, and an abort would let the call
 through. gh-run's own failures (gh missing) say the OS error's text where Node says its own. A hook's median start:
 1.5 ms as its own binary, 3.8 ms through the 150 MB debug `huntaway-rs`, 35 ms through the TypeScript launcher.
+#### As built in R6.1: Codex
+
+**`huntaway_agents::codex`** (`rust/agents/src/codex`) is `agents/codex/` and `codex-run.ts`, as the TypeScript splits
+it: `spec` (`CodexSpec`, `codex.json` in the launch's key order; `spec_from_json`, lenient as serde was; `policy`,
+`thread_params`, `is_claude_model`), `servers` (`mcp_server_config`, `codex_server`, `codex_policy`), `items` (an item
+as a tool call), `requests` (`classify` → `Classified::{Prompt, Tool, Answer}`, `prompt_answer`, `codex_response`,
+`request_id`, `board_tools`, `fitted`, `acp_tool`), `lines` (`decode_line` → `CodexLine` or a `LineProblem`),
+`translate` (`translate(&CodexState, &CodexLine, &LineContext) → Translated` with `CodexEffect`s, `observe`,
+`state_from_items`; the state keeps each call as JSON in the TypeScript's insertion order, because a subagent's state
+and metadata go out again in patches as they are), `launch` (`codex_launch(&CodexLaunchInput) → CodexLaunch`; the input
+reads the TypeScript's JSON of it), `queries` (`parse_models`, `rate_limits`…, and the service `CodexQueries`: models
+cached 10 minutes per config folder, skills a minute, rate limits, each on a short-lived app-server, 20 s), `rpc`
+(`AppServer`: `codex [-c k=v] app-server` over tokio, killed on drop) and `adapter` (`run_adapter(spec, AdapterIo)`,
+the TypeScript's loop line for line over `tokio::select!`; `main` is `huntaway-rs codex-run <dir>/codex.json`, which
+`huntaway_agents::run_adapter` takes before the server parses its flags, as the hooks are). A run's process structure is
+the TypeScript's (the adapter under ia-shim, its stdout `out.jsonl`, its stdin the prompt then `input.jsonl`), so either
+host follows a run the other's adapter writes. The launcher is `HUNTAWAY_EXE`, else the server's own binary: the Rust
+host runs Codex without the TypeScript launcher (the TypeScript refuses then). Not ported: `CodexQueries.title`
+(`TitleModel` isn't on the Rust host) and telemetry's `config_overrides` (6.9, none).
+
+**`huntaway_runs::codex`**: `CodexOutput` (runs/codex/output.ts: a line decoded, translated with the thread's state and
+written with what it tells the run in one transaction with the offset; requests to `AgentRequests::handle_codex`, a
+resolution to `cancel` as `codex:<id>`; after the commit the reply being written, a config's rate limits and a
+usage-limit refusal on `Usages`, the turn hooks and the end of a turn closing the input, through `CodexHooks`, which
+`RunHooks` implements) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
+or `acp.json` goes to `CodexOutput`, the others to `ClaudeOutput`. `AgentRequests` has `register_codex(CodexKind, …)`,
+`handle_codex` and `respond_codex`; `permissions::codex::{CodexPrompts, codex_answer}` ask Codex's approvals and
+questions through `Permissions::on_codex` and answer them as Codex takes them (`RunLink::respond_codex`, and `is_acp`
+from the run's folder); the MCP area's `transport::codex::handle` takes the board's tools as dynamic tools.
+`LaunchFacts` launches by the config's agent: Codex's half gathers the model (the task's, else the first of its
+project's, profile's and host's that isn't Claude's), the effort as the model takes it (`CodexQueries::models`), the git
+directory and package caches as writable roots, a reviewer's read-only sandbox (`git ls-files`/`check-ignore`), the
+session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and records `config_dir`, `effort` and
+`board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
+turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
+config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
+through `CodexQueries`. Not here, with their areas: the context meter (R3.6) and the wait a turn's or a subagent's end
+settles (`RunWaits`, R4.4).
+
+Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
+sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
+stand-in `@effect/vitest`, recording every call they make of the modules they test (3,161 calls), and
+`tests/codex_golden.rs` makes each again of the Rust module, the answers the same as JSON text, key order included (but
+a refused line's issue, and `spec_from_json`'s keys, compared as values); and before every translated line of the
+sessions, a state rebuilt from the thread as it is then makes the same events. `tests/codex_adapter.rs`: adapter.test.ts's
+cases in-process against the old test's fake app-server and packages/testing's fake-codex (Node; skipped without it);
+`rust/runs/tests/codex_output.rs`: output.test.ts's cases on the board's services. On both hosts:
+`tests/parity/runs-flow.sh codex` (the flow of runs-flow.mjs with the fake codex: a run from its start to its end,
+resumed, `/new`, steered, queued and stopped, moved to In progress, an approval allowed and one denied, a board tool
+called as a dynamic tool) gives the same tasks and threads but the TypeScript's context meter; `tests/parity/runs-swap.sh
+--agent codex` the same all four ways; `wire-cases-models.json` (with `tests/parity/models-setup.sh`) 21 the same.
+
+#### As built in R6.2: ACP agents
+
+**`huntaway_agents::acp`** (`rust/agents/src/acp`) is `agents/acp/`, `acp-run.ts` and `AcpQueries`: `spec` (`AcpSpec`,
+in the TypeScript's key order; `command_line`; `spec_from_json`), `launch` (`acp_launch` → a `LaunchSpec` whose `acp`
+is `acp.json`), `protocol` (ACP's answers and updates, read leniently with serde, null as absent), `map` (an ACP
+session's messages as Codex-shaped lines, over `&mut AcpState`, lines built in the TypeScript's insertion order and
+written by `acp::js::stringify`, a copy of `huntaway_mcp::js`), `session` (model, effort and mode choices;
+`ModelList`), `diff`, `rpc` (`AcpAgent`: `sh -c LAUNCH` in its own process group with the fd-3 watchdog pipe, JSON-RPC
+in order, the stderr tail; `close` ends its input, gives it 3 s, then SIGTERM and SIGKILL), `setup` (initialize,
+new/resume/load, the settings, `Redactor`, `agent_servers` through `huntaway-rs mcp-stdio`), `run` (the adapter's loop
+over `tokio::select!`: agent messages, input lines, the 10 s cancel grace), `models` (`--list-models`) and `queries`
+(`AcpQueries`: `acp-run --list-models` in a fresh temp folder, 30 s, cached 10 minutes per config). The entry is
+`acp::main` (`huntaway-rs acp-run`, handed over by `run_adapter` before the server's flags); `acp_run(args, AdapterIo)`
+is the same in-process, which is how the tests drive it (`AdapterIo.cancel_grace` and `agent_env` are the tests'
+knobs). The launcher for `mcp-stdio` is `HUNTAWAY_EXE`, else the adapter's own binary. `LaunchFacts`' ACP half: the
+task's own model and effort, the non-Claude prompts (`acp: true`), no compaction (refused before any work), no rewind
+of the conversation. To the rest of the board an ACP run is a Codex run (`AgentOutput`, `Permissions::on_codex` with
+the card's `agent: "acp"`, `ToolCalls`).
+
+Checked against what the TypeScript makes, as JSON text (`node rust/agents/scripts/record-acp.mjs` records
+tests/fixtures/acp/): 21 runs of the mapping (242 steps: map.test.ts's and more), session.ts over 17 sessions, the
+helpers' tables, and 13 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
+adapter.test.ts's cases against fake-acp (`tests/acp_adapter.rs`, skipped without node); AcpQueriesLive.test.ts's
+against a stand-in launcher; by hand, `huntaway-rs acp-run` against `node acp-run.ts` on seven specs, the same stdout
+(ids aside) and stderr; and `tests/parity/runs-flow.sh acp` (the fake ACP agent; its board call through `huntaway-rs
+mcp-stdio`) the same on both hosts. Where it differs: the "skipping a session/update" warning is redacted too; an
+agent's exit waits up to 500 ms for its stderr to end, so its last lines are in the reason; serde reads a struct from an
+array, where Effect wants an object.
+
 #### As built in R7.11 (analytics) and R3.6 (`profiles/usage`): `huntaway-update`, `huntaway-board::usage`
 
 - **`huntaway-update`** (`rust/update`) has `analytics` so far (the updater comes with R8): `Analytics` (`report`,
@@ -833,12 +1043,12 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
 - **How an area sends**: every area holds the `Db`, so the `Db` carries the host's telemetry (`db.telemetry()`, set by
   `rpc::Server::new`; none in tests that don't set it). Rows are written in transactions of their own: inside a
   `Db::tx` an area uses `tx.after_commit` (a row sent inside one is dropped with a warning, not deadlocked). Sent so
-  far: `task_status` (the reactor), `run_start` and a Claude run's OTEL variables (`huntaway-runs`' launch, through
-  `Prepared::run_start`), `permission` (`ApprovalRules::record_in` after commit, and `settle` with its wait), `merge`
+  far: `task_status` (the reactor), `run_start` (Claude's, Codex's and ACP agents' launches, `Prepared::run_start`),
+  a Claude run's OTEL variables and a Codex app-server's `-c` overrides, `permission` (`ApprovalRules::record_in` after commit, and `settle` with its wait), `merge`
   merged (`MergedWatcher`), `board_tool` (`ToolCalls`, only for a call that began once the host sent), `server_start`
-  and `telemetry_dropped`. **Not yet, each with its area**: `run_usage`/`run_end` (`Tokens`: this host counts no tokens
-  yet), `side_call` (`SideCalls`), `review` (`ReviewStats`), `merge` requested (`Merges`), `automation_run`, Codex's
-  `-c` overrides (`codex_overrides` is there for R6.1's launch).
+  and `telemetry_dropped`, `run_usage`/`run_end` (`huntaway-agents`' `Tokens`, once a run is counted: its models in
+  their names' order, the TypeScript's in its output's) and `side_call` (`SideCalls`). **Not yet, each with its
+  area**: `review` (`ReviewStats`), `merge` requested (`Merges`), `automation_run`.
 - **The server**: `Server.push`, `Server.lag` (made by `Server::new` now; `main.rs` runs its ticker) and
   `Server.telemetry`; `main.rs` spawns the push watcher and telemetry's exporter (`spawn_exporter`: the loop, the
   minute's metrics, `server_start`) and gives telemetry the port. RPCs: `hub.push.*` (rpc/push.rs), `admin.telemetry`,
@@ -899,6 +1109,116 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
   TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
   (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+#### As built in R7.2: agent tools and task documents
+
+- **`huntaway-agents::agent_tools`** (`rust/agents/src/agent_tools/`) is `AgentTools.ts`, `agentTools/*`,
+  `BuiltinSkills.ts` and `configEnv.ts`: `validation` (the frontmatter as Claude Code reads it, the checks and their
+  messages, what to clone), `effective` (what is on where, `with_board_skills`, `merge_seen`, `forget_skill`),
+  `source_plan`, `files` (`discover`, `copy_skill`, `sync_skills`, on `std::fs`, links never followed), `task_skills`
+  (`claude_skills`, `installed_plugins`), `output_styles`, `builtin` (`BuiltinSkills::read`: `config.skills_dir`, else
+  the checkout's `skills/`), `config_env`, and `service::AgentTools`, built once in `rpc::Server::new` and held as
+  `server.agent_tools`. Reads are `Db::read`, writes `Db::tx`; a source's clone runs git through `huntaway_git::Git`
+  (`GIT_ALLOW_PROTOCOL`, ssh in batch mode, 180 s) under a `tokio::sync::Mutex`. A change to the host's global ones
+  publishes `agent_tools_changed`; `spawn_catching_up` (main.rs) clones settings sync's new sources at the start and on
+  each such event. Errors are `ToolError` with `to_rpc()`, rpc/agentTools.ts' mapping. Its rows are
+  `huntaway_store::rows::agent_tools` (AgentToolsRepo.ts's SQL word for word, so rows come back in the same order; JSON
+  columns read leniently, a server's config as `JsonColumn(McpServerConfig, {})`).
+- **The runs** take them where the TypeScript does, each given once by `runs_area.rs` (a `set_agent_tools`, so no
+  constructor changed): `LaunchFacts` passes `for_run(&task)` as the launch's `tools` (the skills folder written, the
+  servers, `--allowedTools`, `--disallowedTools`), `Prompts` reads `preview` for `ghTools`/`docsTools`,
+  `ClaudeOutput` records a `system/init` line's skills and servers (`record_seen`, in the line's transaction) and the
+  `initialize` answer's output styles (in memory, as the TypeScript), and `/output-style` (`Runs`) lists them from
+  `task_skills`. A deleted task's documents folder and its threads' skills folders go on its `task_deleted` event
+  (`runs_area::spawn_folder_cleanup`; the thread's profile isn't on the event, so every profile's folder is tried), a
+  deleted project's tasks' documents by a sweep on `project_deleted`.
+- **`huntaway-assistant`** (`rust/assistant`, new) has `docs::TaskDocuments` (`docs/TaskDocuments.ts`): `get` for
+  `tasks.document`, `keep_file` (the assistant's brief, R7.5), `follow`/`turn_ended` (which nothing on a run calls
+  since HE-122, as in the TypeScript), `removed`, `sweep`. `huntaway_store::rows::document` gained its reads.
+- **RPCs**: `rpc/agent_tools.rs` (every `agentTools.*`, and `tasks.skills`), `rpc/task_documents.rs`
+  (`tasks.document`; the `brief` label is `Unavailable` until the assistant, R7.5). No MCP tool reads agent tools or
+  documents, so `huntaway-mcp` is unchanged.
+- **Not ported**: Codex's own skill listing (`CodexQueries.skills`: a Codex task's `/` menu has the board's skills
+  only, until R6.1), and a source clone's rename error, which quotes Rust's I/O error rather than Node's.
+- **Checked**: the cases of `validation.test.ts`, `effective.test.ts`, `files.test.ts`, `outputStyles.test.ts`,
+  `BuiltinSkills.test.ts`, `AgentTools.test.ts` and `AgentTools.sources.test.ts` (on local git repositories; a task's
+  deletion is the folder's removal) in `rust/agents`, and `TaskDocuments.test.ts` in `rust/assistant` (but the HE-122
+  case, which is the runs area's). On the wire, 72 cases in `wire-cases.json` (`agent tools: …`: the reads, every
+  write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
+  with the demo config pointed at an empty folder first), the same bytes over both transports.
+#### As built in R3.6 and R3.7: usage, titles, tokens, background work, dev servers
+
+`huntaway-agents` (the TypeScript's `agents/`):
+
+- **`context_meter::ContextMeter`** (`ContextMeter.ts`, `ContextStatsRepo.ts`'s statements): `on_assistant`,
+  `on_result`, `record_turn`, `on_compacted`, `request_line` (`get_context_usage`, summary), `on_control_response`,
+  `clear` / `clear_in` (`/new`'s transaction), `get`. The context and breakdown are written with a `task` event in one
+  transaction (`save_in`). Codex's `onCodexUsage` waits for R6.1.
+- **`tokens`** (`tokens/count.ts`, `counts.ts`, `calls.ts`, `TokenRepo.ts`, `Tokens.ts`): `Tokens::count_pending(task)`
+  (one count at a time, off the async threads) and `run_ended(task)` (in the background); `side_calls::SideCalls`
+  (`call_usage`, one row a model sharing a call id). Telemetry's `run_usage`, `run_end` and `side_call` are R7.11's.
+- **`titles`** (`titles/text.ts`, `Titles.ts`, `TitleModel.ts`, `configEnv.ts` as `config_env`): `Titles::generate`,
+  `generate_later(task, then)`, `refresh`, `refresh_later`, saved as a compare-and-set through `Areas::tasks_change`
+  with `Actor::Board`. **The model is the `TitleModel` trait**: `ClaudeTitleModel` is the TypeScript's `claude -p
+  --model haiku --output-format json` one-shot (no tools, no MCP, no session, the input on stdin, in the data folder,
+  the config's folder and proxy, 60 s), run with the server's `claude` (a `--fake-claude` test server's fake);
+  `ScriptedTitleModel` is `TitleScript`, for tests, which never call a model. A Codex config's title (and window
+  prompt) fails with why until R6.1. **`titles::stack::StackTitles`** (`StackTitles.ts`, `StackTitleRepo.ts`,
+  `stackTitles/text.ts`): `changed` (the reactor's step, 5 s on tokio's clock, one writer), `update`
+  (`tasks.updateStack`), `resume`.
+- **`usage_window::UsageWindow`** (`UsageWindow.ts`, `WindowPrompt.ts`): the 5-hour windows a config asks to restart
+  (`restart_window`), a pass every 30 s, over `ClaudeWindowPrompt` (or `NoWindowPrompt`).
+
+`huntaway-runs`:
+
+- **`background`** (`background.ts`, `BackgroundWork.ts`): the lenient readers of the `background*` files (older
+  formats too), `work_of`, `listed`, `lost_at_end`, `left_at_end`, `may_outlive_turn` and `detachable` (HA-409, HE-95,
+  HE-106), and `BackgroundWork`, the runs area's `Background` (the trait grew the calls `RunInput`, `Runs`, `RunEnds`,
+  `LaunchFacts` and the line hooks make). `RunInput` has `background_changed`, `took_in`, `stop_background`
+  (`bgstop-` `stop_task` requests, `BACKGROUND_STOP_GRACE`), `on_stop_response`, `FOLLOW_UP_GRACE` and the HA-409
+  detach (`DETACH_AFTER`, `DETACH_RETRY`, `DETACH_FOR`; `Timer::Shells`, `Timer::Detach`).
+- **`dev_servers::DevServers`** (`DevServers.ts`, `devServers/proc.ts`): `scan` (the `servers` column, written with a
+  `task` event), `spawn_scanner` (every 4 s, Linux), `stop` (`tasks.stopServer`), `stop_left`, `notify_run_ended`, and
+  `shells_listen` for the detach. **`leftovers::Leftovers`** (`tasks/Leftovers.ts`): the pure rules, `list` from `/proc`,
+  `stop`, `stop_task`; the macOS `ps`/`lsof` path is not ported (nothing is found off Linux).
+  **`port_forwards::PortForwards`** (`PortForwards.ts`): `forward` (`tasks.forwardServer`, tailcat under the watchdog,
+  `HUNTAWAY_TAILCAT`), `reset`, `shutdown`.
+- **`run_hooks::RunHooks`** also gives each line, after its commit and in the TypeScript's order: rate limits to
+  `board.usage.on_rate_limit` (the `rate_limit_event` line, or the refusal's info), a compaction and each reply to the
+  meter, a turn's end the meter's `result` reading, its breakdown request on the input and its `context_stats` row
+  (with `ClaudeHooks::after_line`'s `LineDone`: the turn's cost, whether it started a turn), a turn refused for the
+  usage limit the task's `limit_reset_at` (`out_until`), and the background calls (`on_assistant`, `task_started`,
+  `background_tasks_changed`, a `<task-notification>` taken in, the banner's `sync`, a `stop_task`'s answer).
+- **`service::Runs`**: the usage gate (a task waiting for its reset waits on; a config out of usage moves a task that
+  hasn't started to another config of its agent with room, `limit_switch`, or waits, `limit_wait`), `wait_for_reset`
+  (`tasks.waitForLimit`), `stop_background` (`tasks.stopBackground`), the title refreshed after a prompt that
+  `worth_asking`, a described task's title written before it starts (`created`), `/new` clearing the meter,
+  `compact_idle` and `spawn_compaction` (`Compaction.ts`: at start, then every minute). **`ends::RunEnds`** counts the
+  run's tokens and tells the dev servers.
+
+The server: `runs_area` builds them all (`RunsArea`'s `background`, `meter`, `tokens`, `titles`, `stack_titles`,
+`dev_servers`, `port_forwards`, `usage_window`) and puts `background_wait` (`mcp/tools/wait.ts`' `backgroundWait`) in
+its stub's place; `rpc/tasks.rs` serves `tasks.stopServer`, `forwardServer`, `stopBackground`, `waitForLimit` and
+`updateStack`; the reactor gives `StackTitles::changed` every task change, stops what a done or deleted task's agents
+left running (`stop_left`) and refreshes an unpinned title; recovery counts pending tokens and resumes the stack titles;
+`main.rs` starts the compaction, the servers' scanner and the window loop and clears the shares a stopped board left.
+
+**Checked**: the cases of `ContextMeter.test.ts` (3), `count.test.ts` and `calls.test.ts` (11), `Tokens.test.ts` and
+`SideCalls.test.ts` (8), `titles/text.test.ts` (7), `TitleModel.test.ts` (2, on a fake `claude` script), `Titles.test.ts`
+(6), `StackTitles.test.ts` (14), `UsageWindow.test.ts` (8), `BackgroundWork.test.ts` (11, the HA-409 detach on a real
+agent process and listener), `DevServers.test.ts` (10, on real listeners), `PortForwards.test.ts` (13, on fake
+tailcats), `Leftovers.test.ts` (2 of 7: the five on `TaskTmp`'s remove and sweep wait for it), and `Runs.test.ts`'s and
+`RunEnds.test.ts`'s usage, `/new` and idle compaction cases. `runs-flow.mjs` gives the same tasks, `tasks.context` and
+threads on both hosts with fake-claude, now with a task that runs out of usage and waits for the reset (TES-6);
+`runs-swap.sh` runs four more rounds with a dev server in the background, shown by the second host, ended by the stop,
+told to the next prompt and dropped by the scan, all the same; `wire-cases.json` has the five RPCs' refusals (13 cases),
+and `mcp-cases.json` `background_wait`'s (2).
+
+**Not ported**: `TaskTmp.changed`/`deleted` (a task's temp folder removed once it's done or deleted, and the sweep; the
+reactor doesn't call them yet), telemetry's events (R7.11), Codex's usage, titles and window (R6.1), the `wait` tool's
+part in background work (R4.4). **Decided**: `Titles`' refresh reads the task, the user's replies and the queue in three
+reads, not one transaction. **Danger**: the title, stack title and window models run the server's `claude`; a test that
+creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the
+scripts give titles and pin them).
 
 ## The toolchain and Cranelift
 

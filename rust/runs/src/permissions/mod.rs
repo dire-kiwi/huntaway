@@ -19,6 +19,7 @@
 //! unanswered on the input, and a re-attached run takes it up again) and a late answer's message is refused
 //! `Unavailable`.
 
+pub mod codex;
 pub mod js;
 pub mod prompts;
 pub mod questions;
