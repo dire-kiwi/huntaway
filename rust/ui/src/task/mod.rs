@@ -1216,7 +1216,9 @@ impl TaskView {
                                             .flex_none()
                                             .w(px(*w + 0.001))
                                             .whitespace_nowrap()
-                                            .child(huntaway_a11y::text(SharedString::from(tab_label(t)))),
+                                            .child(huntaway_a11y::text(SharedString::from(
+                                                tab_label(t),
+                                            ))),
                                     ),
                             )
                             .on_click(move |_, _, cx| {

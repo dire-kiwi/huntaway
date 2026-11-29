@@ -171,18 +171,18 @@ impl SettingsPage {
             div()
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(theme::fg())
-                .child(t)
+                .child(huntaway_a11y::text(t))
         };
         let help = Help::new("help-use-workflows", "Use workflows instead of the board's default")
             .child(
                 div()
                     .child(bold("Off:"))
-                    .child(" the board handles this project's tasks itself (the start and merge prompts, and the Review tab's reviews, fix rounds and summaries). Workflows only run when you run one from a task."),
+                    .child(huntaway_a11y::text(" the board handles this project's tasks itself (the start and merge prompts, and the Review tab's reviews, fix rounds and summaries). Workflows only run when you run one from a task.")),
             )
             .child(
                 div()
                     .child(bold("On:"))
-                    .child(" tasks entering a column start the workflows that are on, which take them across the board. Columns no workflow has a step for keep the board's handling, but the Review tab's reviews and summaries become a workflow (unless one that's on reviews in In review already)."),
+                    .child(huntaway_a11y::text(" tasks entering a column start the workflows that are on, which take them across the board. Columns no workflow has a step for keep the board's handling, but the Review tab's reviews and summaries become a workflow (unless one that's on reviews in In review already).")),
             );
         let mut out: Vec<AnyElement> = vec![
             div()
@@ -249,7 +249,7 @@ impl SettingsPage {
                 div()
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child("No workflows yet.")
+                    .child(huntaway_a11y::text("No workflows yet."))
                     .into_any_element(),
             );
         }
@@ -348,7 +348,13 @@ impl SettingsPage {
                             .flex_none()
                             .child(icon(Icon::Workflow, 13., theme::muted())),
                     )
-                    .child(div().min_w_0().truncate().medium().child(w.name.clone())),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .medium()
+                            .child(huntaway_a11y::text(w.name.clone())),
+                    ),
             )
             .child(
                 div()

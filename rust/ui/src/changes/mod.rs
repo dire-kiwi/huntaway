@@ -1122,7 +1122,7 @@ impl ChangesView {
                         .line_height(px(18.))
                         .mono()
                         .text_color(tw::red_400())
-                        .child(format!("Diff unavailable: {e}")),
+                        .child(huntaway_a11y::text(format!("Diff unavailable: {e}"))),
                 )
                 .into_any_element(),
             (None, _) => div()
@@ -1137,7 +1137,7 @@ impl ChangesView {
                         .line_height(px(18.))
                         .text_color(theme::faint())
                         .child(huntaway_widgets::loading::spinner(12., theme::faint()))
-                        .child("Loading the diff…"),
+                        .child(huntaway_a11y::text("Loading the diff…")),
                 )
                 .into_any_element(),
         };

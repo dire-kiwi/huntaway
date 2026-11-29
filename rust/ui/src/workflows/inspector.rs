@@ -72,7 +72,7 @@ fn small_label(text: &'static str) -> gpui::Div {
         .text_tw_xs()
         .medium()
         .text_color(theme::muted())
-        .child(text)
+        .child(huntaway_a11y::text(text))
 }
 
 fn text_area(_size: f32, rows: usize) -> InputStyle {
@@ -118,9 +118,9 @@ impl WorkflowEditor {
                     .gap(px(8.))
                     .text_px(12.)
                     .text_color(theme::faint())
-                    .child(div().child("Click a step to change it."))
-                    .child(div().child("A step runs once a step before it ends on an outcome connected to it, or once all of them have (all inputs). One whose inputs can't come is skipped."))
-                    .child(div().child("A line into a column moves the task there, and the run goes on from that column once its work is done: what comes after a column is the next run's. Send to the task's agent ends the run too: the agent's work then goes on from In progress. After its rounds, its out of rounds outcome runs instead, or the task moves to Needs attention."))
+                    .child(div().child(huntaway_a11y::text("Click a step to change it.")))
+                    .child(div().child(huntaway_a11y::text("A step runs once a step before it ends on an outcome connected to it, or once all of them have (all inputs). One whose inputs can't come is skipped.")))
+                    .child(div().child(huntaway_a11y::text("A line into a column moves the task there, and the run goes on from that column once its work is done: what comes after a column is the next run's. Send to the task's agent ends the run too: the agent's work then goes on from In progress. After its rounds, its out of rounds outcome runs instead, or the task moves to Needs attention.")))
                     .into_any_element(),
             ],
         };
@@ -298,7 +298,10 @@ impl WorkflowEditor {
                     .min_w_0()
                     .flex_1()
                     .truncate()
-                    .child(format!("From {from} · {}", data_label(&w.port))),
+                    .child(huntaway_a11y::text(format!(
+                        "From {from} · {}",
+                        data_label(&w.port)
+                    ))),
             )
             .child(
                 Button::new(SharedString::from(format!("unwire-{to}-{input}")))
@@ -494,7 +497,7 @@ impl WorkflowEditor {
                     .text_px(11.5)
                     .text_color(theme::faint())
                     .child(icon(Icon::Flag, 11., theme::faint()))
-                    .child("A workflow needs a start or a column.")
+                    .child(huntaway_a11y::text("A workflow needs a start or a column."))
                     .into_any_element(),
             );
         }
@@ -781,7 +784,7 @@ impl WorkflowEditor {
                             .p(px(8.))
                             .text_px(11.5)
                             .text_color(theme::muted())
-                            .child(note_text.clone()),
+                            .child(huntaway_a11y::text(note_text.clone())),
                     )
                     .into_any_element(),
             );
@@ -799,14 +802,14 @@ impl WorkflowEditor {
                 .text_px(11.5)
                 .text_color(theme::muted());
             if merge {
-                preview = preview.child(div().text_color(theme::faint()).child("The board's merge message first: which branch to merge into which, and that the task is merged."));
+                preview = preview.child(div().text_color(theme::faint()).child(huntaway_a11y::text("The board's merge message first: which branch to merge into which, and that the task is merged.")));
             }
             if wired {
                 preview = preview.child(
                     div()
                         .italic()
                         .text_color(theme::faint())
-                        .child("The value wired into its prompt."),
+                        .child(huntaway_a11y::text("The value wired into its prompt.")),
                 );
             } else if let Some(s) = &sent {
                 preview = preview.child(
@@ -818,7 +821,7 @@ impl WorkflowEditor {
                                 "The project's start prompt:"
                             }))
                         })
-                        .child(s.clone()),
+                        .child(huntaway_a11y::text(s.clone())),
                 );
             } else if board_default {
                 preview =
@@ -836,17 +839,16 @@ impl WorkflowEditor {
                 }));
             }
             if !note_text.is_empty() {
-                preview = preview.child(
-                    div()
-                        .when(placed, |d| {
-                            d.child(
-                                div()
-                                    .text_color(theme::faint())
-                                    .child("What happens next, where it's wired:"),
-                            )
-                        })
-                        .child(note_text.clone()),
-                );
+                preview =
+                    preview.child(
+                        div()
+                            .when(placed, |d| {
+                                d.child(div().text_color(theme::faint()).child(
+                                    huntaway_a11y::text("What happens next, where it's wired:"),
+                                ))
+                            })
+                            .child(huntaway_a11y::text(note_text.clone())),
+                    );
             }
             out.push(
                 div()
@@ -1128,7 +1130,7 @@ impl WorkflowEditor {
                             .flex_none()
                             .medium()
                             .text_color(theme::fg())
-                            .child(letter.clone()),
+                            .child(huntaway_a11y::text(letter.clone())),
                     )
                     .child(div().w(px(80.)).flex_none().child(input))
                     .child(
@@ -1137,7 +1139,10 @@ impl WorkflowEditor {
                             .flex_none()
                             .text_right()
                             .text_color(theme::muted())
-                            .child(format!("{}%", path_share(&s.weights, i))),
+                            .child(huntaway_a11y::text(format!(
+                                "{}%",
+                                path_share(&s.weights, i)
+                            ))),
                     )
                     .child(
                         div()
@@ -1145,7 +1150,7 @@ impl WorkflowEditor {
                             .flex_1()
                             .truncate()
                             .text_color(theme::faint())
-                            .child(format!("→ {}", target(path))),
+                            .child(huntaway_a11y::text(format!("→ {}", target(path)))),
                     )
                     .when(s.weights.len() > 2, |d| {
                         d.child(
@@ -1187,7 +1192,7 @@ impl WorkflowEditor {
                 div()
                     .text_px(11.5)
                     .text_color(tw::red_400())
-                    .child("Give a path a weight above 0."),
+                    .child(huntaway_a11y::text("Give a path a weight above 0.")),
             );
         }
         let owner = id.clone();
@@ -1317,7 +1322,7 @@ impl WorkflowEditor {
                 let nothing = div()
                     .text_px(11.5)
                     .text_color(theme::faint())
-                    .child("Nothing wired")
+                    .child(huntaway_a11y::text("Nothing wired"))
                     .into_any_element();
                 rows = rows.child(
                     div()

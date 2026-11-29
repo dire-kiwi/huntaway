@@ -128,14 +128,14 @@ impl SummaryBar {
                 div()
                     .medium()
                     .text_color(theme::fg())
-                    .child(format!("· {name}")),
+                    .child(huntaway_a11y::text(format!("· {name}"))),
             );
         }
         if !s.label.is_empty() {
             head = head.child(
                 div()
                     .text_color(theme::faint())
-                    .child(format!("· {}", s.label)),
+                    .child(huntaway_a11y::text(format!("· {}", s.label))),
             );
         }
         if let Some(h) = &s.head {
@@ -176,7 +176,7 @@ impl SummaryBar {
                         .px(px(6.))
                         .py(px(2.))
                         .mono()
-                        .child(k),
+                        .child(huntaway_a11y::text(k)),
                 );
             }
             if s.custom_prompt == Some(true) {
@@ -186,18 +186,17 @@ impl SummaryBar {
                         .bg(theme::panel())
                         .px(px(6.))
                         .py(px(2.))
-                        .child("own prompt"),
+                        .child(huntaway_a11y::text("own prompt")),
                 );
             }
             col = col.child(chips);
         }
         if stale {
-            col = col.child(
-                div()
-                    .text_px(11.5)
-                    .text_color(super::st_attention())
-                    .child("The agent has changed the work since this summary was written."),
-            );
+            col = col.child(div().text_px(11.5).text_color(super::st_attention()).child(
+                huntaway_a11y::text(
+                    "The agent has changed the work since this summary was written.",
+                ),
+            ));
         }
         if let Some(text) = s
             .text
@@ -252,14 +251,14 @@ impl SummaryBar {
         });
         let mut col = div().flex().flex_col().gap(px(10.)).text_px(12.5);
         if all.is_empty() {
-            col = col.child(div().text_color(theme::muted()).child(format!(
+            col = col.child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
                 "No summary yet. {}",
                 if auto == Some(false) {
                     "This project doesn't summarise changes automatically (Settings → Review)."
                 } else {
                     "An agent summarises the changes here once the task's review passes."
                 }
-            )));
+            ))));
         }
         for s in &all {
             let waiting = s.state == SummaryState::Running
@@ -352,14 +351,14 @@ impl Render for SummaryBar {
                 div()
                     .flex_none()
                     .text_color(label_color)
-                    .child(line.label.clone()),
+                    .child(huntaway_a11y::text(line.label.clone())),
             );
         if line.stale {
             button = button.child(
                 div()
                     .flex_none()
                     .text_color(super::st_attention())
-                    .child("· out of date"),
+                    .child(huntaway_a11y::text("· out of date")),
             );
         }
         if !open && !line.preview.is_empty() {
@@ -368,7 +367,7 @@ impl Render for SummaryBar {
                     .min_w_0()
                     .truncate()
                     .text_color(theme::faint())
-                    .child(format!("· {}", line.preview)),
+                    .child(huntaway_a11y::text(format!("· {}", line.preview))),
             );
         }
         let body = open.then(|| {

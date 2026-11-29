@@ -716,7 +716,7 @@ impl Render for DocumentView {
                             12.,
                             theme::muted(),
                         ))
-                        .child("Summary")
+                        .child(huntaway_a11y::text("Summary"))
                         .on_click(move |_, _, cx| {
                             let _ = toggle.update(cx, |d, cx| {
                                 d.show_reply = !d.show_reply;

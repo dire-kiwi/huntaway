@@ -356,7 +356,7 @@ impl WorkflowEditor {
                         e.zoom_to(1., None);
                         cx.notify();
                     }))
-                    .child(format!("{zoom}%")),
+                    .child(huntaway_a11y::text(format!("{zoom}%"))),
             )
             .child(
                 Button::new("workflow-zoom-in")
@@ -590,7 +590,7 @@ impl WorkflowEditor {
                                     .flex_none()
                                     .text_px(10.5 * k)
                                     .text_color(theme::faint())
-                                    .child("all inputs"),
+                                    .child(huntaway_a11y::text("all inputs")),
                             )
                         }),
                 )
@@ -600,7 +600,7 @@ impl WorkflowEditor {
                         .truncate()
                         .text_px(11. * k)
                         .text_color(theme::faint())
-                        .child(text),
+                        .child(huntaway_a11y::text(text)),
                 ),
         );
         for (i, p) in ports_of(n).into_iter().enumerate() {
@@ -723,7 +723,7 @@ impl WorkflowEditor {
                             .min_w_0()
                             .truncate()
                             .text_color(theme::faint())
-                            .child(what),
+                            .child(huntaway_a11y::text(what)),
                     ),
             );
         }

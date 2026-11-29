@@ -580,12 +580,12 @@ impl WorkflowEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let full = self.graph.nodes.len() >= MAX_NODES;
-        let mut row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.))
-            .child(div().text_px(12.).text_color(theme::faint()).child(label));
+        let mut row = div().flex().flex_wrap().items_center().gap(px(6.)).child(
+            div()
+                .text_px(12.)
+                .text_color(theme::faint())
+                .child(huntaway_a11y::text(label)),
+        );
         for (i, s) in specs.iter().enumerate() {
             let (glyph, tone) = kind_style(s.kind);
             row = row.child(
@@ -606,7 +606,7 @@ impl WorkflowEditor {
                 .ml_auto()
                 .text_px(11.5)
                 .text_color(theme::faint())
-                .child(hint),
+                .child(huntaway_a11y::text(hint)),
         )
         .into_any_element()
     }
