@@ -1531,10 +1531,12 @@ impl CodeEditor {
         let room_above = top - px(8.);
         let above = room_above > px(140.)
             || room_above > window.viewport_size().height - top - layout.line_height;
+        // At the word's start, over its line (under it where there's no room), as Monaco puts it.
+        let _ = h.at;
         let anchor = if above {
-            point(h.at.x.min(start.x.max(h.at.x - px(40.))), top)
+            point(start.x, top)
         } else {
-            point(h.at.x, top + layout.line_height)
+            point(start.x, top + layout.line_height)
         };
         let mut body = div()
             .id("code-hover")

@@ -94,19 +94,9 @@ impl Features for Served {
         cx.spawn(async move |cx| {
             let md = fut.await?;
             let width = hover_width(&md);
+            let blocks = huntaway_markdown::parse::parse(&md, false).blocks;
             let r: Option<AnyView> = cx.update(|cx| {
-                let md = cx.new(|cx| {
-                    huntaway_markdown::Markdown::new(
-                        md,
-                        huntaway_markdown::Options {
-                            highlight_code: true,
-                            task_refs: false,
-                            ..Default::default()
-                        },
-                        cx,
-                    )
-                });
-                let v: AnyView = cx.new(|_| HoverBox { md, width }).into();
+                let v: AnyView = cx.new(|_| HoverBox { blocks, width }).into();
                 Some(v)
             });
             r
@@ -178,16 +168,175 @@ impl Features for Served {
     }
 }
 
-/// A hover's Markdown as wide as its longest line wants (Monaco's hover is as wide as its content, up to 500px): a
-/// Markdown view has no width of its own.
+/// A hover's Markdown as Monaco's hover draws it (`.monaco-hover`): 13px text on lines of 19.5 in its widget's
+/// colour, headings no bigger than the text, inline code in the mono on a darker box, lists indented without
+/// bullets, rules across the widget, code in the editor's colours; as wide as its longest line wants (Monaco's
+/// hover is as wide as its content, up to 500px).
 struct HoverBox {
-    md: Entity<huntaway_markdown::Markdown>,
+    blocks: Vec<huntaway_markdown::parse::Block>,
     width: f32,
+}
+
+const HOVER_FG: u32 = 0xcccccc;
+const HOVER_LINE: f32 = 19.5;
+
+fn hover_runs(
+    inlines: &[huntaway_markdown::parse::Inline],
+    out: &mut (String, Vec<gpui::TextRun>),
+) {
+    use huntaway_markdown::parse::Inline;
+    let sans = gpui::font(theme::SANS);
+    let mut mono = gpui::font(theme::MONO);
+    mono.weight = gpui::FontWeight::NORMAL;
+    let push = |out: &mut (String, Vec<gpui::TextRun>), text: &str, code: bool| {
+        if text.is_empty() {
+            return;
+        }
+        out.0.push_str(text);
+        out.1.push(gpui::TextRun {
+            len: text.len(),
+            font: if code { mono.clone() } else { sans.clone() },
+            color: gpui::rgb(HOVER_FG).into(),
+            background_color: code.then(|| white(0.08)),
+            underline: None,
+            strikethrough: None,
+        });
+    };
+    for i in inlines {
+        match i {
+            Inline::Text(t) => push(out, t, false),
+            Inline::Code(t) => push(out, t, true),
+            Inline::Break => push(out, "\n", false),
+            Inline::TaskRef { text, .. } => push(out, text, false),
+            Inline::Emph(c)
+            | Inline::Strong(c)
+            | Inline::Strike(c)
+            | Inline::Link { children: c, .. } => {
+                let mut inner = (String::new(), vec![]);
+                hover_runs(c, &mut inner);
+                out.0.push_str(&inner.0);
+                out.1.extend(inner.1);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn hover_text(inlines: &[huntaway_markdown::parse::Inline]) -> gpui::AnyElement {
+    let mut runs = (String::new(), vec![]);
+    hover_runs(inlines, &mut runs);
+    gpui::StyledText::new(runs.0)
+        .with_runs(runs.1)
+        .into_any_element()
 }
 
 impl Render for HoverBox {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(self.width)).child(self.md.clone())
+        use huntaway_markdown::parse::Block;
+        let mut col = div()
+            .w(px(self.width))
+            .flex()
+            .flex_col()
+            .text_px(13.)
+            .line_height(px(HOVER_LINE))
+            .text_color(gpui::rgb(HOVER_FG));
+        // Each block's margins (top, bottom), collapsed with the one before; a rule pulls what follows up.
+        let mut prev_mb: Option<f32> = None;
+        for b in &self.blocks {
+            let (mt, mb, el): (f32, f32, gpui::AnyElement) = match b {
+                Block::Heading { content, .. } => (6., 8., hover_text(content)),
+                Block::Paragraph(i) => (0., 8., hover_text(i)),
+                Block::List(l) => (
+                    8.,
+                    8.,
+                    div()
+                        .pl(px(26.))
+                        .flex()
+                        .flex_col()
+                        .children(l.items.iter().map(|it| {
+                            div().children(it.blocks.iter().filter_map(|b| match b {
+                                Block::Paragraph(i) => Some(hover_text(i)),
+                                _ => None,
+                            }))
+                        }))
+                        .into_any_element(),
+                ),
+                Block::Rule => (
+                    4.,
+                    -4.,
+                    div()
+                        .mx(px(-8.))
+                        .h(px(1.))
+                        .bg(theme::line_strong())
+                        .into_any_element(),
+                ),
+                Block::Code { lang, text } => {
+                    let lines = lang
+                        .as_deref()
+                        .and_then(|l| huntaway_markdown::highlight::fence_lang(Some(l)))
+                        .and_then(|l| huntaway_markdown::highlight::monaco(&l, text));
+                    let mono = gpui::font(theme::MONO);
+                    let mut runs = vec![];
+                    match lines {
+                        Some(lines) => {
+                            for (i, line) in lines.iter().enumerate() {
+                                for r in line {
+                                    // Monaco's hover colours no bracket pairs.
+                                    let color = if matches!(r.color, 0xffd700 | 0xda70d6 | 0x179fff)
+                                    {
+                                        0xdcdcdc
+                                    } else {
+                                        r.color
+                                    };
+                                    runs.push(gpui::TextRun {
+                                        len: r.len,
+                                        font: mono.clone(),
+                                        color: gpui::rgb(color).into(),
+                                        background_color: None,
+                                        underline: None,
+                                        strikethrough: None,
+                                    });
+                                }
+                                if i + 1 < lines.len() {
+                                    runs.push(gpui::TextRun {
+                                        len: 1,
+                                        font: mono.clone(),
+                                        color: gpui::rgb(HOVER_FG).into(),
+                                        background_color: None,
+                                        underline: None,
+                                        strikethrough: None,
+                                    });
+                                }
+                            }
+                        }
+                        None => runs.push(gpui::TextRun {
+                            len: text.len(),
+                            font: mono.clone(),
+                            color: gpui::rgb(HOVER_FG).into(),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        }),
+                    }
+                    (
+                        6.,
+                        0.,
+                        gpui::StyledText::new(text.clone())
+                            .with_runs(runs)
+                            .into_any_element(),
+                    )
+                }
+                _ => continue,
+            };
+            let gap = match prev_mb {
+                None => mt.max(0.),
+                Some(p) if p < 0. || mt < 0. => p.max(mt).max(0.) + p.min(mt).min(0.),
+                Some(p) => p.max(mt),
+            };
+            col = col.child(div().mt(px(gap)).child(el));
+            prev_mb = Some(mb);
+        }
+        col
     }
 }
 
@@ -204,7 +353,7 @@ fn hover_width(md: &str) -> f32 {
         })
         .max()
         .unwrap_or(0);
-    (longest as f32 * 7.6 + 4.).clamp(120., 484.)
+    (longest as f32 * 8.2 + 8.).clamp(120., 484.)
 }
 
 /// An `editor` fence: an editor on its file, once it's read.

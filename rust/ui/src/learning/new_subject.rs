@@ -1,6 +1,7 @@
 //! New subject (apps/web's `components/learning/NewSubject.tsx`): where it is (a project, or from a profile's page none),
 //! its name, what it should cover, and a Docs document to work from. `learning.create` makes the subject and its thread
-//! and starts it; the subject's page opens on it. Not done: the two model pickers (the subject takes the defaults).
+//! and starts it; the subject's page opens on it. Its two models (HE-134) are Claude's aliases or the default; not done:
+//! a Codex or ACP config's own models, and "Specific model…".
 
 use std::rc::Rc;
 
@@ -42,6 +43,9 @@ pub struct NewSubject {
     scope: Entity<TextInput>,
     docs: Entity<TextInput>,
     existing: bool,
+    /// The thread's model and the one its guide and questions are built on: "" for the default.
+    model: String,
+    build_model: String,
     busy: bool,
     error: Option<String>,
     on_close: Rc<dyn Fn(&mut App)>,
@@ -123,6 +127,8 @@ impl NewSubject {
             scope,
             docs,
             existing: false,
+            model: String::new(),
+            build_model: String::new(),
             busy: false,
             error: None,
             on_close,
@@ -149,8 +155,8 @@ impl NewSubject {
             "name": self.name.read(cx).text().trim(),
             "scope": self.scope.read(cx).text().trim(),
             "guide": if self.existing { json!(guide_slug(&self.docs.read(cx).text())) } else { json!(null) },
-            "model": null,
-            "build_model": null,
+            "model": if self.model.is_empty() { serde_json::Value::Null } else { json!(self.model) },
+            "build_model": if self.build_model.is_empty() { serde_json::Value::Null } else { json!(self.build_model) },
         });
         match (&place.project, &place.profile) {
             (Some(p), _) => subject["project_id"] = json!(p.id),
@@ -196,6 +202,53 @@ impl NewSubject {
                 cx.notify();
             });
         }));
+    }
+}
+
+/// Sets one of the dialog's models.
+type SetModel = Box<dyn Fn(&mut NewSubject, String)>;
+
+/// Claude's aliases, as a model picker offers them (`modelOptions`), after `none` for the default.
+fn model_options(none: String) -> Vec<SelectOption> {
+    let mut out = vec![SelectOption::new("", none)];
+    for m in ["fable", "opus", "sonnet", "haiku"] {
+        let mut c = m.chars();
+        let label: String = c
+            .next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default();
+        out.push(SelectOption::new(m, label));
+    }
+    out
+}
+
+impl NewSubject {
+    /// The model a thread in the place picked inherits: its project's, its profile's, its host's (`inheritedModel`).
+    fn inherited(&self, cx: &App) -> Option<String> {
+        let place = self.places.iter().find(|p| p.key == self.place)?;
+        let board = &self.app.read(cx).board;
+        let profile_id = place
+            .project
+            .as_ref()
+            .map(|p| p.profile_id.clone())
+            .or_else(|| place.profile.as_ref().map(|p| p.id.clone()))?;
+        place
+            .project
+            .as_ref()
+            .and_then(|p| p.model.clone())
+            .or_else(|| {
+                board
+                    .profiles
+                    .iter()
+                    .find(|p| *p.host_id == *place.host && p.id == profile_id)
+                    .and_then(|p| p.default_model.clone())
+            })
+            .or_else(|| {
+                board
+                    .host_settings
+                    .get(place.host.as_str())
+                    .and_then(|s| s.default_model.clone())
+            })
     }
 }
 
@@ -319,7 +372,7 @@ impl Render for NewSubject {
                             .help(Help::new("ns-scope", "What it should cover, and what for").child(
                                 "In your own words: what's in and what's out, and what you want to be able to do afterwards. The agent proposes objectives from it, and you can correct them before it writes anything.",
                             ))
-                            .child(self.scope.clone()),
+                            .child(div().pb(px(6.)).child(self.scope.clone())),
                     )
                     .child(
                         div()
@@ -350,7 +403,53 @@ impl Render for NewSubject {
                                     .child(radio(true, "A Docs document", cx)),
                             )
                             .when(self.existing, |d| d.child(self.docs.clone())),
-                    ),
+                    )
+                    .child({
+                        let (t1, t2) = (this.clone(), this.clone());
+                        let none = match self.inherited(cx) {
+                            Some(m) => format!("Default model ({m})"),
+                            None => "Default model".to_string(),
+                        };
+                        let picker = |id: &'static str, value: &str, options, f: SetModel, t: gpui::WeakEntity<Self>| {
+                            Select::new(id, value.to_owned(), options)
+                                .w_full()
+                                .h(px(32.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(theme::line())
+                                .bg(theme::panel())
+                                .px(px(8.))
+                                .text_px(12.5)
+                                .on_change(move |v, _, cx| {
+                                    let v = v.to_string();
+                                    let _ = t.update(cx, |p, cx| {
+                                        f(p, v);
+                                        cx.notify();
+                                    });
+                                })
+                        };
+                        div()
+                            .flex()
+                            .gap(px(12.))
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Field::new("Thread's model")
+                                        .help(Help::new("ns-model", "Thread's model").child(
+                                            "The model you talk with in the subject's thread: it asks the questions, marks your answers and says what was right. A fast one keeps a sitting moving. Change it later beside the thread's message box.",
+                                        ))
+                                        .child(picker("ns-thread-model", &self.model, model_options(none), Box::new(|p, v| p.model = v), t1)),
+                                ),
+                            )
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Field::new("Guide and questions")
+                                        .help(Help::new("ns-build-model", "Guide and questions").child(
+                                            "The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only.",
+                                        ))
+                                        .child(picker("ns-build", &self.build_model, model_options("Same as the thread".into()), Box::new(|p, v| p.build_model = v), t2)),
+                                ),
+                            )
+                    }),
             )
     }
 }
