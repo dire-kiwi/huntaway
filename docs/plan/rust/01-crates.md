@@ -35,8 +35,9 @@ rust/
   speech-worker/ huntaway-speech-worker  bin: transcribe.cpp in a process of its own, as speech-worker.ts is
   testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bins fake-claude, fake-gh (R9.5)
   client/        huntaway-client         packages/client and apps/web/src/state: sessions, the board, threads, queries and mutations
-  widgets/       huntaway-widgets        the UI's primitives: controls, text input, menus, lists, Markdown, highlighted code
-  editor/        huntaway-editor         the code editor that replaces Monaco (02-ui.md)
+  widgets/       huntaway-widgets        the UI's primitives: theme, fonts, icons, controls, menus, dialogs, lists
+  markdown/      huntaway-markdown       Markdown as the thread draws it, highlighted code (irosashi), selection
+  editor/        huntaway-editor         text input (TextInput, TextArea); the code editor that replaces Monaco grows here (02-ui.md)
   term/          huntaway-term           the terminal view that replaces xterm.js (02-ui.md)
   ui/            huntaway-ui             the views: one module per folder of apps/web/src/components
   web/           huntaway-web            the wasm entry on gpui_web: the browser's side (routes, storage, sockets, frames, the accessibility mirror)
