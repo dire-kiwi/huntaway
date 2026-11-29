@@ -233,6 +233,113 @@
         ]
       ],
       "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
+    },
+    {
+      "name": "changes.unified",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes"
+      },
+      "threshold": 2.1,
+      "outside": 0.3,
+      "why": "G4.1: the Changes tab, every file's diff unified and highlighted, on a server started with --seed --demo --no-agents and tests/parity/ui-seed-code.sh run on it (these screens need the seeded project, so they run on a server of their own: --only 'changes|code'). The board behind the dialog is the Default profile's on the GPUI page and test's on the React one. Measured 1.68%, 0.13% outside"
+    },
+    {
+      "name": "changes.split",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "click text=split", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "layout": "split"
+      },
+      "threshold": 2.7,
+      "outside": 0.4,
+      "why": "G4.1: the same, side by side. Measured 2.29%, 0.17% outside"
+    },
+    {
+      "name": "changes.comment",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait src/util.ts",
+        "click text=util.ts",
+        "wait css=[data-diff=\"src/util.ts\"]",
+        "sleep 800",
+        "click css=[data-diff=\"src/util.ts\"] [data-i=\"4\"] span >> nth=0",
+        "press n",
+        "type Why lower case?",
+        "press Enter",
+        "wait text=not sent yet",
+        "sleep 1500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "file": "src/util.ts",
+        "comment": "src/util.ts:3:Why lower case?"
+      },
+      "threshold": 3.1,
+      "outside": 1.6,
+      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Most of the difference is the composer's: the React one shows the comment as a chip over its field, which G3.4's composer will (it moves the review bar up 63px). Measured 2.69%, 1.24% outside"
+    },
+    {
+      "name": "changes.large",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait big.ts",
+        "sleep 1500",
+        "eval document.querySelector('[data-testid=changes-view] .overflow-auto.bg-bg').scrollTop = 2000",
+        "sleep 1000"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-2",
+        "tab": "changes",
+        "scroll": "2000"
+      },
+      "threshold": 3.8,
+      "outside": 0.3,
+      "why": "G4.1: a diff of 1,200 added lines (a virtual list on the GPUI page) scrolled 2,000px down, the file's header kept at the top. All but glyph edges: measured 3.38%, 0.13% outside"
+    },
+    {
+      "name": "code.tree",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code"
+      },
+      "threshold": 1.2,
+      "outside": 0.3,
+      "why": "G4.2: the Code tab on its tree, the README's preview shown until a file is picked. Measured 0.75%, 0.17% outside"
+    },
+    {
+      "name": "code.file",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "click text=src", "click text=util.ts", "wait text=toLowerCase", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code",
+        "open": "src/util.ts"
+      },
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.2: a file, highlighted, its folder opened in the tree. Measured 1.08%, 0.17% outside"
     }
   ]
 }

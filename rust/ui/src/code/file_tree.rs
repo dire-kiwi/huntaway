@@ -47,8 +47,10 @@ pub fn change_of(f: &GitFile) -> (&'static str, &'static str, Hsla) {
     }
 }
 
-type OnPath = Rc<dyn Fn(&str, &mut Window, &mut App)>;
-type OnFlag = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub use super::{OnFlag, OnPath};
+
+/// The rows shown, and the tree and open folders they were made from.
+type Shown = (Rc<Folder>, Rc<BTreeSet<String>>, Rc<Vec<Row>>);
 
 /// What the owner gives the tree each time it's drawn.
 pub struct Props {
@@ -71,7 +73,7 @@ pub struct FileTree {
     props: Option<Props>,
     /// The tree built from the listing it was built from, and the rows shown from it.
     built: Option<(Rc<Listing>, bool, Rc<Folder>)>,
-    shown: Option<(Rc<Folder>, Rc<BTreeSet<String>>, Rc<Vec<Row>>)>,
+    shown: Option<Shown>,
     scroll: gpui::UniformListScrollHandle,
     _subs: Vec<gpui::Subscription>,
 }

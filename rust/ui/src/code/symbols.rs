@@ -258,7 +258,7 @@ pub fn outline_panel(
     filter: &Entity<TextInput>,
     query: &str,
     line: Option<usize>,
-    on_line: Rc<dyn Fn(usize, &mut Window, &mut App)>,
+    on_line: super::OnNumber,
     on_close: OnClose,
 ) -> AnyElement {
     let q = query.trim().to_lowercase();

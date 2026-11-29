@@ -113,8 +113,8 @@ fn header_path(rest: &str) -> Option<String> {
 
 /// The path in `diff --git a/P b/P` when it's the same on both sides.
 fn git_line_path(rest: &str) -> Option<String> {
-    if rest.starts_with('"') {
-        let end = rest[1..].find("\" ")? + 1;
+    if let Some(quoted) = rest.strip_prefix('"') {
+        let end = quoted.find("\" ")? + 1;
         return header_path(&rest[..=end]);
     }
     if rest.len() < 5 || (rest.len() - 5) % 2 != 0 {

@@ -7,9 +7,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Hsla, IntoElement, MouseButton, ParentElement, ScrollEvent,
-    SharedString, Styled, StyledText, TextRun, WeakEntity, Window, div, font, list, prelude::*, px,
-    relative, rgb,
+    AnyElement, Context, Hsla, IntoElement, MouseButton, ParentElement, ScrollEvent, SharedString,
+    Styled, StyledText, TextRun, WeakEntity, Window, div, font, list, prelude::*, px, relative,
+    rgb,
 };
 use huntaway_markdown::highlight::{self, Run};
 use huntaway_widgets::controls::Button;
@@ -392,14 +392,7 @@ impl ChangesView {
         })
     }
 
-    pub(super) fn comment_on(
-        &mut self,
-        k: usize,
-        from: usize,
-        to: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn comment_on(&mut self, k: usize, from: usize, to: usize, cx: &mut Context<Self>) {
         let (Some(parsed), Some(i)) = (self.parsed.clone(), self.file_at(k)) else {
             return;
         };
@@ -416,12 +409,11 @@ impl ChangesView {
             self.focus_draft = Some(id);
         }
         self.sel = None;
-        let _ = window;
         cx.notify();
     }
 
     /// What the page asked (`super::Asked`), done once the diff has come.
-    pub(super) fn apply_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn apply_asked(&mut self, cx: &mut Context<Self>) {
         let Some(parsed) = self.parsed.clone() else {
             return;
         };
@@ -443,7 +435,7 @@ impl ChangesView {
                     .map(|row| (k, row))
             });
             if let Some((k, row)) = at {
-                self.comment_on(k, row, row, window, cx);
+                self.comment_on(k, row, row, cx);
                 if let Some(id) = self.focus_draft.take() {
                     self.edit_review(cx, |r| {
                         r.set_draft_note(&id, &note);
@@ -453,12 +445,12 @@ impl ChangesView {
             }
         }
         if let Some(y) = asked.scroll.take() {
-            self.scroll_to_px(y, window);
+            self.scroll_to_px(y);
         }
     }
 
     /// The list scrolled `y` pixels down, by the heights its items have (or will have, for those not drawn yet).
-    fn scroll_to_px(&mut self, y: f32, window: &Window) {
+    fn scroll_to_px(&mut self, y: f32) {
         let Some(parsed) = self.parsed.clone() else {
             return;
         };
@@ -495,7 +487,6 @@ impl ChangesView {
             }
             at += h;
         }
-        let _ = window;
     }
 
     // Highlighting.
@@ -595,7 +586,7 @@ impl ChangesView {
             let Some(e) = w.upgrade() else {
                 return div().into_any_element();
             };
-            let (el, want) = e.read(cx).render_item(ix, ch, &w, window, cx);
+            let (el, want) = e.read(cx).render_item(ix, ch, &w);
             if let Some(i) = want {
                 window.defer(cx, move |_, cx| e.update(cx, |v, cx| v.highlight(i, cx)));
             }
@@ -761,8 +752,6 @@ impl ChangesView {
         ix: usize,
         ch: f32,
         this: &WeakEntity<Self>,
-        window: &mut Window,
-        cx: &App,
     ) -> (AnyElement, Option<usize>) {
         let (Some(item), Some(parsed)) = (self.items.get(ix), self.parsed.as_ref()) else {
             return (div().into_any_element(), None);
@@ -1000,7 +989,7 @@ impl ChangesView {
                     return (div().into_any_element(), None);
                 };
                 let want = (!self.runs.contains_key(&i)).then_some(i);
-                let el = self.cell(parsed, *k, i, Some(*row), Nums::Both, ch, this, window, cx);
+                let el = self.cell(parsed, *k, i, Some(*row), Nums::Both, ch, this);
                 return (
                     div().ml(px(-self.scroll_x)).child(el).into_any_element(),
                     want,
@@ -1017,8 +1006,8 @@ impl ChangesView {
                 return (
                     div()
                         .flex()
-                        .child(self.cell(parsed, *k, i, l, Nums::Old, ch, this, window, cx))
-                        .child(self.cell(parsed, *k, i, r, Nums::New, ch, this, window, cx))
+                        .child(self.cell(parsed, *k, i, l, Nums::Old, ch, this))
+                        .child(self.cell(parsed, *k, i, r, Nums::New, ch, this))
                         .into_any_element(),
                     want,
                 );
@@ -1031,7 +1020,7 @@ impl ChangesView {
                     .unwrap_or_default();
                 div()
                     .font_family(theme::SANS)
-                    .children(cs.iter().map(|c| self.comment_box(c, this, cx)))
+                    .children(cs.iter().map(|c| self.comment_box(c, this)))
                     .into_any_element()
             }
         };
@@ -1049,8 +1038,6 @@ impl ChangesView {
         nums: Nums,
         ch: f32,
         this: &WeakEntity<Self>,
-        _window: &mut Window,
-        _cx: &App,
     ) -> AnyElement {
         let split = self.split;
         let layout = &parsed.layouts[i];
@@ -1211,13 +1198,13 @@ impl ChangesView {
                             window.prevent_default();
                             cx.stop_propagation();
                         })
-                        .on_click(move |_, window, cx| {
+                        .on_click(move |_, _, cx| {
                             w_button
                                 .update(cx, |v, cx| match sel {
                                     Some(s) if chosen_here => {
-                                        v.comment_on(s.file, s.anchor, s.cursor, window, cx)
+                                        v.comment_on(s.file, s.anchor, s.cursor, cx)
                                     }
-                                    _ => v.comment_on(k, row, row, window, cx),
+                                    _ => v.comment_on(k, row, row, cx),
                                 })
                                 .ok();
                         })
@@ -1228,7 +1215,7 @@ impl ChangesView {
     }
 
     /// A comment under its lines, or a draft of one being written (`CommentBox`).
-    fn comment_box(&self, c: &Comment, this: &WeakEntity<Self>, _cx: &App) -> AnyElement {
+    fn comment_box(&self, c: &Comment, this: &WeakEntity<Self>) -> AnyElement {
         let draft = self.review.drafts.iter().find(|d| d.id == c.id);
         let wide = !self.split;
         let inner: AnyElement = match draft {

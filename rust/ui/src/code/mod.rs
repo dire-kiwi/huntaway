@@ -46,6 +46,12 @@ use state::{CodeState, Looked, Place, code_state, go_back, go_to, set_code_state
 /// Below this width the tree and the file take turns, and the side panel goes under the file.
 pub const NARROW: f32 = 760.;
 
+/// What a click does with a path, a flag, a number, or nothing.
+pub type OnPath = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub type OnFlag = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub type OnNumber = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub type OnAction = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// `n` bytes as the tab says it (`size`).
 pub fn size(n: i64) -> String {
     if n < 1024 {
@@ -312,11 +318,7 @@ impl Focusable for CodeView {
 }
 
 /// The file's path from the project's folder, each folder in it a link that opens it in the tree (`Crumbs`).
-fn crumbs(
-    path: &str,
-    folder: &str,
-    on_folder: Rc<dyn Fn(&str, &mut Window, &mut App)>,
-) -> impl IntoElement {
+fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
     let rest = path.strip_prefix(folder).unwrap_or(path);
     let parts: Vec<&str> = rest.split('/').collect();
     let last = parts.len() - 1;
@@ -369,7 +371,7 @@ fn note(text: String) -> AnyElement {
 }
 
 impl Render for CodeView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = code_state(&self.key, cx);
         let show_ignored = self.show_ignored();
         let asked = Self::asked(&self.task_id, show_ignored, &s);
@@ -457,36 +459,31 @@ impl Render for CodeView {
                 let listing = self.listing(t);
                 let changed = self.changed();
                 let w = this.clone();
-                let on_open: Rc<dyn Fn(&str, &mut Window, &mut App)> =
-                    Rc::new(move |p, window, cx| {
-                        let p = p.to_string();
-                        w.update(cx, |v, cx| {
-                            v.open(&p, None, cx);
-                            window.focus(&v.focus, cx);
-                        })
-                        .ok();
-                    });
+                let on_open: OnPath = Rc::new(move |p, window, cx| {
+                    let p = p.to_string();
+                    w.update(cx, |v, cx| {
+                        v.open(&p, None, cx);
+                        window.focus(&v.focus, cx);
+                    })
+                    .ok();
+                });
                 let w = this.clone();
-                let on_toggle: Rc<dyn Fn(&str, &mut Window, &mut App)> =
-                    Rc::new(move |f, _, cx| {
-                        let f = f.to_string();
-                        w.update(cx, |v, cx| v.change(cx, |s| toggle_folder(s, &f)))
-                            .ok();
-                    });
-                let w = this.clone();
-                let on_ignored: Rc<dyn Fn(bool, &mut Window, &mut App)> =
-                    Rc::new(move |show, _, cx| {
-                        w.update(cx, |v, cx| {
-                            match &v.store {
-                                Some(st) => {
-                                    CODE_IGNORED.set(st, Some(if show { "1" } else { "0" }))
-                                }
-                                None => v.ignored_here = show,
-                            }
-                            cx.notify();
-                        })
+                let on_toggle: OnPath = Rc::new(move |f, _, cx| {
+                    let f = f.to_string();
+                    w.update(cx, |v, cx| v.change(cx, |s| toggle_folder(s, &f)))
                         .ok();
-                    });
+                });
+                let w = this.clone();
+                let on_ignored: OnFlag = Rc::new(move |show, _, cx| {
+                    w.update(cx, |v, cx| {
+                        match &v.store {
+                            Some(st) => CODE_IGNORED.set(st, Some(if show { "1" } else { "0" })),
+                            None => v.ignored_here = show,
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                });
                 let open = Rc::new(s.open.clone());
                 let at_path = at.as_ref().map(|a| a.path.clone());
                 self.tree.update(cx, |tree, _| {
@@ -664,7 +661,7 @@ impl Render for CodeView {
             (Some(a), Some(loaded)) => {
                 let a = a.clone();
                 let mark = s.symbol.as_ref().map(|l| l.name.clone());
-                loaded.render(|f| self.file_body(&a, &f, mark, window, cx))
+                loaded.render(|f| self.file_body(&a, &f, mark, cx))
             }
             (Some(_), None) => div().into_any_element(),
         };
@@ -805,7 +802,6 @@ impl CodeView {
         at: &Place,
         f: &GitFileContent,
         mark: Option<String>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if f.binary == Some(true) {
@@ -948,7 +944,6 @@ impl CodeView {
             });
             lines.into_any_element()
         };
-        let _ = window;
         div()
             .flex()
             .flex_col()

@@ -235,7 +235,7 @@ pub struct ChangesView {
     highlighting: Vec<gpui::Task<()>>,
     scroll_x: f32,
     confirm: Option<Entity<ConfirmModal>>,
-    on_show_code: Rc<dyn Fn(&mut Window, &mut App)>,
+    on_show_code: crate::code::OnAction,
     /// What the page asked of this tab, until the diff has come to do it on.
     asked: Option<Asked>,
     _subs: Vec<gpui::Subscription>,
@@ -248,7 +248,7 @@ impl ChangesView {
         store: Option<Store>,
         host: String,
         task_id: String,
-        on_show_code: Rc<dyn Fn(&mut Window, &mut App)>,
+        on_show_code: crate::code::OnAction,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -493,7 +493,7 @@ impl ChangesView {
             "|" => self.toggle_layout(cx),
             "n" => {
                 if let Some(s) = self.sel {
-                    self.comment_on(s.file, s.anchor, s.cursor, window, cx)
+                    self.comment_on(s.file, s.anchor, s.cursor, cx)
                 } else {
                     self.set_flash(
                         "Pick lines by their numbers first (drag or shift-click for more), or use a line's comment button",
@@ -508,7 +508,7 @@ impl ChangesView {
         cx.notify();
     }
 
-    fn discard_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn discard_review(&mut self, cx: &mut Context<Self>) {
         let one = self.review.comments.len() + self.review.drafts.len() == 1;
         let this = cx.entity().downgrade();
         let close = this.clone();
@@ -544,7 +544,6 @@ impl ChangesView {
             )
             .danger()
         });
-        let _ = window;
         self.confirm = Some(modal);
         cx.notify();
     }
@@ -923,7 +922,7 @@ impl Render for ChangesView {
 
         // The diff.
         let diff_view = self.diff_pane(parsed.as_ref(), file_ix, unread_at.as_deref(), window, cx);
-        self.apply_asked(window, cx);
+        self.apply_asked(cx);
 
         let tree_shown = self.tree_shown;
         let review = self.review_bar(window, cx);

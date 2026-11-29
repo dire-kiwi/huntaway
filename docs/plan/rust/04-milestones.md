@@ -281,6 +281,11 @@ backdrop differ; what's left of each row is listed there.
 | G4.2 | Code tab | `code/`: the file tree, the file view, symbols | 1,100 | G3.1, G1.3 | a tree and a file (4 %) | Its files |
 | G4.3 | Learning and the editor | `learning/`, `huntaway-editor` in place of Monaco, its LSP client over the ticket socket, Mermaid through the host | 2,950, and new (the editor) | G1.3, G1.2 | the learn page, a subject, a guide page with an editor (3 %, 4 %) | `guide`, `learning` files |
 
+In HE-141, G4.1 and G4.2 are built but for the compare view (`Compare.tsx`, the fanout's tasks side by side, opened
+from a card's model badge: it goes with the board's fanout, G2.3's rest) ([02-ui.md](02-ui.md#as-built-the-changes-and-code-tabs-g41-g42)).
+Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `--seed --demo` server with
+`tests/parity/ui-seed-code.sh` run on it) measure 0.75 % to 3.38 %, under the 4 % of the row.
+
 ## G5: settings
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

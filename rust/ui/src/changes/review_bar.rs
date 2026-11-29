@@ -116,7 +116,7 @@ impl ChangesView {
                                         .min_w_0()
                                         .truncate()
                                         .text_color(if draft {
-                                            tw::amber_300().into()
+                                            tw::amber_300()
                                         } else {
                                             theme::fg()
                                         })
@@ -254,10 +254,8 @@ impl ChangesView {
                                     Button::new("review-discard")
                                         .small()
                                         .label("Discard")
-                                        .on_click(move |_, window, cx| {
-                                            w_discard
-                                                .update(cx, |v, cx| v.discard_review(window, cx))
-                                                .ok();
+                                        .on_click(move |_, _, cx| {
+                                            w_discard.update(cx, |v, cx| v.discard_review(cx)).ok();
                                         }),
                                 )
                                 .child(
