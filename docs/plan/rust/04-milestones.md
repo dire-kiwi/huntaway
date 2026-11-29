@@ -243,6 +243,11 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
 
+R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
+fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
+G5.4's Telemetry tab.
+
 ## R8: hosts
 
 | Task | Title | Does | Size | Needs | Read | Done when |

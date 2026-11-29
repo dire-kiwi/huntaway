@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use huntaway_board::usage::Usages;
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_protocol::domain::approval::fits;
@@ -62,11 +63,14 @@ pub struct Board {
     /// The home folder `~` in a config's folder stands for (`settings_api_url`); none for a test's database, which
     /// reads no config folder.
     home: Option<PathBuf>,
+    /// The configs' subscription usage (`Usage`): fetched for `host.usage`, what's known in the snapshot.
+    pub usage: Arc<Usages>,
 }
 
 impl Board {
     pub fn new(db: Arc<Db>, home: Option<PathBuf>) -> Board {
-        Board { db, home }
+        let usage = Arc::new(Usages::new(db.clone(), home.clone().unwrap_or_default()));
+        Board { db, home, usage }
     }
 
     /// A database in memory made from `sql` (a `sqlite3 .dump`), for tests. It reads no config folder: every
@@ -103,7 +107,7 @@ impl Board {
                 r#type: Default::default(),
                 seq,
                 profiles,
-                usage: usage(&configs),
+                usage: self.usage.snapshot(&configs),
                 configs: wire_configs(&configs, self.home.as_deref())?,
                 projects,
                 archived_projects,
@@ -183,9 +187,9 @@ impl Board {
         self.read(host_settings)
     }
 
-    /// `host.usage`: what is known without fetching.
-    pub fn usage(&self) -> Result<Vec<Usage>, Fail> {
-        self.read(|c| Ok(usage(&agent_config::list(c)?)))
+    /// `host.usage`: every config that shows its usage, those not fetched lately fetched first.
+    pub async fn usage(&self, refresh: bool) -> Result<Vec<Usage>, Fail> {
+        Ok(self.usage.list(refresh).await)
     }
 
     /// `projects.list`: a profile's projects by name, its archived ones with `archived: true`. `NotFound("profile",
@@ -438,16 +442,6 @@ fn settings_base_url(config_dir: &str, home: &Path) -> Option<String> {
         return None;
     }
     Some(url.trim_end_matches('/').to_owned())
-}
-
-/// What is known of usage without fetching (`Usage.snapshot`): this server fetches none, so an empty entry for each
-/// config that shows its usage (an ACP agent's never does).
-fn usage(configs: &[agent_config::AgentConfigRow]) -> Vec<Usage> {
-    configs
-        .iter()
-        .filter(|c| c.show_usage && c.agent != Agent::Acp)
-        .map(|c| Usage::empty(&c.id))
-        .collect()
 }
 
 /// The host's settings (`HostSettings.get`): stored values read leniently, one that doesn't fit ignored.

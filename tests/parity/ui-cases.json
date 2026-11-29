@@ -631,10 +631,18 @@
         "task": "DEMO-3"
       },
       "actions": [
-        { "click": [640, 800] },
-        { "type": "Fix the login page so it remembers the last user" },
-        { "press": "Shift+Enter" },
-        { "type": "and add a test for it" }
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "Fix the login page so it remembers the last user"
+        },
+        {
+          "press": "Shift+Enter"
+        },
+        {
+          "type": "and add a test for it"
+        }
       ],
       "threshold": 1.5,
       "outside": 0.42,
@@ -647,7 +655,11 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [300, 828] }],
+      "actions": [
+        {
+          "click": [300, 828]
+        }
+      ],
       "threshold": 1.6,
       "outside": 0.3,
       "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
@@ -659,7 +671,14 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [640, 800] }, { "type": "See @DEMO" }],
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "See @DEMO"
+        }
+      ],
       "threshold": 2.3,
       "outside": 0.3,
       "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
@@ -671,7 +690,17 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [640, 800] }, { "type": "/" }, { "wait": 1000 }],
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/"
+        },
+        {
+          "wait": 1000
+        }
+      ],
       "threshold": 2.9,
       "outside": 0.3,
       "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
@@ -704,6 +733,155 @@
       "threshold": 3.5,
       "outside": 1.1,
       "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; the composer itself is within a pixel, the rest is the thread and the header above it (task.phone)"
+    },
+    {
+      "name": "analytics.report",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.2,
+      "why": "G5.4: the Report tab over the last 30 days of tests/parity/analytics-seed.sh's rows (on a fresh --demo server): tiles, active time per day, the task table. Measured 2.27%, 0.81% outside (HE-141): glyph edges, and table rows a pixel apart where Chromium's fractional rows round the other way"
+    },
+    {
+      "name": "analytics.report.tip",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "actions": [
+        {
+          "move": [1166, 440]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.25,
+      "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
+    },
+    {
+      "name": "analytics.report.day",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"yesterday\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "G5.4: Yesterday: the day's timeline (you, agents' lanes, prompt ticks, hour lines) in place of the chart. Measured 1.99%, 0.33% outside"
+    },
+    {
+      "name": "analytics.calendar.month",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"month\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.85,
+      "why": "G5.4: the Calendar's month grid (days' totals, fill bars, top projects, prompts) and today's detail. Measured 1.35%, 0.56% outside"
+    },
+    {
+      "name": "analytics.calendar.week",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"week\"}"
+      },
+      "actions": [
+        {
+          "click": [387, 69]
+        },
+        {
+          "move": [1000, 880]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.35,
+      "why": "G5.4: the Calendar's week grid, a week back (Previous), opened at the first hour worked: prompting blocks and agents' lanes. Measured 1.53%, 0.23% outside"
+    },
+    {
+      "name": "analytics.context",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"context\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.6,
+      "why": "G5.4: the Context tab: tiles, the histogram of turns' contexts, the limits table (Chromium's auto table layout), compactions. Measured 2.29%, 1.07% outside: rows a pixel apart, as the report's"
+    },
+    {
+      "name": "analytics.tokens",
+      "path": "/analytics",
+      "size": "1600x2600",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.45,
+      "why": "G5.4: the Tokens tab over the last 30 days of tests/parity/analytics-seed.sh's rows, the whole page at 1600x2600: the measures, tiles, all tokens by day, the prompt cache and its hit rate by day, what they were spent on, models, tasks, reviews and their tables. Measured 2.46%, 0.30% outside (HE-141): glyph edges, and rows a pixel apart where Chromium's fractional heights round the other way"
+    },
+    {
+      "name": "analytics.tokens.cost",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_7\"}"
+      },
+      "actions": [
+        {
+          "click": [617, 130]
+        },
+        {
+          "move": [120, 600]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.38,
+      "why": "G5.4: the Tokens tab over the last 7 days with Cost picked in the Measure toggle (the chart's $ ticks, the weekday labels). Measured 1.36%, 0.25% outside"
+    },
+    {
+      "name": "analytics.disk",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"disk\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.65,
+      "why": "G5.4: the Disk tab on the demo board: tiles (two-line hints), the project's bar and its legend, the project table opened (one project), the notes with the host's disk. Measured 2.84%, 1.10% outside: the five tiles are 115.75px tall in Chromium and 115 here, which moves everything under them a pixel or two; the 'in N ms' and free space can change between the two pages"
+    },
+    {
+      "name": "sidebar.usage",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
     }
   ]
 }

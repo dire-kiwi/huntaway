@@ -1138,6 +1138,11 @@ impl Render for Sidebar {
                     .child(div().flex().flex_col().gap(px(2.)).children(project_rows)),
             )
             .child(
+                window.use_keyed_state(("usage-panel", self.drawer as usize), cx, |_, cx| {
+                    crate::analytics::usage::UsagePanel::new(self.app.clone(), None, cx)
+                }),
+            )
+            .child(
                 div()
                     .flex_none()
                     .border_t_1()

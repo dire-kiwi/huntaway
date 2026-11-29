@@ -39,6 +39,7 @@
 
 pub mod admin;
 pub mod approval_rules;
+pub mod analytics;
 pub mod attachments;
 pub mod board;
 pub mod catalog;
@@ -104,6 +105,7 @@ pub fn registry() -> Registry {
     terminal::register(&mut r);
     permissions::register(&mut r);
     approval_rules::register(&mut r);
+    analytics::register(&mut r);
     r
 }
 

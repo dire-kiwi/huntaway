@@ -7,6 +7,7 @@
 //! - `tasks`: the task rules (`decide`, `checks`, `lanes`, `sets`, `pen_checks`, `reminders`), the columns a change
 //!   writes, the repository (`repo`) and the service (`service::Tasks`).
 //! - `projects`, `pens`, `attachments`: their services.
+//! - `usage`: the agent configs' subscription usage (`usage::Usages`), fetched and kept in memory.
 //! - `wire`: rows as their wire types.
 //!
 //! Errors are the contract's ([`Fail::Error`] with an `RpcError`) or a defect ([`Fail::Defect`]: a database that can't
@@ -18,6 +19,7 @@ pub mod git;
 pub mod pens;
 pub mod projects;
 pub mod tasks;
+pub mod usage;
 pub mod wire;
 
 pub use areas::Areas;

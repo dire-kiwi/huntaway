@@ -20,6 +20,7 @@ huntaway-runs = { path = "../runs" }
 huntaway-mcp = { path = "../mcp" }
 huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }
+huntaway-update = { path = "../update" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

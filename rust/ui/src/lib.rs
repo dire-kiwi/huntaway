@@ -18,6 +18,8 @@ use gpui::{
 use huntaway_client::route::{MemoryHistory, Router};
 use huntaway_client::storage::Store;
 
+// G5.4: the Analytics page (its tabs and charts) and the sidebar's usage panel.
+pub mod analytics;
 pub mod app;
 pub mod board;
 pub mod changes;
