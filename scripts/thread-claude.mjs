@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A stand-in `claude` that writes threads to compare the thread's screens on (HE-141, G3.2; tests/parity/thread-seed.sh
+// A stand-in `claude` that writes threads to compare the thread's screens on (HE-141, G3.2; scripts/thread-seed.sh
 // starts a test server with it and makes the tasks). Claude Code's stream-json, in the shapes the recorded sessions of
 // packages/testing/fixtures/threads/claude have, so the TS server's translator makes the items it makes of a real run.
 // Which thread it writes is a marker in the prompt (the task's description):
@@ -7,6 +7,7 @@
 //   thread-subagent  a subagent (an Agent call, with a Read and a Bash of its own and its reply), then the reply
 //   thread-running   a reply and a group of calls, the last still running: the turn goes on until it's interrupted
 //   thread-long      sixty steps of a reply and four tool calls each (over 300 items: the thread loads in pages)
+//   thread-streaming as thread-running, with a reply being written (streamed, not yet said) in place of its last call
 // Anything else is answered with one line and a result. Plain Node, no dependencies.
 
 import process from "node:process"
@@ -50,8 +51,11 @@ process.stdin.on("end", () => {
   ended = true
   wake?.()
 })
+/** The next line, or null at the end of input. */
 const line = async () => {
-  while (!lines.length && !ended) await new Promise((r) => (wake = r))
+  // `lines` and `ended` change as stdin's events come, which wake this.
+  const waiting = () => lines.length === 0 && !ended
+  while (waiting()) await new Promise((r) => (wake = r))
   return lines.shift() ?? null
 }
 const parse = (l) => {
@@ -141,12 +145,32 @@ export const columnCount = (board: Board, status: Status) =>
 > The archived tasks are left out, as the column itself leaves them out.`
 
 function toolsThread() {
-  say([{ type: "thinking", thinking: "The counts are wrong on a fresh page. I should look at how the column headers read them, then at the board's first snapshot.", signature: "sig" }])
+  say([
+    {
+      type: "thinking",
+      thinking: "The counts are wrong on a fresh page. I should look at how the column headers read them, then at the board's first snapshot.",
+      signature: "sig",
+    },
+  ])
   text("I'll look at how the column headers count their tasks.")
-  tool("Grep", { pattern: "columnCount", path: `${CWD}/apps/web/src` }, "apps/web/src/components/board/Column.tsx:12\napps/web/src/components/board/boardHelpers.ts:40")
-  tool("Read", { file_path: `${CWD}/apps/web/src/components/board/boardHelpers.ts` }, "  38\t\n  39\t/** How many tasks a column has. */\n  40\texport const columnCount = (tasks: Task[], status: Status) => tasks.filter((t) => t.status === status).length\n")
+  tool(
+    "Grep",
+    { pattern: "columnCount", path: `${CWD}/apps/web/src` },
+    "apps/web/src/components/board/Column.tsx:12\napps/web/src/components/board/boardHelpers.ts:40",
+  )
+  tool(
+    "Read",
+    { file_path: `${CWD}/apps/web/src/components/board/boardHelpers.ts` },
+    "  38\t\n  39\t/** How many tasks a column has. */\n  40\texport const columnCount = (tasks: Task[], status: Status) => tasks.filter((t) => t.status === status).length\n",
+  )
   tool("Glob", { pattern: "apps/web/src/components/board/*.test.ts" }, "apps/web/src/components/board/boardHelpers.test.ts")
-  tool("Bash", { command: "pnpm vitest run apps/web/src/components/board", description: "Run the board's tests" }, "Error: 1 test failed\n  columnCount > leaves archived tasks out\n    expected 3 to be 2", null, true)
+  tool(
+    "Bash",
+    { command: "pnpm vitest run apps/web/src/components/board", description: "Run the board's tests" },
+    "Error: 1 test failed\n  columnCount > leaves archived tasks out\n    expected 3 to be 2",
+    null,
+    true,
+  )
   tool(
     "Edit",
     {
@@ -168,9 +192,17 @@ function toolsThread() {
     },
     "Todos have been modified successfully.",
   )
-  tool("Write", { file_path: `${CWD}/notes/counts.md`, content: "# Column counts\n\nRead from the board's tasks, archived ones left out.\n" }, "File created successfully.")
+  tool(
+    "Write",
+    { file_path: `${CWD}/notes/counts.md`, content: "# Column counts\n\nRead from the board's tasks, archived ones left out.\n" },
+    "File created successfully.",
+  )
   tool("WebFetch", { url: "https://example.com/docs/columns", prompt: "How are column counts shown?" }, "Counts are shown beside each column's name.")
-  tool("Bash", { command: "pnpm vitest run apps/web/src/components/board", description: "Run the board's tests again" }, " ✓ boardHelpers.test.ts (12 tests) 31ms\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)")
+  tool(
+    "Bash",
+    { command: "pnpm vitest run apps/web/src/components/board", description: "Run the board's tests again" },
+    " ✓ boardHelpers.test.ts (12 tests) 31ms\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)",
+  )
   text(REPLY)
   end(48_200, 9, 0.1234)
 }
@@ -182,23 +214,48 @@ function subagentThread() {
     prompt: "Read notes/release.md and say which of its items aren't in the changelog yet.\nList them by their headings.",
     subagent_type: "general-purpose",
   })
-  emit({ type: "system", subtype: "task_started", task_id: "a1", tool_use_id: agent, description: "Read the release notes", subagent_type: "general-purpose", task_type: "local_agent", prompt: "Read notes/release.md and say which of its items aren't in the changelog yet.\nList them by their headings.", session_id: session })
+  emit({
+    type: "system",
+    subtype: "task_started",
+    task_id: "a1",
+    tool_use_id: agent,
+    description: "Read the release notes",
+    subagent_type: "general-purpose",
+    task_type: "local_agent",
+    prompt: "Read notes/release.md and say which of its items aren't in the changelog yet.\nList them by their headings.",
+    session_id: session,
+  })
   tool("Read", { file_path: `${CWD}/notes/release.md` }, "1\t# Release notes\n2\t## Faster boards\n3\t## Folded turns\n", agent)
   tool("Bash", { command: "grep -n '^## ' CHANGELOG.md" }, "3:## Faster boards", agent)
   text("Only **Folded turns** isn't in the changelog yet.", agent)
-  emit({ type: "system", subtype: "task_notification", task_id: "a1", tool_use_id: agent, status: "completed", summary: "Only Folded turns is missing.", usage: { total_tokens: 1200, tool_uses: 2, duration_ms: 5000 }, session_id: session })
+  emit({
+    type: "system",
+    subtype: "task_notification",
+    task_id: "a1",
+    tool_use_id: agent,
+    status: "completed",
+    summary: "Only Folded turns is missing.",
+    usage: { total_tokens: 1200, tool_uses: 2, duration_ms: 5000 },
+    session_id: session,
+  })
   result(agent, "Only **Folded turns** isn't in the changelog yet.")
   tool("Bash", { command: "pnpm test --filter changelog" }, "All 4 tests passed.")
   text("The subagent found one item missing from the changelog: **Folded turns**. I've left the changelog as it is for you to word.")
   end(21_500, 4, 0.0456)
 }
 
-async function runningThread() {
+async function runningThread(streaming) {
   say([{ type: "thinking", thinking: "First the failing test, then the fix.", signature: "sig" }])
   text("I'll run the tests to see what fails.")
   tool("Read", { file_path: `${CWD}/package.json` }, '{ "name": "demo" }')
   tool("Grep", { pattern: "describe\\(", path: `${CWD}/src` }, "src/a.test.ts:1")
-  call("Bash", { command: "pnpm test --watch=false", description: "Run the tests" })
+  if (streaming) {
+    // A reply being written: its text streamed, not yet said.
+    const event = (e) => emit({ type: "stream_event", session_id: session, parent_tool_use_id: null, event: e })
+    event({ type: "message_start", message: { id: "msg_stream" } })
+    event({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })
+    for (const t of STREAMED) event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } })
+  } else call("Bash", { command: "pnpm test --watch=false", description: "Run the tests" })
   // The turn goes on until it's interrupted, or its input ends.
   for (;;) {
     const l = await line()
@@ -212,6 +269,8 @@ async function runningThread() {
     }
   }
 }
+
+const STREAMED = ["The tests ", "fail in two places.\n\n", "The first is the ", "column count; the second ", "is the header's title"]
 
 const WORDS = ["board", "column", "task", "thread", "reply", "page", "card", "header", "count", "agent", "change", "test"]
 function longThread() {
@@ -236,7 +295,8 @@ const p = await prompt()
 emit({ type: "system", subtype: "init", session_id: session, model, cwd: CWD, tools: [] })
 if (p.includes("thread-tools")) toolsThread()
 else if (p.includes("thread-subagent")) subagentThread()
-else if (p.includes("thread-running")) await runningThread()
+else if (p.includes("thread-running")) await runningThread(false)
+else if (p.includes("thread-streaming")) await runningThread(true)
 else if (p.includes("thread-long")) longThread()
 else {
   text(`Replied to: ${p.trim().slice(0, 80)}`)

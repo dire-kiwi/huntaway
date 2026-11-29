@@ -249,6 +249,14 @@ fn desktop_summary(tool: &str, input: &Value) -> String {
     }
 }
 
+/// A code block's line: 12px on 1.45.
+const LINE: f32 = 17.4;
+
+/// Where Chromium puts an edge at `y`: the nearest pixel, a half down.
+pub fn snap(y: f32) -> f32 {
+    (y + 0.001).round()
+}
+
 /// Tools whose input already shows the change, so only an error result is worth showing.
 pub fn is_edit_tool(name: &str) -> bool {
     matches!(name, "Edit" | "Write" | "ApplyPatch")
@@ -273,21 +281,35 @@ pub fn code_block(
     } else {
         rgb(0xc9c9d6).into()
     };
+    // Its lines don't wrap, so it's as tall as they are: its box gets the whole pixels Chromium's snaps to where it is.
+    let lines = if text.is_empty() {
+        1
+    } else {
+        text.split('\n').count()
+    };
+    let exact = LINE * lines as f32;
+    let height = match drift {
+        Some(d) if exact + 18. <= max => {
+            let at = d.now() + 9.;
+            let h = snap(at + exact) - snap(at);
+            d.add(exact - h);
+            h
+        }
+        _ => exact.round(),
+    };
     let body: AnyElement = if text.is_empty() {
         div()
             .text_color(theme::faint())
             .child("(empty)")
             .into_any_element()
     } else {
-        let t = frac_text(
+        frac_text(
             text.to_owned(),
-            Look::new(theme::MONO, 12., 17.4, color).pre(),
-        );
-        match drift {
-            Some(d) => t.drift(d).into_any_element(),
-            None => t.into_any_element(),
-        }
+            Look::new(theme::MONO, 12., LINE, color).pre(),
+        )
+        .into_any_element()
     };
+    let body = div().h(px(height)).child(body);
     div()
         .id(gpui::ElementId::Name(id.into()))
         .max_h(px(max))
@@ -312,7 +334,16 @@ fn diff_box(
     id: SharedString,
     drift: &Drift,
 ) -> AnyElement {
-    drift.add((17.4 - 17.) * lines.len() as f32);
+    // Each line as tall as Chromium snaps it where it is.
+    let mut at = drift.now() + 9.;
+    let heights: Vec<f32> = (0..lines.len())
+        .map(|_| {
+            let h = snap(at + LINE) - snap(at);
+            at += LINE;
+            drift.add(LINE - h);
+            h
+        })
+        .collect();
     div()
         .id(gpui::ElementId::Name(id))
         .when_some(max, |d, m| d.max_h(px(m)).overflow_y_scroll())
@@ -324,16 +355,22 @@ fn diff_box(
         .mono()
         .text_size(px(12.))
         .line_height(px(17.4))
-        .children(lines.into_iter().map(|(text, color, bg)| {
-            div()
-                .text_color(color)
-                .when_some(bg, |d, bg| d.bg(bg))
-                .child(if text.is_empty() {
-                    " ".to_owned()
-                } else {
-                    text
-                })
-        }))
+        .children(
+            lines
+                .into_iter()
+                .zip(heights)
+                .map(|((text, color, bg), h)| {
+                    div()
+                        .h(px(h))
+                        .text_color(color)
+                        .when_some(bg, |d, bg| d.bg(bg))
+                        .child(if text.is_empty() {
+                            " ".to_owned()
+                        } else {
+                            text
+                        })
+                }),
+        )
         .into_any_element()
 }
 
@@ -491,7 +528,14 @@ pub fn todo_list(input: &Value, drift: &Drift) -> AnyElement {
                 .flex()
                 .gap(px(8.))
                 .text_color(color)
-                .child(div().flex_none().child(mark))
+                // The mark on the first line, its own line box not counted: the text sets the row's height.
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(0.))
+                        .line_height(px(18.75))
+                        .child(mark),
+                )
                 .child(
                     div()
                         .min_w_0()

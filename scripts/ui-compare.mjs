@@ -33,9 +33,9 @@
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
 // A screen can also have `clip`, a CSS selector on A: only that element of A is compared, and B's page is sized to it (a
 // part of a page drawn on its own, e.g. the thread at `?page=thread`); and `steps`, done on both pages before the shot:
-// "click <text>" clicks the middle of the first element of A whose text has <text>, and B at the same point (relative
-// to the clip), so a click on B lands where B's layout should have it; "wheel <dy>" scrolls by <dy> CSS pixels with the
-// mouse over the middle of the clip (or the page).
+// "click <text>" clicks the middle of the first element of A whose text has <text> (or whose label or title is it), and
+// B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
+// scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page).
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
 // replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
@@ -198,7 +198,12 @@ async function stepOnA(page, step, box, timeout) {
   const [verb, ...rest] = step.split(" ")
   const arg = rest.join(" ")
   if (verb === "click") {
-    const el = page.getByText(arg).first()
+    // Its text, else its label or title (an icon's button).
+    const el = page
+      .getByText(arg)
+      .or(page.getByLabel(arg, { exact: true }))
+      .or(page.getByTitle(arg, { exact: true }))
+      .first()
     await el.waitFor({ timeout })
     const r = await el.boundingBox()
     const at = [r.x + r.width / 2 - box.x, r.y + r.height / 2 - box.y]

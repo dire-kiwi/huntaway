@@ -64,29 +64,57 @@ impl Look {
 }
 
 /// How far a row's boxes are from Chromium's height for it: the sum of what each of its texts' boxes leaves out (a
-/// text 20.25px tall in a box of 20 adds 0.25). Shared by the texts of one row, each with a cell of its own (a text is
-/// measured more than once; its last measure is what counts).
+/// text 20.25px tall in a box of 20 adds 0.25). Shared by the texts of one row, each with a cell of its own, in the
+/// order they're drawn, top down (a text is measured more than once; its last measure is what counts).
 #[derive(Clone, Default)]
 pub struct Drift {
     cells: Rc<RefCell<Vec<Rc<Cell<f32>>>>>,
-    fixed: Rc<Cell<f32>>,
+    /// How far below its box Chromium's row starts (a fraction of a pixel, either way).
+    offset: f32,
 }
 
 impl Drift {
-    /// A cell for one more text's part.
-    pub fn cell(&self) -> Rc<Cell<f32>> {
-        let c = Rc::new(Cell::new(0.));
-        self.cells.borrow_mut().push(c.clone());
-        c
+    /// A row's, whose box starts `offset` above where Chromium's does.
+    pub fn starting_at(offset: f32) -> Drift {
+        Drift {
+            offset,
+            ..Drift::default()
+        }
     }
 
-    /// Adds a part known without laying anything out.
+    /// How far Chromium's is below GPUI's at this point of the row, as drawn so far.
+    pub fn now(&self) -> f32 {
+        self.offset + self.total()
+    }
+
+    /// A cell for one more text's part: its place among the row's texts.
+    fn cell(&self) -> usize {
+        let mut cells = self.cells.borrow_mut();
+        cells.push(Rc::new(Cell::new(0.)));
+        cells.len() - 1
+    }
+
+    /// Where text `i` starts, as [`Self::now`].
+    fn before(&self, i: usize) -> f32 {
+        self.offset
+            + self.cells.borrow()[..i]
+                .iter()
+                .map(|c| c.get())
+                .sum::<f32>()
+    }
+
+    fn set(&self, i: usize, d: f32) {
+        self.cells.borrow()[i].set(d);
+    }
+
+    /// Adds a part known without laying anything out, after what's drawn so far.
     pub fn add(&self, d: f32) {
-        self.fixed.set(self.fixed.get() + d);
+        self.cells.borrow_mut().push(Rc::new(Cell::new(d)));
     }
 
+    /// What the row's boxes leave out of its height.
     pub fn total(&self) -> f32 {
-        self.fixed.get() + self.cells.borrow().iter().map(|c| c.get()).sum::<f32>()
+        self.cells.borrow().iter().map(|c| c.get()).sum::<f32>()
     }
 }
 
@@ -132,13 +160,13 @@ impl State {
 /// `text` in `look`, its lines kept and wrapped (see the module).
 pub struct FracText {
     state: Rc<State>,
-    drift: Option<Rc<Cell<f32>>>,
+    drift: Option<(Drift, usize)>,
 }
 
 impl FracText {
     /// Tells `drift` what its box leaves out of its height.
     pub fn drift(mut self, drift: &Drift) -> Self {
-        self.drift = Some(drift.cell());
+        self.drift = Some((drift.clone(), drift.cell()));
         self
     }
 }
@@ -222,11 +250,18 @@ impl Element for FracText {
                 });
                 let (_, height, widest) = state.laid(width, window);
                 let w = known.width.map_or(widest.ceil(), |w| w.as_f32());
-                // The nearest whole pixel: GPUI takes a measured box's height up to the next one.
-                let h = height.round();
-                if let Some(d) = &drift {
-                    d.set(height - h);
-                }
+                // A whole pixel (GPUI takes a measured box's height up to the next one): the nearest, or with texts
+                // above it in its row, where its bottom is nearest Chromium's once theirs are counted (a column of
+                // code blocks 35.4px tall is 35, 36, 35… as Chromium snaps them).
+                let h = match &drift {
+                    Some((d, i)) => {
+                        let before = d.before(*i);
+                        let h = (before + height).round() - before.round();
+                        d.set(*i, height - h);
+                        h
+                    }
+                    None => height.round(),
+                };
                 size(px(w), px(h))
             });
         (id, ())

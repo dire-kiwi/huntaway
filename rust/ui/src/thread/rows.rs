@@ -9,14 +9,14 @@ use gpui::{
 };
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
-use huntaway_widgets::text::{TextStyles, chromium_rows};
+use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
 use huntaway_widgets::{Icon, Status, icon};
 
 use super::ThreadView;
 use super::model::{self, Call, FoldedTurn, Row, Subagent, SubagentStatus, ToolResult};
 use super::text::{Look, frac_text};
-use super::tools::{code_block, is_edit_tool, tool_input, tool_meta};
+use super::tools::{code_block, is_edit_tool, snap, tool_input, tool_meta};
 
 /// The height GPUI gives a line of `line` px: the nearest whole pixel, a half towards zero.
 fn gpui_line(line: f32) -> f32 {
@@ -431,10 +431,8 @@ impl ThreadView {
             &calls[hidden..]
         };
         let button = !expanded && hidden > 0;
-        // Each row as tall as Chromium snaps it: 26.75px rows drift a pixel every four otherwise.
-        let heights = chromium_rows(visible.len(), 0., TOOL_ROW, 4., 12.5, 1.5);
-        self.drift
-            .add(TOOL_ROW * visible.len() as f32 - heights.iter().map(|(h, _)| h).sum::<f32>());
+        // Each row as tall as Chromium snaps it where it is: 26.75px rows drift a pixel every four otherwise. Where is
+        // known as it's drawn: the rows above it, opened or not, have added what their boxes leave out.
         div()
             .rounded(px(8.))
             .border_1()
@@ -459,7 +457,10 @@ impl ThreadView {
                     ),
                 )
             })
-            .children(visible.iter().zip(heights).map(|(c, (h, _))| {
+            .children(visible.iter().map(|c| {
+                let at = self.drift.now();
+                let h = snap(at + TOOL_ROW) - snap(at);
+                self.drift.add(TOOL_ROW - h);
                 match self.model.subagents.get(&c.id).cloned() {
                     Some(sub) => self.subagent_row(c, &sub, h, window, cx),
                     None => self.tool_row(c, running, h, cx),
@@ -507,7 +508,8 @@ impl ThreadView {
                             .mono()
                             .text_size(px(12.))
                             .text_color(summary_color())
-                            .child(m.summary),
+                            // White space collapsed, as a browser shows it.
+                            .child(m.summary.split_whitespace().collect::<Vec<_>>().join(" ")),
                     )
                     .child(div().ml_auto().flex_none().flex().map(|d| {
                         if pending && running {

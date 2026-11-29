@@ -134,6 +134,8 @@ pub struct ThreadView {
     drift_docs: Vec<Entity<Markdown>>,
     /// The pixels each entry is moved down by (or up), so the rows land where Chromium's do (see [`Self::settle`]).
     fixes: HashMap<String, f32>,
+    /// Where Chromium's row starts below each one's box, then (a fraction of a pixel, either way).
+    offsets: HashMap<String, f32>,
     settling: bool,
     sub_scroll: gpui::ScrollHandle,
     on_drawn: Option<Box<dyn FnOnce()>>,
@@ -189,6 +191,7 @@ impl ThreadView {
             drift: Drift::default(),
             drift_docs: vec![],
             fixes: HashMap::new(),
+            offsets: HashMap::new(),
             settling: false,
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
@@ -542,12 +545,12 @@ impl ThreadView {
         };
         let first_in_column = entry.in_column() && !self.entries[..ix].iter().any(Entry::in_column);
         let last = ix + 1 == self.entries.len();
-        self.drift = Drift::default();
+        self.drift = Drift::starting_at(self.offsets.get(entry.key()).copied().unwrap_or(0.));
         self.drift_docs.clear();
         let fix = self.fixes.get(entry.key()).copied().unwrap_or(0.);
         let body = match &entry {
-            Entry::Notice(why) => return self.render_notice(why, cx),
-            Entry::Older => return self.render_older(cx),
+            Entry::Notice(why) => self.render_notice(why, cx),
+            Entry::Older => self.render_older(cx),
             Entry::Row(key, row) => self.render_row(key, row, self.running(), window, cx),
             Entry::Folded(turn) => self.render_folded(turn, cx),
             Entry::Streaming => self.render_streaming(),
@@ -558,6 +561,10 @@ impl ThreadView {
             std::mem::take(&mut self.drift_docs),
         );
         self.drifts.insert(entry.key().to_owned(), drift);
+        if !entry.in_column() {
+            // Above the column: the notice and the loader are as wide as the thread.
+            return body;
+        }
         let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
         column(
             body,
@@ -577,6 +584,7 @@ impl ThreadView {
         let scale = window.scale_factor();
         let (mut sum, mut placed) = (0., 0.);
         let mut fixes = HashMap::new();
+        let mut offsets = HashMap::new();
         for e in &self.entries {
             let key = e.key();
             let Some((drift, docs)) = self.drifts.get(key) else {
@@ -595,6 +603,9 @@ impl ThreadView {
                 fixes.insert(key.to_owned(), fix);
             }
             placed += fix;
+            if sum != placed {
+                offsets.insert(key.to_owned(), sum - placed);
+            }
             sum += d;
         }
         // And the end of the last, which the list is scrolled to.
@@ -602,8 +613,9 @@ impl ThreadView {
         if tail != 0. {
             fixes.insert(TAIL.to_owned(), tail);
         }
-        if fixes != self.fixes {
+        if fixes != self.fixes || offsets != self.offsets {
             self.fixes = fixes;
+            self.offsets = offsets;
             self.list.remeasure();
             cx.notify();
         }

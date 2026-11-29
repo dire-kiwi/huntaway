@@ -189,6 +189,41 @@ Each is the measure and half again, capped at the board's 2 %. At 1280×800 the 
 text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one does not. That is
 `BoardControls`' to close (G2.2), and the screen joins the cases then.
 
+### The thread
+
+G3.2 added two things to a screen: `clip`, a CSS selector on the React page (its element is the screenshot, and the GPUI
+page's viewport is its size), so a part of a page drawn on its own is compared (the thread's scroller,
+`[data-autoscroll]`, against rust/web's `?page=thread`); and `steps`, done on both pages before the shot: `click
+<text>` clicks the React element with that text (or label, or title) and the GPUI page at the same point of the clip,
+so a click lands where the GPUI layout should have the thing; `wheel <dy>` scrolls both. Headless Chromium hides
+scrollbars, so the GPUI page is given `scrollbars=0`, and `still=1` stops its spinner and running dot as the React
+page's animations are stopped for the shot.
+
+The threads are made by `scripts/thread-seed.sh` (`> $TMPDIR/thread-env`, then `--env $TMPDIR/thread-env --only
+'^thread'`): a TS test server with `--seed` whose `claude` is `scripts/thread-claude.mjs`, Claude Code's stream-json in
+the shapes of the recorded sessions, so the TS server's translator makes the items it makes of a real run, and five
+tasks TES-1 to TES-5: tools (thinking, a group of nine calls, a Markdown reply, the board's follow-up about the todo
+list), a subagent, a turn still running, sixty steps (308 items: the window is 300, so the page before loads when
+scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `thread.tools` (scrolled to the end) | 3.14 % | 3.3 % | 0.89 % | 1 % |
+| `thread.tools.open` (the earlier calls shown, a failed command and the todo list opened) | 2.16–2.32 % | 2.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.subagent` (its row opened) | 1.82–1.96 % | 2.2 % | 0.20–0.22 % | 0.3 % |
+| `thread.subagent.own` (its own thread, with the bar) | 1.54 % | 2 % | 0.54 % | 0.7 % |
+| `thread.running` | 1.02–1.15 % | 1.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.streaming` | 1.47 % | 2 % | 0.02 % | 0.1 % |
+| `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
+| `thread.long.middle` (3000px up) | 2.24 % | 2.6 % | 0.00 % | 0.1 % |
+| `thread.long.top` (the page before loaded) | 2.52–2.67 % | 2.9 % | 0.00–0.02 % | 0.1 % |
+
+What's left is text drawn by two rasterizers, but for `thread.tools`, over the plan's 3 %: in Chromium's thread each of
+the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
+crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
+half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
+composer too, which the GPUI page doesn't draw.
+
 ## Tools for agents
 
 | Tool | Change |
