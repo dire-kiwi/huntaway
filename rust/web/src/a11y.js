@@ -330,6 +330,12 @@ export function make_mirror(pull, request, draw) {
         // GPUI may have drawn since the mirror took its frame in (an answer came, rows moved): the press goes where
         // the element pressed is now.
         const was = r?.el.getBoundingClientRect()
+        // The page scrolled the mirror's layer to show it, and its scroll event hasn't come yet: the layer goes back
+        // now, and the press lands where the element is then (below).
+        if (root.scrollTop || root.scrollLeft) {
+          root.scrollTop = 0
+          root.scrollLeft = 0
+        }
         settle()
         if (r && was && r.el.isConnected) {
           const now = r.el.getBoundingClientRect()
