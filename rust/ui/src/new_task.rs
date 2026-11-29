@@ -1080,6 +1080,9 @@ pub struct NewTask {
     placeholder: String,
     /// The description has been given the keyboard.
     focused: bool,
+    /// The description takes the keyboard back as the dialog is next drawn (after Add another created a task): in
+    /// the frame that says so, as React's field has it at once.
+    refocus: bool,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -1186,6 +1189,7 @@ impl NewTask {
             created: None,
             placeholder: String::new(),
             focused: false,
+            refocus: false,
             _subs: subs,
         }
     }
@@ -1503,7 +1507,7 @@ impl NewTask {
                 }
                 d.files.clear();
                 // The description has the keyboard again, for the next one.
-                d.focused = false;
+                d.refocus = true;
                 match theirs {
                     Some((text, files)) => {
                         d.files = files;
@@ -1653,6 +1657,10 @@ impl Render for NewTask {
         }
         // The description has the keyboard as the dialog opens (`autoFocus`): once it's drawn, after the dialog has
         // taken the focus for itself (which it does when nothing in it had it as it was first drawn).
+        if self.refocus {
+            self.refocus = false;
+            self.input.update(cx, |i, cx| i.focus(window, cx));
+        }
         if !self.focused {
             self.focused = true;
             let input = self.input.clone();

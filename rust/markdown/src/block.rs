@@ -547,7 +547,7 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, window: &Window) {
                     }
                 }
                 huntaway_a11y::leaf(
-                    huntaway_a11y::text_node(t.to_string()),
+                    huntaway_a11y::text_node(t.to_string()).attr("data-a11y-inline", ""),
                     b.unwrap_or(all),
                     window,
                 );
