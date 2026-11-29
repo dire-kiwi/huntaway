@@ -135,6 +135,17 @@ pub(crate) struct SavedField {
     base: Option<String>,
 }
 
+/// A tab of the caller's own, first of the task's tabs (a learning subject's guide: HE-137): TaskView.tsx's `ExtraTab`.
+pub struct ExtraTab {
+    pub id: String,
+    /// What fills the main area while it's shown.
+    pub content: AnyView,
+    /// The caller shows it (its route says so): the view is on it whatever tab was picked before.
+    pub shown: bool,
+    /// A tab was picked: the caller's own (`true`) or another.
+    pub on_pick: std::rc::Rc<dyn Fn(bool, &mut App)>,
+}
+
 /// The task view's state for the task it shows.
 pub struct TaskView {
     client: Client,
@@ -175,6 +186,10 @@ pub struct TaskView {
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
     sought: Option<HostItem<Task>>,
     seeking: bool,
+    /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
+    /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
+    extra: Option<ExtraTab>,
+    aside: Option<AnyView>,
     /// The host's board the view is open on, when the task isn't on it yet.
     _follow: gpui::Task<()>,
 }
@@ -249,6 +264,8 @@ impl TaskView {
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
+            extra: None,
+            aside: None,
             _follow: follow,
         };
         // A page switch (task::page): the tab, the browser or the desktop view it opens with.
@@ -263,6 +280,18 @@ impl TaskView {
 
     pub fn task_id(&self) -> &str {
         &self.task_id
+    }
+
+    /// The caller's own tab (TaskView.tsx's `extra`).
+    pub fn set_extra(&mut self, extra: Option<ExtraTab>, cx: &mut Context<Self>) {
+        self.extra = extra;
+        cx.notify();
+    }
+
+    /// What the column beside the thread shows in place of the key items (TaskView.tsx's `aside`).
+    pub fn set_aside(&mut self, aside: Option<AnyView>, cx: &mut Context<Self>) {
+        self.aside = aside;
+        cx.notify();
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -382,6 +411,14 @@ impl TaskView {
             self.set_panel_expanded(true);
         }
         self.activate = model::is_terminal_tab(&tab);
+        if let Some(e) = &self.extra {
+            let own = e.id == tab;
+            (e.on_pick.clone())(own, cx);
+            if own {
+                cx.notify();
+                return;
+            }
+        }
         self.picked = tab;
         cx.notify();
     }
@@ -570,10 +607,16 @@ impl Render for TaskView {
             &task,
             &TabsOf {
                 project: project.as_ref().map(|p| &*p.item),
+                extra: self.extra.as_ref().map(|e| e.id.as_str()),
+                aside_tab: self.aside.is_some() && !wide,
                 ..TabsOf::default()
             },
         );
-        let tab = self.picked.clone();
+        // The caller's tab while its route shows it; else the tab picked here.
+        let tab = match &self.extra {
+            Some(e) if e.shown => e.id.clone(),
+            _ => self.picked.clone(),
+        };
         let shown = model::shown_tab(&task, &tabs, &tab);
         let f = Frame {
             task,
@@ -1397,7 +1440,8 @@ impl TaskView {
         let task = &f.task;
         let pane = self.browser || self.desktop;
         let doc_shown = model::LABELS.iter().any(|l| model::label_id(*l) == f.shown);
-        let side = model::has_side(f.wide, pane, &f.shown, doc_shown, &f.tab);
+        let side = model::has_side(f.wide, pane, &f.shown, doc_shown, &f.tab)
+            && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
         let main = self.main_area(f, window, cx);
         let mut body = div().flex().min_h_0().flex_1();
         body = body.child(
@@ -1517,6 +1561,14 @@ impl TaskView {
         if side {
             let col = if f.shown == "details" {
                 self.details_side(task, &f.board, window, cx)
+            } else if let Some(aside) = self.aside.clone() {
+                // The agent's todo list first, as the key items have it.
+                div()
+                    .flex()
+                    .flex_col()
+                    .children(details::todos_section(task))
+                    .child(aside)
+                    .into_any_element()
             } else {
                 self.key_items(task, &f.board, window, cx)
             };
@@ -1536,6 +1588,18 @@ impl TaskView {
     /// The tab's content in the main area, with the composer under every tab but the thread (whose own it is).
     fn main_area(&mut self, f: &Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let task = &f.task;
+        if let Some(e) = &self.extra
+            && e.id == f.shown
+        {
+            return e.content.clone().into_any_element();
+        }
+        if f.shown == "objectives"
+            && let Some(aside) = self.aside.clone()
+        {
+            return section::scroll_column("objectives", window, cx, aside.into_any_element())
+                .size_full()
+                .into_any_element();
+        }
         if f.shown == "thread" {
             let key = format!("{}:{}", task.host_id, task.id);
             if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {

@@ -65,6 +65,9 @@ pub struct Options {
     pub resolve_task: Option<ResolveTask>,
     /// The page's origin, which with the host's own addresses makes a link a board document's.
     pub origin: String,
+    /// A guide's page (index.css's `.guide-prose`): 14.5px text on lines of 1.7, its headings smaller (h1 1.7em, h2
+    /// 1.3em with 1.8em above, h3 1.1em), everything else in proportion.
+    pub guide: bool,
 }
 
 impl Default for Options {
@@ -74,6 +77,7 @@ impl Default for Options {
             task_refs: true,
             resolve_task: None,
             origin: "http://localhost".into(),
+            guide: false,
         }
     }
 }
@@ -160,7 +164,14 @@ impl Markdown {
 
     fn built(&mut self) -> &Built {
         if self.built.is_none() {
+            let (body, lh) = if self.options.guide {
+                (14.5, (1.7_f64 * 14.5) as f32)
+            } else {
+                (BODY, BODY_LH)
+            };
             let mut b = Build {
+                body,
+                lh,
                 options: &self.options,
                 blocks: Vec::new(),
                 links: Vec::new(),
@@ -559,6 +570,9 @@ fn heavier(a: FontWeight, b: FontWeight) -> FontWeight {
 }
 
 struct Build<'a> {
+    /// The body's size and line height (prose-chat's, or a guide's).
+    body: f32,
+    lh: f32,
     options: &'a Options,
     blocks: Vec<BlockText>,
     links: Vec<LinkTarget>,
@@ -601,19 +615,19 @@ impl Build<'_> {
                 self.text(
                     atoms,
                     &ix.base,
-                    BODY_LH,
+                    self.lh,
                     TextAlign::Left,
                     "\n\n",
-                    (em(16., 14., BODY), em(16., 14., BODY)),
+                    (em(16., 14., self.body), em(16., 14., self.body)),
                 )?
             }
             Block::Html(text) => {
                 let ix = self.ix(cx);
                 let atoms = vec![Atom::Text(text.clone(), ix.base.clone())];
-                self.text(atoms, &ix.base, BODY_LH, TextAlign::Left, "\n\n", (0., 0.))?
+                self.text(atoms, &ix.base, self.lh, TextAlign::Left, "\n\n", (0., 0.))?
             }
             Block::Heading { level, content } => {
-                let (size, lh, weight, margin) = heading(*level);
+                let (size, lh, weight, margin) = heading(*level, self.body, self.lh, self.options.guide);
                 let mut ix = self.ix(cx);
                 ix.base.size = size;
                 ix.base.weight = weight;
@@ -652,9 +666,9 @@ impl Build<'_> {
                     p.push(Inline::Text("\u{201d}".into()));
                 }
                 Node::Box {
-                    margin: (em(24., 18., BODY), em(24., 18., BODY)),
+                    margin: (em(24., 18., self.body), em(24., 18., self.body)),
                     style: BoxStyle {
-                        padding: [0., 0., 0., em(20., 18., BODY)],
+                        padding: [0., 0., 0., em(20., 18., self.body)],
                         border: [0., 0., 0., 4.],
                         border_color: Some(style::line_strong()),
                         ..BoxStyle::default()
@@ -667,7 +681,7 @@ impl Build<'_> {
             Block::Code { lang, text } => self.code(lang.as_deref(), text),
             Block::Table(table) => self.table(table),
             Block::Rule => Node::Box {
-                margin: (em(40., 14., BODY), em(40., 14., BODY)),
+                margin: (em(40., 14., self.body), em(40., 14., self.body)),
                 style: BoxStyle {
                     border: [1., 0., 0., 0.],
                     border_color: Some(style::line()),
@@ -706,6 +720,8 @@ impl Build<'_> {
 
     fn ix(&self, cx: Cx) -> Ix {
         let mut ix = Ix::body();
+        ix.base.size = self.body;
+        ix.code_size = em(12., 14., self.body);
         if cx.quote {
             ix.base.italic = true;
             ix.base.weight = FontWeight::MEDIUM;
@@ -894,7 +910,7 @@ impl Build<'_> {
                         Block::Paragraph(inlines) if list.tight => {
                             let ix = self.ix(inner);
                             let atoms = self.atoms(inlines, &ix);
-                            self.text(atoms, &ix.base, BODY_LH, TextAlign::Left, "\n", (0., 0.))
+                            self.text(atoms, &ix.base, self.lh, TextAlign::Left, "\n", (0., 0.))
                         }
                         Block::Paragraph(inlines) => {
                             let ix = self.ix(inner);
@@ -905,15 +921,15 @@ impl Build<'_> {
                             let (mut mt, mut mb) = if inner.top_item && list.ordered.is_none() {
                                 (8., 8.)
                             } else {
-                                (em(16., 14., BODY), em(16., 14., BODY))
+                                (em(16., 14., self.body), em(16., 14., self.body))
                             };
                             if inner.top_item && i == 0 {
-                                mt = em(16., 14., BODY);
+                                mt = em(16., 14., self.body);
                             }
                             if inner.top_item && i + 1 == count {
-                                mb = em(16., 14., BODY);
+                                mb = em(16., 14., self.body);
                             }
-                            self.text(atoms, &ix.base, BODY_LH, TextAlign::Left, sep, (mt, mb))
+                            self.text(atoms, &ix.base, self.lh, TextAlign::Left, sep, (mt, mb))
                         }
                         other => self.block(
                             other,
@@ -932,8 +948,8 @@ impl Build<'_> {
                         let para = Paragraph::new(
                             vec![Atom::Text(format!("{}.", start + n as u64), s.clone())],
                             s.font(),
-                            BODY,
-                            BODY_LH,
+                            self.body,
+                            self.lh,
                             TextAlign::Left,
                             false,
                         );
@@ -952,9 +968,9 @@ impl Build<'_> {
                     },
                 };
                 Node::Box {
-                    margin: (em(4., 14., BODY), em(4., 14., BODY)),
+                    margin: (em(4., 14., self.body), em(4., 14., self.body)),
                     style: BoxStyle {
-                        padding: [0., 0., 0., em(6., 14., BODY)],
+                        padding: [0., 0., 0., em(6., 14., self.body)],
                         ..BoxStyle::default()
                     },
                     marker: Some(marker),
@@ -964,12 +980,12 @@ impl Build<'_> {
             .collect();
         Node::Box {
             margin: if cx.in_list {
-                (em(8., 14., BODY), em(8., 14., BODY))
+                (em(8., 14., self.body), em(8., 14., self.body))
             } else {
-                (em(16., 14., BODY), em(16., 14., BODY))
+                (em(16., 14., self.body), em(16., 14., self.body))
             },
             style: BoxStyle {
-                padding: [0., 0., 0., em(22., 14., BODY)],
+                padding: [0., 0., 0., em(22., 14., self.body)],
                 ..BoxStyle::default()
             },
             marker: None,
@@ -1138,7 +1154,28 @@ fn link_ix(ix: &Ix, link: usize) -> Ix {
 }
 
 /// A heading's size, line height, weight and margins (prose-sm's; h5 and h6 have none of their own).
-fn heading(level: u8) -> (f32, f32, FontWeight, (f32, f32)) {
+fn heading(level: u8, body: f32, body_lh: f32, guide: bool) -> (f32, f32, FontWeight, (f32, f32)) {
+    if guide {
+        // `.guide-prose :where(h1)`… over prose-sm's: the sizes and margins it sets, the line heights prose-sm's.
+        let (size, lh, weight, margin) = match level {
+            1 => {
+                let size = (1.7_f64 * f64::from(body)) as f32;
+                (size, em(36., 30., size), FontWeight::EXTRA_BOLD, (0., (0.6_f64 * f64::from(size)) as f32))
+            }
+            2 => {
+                let size = (1.3_f64 * f64::from(body)) as f32;
+                (size, em(28., 20., size), FontWeight::BOLD, ((1.8_f64 * f64::from(size)) as f32, em(16., 20., size)))
+            }
+            3 => {
+                let size = (1.1_f64 * f64::from(body)) as f32;
+                (size, em(28., 18., size), FontWeight::SEMIBOLD, (em(28., 18., size), em(8., 18., size)))
+            }
+            4 => (body, em(20., 14., body), FontWeight::SEMIBOLD, (em(20., 14., body), em(8., 14., body))),
+            _ => (body, body_lh, FontWeight::NORMAL, (0., 0.)),
+        };
+        return (size, lh, weight, margin);
+    }
+    let _ = body_lh;
     match level {
         1 => (
             30.,
