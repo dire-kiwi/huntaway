@@ -191,12 +191,66 @@ pub struct DocumentView {
     /// the frame was last told of it (`iaInset`).
     overlay: Rc<std::cell::Cell<f32>>,
     overlay_at: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+    /// The overlay's parts that take the pointer, and which of them the last render drew.
+    parts: Places,
+    parts_drawn: [bool; PARTS],
     inset_sent: f32,
     /// A diagram as Mermaid drew it (`MermaidView`): for the source it's of, its SVG, the image of it, and why the
     /// latest source didn't draw.
     diagram: Diagram,
     _follow: Vec<gpui::Task<()>>,
 }
+
+/// Where the parts of what floats over the document that take the pointer were last laid out (window pixels): what
+/// React's overlay has `pointer-events-auto` (the reply, Summary, Thread, the composer), cut out of the frame.
+#[derive(Clone, Default)]
+struct Places(Rc<std::cell::RefCell<Vec<Option<Bounds<Pixels>>>>>);
+
+impl Places {
+    /// An element over the whole of its parent that records the parent's bounds as part `i`, drawing the view again
+    /// when they change.
+    fn mark<V: 'static>(&self, i: usize, view: gpui::WeakEntity<V>) -> impl IntoElement {
+        let places = self.0.clone();
+        gpui::canvas(
+            move |bounds, window, cx| {
+                let mut p = places.borrow_mut();
+                if p.len() <= i {
+                    p.resize(i + 1, None);
+                }
+                if p[i] != Some(bounds) {
+                    p[i] = Some(bounds);
+                    let view = view.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = view.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// The parts drawn in the last frame; `drawn` says which are drawn now (the rest are forgotten).
+    fn all(&self, drawn: &[bool]) -> Vec<Bounds<Pixels>> {
+        let mut p = self.0.borrow_mut();
+        for (i, on) in drawn.iter().enumerate() {
+            if !on && let Some(slot) = p.get_mut(i) {
+                *slot = None;
+            }
+        }
+        p.iter().flatten().copied().collect()
+    }
+}
+
+/// The overlay's parts that take the pointer: the reply, Summary, Thread, the composer.
+const PARTS: usize = 4;
+const PART_REPLY: usize = 0;
+const PART_SUMMARY: usize = 1;
+const PART_THREAD: usize = 2;
+const PART_COMPOSER: usize = 3;
 
 /// [`DocumentView`]'s Mermaid diagram.
 #[derive(Default)]
@@ -345,6 +399,8 @@ impl DocumentView {
             asked: None,
             overlay: Rc::new(std::cell::Cell::new(0.)),
             overlay_at: Rc::new(std::cell::Cell::new(None)),
+            parts: Places::default(),
+            parts_drawn: [false; PARTS],
             inset_sent: 0.,
             diagram: Diagram::default(),
             _follow: follow,
@@ -880,14 +936,12 @@ impl DocumentView {
         let mut doc = FrameDoc::sandboxed(page, title);
         doc.color_scheme = "".into();
         let mut frame = frames::frame(self.frame_id(), doc).size_full();
-        // The composer's column takes the pointer (React's overlay is `pointer-events-none` but for it).
-        if floating && let Some(at) = self.overlay_at.get() {
-            let column = px(768.).min(at.size.width);
-            let top = at.origin.y + px(24.);
-            frame = frame.cutout(Bounds::new(
-                gpui::point(at.origin.x + (at.size.width - column) / 2., top),
-                gpui::size(column, (at.origin.y + at.size.height - top).max(px(0.))),
-            ));
+        // What floats over it and takes the pointer is cut out of it (React's overlay is `pointer-events-none` but for
+        // those), so the canvas draws it and takes the pointer there.
+        if floating {
+            for part in self.parts.all(&self.parts_drawn) {
+                frame = frame.cutout(part);
+            }
         }
         div()
             .size_full()
@@ -1192,6 +1246,7 @@ impl Render for DocumentView {
             )
         });
         let toggle = cx.entity().downgrade();
+        let summary_mark = self.parts.mark(PART_SUMMARY, toggle.clone());
         let row = div()
             .mx_auto()
             .w_full()
@@ -1252,7 +1307,9 @@ impl Render for DocumentView {
                                 d.show_reply = !d.show_reply;
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .relative()
+                        .child(summary_mark),
                 )
             })
             .child(
@@ -1265,13 +1322,23 @@ impl Render for DocumentView {
                     .hover(|s| s.text_color(theme::fg()))
                     .child(icon(Icon::MessagesSquare, 12., theme::muted()))
                     .child(huntaway_a11y::text("Thread"))
-                    .on_click(move |_, w, cx| show(w, cx)),
+                    .on_click(move |_, w, cx| show(w, cx))
+                    .relative()
+                    .child(self.parts.mark(PART_THREAD, cx.entity().downgrade())),
             );
+        self.parts_drawn = [reply_box.is_some(), reply.is_some(), true, true];
+        let parts = self.parts.clone();
+        let weak = cx.entity().downgrade();
         let overlay = div()
             .flex_none()
-            .children(reply_box)
+            .children(reply_box.map(|b| b.relative().child(parts.mark(PART_REPLY, weak.clone()))))
             .child(row)
-            .child(self.composer.clone());
+            .child(
+                div()
+                    .relative()
+                    .child(self.composer.clone())
+                    .child(parts.mark(PART_COMPOSER, weak.clone())),
+            );
         // What floats over the bottom, as it's laid out: its height (the frame's room at its bottom) and where its
         // column is (cut out of the frame, as React's overlay takes the pointer only there).
         let (height, at, me) = (
