@@ -35,6 +35,10 @@
 #                  one; --demo and --seed make the same boards on it as on the TS server. HUNTAWAY_IMPL=rust in the
 #                  environment runs it through the launcher instead (bin/huntaway, which execs huntaway-rs in node's
 #                  place), as a service manager would, with restarts and Updates; --seed then seeds it over its RPC
+#   --ui react|gpui  which UI a browser without the `huntaway_ui` cookie gets at / (G6.3: HUNTAWAY_UI for the server).
+#                  By default the GPUI build (rust/web/dist, rust/web/build.sh) where it is built, else the React app
+#                  (apps/web/dist); a page whose cookie names the other gets that one (scripts/ui-check.mjs sets
+#                  huntaway_ui=react unless given --ui gpui)
 #
 # `start` prints shell assignments (HUNTAWAY_TEST_URL, HUNTAWAY_TEST_TOKEN, HUNTAWAY_TEST_PID, HUNTAWAY_TEST_DATA_DIR,
 # HUNTAWAY_TEST_ENV, and with --seed HUNTAWAY_TEST_PROFILE, HUNTAWAY_TEST_PROJECT, HUNTAWAY_TEST_REPO), so
@@ -87,7 +91,7 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=() docker_env=() ssh_env=()
+  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
   # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
@@ -106,7 +110,7 @@ launch() {
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -220,10 +224,13 @@ build_shim() {
 
 start() {
   local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
-  local fake_ssh="" ssh_env=()
+  local fake_ssh="" ssh_env=() ui="" ui_env=() next=""
   for a in "$@"; do
+    if [[ $next == ui ]]; then a=--ui=$a; next=""; fi
     case $a in
       --from=*) from=${a#--from=} ;;
+      --ui) next=ui ;;
+      --ui=*) ui=${a#--ui=} ;;
       --rust)
         bin="${CARGO_TARGET_DIR:-$root/target}/debug/huntaway-rs" rust=1
         (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
@@ -238,6 +245,13 @@ start() {
       *) serve+=("$a") ;;
     esac
   done
+  case $ui in
+    "") ;;
+    react | gpui) ui_env=(HUNTAWAY_UI="$ui") ;;
+    *) echo "--ui is react or gpui, not $ui" >&2; exit 2 ;;
+  esac
+  [[ $ui == gpui && ! -f $root/rust/web/dist/index.html ]] &&
+    echo "no GPUI build in $root/rust/web/dist (rust/web/build.sh): the server gives the React app instead" >&2
   if [[ -z $agents ]]; then
     serve+=(--no-agents)
   elif [[ -n $fake ]]; then
@@ -310,7 +324,7 @@ start() {
   fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env docker_env ssh_env
+    declare -p bin serve desktop_env docker_env ssh_env ui_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done

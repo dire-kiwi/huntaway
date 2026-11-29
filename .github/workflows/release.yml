@@ -61,10 +61,19 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
 
+      # rust-toolchain.toml's nightly, with the wasm32 target the GPUI web build (web/, G6.3) needs.
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # G6.3: the package serves the GPUI web build at /, so it builds it (rust/web/build.sh): wasm-bindgen's CLI at
+      # the version of the wasm-bindgen crate in Cargo.lock, and binaryen's wasm-opt.
+      - name: wasm tools
+        run: |
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          cargo install --locked wasm-bindgen-cli --version "$want"
+          if [ "${{ matrix.os }}" = mac ]; then brew install binaryen; else sudo apt-get update && sudo apt-get install -y binaryen; fi
 
       # Vite+ (the version in pnpm-workspace.yaml's catalog), Node 24 and pnpm. The install comes after the version is
       # set. The Node it sets up is the one the server tarball and the desktop app carry.

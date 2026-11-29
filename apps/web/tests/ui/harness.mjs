@@ -6,7 +6,7 @@
 // methods the web app does, over `POST /api/rpc` (newline-delimited JSON, as `huntaway rpc` does). The old checks ran on
 // the demo board (`--demo`); these make the board they need with `seedBoard`, so they say what they start from.
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -182,8 +182,9 @@ function noMotion() {
 /**
  * Run `fn` with a browser on the server (see `open` in scripts/ui-check.mjs), then close it. Page and console errors that
  * weren't allowed fail the check; if `fn` failed as well, they're added to its error, and a screenshot of the page is
- * saved to <tmp>/ui-check-<pid>-<n>-failed.png. `fullBrowser`: in the full Chromium rather than the headless shell, for
- * notifications and push.
+ * saved to <tmp>/ui-check-<pid>-<n>-failed.png, with the server's log as it was then (and the fake agent's, if it ran)
+ * beside it (`-server.log`, `-fake-claude.log`), which CI keeps with the screenshot. `fullBrowser`: in the full Chromium
+ * rather than the headless shell, for notifications and push.
  */
 export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) {
   const ui = await open({ url: server.url, token: server.token, log: () => {}, ui: UI, ...opts, browser: opts.browser ?? (await sharedBrowser(fullBrowser)) })
@@ -208,6 +209,13 @@ export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) 
         writeFileSync(file, html)
         e.message += `\nthe mirror at the time: ${file}`
       }
+    }
+    for (const log of ["server.log", "fake-claude.log"]) {
+      const from = server.dataDir && join(server.dataDir, log)
+      if (!from || !existsSync(from)) continue
+      const to = shot.replace(/-failed\.png$/, `-${log}`)
+      copyFileSync(from, to)
+      e.message += `\nits ${log}: ${to}`
     }
     throw e
   } finally {
