@@ -304,8 +304,7 @@ export function make_mirror(pull, request, draw) {
       r.gsel = n.sl
       r.sel = n.sl
       // (A number field has no selection to set: `selectionStart` is null.)
-      if (r.el.selectionStart !== null && (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]))
-        r.el.setSelectionRange(n.sl[0], n.sl[1])
+      if (r.el.selectionStart !== null && (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1])) r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
     if (!r.field) setText(r, n.s ?? null)
     if (r.scroll) syncScrollTop(r)
