@@ -55,6 +55,7 @@ pub mod host;
 pub mod hub;
 pub mod learning;
 pub mod learning_guide;
+pub mod link;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -62,6 +63,7 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod push;
+pub mod settings_sync;
 pub mod spaces;
 pub mod speech;
 pub mod task_documents;
@@ -110,6 +112,7 @@ pub fn registry() -> Registry {
     attachments::register(&mut r);
     plugins::register(&mut r);
     hub::register(&mut r);
+    link::register(&mut r);
     admin::register(&mut r);
     speech::register(&mut r);
     git::register(&mut r);
@@ -132,6 +135,7 @@ pub fn registry() -> Registry {
     task_documents::register(&mut r);
     push::register(&mut r);
     telemetry::register(&mut r);
+    settings_sync::register(&mut r);
     r
 }
 
@@ -159,6 +163,8 @@ pub struct Server {
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// R7.5: the assistant area, made on first use (`assistant()`).
     assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
+    /// R8.3: settings sync, made on first use (`settings_sync()`).
+    settings_sync: std::sync::OnceLock<Arc<huntaway_hosts::settings_sync::SettingsSync>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -186,6 +192,9 @@ pub struct Server {
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
     /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
     pub push: Arc<huntaway_hosts::push::Push>,
+    /// R8.1, R8.3: links between hosts, the relay, the hubs this host dials in to, discovery (`hub.hosts.*`,
+    /// `link.*`); the composition root starts them once the server listens.
+    pub hosts: Arc<crate::hosts_area::HostsArea>,
     /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
     /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
     pub lag: Arc<huntaway_platform::lag::Lag>,
@@ -199,6 +208,9 @@ pub struct Server {
 pub enum Reply {
     Exit(Exit),
     Stream(mpsc::Receiver<Vec<Value>>),
+    /// A stream whose end may be a failure: once the chunks' sender is dropped, the exit `end` gives (a successful one if
+    /// its sender is dropped too).
+    StreamThen(mpsc::Receiver<Vec<Value>>, oneshot::Receiver<Exit>),
 }
 
 /// A successful exit with `value`.
@@ -275,6 +287,8 @@ pub struct Call {
     pub headers: Vec<(String, String)>,
     /// Who was let in; None for a `public.*` method, which checks none.
     pub session: Option<Session>,
+    /// The RPC connection it came on (`Rpc.ServerClient`'s id): a websocket's or an HTTP request's own number.
+    pub connection: u64,
 }
 
 impl Call {
@@ -466,7 +480,15 @@ impl Server {
             Some(lag.clone()),
         );
         db.set_telemetry(telemetry.clone());
+        let hosts = crate::hosts_area::HostsArea::new(
+            &config,
+            &identity,
+            about.clone(),
+            db.clone(),
+            events.clone(),
+        );
         Server {
+            hosts,
             push,
             lag,
             telemetry,
@@ -497,6 +519,7 @@ impl Server {
             flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
             assistant: std::sync::OnceLock::new(),
+            settings_sync: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -512,6 +535,12 @@ impl Server {
                 self.areas.clone(),
             ))
         })
+    }
+
+    /// Settings sync (R8.3): this host's side, over the server's fields (`crate::settings_sync`).
+    pub fn settings_sync(&self) -> &Arc<huntaway_hosts::settings_sync::SettingsSync> {
+        self.settings_sync
+            .get_or_init(|| Arc::new(crate::settings_sync::settings_sync(self)))
     }
 
     /// The automations (R7.3): on the system's clock, in the host's time zone.
@@ -575,24 +604,38 @@ impl Server {
         self.fibers.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// The `Auth` middleware (apps/server/src/rpc/AuthLive.ts): the board token gives every scope but `link`, the hub
-    /// token `link` alone. (Paired devices and a hub's sealed sessions come later.)
+    /// The `Auth` middleware (apps/server/src/rpc/AuthLive.ts): a socket a hub relays carries its session sealed in
+    /// its upgrade's headers (`x-huntaway-link`, `x-huntaway-session`), which come before each request's own: such a
+    /// request's session is the seal's alone, and its bearer token is ignored; a request header of the same name joins
+    /// the upgrade's (`a, b`) and fails the seal. Otherwise the board token gives every scope but `link`, the hub token
+    /// `link` alone. (Paired devices come with R8.2.)
     pub(crate) fn authorize(
         &self,
         headers: &[(String, String)],
         scope: Scope,
     ) -> Result<Session, RpcError> {
-        if header(headers, "x-huntaway-link").is_some()
-            || header(headers, "x-huntaway-session").is_some()
-        {
-            return Err(RpcError::Unauthorized {});
+        let link = header(headers, "x-huntaway-link");
+        let sealed = header(headers, "x-huntaway-session");
+        if link.is_some() || sealed.is_some() {
+            let session = huntaway_hosts::seal::open(
+                &self.identity.token,
+                link.as_deref().unwrap_or(""),
+                sealed.as_deref().unwrap_or(""),
+                huntaway_hosts::seal::now_ms(),
+            )
+            .ok_or(RpcError::Unauthorized {})?;
+            return if session.has(scope) {
+                Ok(session)
+            } else {
+                Err(RpcError::forbidden(scope.as_str()))
+            };
         }
         let authorization = header(headers, "authorization");
         let given = bearer(authorization.as_deref()).ok_or(RpcError::Unauthorized {})?;
         let session = if self.identity.is_board_token(given) {
-            Session::BOARD
+            Session::board()
         } else if self.identity.is_hub_token(given) {
-            Session::HUB
+            Session::hub()
         } else {
             return Err(RpcError::Unauthorized {});
         };
@@ -608,6 +651,16 @@ impl Server {
         self: &Arc<Self>,
         request: &Request,
         headers: Vec<(String, String)>,
+    ) -> Reply {
+        self.dispatch_on(request, headers, 0).await
+    }
+
+    /// [`Server::dispatch`] for a request that came on RPC connection `connection`.
+    pub async fn dispatch_on(
+        self: &Arc<Self>,
+        request: &Request,
+        headers: Vec<(String, String)>,
+        connection: u64,
     ) -> Reply {
         let Some(method) = self.methods.get(&request.tag) else {
             return match huntaway_protocol::rpc::find(&request.tag) {
@@ -631,6 +684,7 @@ impl Server {
             server: self.clone(),
             headers,
             session,
+            connection,
         })
         .await
     }
@@ -729,7 +783,12 @@ pub struct Client {
     /// The upgrade's or the HTTP request's headers, which go before each request's own.
     headers: Vec<(String, String)>,
     running: Arc<Mutex<HashMap<RequestId, Running>>>,
+    /// Its own number, for what a method keeps per connection (`link.attach`, `link.ticket`).
+    connection: u64,
 }
+
+/// The numbers of RPC connections.
+static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Client {
     pub fn new(
@@ -744,6 +803,7 @@ impl Client {
             acks,
             headers,
             running: Arc::default(),
+            connection: CONNECTIONS.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -817,8 +877,9 @@ impl Client {
             .chain(request.headers.iter().cloned())
             .collect();
         let server = self.server.clone();
+        let connection = self.connection;
         let mut reply: Pin<Box<dyn Future<Output = Reply> + Send>> =
-            Box::pin(async move { server.dispatch(&request, headers).await });
+            Box::pin(async move { server.dispatch_on(&request, headers, connection).await });
         // Most methods answer without waiting (a read of the database): they are answered here, in the order they
         // came, as the TS server's single thread answers them.
         let ready = (&mut reply).now_or_never();
@@ -847,9 +908,16 @@ impl Client {
             };
             let id = request_id;
             let mut first = true;
-            let exit = match reply {
-                Reply::Exit(exit) => exit,
-                Reply::Stream(mut chunks) => loop {
+            let (chunks, end) = match reply {
+                Reply::Exit(exit) => (None, Ok(exit)),
+                Reply::Stream(chunks) => (Some(chunks), Err(None)),
+                Reply::StreamThen(chunks, end) => (Some(chunks), Err(Some(end))),
+            };
+            let exit = match (chunks, end) {
+                (None, Ok(exit)) => exit,
+                (_, Ok(exit)) => exit,
+                (None, Err(_)) => Exit::Success { value: None },
+                (Some(mut chunks), Err(end)) => loop {
                     tokio::select! {
                         chunk = chunks.recv() => match chunk {
                             Some(mut values) => {
@@ -869,7 +937,10 @@ impl Client {
                                     ack_wait.notified().await;
                                 }
                             }
-                            None => break Exit::Success { value: None },
+                            None => break match end {
+                                Some(end) => end.await.unwrap_or(Exit::Success { value: None }),
+                                None => Exit::Success { value: None },
+                            },
                         },
                         _ = out.closed() => return,
                     }
@@ -972,7 +1043,7 @@ mod tests {
     fn exit_json(reply: Reply) -> Value {
         match reply {
             Reply::Exit(exit) => serde_json::to_value(exit).unwrap(),
-            Reply::Stream(_) => panic!("a stream"),
+            Reply::Stream(_) | Reply::StreamThen(..) => panic!("a stream"),
         }
     }
 

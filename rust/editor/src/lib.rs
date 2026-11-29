@@ -8,14 +8,18 @@
 //!   a maximum length, soft wrap, scrolling to the caret, the React inputs' looks ([`InputStyle`]).
 //! - Enter, its modified forms and Escape as the owner chooses ([`Keys`]), told with [`InputEvent`].
 //! - A completion list at the caret with the owner's items ([`completion`]).
+//! - G4.3: the code editor in place of Monaco ([`code::CodeEditor`]) and a language server client over the host's
+//!   socket ([`lsp::LspClient`]).
 //!
-//! Call [`bind_keys`] once at start.
+//! Call [`bind_keys`] (and [`code::bind_code_keys`]) once at start.
 
 pub mod buffer;
+pub mod code;
 pub mod completion;
 mod element;
 pub mod gallery;
 mod input;
+pub mod lsp;
 pub mod style;
 #[cfg(test)]
 mod tests;
@@ -33,11 +37,19 @@ pub const CONTEXT: &str = "TextInput";
 /// Binds the keys of [`TextInput`] in its key context, as a browser's text fields have them on this platform (on a
 /// Mac, Cmd and Alt where others have Ctrl).
 pub fn bind_keys(cx: &mut App) {
+    let mut keys = keys_in(cx, CONTEXT);
+    keys.push(KeyBinding::new("shift-tab", ShiftTab, Some(CONTEXT)));
+    cx.bind_keys(keys);
+}
+
+/// A text field's bindings (motions, edits, clipboard, undo, the Enter keys) in the key context `context`: the code
+/// editor's ([`code::bind_code_keys`]) start from them.
+pub(crate) fn keys_in(cx: &App, context: &'static str) -> Vec<KeyBinding> {
     let mac = matches!(
         cx.platform_info().os,
         OperatingSystem::Mac | OperatingSystem::Ios
     );
-    let c = Some(CONTEXT);
+    let c = Some(context);
     let mut keys = vec![
         KeyBinding::new("backspace", Backspace, c),
         KeyBinding::new("shift-backspace", Backspace, c),
@@ -117,5 +129,5 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("shift-insert", Paste, c),
         ]);
     }
-    cx.bind_keys(keys);
+    keys
 }

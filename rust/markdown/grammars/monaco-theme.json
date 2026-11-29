@@ -1,0 +1,48 @@
+{
+  "name": "monaco",
+  "type": "dark",
+  "colors": {
+    "editor.foreground": "#e6e6ec",
+    "editor.background": "#0b0b0e"
+  },
+  "tokenColors": [
+    { "settings": { "foreground": "#e6e6ec" } },
+    {
+      "scope": ["keyword.operator", "punctuation", "meta.brace", "punctuation.separator", "punctuation.terminator", "punctuation.accessor"],
+      "settings": { "foreground": "#dcdcdc" }
+    },
+    {
+      "scope": [
+        "keyword",
+        "storage",
+        "storage.type",
+        "storage.modifier",
+        "keyword.control",
+        "constant.language",
+        "support.type.primitive",
+        "support.type.builtin",
+        "variable.language",
+        "keyword.operator.new",
+        "keyword.operator.expression",
+        "keyword.operator.word",
+        "keyword.operator.sizeof",
+        "keyword.operator.logical.python",
+        "keyword.control.directive",
+        "punctuation.definition.directive",
+        "meta.preprocessor punctuation.definition",
+        "string.quoted.other.lt-gt.include punctuation.definition.string",
+        "string.quoted.double.include punctuation.definition.string"
+      ],
+      "settings": { "foreground": "#569cd6" }
+    },
+    {
+      "scope": ["string", "punctuation.definition.string", "string.template", "constant.character.escape", "string.quoted.other.lt-gt.include"],
+      "settings": { "foreground": "#ce9178" }
+    },
+    { "scope": ["string.regexp", "constant.other.character-class.regexp"], "settings": { "foreground": "#b46695" } },
+    { "scope": ["constant.numeric"], "settings": { "foreground": "#b5cea8" } },
+    { "scope": ["constant.numeric.hex", "constant.numeric.hexadecimal"], "settings": { "foreground": "#5bb498" } },
+    { "scope": ["entity.name.type.class", "entity.name.type.interface", "support.class", "entity.name.class"], "settings": { "foreground": "#3dc9b0" } },
+    { "scope": ["comment", "punctuation.definition.comment", "string.comment"], "settings": { "foreground": "#608b4e" } }
+  ]
+}

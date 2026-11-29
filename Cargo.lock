@@ -3037,8 +3037,10 @@ dependencies = [
 name = "huntaway-editor"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gpui",
  "ropey",
+ "serde_json",
  "unicode-segmentation",
 ]
 
@@ -3115,12 +3117,17 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "futures-util",
+ "getrandom 0.3.4",
  "hkdf",
+ "hmac",
  "huntaway-board",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-runs",
  "huntaway-store",
+ "indexmap",
+ "libc",
  "p256",
  "rand_core 0.6.4",
  "reqwest",
@@ -3128,8 +3135,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "socket2",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.27.0",
  "tracing",
  "url",
  "uuid",
@@ -3523,7 +3532,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -5909,7 +5918,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -6960,8 +6969,12 @@ checksum = "489a59b6730eda1b0171fcfda8b121f4bee2b35cba8645ca35c5f7ba3eb736c1"
 dependencies = [
  "futures-util",
  "log",
+ "rustls",
+ "rustls-pki-types",
  "tokio",
+ "tokio-rustls",
  "tungstenite 0.27.0",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -7198,6 +7211,8 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.9.5",
+ "rustls",
+ "rustls-pki-types",
  "sha1 0.10.7",
  "thiserror 2.0.21",
  "utf-8",
@@ -7707,6 +7722,15 @@ checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

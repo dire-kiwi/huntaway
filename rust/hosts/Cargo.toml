@@ -3,7 +3,7 @@ name = "huntaway-hosts"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Huntaway's push and hosts areas (apps/server/src/{push,hosts}): so far Web Push to devices (RFC 8291, 8292)"
+description = "Huntaway's push and hosts areas (apps/server/src/{push,hosts}): Web Push to devices (RFC 8291, 8292), links between hosts, the relay, discovery, settings sync"
 
 [dependencies]
 huntaway-protocol = { path = "../protocol" }
@@ -25,7 +25,19 @@ hkdf = "0.12"
 sha2 = "0.10"
 aes-gcm = "0.10"
 base64 = "0.22"
+futures-util = "0.3"
+# Dialled links and the relay's sockets; `wss://` hosts over rustls (ring, as reqwest's elsewhere in the workspace).
+tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
+hmac = "0.12"
+getrandom = "0.3"
+# Settings sync: version vectors keep their order.
+indexmap = { version = "2", features = ["serde"] }
+# Push's deliveries; `host.info` asked over HTTP when a host is linked by URL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Discovery's mDNS: address reuse and the interface multicast goes out of (socket2), the machine's interfaces
+# (getifaddrs).
+socket2 = { version = "0.6", features = ["all"] }
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

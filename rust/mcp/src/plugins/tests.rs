@@ -127,7 +127,7 @@ async fn a_host_without_plugins_lists_none_and_has_none_of_their_parts() {
         task_id: None,
     };
     assert_eq!(
-        none.page(&request, &Session::BOARD).await.unwrap_err(),
+        none.page(&request, &Session::board()).await.unwrap_err(),
         huntaway_board::Fail::Error(RpcError::not_found("plugin page", "docs/page"))
     );
 }

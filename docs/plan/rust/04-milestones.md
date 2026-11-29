@@ -335,6 +335,14 @@ tab), built with G5.2, and Settings → Notifications' permission and push with 
 | R8.2 | Dial-in, SSH, devices | `Ssh`, `Uplink`, `HostTools`, `AssistantHost`, `Mesh`, `Devices` and pairing, `mcp/acrossHosts`, `ssh-host` | 1,300 | R8.1, R7.5 | ../08 | The `hosts-*` e2e files |
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
 
+R8.1 is built ([01-crates.md](01-crates.md#as-built-in-r81-links-and-the-relay-huntaway-hosts)): links by URL and
+token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*` but for SSH, up-calls, the
+mesh's directory and devices (R8.2); every pairing of the two servers gives the same answers and tables
+(`scripts/hosts-pairs.mjs`). R8.3 is built: settings sync
+([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync), with its exchange over the
+links), Discovery (`huntaway-hosts::discovery`: the DNS records, the mDNS responder and browser, Tailscale, the hosts
+linked hosts link) and `hub.hosts.copyConfig`.
+
 ## R9: updates, packages, the switch
 
 | Task | Title | Does | Size | Needs | Read | Done when |
@@ -436,6 +444,12 @@ In HE-141, G4.1 and G4.2 are built but for the compare view (`Compare.tsx`, the 
 from a card's model badge: it goes with the board's fanout, G2.3's rest) ([02-ui.md](02-ui.md#as-built-the-changes-and-code-tabs-g41-g42)).
 Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `--seed --demo` server with
 `tests/parity/ui-seed-code.sh` run on it) measure 0.75 % to 3.38 %, under the 4 % of the row.
+
+In HE-141, G4.3 is built ([02-ui.md](02-ui.md#as-built-learning-and-the-code-editor-g43)): the Learn pages, New
+subject, a subject's page with its column and its guide as a tab, the guide's pages with their questions, answers and
+Mermaid diagrams, and huntaway-editor's `CodeEditor` with its language server client in place of Monaco; a quiz card's
+code box indents with Tab. Its eight screens (`learn.*`, [03-testing.md](03-testing.md#learning-and-the-code-editor))
+measure 0.47 % to 1.83 %, under the 3 % and 4 % of the row. Left of its row: what 02-ui.md lists as not built.
 
 ## G5: settings
 

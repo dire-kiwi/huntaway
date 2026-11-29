@@ -440,6 +440,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .map_err(|e| StartupError(e.to_string()))?
         .port();
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
+    let _hosts = server.hosts.start(&server.config, &server.identity, port);
     server.telemetry.set_port(port);
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
     // runs it starts again are served their servers.
@@ -480,6 +482,16 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
     // task's documents and skills folders, and a deleted project's tasks' documents, removed.
     let _sources = server.agent_tools.spawn_catching_up();
+    let _settings_sync = huntaway_server::settings_sync::spawn_observer(
+        server.settings_sync().clone(),
+        &server.events,
+    );
+    // R8.3: settings sync's exchange over the live links (and on this host's own synced changes).
+    let _sync_exchange = huntaway_hosts::sync_links::spawn(
+        server.hosts.conns.clone(),
+        server.settings_sync().clone(),
+        &server.events,
+    );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();
