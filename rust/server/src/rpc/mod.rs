@@ -38,10 +38,12 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod attachments;
 pub mod board;
 pub mod catalog;
 pub mod host;
 pub mod hub;
+pub mod pens;
 pub mod plugins;
 pub mod profiles;
 pub mod projects;
@@ -84,6 +86,8 @@ pub fn registry() -> Registry {
     tasks::register(&mut r);
     profiles::register(&mut r);
     projects::register(&mut r);
+    pens::register(&mut r);
+    attachments::register(&mut r);
     plugins::register(&mut r);
     hub::register(&mut r);
     admin::register(&mut r);
@@ -101,6 +105,8 @@ pub struct Server {
     pub events: Arc<Events>,
     /// What a service tells the reactor after its commit (`lifecycle::Reactor` takes them).
     pub changes: Arc<Changes<Change>>,
+    /// The board's writes (`huntaway-board`).
+    pub areas: Arc<huntaway_board::Areas>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -312,14 +318,21 @@ impl Server {
         events: Arc<Events>,
     ) -> Server {
         let about = About::new(&config, &identity);
+        let areas = Arc::new(huntaway_board::Areas::new(
+            db.clone(),
+            huntaway_store::datadir::DataDir::at(&config.data_dir),
+            config.home.clone(),
+            config.no_agents,
+        ));
         Server {
+            changes: areas.changes.clone(),
+            areas,
             config,
             identity,
             about,
             db,
             board,
             events,
-            changes: Arc::new(Changes::new()),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }

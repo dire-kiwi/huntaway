@@ -47,6 +47,17 @@ that case's answers and later ones'; a new row's time is left out with the case'
 `events: n` takes the n board events the call published from a `board.watch` with `events_only` the run keeps open on
 each host, and compares them with its answer; an event no case asked for is reported with the next case, or at the
 end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too.
+Cases that write (R2.2 to R2.4: the cases named `projects writes: …`, `pens writes: …` and `tasks writes: …`, after
+the reads in `wire-cases.json`, so their rows don't change what the reads see) make rows on each host, so: a payload
+string starting with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers
+normalise back; each write case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
+`updated_at`, `last_activity_at`, `done_at`, `archived_at`, a pen's `thread_id`, an attachment's `path`, `seq`), and
+`"<uuid>"`, which reads every UUID in a string as `<uuid>` (the ids a write makes, those it links to, and the folders
+named for them); a write names one transport (`"transports": ["http"]`), so it runs once on each host, its refusals
+over both. What the writes told the boards is compared too: a stream case's `as` keeps the values of the chunks it
+took, so `board.watch` with `events_only` before an area's writes gives its `hello` (`$hello[0].boot`,
+`$hello[0].seq`), and `board.watch` with that `since` after them replays the events the writes made, compared like any
+answer (each host's tail keeps the latest event per entity, so a task made and deleted reads as its `task_deleted`).
 
 A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the

@@ -2780,6 +2780,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-board"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "huntaway-platform",
+ "huntaway-protocol",
+ "huntaway-shared",
+ "huntaway-store",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-client"
 version = "0.1.0"
 dependencies = [
@@ -2933,6 +2953,7 @@ dependencies = [
  "clap",
  "futures-util",
  "httpdate",
+ "huntaway-board",
  "huntaway-machine",
  "huntaway-platform",
  "huntaway-protocol",

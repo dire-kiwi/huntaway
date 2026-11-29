@@ -203,8 +203,11 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
-    let _reactor = lifecycle::Reactor::start(server.changes.clone());
-    lifecycle::recover(&server).await;
+    // Startup step 4: attachments nothing refers to, now and every 6 hours.
+    let _pruner = server.areas.spawn_attachments_pruner();
+    // Startup step 5, then the reactor (lifecycle).
+    lifecycle::recovery::run(&server.areas);
+    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
     // 6. Listening.
     let listener = tokio::net::TcpListener::bind(&address)
         .await

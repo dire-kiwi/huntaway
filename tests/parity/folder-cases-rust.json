@@ -1,0 +1,23 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "projects.list, test", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects" },
+    { "name": "projects.get, the Rust host's", "method": "projects.get", "payload": { "id": "$projects[key=RSX].id" } },
+    {
+      "name": "tasks.list, the Rust host's project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=RSX].id" } }
+    },
+    { "name": "tasks.list, test", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=test].id" } } },
+    {
+      "name": "tasks.list, test's in no project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "Projectless", "profile_id": "$profiles[name=test].id", "include_pens": true, "include_pen_threads": true } }
+    },
+    { "name": "tasks.get, the Rust host's first, by its project's former key", "method": "tasks.get", "payload": { "id": "RS-1" } },
+    { "name": "tasks.get, the TypeScript host's first, changed by the Rust host", "method": "tasks.get", "payload": { "id": "TS-1" } },
+    { "name": "pens.list, test", "method": "pens.list", "payload": { "profile_id": "$profiles[name=test].id" } },
+    { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 }
+  ]
+}

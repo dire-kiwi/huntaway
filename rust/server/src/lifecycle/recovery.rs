@@ -1,27 +1,18 @@
-//! Startup step 5 (apps/server/src/lifecycle/Recovery.ts; docs/plan/06-server.md, Startup): every reconciler, once,
-//! after the areas are built and the reactor runs and before the server listens. It is how the server recovers from
-//! stopping between a commit and what should have followed it.
-//!
-//! A skeleton (R1.5): none of the areas it calls is ported yet. Each step is the TS call, as a comment, in its order;
-//! the task that ports an area puts the call in its place. A read-only server runs none of this.
+//! Startup step 5 (apps/server/src/lifecycle/Recovery.ts): every reconciler called once, which is how the server
+//! recovers from stopping between a commit and what should have followed it. So far the dependencies (the waiting tasks
+//! whose dependencies merged, found and left waiting until agents run). In the TypeScript's order, the rest join with
+//! their areas: worktrees in flux (R5), orphaned prompts (R4), re-attaching runs (R3), the merge queues (R5),
+//! `startUnblocked` (here), reviews (R4), workflow runs (R7), restacks and GitHub stacks (R5), tool calls (R4),
+//! pending token counts (R3), stack titles (R5).
 
-use crate::rpc::Server;
+use huntaway_board::Areas;
 
-/// Runs every reconciler once, in the TS server's order.
-pub async fn recover(_server: &Server) {
-    // 4.1: worktrees.recover: worktrees left half set up are marked failed; half removed, ready or gone by their folder.
-    // permissions.expireOrphans: prompts whose run had already ended expire.
-    // runs.reattach: the runs that had not exited are adopted (their open prompts asked again) or ended.
-    // 4.7: merges.reconcileAll: the merges queued when the server stopped start where their lanes are free.
-    // runs.startUnblocked(null): the waiting tasks whose dependencies merged start.
-    // 4.6: reviews.reconcileAll: reviews and summaries left running with no run going end as their runs did.
-    // 6.6: workflowEngine.resume: workflow runs a restart interrupted go on.
-    // 4.8: restack.resume, and ghStacks.linkAll once the server listens (in the background).
-    // toolCalls.resume: board calls cut short are run again if safe, else answered that they were interrupted.
-    // tokens.countPending(null): the runs that ended while the server was down have their tokens counted.
-    // 4.8: stackTitles.resume, a minute on (in the background).
-    tracing::debug!(
-        module = "recovery",
-        "recovery: nothing to reconcile on this host yet"
-    );
+/// Runs the reconcilers this host has, once.
+pub fn run(areas: &Areas) {
+    if let Err(e) = areas.dependencies_reconcile(None) {
+        tracing::error!(
+            module = "recovery",
+            "the dependencies' reconcile failed: {e:?}"
+        );
+    }
 }

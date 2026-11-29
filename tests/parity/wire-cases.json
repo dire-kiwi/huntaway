@@ -255,6 +255,1450 @@
       "stream": 1
     },
     {
+      "name": "projects writes: profiles.list",
+      "method": "profiles.list",
+      "as": "profiles",
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: board.watch, before the writes",
+      "method": "board.watch",
+      "payload": {
+        "events_only": true
+      },
+      "stream": 1,
+      "as": "hello",
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a new folder",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "Fresh",
+          "repo_path": "<data-dir>/fresh"
+        }
+      },
+      "transports": ["http"],
+      "as": "fresh",
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a folder that isn't a repository, its key and base branch given",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/demo",
+          "key": " pl ",
+          "base_branch": "trunk",
+          "use_worktrees": false
+        }
+      },
+      "transports": ["http"],
+      "as": "plain",
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a key derived clear of the profile's",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "Demo",
+          "repo_path": "<data-dir>/demo"
+        }
+      },
+      "transports": ["http"],
+      "as": "demo2",
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, no such profile",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "nope",
+          "repo_path": "<data-dir>/nope"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, no folder",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "  "
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a relative folder that isn't there",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "relative/missing"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a file",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/board.db"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a bad base branch",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/bad",
+          "base_branch": "no..pe"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, the assistant's key",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/demo",
+          "key": "a"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a key taken",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/demo",
+          "key": "demo"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.create, a bad key",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "repo_path": "<data-dir>/demo",
+          "key": "A-B"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, renamed and a new key",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "name": " Fresher ",
+          "key": "fr"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, its settings",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "setup_script": "make",
+          "teardown_script": null,
+          "status_scripts": {
+            "done": "make clean",
+            "todo": "  "
+          },
+          "model": " haiku ",
+          "output_style": " ",
+          "group_name": "  Work  ",
+          "review_rounds": 3,
+          "reviewers": [
+            {
+              "claude_config_id": null,
+              "model": " opus ",
+              "effort": "",
+              "skills": ["/review", "review", " "]
+            }
+          ],
+          "summarizers": [],
+          "pr_preview_url": " https://pr-{pr}.example ",
+          "copy_files": " .env\n# note\n",
+          "link_folders": "node_modules/",
+          "watch_pull_requests": "all",
+          "github_account": "GHE.example/me",
+          "base_branch": " main ",
+          "worktrees_root": "<data-dir>/fresh-worktrees",
+          "start_prompt": "  Go.  "
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a key taken",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "key": "DEMO"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a blank name",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "name": "  "
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a relative worktrees folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "worktrees_root": "worktrees"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, worktrees in the repository's folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "worktrees_root": "<data-dir>/fresh/"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a bad base branch",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "base_branch": "@{-1}"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a bad preview",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "pr_preview_url": "https://x.example"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a bad file list",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "link_folders": "a/.git"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, too many rounds",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "review_rounds": 21
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, no such config",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "claude_config_ids": ["nope"]
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a bad skill",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "reviewers": [
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null,
+              "skills": ["two words"]
+            }
+          ]
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, a bad account",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "github_account": "-me"
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, move_repo without a folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$fresh.id",
+        "patch": {
+          "move_repo": true
+        }
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, no such project",
+      "method": "projects.update",
+      "payload": {
+        "id": "nope",
+        "patch": {}
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, archived",
+      "method": "projects.update",
+      "payload": {
+        "id": "$plain.id",
+        "patch": {
+          "archived": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.list, archived",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "archived": true
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.update, back",
+      "method": "projects.update",
+      "payload": {
+        "id": "$plain.id",
+        "patch": {
+          "archived": false
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.get, the new one",
+      "method": "projects.get",
+      "payload": {
+        "id": "$fresh.id"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.get, no such project",
+      "method": "projects.get",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.branches",
+      "method": "projects.branches",
+      "payload": {
+        "id": "$fresh.id"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.branches, not a repository",
+      "method": "projects.branches",
+      "payload": {
+        "id": "$plain.id"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.branches, no such project",
+      "method": "projects.branches",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.list, after the writes",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.delete",
+      "method": "projects.delete",
+      "payload": {
+        "id": "$demo2.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: projects.delete, again",
+      "method": "projects.delete",
+      "payload": {
+        "id": "$demo2.id"
+      },
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "projects writes: board.watch, the writes' events",
+      "method": "board.watch",
+      "payload": {
+        "since": {
+          "boot": "$hello[0].boot",
+          "seq": "$hello[0].seq"
+        }
+      },
+      "stream": 1,
+      "ignore": ["id", "created_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "pens writes: profiles.list",
+      "method": "profiles.list",
+      "as": "profiles",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: board.watch, the hello before the writes",
+      "method": "board.watch",
+      "payload": {
+        "events_only": true
+      },
+      "stream": 1,
+      "as": "before",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.list",
+      "method": "pens.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "  Today  "
+        }
+      },
+      "as": "today",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, inactive with a colour",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "Parked",
+          "active": false,
+          "color": "teal"
+        }
+      },
+      "as": "parked",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, a colour of null",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "Later",
+          "color": null
+        }
+      },
+      "as": "later",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, a name taken in another case",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "TODAY"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, a blank name",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": " \t "
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, a long name",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.create, no such profile",
+      "method": "pens.create",
+      "payload": {
+        "pen": {
+          "profile_id": "nobody",
+          "name": "X"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, renamed and moved past the end",
+      "method": "pens.update",
+      "payload": {
+        "id": "$today.id",
+        "patch": {
+          "name": "This   week",
+          "index": 9
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, active, green and first",
+      "method": "pens.update",
+      "payload": {
+        "id": "$parked.id",
+        "patch": {
+          "active": true,
+          "color": "green",
+          "index": 0
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, nothing",
+      "method": "pens.update",
+      "payload": {
+        "id": "$later.id",
+        "patch": {}
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, another's name",
+      "method": "pens.update",
+      "payload": {
+        "id": "$later.id",
+        "patch": {
+          "name": "parked"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, no such pen",
+      "method": "pens.update",
+      "payload": {
+        "id": "nope",
+        "patch": {
+          "active": false
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.penThread",
+      "method": "pens.penThread",
+      "payload": {
+        "id": "$today.id"
+      },
+      "as": "todayThread",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.penThread, again",
+      "method": "pens.penThread",
+      "payload": {
+        "id": "$today.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.penThread, no such pen",
+      "method": "pens.penThread",
+      "payload": {
+        "id": "nope"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.thread",
+      "method": "pens.thread",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.thread, again",
+      "method": "pens.thread",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.thread, no such profile",
+      "method": "pens.thread",
+      "payload": {
+        "profile_id": "nobody"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.update, renamed with its thread",
+      "method": "pens.update",
+      "payload": {
+        "id": "$today.id",
+        "patch": {
+          "name": "Next week"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: tasks.get, the renamed pen's thread",
+      "method": "tasks.get",
+      "payload": {
+        "id": "$todayThread.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.list, after the changes",
+      "method": "pens.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.delete",
+      "method": "pens.delete",
+      "payload": {
+        "id": "$today.id"
+      },
+      "transports": ["ws"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.delete, again",
+      "method": "pens.delete",
+      "payload": {
+        "id": "$today.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: tasks.get, the deleted pen's thread",
+      "method": "tasks.get",
+      "payload": {
+        "id": "$todayThread.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.list, after the delete",
+      "method": "pens.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: pens.list, no such profile",
+      "method": "pens.list",
+      "payload": {
+        "profile_id": "nobody"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.upload",
+      "method": "attachments.upload",
+      "payload": {
+        "name": "../My notes (1).txt",
+        "data": " aGVsbG8=\n"
+      },
+      "as": "att",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.upload, empty",
+      "method": "attachments.upload",
+      "payload": {
+        "name": "",
+        "data": ""
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.upload, not base64",
+      "method": "attachments.upload",
+      "payload": {
+        "name": "x.txt",
+        "data": "aGk"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.upload, base64url",
+      "method": "attachments.upload",
+      "payload": {
+        "name": "x.txt",
+        "data": "aG-_"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.get",
+      "method": "attachments.get",
+      "payload": {
+        "id": "$att.id",
+        "name": "$att.name"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.get, a name not cleaned",
+      "method": "attachments.get",
+      "payload": {
+        "id": "0123456789abcdef0123456789abcdef",
+        "name": "../x"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: attachments.get, no such file",
+      "method": "attachments.get",
+      "payload": {
+        "id": "0123456789abcdef0123456789abcdef",
+        "name": "x.png"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "pens writes: board.watch, what the writes told the boards",
+      "method": "board.watch",
+      "payload": {
+        "since": {
+          "boot": "$before[0].boot",
+          "seq": "$before[0].seq"
+        }
+      },
+      "stream": 1,
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "thread_id", "path"]
+    },
+    {
+      "name": "tasks writes: profiles.list",
+      "method": "profiles.list",
+      "as": "profiles",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "as": "projects",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.list, the demo project",
+      "method": "tasks.list",
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "$projects[key=DEMO].id"
+        }
+      },
+      "as": "demo",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: board.watch, the hello before the writes",
+      "method": "board.watch",
+      "payload": {
+        "events_only": true
+      },
+      "stream": 1,
+      "as": "tasksHello",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: projects.create, a repository for tasks with worktrees",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$profiles[name=Default].id",
+          "name": "Shop",
+          "repo_path": "<data-dir>/shop"
+        }
+      },
+      "transports": ["http"],
+      "as": "shop",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a title",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "  First of the new  "
+        }
+      },
+      "transports": ["http"],
+      "as": "first",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a description and no title",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "description": "Write the release notes for the next version\nand send them round"
+        }
+      },
+      "transports": ["http"],
+      "as": "described",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, done, labelled, linked, in a pen",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "Done already",
+          "status": "done",
+          "labels": ["diagram", "plan"],
+          "external_links": [
+            {
+              "provider": "asana",
+              "id": " 1201 ",
+              "url": " https://app.asana.com/0/1/1201 ",
+              "title": "Spec"
+            }
+          ],
+          "model": "haiku",
+          "effort": "high",
+          "output_style": "  ",
+          "pen": "Launch"
+        }
+      },
+      "transports": ["http"],
+      "as": "done",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, depending on another",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "After the first",
+          "depends_on": ["$first.id"],
+          "status": "in_progress"
+        }
+      },
+      "transports": ["http"],
+      "as": "after",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a scratch task",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "profile_id": "$profiles[name=Default].id"
+        }
+      },
+      "transports": ["http"],
+      "as": "scratch",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, in a worktree",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$shop.id",
+          "title": "Build the cart"
+        }
+      },
+      "transports": ["http"],
+      "as": "cart",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, merging into another",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$shop.id",
+          "title": "Cart's tests",
+          "merges_into": "$cart.key"
+        }
+      },
+      "transports": ["http"],
+      "as": "tests",
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, starting its agent",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "Start me",
+          "start": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, neither project nor profile",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "title": "Nowhere"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, no such project",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "nope",
+          "title": "x"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, no such profile",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "profile_id": "nope"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, no title or description",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "   "
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a resolution not done",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "x",
+          "resolution": "wont_fix"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a scratch task with a worktree",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "profile_id": "$profiles[name=Default].id",
+          "use_worktree": true
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, a group of no projects",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "profile_id": "$profiles[name=Default].id",
+          "group": "Nothing",
+          "title": "Plan"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, depending on a task that isn't there",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "x",
+          "depends_on": ["nope"]
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.create, merging into a task with no worktree",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$projects[key=DEMO].id",
+          "title": "x",
+          "merges_into": "$first.key"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, the title",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "title": " Renamed "
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, moved and placed",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "status": "in_progress",
+          "position": 0.5
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, starred, reminded, labelled, described",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "starred": true,
+          "reminder": "Look again",
+          "remind_at": "2030-01-01T09:00:00Z",
+          "labels": ["plan"],
+          "description": null
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, to Done",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "status": "done",
+          "resolution": "wont_fix"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, back to To do",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "status": "todo"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, into In review",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$described.id",
+        "patch": {
+          "status": "in_review"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, to Ready for merge with nothing to merge",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$described.id",
+        "patch": {
+          "status": "ready_for_merge"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, into a pen by name, and its pen made",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$after.id",
+        "patch": {
+          "pen": "Next week"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, into the pen another is in",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$scratch.id",
+        "patch": {
+          "pen_id": "$done.pen_id"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, out of its pen",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$scratch.id",
+        "patch": {
+          "pen": null
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, what it merges into, none now",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$tests.id",
+        "patch": {
+          "merges_into": null
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, nothing",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$cart.id",
+        "patch": {}
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, a blank title",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "title": "  "
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, no such task",
+      "method": "tasks.update",
+      "payload": {
+        "id": "nope",
+        "patch": {
+          "title": "x"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, a resolution not done",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "resolution": "done"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, depending on itself",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "depends_on": ["$first.id"]
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, a pen that isn't there",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "pen_id": "nope"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, a scratch task's worktree",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$scratch.id",
+        "patch": {
+          "use_worktree": true
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, a bad link",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$first.id",
+        "patch": {
+          "external_links": [
+            {
+              "provider": "asana",
+              "id": "1",
+              "url": "not a url",
+              "title": "x"
+            }
+          ]
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, by key (it takes an id)",
+      "method": "tasks.update",
+      "payload": {
+        "id": "DEMO-3",
+        "patch": {
+          "status": "in_review"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, the todos' hold",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$demo[key=DEMO-3].id",
+        "patch": {
+          "status": "in_review"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.update, the todos' hold overridden",
+      "method": "tasks.update",
+      "payload": {
+        "id": "$demo[key=DEMO-3].id",
+        "patch": {
+          "status": "in_review",
+          "todos_override": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.get, after the updates",
+      "method": "tasks.get",
+      "payload": {
+        "id": "$first.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.delete, the one depended on",
+      "method": "tasks.delete",
+      "payload": {
+        "id": "$first.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.delete, again",
+      "method": "tasks.delete",
+      "payload": {
+        "id": "$first.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.get, its dependant",
+      "method": "tasks.get",
+      "payload": {
+        "id": "$after.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.delete, the task merged into",
+      "method": "tasks.delete",
+      "payload": {
+        "id": "$cart.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: tasks.list, the project after",
+      "method": "tasks.list",
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "$projects[key=DEMO].id"
+        }
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: pens.list, after",
+      "method": "pens.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "tasks writes: board.watch, the writes' events",
+      "method": "board.watch",
+      "payload": {
+        "since": {
+          "boot": "$tasksHello[0].boot",
+          "seq": "$tasksHello[0].seq"
+        }
+      },
+      "stream": 1,
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
+    },
+    {
       "name": "host.defaultPrompts",
       "method": "host.defaultPrompts"
     },

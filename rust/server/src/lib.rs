@@ -9,6 +9,7 @@
 //! - `lifecycle`: the reactor over `Changes` and startup's recovery.
 //! - `rpc`: the RPC server, its registry and one module per RPC group. `about`: what the host says of itself.
 //! - `http`: the HTTP edge, and `ui` the built web UI it serves.
+//! - `lifecycle`: the reactor and the startup recovery.
 
 pub mod about;
 pub mod board;

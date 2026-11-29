@@ -26,11 +26,13 @@
 //   method      the RPC's tag; payload its payload (default null)
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
 //   as          save the answer's value under this name for later cases' payloads: a string "$name.path[0].id" or
-//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer)
+//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer). A stream's
+//               is the values of the chunks it took, in one list ("$watch[0].seq" is its first value's `seq`)
 //   stream      a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
 //               taken over HTTP, where both hosts answer only when the stream ends)
 //   transports  ["http"], ["ws"] or both
-//   ignore      more keys whose values are not compared, as the file's `ignore`
+//   ignore      more keys whose values are not compared, as the file's `ignore`; "<uuid>" among them has every
+//               UUID in a string read as "<uuid>" (the ids, and the folders named for them, a write makes on each host)
 //   known       a difference that's expected, and why: reported as known; fails once the two agree (drop it then)
 //   made        what the call made on each host, which differs between them: {"<label>": "path"} (a path into its
 //               answer's value, "" for the value itself, as `as` reads them): from then on each host's value there is
@@ -38,6 +40,9 @@
 //   events      how many board events the call is to publish (each transport's call): they are taken from a
 //               `board.watch` with `events_only` the run keeps open on each host, and compared with the answer. An event
 //               no case asked for is reported against the case after it (or at the end)
+//
+// A string in a payload that starts with "<data-dir>" has it replaced by the host's own data folder, so a write can name
+// a path there (a new project's folder) that each host's answer then normalises back.
 //
 // What may differ between two hosts on copies of one folder is normalised before comparing: each host's data folder in
 // any string is "<data-dir>", and the values of the `ignore` keys are "…" (boot ids, start times, fibers). The rest is
@@ -302,10 +307,11 @@ function lookup(ref, saved) {
   return v
 }
 
-function fill(value, saved) {
+function fill(value, saved, dataDir) {
   if (typeof value === "string" && value.startsWith("$")) return lookup(value, saved)
-  if (Array.isArray(value)) return value.map((v) => fill(v, saved))
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved)]))
+  if (typeof value === "string" && value.startsWith("<data-dir>") && dataDir) return dataDir + value.slice("<data-dir>".length)
+  if (Array.isArray(value)) return value.map((v) => fill(v, saved, dataDir))
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved, dataDir)]))
   return value
 }
 
@@ -313,11 +319,13 @@ function fill(value, saved) {
 // rows that name the folder it was copied from (a project's repo_path, scratch_path, worktrees_root).
 const TEST_DATA_DIR = /\/[^\s"]*\/huntaway-test-[A-Za-z0-9]{6}(?![A-Za-z0-9])/g
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
 function normalize(value, ignore, dataDir, made = new Map()) {
   if (typeof value === "string") {
     let s = (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
     for (const [v, label] of made) s = s.replaceAll(v, label)
-    return s
+    return ignore.has("<uuid>") ? s.replace(UUID, "<uuid>") : s
   }
   if (Array.isArray(value)) return value.map((v) => normalize(v, ignore, dataDir, made))
   if (value && typeof value === "object")
@@ -334,6 +342,12 @@ function valueAt(value, where) {
 function successValue(messages) {
   const exit = messages.find((m) => m?._tag === "Exit")?.exit
   return exit?._tag === "Success" ? exit.value : undefined
+}
+
+/** The values of a stream's chunks, in order, if it sent any (for `as`). */
+function chunkValues(messages) {
+  const chunks = messages.filter((m) => m?._tag === "Chunk")
+  return chunks.length ? chunks.flatMap((m) => m.values ?? []) : undefined
 }
 
 /** Whether the Rust host answered that it doesn't serve the method. */
@@ -389,7 +403,7 @@ async function runAll(host, cases, transports) {
     for (const c of cases) {
       let payload
       try {
-        payload = fill(c.payload ?? null, saved)
+        payload = fill(c.payload ?? null, saved, host.dataDir)
       } catch (e) {
         answers.push({ name: c.name, transport: "-", dataDir: host.dataDir, made, error: e.message })
         continue
@@ -404,7 +418,7 @@ async function runAll(host, cases, transports) {
           if (stray.length) r.messages.unshift({ events_before: stray.splice(0) })
           if (c.events) r.messages.push({ events: await watch.take(c.events) })
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, made, ...r })
-          const value = successValue(r.messages)
+          const value = c.stream ? chunkValues(r.messages) : successValue(r.messages)
           if (c.as && !(c.as in saved) && value !== undefined) saved[c.as] = value
           for (const [label, where] of Object.entries(c.made ?? {})) {
             let v
