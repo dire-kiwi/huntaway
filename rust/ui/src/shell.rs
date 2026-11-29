@@ -38,6 +38,8 @@ pub struct Shell {
     /// G5.1/G5.2: the settings, a host's page or a project's settings, kept while the route stays on one of them (it
     /// follows the route between them itself).
     settings: Option<Entity<crate::settings::SettingsPage>>,
+    /// G4.3: a Learn page or a subject's page, kept while the route stays on it.
+    learn: Option<LearnView>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -84,6 +86,7 @@ impl Shell {
             board: None,
             analytics: None,
             settings: None,
+            learn: None,
             task_panel: None,
             any_page_panel: false,
             panel_drawn: None,
@@ -335,10 +338,72 @@ impl Shell {
                 self.board = None;
                 self.settings_page(route, cx).into_any_element()
             }
+            // G4.3: the Learn pages and a subject's page.
+            Route::Learn { .. } | Route::ProfileLearn { .. }
+                if self.app.read(cx).client.is_some() =>
+            {
+                self.board = None;
+                self.learn_page(route, cx)
+            }
             other => {
                 self.board = None;
                 self.analytics = None;
                 stub_page(other, &board).into_any_element()
+            }
+        }
+    }
+
+    /// G4.3: the Learn page or the subject's page `route` shows, made when the route first is one; it is given the
+    /// page's `on_drawn`, to call once its reads have answered.
+    fn learn_page(&mut self, route: &Route, cx: &mut Context<Self>) -> AnyElement {
+        use crate::learning::{LearnPage, Of, subject::SubjectPage};
+        let app = self.app.clone();
+        let client = app.read(cx).client.clone().expect("a client");
+        let of = match route {
+            Route::Learn {
+                project_id,
+                subject: None,
+                ..
+            } => Some(Of::Project(project_id.clone())),
+            Route::ProfileLearn {
+                profile,
+                subject: None,
+                ..
+            } => Some(Of::Profile(profile.clone())),
+            _ => None,
+        };
+        match of {
+            Some(of) => {
+                if let Some(LearnView::Page(p)) = &self.learn {
+                    p.update(cx, |p, cx| p.set_of(of, cx));
+                    return p.clone().into_any_element();
+                }
+                let drawn = self.on_drawn.take();
+                let p = cx.new(|cx| {
+                    let mut p = LearnPage::new(app, client, of, cx);
+                    if let Some(f) = drawn {
+                        p.on_drawn(f);
+                    }
+                    p
+                });
+                self.learn = Some(LearnView::Page(p.clone()));
+                p.into_any_element()
+            }
+            None => {
+                if let Some(LearnView::Subject(p)) = &self.learn {
+                    p.update(cx, |p, cx| p.set_route(route, cx));
+                    return p.clone().into_any_element();
+                }
+                let drawn = self.on_drawn.take();
+                let p = cx.new(|cx| {
+                    let mut p = SubjectPage::new(app, client, route, cx);
+                    if let Some(f) = drawn {
+                        p.on_drawn(f);
+                    }
+                    p
+                });
+                self.learn = Some(LearnView::Subject(p.clone()));
+                p.into_any_element()
             }
         }
     }
@@ -433,6 +498,12 @@ impl Shell {
             cx.notify();
         }
     }
+}
+
+/// G4.3's pages, kept while the route stays on one.
+enum LearnView {
+    Page(Entity<crate::learning::LearnPage>),
+    Subject(Entity<crate::learning::subject::SubjectPage>),
 }
 
 /// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
@@ -616,7 +687,12 @@ impl Render for Shell {
         }
         let settings_route =
             crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
-        if !settings_route {
+        let learn_route = matches!(route, Route::Learn { .. } | Route::ProfileLearn { .. })
+            && self.app.read(cx).client.is_some();
+        if !learn_route {
+            self.learn = None;
+        }
+        if !settings_route && !learn_route {
             self.settings = None;
             if let Some(drawn) = self.on_drawn.take() {
                 window.on_next_frame(move |_, _| drawn());

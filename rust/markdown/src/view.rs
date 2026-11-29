@@ -203,6 +203,11 @@ impl Markdown {
     }
 
     /// The selected text, as copying gives it.
+    /// The selection's anchor and head, if there is one.
+    pub fn selection_range(&self) -> Option<(Pos, Pos)> {
+        self.selection
+    }
+
     pub fn selected_text(&self) -> Option<String> {
         let (a, b) = self.selection?;
         let (start, end) = if a <= b { (a, b) } else { (b, a) };
