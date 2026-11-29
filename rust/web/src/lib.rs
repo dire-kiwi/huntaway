@@ -5,6 +5,8 @@
 //!   and `plugins.list` give it; without `server`, the demo board (huntaway-ui's fixture).
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
 //! - `backend=webgpu|webgl`: GPUI's renderer; by default WebGPU where the browser has it, else WebGL2.
+//! - `page=inputs&state=<state>`: instead of the board, huntaway-editor's page of the React app's inputs (its
+//!   `gallery`), to compare with rust/editor/parity/inputs.html.
 
 #![cfg(target_family = "wasm")]
 
@@ -52,6 +54,33 @@ pub fn start() {
     let server = param("server").map(|url| (url, param("token").unwrap_or_default()));
     let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
         .expect("the demo fixture parses");
+
+    if param("page").as_deref() == Some("inputs") {
+        let state = huntaway_editor::gallery::PageState::parse(&param("state").unwrap_or_default());
+        gpui_platform::application_with_web_backend(backend)
+            .with_assets(huntaway_ui::Assets)
+            .run(move |cx| {
+                if let Err(e) = huntaway_ui::load_fonts(cx) {
+                    web_sys::console::error_1(&format!("failed to load the fonts: {e:#}").into());
+                }
+                let size = web_sys::window()
+                    .map(|w| {
+                        let get = |v: Result<wasm_bindgen::JsValue, _>| {
+                            v.ok().and_then(|v| v.as_f64()).unwrap_or(900.) as f32
+                        };
+                        (get(w.inner_width()), get(w.inner_height()))
+                    })
+                    .unwrap_or((900., 700.));
+                let page = huntaway_editor::gallery::open_inputs_window(
+                    cx,
+                    state,
+                    gpui::px(size.0),
+                    gpui::px(size.1),
+                );
+                page.update(cx, |page, _| page.on_drawn(mark_drawn));
+            });
+        return;
+    }
 
     gpui_platform::application_with_web_backend(backend)
         .with_assets(huntaway_ui::Assets)
