@@ -21,6 +21,8 @@ screenshot = ["gpui/test-support", "gpui_wgpu/test-support", "dep:image"]
 
 [dependencies]
 anyhow = "1"
+# The Analytics page's calendar in the browser's time zone: on the web, `wasmbind` asks the browser for its offsets.
+chrono = { workspace = true, features = ["wasmbind"] }
 futures = "0.3"
 base64 = "0.22"
 huntaway-client = { path = "../client" }

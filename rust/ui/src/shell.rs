@@ -33,6 +33,8 @@ pub struct Shell {
     drawer: Entity<Sidebar>,
     /// The board on show, by its key (`boardKey`), kept while the route stays on it.
     board: Option<(String, Entity<TaskBoard>)>,
+    /// G5.4's Analytics page, kept while the route stays on it.
+    analytics: Option<Entity<crate::analytics::Analytics>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -77,6 +79,7 @@ impl Shell {
             sidebar,
             drawer,
             board: None,
+            analytics: None,
             task_panel: None,
             any_page_panel: false,
             panel_drawn: None,
@@ -307,8 +310,24 @@ impl Shell {
                 };
                 self.board_for(kind, window, cx).into_any_element()
             }
+            // G5.4: the Analytics page.
+            Route::Analytics { profile } => {
+                self.board = None;
+                let page = match &self.analytics {
+                    Some(p) => p.clone(),
+                    None => {
+                        let (app, p) = (self.app.clone(), profile.clone());
+                        let page = cx.new(|cx| crate::analytics::Analytics::new(app, p, cx));
+                        self.analytics = Some(page.clone());
+                        page
+                    }
+                };
+                page.update(cx, |p, cx| p.set_profile(profile.clone(), cx));
+                page.into_any_element()
+            }
             other => {
                 self.board = None;
+                self.analytics = None;
                 stub_page(other, &board).into_any_element()
             }
         }
@@ -381,7 +400,6 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
             "G5",
         ),
         Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
-        Route::Analytics { .. } => ("Analytics".into(), "G5.4"),
         Route::Guide { .. } => ("Guide".into(), "G5.5"),
         Route::Host { .. } => ("Host".into(), "G5.1"),
         Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
