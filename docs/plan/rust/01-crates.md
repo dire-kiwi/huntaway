@@ -286,7 +286,7 @@ texts. How it is built and what it reaches:
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
 transports) and `mcp-stdio.ts`; the tools themselves come with their areas (R4.3 the board's, R5.3 gh's, R7.x the
 machine's). `huntaway_mcp::Mcp` is the area as `main.rs` builds it; `huntaway-rs` mounts its routes beside the RPC's
-(`http::router(server, areas)`, inside the CORS and body-limit layers), takes up the board calls a stopped server left
+(`http::router_with(server, areas)`, inside the CORS and body-limit layers), takes up the board calls a stopped server left
 executing after recovery (`mcp.start()`: `toolCalls.resume`, and the hourly prune), and has the hidden `mcp-stdio <url>`
 subcommand (the ACP adapter's, R3.x/R9.3).
 

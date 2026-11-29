@@ -256,7 +256,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
     });
     println!("HUNTAWAY_READY {ready}");
-    let app = http::router(server, mcp_routes);
+    let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .expect("a TERM handler");
