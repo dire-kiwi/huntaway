@@ -254,9 +254,9 @@ pairing's list, and the pairing's job.
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.
-The server serves both builds at `/`: a test server started with `--ui-dir` and `--ui-dir-alt` serves the alternative
-build to a page whose `huntaway_ui` cookie names it (a test-only switch in both servers, R0.5), so routes and
-storage are the same on both pages. For each screen it:
+The server serves both builds at `/`: the GPUI build, and the React app to a page whose `huntaway_ui` cookie is `react`
+(G6.3 built it as the release's switch, not a test-only one: [06-switch.md](06-switch.md#the-ui-the-gpui-build-at--react-behind-a-cookie)),
+so routes and storage can be the same on both pages. For each screen it:
 
 1. Opens both pages at the screen's viewport with the same clock (`page.clock.install`, which the wasm's
    `Date.now` and `performance.now` follow too), `prefers-reduced-motion`, the caret hidden.
@@ -303,8 +303,8 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 ### What R0.5 built, and the calibration
 
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
-of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
-(not built yet, nor `test-server.sh --ui`/`--ui-alt`). The static server answers any path with the page, so both pages
+of its own and pointed at the test server (`?server=…&token=…`; `?demo=1` with `--fixture`), not the same origin through
+the `huntaway_ui` cookie (which G6.3 built: the React page, A, is opened with `huntaway_ui=react`). The static server answers any path with the page, so both pages
 open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
 position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
 `session` set keys both apps keep alike before they load (the view, the backlog, a board's filters); there is no
@@ -511,9 +511,9 @@ opens clangd's hover on `add` in both: the same text.
 
 | Tool | Change |
 | --- | --- |
-| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` chooses the build at `/` (`gpui` builds `huntaway-web` with the `web-dev` profile); `--ui-alt` serves the other for `ui-compare.mjs`. `restart` and `stop` as now |
+| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` (G6.3) sets `HUNTAWAY_UI`, the build a page without the `huntaway_ui` cookie gets at `/` (by default the GPUI one where `rust/web/dist` is built, else React; it builds nothing). `restart` and `stop` as now |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
-| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation |
+| `scripts/ui-check.mjs` | `--ui react\|gpui` (G6.3): the `huntaway_ui` cookie it opens pages with, `react` by default (its steps, and `apps/web/tests/ui`, drive the React app). Waiting for the mirror after a navigation (`--ui gpui`) isn't built: there is no mirror yet |
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
