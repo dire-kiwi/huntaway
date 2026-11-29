@@ -411,9 +411,9 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
 merging R8.1 and R8.3's hosts: 43 of 50 pass (20 of 25 files whole, `hosts.test.ts` but its SSH case, and 3 of
 `launcher.test.ts`'s 5). `hub.hosts.pushUpdate` (a hub's push, the up-to-date, ahead and other-branch hosts, 24 at
 once) and `hosts-devices.test.ts` (a phone paired by PIN on the hub, its session there and through the relay on the
-linked host, its relayed socket ended on unpairing) pass. The 7 that fail: `hosts.test.ts`'s SSH case and
-`hosts-assistant`, `hosts-tools`' 2 and `hosts-mesh`'s chain (R8.2: SSH, the assistant's host, host tools, the mesh),
-and `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
+linked host, its relayed socket ended on unpairing) pass. With R8.2, 48 of 50 pass (24 of 25 files whole; every
+`hosts-*` file, 17 tests: `hosts.test.ts`'s SSH case, `hosts-assistant`, `hosts-tools`' 2 and `hosts-mesh`'s chain
+too). The 2 that fail are `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
 which `HUNTAWAY_IMPL=rust` gives `huntaway-rs` instead; they pass on the TypeScript server).
 
 ## G0: the UI's foundation

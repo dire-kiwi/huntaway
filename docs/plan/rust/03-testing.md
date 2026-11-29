@@ -10,6 +10,7 @@ answers, files and pixels with the reference directly.
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
 | MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
+| Hosts | `scripts/hosts-pairs.mjs` (`--real-sshd`: this machine's ssh and an sshd of its own; else `scripts/fake-ssh.mjs`, `test-server.sh --fake-ssh`) | Node, a hub, a host and the servers they link, in each pairing of the two servers | Links, the relay, settings sync, board tools across hosts, paired devices, the mesh, SSH and dial-in give the same answers and tables in ts-ts, ts-rs, rs-ts and rs-rs, field order included |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
