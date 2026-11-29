@@ -1,18 +1,17 @@
 //! What the task view shows of parts other tasks build: the thread (G3.2, `rust/ui/src/thread/`), the composer under
 //! every tab (G3.4), the Changes and Code tabs (G4.1, G4.2: [`tab_view`], rust/ui/src/changes/ and code/), the
-//! terminal and the browser (G3.6), the review (G3.5). The rest is a placeholder here, behind the function the task
-//! view calls ([`super::thread_view`]; [`super::composer_view`] is rust/ui/src/composer/'s) or the element it draws
-//! ([`tab_placeholder`], [`browser_pane`]), for its task to replace.
+//! review (G3.5). (The terminal, the browser and the desktop view, G3.6, are `terminal.rs`, `crate::browser` and
+//! `crate::desktop`.) The rest is a placeholder here, behind the function the task view calls
+//! ([`super::thread_view`]; [`super::composer_view`] is rust/ui/src/composer/'s) or the element it draws
+//! ([`tab_placeholder`]), for its task to replace.
 
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 use huntaway_client::board::HostItem;
 use huntaway_protocol::domain::Task;
 use huntaway_widgets::text::TextStyles;
-use huntaway_widgets::theme::{self, white};
-use huntaway_widgets::{Icon, icon};
+use huntaway_widgets::theme;
 
 /// The empty thread's notice (TabContent.tsx's `NOT_STARTED` and the others), for a thread with nothing in it yet.
 pub fn empty_notice(text: Vec<(bool, &'static str)>) -> impl IntoElement {
@@ -152,10 +151,8 @@ pub fn tab_placeholder(tab: &str) -> AnyElement {
     let (what, by) = match tab {
         "changes" => ("The Changes tab", "G4.1"),
         "code" => ("The Code tab", "G4.2"),
-        "terminal" => ("The terminal", "G3.6"),
         "review" => ("The review", "G3.5"),
         "brief" | "memory" | "routines" | "actions" => ("The assistant's pages", "G3.7"),
-        _ if tab.starts_with("tool:") => ("A terminal tool", "G3.6"),
         _ => ("This tab", "a later task"),
     };
     div()
@@ -168,56 +165,5 @@ pub fn tab_placeholder(tab: &str) -> AnyElement {
             huntaway_widgets::loading::not_yet(format!("{what} isn't drawn in GPUI yet ({by})."))
                 .max_w(px(420.)),
         )
-        .into_any_element()
-}
-
-/// The task's browser beside the main area (HE-62), until G3.6 streams the page: its bar's close button and the
-/// pane's empty look.
-pub fn browser_pane(on_close: impl Fn(&mut Window, &mut gpui::App) + 'static) -> AnyElement {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(8.))
-                .h(px(40.))
-                .px(px(8.))
-                .border_b_1()
-                .border_color(theme::line())
-                .child(
-                    div()
-                        .flex_1()
-                        .h(px(28.))
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme::line())
-                        .bg(theme::panel()),
-                )
-                .child(
-                    huntaway_widgets::controls::IconButton::new("close-browser", Icon::X, 15.)
-                        .title("Close the browser")
-                        .on_click(move |_, w, cx| on_close(w, cx)),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(12.))
-                .p(px(24.))
-                .text_center()
-                .text_px(13.)
-                .text_color(theme::muted())
-                .child(icon(Icon::Globe, 22., theme::faint()))
-                .child("The browser's stream isn't drawn in GPUI yet (G3.6)."),
-        )
-        .hover(|s| s.bg(white(0.)))
         .into_any_element()
 }

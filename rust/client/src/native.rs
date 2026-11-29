@@ -93,11 +93,15 @@ impl Connector for NativeConnector {
                 .await
                 .map_err(|e| format!("{url}: {e}"))?;
             let (mut sink, mut stream) = ws.split();
-            let (send, mut outgoing) = mpsc::unbounded::<String>();
+            let (send, text) = mpsc::unbounded::<String>();
+            let (binary, bytes) = mpsc::unbounded::<Vec<u8>>();
             let (incoming, events) = mpsc::unbounded();
             rt.spawn(Box::pin(async move {
-                while let Some(line) = outgoing.next().await {
-                    if sink.send(Message::text(line)).await.is_err() {
+                // Each kind in order; both senders gone ends it.
+                let mut outgoing =
+                    futures::stream::select(text.map(Message::text), bytes.map(Message::binary));
+                while let Some(message) = outgoing.next().await {
+                    if sink.send(message).await.is_err() {
                         break;
                     }
                 }
@@ -128,7 +132,11 @@ impl Connector for NativeConnector {
                 }
                 let _ = incoming.unbounded_send(SocketEvent::Closed("the socket closed".into()));
             }));
-            Ok(Socket { send, events })
+            Ok(Socket {
+                send,
+                binary,
+                events,
+            })
         })
     }
 }

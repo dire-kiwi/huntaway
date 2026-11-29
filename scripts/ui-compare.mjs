@@ -33,6 +33,8 @@
 // storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), actions
 // (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
 // {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
+// A screen's `mask` (CSS selectors on A) leaves those elements' boxes out of the comparison altogether, on both shots: what
+// neither page draws itself, such as the browser's stream of the host's page.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
 // A screen can also have `clip`, a CSS selector on A: only that element of A is compared, and B's page is sized to it (a
 // part of a page drawn on its own, e.g. the thread at `?page=thread`); `replay`, done on both pages before the shot:
@@ -292,10 +294,10 @@ function watchErrors(page, name) {
 const dataUrl = (f) => `data:image/png;base64,${fs.readFileSync(f).toString("base64")}`
 const percent = (n, of) => `${((100 * n) / of).toFixed(2)}%`
 
-async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], scale = 1) {
+async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], scale = 1, holes = []) {
   const page = await browser.newPage()
   const result = await page.evaluate(
-    async ({ a, b, tol, boxes, k }) => {
+    async ({ a, b, tol, boxes, k, masks }) => {
       const [ia, ib] = await Promise.all(
         [a, b].map(
           (src) =>
@@ -327,10 +329,25 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
         const y1 = Math.min(h, Math.ceil((y + rh + 1) * k))
         for (let yy = y0; yy < y1; yy++) masked.fill(1, yy * w + x0, yy * w + x1)
       }
+      // A screen's `mask`: the pixels that aren't compared at all (a stream's frames), drawn blue.
+      const hole = new Uint8Array(w * h)
+      for (const [x, y, rw, rh] of masks) {
+        const x0 = Math.max(0, Math.floor(x * k))
+        const y0 = Math.max(0, Math.floor(y * k))
+        const x1 = Math.min(w, Math.ceil((x + rw) * k))
+        const y1 = Math.min(h, Math.ceil((y + rh) * k))
+        for (let yy = y0; yy < y1; yy++) hole.fill(1, yy * w + x0, yy * w + x1)
+      }
       let differ = 0
       let differOutside = 0
       let outside = 0
+      let total = 0
       for (let i = 0; i < pa.length; i += 4) {
+        if (hole[i / 4]) {
+          out.data.set([20, 40, 90, 255], i)
+          continue
+        }
+        total++
         const d = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2]), Math.abs(pa[i + 3] - pb[i + 3]))
         const grey = (pa[i] + pa[i + 1] + pa[i + 2]) / 3
         const inside = masked[i / 4]
@@ -350,9 +367,9 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
       const bytes = new Uint8Array(await blob.arrayBuffer())
       let bin = ""
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      return { differ, differOutside, outside, total: w * h, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
+      return { differ, differOutside, outside, total, png: btoa(bin), size: [ia.width, ia.height, ib.width, ib.height] }
     },
-    { a: dataUrl(aFile), b: dataUrl(bFile), tol: tolerance, boxes: glyphs, k: scale },
+    { a: dataUrl(aFile), b: dataUrl(bFile), tol: tolerance, boxes: glyphs, k: scale, masks: holes },
   )
   await page.close()
   fs.writeFileSync(diffFile, Buffer.from(result.png, "base64"))
@@ -473,6 +490,21 @@ async function compareScreen(o, env, served, screen) {
       .then((rects) => rects.map(([x, y, w, h]) => [x - box.x, y - box.y, w, h]))
       .catch(() => [])
 
+    // A screen's `mask`: the boxes of A's elements that aren't compared (CSS selectors; every match).
+    const holes = await a
+      .evaluate(
+        (selectors) =>
+          selectors.flatMap((sel) =>
+            [...document.querySelectorAll(sel)].map((el) => {
+              const r = el.getBoundingClientRect()
+              return [r.x, r.y, r.width, r.height]
+            }),
+          ),
+        screen.mask ?? [],
+      )
+      .then((rects) => rects.map(([x, y, w, h]) => [x - box.x, y - box.y, w, h]))
+      .catch(() => [])
+
     const b = await context.newPage()
     watchErrors(b, "B")
     console.log(`B: ${bUrl.replace(/token=[^&]+/, "token=…")}`)
@@ -496,6 +528,7 @@ async function compareScreen(o, env, served, screen) {
       o.tolerance,
       glyphs,
       screen.scale,
+      holes,
     )
     if (r.size[0] !== r.size[2] || r.size[1] !== r.size[3]) console.warn(`  the shots differ in size: A ${r.size[0]}x${r.size[1]}, B ${r.size[2]}x${r.size[3]}`)
     console.log(`mismatch: ${percent(r.differ, r.total)} (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)

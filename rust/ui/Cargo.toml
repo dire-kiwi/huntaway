@@ -29,6 +29,7 @@ huntaway-client = { path = "../client" }
 huntaway-editor = { path = "../editor" }
 huntaway-markdown = { path = "../markdown" }
 huntaway-shared = { path = "../shared" }
+huntaway-term = { path = "../term", features = ["view"] }
 indexmap = "2"
 huntaway-protocol = { path = "../protocol" }
 log = "0.4"

@@ -256,7 +256,8 @@ sharper check. The browser's fontconfig resolves the React page's sans-serif fal
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
 does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
 `--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
-`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `clip`, `replay`, `mask`, `threshold`,
+`outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
 over either threshold.
 
 Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
@@ -349,6 +350,24 @@ reads as installed) and `UI_COMPARE_ARGS` with ui-compare's flags and `--use-fak
 --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<a silent wav>`, a screen of the actions
 `[{"click": [640, 800]}, {"click": [928, 828]}, {"wait": 300}, {"move": [640, 600]}]` (the field, then the microphone)
 measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and finish.
+### The terminal, the browser and the desktop view
+
+G3.6 added `mask` to a screen: CSS selectors on the React page whose boxes are left out of the comparison on both shots
+(drawn dark blue in diff.png, and out of the count), for what neither page draws itself: the browser pane's stream of
+the host's headless page (`["canvas"]`). Measured on a `--demo --no-agents --fake-desktop` TS server (and the terminal
+on the Rust host too):
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `task.terminal` (DEMO-3's terminal: colours, attributes, `ls --color=always /`, typed by the React page's steps) | 1.84–1.97 % (Rust host 1.93 %) | 2.2 % | 0.06–0.08 % | 0.15 % |
+| `task.browser` (the pane beside the Details tab, its stream masked) | 1.53 % | 1.9 % | 0.41 % | 0.55 % |
+| `task.desktop` (the desktop view with the fake driver's frame) | 1.12 % | 1.4 % | 0.23 % | 0.35 % |
+
+Both pages attach to the same tmux session, which draws its screen again for the second, so the terminal's content is
+the same on both whatever the machine's shell prints. `task.desktop` needs its `setup` run by hand first (computer use
+on; `desktop.check` starts the fake driver). What's left: the blurred board around the dialog (G3.1), the bold weight
+(the bundled Nerd Font Bold is 700, xterm.js draws the variable font at 650), and xterm.js's DOM rows, which drift a
+fraction of a cell after a glyph its font lacks (the prompt's `❯`), where huntaway-term places every cell on the grid.
 
 ## Tools for agents
 

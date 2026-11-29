@@ -333,6 +333,13 @@ backdrop differ; what's left of each row is listed there.
 | G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
 | G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
 
+G3.6, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-terminal-the-browser-and-the-desktop-view-g36)):
+`huntaway-term` is on `vte` and a grid of ours, not `alacritty_terminal`, which doesn't build for wasm32; the terminal,
+the browser (masked) and the desktop view compared at 1.97 %, 1.53 % and 1.12 %
+([03-testing.md](03-testing.md#the-terminal-the-browser-and-the-desktop-view)). Left: the open tools kept across a
+reload, OSC 8 links and an input method's marked text in the terminal, and the browser and desktop on the Rust host
+(R7's).
+
 G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
 screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
 `Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's

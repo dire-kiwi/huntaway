@@ -38,7 +38,7 @@ rust/
   widgets/       huntaway-widgets        the UI's primitives: theme, fonts, icons, controls, menus, dialogs, lists
   markdown/      huntaway-markdown       Markdown as the thread draws it, highlighted code (irosashi), selection
   editor/        huntaway-editor         text input (TextInput, TextArea); the code editor that replaces Monaco grows here (02-ui.md)
-  term/          huntaway-term           the terminal view that replaces xterm.js (02-ui.md)
+  term/          huntaway-term           the terminal that replaces xterm.js: a VT emulator on vte, its GPUI view with `view` (02-ui.md)
   ui/            huntaway-ui             the views: one module per folder of apps/web/src/components
   web/           huntaway-web            the wasm entry on gpui_web: the browser's side (routes, storage, sockets, frames, the accessibility mirror)
   desktop/       huntaway-desktop        the native app on gpui_platform, replacing apps/desktop (open question)

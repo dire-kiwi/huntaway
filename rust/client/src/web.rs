@@ -127,11 +127,19 @@ impl Connector for WebConnector {
                 Ok(Err(why)) => return Err(format!("{url}: {why}")),
                 Err(_) => return Err(format!("{url}: the socket went")),
             }
-            let (send, mut outgoing) = mpsc::unbounded::<String>();
+            let (send, text) = mpsc::unbounded::<String>();
+            let (binary, bytes) = mpsc::unbounded::<Vec<u8>>();
             wasm_bindgen_futures::spawn_local(async move {
                 let _callbacks = callbacks;
-                while let Some(line) = outgoing.next().await {
-                    if ws.send_with_str(&line).is_err() {
+                // Each kind in order; both senders gone ends it.
+                let mut outgoing =
+                    futures::stream::select(text.map(Ok::<_, Vec<u8>>), bytes.map(Err));
+                while let Some(frame) = outgoing.next().await {
+                    let sent = match frame {
+                        Ok(line) => ws.send_with_str(&line),
+                        Err(data) => ws.send_with_u8_array(&data),
+                    };
+                    if sent.is_err() {
                         break;
                     }
                 }
@@ -139,7 +147,11 @@ impl Connector for WebConnector {
                 ws.set_onclose(None);
                 let _ = ws.close_with_code(1000);
             });
-            Ok(Socket { send, events })
+            Ok(Socket {
+                send,
+                binary,
+                events,
+            })
         })
     }
 }

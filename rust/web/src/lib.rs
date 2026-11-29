@@ -15,7 +15,7 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
-//! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
+//! - `page=task&task=<id or key>[&side][&tab=terminal][&browser][&desktop]` (with `server`): the board with that task open over it (huntaway-ui's
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards. `&tab=changes|code` opens it on that
 //!   tab; the Changes tab takes `&layout=split`, `&file=<path>` (the file picked), `&scroll=<px>` and
 //!   `&comment=<path>:<line>:<note>` (a comment added on the line), the Code tab `&open=<path>` (G4.1, G4.2).
@@ -120,6 +120,12 @@ pub fn start() {
             if let Some(path) = param("open") {
                 huntaway_ui::code::ask_open(path);
             }
+            // G3.6 hook: `&tab=terminal`, `&browser`, `&desktop` open the task there.
+            huntaway_ui::task::page::set_opening(huntaway_ui::task::page::Opening {
+                tab: param("tab"),
+                browser: param("browser").is_some(),
+                desktop: param("desktop").is_some(),
+            });
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {

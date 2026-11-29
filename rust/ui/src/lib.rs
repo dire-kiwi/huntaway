@@ -25,8 +25,10 @@ pub mod board;
 pub mod changes;
 pub mod code;
 // G3.4: the composer under a task's thread.
+pub mod browser;
 pub mod composer;
 pub mod data;
+pub mod desktop;
 pub mod extras;
 pub mod graph;
 pub mod live;

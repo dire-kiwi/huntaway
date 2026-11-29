@@ -201,6 +201,61 @@
       "why": "G3.1: the phone layout, the task over the whole screen, the tabs leading the second row. Measured 3.24%, 0.89% outside"
     },
     {
+      "name": "task.terminal",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "click role=button[name=/^terminal$/i]",
+        "wait tmux",
+        "click .xterm-screen",
+        "type clear; printf '\\033[31mred \\033[1;32mbold green\\033[0m \\033[4munder\\033[0m \\033[7minverse\\033[0m \\033[2mdim\\033[0m \\033[38;5;208m256\\033[0m \\033[38;2;255;100;200mrgb\\033[0m \\033[90mgrey\\033[0m\\n'; ls --color=always /",
+        "press Enter",
+        "wait inverse",
+        "sleep 500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "tab": "terminal",
+        "now": "1764400000000"
+      },
+      "threshold": 2.2,
+      "outside": 0.15,
+      "why": "G3.6: DEMO-3's terminal (huntaway-term) with colours, attributes and `ls --color` in it, typed on the React page; the GPUI page attaches to the same tmux session, which draws the same screen for it. Measured 1.84%, 0.08% outside (TS host; 1.93% on the Rust host): the blurred board behind the dialog (G3.1), the bold weight (700 bundled, xterm.js's 650 of the variable font) and xterm.js's DOM rows drifting a fraction of a cell after a glyph its font lacks (the prompt's ❯), which a grid drawn by cell doesn't"
+    },
+    {
+      "name": "task.browser",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click The task's browser, beside the thread", "wait css=canvas", "sleep 3000"],
+      "mask": ["canvas"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "browser": "",
+        "now": "1764400000000"
+      },
+      "threshold": 1.9,
+      "outside": 0.55,
+      "why": "G3.6: the task's browser beside the Details tab: its bar (the empty address field focused) and the host's headless page streamed, the stream's frames masked (each page draws its own). Measured 1.53%, 0.41% outside: the details column beside it (G3.1's) and the blurred board"
+    },
+    {
+      "name": "task.desktop",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click What the agent sees on the host's desktop", "wait the whole desktop", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "desktop": "",
+        "now": "1764400000000"
+      },
+      "setup": [
+        ["desktop.setEnabled", { "enabled": true }],
+        ["desktop.check", null]
+      ],
+      "threshold": 1.4,
+      "outside": 0.35,
+      "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). Measured 1.12%, 0.23% outside"
+    },
+    {
       "name": "task.pr",
       "path": "/profile/Default?task=DEMO-1",
       "query": {
