@@ -1883,7 +1883,8 @@ impl SettingsPage {
         };
         let inherit = |field: &'static str,
                        what: &'static str,
-                       list: Vec<huntaway_protocol::domain::Reviewer>| {
+                       list: Vec<huntaway_protocol::domain::Reviewer>,
+                       own_list: Option<AnyElement>| {
             let own = form[field].as_array().is_some_and(|a| !a.is_empty());
             let list = if list.is_empty() {
                 vec![default.clone()]
@@ -1930,27 +1931,7 @@ impl SettingsPage {
                             .child(huntaway_a11y::text(has)),
                     )
                 })
-                .when(own, |d| {
-                    d.child(
-                        div().text_px(12.5).text_color(theme::muted()).child(
-                            form[field]
-                                .as_array()
-                                .map(|a| {
-                                    a.iter()
-                                        .filter_map(|r| {
-                                            serde_json::from_value::<
-                                                huntaway_protocol::domain::Reviewer,
-                                            >(r.clone())
-                                            .ok()
-                                        })
-                                        .map(|r| reviewer_label(&r))
-                                        .collect::<Vec<_>>()
-                                        .join("; ")
-                                })
-                                .unwrap_or_default(),
-                        ),
-                    )
-                })
+                .when_some(own_list, |d, l| d.child(l))
         };
         let switch = |field: &'static str, label: &'static str, help: &'static str| {
             let this = this.clone();
@@ -1975,6 +1956,95 @@ impl SettingsPage {
             .as_ref()
             .map(|p| p.summarizers.clone())
             .unwrap_or_default();
+        // The project's own lists, where it has them (task/Reviewers.tsx's `ReviewerList`, `SummarizerList`), with the
+        // board's skills and the default instructions a reviewer's own can be given (`useReviewerExtras`).
+        let project_id = form["id"].as_str().unwrap_or_default().to_string();
+        let tools = self
+            .query(
+                host,
+                "agentTools.project",
+                json!({ "project_id": project_id }),
+                QueryOptions::default(),
+                cx,
+            )
+            .value
+            .and_then(Result::ok);
+        let defaults = self
+            .query(
+                host,
+                "host.defaultPrompts",
+                Value::Null,
+                QueryOptions::default(),
+                cx,
+            )
+            .value
+            .and_then(Result::ok);
+        let extras = match (&tools, &defaults) {
+            (Some(t), Some(d)) => {
+                let mut names: Vec<String> = t["skills"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .chain(
+                        t["global_skills"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|x| x["enabled"].as_bool() == Some(true)),
+                    )
+                    .filter_map(|x| x["name"].as_str().map(str::to_owned))
+                    .collect();
+                names.sort();
+                names.dedup();
+                let own_prompt = form["review_prompt"]
+                    .as_str()
+                    .filter(|p| !p.trim().is_empty());
+                Some(super::reviewers::Extras {
+                    skills: names,
+                    inherited: own_prompt.map(str::to_owned).unwrap_or_else(|| {
+                        d["review_prompt"].as_str().unwrap_or_default().to_owned()
+                    }),
+                })
+            }
+            _ => None,
+        };
+        let inherited_model = form["model"]
+            .as_str()
+            .filter(|m| !m.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| profile.as_ref().and_then(|p| p.default_model.clone()));
+        let own_reviewers = form["reviewers"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            .then(|| {
+                self.reviewer_list(
+                    host,
+                    &project_id,
+                    super::reviewers::Kind::Reviewers,
+                    form,
+                    &configs,
+                    inherited_model.clone(),
+                    extras.clone(),
+                    window,
+                    cx,
+                )
+            });
+        let own_summarizers = form["summarizers"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            .then(|| {
+                self.reviewer_list(
+                    host,
+                    &project_id,
+                    super::reviewers::Kind::Summarizers,
+                    form,
+                    &configs,
+                    inherited_model.clone(),
+                    extras.clone(),
+                    window,
+                    cx,
+                )
+            });
         vec![
             switch(
                 "auto_review",
@@ -1992,7 +2062,7 @@ impl SettingsPage {
                 .help(Help::new("help-reviewers", "Reviewers").children(help_text(&[
                     "Each reviews in a thread of its own, with its own agent, instructions and skills. Once they've all finished, their serious issues go to the task's agent together.",
                 ])))
-                .child(inherit("reviewers", "reviewers", reviewers))
+                .child(inherit("reviewers", "reviewers", reviewers, own_reviewers))
                 .into_any_element(),
             group(
                 "Summaries",
@@ -2008,7 +2078,7 @@ impl SettingsPage {
                         .help(Help::new("help-summarizers", "Summarizers").children(help_text(&[
                             "The agents that write the summaries, each in a thread of its own. Give them different skills or prompts to compare them. A quick, cheap model is usually enough.",
                         ])))
-                        .child(inherit("summarizers", "summarizers", summarizers))
+                        .child(inherit("summarizers", "summarizers", summarizers, own_summarizers))
                         .into_any_element(),
                 ],
             )

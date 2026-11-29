@@ -11,6 +11,7 @@ use gpui::{
     Styled, StyledText, TextRun, WeakEntity, Window, div, font, list, prelude::*, px, relative,
     rgb,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role, text_node};
 use huntaway_markdown::highlight::{self, Run};
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
@@ -587,6 +588,15 @@ impl ChangesView {
                 return div().into_any_element();
             };
             let (el, want) = e.read(cx).render_item(ix, ch, &w);
+            // DiffLines' `data-diff`: round each of a file's rows here (the list draws them one by one).
+            let path = e.read(cx).diff_path(ix);
+            let el = match path {
+                Some(p) => div()
+                    .child(el)
+                    .a11y(Node::new(Role::Generic).attr("data-diff", p))
+                    .into_any_element(),
+                None => el,
+            };
             if let Some(i) = want {
                 window.defer(cx, move |_, cx| e.update(cx, |v, cx| v.highlight(i, cx)));
             }
@@ -678,6 +688,16 @@ impl ChangesView {
             .into_any_element()
     }
 
+    /// The path of the file whose diff item `ix` is a row of (its hunks' heads and lines, and the comments under them).
+    fn diff_path(&self, ix: usize) -> Option<SharedString> {
+        let k = match self.items.get(ix)? {
+            Item::Hunk(k, _) | Item::Line(k, _) | Item::Pair(k, _) | Item::Comments(k, _) => *k,
+            _ => return None,
+        };
+        let i = self.file_at(k)?;
+        Some(self.parsed.as_ref()?.files.get(i)?.path.clone().into())
+    }
+
     /// A file's header (`data-file-head`): folds it on a click, and opens it in the Code tab.
     fn file_head(&self, k: usize, f: &FileDiff, this: &WeakEntity<Self>) -> AnyElement {
         let fold = self.is_folded(k, f);
@@ -714,7 +734,7 @@ impl ChangesView {
                     .flex_1()
                     .truncate()
                     .text_color(theme::fg())
-                    .child(file_label(f)),
+                    .child(huntaway_a11y::text(file_label(f))),
             )
             .child(
                 div()
@@ -741,7 +761,12 @@ impl ChangesView {
                             w2.update(cx, |v, cx| v.open_in_code(&file, window, cx))
                                 .ok();
                         })
-                        .child(icon(Icon::FileCode, 12., theme::faint())),
+                        .child(icon(Icon::FileCode, 12., theme::faint()))
+                        .a11y(
+                            Node::new(Role::Button)
+                                .title("Open in the Code tab")
+                                .name(format!("Open {} in the Code tab", f.path)),
+                        ),
                 )
             })
             .into_any_element()
@@ -886,7 +911,7 @@ impl ChangesView {
                                     .flex_1()
                                     .truncate()
                                     .text_color(theme::muted())
-                                    .child(file_label(f)),
+                                    .child(huntaway_a11y::text(file_label(f))),
                             )
                             .child(
                                 div()
@@ -905,7 +930,11 @@ impl ChangesView {
                     .into_any_element()
             }
             Item::File(k) => match self.file_at(*k) {
-                Some(i) => self.file_head(*k, &parsed.files[i], this),
+                // Patches.tsx's `data-file` round a file's header and lines: on its header here.
+                Some(i) => self
+                    .file_head(*k, &parsed.files[i], this)
+                    .a11y(Node::new(Role::Generic).attr("data-file", parsed.files[i].path.clone()))
+                    .into_any_element(),
                 None => div().into_any_element(),
             },
             Item::Pad(_) => div().h(px(2.)).into_any_element(),
@@ -990,8 +1019,11 @@ impl ChangesView {
                         div()
                             .whitespace_nowrap()
                             .when(self.split, |d| d.min_w_0().truncate())
-                            .child(StyledText::new(format!("{text}{}", h.heading)).with_runs(runs)),
+                            .child(huntaway_a11y::styled(
+                                StyledText::new(format!("{text}{}", h.heading)).with_runs(runs),
+                            )),
                     )
+                    .a11y(Node::new(Role::Generic).attr("data-i", row.to_string()))
                     .into_any_element()
             }
             Item::Line(k, row) => {
@@ -1018,6 +1050,7 @@ impl ChangesView {
                         .flex()
                         .child(self.cell(parsed, *k, i, l, Nums::Old, ch, this))
                         .child(self.cell(parsed, *k, i, r, Nums::New, ch, this))
+                        .a11y(Node::new(Role::Generic).attr("class", "flex"))
                         .into_any_element(),
                     want,
                 );
@@ -1064,6 +1097,7 @@ impl ChangesView {
                 .border_r_1()
                 .border_color(alpha(theme::line(), 0.5))
                 .when(nums == Nums::New, |d| d.border_r_0())
+                .a11y(Node::new(Role::Generic).attr("class", "w-1/2"))
                 .into_any_element();
         };
         let width = layout.width;
@@ -1100,10 +1134,16 @@ impl ChangesView {
                         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
                             window.prevent_default();
                             let shift = e.modifiers.shift;
-                            this.update(cx, |v, cx| v.on_line(k, row, shift, cx)).ok();
+                            // A line picked brings the keys to the view (Changes.tsx focuses it on a press outside a field).
+                            this.update(cx, |v, cx| {
+                                window.focus(&v.focus, cx);
+                                v.on_line(k, row, shift, cx)
+                            })
+                            .ok();
                         })
                 })
                 .child(n.map(|n| n.to_string()).unwrap_or_default())
+                .a11y(text_node(n.map(|n| n.to_string()).unwrap_or_default()))
         };
         let (text, text_runs) = if l.text.is_empty() {
             (" ".to_string(), None)
@@ -1120,10 +1160,16 @@ impl ChangesView {
         let w_button = this.clone();
         let chosen_here = on;
         let sel = self.sel;
-        let mut text_el = div().text_color(plain).pr(px(12.)).child(match text_runs {
-            Some(r) => StyledText::new(text).with_runs(r).into_any_element(),
-            None => StyledText::new(text).into_any_element(),
-        });
+        let spans = crate::code::spans::code_spans(&l.text, runs.map(Vec::as_slice), ch);
+        let mut text_el = div()
+            .relative()
+            .text_color(plain)
+            .pr(px(12.))
+            .child(match text_runs {
+                Some(r) => StyledText::new(text).with_runs(r).into_any_element(),
+                None => StyledText::new(text).into_any_element(),
+            })
+            .child(spans);
         if split {
             text_el = text_el.min_w_0().flex_1();
         } else {
@@ -1186,14 +1232,18 @@ impl ChangesView {
                     .text_color(mark_fg(l.kind))
                     .child(huntaway_a11y::text(l.kind.to_string())),
             )
-            .child(text_el.when(l.no_eol, |d| {
-                d.child(
-                    div()
-                        .ml(px(8.))
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text("⏎̸ no newline at end")),
-                )
-            }))
+            .child(
+                text_el
+                    .when(l.no_eol, |d| {
+                        d.child(
+                            div()
+                                .ml(px(8.))
+                                .text_color(theme::faint())
+                                .child(huntaway_a11y::text("⏎̸ no newline at end")),
+                        )
+                    })
+                    .a11y(Node::new(Role::Text)),
+            )
             .when(commentable, |d| {
                 d.child(
                     div()
@@ -1224,9 +1274,23 @@ impl ChangesView {
                                 })
                                 .ok();
                         })
-                        .child(icon(Icon::MessageSquarePlus, 12., gpui::white())),
+                        .child(icon(Icon::MessageSquarePlus, 12., gpui::white()))
+                        .a11y(Node::new(Role::Button).title("Comment for the agent (n)")),
                 )
             })
+            .a11y(
+                Node::new(Role::Generic)
+                    .attr("data-i", row.to_string())
+                    .attr("data-line", nums.attr())
+                    .attr(
+                        "class",
+                        if split {
+                            "flex w-1/2 min-w-0"
+                        } else {
+                            "flex whitespace-pre"
+                        },
+                    ),
+            )
             .into_any_element()
     }
 
@@ -1398,6 +1462,15 @@ pub(crate) enum Nums {
 }
 
 impl Nums {
+    /// DiffLines' `data-line`.
+    fn attr(self) -> &'static str {
+        match self {
+            Nums::Both => "both",
+            Nums::Old => "old",
+            Nums::New => "new",
+        }
+    }
+
     fn tag(self) -> &'static str {
         match self {
             Nums::Both => "b",

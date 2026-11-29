@@ -16,6 +16,8 @@ pub mod column;
 pub mod dialogs;
 pub mod lasso;
 pub mod list;
+pub mod merge_badges;
+pub mod reads;
 pub mod toolbar;
 
 use std::collections::{HashMap, HashSet};
@@ -538,9 +540,15 @@ impl TaskBoard {
                     .cloned(),
                 _ => None,
             };
+            // A group's board starts it in the group's first project, and offers its group task (`in:group`).
+            let group = match &self.kind {
+                BoardKind::Group { host_id, name } => Some((host_id.to_string(), name.clone())),
+                _ => None,
+            };
             let opened = crate::new_task::Opened {
                 project,
                 store: Some(app.store.clone()),
+                group,
             };
             crate::extras::open_new_task(&e, model::ws(s), opened, window, cx);
         }

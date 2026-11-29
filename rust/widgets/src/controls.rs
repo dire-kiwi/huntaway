@@ -57,6 +57,8 @@ pub struct Button {
     label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     tooltip: Option<SharedString>,
+    /// Attributes of the page's `<button>` the accessibility mirror's has too (`type="submit"`).
+    attrs: Vec<(SharedString, SharedString)>,
     /// Its accessible name where its words (or icon) don't say it (`aria-label`).
     aria_label: Option<SharedString>,
 }
@@ -74,6 +76,7 @@ impl Button {
             label: None,
             on_click: None,
             tooltip: None,
+            attrs: Vec::new(),
             aria_label: None,
         }
     }
@@ -128,6 +131,16 @@ impl Button {
     }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
+        self
+    }
+
+    /// An attribute of the page's `<button>` (`type="submit"`), for the accessibility mirror.
+    pub fn a11y_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        self.attrs.push((name.into(), value.into()));
         self
     }
 
@@ -201,6 +214,15 @@ impl RenderOnce for Button {
             Some(t) => node.title(t.clone()),
             None => node,
         };
+        // The label is the button's own text, as a `<button>Done</button>`'s is (a check's `button:text-is('Done')`
+        // matches the element whose own text it is, not one round a `<span>` of it).
+        let mut node = match &self.label {
+            Some(l) => node.text(l.clone()),
+            None => node,
+        };
+        for (k, v) in &self.attrs {
+            node = node.attr(k.clone(), v.clone());
+        }
         let node = match self.aria_label.clone() {
             Some(l) => node.name(l),
             None => node,
@@ -215,13 +237,15 @@ impl RenderOnce for Button {
             .children(self.children)
             .when_some(self.label, |d, label| {
                 let size = if self.size == Size::Sm { 12. } else { 13. };
-                d.child(sized_text(
-                    window,
-                    label,
-                    theme::SANS,
-                    size,
-                    FontWeight::NORMAL,
-                ))
+                let w =
+                    crate::text::text_width(window, &label, theme::SANS, size, FontWeight::NORMAL);
+                d.child(
+                    div()
+                        .flex_none()
+                        .w(w + px(0.001))
+                        .whitespace_nowrap()
+                        .child(label),
+                )
             })
             .a11y(node)
     }

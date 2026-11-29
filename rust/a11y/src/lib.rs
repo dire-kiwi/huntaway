@@ -488,6 +488,8 @@ pub struct Placed {
     pub bounds: Bounds<Pixels>,
     /// The part of it that shows (inside its content masks); empty where none does.
     pub clip: Bounds<Pixels>,
+    /// What it's drawn inside of (its content mask): the scroller it's in, for the mirror to scroll it into.
+    pub mask: Bounds<Pixels>,
     /// Its nearest recorded ancestor's index in the frame's nodes.
     pub parent: Option<usize>,
     /// Whether it had the keyboard.
@@ -552,7 +554,8 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
 /// isn't inside is closed first: its parent element ended without a [`close`].
 fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
-    let masked = bounds.intersect(&window.content_mask().bounds);
+    let mask = window.content_mask().bounds;
+    let masked = bounds.intersect(&mask);
     let focused = node.has_focus || node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     let group = node.group.take();
     TREE.with(|t| {
@@ -568,6 +571,7 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
                     node,
                     bounds,
                     clip: masked,
+                    mask,
                     parent: Some(parent),
                     focused,
                 });
@@ -635,6 +639,7 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
                         node: *group,
                         bounds,
                         clip,
+                        mask,
                         parent,
                         focused: false,
                     });
@@ -649,6 +654,7 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
             node,
             bounds,
             clip,
+            mask,
             parent,
             focused,
         });

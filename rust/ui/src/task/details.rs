@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, TextArea, TextInput};
 use huntaway_markdown::{Markdown, Options};
@@ -22,8 +23,6 @@ use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme::{self, alpha, tw, white};
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
-
-use huntaway_a11y::A11yExt as _;
 
 use super::model::{self, facts};
 use super::section::{error, faint, note, row, section};
@@ -261,6 +260,7 @@ impl TaskView {
                 d.child(self.status_section(task, window, cx))
             })
             .children(self.details_rest(task, board, window, cx))
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary))
             .into_any_element()
     }
 
@@ -983,6 +983,7 @@ impl TaskView {
         }
         // HE-120: the set of tasks across repositories it's in (sets.rs).
         out.extend(crate::sets::set_section(task, board, self.router.as_ref()));
+        out.extend(self.fanout_section(task, board));
         if fx.group_task
             || model::task_labels(task).contains(&huntaway_protocol::domain::DocumentLabel::Plan)
         {
@@ -1120,6 +1121,7 @@ impl TaskView {
                 section("Pull request", right, Some(body.into_any_element())).into_any_element(),
             );
         }
+        out.extend(self.merges_sections(task, board, cx));
         if fx.code {
             out.push(self.worktree_section(task, project.map(|p| &*p.item), window, cx));
         }
@@ -1242,93 +1244,57 @@ impl TaskView {
         if links.is_empty() {
             body = body.child(faint("Not linked to an Asana task."));
         } else {
-            let mut list = div().flex().flex_col().gap(px(4.));
-            for (i, l) in links.iter().enumerate() {
-                let this = this.clone();
-                let t = task.clone();
-                let rest: Vec<_> = links
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, _)| *j != i)
-                    .map(|(_, l)| l.clone())
-                    .collect();
-                let url = l.url.clone();
-                let group = SharedString::from(format!("link-{i}"));
-                list = list.child(
-                    div()
-                        .id(SharedString::from(format!("asana-{i}")))
-                        .group(group.clone())
-                        .flex()
-                        .min_w_0()
-                        .items_center()
-                        .gap(px(6.))
-                        .py(px(2.))
-                        .text_px(12.5)
-                        .text_color(theme::muted())
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("asana-link-{i}")))
-                                .flex()
-                                .flex_1()
-                                .min_w_0()
-                                .items_center()
-                                .gap(px(4.))
-                                .hover(|s| s.text_color(theme::fg()))
-                                .on_click(move |_, _, cx| cx.open_url(&url))
-                                .child(huntaway_widgets::agent::asana_mark(11.))
-                                .child(div().truncate().child(if l.title.is_empty() {
-                                    l.url.clone()
-                                } else {
-                                    l.title.clone()
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("unlink-{i}")))
-                                .flex()
-                                .flex_none()
-                                .size(px(20.))
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(4.))
-                                .invisible()
-                                .group_hover(group, |s| s.visible())
-                                .hover(|s| s.bg(white(0.05)))
-                                .tooltip(huntaway_widgets::tooltip::text("Unlink"))
-                                .child(icon(Icon::X, 11., theme::faint()))
-                                .on_click(move |_, _, cx| {
-                                    let rest = rest.clone();
-                                    this.update(cx, |v, cx| {
-                                        v.change(
-                                            &t,
-                                            "asana",
-                                            json!({ "external_links": rest }),
-                                            true,
-                                            cx,
-                                        )
-                                    })
-                                }),
-                        ),
-                );
-            }
-            body = body.child(list);
+            let (this, t, all) = (this.clone(), task.clone(), links.clone());
+            body = body.child(crate::asana::link_list(
+                &links,
+                false,
+                std::rc::Rc::new(move |i, _, cx| {
+                    let rest: Vec<_> = all
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, _)| *j != i)
+                        .map(|(_, l)| l.clone())
+                        .collect();
+                    this.update(cx, |v, cx| {
+                        v.change(&t, "asana", json!({ "external_links": rest }), true, cx)
+                    })
+                }),
+            ));
         }
         if can_link {
             let this = this.clone();
+            let t = task.clone();
+            let client = self.client.clone();
             body = body.child(
                 div().flex().child(
                     Button::new("link-asana")
                         .small()
                         .icon(Icon::Link2, 12.)
                         .label("Link Asana task…")
-                        .on_click(move |_, _, cx| {
-                            this.update(cx, |v, cx| {
-                                v.details.errs.insert(
-                                    "asana",
-                                    "Finding an Asana task isn't in the GPUI board yet: link it from the web UI.".into(),
-                                );
-                                cx.notify();
-                            })
+                        .on_click(move |_, window, cx| {
+                            let (this, t2) = (this.clone(), t.clone());
+                            crate::asana::open_picker(
+                                &client,
+                                &t.host_id,
+                                &t.profile_id,
+                                t.external_links.clone(),
+                                move |picked, _, cx| {
+                                    let mut next = t2.external_links.clone();
+                                    next.push(crate::asana::asana_link(&picked));
+                                    this.update(cx, |v, cx| {
+                                        v.change(
+                                            &t2,
+                                            "asana",
+                                            json!({ "external_links": next }),
+                                            true,
+                                            cx,
+                                        )
+                                    })
+                                },
+                                |_, _| {},
+                                window,
+                                cx,
+                            );
                         }),
                 ),
             );
@@ -1817,7 +1783,13 @@ impl TaskView {
                             .truncate()
                             .text_color(theme::fg())
                             .when(url.is_some(), |d| d.hover(|s| s.underline()))
-                            .child(huntaway_a11y::text(c.name.clone())),
+                            .child(huntaway_a11y::text(c.name.clone()))
+                            .a11y(match &c.url {
+                                Some(u) => huntaway_a11y::Node::new(huntaway_a11y::Role::Link)
+                                    .attr("href", u.clone())
+                                    .attr("target", "_blank"),
+                                None => huntaway_a11y::Node::new(huntaway_a11y::Role::Text),
+                            }),
                     )
                     .child(
                         div()

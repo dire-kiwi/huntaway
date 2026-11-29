@@ -24,6 +24,8 @@ use huntaway_client::storage::Store;
 // G5.4: the Analytics page (its tabs and charts) and the sidebar's usage panel.
 pub mod analytics;
 pub mod app;
+// HE-141: Asana links' picker.
+pub mod asana;
 // G3.7: the profile's assistant (its page, its Memory, Brief, Routines and Actions tabs, its tracked work).
 pub mod assistant;
 pub mod board;
@@ -41,11 +43,13 @@ pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
-pub mod harnesses;
 pub mod lanes;
+// HE-141: the harnesses a new task's `!` names.
+pub mod harnesses;
 pub mod learning;
 pub mod live;
 pub mod model;
+pub mod new_project;
 pub mod new_task;
 pub mod notifier;
 pub mod parts;
@@ -61,6 +65,8 @@ pub mod sets;
 pub mod automations;
 // G5.3: a project's workflows (its settings' Workflows section and the canvas editor), a task's workflow tabs.
 pub mod workflows;
+// HE-141: a project's board while its folder can't have worktrees yet.
+pub mod worktree_setup;
 // G5.1/G5.2: the settings pages.
 pub mod settings;
 pub mod shell;

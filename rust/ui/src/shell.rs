@@ -237,6 +237,14 @@ impl Shell {
         if step == 0 && !assistant {
             return;
         }
+        // The Changes tab's keys are its own (`data-own-keys`), whether or not it has one for this key.
+        if window
+            .context_stack()
+            .iter()
+            .any(|c| c.contains("ChangesView"))
+        {
+            return;
+        }
         let app = self.app.read(cx);
         let names = huntaway_client::page::profile_names(&app.board);
         let Some(current) = huntaway_client::page::active_for(&app.board, &app.store, &app.route())
@@ -353,6 +361,21 @@ impl Shell {
                     }
                     return words("Project not found.".into());
                 };
+                // A folder that can't have worktrees yet shows its setup in the board's place (WorktreeSetup.tsx).
+                if crate::worktree_setup::needs_worktree_setup(p)
+                    && let Some(client) = self.app.read(cx).client.clone()
+                {
+                    self.board = None;
+                    let router = self.app.read(cx).router.clone();
+                    return crate::worktree_setup::WorktreeSetup::keyed(
+                        &client,
+                        Some(router),
+                        p,
+                        window,
+                        cx,
+                    )
+                    .into_any_element();
+                }
                 let kind = BoardKind::Project {
                     host_id: p.host_id.to_string(),
                     project_id: p.id.clone(),
@@ -997,6 +1020,10 @@ impl Render for Shell {
             )
             .children(task_panel)
             .children(compare)
+            // The Add project dialog (settings/NewProjectModal.tsx), over everything.
+            .children(crate::new_project::dialog())
+            // An Asana task being picked (task/ExternalLinks.tsx's AsanaPicker), over everything.
+            .children(crate::asana::picker())
             .into_any_element()
     }
 }

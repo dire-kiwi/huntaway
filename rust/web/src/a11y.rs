@@ -193,6 +193,17 @@ fn frame_json(tree: &Tree) -> String {
             }
             if !shows {
                 set("hid", true.into());
+                // The box of what it's drawn inside (its scroller, as its content mask has it), which a press or a
+                // page's scroll to it wheels until it shows.
+                set(
+                    "m",
+                    json!([
+                        f32::from(placed.mask.origin.x),
+                        f32::from(placed.mask.origin.y),
+                        f32::from(placed.mask.size.width),
+                        f32::from(placed.mask.size.height)
+                    ]),
+                );
             }
             if !n.attrs.is_empty() {
                 set(

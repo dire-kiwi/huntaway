@@ -133,12 +133,15 @@ function playwright() {
 /**
  * A fontconfig file for the browser: the system's, with the sans-serif families the React page falls back to (it asks
  * for Inter, which it doesn't bundle, then the system's sans) resolved to Liberation Sans, which the GPUI page bundles
- * (rust/ui/assets/fonts). Without it the React page draws in whatever sans the machine has (DejaVu Sans on Ubuntu, so on
+ * (rust/widgets/assets/fonts). Without it the React page draws in whatever sans the machine has (DejaVu Sans on Ubuntu, so on
  * GitHub's runners): Adwaita Sans in its place took the board from 1.64% to 2.22%. Answers its path, in `dir`.
  */
 function fontsConf(dir) {
   const system = process.env.FONTCONFIG_FILE || "/etc/fonts/fonts.conf"
   const families = ["Inter", "sans-serif", "sans", "system-ui", "ui-sans-serif"]
+  const fonts = path.join(root, "rust/widgets/assets/fonts")
+  // A wrong path here passes on a machine with Liberation Sans installed and fails on one without (GitHub's runners).
+  if (!fs.existsSync(path.join(fonts, "LiberationSans-Regular.ttf"))) throw new Error(`${fonts} has no Liberation Sans`)
   const file = path.join(dir, "fonts.conf")
   fs.writeFileSync(
     file,
@@ -146,7 +149,7 @@ function fontsConf(dir) {
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
   <include ignore_missing="yes">${system}</include>
-  <dir>${path.join(root, "rust/ui/assets/fonts")}</dir>
+  <dir>${fonts}</dir>
 ${families
   .map(
     (f) => `  <match target="pattern">

@@ -13,6 +13,7 @@
 pub mod checks;
 pub mod keys;
 pub mod repo;
+pub mod setup;
 #[cfg(test)]
 mod tests;
 

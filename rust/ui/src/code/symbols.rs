@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, App, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div,
     prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role, text_node};
 use huntaway_editor::TextInput;
 use huntaway_protocol::rpc::git::{GitSymbol, GitSymbolHit};
 use huntaway_shared::symbols::OutlineEntry;
@@ -109,6 +110,7 @@ pub fn symbol_panel(
                 .line_height(px(18.))
                 .child(body),
         )
+        .a11y(Node::new(Role::Generic).name("Symbol"))
         .into_any_element()
 }
 
@@ -138,8 +140,14 @@ fn section(
                 .pb(px(4.))
                 .text_px(11.)
                 .text_color(theme::faint())
-                .child(div().semibold().child(title.to_uppercase()))
-                .child(hits.len().to_string()),
+                .child(
+                    div()
+                        .semibold()
+                        .child(title.to_uppercase())
+                        .a11y(text_node(title)),
+                )
+                .child(huntaway_a11y::text(hits.len().to_string()))
+                .a11y(Node::new(Role::Heading(3))),
         )
         .when(files.is_empty(), |d| {
             d.child(
@@ -161,11 +169,14 @@ fn section(
                         .gap(px(6.))
                         .px(px(12.))
                         .pt(px(4.))
+                        .child(huntaway_a11y::open(
+                            Node::new(Role::Generic).title(path.to_string()),
+                        ))
                         .child(
                             div()
                                 .flex_none()
                                 .text_color(theme::muted())
-                                .child(base_name(path).to_string()),
+                                .child(huntaway_a11y::text(base_name(path).to_string())),
                         )
                         .child(
                             div()
@@ -213,6 +224,7 @@ fn section(
                                 theme::muted().into()
                             },
                         ))
+                        .a11y(Node::new(Role::Button))
                 }))
         }))
 }

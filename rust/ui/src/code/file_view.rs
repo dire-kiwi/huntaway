@@ -10,6 +10,7 @@ use gpui::{
     MouseButton, ParentElement, Render, ScrollStrategy, SharedString, Styled, StyledText, TextRun,
     UniformListScrollHandle, Window, div, font, prelude::*, px, rgb, uniform_list,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_markdown::highlight::{self, Run};
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::theme::{self, alpha, tw};
@@ -229,6 +230,11 @@ impl Render for CodeLines {
                         )
                     };
                     let on_line = on_line.clone();
+                    let spans = super::spans::code_spans(
+                        line,
+                        runs.as_ref().and_then(|r| r.get(n)).map(Vec::as_slice),
+                        ch,
+                    );
                     div()
                         .id(n)
                         .relative()
@@ -236,13 +242,19 @@ impl Render for CodeLines {
                         .h(px(LINE_H))
                         .whitespace_nowrap()
                         .when(on, |d| d.bg(alpha(theme::accent(), 0.15)))
-                        .child(div().flex_none().pl(px(num_w)).pr(px(24.)).child(
-                            if styled.is_empty() {
-                                StyledText::new(shown).into_any_element()
-                            } else {
-                                StyledText::new(shown).with_runs(styled).into_any_element()
-                            },
-                        ))
+                        .child(
+                            div().flex_none().pl(px(num_w)).pr(px(24.)).child(
+                                div()
+                                    .relative()
+                                    .child(if styled.is_empty() {
+                                        StyledText::new(shown).into_any_element()
+                                    } else {
+                                        StyledText::new(shown).with_runs(styled).into_any_element()
+                                    })
+                                    .child(spans)
+                                    .a11y(Node::new(Role::Text).attr("data-code", "")),
+                            ),
+                        )
                         .child(
                             div()
                                 .id(("num", n))
@@ -270,6 +282,14 @@ impl Render for CodeLines {
                                     (n + 1).to_string(),
                                 ))),
                         )
+                        .a11y(Node::new(Role::Generic).attr("data-n", n.to_string()).attr(
+                            "class",
+                            if on {
+                                "flex h-5 whitespace-pre bg-accent/15"
+                            } else {
+                                "flex h-5 whitespace-pre"
+                            },
+                        ))
                         .into_any_element()
                 })
                 .collect::<Vec<_>>()

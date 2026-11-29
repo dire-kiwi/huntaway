@@ -220,6 +220,7 @@ pub struct TextInput {
     placeholder: SharedString,
     /// Its accessible name (`aria-label`), where nothing labels it.
     aria_label: SharedString,
+    title: Option<SharedString>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -322,6 +323,7 @@ impl TextInput {
             style: InputStyle::field(),
             placeholder: SharedString::default(),
             aria_label: SharedString::default(),
+            title: None,
             marks: Vec::new(),
             keys: Keys::field(),
             password: false,
@@ -379,6 +381,23 @@ impl TextInput {
     pub fn with_label(self, label: impl Into<SharedString>) -> Self {
         self.with_aria_label(label)
     }
+
+    /// Its `title`.
+    pub fn with_title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// An attribute of the page's field (`class`, `data-…`), for the accessibility mirror.
+    pub fn with_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        self.a11y_attrs.push((name.into(), value.into()));
+        self
+    }
+
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
         self
@@ -469,6 +488,11 @@ impl TextInput {
         self.buffer.select(selection);
         self.moved(cx);
     }
+    /// What it shows while it's empty.
+    pub fn placeholder(&self) -> &str {
+        &self.placeholder
+    }
+
     pub fn set_placeholder(
         &mut self,
         placeholder: impl Into<SharedString>,
@@ -1700,6 +1724,9 @@ impl TextInput {
         );
         for (k, v) in &self.a11y_attrs {
             node = node.attr(k.clone(), v.clone());
+        }
+        if let Some(t) = &self.title {
+            node = node.title(t.clone());
         }
         node
     }

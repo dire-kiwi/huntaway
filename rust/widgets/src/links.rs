@@ -8,6 +8,7 @@ use gpui::{
     px,
 };
 
+use crate::a11y::A11yExt as _;
 use crate::theme::{self, tw};
 use crate::{Icon, Status, icon};
 
@@ -98,6 +99,7 @@ pub fn checks_mark(url: &str, failed: &[String], more_failed: usize) -> impl Int
         if n == 1 { "" } else { "s" },
         pr_label(url)
     );
+    let node = crate::a11y::Node::new(crate::a11y::Role::Text).title(title.clone());
     div()
         .id("checks")
         .flex()
@@ -105,6 +107,7 @@ pub fn checks_mark(url: &str, failed: &[String], more_failed: usize) -> impl Int
         .items_center()
         .tooltip(crate::tooltip::text(title))
         .child(icon(Icon::CircleX, 11., tw::red_400()))
+        .a11y(node)
 }
 
 /// A task's branch as just an icon: hover shows it, a click copies it, and it shows a tick for a moment

@@ -50,6 +50,7 @@ mod releases;
 pub use releases::{ShellUpdater, set_shell_updater};
 mod project;
 mod project_tools;
+mod reviewers;
 mod server;
 mod shortcuts;
 mod telemetry;

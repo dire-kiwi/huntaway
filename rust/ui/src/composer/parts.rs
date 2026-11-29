@@ -248,6 +248,11 @@ pub fn comments(comments: &[Comment], cx: &mut Context<Composer>) -> impl IntoEl
                     .child(icon(Icon::X, 11., theme::faint()))
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.remove_comment(id.clone(), cx)),
+                    )
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .title("Remove the comment")
+                            .name("Remove the comment"),
                     ),
             )
     });

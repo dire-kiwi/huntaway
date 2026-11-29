@@ -160,6 +160,7 @@ fn header(
                         let opened = crate::new_task::Opened {
                             project: None,
                             store: add.read(cx).store.clone(),
+                            group: None,
                         };
                         crate::extras::open_new_task_in(
                             &add,
