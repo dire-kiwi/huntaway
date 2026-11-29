@@ -82,6 +82,15 @@ const copier = (() => {
   })
 })()
 
+/** A plugin with a bug: its page dies, which the server answers as a defect, not a `PluginFailed`. */
+const dying = definePlugin({
+  id: "dying",
+  name: "Dying",
+  version: "1",
+  make: Effect.succeed({ pages: { render: () => Effect.die(new Error("a bug")) } }),
+})
+
+export const dyingOnly = [dying]
 export const notesOnly = [notes]
 export const pickyOnly = [picky]
 export const failing = [broken, refusing, reserved, misnamed, notes]

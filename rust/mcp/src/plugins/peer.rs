@@ -22,6 +22,9 @@ use tokio::sync::{mpsc, oneshot};
 pub struct Failure {
     pub reason: String,
     pub message: String,
+    /// It died rather than failing with a `PluginError` (a bug of the plugin's): answered as a defect.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defect: bool,
 }
 
 impl Failure {
@@ -29,6 +32,7 @@ impl Failure {
         Failure {
             reason: reason.to_owned(),
             message: message.into(),
+            defect: false,
         }
     }
 

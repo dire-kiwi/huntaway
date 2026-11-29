@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use common::{AT, TestMcp, err, ok};
 use futures_util::future::BoxFuture;
+use huntaway_board::Fail;
 use huntaway_mcp::Run;
 use huntaway_mcp::calls::CallInput;
 use huntaway_mcp::plugins::{BoardLinks, Failure, HostCommand, HostFacts, Plugins, Services};
@@ -180,13 +181,14 @@ fn reader() -> Session {
 }
 
 /// Why it failed: the error's tag, and its reason if it has one.
-fn why<A: std::fmt::Debug>(r: Result<A, RpcError>) -> (String, Option<String>) {
+fn why<A: std::fmt::Debug>(r: Result<A, Fail>) -> (String, Option<String>) {
     match r {
         Ok(a) => panic!("it didn't fail: {a:?}"),
-        Err(RpcError::PluginFailed { reason, .. }) => {
+        Err(Fail::Error(RpcError::PluginFailed { reason, .. })) => {
             ("PluginFailed".into(), Some(reason.as_str().into()))
         }
-        Err(e) => (e.tag().into(), None),
+        Err(Fail::Error(e)) => (e.tag().into(), None),
+        Err(Fail::Defect(d)) => ("Defect".into(), Some(d)),
     }
 }
 
@@ -585,4 +587,15 @@ async fn a_plugins_route_answers_as_the_plugin_does() {
         serde_json::from_slice::<Value>(&reply.body).unwrap(),
         json!({ "notes": 0 })
     );
+}
+
+#[tokio::test]
+async fn a_plugin_that_dies_answers_a_defect_not_a_plugins_failure() {
+    let Some(b) = board("dyingOnly").await else {
+        return;
+    };
+    let request = page_request("dying", PluginSlot::Page, "", None);
+    let (tag, message) = why(b.plugins.page(&request, &Session::BOARD).await);
+    assert_eq!(tag, "Defect");
+    assert!(message.unwrap().contains("a bug"));
 }

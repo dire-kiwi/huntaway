@@ -4,7 +4,8 @@ import { PluginError, PluginErrorReason } from "@huntaway/plugin"
 
 // HE-141, R7.13: the plugin host's line to the Rust server that started it (docs/plan/rust/01-crates.md, Plugins). One
 // JSON message a line, both ways: the server's on stdin, ours on stdout (the log goes to stderr). Either side asks
-// with `{ id, method, params }` and is answered `{ id, ok }` or `{ id, err: { reason, message } }`, under its own
+// with `{ id, method, params }` and is answered `{ id, ok }` or `{ id, err: { reason, message, defect? } }` (`defect`:
+// it died, not a `PluginError`), under its own
 // numbering: a message with a `method` is a question, one without the answer to one of the reader's own.
 //
 // The server asks for the plugins' parts (`start`, `page`, `call`, `tool`, `instructions`, `offer`, `route`:
@@ -68,7 +69,7 @@ export class Board extends Context.Service<
             const failure = Cause.findErrorOption(exit.cause)
             if (Option.isSome(failure)) return yield* send({ id, err: { reason: failure.value.reason, message: failure.value.message } })
             yield* Effect.logError(`${method} failed`, exit.cause)
-            return yield* send({ id, err: { reason: "failed", message: firstLine(exit.cause) } })
+            return yield* send({ id, err: { reason: "failed", message: firstLine(exit.cause), defect: true } })
           })
 
         const settle = (id: number, ok: unknown, err: typeof Failure.Type | undefined) =>

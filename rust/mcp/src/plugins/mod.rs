@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
+use huntaway_board::Fail;
 use huntaway_platform::db::Db;
 use huntaway_prompts::tools::ToolMeta;
 use huntaway_protocol::contracts::{PluginInfo, PluginPage, PluginPageRequest, PluginSlot};
@@ -162,12 +163,16 @@ pub struct Plugins {
     _child: Mutex<Option<tokio::process::Child>>,
 }
 
-fn failed(plugin: &str, f: Failure) -> RpcError {
-    RpcError::PluginFailed {
+/// A plugin's failure as the wire has it (`PluginFailed`), or, when it died, a defect.
+fn failed(plugin: &str, f: Failure) -> Fail {
+    if f.defect {
+        return Fail::Defect(f.message);
+    }
+    Fail::Error(RpcError::PluginFailed {
         plugin: plugin.to_owned(),
         reason: PluginFailedReason::parse(&f.reason).unwrap_or(PluginFailedReason::Failed),
         message: f.message,
-    }
+    })
 }
 
 /// A session as a plugin sees it (`pluginSession`).
@@ -322,7 +327,7 @@ impl Plugins {
         &self,
         request: &PluginPageRequest,
         session: &Session,
-    ) -> Result<PluginPage, RpcError> {
+    ) -> Result<PluginPage, Fail> {
         let slotted = self.running(&request.plugin).filter(|(s, _)| {
             s.pages
                 && match request.slot {
@@ -333,10 +338,10 @@ impl Plugins {
         });
         let Some((_, peer)) = slotted else {
             let slot = serde_json::to_value(request.slot).unwrap_or(Value::Null);
-            return Err(RpcError::not_found(
+            return Err(Fail::Error(RpcError::not_found(
                 "plugin page",
                 format!("{}/{}", request.plugin, slot.as_str().unwrap_or("")),
-            ));
+            )));
         };
         let answer = peer
             .ask(
@@ -363,18 +368,18 @@ impl Plugins {
         method: &str,
         payload: Value,
         session: &Session,
-    ) -> Result<Value, RpcError> {
+    ) -> Result<Value, Fail> {
         let found = self
             .running(plugin)
             .and_then(|(s, peer)| Some((s.calls.get(method)?.as_str()?.to_owned(), peer)));
         let Some((scope, peer)) = found else {
-            return Err(RpcError::not_found(
+            return Err(Fail::Error(RpcError::not_found(
                 "plugin call",
                 format!("{plugin}.{method}"),
-            ));
+            )));
         };
         if !session.scopes.iter().any(|s| s.as_str() == scope) {
-            return Err(RpcError::forbidden(&scope));
+            return Err(Fail::Error(RpcError::forbidden(&scope)));
         }
         peer.ask(
             "call",
@@ -564,7 +569,13 @@ fn define_server(
                         json!({ "plugin": plugin, "tool": name, "args": args, "call": call }),
                     )
                     .await
-                    .map_err(|f| ToolError::other(f.message))
+                    .map_err(|f| {
+                        if f.defect {
+                            ToolError::defect(f.message)
+                        } else {
+                            ToolError::other(f.message)
+                        }
+                    })
                 }
             })
         })
