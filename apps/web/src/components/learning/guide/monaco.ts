@@ -66,10 +66,65 @@ export function applyTheme(): void {
   editor.setTheme(THEME)
 }
 
+// A file's model is one for its address, and outlives the editors on it: a guide's pages, and the tabs beside it,
+// come and go while it stays. So what it says has two sources, told apart here: the file as an editor last read it
+// (`modelRead`, `putBack`), and what the user typed since, which is theirs until it's kept (`wasTyped`, `wasKept`).
+
+/** The models whose text was typed in and isn't known to be kept yet, by their addresses. */
+const waiting = new Set<string>()
+/** Whether a model's text is being set to what was read, which is no typing. */
+const now = { reading: false }
+
+const put = (model: editor.ITextModel, content: string): void => {
+  now.reading = true
+  try {
+    model.setValue(content)
+  } finally {
+    now.reading = false
+  }
+}
+
 /** A file's model: the one there is for its address, else a new one with `content`. */
 export function modelFor(file: { readonly uri: string; readonly content: string; readonly language: string | null }): editor.ITextModel {
   const uri = Uri.parse(file.uri)
-  return editor.getModel(uri) ?? editor.createModel(file.content, monacoLanguage(file.language), uri)
+  const found = editor.getModel(uri)
+  if (found !== null) return found
+  const made = editor.createModel(file.content, monacoLanguage(file.language), uri)
+  made.onWillDispose(() => waiting.delete(uri.toString()))
+  return made
+}
+
+/**
+ * A file's model for an editor that has just read the file. One that was there already is given the text read (the
+ * file may have changed on disk since: its agent corrected it, a branch was checked out), unless something typed in it
+ * still waits to be kept: then its text is the newer, and `waits` says so, for the editor to keep it.
+ */
+export function modelRead(file: { readonly uri: string; readonly content: string; readonly language: string | null }): {
+  readonly model: editor.ITextModel
+  readonly waits: boolean
+} {
+  const model = modelFor(file)
+  const waits = waiting.has(model.uri.toString())
+  if (!waits && model.getValue() !== file.content) put(model, file.content)
+  return { model, waits }
+}
+
+/** A change to a model's text was the user's typing (not a file's text being put in it): it waits to be kept from now. */
+export function wasTyped(model: editor.ITextModel): boolean {
+  if (now.reading) return false
+  waiting.add(model.uri.toString())
+  return true
+}
+
+/** A model's text as it was at `version` is kept: nothing waits, unless more was typed since. */
+export function wasKept(model: editor.ITextModel, version: number): void {
+  if (model.isDisposed() || model.getVersionId() === version) waiting.delete(model.uri.toString())
+}
+
+/** Gives a model the file's own text (the user's copy was dropped): nothing of theirs waits. */
+export function putBack(model: editor.ITextModel, content: string): void {
+  put(model, content)
+  waiting.delete(model.uri.toString())
 }
 
 /** What an editor does when a definition, a reference or a link leads to another file: whether it showed it. */

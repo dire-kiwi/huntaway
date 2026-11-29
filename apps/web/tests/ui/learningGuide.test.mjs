@@ -176,6 +176,36 @@ test("a guide read on the subject's page: its pages, an editor with its language
     await real.getByRole("button", { name: "Back to run.ts" }).click()
     await eventually(async () => assert.match(await shown(real), /export const run/))
 
+    // The file changes on disk while its editor isn't shown (its agent edits it, a branch is checked out): the editor
+    // made again on it has the file as it is now, not what it said before, and what is typed is a copy of that.
+    const repo = board.project.repo_path
+    const CHANGED = RUN.replace("events.length + fakeDep", "events.length * 2 + fakeDep")
+    writeFileSync(join(repo, "src/run.ts"), CHANGED)
+    const leaveAndReturn = async () => {
+      await pages.getByRole("button", { name: "The fake subject" }).click()
+      await page.waitForURL(/\/guide\/index$/)
+      await pages.getByRole("button", { name: "How it runs" }).click()
+      await page.waitForURL(/\/guide\/how-it-runs$/)
+      await real.locator(".monaco-editor").first().waitFor()
+    }
+    await leaveAndReturn()
+    await eventually(async () => assert.match(await shown(real), /events\.length \* 2 \+ fakeDep/))
+    assert.equal(await real.getByText("your copy").count(), 0)
+    const runCopy = join(folder, "edits/repo/src/run.ts")
+    await real.locator(".view-line").nth(2).click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" // mine")
+    // The page left at once, before what was typed is kept: it's kept all the same, and is there on coming back.
+    await leaveAndReturn()
+    await eventually(async () => assert.match(await shown(real), /=> \{ \/\/ mine/))
+    await real.getByText("your copy").waitFor()
+    await eventually(() => assert.equal(readFileSync(runCopy, "utf8"), CHANGED.replace("=> {", "=> { // mine")))
+    // Reset drops it: the file as it is, and no copy.
+    await real.getByRole("button", { name: /^Reset/ }).click()
+    await eventually(async () => assert.doesNotMatch(await shown(real), /\/\/ mine/))
+    await eventually(() => assert.ok(!existsSync(runCopy)))
+    assert.match(await shown(real), /events\.length \* 2 \+ fakeDep/)
+
     // The guide published again while its page is open, with another file's editor where this one was: the editor is
     // the other file's, with its text, and what is typed in it is kept as that file's copy.
     // (Sent once its agent's turn is over, Q2 asked: a message to a run that is ending waits for the next one.)

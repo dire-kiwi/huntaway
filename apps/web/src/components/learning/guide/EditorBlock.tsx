@@ -104,7 +104,9 @@ function Loaded({ spec, block }: { spec: EditorSpec; block: number | null }) {
   const refresh = useAtomRefresh(fileAtom)
   const read = resultValue(result)
   const failed = resultError(result)
-  // The file as first read: the editor keeps its own text from then on, and a later read (after a save) doesn't swap it.
+  // The file as read when this editor was made (a new read each time: `learning.file` isn't kept once nothing shows it,
+  // so an editor never starts from what a file said before). The editor keeps its own text from then on, and a later
+  // read (after a save) doesn't swap it.
   const [first, setFirst] = useState<GuideFile | null>(null)
   if (first === null && read !== undefined && read !== null) setFirst(read)
   const file = first ?? read ?? null

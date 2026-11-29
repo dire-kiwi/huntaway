@@ -719,14 +719,19 @@ column of objectives isn't beside it). A subject whose thread was deleted shows 
   the lines selected in it, and **Check my work** once the file is edited. **Ask about this page** is at its end.
 - **A question's thread** (`CommentThread`): the passage, what was asked, "The subject's agent is answering…" until
   the answer is there (Markdown, its code highlighted), Reply, Resolve (it folds to a line) and Delete.
-- **`EditorBlock`** reads the file (`learning.file`) and shows it plain while Monaco loads; **`MonacoEditor`** (a
+- **`EditorBlock`** reads the file (`learning.file`, read anew for each editor: `packages/client` doesn't keep it once
+  nothing shows it, as a file changes on disk with no event) and shows it plain while Monaco loads; **`MonacoEditor`** (a
   chunk of its own, with `monaco.ts` and `lsp.ts`) is the editor: the file's model, named by its `file://` address;
   the lines the guide is about marked, and the editor as tall as them (3 to 18 lines, 40 when made taller); what is
   typed kept after 700 ms (`learning.saveFile`), with "your copy" and **Reset** on its toolbar; read-only when its
   fence says so or the subject has no thread. An editor is its file's (`Loaded` is keyed by it): a guide published
   again with another file's editor in the same place gets a new editor, not the old one's text under a new name. A
   definition in another file is shown in the same editor, read-only, with
-  **Back** (`monaco.ts` `onOpen`, Monaco's editor opener).
+  **Back** (`monaco.ts` `onOpen`, Monaco's editor opener). A file's model outlives the editors on it (the guide's
+  pages and the tabs come and go), so an editor made on a model that is there gives it the file as just read
+  (`modelRead`), unless something typed in it still waits to be kept (`wasTyped`, `wasKept`: a page left before the
+  700 ms were up), which the editor then keeps at once. Text put in a model from a read, or by Reset, isn't typing,
+  and isn't kept as a copy.
 - **`monaco.ts`** imports the editor, every feature and every language's colours (`monaco-editor/editor`,
   `features/register.all`, `languages/definitions/register.all`), and not Monaco's own language services, whose
   TypeScript one would answer beside the host's from the open file alone. Its colours are the board's as they are now
@@ -877,5 +882,6 @@ board tools use it.
   height) and `tests/ui/learningGuide.test.mjs` (the Learn row's link, the pages, an answer folded, an editor with the
   language server: typed in, diagnosed, hovered, kept and reset; a passage asked about and answered under it, marked,
   resolved; a repository file's editor; the waiting card open again in the thread; back to the page being read; a
-  definition in a dependency whose path the server escapes; the guide published again with the page open, another
-  file's editor in the place of the one shown; a subject with no guide).
+  definition in a dependency whose path the server escapes; a file changed on disk while its editor isn't shown, read
+  as it is now on coming back; what was typed kept when its page is left at once; the guide published again with the
+  page open, another file's editor in the place of the one shown; a subject with no guide).

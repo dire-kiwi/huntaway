@@ -48,8 +48,10 @@ const triggerOf = Atom.family((key: Source) =>
  * Whether a read is dropped as soon as nothing shows it, rather than kept for 10 seconds. A plugin's page is (HE-63): a
  * plugin can change its pages without an event that says so (the docs editor's Save, before it goes to the document),
  * so a page opened again is read again, and its new frame is given one render rather than an old one and then the new.
+ * So is a file of a guide's editor (HE-137): it changes on disk with no event (its agent edits it, a branch is checked
+ * out), and an editor made on what it said before would show that, and keep it as the user's copy once they typed.
  */
-const unkept = (method: keyof Methods): boolean => method === "plugins.page"
+const unkept = (method: keyof Methods): boolean => method === "plugins.page" || method === "learning.file"
 
 const read = Atom.family((key: Source) => {
   const call = hostRuntime(HostId.make(key.host)).atom((get) => {

@@ -14,7 +14,7 @@ import { IconButton } from "../../ui"
 import { useGuide } from "./context"
 import { EditorFrame, LINE, PADDING, rowsOf } from "./EditorBlock"
 import { enter, serverOf, type LspStatus } from "./lsp"
-import { applyTheme, editor, lineOf, modelFor, onOpen } from "./monaco"
+import { applyTheme, editor, lineOf, modelRead, onOpen, putBack, wasKept, wasTyped } from "./monaco"
 
 const FONT = '"JetBrains Mono Variable", "Symbols Nerd Font Mono", monospace'
 /** How long after the last key what was typed is kept. */
@@ -80,7 +80,7 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
   const { root, path } = spec.file
   const first = spec.lines?.start ?? null
   const last = spec.lines?.end ?? null
-  // The file as first read, for its model's text; and the caller's `onSaved` as it is now.
+  // The file as read when this editor was made, for its model's text; and the caller's `onSaved` as it is now.
   const read = useRef(file.content)
   const saved = useRef(onSaved)
   useEffect(() => {
@@ -92,7 +92,8 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
     if (el === null) return undefined
     enter({ host, subject })
     applyTheme()
-    const own = modelFor({ uri, language, content: read.current })
+    // Its file's model, with the file as just read; what was typed in it before and isn't kept yet stays (`waits`).
+    const { model: own, waits } = modelRead({ uri, language, content: read.current })
     const instance = editor.create(el, {
       model: own,
       readOnly: !typing,
@@ -142,8 +143,10 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
     const pending: { cancel: (() => void) | null } = { cancel: null }
     const save = () => {
       pending.cancel = null
+      const version = own.getVersionId()
       void runExit(callRpc(host, "learning.saveFile", { id: subject, file: { root, path }, content: own.getValue() })).then((exit) => {
         if (Exit.isSuccess(exit)) {
+          wasKept(own, version)
           setEdited(exit.value.edited)
           setError(null)
           saved.current()
@@ -152,10 +155,14 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
     }
     const typed = own.onDidChangeContent(() => {
       setLines(own.getLineCount())
-      if (!typing) return
+      // The file's text put in it (read again, or reset) isn't the user's to keep.
+      if (!typing || !wasTyped(own)) return
       pending.cancel?.()
       pending.cancel = after(SAVE_AFTER, save)
     })
+    // What was typed before this editor was there (on a page left a moment ago) isn't known to be kept: kept now, which
+    // also says whether it's a copy.
+    if (waits && typing) save()
     return () => {
       // What waits to be kept is kept now.
       if (pending.cancel !== null) {
@@ -180,8 +187,8 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
   const reset = () => {
     void runExit(callRpc(host, "learning.resetFile", { id: subject, file: { root, path } })).then((exit) => {
       if (!Exit.isSuccess(exit)) return setError(exitError(exit) ?? "Your copy wasn't dropped")
-      // Its text is the file's again (which the save that follows finds to need no copy).
-      view.current?.own.setValue(exit.value.content)
+      // Its text is the file's again.
+      if (view.current !== null) putBack(view.current.own, exit.value.content)
       setEdited(false)
       return setError(null)
     })
