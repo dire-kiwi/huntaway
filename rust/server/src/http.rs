@@ -75,7 +75,7 @@ async fn ui(State(server): State<Arc<Server>>, request: Request) -> Response {
             .into_response();
     }
     crate::ui::serve(
-        &server.config.ui_dir,
+        &server.config.ui_root(),
         request.method(),
         &url,
         request.headers(),

@@ -9,7 +9,7 @@ use crate::columns::bit;
 
 /// A `pens` row: every column, and how many tasks (not review threads) are in it, worked out as the TypeScript's
 /// `task_count` (ignored by writes).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PenRow {
     pub id: String,
     pub profile_id: String,
@@ -81,6 +81,17 @@ pub fn of_profile(conn: &Connection, profile_id: &str) -> Result<Vec<PenRow>> {
     ))?;
     let rows = statement
         .query_map([profile_id], PenRow::from_row)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// Every pen, by profile and tab order (`PenRepo.all`).
+pub fn all(conn: &Connection) -> Result<Vec<PenRow>> {
+    let mut statement = conn.prepare_cached(&format!(
+        "{SELECT} ORDER BY p.profile_id, p.position, p.created_at"
+    ))?;
+    let rows = statement
+        .query_map([], PenRow::from_row)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows)
 }

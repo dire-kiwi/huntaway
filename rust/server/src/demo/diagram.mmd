@@ -1,0 +1,11 @@
+---
+title: A task's way across the board
+---
+flowchart TD
+    todo["To do"] -->|Start| progress["In progress"]
+    progress -->|"the agent asks"| attention["Needs attention"]
+    attention -->|"you reply"| progress
+    progress -->|"turn ends"| review["In review"]
+    review -->|"you ask for changes"| progress
+    review -->|"you approve"| merge["Ready for merge"]
+    merge -->|"the agent merges"| done["Done"]

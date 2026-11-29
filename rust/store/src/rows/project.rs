@@ -7,8 +7,8 @@ use super::{insert_sql, update_sql};
 use crate::Result;
 use crate::columns::{bit, json, json_or, nullable_bit, to_json, to_json_or};
 
-/// A `projects` row: every column.
-#[derive(Debug, Clone, PartialEq)]
+/// A `projects` row: every column. It serializes as its columns by name, as [`super::task::TaskRow`] does.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ProjectRow {
     pub id: String,
     pub profile_id: String,
@@ -280,6 +280,36 @@ pub fn list(conn: &Connection, profile_id: &str) -> Result<Vec<ProjectRow>> {
         .query_map([profile_id], ProjectRow::from_row)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows)
+}
+
+/// A profile's projects, archived ones too, oldest first (how `TaskRefs` looks a key up).
+pub fn by_age(conn: &Connection, profile_id: &str) -> Result<Vec<ProjectRow>> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {} FROM projects WHERE profile_id = ?1 ORDER BY created_at",
+        COLUMNS.join(", ")
+    ))?;
+    let rows = statement
+        .query_map([profile_id], ProjectRow::from_row)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// Every project's key, by id.
+pub fn keys(conn: &Connection) -> Result<std::collections::HashMap<String, String>> {
+    let mut statement = conn.prepare_cached("SELECT id, key FROM projects")?;
+    let rows = statement
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// Takes the project's next task number (`TaskRepo.nextNumber`): numbers are kept on the project so none is reused.
+pub fn take_number(conn: &Connection, id: &str) -> Result<i64> {
+    Ok(conn
+        .prepare_cached(
+            "UPDATE projects SET next_number = next_number + 1 WHERE id = ?1 RETURNING next_number - 1 AS n",
+        )?
+        .query_row([id], |r| r.get(0))?)
 }
 
 pub fn get(conn: &Connection, id: &str) -> Result<Option<ProjectRow>> {

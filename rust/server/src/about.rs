@@ -5,8 +5,8 @@ use std::path::Path;
 
 use huntaway_protocol::host::{CAPABILITIES, Health, Host, HostInfo, PROTOCOL, ServerStatus};
 
-use crate::config::{Config, VERSION};
-use crate::identity::Identity;
+use huntaway_platform::config::{ServerConfig, VERSION};
+use huntaway_platform::identity::Identity;
 
 pub struct About {
     pub health: Health,
@@ -17,7 +17,7 @@ pub struct About {
 }
 
 impl About {
-    pub fn new(config: &Config, identity: &Identity) -> About {
+    pub fn new(config: &ServerConfig, identity: &Identity) -> About {
         let commit = config
             .source_dir
             .as_deref()
@@ -51,7 +51,7 @@ impl About {
             role: Some("projects".into()),
             data_dir: config.data_dir.display().to_string(),
             hostname: identity.host_name.clone(),
-            home: config.home.as_ref().map(|h| h.display().to_string()),
+            home: Some(config.home.display().to_string()),
         };
         About {
             health,

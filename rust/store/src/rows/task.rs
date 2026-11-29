@@ -13,8 +13,9 @@ use super::{insert_sql, update_sql};
 use crate::Result;
 use crate::columns::{bit, json, json_or, to_json, to_json_or};
 
-/// A `tasks` row: every column, in table order.
-#[derive(Debug, Clone, PartialEq)]
+/// A `tasks` row: every column, in table order. It serializes as its columns by name, JSON columns as their values: the
+/// wire `Task` is read from that (in huntaway-server).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct TaskRow {
     // identity and placement
     pub id: String,
@@ -496,6 +497,124 @@ pub fn all(conn: &Connection) -> Result<Vec<TaskRow>> {
     Ok(rows)
 }
 
+fn query(conn: &Connection, filter: &str, params: impl rusqlite::Params) -> Result<Vec<TaskRow>> {
+    let mut statement = conn.prepare_cached(&select(filter))?;
+    let rows = statement
+        .query_map(params, TaskRow::from_row)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// The tasks the board's snapshot has (`Board.snapshot`): every one but the routines of no project, by project and
+/// board order.
+pub fn on_board(conn: &Connection) -> Result<Vec<TaskRow>> {
+    query(
+        conn,
+        "WHERE (project_id IS NOT NULL OR task_type IS NOT 'routine') ORDER BY project_id, position, created_at",
+        [],
+    )
+}
+
+/// A profile's tasks across its projects and none (`TaskRepo.list` `ByProfile`): no review threads, routines, pens
+/// threads or pen threads, and the assistant only with `assistant`.
+pub fn of_profile(conn: &Connection, profile_id: &str, assistant: bool) -> Result<Vec<TaskRow>> {
+    query(
+        conn,
+        "WHERE profile_id = ?1 AND kind = 'task' AND (?2 OR task_type IS NOT 'assistant')
+           AND task_type IS NOT 'routine' AND task_type IS NOT 'pens' AND task_type IS NOT 'pen'
+         ORDER BY project_id, position",
+        params![profile_id, assistant],
+    )
+}
+
+/// A profile's tasks in no project (`TaskRepo.list` `Projectless`): no routines; the assistant, the pens thread and
+/// pen threads only when asked for.
+pub fn projectless(
+    conn: &Connection,
+    profile_id: &str,
+    assistant: bool,
+    pens: bool,
+    pen_threads: bool,
+) -> Result<Vec<TaskRow>> {
+    query(
+        conn,
+        "WHERE profile_id = ?1 AND project_id IS NULL AND kind = 'task'
+           AND (?2 OR task_type IS NOT 'assistant') AND task_type IS NOT 'routine'
+           AND (?3 OR task_type IS NOT 'pens') AND (?4 OR task_type IS NOT 'pen')
+         ORDER BY position",
+        params![profile_id, assistant, pens, pen_threads],
+    )
+}
+
+/// Which family of a profile's tasks in no project a key letter names (`TaskRefs.onBoard`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// `G-n`: group tasks.
+    Group,
+    /// `S-n`: scratch tasks, the pens thread and pen threads, learning threads.
+    Scratch,
+    /// `A-n`: the assistant and its routines.
+    Assistant,
+}
+
+/// The task numbered `number` (compared as JavaScript's `Number`) among a profile's tasks in no project of `family`.
+pub fn numbered_projectless(
+    conn: &Connection,
+    profile_id: &str,
+    family: Family,
+    number: f64,
+) -> Result<Option<TaskRow>> {
+    let which = match family {
+        Family::Group => "group_name IS NOT NULL",
+        Family::Scratch => "task_type IN ('scratch', 'pens', 'pen', 'learning')",
+        Family::Assistant => "task_type IN ('assistant', 'routine')",
+    };
+    let found = query(
+        conn,
+        &format!(
+            "WHERE profile_id = ?1 AND project_id IS NULL AND kind = 'task' AND {which} AND number = ?2"
+        ),
+        params![profile_id, number],
+    )?;
+    Ok(found.into_iter().next())
+}
+
+/// The task numbered `number` of a project, the first in board order if two have it.
+pub fn numbered(conn: &Connection, project_id: &str, number: f64) -> Result<Option<TaskRow>> {
+    let found = query(
+        conn,
+        "WHERE project_id = ?1 AND kind = 'task' AND number = ?2 ORDER BY position, created_at LIMIT 1",
+        params![project_id, number],
+    )?;
+    Ok(found.into_iter().next())
+}
+
+/// The next number of a task in no project of `family` (the profile's highest and one; a deleted highest number is
+/// used again, as `TaskRepo.nextNumber` does).
+pub fn next_projectless_number(conn: &Connection, profile_id: &str, family: Family) -> Result<i64> {
+    let which = match family {
+        Family::Group => "group_name IS NOT NULL",
+        Family::Scratch => "task_type IN ('scratch', 'pens', 'pen', 'learning')",
+        Family::Assistant => "task_type IN ('assistant', 'routine')",
+    };
+    Ok(conn.query_row(
+        &format!(
+            "SELECT COALESCE(MAX(number), 0) + 1 AS n FROM tasks WHERE profile_id = ?1 AND project_id IS NULL AND kind = 'task' AND {which}"
+        ),
+        [profile_id],
+        |r| r.get(0),
+    )?)
+}
+
+/// Where a new task goes in its column: after the last (`TaskRepo.endPosition`).
+pub fn end_position(conn: &Connection, project_id: Option<&str>, status: Status) -> Result<f64> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT COALESCE(MAX(position), 0) + 1 AS n FROM tasks WHERE project_id IS ?1 AND status = ?2 AND kind = 'task'",
+        )?
+        .query_row(params![project_id, status], |r| r.get(0))?)
+}
+
 pub fn insert(conn: &Connection, task: &TaskRow) -> Result<()> {
     task.write(conn, &insert_sql("tasks", COLUMNS))
 }
@@ -552,19 +671,34 @@ pub fn queued(conn: &Connection, task_id: &str) -> Result<Vec<QueueRow>> {
         "SELECT seq, task_id, text, source, automation_run_id, hops, created_at FROM task_queue WHERE task_id = ?1 ORDER BY seq",
     )?;
     let rows = statement
-        .query_map([task_id], |row| {
-            Ok(QueueRow {
-                seq: row.get("seq")?,
-                task_id: row.get("task_id")?,
-                text: row.get("text")?,
-                source: row.get("source")?,
-                automation_run_id: row.get("automation_run_id")?,
-                hops: row.get("hops")?,
-                created_at: row.get("created_at")?,
-            })
-        })?
+        .query_map([task_id], queue_row)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows)
+}
+
+fn queue_row(row: &Row) -> rusqlite::Result<QueueRow> {
+    Ok(QueueRow {
+        seq: row.get("seq")?,
+        task_id: row.get("task_id")?,
+        text: row.get("text")?,
+        source: row.get("source")?,
+        automation_run_id: row.get("automation_run_id")?,
+        hops: row.get("hops")?,
+        created_at: row.get("created_at")?,
+    })
+}
+
+/// Every task's queue, by task, each in order: for reading many tasks at once.
+pub fn all_queued(conn: &Connection) -> Result<std::collections::HashMap<String, Vec<QueueRow>>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT seq, task_id, text, source, automation_run_id, hops, created_at FROM task_queue ORDER BY task_id, seq",
+    )?;
+    let mut by_task: std::collections::HashMap<String, Vec<QueueRow>> = Default::default();
+    for row in statement.query_map([], queue_row)? {
+        let row = row?;
+        by_task.entry(row.task_id.clone()).or_default().push(row);
+    }
+    Ok(by_task)
 }
 
 /// Queues a message (its `seq` is the table's next).
@@ -621,22 +755,38 @@ pub fn steers(conn: &Connection, task_id: &str) -> Result<Vec<SteerRow>> {
           WHERE task_id = ?1 ORDER BY seq",
     )?;
     let rows = statement
-        .query_map([task_id], |row| {
-            Ok(SteerRow {
-                id: row.get("id")?,
-                seq: row.get("seq")?,
-                task_id: row.get("task_id")?,
-                run_id: row.get("run_id")?,
-                text: row.get("text")?,
-                source: row.get("source")?,
-                automation_run_id: row.get("automation_run_id")?,
-                hops: row.get("hops")?,
-                written: bit(row, "written")?,
-                created_at: row.get("created_at")?,
-            })
-        })?
+        .query_map([task_id], steer_row)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows)
+}
+
+fn steer_row(row: &Row) -> rusqlite::Result<SteerRow> {
+    Ok(SteerRow {
+        id: row.get("id")?,
+        seq: row.get("seq")?,
+        task_id: row.get("task_id")?,
+        run_id: row.get("run_id")?,
+        text: row.get("text")?,
+        source: row.get("source")?,
+        automation_run_id: row.get("automation_run_id")?,
+        hops: row.get("hops")?,
+        written: bit(row, "written")?,
+        created_at: row.get("created_at")?,
+    })
+}
+
+/// Every task's steers, by task, each in order of sending: for reading many tasks at once.
+pub fn all_steers(conn: &Connection) -> Result<std::collections::HashMap<String, Vec<SteerRow>>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT id, seq, task_id, run_id, text, source, automation_run_id, hops, written, created_at FROM task_steers
+          ORDER BY task_id, seq",
+    )?;
+    let mut by_task: std::collections::HashMap<String, Vec<SteerRow>> = Default::default();
+    for row in statement.query_map([], steer_row)? {
+        let row = row?;
+        by_task.entry(row.task_id.clone()).or_default().push(row);
+    }
+    Ok(by_task)
 }
 
 /// Adds a steer after the task's others, not yet written (`TaskRepo.addSteer`).

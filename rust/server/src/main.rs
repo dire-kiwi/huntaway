@@ -1,15 +1,26 @@
 //! `huntaway-rs`: Huntaway's server in Rust (HE-141), for the same clients as the TS server (apps/server): the web
-//! UI, `huntaway rpc`, the phone app and other hosts. `huntaway-rs [serve] [flags]` serves a data folder the TS server
-//! made, with the same flags, environment, ready line, token rules and HTTP edge (docs/plan/06-server.md, The CLI,
-//! Startup). It reads the board and changes nothing yet.
+//! UI, `huntaway rpc`, the phone app and other hosts. `huntaway-rs [serve] [flags]` serves a data folder (a TS server's,
+//! or a new one, made as the TS server makes it) with the same flags, environment, ready line, token rules and HTTP
+//! edge (docs/plan/06-server.md, The CLI, Startup).
+//!
+//! The composition root: what `serve` builds, in the order `Main.ts` builds its layers. The import guard and the data
+//! folder; the identity; the database, migrated (with the backup before); the boards `--demo` and `--profile` ask for;
+//! then the RPC server over the board's reads, and the HTTP edge.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 
-use huntaway_server::config::{Config, ServeFlags, VERSION};
-use huntaway_server::identity::Identity;
-use huntaway_server::{about, db, http, rpc};
+use huntaway_platform::config::{ServeFlags, ServerConfig, VERSION};
+use huntaway_platform::db::Db;
+use huntaway_platform::events::Events;
+use huntaway_platform::identity::Identity;
+use huntaway_platform::lag::Lag;
+use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
+use huntaway_server::board::Board;
+use huntaway_server::seed::Seeder;
+use huntaway_server::{http, rpc};
 
 #[derive(Parser)]
 #[command(
@@ -33,18 +44,30 @@ enum Command {
     Token {
         /// The board's data folder (default ~/.local/share/huntaway-effect)
         #[arg(long, env = "HUNTAWAY_DATA_DIR")]
-        data_dir: Option<std::path::PathBuf>,
+        data_dir: Option<PathBuf>,
         /// Print the hub token instead
         #[arg(long)]
         hub: bool,
     },
     /// Print the RPC methods this server answers
     Methods,
-}
-
-/// A log line as the TS server writes one: `2026-11-29T09:29:04.022Z  INFO server: …`.
-fn log(level: &str, message: &str) {
-    println!("{}  {level} server: {message}", about::now_iso());
+    /// Make the test board of `scripts/test-server.sh --seed` in a data folder no server runs on: an agent config
+    /// "test", a "test" profile on it and a project "Test" (key TES) on REPO. Prints the profile and project as the
+    /// script's HUNTAWAY_TEST_* lines.
+    #[command(hide = true)]
+    Seed {
+        #[arg(long)]
+        data_dir: PathBuf,
+        /// The project's folder (made a repository with a first commit if it isn't there)
+        #[arg(long)]
+        repo: PathBuf,
+        /// The agent config's Claude config folder
+        #[arg(long)]
+        config_dir: String,
+        /// The profile's default model
+        #[arg(long, default_value = "haiku")]
+        model: String,
+    },
 }
 
 fn main() {
@@ -58,9 +81,15 @@ fn main() {
         Some(Command::Serve(flags)) => serve(*flags),
         Some(Command::Token { data_dir, hub }) => token(data_dir, hub),
         Some(Command::Methods) => {
-            rpc::method_names().for_each(|m| println!("{m}"));
+            rpc::method_names().iter().for_each(|m| println!("{m}"));
             Ok(())
         }
+        Some(Command::Seed {
+            data_dir,
+            repo,
+            config_dir,
+            model,
+        }) => seed(data_dir, repo, config_dir, model),
     };
     if let Err(reason) = result {
         eprintln!("huntaway: {reason}");
@@ -68,16 +97,19 @@ fn main() {
     }
 }
 
-fn token(data_dir: Option<std::path::PathBuf>, hub: bool) -> Result<(), String> {
-    #[derive(Parser)]
-    struct Defaults {
-        #[command(flatten)]
-        flags: ServeFlags,
-    }
-    let mut flags = Defaults::parse_from(["huntaway-rs"]).flags;
+fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("can't start the runtime: {e}"))
+}
+
+fn token(data_dir: Option<PathBuf>, hub: bool) -> Result<(), String> {
+    let mut flags = ServeFlags::defaults();
     flags.data_dir = data_dir.or(flags.data_dir);
-    let config = Config::from_flags(flags)?;
-    let identity = Identity::load(&config)?;
+    let config = ServerConfig::from_flags(flags).map_err(|e| e.0)?;
+    let data = DataDir::open(&config.data_dir).map_err(|e| StartupError::from(e).0)?;
+    let identity = Identity::load(&data, &config).map_err(|e| e.0)?;
     println!(
         "{}",
         if hub {
@@ -89,72 +121,114 @@ fn token(data_dir: Option<std::path::PathBuf>, hub: bool) -> Result<(), String> 
     Ok(())
 }
 
+fn seed(data_dir: PathBuf, repo: PathBuf, config_dir: String, model: String) -> Result<(), String> {
+    logging::init();
+    runtime()?.block_on(async move {
+        let data = DataDir::open(&data_dir).map_err(|e| StartupError::from(e).0)?;
+        let events = Arc::new(Events::new());
+        let (db, _) = Db::open(&data, events, false, &mut |_| {}).map_err(|e| e.0)?;
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| "/".into());
+        let seeder = Seeder::new(Arc::new(db), data, home);
+        let (profile, project) = seeder.test_board(&config_dir, &model, &repo).await?;
+        println!("export HUNTAWAY_TEST_PROFILE={profile}");
+        println!("export HUNTAWAY_TEST_PROJECT={project}");
+        println!("export HUNTAWAY_TEST_REPO={}", repo.display());
+        Ok(())
+    })
+}
+
 /// Resolves once the process that started this server as its supervisor has gone (apps/server/src/update/
 /// Supervisor.ts): with `HUNTAWAY_SUPERVISOR_PID` naming this process's parent, the server doesn't outlive it (bin/
 /// huntaway killed with SIGKILL, a test that panicked). Without it, never.
-async fn supervisor_gone() {
-    let supervisor = std::env::var("HUNTAWAY_SUPERVISOR_PID")
-        .ok()
-        .and_then(|p| p.parse::<u32>().ok());
-    match supervisor {
-        Some(pid) if pid > 1 && std::os::unix::process::parent_id() == pid => {
+async fn supervisor_gone(pid: Option<u32>) {
+    match pid {
+        Some(pid) => {
             let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
             while std::os::unix::process::parent_id() == pid {
                 every.tick().await;
             }
         }
-        _ => std::future::pending().await,
+        None => std::future::pending().await,
     }
 }
 
 fn serve(flags: ServeFlags) -> Result<(), String> {
-    let config = Config::from_flags(flags)?;
-    let identity = Identity::load(&config)?;
-    let db = db::Db::open(&config.data_dir.join("board.db")).map_err(|e| match e {
-        db::Fail::Defect(d) => d,
-        db::Fail::Error(e) => format!("{e:?}"),
+    logging::init();
+    let config = ServerConfig::from_flags(flags).map_err(|e| e.0)?;
+    runtime()?.block_on(async move { run(config).await.map_err(|e| e.0) })
+}
+
+async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
+    // 1. Two servers never act as one host; the folder, made and resolved.
+    let data = DataDir::open(&config.data_dir)?;
+    config.data_dir = data.root.clone();
+    import_guard::check(&data)?;
+    let identity = Identity::load(&data, &config)?;
+    // 2. The database, brought up to this build's schema.
+    let events = Arc::new(Events::new());
+    let (db, _) = Db::open(&data, events.clone(), config.skip_db_backup, &mut |step| {
+        progress::print(&step)
     })?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("can't start the runtime: {e}"))?;
-    runtime.block_on(async move {
-        let address = format!("{}:{}", config.host, config.port);
-        let listener = tokio::net::TcpListener::bind(&address)
-            .await
-            .map_err(|e| format!("can't listen on {address}: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let server = Arc::new(rpc::Server::new(config, identity, db));
-        log(
-            "INFO",
-            &format!(
-                "listening on http://{}:{port} (host {}, data {})",
-                server.config.host,
-                server.identity.host_id,
-                server.config.data_dir.display()
-            ),
+    progress::print(&progress::start_step());
+    let db = Arc::new(db);
+    // 3. The boards asked for: the demo, then `--profile`'s; every profile's scratch folder.
+    let seeder = Seeder::new(db.clone(), data.clone(), config.home.clone());
+    if config.demo {
+        seeder.demo().await.map_err(StartupError)?;
+    }
+    seeder
+        .ensure_profiles(&config.profiles)
+        .map_err(StartupError)?;
+    seeder.profile_folders().map_err(StartupError)?;
+    let ui = config.ui_root();
+    if !ui.join("index.html").is_file() {
+        tracing::warn!(
+            "no built UI in {}/: run pnpm build, or give --ui-dir",
+            ui.display()
         );
-        // What the desktop shell and the test scripts read: `HUNTAWAY_READY {"port":…,"token":…}`, the token null when
-        // it was given.
-        let ready = serde_json::json!({
-            "port": port,
-            "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
-        });
-        println!("HUNTAWAY_READY {ready}");
-        let app = http::router(server);
-        let shutdown = async {
-            let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-                .expect("a TERM handler");
-            tokio::select! {
-                _ = term.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-                _ = supervisor_gone() => log("WARN", "the supervisor has gone; shutting down"),
-            }
-        };
+    }
+    let lag = Arc::new(Lag::new(config.lag_log_ms));
+    let _ticker = lag.spawn_ticker();
+    // 4. Listening.
+    let address = format!("{}:{}", config.host, config.port);
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| StartupError(e.to_string()))?
+        .port();
+    let supervisor = config.supervisor.as_ref().map(|s| s.pid);
+    let board = Board::new(db.clone(), Some(config.home.clone()));
+    let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    tracing::info!(
+        "listening on http://{}:{port} (host {}, data {})",
+        server.config.host,
+        server.identity.host_id,
+        server.config.data_dir.display()
+    );
+    // What the desktop shell and the test scripts read: `HUNTAWAY_READY {"port":…,"token":…}`, the token null when
+    // it was given.
+    let ready = serde_json::json!({
+        "port": port,
+        "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
+    });
+    println!("HUNTAWAY_READY {ready}");
+    let app = http::router(server);
+    let shutdown = async {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("a TERM handler");
         tokio::select! {
-            served = axum::serve(listener, app) => served.map_err(|e| e.to_string()),
-            // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
-            _ = shutdown => Ok(()),
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+            _ = supervisor_gone(supervisor) => tracing::warn!("the supervisor has gone; shutting down"),
         }
-    })
+    };
+    tokio::select! {
+        served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
+        // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
+        _ = shutdown => Ok(()),
+    }
 }
