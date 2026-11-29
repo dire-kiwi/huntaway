@@ -601,10 +601,11 @@ impl Areas {
             if let Some(p) = patch.pull_requests {
                 r.pull_requests = p;
             }
-            if let Some(w) = patch.watch_pull_requests {
-                if let Some(w) = store_json::WatchPullRequests::parse(w.as_str()) {
-                    r.watch_pull_requests = w;
-                }
+            if let Some(w) = patch
+                .watch_pull_requests
+                .and_then(|w| store_json::WatchPullRequests::parse(w.as_str()))
+            {
+                r.watch_pull_requests = w;
             }
             if let Some(u) = pr_preview_url {
                 r.pr_preview_url = u;

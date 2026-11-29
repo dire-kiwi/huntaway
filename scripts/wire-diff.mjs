@@ -26,12 +26,17 @@
 //   method      the RPC's tag; payload its payload (default null)
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
 //   as          save the answer's value under this name for later cases' payloads: a string "$name.path[0].id" or
-//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer)
+//               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer). A stream's
+//               is the values of the chunks it took, in one list ("$watch[0].seq" is its first value's `seq`)
 //   stream      a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
 //               taken over HTTP, where both hosts answer only when the stream ends)
 //   transports  ["http"], ["ws"] or both
-//   ignore      more keys whose values are not compared, as the file's `ignore`
+//   ignore      more keys whose values are not compared, as the file's `ignore`; "<uuid>" among them has every
+//               UUID in a string read as "<uuid>" (the ids, and the folders named for them, a write makes on each host)
 //   known       a difference that's expected, and why: reported as known; fails once the two agree (drop it then)
+//
+// A string in a payload that starts with "<data-dir>" has it replaced by the host's own data folder, so a write can name
+// a path there (a new project's folder) that each host's answer then normalises back.
 //
 // What may differ between two hosts on copies of one folder is normalised before comparing: each host's data folder in
 // any string is "<data-dir>", and the values of the `ignore` keys are "…" (boot ids, start times, fibers). The rest is
@@ -233,10 +238,11 @@ function lookup(ref, saved) {
   return v
 }
 
-function fill(value, saved) {
+function fill(value, saved, dataDir) {
   if (typeof value === "string" && value.startsWith("$")) return lookup(value, saved)
-  if (Array.isArray(value)) return value.map((v) => fill(v, saved))
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved)]))
+  if (typeof value === "string" && value.startsWith("<data-dir>") && dataDir) return dataDir + value.slice("<data-dir>".length)
+  if (Array.isArray(value)) return value.map((v) => fill(v, saved, dataDir))
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved, dataDir)]))
   return value
 }
 
@@ -244,8 +250,13 @@ function fill(value, saved) {
 // rows that name the folder it was copied from (a project's repo_path, scratch_path, worktrees_root).
 const TEST_DATA_DIR = /\/[^\s"]*\/huntaway-test-[A-Za-z0-9]{6}(?![A-Za-z0-9])/g
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
 function normalize(value, ignore, dataDir) {
-  if (typeof value === "string") return (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
+  if (typeof value === "string") {
+    const s = (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
+    return ignore.has("<uuid>") ? s.replace(UUID, "<uuid>") : s
+  }
   if (Array.isArray(value)) return value.map((v) => normalize(v, ignore, dataDir))
   if (value && typeof value === "object")
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ignore.has(k) ? "…" : normalize(v, ignore, dataDir)]))
@@ -307,7 +318,7 @@ async function runAll(host, cases, transports) {
     for (const c of cases) {
       let payload
       try {
-        payload = fill(c.payload ?? null, saved)
+        payload = fill(c.payload ?? null, saved, host.dataDir)
       } catch (e) {
         answers.push({ name: c.name, transport: "-", dataDir: host.dataDir, error: e.message })
         continue
@@ -319,7 +330,7 @@ async function runAll(host, cases, transports) {
           const r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, ...r })
           if (c.as && !(c.as in saved)) {
-            const value = successValue(r.messages)
+            const value = c.stream ? r.messages.filter((m) => m?._tag === "Chunk").flatMap((m) => m.values) : successValue(r.messages)
             if (value !== undefined) saved[c.as] = value
           }
         } catch (e) {
