@@ -60,6 +60,7 @@ web-sys = { version = "0.3", features = [
   # G4.3: Mermaid's script, and its SVG read and written out as XML.
   "HtmlScriptElement",
   "DomParser",
+  "NodeList",
   "SupportedType",
   "XmlSerializer",
   "HtmlLinkElement",

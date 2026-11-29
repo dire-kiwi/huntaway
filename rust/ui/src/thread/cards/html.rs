@@ -23,85 +23,13 @@ use serde_json::json;
 use super::super::ThreadView;
 use super::super::model::{Call, field, number_of, str_of};
 use super::{id, t};
+use crate::documents::scripts::{FIT_FRAME, LINKS_IN_NEW_TABS, NO_WEB_RTC};
 use crate::frames::{self, FrameDoc, FrameEvent, frame};
 
-/// The board's scripts in a page's frame, as source (htmlFrame.ts' `noWebRtc` and `linksInNewTabs`, planTheme.ts'
-/// `fitFrame`, htmlPage.tsx' `escapeToBoard`), and the wheel sent on to the canvas under the frame (`wheelToBoard`,
-/// the GPUI page's own: the canvas doesn't see a wheel turned over a frame).
-const NO_WEB_RTC: &str = r##"function noWebRtc() {
-  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection"]) Reflect.deleteProperty(window, name)
-  window.trustedTypes?.createPolicy("default", { createHTML: (s) => s, createScript: (s) => s, createScriptURL: (s) => s })
-  const blobs = new Map()
-  const createObjectURL = URL.createObjectURL.bind(URL)
-  const revokeObjectURL = URL.revokeObjectURL.bind(URL)
-  URL.createObjectURL = (obj) => {
-    const url = createObjectURL(obj)
-    if (obj instanceof Blob) blobs.set(url, obj)
-    return url
-  }
-  URL.revokeObjectURL = (url) => {
-    blobs.delete(url)
-    revokeObjectURL(url)
-  }
-  const policy = 'self.trustedTypes?.createPolicy("default", { createHTML: (s) => s, createScript: (s) => s, createScriptURL: (s) => s });'
-  const PageWorker = Worker
-  window.Worker = class extends PageWorker {
-    constructor(url, options) {
-      const href = String(url)
-      const blob = options?.type === "module" ? undefined : blobs.get(href)
-      const own = blob ? createObjectURL(blob) : options?.type !== "module" && /^data:/i.test(href) ? href : null
-      const script = `${policy}\nimportScripts(decodeURIComponent("${own === null ? "" : encodeURIComponent(own)}"));`
-      super(own ? createObjectURL(new Blob([script], { type: "text/javascript" })) : url, options)
-    }
-  }
-}"##;
-
-const FIT_FRAME: &str = r##"function fitFrame() {
-  let last = -1
-  const post = () => {
-    const body = document.body
-    if (!body) return
-    const height = Math.max(body.scrollHeight, Math.ceil(body.getBoundingClientRect().height))
-    if (height === last) return
-    last = height
-    parent.postMessage({ iaHtmlHeight: height }, "*")
-  }
-  const sizes = new ResizeObserver(post)
-  const observe = (el) => [el, ...el.querySelectorAll("*")].forEach((e) => sizes.observe(e))
-  addEventListener("DOMContentLoaded", () => {
-    observe(document.body)
-    new MutationObserver((changes) => {
-      for (const c of changes) for (const n of c.addedNodes) if (n instanceof Element) observe(n)
-      post()
-    }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
-    post()
-  })
-  for (const type of ["load", "transitionend", "animationend"]) addEventListener(type, post)
-}"##;
-
-const LINKS_IN_NEW_TABS: &str = r##"function linksInNewTabs() {
-  const board = top
-  const ask = (url) => {
-    try {
-      board?.postMessage({ iaOpen: new URL(url, document.baseURI).href }, "*")
-    } catch {
-      /* not a URL */
-    }
-  }
-  addEventListener("click", (e) => {
-    if (e.defaultPrevented) return
-    const a = e.target instanceof Element ? e.target.closest("a[href], area[href]") : null
-    const href = a?.getAttribute("href")?.trim() ?? ""
-    if (!a || !href || href.startsWith("#") || /^javascript:/i.test(href)) return
-    e.preventDefault()
-    ask(href)
-  })
-  window.open = (url) => {
-    if (url) ask(String(url))
-    return null
-  }
-}"##;
-
+/// The board's scripts in a page's frame, as source: htmlFrame.ts' `noWebRtc` and `linksInNewTabs` and planTheme.ts'
+/// `fitFrame` (crate::documents::scripts, shared with a document's frame), htmlPage.tsx' `escapeToBoard`, and the wheel
+/// sent on to the canvas under the frame (`wheelToBoard`, the GPUI page's own: the canvas doesn't see a wheel turned
+/// over a frame).
 const ESCAPE_TO_BOARD: &str = r##"function escapeToBoard() {
   addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !e.defaultPrevented) parent.postMessage({ iaKey: "Escape" }, "*")
@@ -485,7 +413,10 @@ impl ThreadView {
             FrameEvent::Escape => return,
             FrameEvent::Hover(over) if !full => p.hovered = over,
             FrameEvent::Hover(_) => return,
-            FrameEvent::Board { .. } | FrameEvent::Plugin { .. } => return,
+            FrameEvent::Board { .. }
+            | FrameEvent::Plugin { .. }
+            | FrameEvent::Scroll(_)
+            | FrameEvent::Diagram { .. } => return,
         }
         cx.notify();
     }

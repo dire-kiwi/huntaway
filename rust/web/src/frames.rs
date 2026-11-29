@@ -285,6 +285,19 @@ impl WebFrames {
             self.send(scope, id, FrameEvent::Escape);
         } else if let Some(wheel) = get("iaWheel").dyn_ref::<js_sys::Array>() {
             self.wheel(scope, &id, wheel);
+        } else if let Some(y) = get("iaScroll").as_f64() {
+            self.send(scope, id, FrameEvent::Scroll(y as f32));
+        } else if let (Some(diagram), Some(source)) =
+            (get("iaDiagram").as_string(), get("source").as_string())
+        {
+            self.send(
+                scope,
+                id,
+                FrameEvent::Diagram {
+                    id: diagram,
+                    source,
+                },
+            );
         }
     }
 

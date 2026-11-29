@@ -115,6 +115,11 @@ pub enum FrameEvent {
         message: serde_json::Value,
         by_user: bool,
     },
+    /// `iaScroll`: where a document's page is scrolled to (htmlFrame.ts' `keepPlace`), to put it back after a reload.
+    Scroll(f32),
+    /// `iaDiagram`: a plan's `<ia-diagram>` asks the board to draw its Mermaid `source` (planTheme.ts' `iaDiagrams`);
+    /// the answer goes back to the frame under `id`.
+    Diagram { id: String, source: String },
 }
 
 /// Where a frame is drawn: window pixels.
@@ -316,6 +321,7 @@ pub fn frame(id: impl Into<SharedString>, doc: FrameDoc) -> FrameElement {
         doc,
         zoom: 1.,
         cutouts: Vec::new(),
+        window_cutouts: Vec::new(),
         style: gpui::StyleRefinement::default(),
     }
 }
@@ -327,6 +333,8 @@ pub struct FrameElement {
     zoom: f32,
     /// What's cut out of it: (top, right, width, height) from its top right corner.
     cutouts: Vec<(f32, f32, f32, f32)>,
+    /// What's cut out of it, in window pixels.
+    window_cutouts: Vec<Bounds<Pixels>>,
     style: gpui::StyleRefinement,
 }
 
@@ -341,6 +349,13 @@ impl FrameElement {
     /// GPUI draws over it).
     pub fn cutout_top_right(mut self, top: f32, right: f32, width: f32, height: f32) -> Self {
         self.cutouts.push((top, right, width, height));
+        self
+    }
+
+    /// Cuts `bounds` (window pixels: what GPUI draws over the frame, as last laid out) out of the frame, where it
+    /// overlaps it.
+    pub fn cutout(mut self, bounds: Bounds<Pixels>) -> Self {
+        self.window_cutouts.push(bounds);
         self
     }
 }
@@ -400,6 +415,12 @@ impl Element for FrameElement {
                     gpui::size(gpui::px(w), gpui::px(h)),
                 )
             })
+            .chain(
+                self.window_cutouts
+                    .iter()
+                    .map(|c| c.intersect(&bounds))
+                    .filter(|c| c.size.width > Pixels::ZERO && c.size.height > Pixels::ZERO),
+            )
             .collect();
         let at = FramePlace {
             bounds,

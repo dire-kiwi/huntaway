@@ -10,12 +10,20 @@
 //! copies the source instead. The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the
 //! composer (G3.5), in the Markdown's own 14px rather than the React one's 12.5px.
 
+pub mod scripts;
+
 use std::rc::Rc;
 
+use futures::future::LocalBoxFuture;
 use gpui::{
-    AnyElement, AnyView, App, ClipboardItem, Context, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, AnyView, App, Bounds, ClipboardItem, Context, IntoElement, ParentElement, Pixels,
+    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*,
+    px,
 };
+use huntaway_a11y::A11yExt as _;
+use huntaway_widgets::controls::{Button, open_link_bar};
+
+use crate::frames::{self, FrameDoc, FrameEvent, FrameScope};
 use huntaway_client::Client;
 use huntaway_client::query::QueryOptions;
 use huntaway_protocol::contracts::DocumentLabel;
@@ -170,7 +178,94 @@ pub struct DocumentView {
     thread: Option<huntaway_client::client::ThreadHandle>,
     show_reply: bool,
     reply: Option<gpui::Entity<huntaway_markdown::Markdown>>,
+    /// The document's page in its frame (`HtmlFrame`): the scope, the page as it was made for the content it shows
+    /// (made again only when that changes, as React sets `srcdoc` then), how many frames have been made (a new one
+    /// each time the preview is shown again, as React mounts one), and where the page was scrolled to (`iaScroll`).
+    frames: Rc<FrameScope>,
+    page: Option<(Rc<str>, SharedString)>,
+    frame_gen: u64,
+    framed: bool,
+    scroll: f32,
+    /// A link the page asked to open that didn't follow the user's own click in it: the user decides (`OpenLinkBar`).
+    asked: Option<String>,
+    /// How tall what floats over the bottom is (the reply, the row of buttons, the composer), as last drawn, and what
+    /// the frame was last told of it (`iaInset`).
+    overlay: Rc<std::cell::Cell<f32>>,
+    overlay_at: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+    inset_sent: f32,
+    /// A diagram as Mermaid drew it (`MermaidView`): for the source it's of, its SVG, the image of it, and why the
+    /// latest source didn't draw.
+    diagram: Diagram,
     _follow: Vec<gpui::Task<()>>,
+}
+
+/// [`DocumentView`]'s Mermaid diagram.
+#[derive(Default)]
+struct Diagram {
+    source: Option<String>,
+    svg: Option<String>,
+    image: Option<(std::sync::Arc<gpui::Image>, f32, f32)>,
+    error: Option<String>,
+    /// None fits it to the width (no wider than its own size).
+    zoom: Option<f32>,
+    /// The width of the box it's drawn in, as last drawn.
+    width: Rc<std::cell::Cell<f32>>,
+}
+
+/// What draws Mermaid in the page (rust/web's mermaid.js glue, `renderMermaid` and `withPlanDiagrams`): a diagram's
+/// SVG, an SVG's image (a PNG and its size in CSS pixels), and a plan with its diagrams baked in for its download.
+/// Without it (natively) a diagram shows its source.
+#[derive(Clone)]
+pub struct Mermaid {
+    pub svg: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
+    pub raster:
+        Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
+    pub bake: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
+}
+
+thread_local! {
+    static MERMAID: std::cell::RefCell<Option<Mermaid>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Sets what draws Mermaid in the page (rust/web).
+pub fn set_mermaid(m: Mermaid) {
+    MERMAID.with(|x| *x.borrow_mut() = Some(m));
+}
+
+fn mermaid() -> Option<Mermaid> {
+    MERMAID.with(|x| x.borrow().clone())
+}
+
+/// An SVG as an image's address (`diagramImage`): an image, so it can't run scripts.
+pub fn diagram_image(svg: &str) -> String {
+    format!(
+        "data:image/svg+xml;charset=utf-8,{}",
+        huntaway_client::route::encode_component(svg)
+    )
+}
+
+/// The width a Mermaid SVG is drawn at, from its viewBox (`svgWidth`).
+pub fn svg_width(svg: &str) -> Option<f32> {
+    let at = svg.find("viewBox=\"")? + 9;
+    let rest = &svg[at..];
+    let nums: Vec<f32> = rest[..rest.find('"')?]
+        .split([' ', ','])
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    nums.get(2).copied().filter(|w| *w > 0.)
+}
+
+/// The zooms a diagram steps through (`ZOOMS`).
+const ZOOMS: [f32; 8] = [0.25, 0.5, 0.75, 1., 1.5, 2., 3., 4.];
+
+/// The zoom after `now`, up (`dir` 1) or down (-1), if there's one.
+pub fn zoom_step(now: f32, dir: i32) -> Option<f32> {
+    if dir > 0 {
+        ZOOMS.iter().copied().find(|z| *z > now + 0.01)
+    } else {
+        ZOOMS.iter().rev().copied().find(|z| *z < now - 0.01)
+    }
 }
 
 impl DocumentView {
@@ -210,6 +305,15 @@ impl DocumentView {
                 }
             }
         }));
+        let (frames, mut events) = FrameScope::new(cx);
+        follow.push(cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            while let Some((_, event)) = events.next().await {
+                if this.update(cx, |d, cx| d.frame_event(event, cx)).is_err() {
+                    return;
+                }
+            }
+        }));
         DocumentView {
             client,
             host,
@@ -225,7 +329,147 @@ impl DocumentView {
             thread,
             show_reply: false,
             reply: None,
+            frames,
+            page: None,
+            frame_gen: 0,
+            framed: false,
+            scroll: 0.,
+            asked: None,
+            overlay: Rc::new(std::cell::Cell::new(0.)),
+            overlay_at: Rc::new(std::cell::Cell::new(None)),
+            inset_sent: 0.,
+            diagram: Diagram::default(),
             _follow: follow,
+        }
+    }
+
+    /// The id of the document's frame now.
+    fn frame_id(&self) -> SharedString {
+        SharedString::from(format!("doc-{}-{}", self.task_id, self.frame_gen))
+    }
+
+    /// What the document's page says (`HtmlFrame`'s `onMessage`): where it's scrolled to, a link it asks to open (after
+    /// some input of the user's), a diagram for the board to draw.
+    fn frame_event(&mut self, event: FrameEvent, cx: &mut Context<Self>) {
+        match event {
+            FrameEvent::Scroll(y) => self.scroll = y,
+            FrameEvent::Open { url, .. } => {
+                self.asked = Some(url);
+                cx.notify();
+            }
+            FrameEvent::Diagram { id, source } => {
+                let Some(m) = mermaid() else { return };
+                let (frames, frame) = (self.frames.clone(), self.frame_id());
+                let drawing = (m.svg)(source);
+                cx.spawn(async move |_, _| {
+                    let answer = match drawing.await {
+                        Ok(svg) => json!({
+                            "iaDiagram": id,
+                            "image": diagram_image(&svg),
+                            "width": svg_width(&svg),
+                        }),
+                        Err(error) => json!({ "iaDiagram": id, "error": error }),
+                    };
+                    frames.post(&frame, &answer);
+                })
+                .detach();
+            }
+            _ => {}
+        }
+    }
+
+    /// The page in the frame for `content` (`frameDoc` of the plan in its theme, or of the page as it is): made once for
+    /// each content, with where it was scrolled to and the room at its bottom as they were then.
+    fn page_for(&mut self, content: &str, themed: bool, inset: f32) -> SharedString {
+        if let Some((c, page)) = &self.page
+            && &**c == content
+        {
+            return page.clone();
+        }
+        let html = if themed {
+            scripts::themed_plan(content, true, true)
+        } else {
+            content.to_owned()
+        };
+        let page = SharedString::from(scripts::frame_doc(
+            &html,
+            self.scroll,
+            inset,
+        ));
+        self.page = Some((Rc::from(content), page.clone()));
+        page
+    }
+
+    /// Draws the diagram of `source` (once for each source); the last one that drew stays under the error of a source
+    /// that doesn't.
+    fn draw_diagram(&mut self, source: &str, cx: &mut Context<Self>) {
+        if self.diagram.source.as_deref() == Some(source) {
+            return;
+        }
+        self.diagram.source = Some(source.to_owned());
+        let Some(m) = mermaid() else {
+            self.diagram.error = Some("Mermaid isn't in this build of the board".into());
+            return;
+        };
+        let (drawing, key) = ((m.svg)(source.to_owned()), source.to_owned());
+        cx.spawn(async move |this, cx| {
+            let drawn = drawing.await;
+            let image = match &drawn {
+                Ok(svg) => Some((m.raster)(svg.clone()).await),
+                Err(_) => None,
+            };
+            let _ = this.update(cx, |d, cx| {
+                if d.diagram.source.as_deref() != Some(key.as_str()) {
+                    return;
+                }
+                match (drawn, image) {
+                    (Ok(svg), Some(Ok((png, w, h)))) => {
+                        d.diagram.svg = Some(svg);
+                        d.diagram.image = Some((
+                            std::sync::Arc::new(gpui::Image::from_bytes(
+                                gpui::ImageFormat::Png,
+                                png,
+                            )),
+                            w,
+                            h,
+                        ));
+                        d.diagram.error = None;
+                    }
+                    (Ok(_), Some(Err(e))) | (Err(e), _) => d.diagram.error = Some(e),
+                    (Ok(_), None) => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Downloads the document (`downloadDocument`): a plan in its theme with its diagrams baked in, else as it is.
+    fn download(&self, content: String, themed: bool, cx: &mut Context<Self>) {
+        let (_, _, file) = info(self.label);
+        let mime = if self.label == DocumentLabel::Diagram {
+            "text/plain"
+        } else {
+            "text/html"
+        };
+        match mermaid().filter(|_| themed) {
+            Some(m) => {
+                let baking = (m.bake)(scripts::themed_plan(&content, false, false));
+                cx.spawn(async move |_, cx| {
+                    if let Ok(html) = baking.await {
+                        let _ = cx.update(|cx| frames::download(cx, file, mime, &html));
+                    }
+                })
+                .detach();
+            }
+            None => {
+                let page = if themed {
+                    scripts::themed_plan(&content, false, false)
+                } else {
+                    content
+                };
+                frames::download(cx, file, mime, &page);
+            }
         }
     }
 
@@ -264,6 +508,13 @@ impl DocumentView {
     ) -> AnyElement {
         let (name, glyph, _) = info(self.label);
         let this = cx.entity().downgrade();
+        let themed = self.label == DocumentLabel::Plan
+            && doc
+                .and_then(|d| d.content.as_deref())
+                .is_some_and(|c| !is_whole_page(c));
+        let svg = (self.label == DocumentLabel::Diagram)
+            .then(|| self.diagram.svg.clone())
+            .flatten();
         let versions = doc.map(|d| d.versions.clone()).unwrap_or_default();
         let latest = versions.last().map(|v| v.version);
         let current = doc.and_then(|d| d.version);
@@ -334,12 +585,16 @@ impl DocumentView {
                             .hover(|s| s.text_color(theme::fg()))
                     }
                 })
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name(label),
+                ))
                 .child(icon(
                     glyph,
                     12.,
                     if lit { theme::fg() } else { theme::muted() },
                 ))
                 .child(huntaway_a11y::text(label))
+                .child(huntaway_a11y::close())
                 .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |d, cx| {
                         d.source = on;
@@ -418,20 +673,33 @@ impl DocumentView {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
                             }),
                     )
-                    .child(
+                    .child({
+                        let this = this.clone();
                         IconButton::new("doc-download", Icon::Download, 13.)
                             .title(format!("Download {file}"))
                             .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(download.clone()))
-                            }),
-                    )
+                                let _ = this.update(cx, |d, cx| {
+                                    d.download(download.clone(), themed, cx)
+                                });
+                            })
+                    })
+                    .children(svg.clone().map(|svg| {
+                        Button::new("doc-svg")
+                            .small()
+                            .ghost()
+                            .label("SVG")
+                            .title("Download the rendered diagram")
+                            .on_click(move |_, _, cx| {
+                                frames::download(cx, "diagram.svg", "image/svg+xml", &svg);
+                            })
+                    }))
             }))
             .into_any_element()
     }
 
     /// The document's body: loading, none yet, its source, or what GPUI can't draw of it yet.
     fn body(
-        &self,
+        &mut self,
         loaded: Loaded<Rc<TaskDocument>>,
         inset: f32,
         window: &mut Window,
@@ -478,6 +746,11 @@ impl DocumentView {
                 .into_any_element();
         };
         if self.source {
+            // The preview's frame goes, as React unmounts it.
+            if self.framed {
+                self.frames.remove(&self.frame_id());
+                self.framed = false;
+            }
             // `whitespace-pre-wrap leading-relaxed`, wrapped here and laid out a row at a time on Chromium's pixels:
             // GPUI rounds a 19.5px line to 19, which drifts a long source up half a pixel a line.
             let advance = f32::from(huntaway_widgets::text::text_width(
@@ -524,6 +797,12 @@ impl DocumentView {
                         .mono()
                         .text_px(12.)
                         .text_color(alpha(theme::fg(), 0.9))
+                        // The React page's `<pre>` of the source.
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Pre)
+                                .text(content.clone()),
+                        ))
+                        .child(huntaway_a11y::close())
                         .children(rows.into_iter().zip(boxes).map(|(row, (h, top))| {
                             div()
                                 .h(px(h))
@@ -535,50 +814,249 @@ impl DocumentView {
                 )
                 .into_any_element();
         }
-        let what = match self.label {
-            DocumentLabel::Diagram => {
-                "This diagram is drawn by Mermaid, which the GPUI board doesn't run yet."
-            }
-            _ => "This page is shown in a frame of its own, which the GPUI board doesn't draw yet.",
+        if self.label == DocumentLabel::Diagram {
+            return self.diagram_view(&content, inset, cx);
+        }
+        // A plan in the board's theme, with its components, unless it's a whole page of its own.
+        let themed = self.label == DocumentLabel::Plan && !is_whole_page(&content);
+        if !frames::available(cx) {
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(32.))
+                .pb(px(inset + 32.))
+                .text_px(13.)
+                .text_color(theme::muted())
+                .child(huntaway_a11y::text(
+                    "This page is shown in a frame, which only the board in a browser has.",
+                ))
+                .into_any_element();
+        }
+        if !self.framed {
+            // Shown again (after the source): a new frame, as React mounts one.
+            self.frames.remove(&self.frame_id());
+            self.frame_gen += 1;
+            self.framed = true;
+        }
+        let (name, ..) = info(self.label);
+        let title = match self.task_title(cx) {
+            Some(t) => format!("{name}: {t}"),
+            None => name.to_owned(),
         };
+        let floating = themed;
+        // Made once what floats over its bottom has been laid out, so the page leaves room for it from the start.
+        if floating && self.overlay_at.get().is_none() {
+            return div().size_full().into_any_element();
+        }
+        let page = self.page_for(&content, themed, inset);
+        let mut doc = FrameDoc::sandboxed(page, title);
+        doc.color_scheme = "".into();
+        let mut frame = frames::frame(self.frame_id(), doc).size_full();
+        // The composer's column takes the pointer (React's overlay is `pointer-events-none` but for it).
+        if floating && let Some(at) = self.overlay_at.get() {
+            let column = px(768.).min(at.size.width);
+            let top = at.origin.y + px(24.);
+            frame = frame.cutout(Bounds::new(
+                gpui::point(at.origin.x + (at.size.width - column) / 2., top),
+                gpui::size(column, (at.origin.y + at.size.height - top).max(px(0.))),
+            ));
+        }
+        div()
+            .size_full()
+            .bg(if themed {
+                theme::bg()
+            } else {
+                gpui::white().into()
+            })
+            .child(frame)
+            .into_any_element()
+    }
+
+    fn task_title(&self, cx: &App) -> Option<String> {
+        let _ = cx;
+        self.client
+            .board()
+            .get()
+            .tasks
+            .get(&self.task_id)
+            .map(|t| t.item.title.clone())
+    }
+
+    /// A Mermaid diagram (`MermaidView`): drawn by Mermaid and shown as an image (which can't run scripts), fitted to
+    /// the width or zoomed; while its source doesn't parse, the last one that did stays, faded, under the error.
+    fn diagram_view(&mut self, source: &str, inset: f32, cx: &mut Context<Self>) -> AnyElement {
+        self.draw_diagram(source, cx);
+        let d = &self.diagram;
         let this = cx.entity().downgrade();
+        let error = d.error.clone().map(|e| {
+            div()
+                .flex()
+                .flex_none()
+                .items_start()
+                .gap(px(12.))
+                .bg(alpha(theme::tw::red_500(), 0.1))
+                .px(px(12.))
+                .py(px(8.))
+                .text_px(12.)
+                .text_color(theme::tw::red_300())
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .mono()
+                        .text_px(11.5)
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Pre),
+                        ))
+                        .child(huntaway_a11y::text(e))
+                        .child(huntaway_a11y::close()),
+                )
+        });
+        let box_w = d.width.get();
+        let fit = |w: f32| if box_w > 0. { w.min(box_w - 48.) } else { w };
+        let image = d.image.clone().map(|(image, w, h)| {
+            let shown = match d.zoom {
+                None => fit(w),
+                Some(z) => w * z,
+            }
+            .max(1.);
+            let src = d.svg.as_deref().map(diagram_image).unwrap_or_default();
+            gpui::img(gpui::ImageSource::Image(image))
+                .flex_none()
+                .mx_auto()
+                .w(px(shown))
+                .h(px(shown * h / w.max(1.)))
+                .when(d.error.is_some(), |i| i.opacity(0.4))
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Img)
+                        .name("Diagram")
+                        .attr("src", src),
+                )
+        });
+        let drawing = d.image.is_none() && d.error.is_none();
+        let width = d.width.clone();
+        let me = this.clone();
+        let measure = gpui::canvas(
+            move |bounds, window, cx| {
+                let w = f32::from(bounds.size.width);
+                if (w - width.get()).abs() > 0.5 {
+                    width.set(w);
+                    let me = me.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = me.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let zoom_label = match d.zoom {
+            None => "Fit".to_owned(),
+            Some(z) => format!("{}%", (z * 100.).round() as i32),
+        };
+        let svg_w = d.image.as_ref().map(|(_, w, _)| *w);
+        let step = move |dir: i32| {
+            let this = this.clone();
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |d, cx| {
+                    let now = d.diagram.zoom.unwrap_or_else(|| {
+                        let bw = d.diagram.width.get() - 48.;
+                        match svg_w {
+                            Some(w) if w > 0. && bw > 0. => (bw / w).min(1.),
+                            _ => 1.,
+                        }
+                    });
+                    if let Some(next) = zoom_step(now, dir) {
+                        d.diagram.zoom = Some(next);
+                        cx.notify();
+                    }
+                });
+            }
+        };
+        let fit_this = cx.entity().downgrade();
+        let controls = d.image.is_some().then(|| {
+            div()
+                .absolute()
+                .right(px(12.))
+                .bottom(px(inset + 12.))
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(theme::line())
+                .bg(alpha(theme::panel(), 0.9))
+                .p(px(2.))
+                .text_px(11.5)
+                .text_color(theme::muted())
+                .child(
+                    IconButton::new("diagram-zoom-out", Icon::ZoomOut, 13.)
+                        .title("Zoom out")
+                        .on_click(step(-1)),
+                )
+                .child(
+                    div()
+                        .id("diagram-fit")
+                        .h(px(24.))
+                        .min_w(px(44.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .px(px(4.))
+                        .hover(|s| s.text_color(theme::fg()))
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                .title("Fit to the width"),
+                        ))
+                        .child(huntaway_a11y::text(zoom_label))
+                        .child(huntaway_a11y::close())
+                        .on_click(move |_, _, cx| {
+                            let _ = fit_this.update(cx, |d, cx| {
+                                d.diagram.zoom = None;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    IconButton::new("diagram-zoom-in", Icon::ZoomIn, 13.)
+                        .title("Zoom in")
+                        .on_click(step(1)),
+                )
+        });
         div()
             .size_full()
             .flex()
-            .items_center()
-            .justify_center()
-            .p(px(32.))
-            .pb(px(inset + 32.))
+            .flex_col()
+            .children(error)
             .child(
                 div()
-                    .max_w(px(448.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(12.))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(theme::line())
-                    .p(px(24.))
-                    .text_center()
-                    .text_px(13.)
-                    .line_height(px(19.5))
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text(what))
+                    .relative()
+                    .min_h_0()
+                    .flex_1()
+                    .child(measure)
                     .child(
                         div()
-                            .id("doc-show-source")
-                            .text_color(theme::accent())
-                            .hover(|s| s.underline())
-                            .child(huntaway_a11y::text("Show its source"))
-                            .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |d, cx| {
-                                    d.source = true;
-                                    cx.notify();
-                                });
+                            .id("diagram-box")
+                            .size_full()
+                            .overflow_scroll()
+                            .p(px(24.))
+                            .pb(px(inset + 24.))
+                            .flex()
+                            .flex_col()
+                            .children(image)
+                            .when(drawing, |d| {
+                                d.items_center()
+                                    .justify_center()
+                                    .child(spinner(16., theme::muted()))
                             }),
-                    ),
+                    )
+                    .children(controls),
             )
             .into_any_element()
     }
@@ -621,7 +1099,16 @@ impl Render for DocumentView {
         });
         let floating = !own_page;
         // Room to scroll clear of what floats over the bottom: the row of buttons and the composer.
-        let inset = if floating { 150. } else { 0. };
+        let inset = if floating {
+            self.overlay.get().round()
+        } else {
+            0.
+        };
+        // The page is told as that grows (`iaInset`); it was made with it.
+        if self.page.is_some() && (inset - self.inset_sent).abs() > 0.5 {
+            self.frames.post(&self.frame_id(), &json!({ "iaInset": inset }));
+        }
+        self.inset_sent = inset;
         let header = self.header(doc.as_deref(), running, cx);
         let body = self.body(loaded, inset, window, cx);
         let show = self.show_thread.clone();
@@ -707,6 +1194,15 @@ impl Render for DocumentView {
                         } else {
                             "Show the agent's last reply"
                         }))
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                .expanded(show_reply)
+                                .title(if show_reply {
+                                    "Hide the agent's last reply"
+                                } else {
+                                    "Show the agent's last reply"
+                                }),
+                        ))
                         .child(icon(
                             if show_reply {
                                 Icon::ChevronDown
@@ -717,6 +1213,7 @@ impl Render for DocumentView {
                             theme::muted(),
                         ))
                         .child(huntaway_a11y::text("Summary"))
+                        .child(huntaway_a11y::close())
                         .on_click(move |_, _, cx| {
                             let _ = toggle.update(cx, |d, cx| {
                                 d.show_reply = !d.show_reply;
@@ -742,7 +1239,54 @@ impl Render for DocumentView {
             .children(reply_box)
             .child(row)
             .child(self.composer.clone());
-        div()
+        // What floats over the bottom, as it's laid out: its height (the frame's room at its bottom) and where its
+        // column is (cut out of the frame, as React's overlay takes the pointer only there).
+        let (height, at, me) = (
+            self.overlay.clone(),
+            self.overlay_at.clone(),
+            cx.entity().downgrade(),
+        );
+        let measure = gpui::canvas(
+            move |bounds, window, cx| {
+                let h = f32::from(bounds.size.height);
+                let moved = at.get() != Some(bounds);
+                at.set(Some(bounds));
+                if (h - height.get()).abs() > 0.5 || moved {
+                    height.set(h);
+                    let me = me.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = me.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let asked = self.asked.clone().map(|url| {
+            let (open, done) = (url.clone(), cx.entity().downgrade());
+            let close = done.clone();
+            open_link_bar(
+                self.label.as_str(),
+                url,
+                move |_, _, cx| {
+                    cx.open_url(&open);
+                    let _ = done.update(cx, |d, cx| {
+                        d.asked = None;
+                        cx.notify();
+                    });
+                },
+                move |_, _, cx| {
+                    let _ = close.update(cx, |d, cx| {
+                        d.asked = None;
+                        cx.notify();
+                    });
+                },
+            )
+        });
+        let root = div()
             .relative()
             .size_full()
             .flex()
@@ -758,6 +1302,7 @@ impl Render for DocumentView {
                     .text_color(theme::tw::red_300())
                     .child(e)
             }))
+            .children(asked)
             .child(div().relative().min_h_0().flex_1().child(body))
             .map(|d| {
                 if floating {
@@ -773,12 +1318,21 @@ impl Render for DocumentView {
                                 linear_color_stop(theme::bg(), 0.6),
                                 linear_color_stop(alpha(theme::bg(), 0.), 1.),
                             ))
+                            .child(measure)
                             .child(overlay),
                     )
                 } else {
-                    d.child(div().flex_none().pt(px(8.)).child(overlay))
+                    d.child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .pt(px(8.))
+                            .child(measure)
+                            .child(overlay),
+                    )
                 }
-            })
+            });
+        self.frames.wrap(root)
     }
 }
 
