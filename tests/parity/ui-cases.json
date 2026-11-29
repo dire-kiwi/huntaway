@@ -36,10 +36,7 @@
     {
       "name": "stack.open",
       "path": "/",
-      "steps": [
-        "click role=tab[name=/Stack/]",
-        "wait New API fields on the card"
-      ],
+      "steps": ["click role=tab[name=/Stack/]", "wait New API fields on the card"],
       "query": {
         "pen": "Stack"
       },
@@ -51,10 +48,7 @@
     {
       "name": "pens.tab",
       "path": "/",
-      "steps": [
-        "click role=tab[name=/Release/]",
-        "wait Release thread"
-      ],
+      "steps": ["click role=tab[name=/Release/]", "wait Release thread"],
       "query": {
         "pen": "Release"
       },
@@ -66,10 +60,7 @@
     {
       "name": "graph",
       "path": "/",
-      "steps": [
-        "click Graph",
-        "wait Not linked to other tasks"
-      ],
+      "steps": ["click Graph", "wait Not linked to other tasks"],
       "query": {
         "view": "graph"
       },
@@ -81,10 +72,7 @@
     {
       "name": "new-task",
       "path": "/",
-      "steps": [
-        "click New task",
-        "wait Reads as"
-      ],
+      "steps": ["click New task", "wait Reads as"],
       "query": {
         "new": "todo"
       },
@@ -115,11 +103,7 @@
     {
       "name": "new-task.completion",
       "path": "/",
-      "steps": [
-        "click New task",
-        "type Fix it /",
-        "wait Type, label or command"
-      ],
+      "steps": ["click New task", "type Fix it /", "wait Type, label or command"],
       "query": {
         "new": "todo",
         "text": "Fix it /"
@@ -132,11 +116,7 @@
     {
       "name": "new-task.at",
       "path": "/",
-      "steps": [
-        "click New task",
-        "type See @DEMO-1",
-        "wait Projects and tasks"
-      ],
+      "steps": ["click New task", "type See @DEMO-1", "wait Projects and tasks"],
       "query": {
         "new": "todo",
         "text": "See @DEMO-1"
@@ -150,11 +130,7 @@
       "name": "new-task.phone",
       "path": "/",
       "size": "390x844",
-      "steps": [
-        "click New task",
-        "wait Reads as",
-        "hover Reads as"
-      ],
+      "steps": ["click New task", "wait Reads as", "hover Reads as"],
       "query": {
         "new": "todo"
       },
@@ -242,9 +218,7 @@
             "patch": {
               "pr_url": "https://github.com/dire-kiwi/demo-site/pull/42",
               "preview_url": "http://localhost:5173",
-              "depends_on": [
-                "<DEMO-7's id>"
-              ],
+              "depends_on": ["<DEMO-7's id>"],
               "external_links": [
                 {
                   "provider": "asana",
@@ -253,9 +227,7 @@
                   "title": "Card drag polish"
                 }
               ],
-              "labels": [
-                "plan"
-              ]
+              "labels": ["plan"]
             }
           }
         ]
@@ -287,16 +259,10 @@
       "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2)",
       "actions": [
         {
-          "click": [
-            24,
-            24
-          ]
+          "click": [24, 24]
         },
         {
-          "move": [
-            370,
-            820
-          ]
+          "move": [370, 820]
         },
         {
           "wait": 400
@@ -323,10 +289,7 @@
       "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)",
       "actions": [
         {
-          "click": [
-            1231,
-            23
-          ]
+          "click": [1231, 23]
         },
         {
           "wait": 300
@@ -342,10 +305,7 @@
       "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)",
       "actions": [
         {
-          "click": [
-            1100,
-            23
-          ]
+          "click": [1100, 23]
         },
         {
           "type": "demo"
@@ -375,10 +335,7 @@
       "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)",
       "actions": [
         {
-          "move": [
-            430,
-            200
-          ]
+          "move": [430, 200]
         },
         {
           "wait": 300
@@ -394,10 +351,7 @@
       "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)",
       "actions": [
         {
-          "move": [
-            925,
-            23
-          ]
+          "move": [925, 23]
         },
         {
           "wait": 300
@@ -413,10 +367,7 @@
       "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)",
       "actions": [
         {
-          "move": [
-            826,
-            23
-          ]
+          "move": [826, 23]
         },
         {
           "wait": 300

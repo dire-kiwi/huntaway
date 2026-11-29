@@ -192,7 +192,7 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
 of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
 (not built yet, nor `test-server.sh --ui`/`--ui-alt`). The static server answers any path with the page, so both pages
-open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `steps` act by
+open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
 position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
 `session` set keys both apps keep alike before they load (the view, the backlog, a board's filters); there is no
 layout check (it needs the mirror, G0.3). A page is
@@ -203,7 +203,7 @@ sharper check. The browser's fontconfig resolves the React page's sans-serif fal
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
 does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
 `--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
-`session`, `steps`, `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
 over either threshold.
 
 Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
