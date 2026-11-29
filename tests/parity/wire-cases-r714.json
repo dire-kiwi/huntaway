@@ -1,16 +1,5 @@
 {
-  "ignore": [
-    "boot",
-    "boot_id",
-    "started_at",
-    "fiberId",
-    "updated_at",
-    "last_activity_at",
-    "created_at",
-    "done_at",
-    "since",
-    "seq"
-  ],
+  "ignore": ["boot", "boot_id", "started_at", "fiberId", "updated_at", "last_activity_at", "created_at", "done_at", "since", "seq"],
   "cases": [
     {
       "name": "profiles.asanaTasks, not connected",

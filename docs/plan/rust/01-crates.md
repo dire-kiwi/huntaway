@@ -157,13 +157,13 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
 - **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
   listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
 - **What answers `Unavailable` on purpose**, though its method is served: `profiles.update` with an Asana token
-  (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
+  (until R7.14, which checks it with Asana), `profiles.delete` of a profile whose tasks have worktrees or
   start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
   http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
   `tasks.unmerged` (served since R5.3), `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
   `refresh` fetches nothing.
 - **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
-  (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
+  (scratch folders of profiles settings sync made or removed), `Usage` (R3.6) and `ConfigArchives` (R7.14).
 
 The board's reads (`board.rs`) decode the wire types from the store's rows serialized as JSON (a row's columns are the
 wire type's fields), adding what the wire adds; they move to `huntaway-board` with the areas (above). The boards the
@@ -512,7 +512,7 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   (`find` skips what has a pull request already); the `wait` tool's pull requests and its command's gh
   (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
   in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
-  R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
+  R5.5); `projects.clone` and `projects.createOnGithub` (done in R7.14: `github::clone`);
   `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
   telemetry (R7.11).
 - **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
@@ -608,8 +608,8 @@ Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve an
   its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
   `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
   project's approvals) is the permissions' (R4.2).
-- **Not ported**: a new `repo_path` for a project (`Relocation`, R7.14) is refused before asking ("changing a
-  project's repo_path isn't available on the Rust host yet"); `request_connection` checks its caller and reason, then
+- **Not ported**: (a new `repo_path` for a project is `Relocation.check`ed before asking and `Relocation.update`d
+  once approved since R7.14); `request_connection` checks its caller and reason, then
   says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
   R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
   case-insensitive compare, not ICU's `localeCompare`.
@@ -888,6 +888,46 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   case, which is the runs area's). On the wire, 72 cases in `wire-cases.json` (`agent tools: …`: the reads, every
   write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
   with the demo config pointed at an empty folder first), the same bytes over both transports.
+
+#### As built in R7.14: repos, archives, Asana, fan-outs, relocation
+
+- **`huntaway-board::asana`** is `profiles/Asana.ts` (`me`, `task`, `search`, `task_gid`, `asana_label`, the 15 s
+  timeout) over usage's `Http` trait (`usage::http::Network` gained `with_timeout`). `asana::fake` is
+  packages/testing's fake (one token, two workspaces) as a function, an `Http` for tests (`FakeAsana`) and the
+  `fake-asana` binary (std only: prints its URL, serves until killed). `Server.asana` is built from
+  `config.asana_url`. `Profiles::update_checked` checks a token with Asana before the transaction (the old `update`,
+  which can't reach Asana, refuses one as `Unavailable`), `Profiles::asana_tasks` is `profiles.asanaTasks`
+  (`rpc/asana.rs`). Profiles stay in `huntaway-server` (R1.4) for now.
+- **`huntaway-board::claude_login`** is `claudeLogin.ts` (keychain items by the folder's sha256, `security -i`, read
+  back to check) and **`archives`** `ConfigArchives.ts` (the entry lists, strict base64, `MAX_ARCHIVE`, tar through
+  tokio with its output capped, the staged login in a 0700 temp folder, `~/.claude.json`'s account keys).
+  `Server.archives` serves `configs.exportArchive`/`importArchive` (`rpc/config_archives.rs`); usage reads a login
+  through the same `ClaudeLogins` (`Usages::set_logins`), so a Mac's usage is the keychain's. `~/.claude.json` is
+  written with serde_json, not `JSON.stringify` (the same for what it holds: strings, booleans, integers).
+- **`huntaway-git::github::clone`** is `GithubRepos.ts`' `clone`, `create`, `cloneProject`, `createProject`, as `impl
+  GithubRepos` (`GithubRepos::with_projects(gh, git, areas, home)`; `new(gh)` is the lists only): `folder` (each part
+  resolved as it would be once made), the `LockKey::Folder` lock held in a task of its own (`tokio::spawn`, so the work
+  carries on without its caller and a second request waits and finds the project), the rollbacks, `check_repo` and
+  `check_name`. `rpc/github_repos.rs` serves both methods.
+- **`huntaway-git::fanout`** is `review/Fanout.ts` (in the git crate, not `huntaway-flow`: what it runs is git, gh and
+  the worktrees; the runs it stops are behind `FanoutRuns`, which `rpc/fanout.rs` makes of `server.runs()` and
+  `Permissions`, `NoRuns` without a runs area). `StopWait` is `FanoutStopWait` (tests shorten it). Its rows are
+  `huntaway-store::rows::fanout`. `GitArea.fanout`.
+- **`huntaway-git::relocation`** is `git/Relocation.ts`: `check`, `update` (the move and the write recording it in a
+  task of their own), `hold` (a `Hold` guard, the git `Board::hold_project` of `ServerBoard`), `settled` and
+  `is_moving` (a `watch` channel per move), `worktree_list`, the relinks (git's links, submodules, linked folders) and
+  the conversations' copies. `huntaway-board::projects` gained `Relocated`, `is_history`, `projects_relocate` (the
+  rest of the patch previewed, the move, the write; the paths stored alone if the write fails),
+  `projects_fingerprint`, `projects_repo_root` and `projects_record_fingerprint(s)`; `projects_update` refuses a new
+  folder as `Invalid`, as `Projects.update` does. Its rows are `huntaway-store::rows::relocation`. `GitArea.relocation`
+  serves `projects.update`; `Board::record_fingerprint` is now async (`Worktrees.setup` awaits it); the Claude launch
+  waits on `settled` (`LaunchFacts::set_relocation`); the agents' `update_project` checks and relocates
+  (`huntaway_mcp::board::Board.relocation`); `main.rs` records fingerprints at start and hourly. Not here: Codex's and
+  ACP's launches' wait (R6), and `Projects.gitSweeper`.
+- **Checked**: the cases of `Asana.test.ts` (and the profile's), `ConfigArchives.test.ts` (with the fake `security`),
+  `GithubRepos.test.ts`' clone and create cases (the lists were R5.3's), `Fanout.test.ts` and `Relocation.test.ts`, on
+  the fake gh and real repositories (`rust/board/tests/archives.rs`, `rust/git/tests/{github_clone,fanout,
+  relocation}.rs`, `rust/git/tests/common/fake_gh.rs`); on the wire, `tests/parity/r714-wire.sh` (03-testing.md).
 
 ## The toolchain and Cranelift
 

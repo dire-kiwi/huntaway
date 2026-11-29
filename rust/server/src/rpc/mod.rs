@@ -426,15 +426,17 @@ impl Server {
         ));
         let asana = Arc::new(huntaway_board::asana::Asana::new(config.asana_url.clone()));
         let home = config.home.to_string_lossy().into_owned();
+        let logins = huntaway_board::claude_login::ClaudeLogins::new(
+            &config.platform,
+            &config.user,
+            &home,
+            &config.security_bin,
+        );
+        board.usage.set_logins(logins.clone());
         let archives = Arc::new(huntaway_board::archives::ConfigArchives::new(
             db.clone(),
             &home,
-            huntaway_board::claude_login::ClaudeLogins::new(
-                &config.platform,
-                &config.user,
-                &home,
-                &config.security_bin,
-            ),
+            logins,
         ));
         Server {
             asana,

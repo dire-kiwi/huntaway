@@ -288,6 +288,13 @@ fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#
 [02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
 G5.4's Telemetry tab.
 
+R7.14 is built ([01-crates.md](01-crates.md#as-built-in-r714-repos-archives-asana-fan-outs-relocation)): Asana
+(`huntaway-board::asana`, its fake `fake-asana`), config archives and Claude logins (`archives`, `claude_login`),
+`huntaway-git`'s `github::clone` (`projects.clone`, `projects.createOnGithub`), `fanout` (`tasks.fanout`,
+`tasks.pickFanout`) and `relocation` (`projects.update` with a new folder, the setup's hold, the launch's wait, the
+agents' `update_project`); their TS tests' cases, and `tests/parity/r714-wire.sh` (72 answers the same, and the folder
+both ways). With it G4.1's compare view ([02-ui.md](02-ui.md)). `dataFolders` (`remove_unused_dir`) was ported already.
+
 ## R8: hosts
 
 | Task | Title | Does | Size | Needs | Read | Done when |

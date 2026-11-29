@@ -114,6 +114,19 @@ instead. Missing fails the run with `--fail-missing`, which CI passes: its cases
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
 
+**R7.14's cases** (`tests/parity/r714-wire.sh`, over `tests/parity/wire-cases-r714.json`) need a fixture of their own:
+a TypeScript test server (`--seed --no-agents --fake-gh`, its "test" config on an empty folder) with three tasks made
+from one prompt, configs on folders of their own and two projects on repositories of their own (one moved outside the
+board). Both hosts run over the fake gh (o/r cloned from a folder of the script's) and **the fake Asana**, rust/board's
+`fake-asana` binary on a free port given as `$HUNTAWAY_ASANA_URL` (the same data and answers as
+packages/testing/bin/fake-asana.ts). The TypeScript host on the fixture saves its answers, the fixture is restored, the
+Rust host must give the same (72 answers over both transports, each write with its event count): Asana's search and
+token check, `configs.exportArchive`/`importArchive` (an archive's bytes aside: tar stages the login with the time it
+was read), `tasks.fanout`/`pickFanout`, `projects.clone`/`createOnGithub`, and relocation's refusals, a move and a
+folder followed. Then a TypeScript host on a copy of the Rust host's folder reads the projects, tasks and profile as
+the Rust host read them. `seq` is left out of its events: the TypeScript host publishes one event before the run's
+watch opens.
+
 ## MCP
 
 The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
