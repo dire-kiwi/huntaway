@@ -1,0 +1,151 @@
+{
+  "ignore": ["created_at", "updated_at", "last_used_at", "expires_at", "relay_path", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "spaces.status, none yet", "method": "spaces.status" },
+    { "name": "spaces.status, no token", "method": "spaces.status", "token": "none" },
+    {
+      "name": "spaces.setAgentTools, on",
+      "method": "spaces.setAgentTools",
+      "payload": { "enabled": true },
+      "transports": ["http"],
+      "events": 0
+    },
+    {
+      "name": "configs.create, a Claude Code config on an empty folder",
+      "method": "configs.create",
+      "payload": { "config": { "name": "space-claude", "config_dir": "<data-dir>/no-claude-here" } },
+      "transports": ["http"],
+      "as": "claude",
+      "made": { "claude": "id" },
+      "events": 1
+    },
+    { "name": "spaces.create, no name", "method": "spaces.create", "payload": { "name": "  " } },
+    {
+      "name": "spaces.create, a name too long",
+      "method": "spaces.create",
+      "payload": { "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+    },
+    { "name": "spaces.create, a config that isn't there", "method": "spaces.create", "payload": { "name": "x", "claude_config_id": "nope" } },
+    {
+      "name": "spaces.create, a Claude config as Codex's",
+      "method": "spaces.create",
+      "payload": { "name": "x", "codex_config_id": "$claude.id" }
+    },
+    {
+      "name": "spaces.create",
+      "method": "spaces.create",
+      "payload": { "name": " Lab ", "claude_config_id": "$claude.id" },
+      "transports": ["http"],
+      "as": "lab",
+      "made": { "lab": "id" },
+      "events": 0
+    },
+    {
+      "name": "spaces.create, a second",
+      "method": "spaces.create",
+      "payload": { "name": "Other", "direct": true },
+      "transports": ["http"],
+      "as": "other",
+      "made": { "other": "id" }
+    },
+    {
+      "name": "spaces.status, once Lab is ready",
+      "method": "spaces.status",
+      "transports": ["http"],
+      "until": { "at": "spaces[name=Lab].state", "is": "running", "within": 30 }
+    },
+    {
+      "name": "spaces.status, once both are ready",
+      "method": "spaces.status",
+      "until": { "at": "spaces[name=Other].state", "is": "running", "within": 30 }
+    },
+    { "name": "spaces.view, unknown", "method": "spaces.view", "payload": { "id": "zzzzz" } },
+    { "name": "spaces.view, not an id", "method": "spaces.view", "payload": { "id": "Not An Id" } },
+    { "name": "spaces.syncAgents", "method": "spaces.syncAgents", "payload": { "id": "$lab.id" } },
+    { "name": "spaces.view", "method": "spaces.view", "payload": { "id": "$lab.id" } },
+    { "name": "spaces.view, only to watch", "method": "spaces.view", "payload": { "id": "$other.id", "interactive": false } },
+    { "name": "spaces.stop", "method": "spaces.stop", "payload": { "id": "$other.id" }, "transports": ["http"] },
+    { "name": "spaces.view, stopped", "method": "spaces.view", "payload": { "id": "$other.id" } },
+    { "name": "spaces.syncAgents, stopped", "method": "spaces.syncAgents", "payload": { "id": "$other.id" } },
+    { "name": "spaces.start", "method": "spaces.start", "payload": { "id": "$other.id" }, "transports": ["http"] },
+    {
+      "name": "spaces.status, once it's started",
+      "method": "spaces.status",
+      "transports": ["http"],
+      "until": { "at": "spaces[name=Other].state", "is": "running", "within": 30 }
+    },
+    { "name": "spaces.start, running", "method": "spaces.start", "payload": { "id": "$lab.id" }, "transports": ["http"] },
+    { "name": "spaces.start, unknown", "method": "spaces.start", "payload": { "id": "zzzzz" } },
+    { "name": "spaces.stop, unknown", "method": "spaces.stop", "payload": { "id": "zzzzz" } },
+    { "name": "signIns.list, none", "method": "signIns.list", "payload": {} },
+    {
+      "name": "signIns.create, not a website",
+      "method": "signIns.create",
+      "payload": { "profile_id": "$profiles[name=Default].id", "url": "ftp://site.test/", "username": "ada", "password": "pw" }
+    },
+    {
+      "name": "signIns.create, no username",
+      "method": "signIns.create",
+      "payload": { "profile_id": "$profiles[name=Default].id", "url": "http://site.test:8000/login", "username": " ", "password": "pw" }
+    },
+    {
+      "name": "signIns.create, no password",
+      "method": "signIns.create",
+      "payload": { "profile_id": "$profiles[name=Default].id", "url": "http://site.test:8000/login", "username": "ada", "password": "" }
+    },
+    {
+      "name": "signIns.create, no such profile",
+      "method": "signIns.create",
+      "payload": { "profile_id": "nope", "url": "http://site.test:8000/login", "username": "ada", "password": "pw" }
+    },
+    {
+      "name": "signIns.create",
+      "method": "signIns.create",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "url": " HTTP://Site.Test:8000/login?next=%2F ",
+        "username": " ada@example.test ",
+        "password": "s3cret Pa55&!'(~)",
+        "label": " Ada "
+      },
+      "transports": ["http"],
+      "as": "ada",
+      "made": { "ada": "id" },
+      "events": 0
+    },
+    { "name": "signIns.list", "method": "signIns.list", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    {
+      "name": "spaces.signIn, typed and submitted (the fake's form goes by GET)",
+      "method": "spaces.signIn",
+      "payload": { "id": "$lab.id", "sign_in_id": "$ada.id" },
+      "transports": ["http"],
+      "ignore": ["session"]
+    },
+    { "name": "signIns.list, used", "method": "signIns.list", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    { "name": "signIns.list, every profile's", "method": "signIns.list", "payload": {} },
+    {
+      "name": "signIns.update, a new page and no label",
+      "method": "signIns.update",
+      "payload": { "id": "$ada.id", "url": "https://other.test/sign-in", "label": null },
+      "transports": ["http"]
+    },
+    { "name": "signIns.update, a blank username", "method": "signIns.update", "payload": { "id": "$ada.id", "username": "" } },
+    { "name": "signIns.update, unknown", "method": "signIns.update", "payload": { "id": "nope", "username": "x" } },
+    { "name": "spaces.signIn, the board's own", "method": "spaces.signIn", "payload": { "id": "$lab.id", "sign_in_id": "$ada.id" }, "transports": ["http"] },
+    { "name": "spaces.signIn, unknown sign-in", "method": "spaces.signIn", "payload": { "id": "$lab.id", "sign_in_id": "nope" } },
+    { "name": "signIns.delete", "method": "signIns.delete", "payload": { "id": "$ada.id" }, "transports": ["http"] },
+    { "name": "signIns.delete, gone", "method": "signIns.delete", "payload": { "id": "$ada.id" } },
+    { "name": "spaces.delete", "method": "spaces.delete", "payload": { "id": "$other.id" }, "transports": ["http"] },
+    { "name": "spaces.delete, gone", "method": "spaces.delete", "payload": { "id": "$other.id" } },
+    { "name": "spaces.delete, not an id", "method": "spaces.delete", "payload": { "id": "Not An Id" } },
+    { "name": "spaces.status, one left", "method": "spaces.status" },
+    {
+      "name": "spaces.setAgentTools, off",
+      "method": "spaces.setAgentTools",
+      "payload": { "enabled": false },
+      "transports": ["http"],
+      "events": 0
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "fake_docker": true,
+  "calls": [["spaces.setAgentTools", { "enabled": true }]],
+  "mask": ["\\b[0-9a-f]{10}\\b", "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z", "http://127\\.0\\.0\\.1:\\d+", "/api/spaces/v/[0-9a-f]+/"],
+  "runs": {
+    "sp": { "task": "thread", "mcp_run": { "spaces": true } },
+    "plan": { "task": "plan", "mcp_run": { "spaces": true } },
+    "review": { "task": "review", "mcp_run": { "review": true, "spaces": true } },
+    "nosp": { "task": "thread", "mcp_run": {} }
+  },
+  "cases": [
+    {
+      "name": "spaces tools/list",
+      "runs": ["sp", "review"],
+      "servers": ["spaces"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    {
+      "name": "spaces initialize",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }
+    },
+    {
+      "name": "a run launched without the spaces server",
+      "runs": ["nosp"],
+      "servers": ["spaces"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    { "name": "list_spaces, none", "runs": ["sp"], "servers": ["spaces"], "call": { "name": "list_spaces", "arguments": {} } },
+    { "name": "create_space", "runs": ["sp"], "servers": ["spaces"], "call": { "name": "create_space", "arguments": { "name": "Lab" } } },
+    {
+      "name": "create_space, the same name again",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "create_space", "arguments": { "name": "Lab" } }
+    },
+    {
+      "name": "create_space, an argument it doesn't have",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "create_space", "arguments": { "name": "Lab", "bogus": 1 } }
+    },
+    { "name": "list_spaces", "runs": ["sp", "plan", "review"], "servers": ["spaces"], "call": { "name": "list_spaces", "arguments": {} } },
+    {
+      "name": "space_bash",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_bash", "arguments": { "space": "lab", "command": "uname -a", "timeout": 30 } }
+    },
+    {
+      "name": "space_bash, a command that fails",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_bash", "arguments": { "space": "Lab", "command": "false; exit 3" } }
+    },
+    {
+      "name": "space_bash, no such Space",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_bash", "arguments": { "space": "nope", "command": "true" } }
+    },
+    { "name": "space_list_tools", "runs": ["sp", "plan"], "servers": ["spaces"], "call": { "name": "space_list_tools", "arguments": { "space": "Lab" } } },
+    {
+      "name": "space_list_tools, one tool",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_list_tools", "arguments": { "space": "Lab", "tool": "click" } }
+    },
+    {
+      "name": "space_list_tools, a tool it hasn't",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_list_tools", "arguments": { "space": "Lab", "tool": "fly" } }
+    },
+    {
+      "name": "space_call_tool, a screenshot",
+      "runs": ["sp", "plan", "review"],
+      "servers": ["spaces"],
+      "call": { "name": "space_call_tool", "arguments": { "space": "Lab", "tool": "get_desktop_state" } }
+    },
+    {
+      "name": "space_call_tool, a click",
+      "runs": ["sp", "plan", "review"],
+      "servers": ["spaces"],
+      "call": { "name": "space_call_tool", "arguments": { "space": "Lab", "tool": "click", "args": { "pid": 226, "x": 10, "y": 20 } } }
+    },
+    {
+      "name": "space_call_tool, spacesd's own Spaces tool",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_call_tool", "arguments": { "space": "Lab", "tool": "create_space" } }
+    },
+    {
+      "name": "space_call_tool, a tool the driver hasn't",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_call_tool", "arguments": { "space": "Lab", "tool": "fly" } }
+    },
+    { "name": "space_view", "runs": ["sp", "plan"], "servers": ["spaces"], "call": { "name": "space_view", "arguments": { "space": "Lab" } } },
+    {
+      "name": "space_sign_in, nothing saved",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_sign_in", "arguments": { "space": "Lab", "url": "http://site.test:8000/login" } }
+    },
+    {
+      "name": "space_sign_in, not a website",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_sign_in", "arguments": { "space": "Lab", "url": "ftp://site.test/" } }
+    },
+    {
+      "name": "space_sign_in, a reviewer",
+      "runs": ["review", "plan"],
+      "servers": ["spaces"],
+      "call": { "name": "space_sign_in", "arguments": { "space": "Lab", "url": "http://site.test:8000/login" } }
+    },
+    {
+      "name": "space_request_sign_ins, no sites",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_request_sign_ins", "arguments": { "space": "Lab", "sites": ["com", "www.github.com"] } }
+    },
+    {
+      "name": "create_space, in plan mode and for a reviewer",
+      "runs": ["plan", "review"],
+      "servers": ["spaces"],
+      "call": { "name": "create_space", "arguments": { "name": "Mine" } }
+    },
+    {
+      "name": "delete_space, a reviewer",
+      "runs": ["review"],
+      "servers": ["spaces"],
+      "call": { "name": "delete_space", "arguments": { "space": "Lab" } }
+    },
+    { "name": "stop_space", "runs": ["sp"], "servers": ["spaces"], "call": { "name": "stop_space", "arguments": { "space": "Lab" } } },
+    {
+      "name": "space_bash, stopped",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_bash", "arguments": { "space": "Lab", "command": "true" } }
+    },
+    {
+      "name": "space_request_sign_ins, stopped",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "space_request_sign_ins", "arguments": { "space": "Lab", "sites": ["github.com"] } }
+    },
+    { "name": "start_space", "runs": ["sp"], "servers": ["spaces"], "call": { "name": "start_space", "arguments": { "space": "Lab" } } },
+    {
+      "name": "create_space, a second Lab",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "create_space", "arguments": { "name": "Lab", "reuse": false } }
+    },
+    {
+      "name": "create_space, a name two share",
+      "runs": ["sp"],
+      "servers": ["spaces"],
+      "call": { "name": "create_space", "arguments": { "name": "Lab" } }
+    }
+  ]
+}
