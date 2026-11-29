@@ -11,6 +11,7 @@ pub mod columns;
 pub mod decide;
 pub mod facts;
 pub mod lanes;
+pub mod pen_checks;
 pub mod reminders;
 pub mod repo;
 pub mod sets;

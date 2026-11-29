@@ -50,6 +50,13 @@ folders named for them), with `id` and the times (`created_at`, `archived_at`) i
 made, compared like any answer (`seq` ignored: the hosts' numbers differ by what each emitted at startup). A write
 runs over HTTP only (`transports`), its refusals over both.
 
+Writes (R2.4's `tests/parity/wire-writes-pens.json`, the first): a case that writes names one transport
+(`"transports": ["http"]`), so it runs once on each host, and its file ignores the keys of what each host makes on its
+own (`id`, `created_at`, `updated_at`, `last_activity_at`, `thread_id`, an attachment's `path`). What the writes told
+the boards is compared too: `board.watch` with `events_only` first, `as` keeping its chunks' values (a stream's `as` is
+those), and at the end `board.watch` with `since` that hello's `boot` and `seq`, whose first chunk is every event since
+(each host's tail keeps the latest event per entity, so a task's events made and deleted read as its `task_deleted`).
+
 A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`

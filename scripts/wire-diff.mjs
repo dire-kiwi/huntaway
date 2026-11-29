@@ -269,6 +269,12 @@ function successValue(messages) {
   return exit?._tag === "Success" ? exit.value : undefined
 }
 
+/** The values of a stream's chunks, in order, if it sent any (for `as`). */
+function chunkValues(messages) {
+  const chunks = messages.filter((m) => m?._tag === "Chunk")
+  return chunks.length ? chunks.flatMap((m) => m.values ?? []) : undefined
+}
+
 /** Whether the Rust host answered that it doesn't serve the method. */
 function missing(messages, method) {
   const cause = messages.find((m) => m?._tag === "Exit")?.exit?.cause?.[0]
@@ -330,7 +336,7 @@ async function runAll(host, cases, transports) {
           const r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, ...r })
           if (c.as && !(c.as in saved)) {
-            const value = c.stream ? r.messages.filter((m) => m?._tag === "Chunk").flatMap((m) => m.values) : successValue(r.messages)
+            const value = c.stream ? chunkValues(r.messages) : successValue(r.messages)
             if (value !== undefined) saved[c.as] = value
           }
         } catch (e) {

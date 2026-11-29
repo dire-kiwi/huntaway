@@ -35,9 +35,11 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod attachments;
 pub mod board;
 pub mod host;
 pub mod hub;
+pub mod pens;
 pub mod plugins;
 pub mod profiles;
 pub mod projects;
@@ -78,6 +80,8 @@ pub fn registry() -> Registry {
     tasks::register(&mut r);
     profiles::register(&mut r);
     projects::register(&mut r);
+    pens::register(&mut r);
+    attachments::register(&mut r);
     plugins::register(&mut r);
     hub::register(&mut r);
     admin::register(&mut r);
@@ -571,6 +575,14 @@ mod tests {
                 "projects.branches",
                 "projects.removeMergedWorktrees",
                 "projects.setupThread",
+                "pens.list",
+                "pens.create",
+                "pens.update",
+                "pens.delete",
+                "pens.thread",
+                "pens.penThread",
+                "attachments.upload",
+                "attachments.get",
                 "plugins.list",
                 "hub.hosts.watch",
                 "hub.hosts.list",
