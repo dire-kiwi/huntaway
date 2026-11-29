@@ -3504,6 +3504,110 @@
       "events": 0
     },
     {
+      "name": "tasks runs: tasks.stopServer, a port the task doesn't list",
+      "method": "tasks.stopServer",
+      "payload": { "id": "$first.id", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopServer, a bad port",
+      "method": "tasks.stopServer",
+      "payload": { "id": "$first.id", "port": 0 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopServer, no such task",
+      "method": "tasks.stopServer",
+      "payload": { "id": "nope", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, a port the task doesn't list",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "$first.id", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, a bad port",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "$first.id", "port": 70000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.forwardServer, no such task",
+      "method": "tasks.forwardServer",
+      "payload": { "id": "nope", "port": 3000 },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no run",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no run, one shell",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "$first.id", "background_id": "b1" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.stopBackground, no such task",
+      "method": "tasks.stopBackground",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.waitForLimit, not out of usage",
+      "method": "tasks.waitForLimit",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.waitForLimit, no such task",
+      "method": "tasks.waitForLimit",
+      "payload": { "id": "nope" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.updateStack, neither title, description nor regenerate",
+      "method": "tasks.updateStack",
+      "payload": { "id": "$first.id" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
+      "name": "tasks runs: tasks.updateStack, no such task",
+      "method": "tasks.updateStack",
+      "payload": { "id": "nope", "title": "A stack" },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
+      "events": 0
+    },
+    {
       "name": "tasks writes: tasks.create, neither project nor profile",
       "method": "tasks.create",
       "payload": {

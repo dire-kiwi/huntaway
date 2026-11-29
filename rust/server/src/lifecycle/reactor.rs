@@ -8,10 +8,10 @@
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
 //! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged, `RestackAsk` to `MergeTargets`) and GitHub's
 //! stacks (a pull request set); R5.4's reviews (`ReviewFinished`, `ReviewDue`, `PromptStarted`, a task entering In
-//! review) and R5.5's merge targets, merge queue, stack titles and stack threads (the flow area's, in the TypeScript's
-//! order); after a run's end, its automations' step (R7.3, `Routines.runEnded`). The rest joins with its area:
-//! workflows, status scripts, temp folders, telemetry (the `match` below names
-//! each).
+//! review) and R5.5's merge targets, merge queue and stack threads (the flow area's, in the TypeScript's order); after
+//! a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or
+//! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7). The rest
+//! joins with its area: workflows, status scripts, temp folders (`TaskTmp`), telemetry (the `match` below names each).
 
 use std::sync::Arc;
 
@@ -137,6 +137,10 @@ pub fn permissions_changed(
 
 /// One change, as `Reactor.handle` does what this host has of it.
 pub async fn handle(r: &Reactor, change: Change) {
+    // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written after a pause.
+    if let (Some(runs), Change::TaskChanged { .. }) = (&r.runs, &change) {
+        runs.stack_titles.changed(&change).await;
+    }
     match change {
         // A run's end (docs/plan/07-agents.md, When a run ends): its task's column, under its lock, then what follows
         // as for any change of the task (the `TaskChanged` it offers).
@@ -258,11 +262,6 @@ pub async fn handle(r: &Reactor, change: Change) {
                 }
             }
             if let Some(flow) = &r.flow {
-                // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written again
-                // after a pause.
-                flow.stack_titles
-                    .changed(before.as_deref(), after.as_deref())
-                    .await;
                 // HE-105: the stack threads stay with their stacks, under each one's bottom; one with no stack left
                 // goes, its runs stopped first (`TaskDeletion.delete`, its branch kept).
                 for id in flow
@@ -279,6 +278,27 @@ pub async fn handle(r: &Reactor, change: Change) {
                             "task={id} deleting a stack thread: {e:?}"
                         );
                     }
+                }
+            }
+            if let Some(runs) = &r.runs {
+                match (&before, &after) {
+                    // What a deleted task's agents left running, such as a dev server its run's end left (HA-409).
+                    (Some(gone), None) if gone.kind == TaskKind::Task => {
+                        runs.dev_servers.stop_left(&gone.id, "it's being deleted");
+                    }
+                    (_, Some(a)) => {
+                        // Done with no agent left in it, what its agents left running stops (HA-409).
+                        let done_now =
+                            a.kind == TaskKind::Task && a.status == Status::Done && !a.running;
+                        if done_now && (moved || before.as_ref().is_some_and(|b| b.running)) {
+                            runs.dev_servers.stop_left(&a.id, "it's done");
+                        }
+                        // An unpinned title catches up with what was said since.
+                        if before.as_ref().is_some_and(|b| b.title_pinned) && !a.title_pinned {
+                            runs.titles.refresh_later(&a.id);
+                        }
+                    }
+                    _ => {}
                 }
             }
         }

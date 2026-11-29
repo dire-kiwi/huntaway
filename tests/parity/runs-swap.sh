@@ -8,7 +8,8 @@
 # goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
 # the second host (its launch file's binary swapped: `test-server.sh restart`), which re-attaches the run; then the
 # second host steers it, stops it and ends it (runs-swap.mjs finish). TS→TS is the reference; TS→Rust, Rust→TS and
-# Rust→Rust must give its task and thread (normalized).
+# Rust→Rust must give its task and thread (normalized). Then the same four with a dev server in the background
+# (runs-swap.mjs --background, R3.7): the second host shows it, the stop ends it, the next prompt says so.
 #
 # With --review (R5.4), the run that crosses the switch is TES-1's reviewer's: the first host starts TES-1 ("fake-commit",
 # automatic reviews on) and its review, and the second re-attaches the reviewer's run (the fake claude sleeps 3 s before
@@ -46,9 +47,9 @@ ts_bin=$root/apps/server/bin/huntaway
 rs_bin=$root/target/debug/huntaway-rs
 (cd "$root" && cargo build -q -p huntaway-server -p ia-shim)
 
-# round <name> <first: ts|rust> <second: ts|rust>
+# round <name> <first: ts|rust> <second: ts|rust> [--background]
 round() {
-  local name=$1 first=$2 second=$3 env=$work/$1-env
+  local name=$1 first=$2 second=$3 mode=${4:-} env=$work/$1-env
   local args=(--seed --fake-claude)
   [[ $first == rust ]] && args+=(--rust)
   # A review's end looks for the task's pull request: gh is the fake GitHub's, never the machine's.
@@ -57,13 +58,13 @@ round() {
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
   dirs+=("$dir")
-  node "$root/rust/runs/scripts/runs-swap.mjs" "$start" --env "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" "$start" --env "$env" $mode
   local bin=$ts_bin
   [[ $second == rust ]] && bin=$rs_bin
   # The same folder, port and serve arguments, under the other host's binary.
   sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
   "$test_server" restart "$dir" > "$env"
-  node "$root/rust/runs/scripts/runs-swap.mjs" "$finish" --env "$env" > "$work/$name.json"
+  node "$root/rust/runs/scripts/runs-swap.mjs" "$finish" --env "$env" $mode > "$work/$name.json"
   echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
 }
 
@@ -71,9 +72,22 @@ round ts-ts ts ts
 round ts-rust ts rust
 round rust-ts rust ts
 round rust-rust rust rust
+# The background rounds are the plain run's (not --review's).
+bg=""
+[[ $start == start ]] && bg=1
+if [[ -n $bg ]]; then
+  round bg-ts-ts ts ts --background
+  round bg-ts-rust ts rust --background
+  round bg-rust-ts rust ts --background
+  round bg-rust-rust rust rust --background
+fi
 failed=0
 for r in ts-rust rust-ts rust-rust; do
   echo "== $r against ts-ts"
   node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/ts-ts.json" "$work/$r.json" || failed=1
+  if [[ -n $bg ]]; then
+    echo "== bg-$r against bg-ts-ts"
+    node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/bg-ts-ts.json" "$work/bg-$r.json" || failed=1
+  fi
 done
 exit $failed

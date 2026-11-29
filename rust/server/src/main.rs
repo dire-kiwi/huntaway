@@ -364,12 +364,22 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _sweeper = server.permissions.spawn_sweeper();
     // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
     let _reaper = server.terminals.spawn_reaper();
-    // Tasks waiting for a usage limit carry on once it resets.
+    // Tasks waiting for a usage limit carry on once it resets; idle sessions are compacted; the tasks' servers are
+    // looked for; the shares a stopped board left are cleared (`RunLoops`); the 5-hour windows restarted (R3.6, R3.7).
     let _limit_resets = runs.runs.spawn_limit_resets();
     // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
     // task's documents and skills folders, and a deleted project's tasks' documents, removed.
     let _sources = server.agent_tools.spawn_catching_up();
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
+    let _compaction = runs.runs.spawn_compaction();
+    let _scanner = runs.dev_servers.spawn_scanner();
+    if let Err(e) = runs.port_forwards.reset() {
+        tracing::warn!(
+            module = "runs",
+            "clearing the shares a stopped board left: {e:?}"
+        );
+    }
+    let _window = runs.usage_window.spawn_loop();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.

@@ -8,7 +8,7 @@
 //
 // The server is a `scripts/test-server.sh --seed --fake-claude` one (`--rust` too, for the Rust host). The steps, on its
 // project "Test" (TES), with automatic reviews off (the reviews area is R5.4's):
-// Titles are pinned (the title model is R3.6's).
+// Titles are given and pinned, so no title is written by a model (`Titles`).
 //   TES-1 created with `start`: its run ends in In review; sent "hello again", which resumes its session; `/new`.
 //   TES-2 created with `start`, its description "fake-until-interrupted" (a turn that goes on until it is stopped):
 //         steered "a steer" while it works; queued "q1" for the turn's end, which `tasks.dropQueued` takes back; queued
@@ -25,7 +25,9 @@
 //   TES-7, TES-8 (no agents): TES-8 merges into TES-7, which is closed as not done: TES-8 is held, then sent onward
 //         (`tasks.mergeTarget`).
 // The server may be started with --fake-gh too, so nothing reaches GitHub.
-// It prints (or writes to --out) each task (`tasks.get`) and its thread (`threads.page`), normalized. `--compare` exits
+//   TES-9 "out-of-usage": the config out of usage until its reset, then `tasks.waitForLimit`.
+// It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
+// thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
 import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -54,13 +56,9 @@ if (args[0] === "--compare") {
     diffs.push(`${at}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`)
   }
   walk(a, b, "")
-  // What the Rust host doesn't do yet: the context meter (R3.6) measures each turn's context on the TypeScript host.
-  const known = diffs.filter((d) => /^\.(tasks\.\d+\.task|threads\.\d+\.task|merged)\.context:/u.test(d))
-  const real = diffs.filter((d) => !known.includes(d))
-  for (const d of known) console.log(`known (R3.6, the context meter): ${d}`)
-  for (const d of real) console.log(d)
-  console.log(real.length === 0 ? "the same" : `${real.length} differences`)
-  process.exit(real.length === 0 ? 0 : 1)
+  for (const d of diffs) console.log(d)
+  console.log(diffs.length === 0 ? "the same" : `${diffs.length} differences`)
+  process.exit(diffs.length === 0 ? 0 : 1)
 }
 
 const envFile = opt("--env")
@@ -103,7 +101,7 @@ const project = env.HUNTAWAY_TEST_PROJECT
 const create = (title, description, start) => rpc("tasks.create", { task: { project_id: project, title, description, ...(start ? { start: true } : {}) } })
 
 // TES-1: a run from its start to its end, a message that resumes it, and `/new`.
-// Titles are pinned, so that the user's messages don't have them written again (`Titles`, R3.6).
+// Titles are pinned, so that the user's messages don't have them written again (`Titles`).
 const pin = (id) => rpc("tasks.update", { id, patch: { title_pinned: true } })
 const one = create("Say hi", "Reply hi", true).id
 await idle("TES-1")
@@ -172,6 +170,13 @@ rpc("tasks.update", { id: seven, patch: { status: "done", resolution: "not_done"
 await until("TES-8", "held", (t) => t.status === "needs_attention")
 const onward = rpc("tasks.mergeTarget", { id: eight, to: "onward" })
 
+// TES-9: its agent runs out of usage ("out-of-usage": a rate limit event and a turn refused for the limit), so the task
+// notes when it resets; "Carry on then" (`tasks.waitForLimit`) has it wait for the reset (R3.6).
+const nine = create("Out of usage", "out-of-usage", true).id
+pin(nine)
+await until("TES-9", "out of usage", (t) => !t.running && t.limit_reset_at !== null && t.status === "needs_attention")
+const waited = rpc("tasks.waitForLimit", { id: nine })
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
 const normal = (v) =>
@@ -196,9 +201,14 @@ const normal = (v) =>
 const report = {
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
-  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5", "TES-6", "TES-7", "TES-8"].map((key) => {
+  waited: normal({ waiting: waited.waiting, status: waited.status, limit_reset_at: waited.limit_reset_at }),
+  tasks: ["TES-1", "TES-2", "TES-3", "TES-4", "TES-5", "TES-6", "TES-7", "TES-8", "TES-9"].map((key) => {
     const t = rpc("tasks.get", { id: key })
-    return { task: normal(t), thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })) }
+    return {
+      task: normal(t),
+      context: normal(rpc("tasks.context", { id: t.id })),
+      thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })),
+    }
   }),
   // TES-6's reviewer's and summarizer's threads.
   threads: [...reviewed.review.reviewers.map((r) => r.thread_id), ...reviewed.summaries.map((x) => x.thread_id)].map((id) => {

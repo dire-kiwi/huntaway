@@ -17,7 +17,9 @@
 //!
 //! The binary `fake-claude` (src/bin/fake-claude.rs) is a stand-in `claude` for tests, as packages/testing's.
 
+pub mod background;
 pub mod claude;
+pub mod dev_servers;
 pub mod dir;
 pub mod ends;
 pub mod finish;
@@ -25,8 +27,10 @@ pub mod follower;
 pub mod hooks;
 pub mod input;
 pub mod launch;
+pub mod leftovers;
 pub mod output;
 pub mod permissions;
+pub mod port_forwards;
 pub mod queue;
 pub mod recovery;
 pub mod repo;

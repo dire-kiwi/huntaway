@@ -284,6 +284,11 @@ impl World {
                 requests: requests.clone(),
                 turn_hooks: turn_hooks.clone(),
                 checkpoints: None,
+                usage: None,
+                meter: None,
+                background: background.clone(),
+                db: db.clone(),
+                dir: dir.clone(),
             }),
         ));
         let follower = Arc::new(RunFollower::new(
@@ -334,6 +339,9 @@ impl World {
             requests: requests.clone(),
             background: background.clone(),
             recovery,
+            usage: None,
+            titles: None,
+            meter: None,
         });
         let readers = Arc::new(ThreadReaders::new(db.clone()));
         let ends = Arc::new(RunEnds {
@@ -347,6 +355,8 @@ impl World {
             checkpoints: None,
             task_base: None,
             reviews: false,
+            tokens: None,
+            dev_servers: None,
         });
         // gh as the server runs it, over plain git.
         let home = tmp.path().join("home");

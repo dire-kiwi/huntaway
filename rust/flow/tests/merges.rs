@@ -265,6 +265,11 @@ impl World {
                 requests: requests.clone(),
                 turn_hooks: turn_hooks.clone(),
                 checkpoints: None,
+                usage: None,
+                meter: None,
+                background: background.clone(),
+                db: db.clone(),
+                dir: dir.clone(),
             }),
         ));
         let follower = Arc::new(RunFollower::new(
@@ -315,6 +320,9 @@ impl World {
             requests: requests.clone(),
             background: background.clone(),
             recovery,
+            usage: None,
+            titles: None,
+            meter: None,
         });
         let ends = Arc::new(RunEnds {
             areas: areas.clone(),
@@ -327,6 +335,8 @@ impl World {
             checkpoints: None,
             task_base: Some(b.base.clone()),
             reviews: true,
+            tokens: None,
+            dev_servers: None,
         });
         let stacks = GhStacks::new(gh.clone(), b.base.clone(), areas.clone());
         let restack = Restack::new(
