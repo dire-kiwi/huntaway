@@ -4,6 +4,8 @@
 
 #![allow(dead_code)]
 
+pub mod fake_gh;
+
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};

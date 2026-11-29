@@ -186,7 +186,12 @@ impl GitArea {
                     move |id: &str| reads.task(id).is_some_and(|t| t.running)
                 }),
             )),
-            repos: Arc::new(GithubRepos::new(gh.clone())),
+            repos: Arc::new(GithubRepos::with_projects(
+                gh.clone(),
+                git.clone(),
+                areas.clone(),
+                &home,
+            )),
             prs,
             gh,
         };

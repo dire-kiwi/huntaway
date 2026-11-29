@@ -7,12 +7,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{GIT_ENV, TestBoard, exists, git, git_ok, write};
+use common::fake_gh::{FakeGitHub, gh_at};
+use common::{TestBoard, exists, git, git_ok, write};
 use huntaway_board::{Areas, Fail};
-use huntaway_git::Git;
 use huntaway_git::fanout::{Fanout, NoRuns, StopWait};
 use huntaway_git::github::access::GitHubAccessLive;
-use huntaway_git::github::gh::{Gh, GhConfig};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::fanout::{
     PickFanout, PickOutcomeBranch as B, PickOutcomePr as Pr, PickOutcomePushedBranch as Up,
@@ -25,64 +24,16 @@ use huntaway_store::rows::task::TaskRow;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-/// A fake GitHub in a temp folder: its state's file and the `gh` that answers from it.
-struct FakeGitHub {
-    _dir: TempDir,
-    path: PathBuf,
-    bin: String,
+trait Closes {
+    /// `pr close` calls: their arguments and who they were made as.
+    fn closes(&self) -> Vec<(String, String)>;
 }
 
-impl FakeGitHub {
-    fn new(state: Value) -> FakeGitHub {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("github.json");
-        std::fs::write(&path, serde_json::to_string(&state).unwrap()).unwrap();
-        let bin = dir.path().join("gh");
-        std::fs::write(
-            &bin,
-            format!(
-                "#!/bin/sh\nHUNTAWAY_FAKE_GH_STATE='{}' exec '{}' \"$@\"\n",
-                path.display(),
-                env!("CARGO_BIN_EXE_fake-gh")
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        FakeGitHub {
-            bin: bin.to_string_lossy().into_owned(),
-            _dir: dir,
-            path,
-        }
-    }
-
-    fn state(&self) -> Value {
-        serde_json::from_str(&std::fs::read_to_string(&self.path).unwrap()).unwrap()
-    }
-
-    fn update(&self, f: impl FnOnce(&mut Value)) {
-        let mut s = self.state();
-        f(&mut s);
-        std::fs::write(&self.path, serde_json::to_string(&s).unwrap()).unwrap();
-    }
-
-    /// `pr close` calls: their arguments and who they were made as.
+impl Closes for FakeGitHub {
     fn closes(&self) -> Vec<(String, String)> {
-        self.state()["calls"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .filter(|c| c["args"][0] == "pr" && c["args"][1] == "close")
-            .map(|c| {
-                let args: Vec<&str> = c["args"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|a| a.as_str().unwrap())
-                    .collect();
-                (args.join(" "), c["as"].as_str().unwrap_or("").to_owned())
-            })
+        self.calls()
+            .into_iter()
+            .filter(|(args, _)| args.starts_with("pr close "))
             .collect()
     }
 }
@@ -100,23 +51,7 @@ fn board() -> Board {
         "accounts": [{ "host": "github.com", "login": "me", "token": "tok-me", "active": true }]
     }));
     let root = tempfile::tempdir().unwrap();
-    let mut agent_env: Vec<(String, Option<String>)> = GIT_ENV
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), Some((*v).to_owned())))
-        .collect();
-    agent_env.push(("PATH".into(), std::env::var("PATH").ok()));
-    let gh = Arc::new(Gh::new(
-        GhConfig {
-            gh_bin: fake.bin.clone(),
-            path: std::env::var("PATH").unwrap_or_default(),
-            cache_dir: root.path().join("cache"),
-            data_dir: root.path().join("data"),
-            exe: None,
-            home: root.path().to_string_lossy().into_owned(),
-            agent_env: agent_env.clone(),
-        },
-        Git::new(agent_env),
-    ));
+    let (gh, _) = gh_at(&fake.bin, root.path());
     let b = TestBoard::with(
         Arc::new(GitHubAccessLive { gh: gh.clone() }),
         Some("/dev/null".into()),

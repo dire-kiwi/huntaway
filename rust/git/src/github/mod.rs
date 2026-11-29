@@ -10,6 +10,7 @@
 //! - [`merge_gate`]: `MergeGate.blocked`, the gh tools' say on merging, until the merge area (R5.5) has the gate.
 
 pub mod access;
+pub mod clone;
 pub mod commands;
 pub mod fix_checks;
 pub mod gh;
