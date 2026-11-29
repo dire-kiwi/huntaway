@@ -5,6 +5,8 @@
 //!   and `plugins.list` give it; without `server`, the demo board (huntaway-ui's fixture).
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
 //! - `backend=webgpu|webgl`: GPUI's renderer; by default WebGPU where the browser has it, else WebGL2.
+//! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
+//!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 
 #![cfg(target_family = "wasm")]
 
@@ -50,6 +52,10 @@ pub fn start() {
     };
     let now_ms = param("now").and_then(|n| n.parse().ok());
     let server = param("server").map(|url| (url, param("token").unwrap_or_default()));
+    if param("page").as_deref() == Some("markdown") {
+        markdown_page(backend, param("doc").unwrap_or_default());
+        return;
+    }
     let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
         .expect("the demo fixture parses");
 
@@ -66,6 +72,51 @@ pub fn start() {
             if let Some((url, token)) = server {
                 live::load(view, url, token, cx);
             }
+        });
+}
+
+/// The app's assets and huntaway-markdown's (its italic fonts, its icons under `markdown/`).
+struct Assets;
+
+impl gpui::AssetSource for Assets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        match huntaway_markdown::asset(path) {
+            Some(bytes) => Ok(Some(bytes)),
+            None => huntaway_ui::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<gpui::SharedString>> {
+        huntaway_ui::Assets.list(path)
+    }
+}
+
+/// `?page=markdown`: a fixture of rust/markdown on the page the React component draws it on.
+fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
+    use gpui::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+    gpui_platform::application_with_web_backend(backend)
+        .with_assets(Assets)
+        .run(move |cx| {
+            if let Err(e) =
+                huntaway_ui::load_fonts(cx).and_then(|()| huntaway_markdown::load_fonts(cx))
+            {
+                log::error!("failed to load the fonts: {e:#}");
+            }
+            huntaway_markdown::init(cx);
+            let bounds = Bounds::centered(None, size(px(1600.), px(900.)), cx);
+            let window = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|cx| huntaway_markdown::demo::DemoPage::new(&doc, cx)),
+            );
+            if let Ok(window) = window {
+                let _ = window.update(cx, |page, _, cx| {
+                    page.markdown.update(cx, |md, _| md.on_drawn(mark_drawn));
+                });
+            }
+            cx.activate(true);
         });
 }
 

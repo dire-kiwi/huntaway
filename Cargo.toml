@@ -5,7 +5,7 @@
 # build. The earlier Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
 # HA-339; see apps/server/PORTING.md.
 [workspace]
-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web"]
+members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web", "rust/markdown"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
@@ -22,4 +22,13 @@ khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42
 # serde_json writes floats through zmij, whose SIMD intrinsic (`_mm_mulhi_epu16`) Cranelift doesn't support: a debug
 # build aborts on the first f64 it writes. It is compiled by LLVM instead.
 [profile.dev.package.zmij]
+codegen-backend = "llvm"
+
+# comrak (rust/markdown) finds its special characters with memchr_n on fearless_simd, whose SSE2 and AVX2 intrinsics
+# Cranelift doesn't support either: compiled by LLVM.
+[profile.dev.package.fearless_simd]
+codegen-backend = "llvm"
+[profile.dev.package.memchr-n]
+codegen-backend = "llvm"
+[profile.dev.package.comrak]
 codegen-backend = "llvm"

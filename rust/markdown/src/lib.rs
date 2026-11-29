@@ -1,0 +1,60 @@
+//! Huntaway's Markdown in GPUI (HE-141, G1.3): text as the web's thread shows it (apps/web/src/components/task/thread/
+//! MarkdownView.tsx: react-markdown, remark-gfm and the board's task keys, styled by `.prose-chat`), code highlighted as
+//! its highlighter does (HighlightedCode, shiki's grammars and the board's theme), selectable across blocks and copied
+//! as text, with links that call back.
+//!
+//! ```ignore
+//! huntaway_markdown::init(cx); // the copy and select-all keys
+//! huntaway_markdown::load_fonts(cx)?; // the italic faces (the app loads the regular and bold ones)
+//! let md = cx.new(|cx| Markdown::new(text, Options::default(), cx));
+//! md.update(cx, |md, _| md.on_link(|target, window, cx| { /* open it */ }));
+//! ```
+//!
+//! Its assets (the fonts, the book icon of a document's link) are [`asset`]'s, under `markdown/`: the app's asset source
+//! answers them from here.
+
+use std::borrow::Cow;
+
+use gpui::App;
+
+pub mod block;
+pub mod demo;
+pub mod highlight;
+pub mod inline;
+pub mod links;
+pub mod parse;
+pub mod style;
+mod view;
+
+pub use view::{
+    Copy, LinkTarget, Markdown, OnLink, Options, Pos, ResolveTask, SelectAll, TaskLink, init,
+};
+
+/// assets/, embedded by build.rs: `(path, bytes)`.
+static ASSETS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+
+/// An asset of this crate's, by its path under `markdown/` (`markdown/icons/book-open.svg`).
+pub fn asset(path: &str) -> Option<Cow<'static, [u8]>> {
+    let rel = path.strip_prefix("markdown/")?;
+    // The view names its icon by its file name.
+    let rel = if rel == "book-open.svg" {
+        "icons/book-open.svg"
+    } else {
+        rel
+    };
+    ASSETS
+        .iter()
+        .find(|(p, _)| *p == rel)
+        .map(|(_, bytes)| Cow::Borrowed(*bytes))
+}
+
+/// Loads the faces Markdown needs that the app's own fonts lack: the sans's italic and bold italic, and the mono's
+/// italic (highlighted comments).
+pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
+    let fonts = ASSETS
+        .iter()
+        .filter(|(p, _)| p.ends_with(".ttf"))
+        .map(|(_, bytes)| Cow::Borrowed(*bytes))
+        .collect();
+    cx.text_system().add_fonts(fonts)
+}
