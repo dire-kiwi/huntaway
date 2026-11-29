@@ -144,6 +144,8 @@ pub trait FrameHost {
     fn end(&self, scope: u64);
     /// Takes the scope's frames out of the page.
     fn close(&self, scope: u64);
+    /// Takes frame `id` of `scope` out of the page (a page the view has left, as React unmounts its frame).
+    fn remove(&self, _scope: u64, _id: &SharedString) {}
     /// Saves `text` as a file named `name` of type `mime` (the browser's download).
     fn download(&self, name: &str, mime: &str, text: &str);
     /// Posts `message` (JSON) to frame `id` of `scope`'s window (a plugin call's answer, the plugin's events).
@@ -211,6 +213,13 @@ impl FrameScope {
     pub fn post(&self, id: &SharedString, message: &serde_json::Value) {
         if let (Some(host), Some(scope)) = (&self.host, self.id.get()) {
             host.post(scope, id, &message.to_string());
+        }
+    }
+
+    /// Takes frame `id` out of the page: it isn't kept, hidden, as a frame not drawn is (its document goes).
+    pub fn remove(&self, id: &SharedString) {
+        if let (Some(host), Some(scope)) = (&self.host, self.id.get()) {
+            host.remove(scope, id);
         }
     }
 

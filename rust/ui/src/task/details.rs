@@ -506,11 +506,7 @@ impl TaskView {
                 {
                     let md = cx.new(|cx| Markdown::new(text.clone(), Options::default(), cx));
                     md.update(cx, |md, _| {
-                        md.on_link(|target, _, cx| {
-                            if let huntaway_markdown::LinkTarget::Url(url) = target {
-                                cx.open_url(url);
-                            }
-                        })
+                        md.on_link(|target, _, cx| crate::app::open_markdown_link(target, cx))
                     });
                     self.details.desc_md = Some((text, md));
                 }

@@ -731,12 +731,10 @@ fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
         .into_any_element()
 }
 
-/// Opens a link of a message: another page in a new tab; a task or a document isn't opened from here yet.
+/// Opens a link of a message: another page in a new tab, a board document in the board; a task isn't opened from here
+/// yet.
 fn open_link(target: &LinkTarget, cx: &mut App) {
-    match target {
-        LinkTarget::Url(url) => cx.open_url(url),
-        other => log::info!("the thread doesn't open {other:?} yet"),
-    }
+    crate::app::open_markdown_link(target, cx)
 }
 
 impl Render for ThreadView {

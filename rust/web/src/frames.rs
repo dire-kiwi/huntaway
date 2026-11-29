@@ -504,6 +504,17 @@ impl FrameHost for WebFrames {
         }
     }
 
+    fn remove(&self, scope: u64, id: &SharedString) {
+        let mut inner = self.inner.borrow_mut();
+        if let Some(f) = inner
+            .scopes
+            .get_mut(&scope)
+            .and_then(|s| s.frames.remove(id))
+        {
+            f.clip.remove();
+        }
+    }
+
     fn close(&self, scope: u64) {
         if let Some(s) = self.inner.borrow_mut().scopes.remove(&scope) {
             for f in s.frames.values() {
