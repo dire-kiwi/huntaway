@@ -349,7 +349,12 @@ header and frames, the new task dialog's tokens and drafts, the Tokens tab):
 - **The keyboard.** gpui_web's IME textarea is out of the page unless a GPUI field has the keyboard without its
   mirror (the page has the text fields React's has), and keys from the page's body still reach GPUI through it.
 - **Presses.** A press is moved by however far its element moved as GPUI drew the frame it's on; a card that moved to
-  another column is followed by its `data-task`.
+  another column is followed by its `data-task`, a control that moved to another parent by its role and name; and the
+  press's moves and release are its own wherever they land, also off the mirror (a thread growing under a quiz card as
+  its agent streams moved the card from under the pointer: the release reached the canvas where the card wasn't).
+- **Scrolled content.** A scroller's content in the page is at least as tall as GPUI's scroll and box: a list's summed
+  height can be short of the scroll it shows while a row drawn taller isn't summed yet, and the page, clamped to it,
+  put the rows lower than GPUI drew them (learning's quiz cards after a reload).
 
 ## Screens
 

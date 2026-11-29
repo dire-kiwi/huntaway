@@ -268,7 +268,14 @@ export function make_mirror(pull, request, draw) {
     // its text does.
     const box = n.il ? "position:static;display:inline" : `left:${n.x - parent.x + sx}px;top:${n.y - parent.y + sy}px;width:${n.w}px;height:${n.h}px`
     let css = `${box}${own ? `;${own}` : ""}${n.hid ? ";pointer-events:none" : ""}`
-    if (r.scroll) css += `;overflow:auto;--sw:${r.scroll[2]}px;--sh:${r.scroll[3]}px`
+    // Its content is at least as big as where GPUI has it scrolled to, and its box: a list's height (the sum of its
+    // rows as last measured) can be short of the scroll it shows while a row it has drawn taller isn't summed yet, and
+    // the page's box, clamped to the shorter content, would show its rows that much lower than GPUI draws them (a
+    // press there would miss them).
+    if (r.scroll) {
+      const [sx0, sy0, sw, sh] = r.scroll
+      css += `;overflow:auto;--sw:${Math.max(sw, sx0 + n.w)}px;--sh:${Math.max(sh, sy0 + n.h)}px`
+    }
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -766,6 +773,22 @@ export function make_mirror(pull, request, draw) {
       }
       send(e)
     })
+  // A press's moves and release that land off the mirror (its element moved away from under the pointer as GPUI drew,
+  // and nothing of the mirror is there now: they'd reach the canvas where the press isn't) are the press's too, moved
+  // as its element did, so GPUI's click has its press and release on the same thing.
+  for (const type of ["pointermove", "pointerup", "pointercancel"])
+    doc.addEventListener(
+      type,
+      (e) => {
+        if (!pressed_at || !e.isTrusted) return
+        const t = e.target
+        if (t instanceof Node && (root.contains(t) || over.contains(t))) return
+        e.stopImmediatePropagation()
+        send(e)
+        if (type !== "pointermove") settle()
+      },
+      true,
+    )
   doc.addEventListener("pointerup", () => {
     const field = labelled
     labelled = null
