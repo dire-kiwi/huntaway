@@ -11,6 +11,7 @@
 pub mod agent_config;
 pub mod approval_log;
 pub mod checkpoint;
+pub mod desktop_op;
 pub mod document;
 pub mod json;
 pub mod migration;

@@ -45,6 +45,7 @@ pub mod board;
 pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
+pub mod desktop;
 pub mod git;
 pub mod github_repos;
 pub mod host;
@@ -110,6 +111,7 @@ pub fn registry() -> Registry {
     approval_rules::register(&mut r);
     analytics::register(&mut r);
     browser::register(&mut r);
+    desktop::register(&mut r);
     r
 }
 
@@ -135,6 +137,8 @@ pub struct Server {
     pub terminals: Arc<huntaway_machine::terminal::Terminals>,
     /// R7.7: the tasks' browsers (`huntaway-machine`): `browser.*`, `/api/browser/<ticket>`, the `browser` tools.
     pub browsers: Arc<huntaway_machine::browser::Browsers>,
+    /// R7.8: computer use (`huntaway-machine`): `desktop.*` and the `desktop` tools.
+    pub desktop: Arc<huntaway_machine::desktop::Desktop>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
@@ -360,6 +364,7 @@ impl Server {
         let threads = threads::service(db.clone(), events.clone());
         let terminals = terminals(&config, &db);
         let browsers = browsers(&config, &db);
+        let desktop = desktop(&config, &db, &events);
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -382,6 +387,7 @@ impl Server {
             areas,
             terminals,
             browsers,
+            desktop,
             config,
             identity,
             about,
@@ -524,6 +530,26 @@ pub(crate) fn browsers(
         Arc::new(install),
         config.chrome_sandbox,
     )
+}
+
+/// The host's computer use: `HUNTAWAY_CUA_DRIVER`, `HUNTAWAY_CUA_DRIVER_RELEASE` and `HUNTAWAY_DESKTOP_LOCKED`.
+pub(crate) fn desktop(
+    config: &ServerConfig,
+    db: &Arc<Db>,
+    events: &Arc<Events>,
+) -> Arc<huntaway_machine::desktop::Desktop> {
+    use huntaway_machine::desktop::{CuaRelease, Desktop, DesktopParts};
+    let mut parts = DesktopParts::new(db.clone(), config.data_dir.clone(), events.boot.clone());
+    parts.cua_driver = config.cua_driver.clone();
+    parts.cua_release = config.cua_release.as_ref().map(|r| CuaRelease {
+        version: r.version.clone(),
+        url: r.url.clone(),
+        bytes: r.bytes.max(0) as u64,
+        sha256: r.sha256.clone(),
+    });
+    parts.desktop_locked = config.desktop_locked;
+    parts.path = config.path.clone();
+    Desktop::new(parts)
 }
 
 /// A request in flight: what stops it, and what its stream waits on for the client's `Ack`.

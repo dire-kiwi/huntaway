@@ -259,6 +259,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         server.browsers.clone(),
         server.config.data_dir.clone(),
     );
+    // R7.8: the `desktop` server's tools, served while computer use is on and there's a driver.
+    huntaway_machine::desktop::tools::register(
+        &mcp.servers,
+        server.desktop.clone(),
+        &server.identity.host_name,
+    );
     let _browser_reaper = server.browsers.spawn_reaper();
     let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
     let mcp_routes = mcp.router(&server.identity.token);
@@ -335,6 +341,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     });
     println!("HUNTAWAY_READY {ready}");
     let browsers = server.browsers.clone();
+    let desktop = server.desktop.clone();
     let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -353,5 +360,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
     // scope does; killed after 5 s at most.
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), browsers.shutdown()).await;
+    // The Cua Driver too: its stdin closed, killed after 5 s.
+    desktop.shutdown().await;
     ended
 }
