@@ -25,8 +25,8 @@ as "Rocket engines: the turbopump". The sitting, the rule and the record are the
 of a project" below says what changes: read it first when it applies.
 
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
-`huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`,
-`request_user_input`)
+`huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_prepare`, `quiz_hint`, `quiz_mark`,
+`learning_finish`, `request_user_input`)
 and the `docs` server (`publish_document`, `get_document`, `read_page`, `list_documents`). Your agent can show these
 names with a prefix, such as `mcp__docs__read_page`.
 
@@ -43,6 +43,25 @@ Look at your tools before you start.
 
 Everything else in this skill is the same in both modes. Where a step is different, it says **Board mode** and
 **Page mode**.
+
+## With a builder
+
+On the board, the user can choose one model to talk with them and another to build the subject's guide and questions.
+A learning thread then has a subagent, `learning-builder`, on the building model. Your instructions say so if you have
+one, or if you are one. The work is then in two parts:
+
+- **The thread** talks with the user. It loads the record, chooses each objective and kind, asks, marks, says what was
+  right, and finishes the subject. Where this skill says **Prepare**, it gives the objective and the kind to the
+  builder and waits for the question's id (`P3`). It asks that question with `quiz_ask` and the id as `prepared`,
+  and gives nothing else. To mark, it reads what was expected from `learning_get`, where the open question is.
+- **The builder** does "Preparing a question". It hands each question to the board with `quiz_prepare`: the same
+  fields as `quiz_ask`, with the expected answer and the check. It returns only the id that the board gives. It
+  doesn't ask, give hints, mark or finish.
+
+The user can read what the builder returns to the thread. So the builder must never put an expected answer, or a hint
+to one, in what it returns or in a message. The board keeps the answer out of the thread only in `quiz_prepare`.
+
+Without a builder, you do all of this skill yourself.
 
 ## Where you work
 

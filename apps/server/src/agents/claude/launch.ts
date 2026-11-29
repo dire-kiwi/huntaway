@@ -3,6 +3,8 @@ import type { PermissionMode, Task } from "@huntaway/contracts"
 import { forMode } from "@huntaway/shared"
 import type { Rules } from "@huntaway/shared"
 import { toJson } from "../../platform/columns.ts"
+import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
+import { LEARNING_SKILLS } from "../BuiltinSkills.ts"
 import type { LaunchSpec, McpRunSettings } from "../AgentDriver.ts"
 import { claudeDisallowed, claudeHook, ghHook, hookSettings, needsPromptTool } from "../rules.ts"
 import type { ClaudeHook } from "../rules.ts"
@@ -136,6 +138,12 @@ export interface ClaudeLaunchInput {
    * asked for it, and tells a session that isn't, every run, that it goes on without. Left out: it doesn't.
    */
   readonly sessionCodeMode?: boolean | undefined
+  /**
+   * HE-134: for a learning thread whose subject has a `build_model`, that model: the run is given the
+   * `learning-builder` subagent on it (`--agents`), which builds the guide and prepares the questions. `inProject`: the
+   * subject is a part of a project (HE-135: one of none has no repository, and its builder is told so). Left out: none.
+   */
+  readonly builder?: { readonly model: string; readonly inProject: boolean } | null | undefined
   /** The thread's approval rules (all modes'), if it has any. */
   readonly rules: Rules | null
   /** The project's own skills and MCP servers, and those it turns off. */
@@ -222,6 +230,20 @@ export const mcpRun = (settings: McpRunSettings, servers: ServedServers, task?: 
   ...(task?.task_type === "learning" && !settings.review ? { learning: true } : {}),
 })
 
+/**
+ * HE-134: `--agents`' definition of a learning subject's builder (docs/plan/16-learning.md, "Two models"): on the model
+ * the subject builds with (an alias or a model's id, as `--model` takes them), with both learning skills in its context
+ * from the start (a subagent has none of its thread's), and without the board's tools that are the thread's own.
+ */
+export const builderAgents = (model: string, inProject = true): Effect.Effect<string> =>
+  toJson({
+    [LEARNING_BUILDER]: {
+      ...learningBuilder(model, inProject),
+      skills: LEARNING_SKILLS,
+      disallowedTools: BUILDER_KEPT_FROM.map((tool) => `mcp__${BOARD_SERVER}__${tool}`),
+    },
+  })
+
 /** What to run for a Claude Code run, and what goes in its folder. */
 export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec> =>
   Effect.gen(function* () {
@@ -294,6 +316,9 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     }
     if (input.model !== null) args.push("--model", input.model)
     if (input.effort !== null) args.push("--effort", claudeEffort(input.effort))
+    // HE-134: a learning subject's builder, on the model its guide and questions are built on.
+    const builder = input.builder ?? null
+    if (builder !== null) args.push("--agents", yield* builderAgents(builder.model, builder.inProject))
     const addDirs = [
       ...input.addDirs,
       ...(tools.skills_dir === null ? [] : [tools.skills_dir]),

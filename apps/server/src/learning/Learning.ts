@@ -68,6 +68,12 @@ const guideOf = (guide: string | null | undefined): string | null => {
   return g === "" ? null : g
 }
 
+/** HE-134: a blank model is none: the thread's own (or, for the thread, the one it inherits). */
+const modelOf = (model: string | null | undefined): string | null => {
+  const m = model?.trim() ?? ""
+  return m === "" ? null : m
+}
+
 /** One subject's objectives and questions, with what the rule makes of them. */
 const judged = (subject: StoredSubject, objectives: ReadonlyArray<StoredObjective>, questions: ReadonlyArray<QuizQuestion>) => {
   const mine = objectives.filter((o) => o.subject_id === subject.id)
@@ -87,8 +93,9 @@ export interface LearningShape {
   readonly subject: (id: SubjectId) => Effect.Effect<LearningSubjectDetail, SubjectNotFound | Unavailable>
   /**
    * Makes a subject and its thread in one transaction (`task` and `learning` events), then starts the thread on the
-   * subject. Of a project, or (HE-135) of a profile alone, its thread in no project. A thread that can't start (a host
-   * without agents) is left in To do: the subject is made all the same.
+   * subject. Of a project, or (HE-135) of a profile alone, its thread in no project. HE-134: the thread runs on `model`,
+   * and the subject's guide and questions are built on `build_model`. A thread that can't start (a host without agents)
+   * is left in To do: the subject is made all the same.
    */
   readonly create: (input: NewSubject) => Effect.Effect<LearningSubject, ProjectNotFound | ProfileNotFound | Invalid | Conflict | Unavailable>
   /** Changes a subject (its thread is renamed with it). `known` only while the rule says it is. Emits `learning`. */
@@ -174,6 +181,9 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
         const threadId = TaskId.make(yield* random.uuidV4())
         const scope = input.scope?.trim() ?? ""
         const guide = guideOf(input.guide)
+        // HE-134: its thread's own model, which talks with the user, and the one its guide and questions are built on.
+        const model = modelOf(input.model)
+        const build_model = modelOf(input.build_model)
         const now = yield* nowTimestamp
         const made = yield* db.tx(
           Effect.gen(function* () {
@@ -197,11 +207,12 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
                   learning_subject_id: id,
                   use_worktree: false,
                   claude_config_id: configs[0] ?? null,
+                  model,
                 },
               },
               now,
             )
-            yield* repo.insertSubject({ id, profile_id: profileId, project_id: projectId, name, scope, guide, task_id: threadId }, now)
+            yield* repo.insertSubject({ id, profile_id: profileId, project_id: projectId, name, scope, guide, task_id: threadId, build_model }, now)
             const thread = yield* taskRepo.get(threadId)
             const stored = yield* repo.subject(id)
             if (thread === null || stored === null) return yield* Effect.die(new Error("the subject's rows are gone"))
@@ -230,6 +241,7 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
               scope: patch.scope?.trim(),
               guide: patch.guide === undefined ? undefined : guideOf(patch.guide),
               commit: patch.commit === undefined ? undefined : patch.commit?.trim() || null,
+              build_model: patch.build_model === undefined ? undefined : modelOf(patch.build_model),
             }
             if (patch.status !== undefined && patch.status !== was.status) {
               // Known is the rule's to say, not anyone's choice.

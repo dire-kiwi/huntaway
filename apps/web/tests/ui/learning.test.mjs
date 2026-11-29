@@ -5,8 +5,9 @@
 // and answering on the cards gets it to known. A second subject of the project, made at the same time, is left as it
 // was, is listed with it on the profile's Learn page, and is removed from its page after asking.
 import assert from "node:assert/strict"
+import { existsSync, readFileSync } from "node:fs"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
+import { eventually, pick, pickedValue, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -302,5 +303,60 @@ test("a subject's page shows its agent's subagents above the subject, as the key
     const column = page.locator("[data-key-items]")
     await column.getByText("Look around").waitFor({ timeout: TURN })
     await column.getByTestId("subject-aside").waitFor()
+  })
+})
+
+// HE-134
+test("a subject's two models: its thread's own, and the one its guide and questions are built on", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  /** The fake agent's launches (its arguments and prompt), which it logs. */
+  const launches = () => {
+    const log = `${server.dataDir}/fake-claude.log`
+    return existsSync(log)
+      ? readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      : []
+  }
+  const BUILD = '[role=combobox][title="Model for the guide and questions"]'
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}/learn`, "click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    const dialog = page.getByRole("dialog", { name: "New subject" })
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Demo: two models")
+    await dialog.getByRole("textbox", { name: "What it should cover, and what for" }).fill("fake-quiz: two models")
+    // Neither is picked to start with: the thread inherits its model, and builds for itself.
+    const threadModel = dialog.locator('[role=combobox][title="Thread\'s model"]')
+    assert.deepEqual([await pickedValue(threadModel), await pickedValue(dialog.locator(BUILD))], ["", ""])
+    assert.match(await dialog.locator(BUILD).innerText(), /Same as the thread/)
+    await pick(threadModel, "sonnet")
+    await pick(dialog.locator(BUILD), "opus")
+    await dialog.getByRole("button", { name: "Start learning" }).click()
+    await page.waitForURL(/\/learn\/[^/]+$/)
+    const id = new URL(page.url()).pathname.split("/").pop()
+    const made = await server.rpc("learning.subject", { id })
+    assert.equal(made.subject.build_model, "opus")
+    assert.equal((await server.rpc("tasks.get", { id: made.subject.task_id })).model, "sonnet")
+    // Its agent runs on the thread's model, with the builder (a subagent) on the other.
+    const launch = await eventually(() => {
+      const found = launches().find((l) => String(l.prompt).includes("Demo: two models") && l.args.includes("--agents"))
+      assert.ok(found, "the thread's agent was launched with its builder")
+      return found
+    }, TURN)
+    assert.equal(launch.args[launch.args.indexOf("--model") + 1], "sonnet")
+    const agents = JSON.parse(launch.args[launch.args.indexOf("--agents") + 1])
+    assert.deepEqual([Object.keys(agents), agents["learning-builder"].model], [["learning-builder"], "opus"])
+    // The subject's column has the builder's model, and the thread's own is beside its message box.
+    const built = page.getByTestId("subject-aside").locator(BUILD)
+    await built.waitFor()
+    assert.equal(await pickedValue(built), "opus")
+    assert.equal(await pickedValue(page.locator('[role=combobox][title="Model"]')), "sonnet")
+    // Changed there, it's the subject's from then on; "Same as the thread" clears it.
+    await pick(built, "haiku")
+    await eventually(async () => assert.equal((await server.rpc("learning.subject", { id })).subject.build_model, "haiku"))
+    await eventually(async () => assert.equal(await pickedValue(built), "haiku"))
+    await pick(built, { label: "Same as the thread" })
+    await eventually(async () => assert.equal((await server.rpc("learning.subject", { id })).subject.build_model, null))
   })
 })

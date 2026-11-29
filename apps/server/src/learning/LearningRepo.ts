@@ -4,8 +4,8 @@ import type { LearningObjective, LearningSubject, QuizQuestion } from "@huntaway
 import { Db } from "../platform/Db.ts"
 import { Bit, encodeColumns, JsonColumn, NullableJsonColumn, rowsOf } from "../platform/columns.ts"
 
-// The learning tables (HE-127, docs/plan/16-learning.md): `learning_subjects`, `learning_objectives` and
-// `learning_questions`, and `tasks.learning_subject_id`. Single statements; `SqlError` and `SchemaError` are defects.
+// The learning tables (HE-127, docs/plan/16-learning.md): `learning_subjects`, `learning_objectives`,
+// `learning_questions` and (HE-134) `learning_prepared`, and `tasks.learning_subject_id`. Single statements; `SqlError` and `SchemaError` are defects.
 // Nothing here waits: no process, network, file system or sleep. A question is read whole, its answer key with it: what
 // a client is sent is the service's to decide (`clientQuestion`).
 
@@ -31,6 +31,7 @@ const SubjectRow = Schema.Struct({
   status: SubjectStatus,
   known_at: Time,
   summary: Text,
+  build_model: Text,
   created_at: Timestamp,
   updated_at: Timestamp,
 })
@@ -73,20 +74,48 @@ const QuestionRow = Schema.Struct({
   marked_at: Time,
 })
 
+/** HE-134: a question its subject's builder prepared (`quiz_prepare`), with its answer key: asked once `question_id` says which it became. */
+const PreparedRow = Schema.Struct({
+  id: Schema.String,
+  subject_id: SubjectId,
+  number: Schema.Int,
+  objectives: JsonColumn(Schema.Array(ObjectiveId), []),
+  kind: QuestionKind,
+  final: Bit,
+  prompt: Schema.String,
+  options: NullableJsonColumn(Schema.Array(Schema.String)),
+  starter: Text,
+  language: Text,
+  expected: Schema.String,
+  check: Text,
+  commit: Text,
+  question_id: Schema.NullOr(QuestionId),
+  created_at: Timestamp,
+})
+export interface PreparedQuestion extends Schema.Schema.Type<typeof PreparedRow> {}
+
+/** A prepared question's row, as handed over: numbered (`P<n>`) after the subject's others. */
+export type NewPreparedRow = Omit<PreparedQuestion, "number" | "question_id" | "created_at">
+
 const first = <A>(found: Effect.Effect<ReadonlyArray<A>>) => Effect.map(found, (list) => list[0] ?? null)
 const subjectRows = rowsOf(SubjectRow)
 const objectiveRows = rowsOf(ObjectiveRow)
 const questionRows = rowsOf(QuestionRow)
+const preparedRows = rowsOf(PreparedRow)
 
 // The columns whose names differ from the wire's: `commit` and `check` are SQL keywords.
 const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, t.id AS task_id, s.commit_sha AS "commit",
-  s.status, s.known_at, s.summary, s.created_at, s.updated_at
+  s.status, s.known_at, s.summary, s.build_model, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id`
 const SELECT_OBJECTIVE = `SELECT id, subject_id, number, text, core, refs, kinds, check_command AS "check", retired, created_at, updated_at
 FROM learning_objectives`
 const SELECT_QUESTION = `SELECT id, subject_id, number, objectives, kind, final, prompt, options, starter, language, expected,
   check_command AS "check", commit_sha AS "commit", request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at
 FROM learning_questions`
+
+const SELECT_PREPARED = `SELECT id, subject_id, number, objectives, kind, final, prompt, options, starter, language, expected,
+  check_command AS "check", commit_sha AS "commit", question_id, created_at
+FROM learning_prepared`
 
 /** A new subject's row. */
 export interface NewSubjectRow {
@@ -97,6 +126,8 @@ export interface NewSubjectRow {
   readonly scope: string
   readonly guide: string | null
   readonly task_id: TaskId
+  /** HE-134: the model its guide and questions are built on; null for its thread's own. */
+  readonly build_model: string | null
 }
 
 /** What a change to a subject writes; what is left out stays. */
@@ -108,6 +139,7 @@ export interface SubjectColumns {
   readonly status?: LearningSubject["status"] | undefined
   readonly known_at?: Timestamp | null | undefined
   readonly summary?: string | null | undefined
+  readonly build_model?: string | null | undefined
 }
 
 /** A new objective's row: numbered after the subject's others (`O<n>`, never reused), or with the free number it's given. */
@@ -155,6 +187,12 @@ export interface LearningRepoShape {
   /** Adds a question as it is asked, numbered after the subject's others; in the caller's transaction too. */
   readonly insertQuestion: (row: NewQuestionRow, now: Timestamp) => Effect.Effect<QuizQuestion>
   readonly updateQuestion: (id: QuestionId, columns: QuestionColumns) => Effect.Effect<void>
+  /** HE-134: a subject's prepared questions, in the order prepared, each with its answer key; those asked too. */
+  readonly prepared: (subject: SubjectId) => Effect.Effect<ReadonlyArray<PreparedQuestion>>
+  /** HE-134: adds a prepared question, numbered after the subject's others (asked ones too); in the caller's transaction. */
+  readonly insertPrepared: (row: NewPreparedRow, now: Timestamp) => Effect.Effect<PreparedQuestion>
+  /** HE-134: a prepared question was asked, as `question`. */
+  readonly askedPrepared: (id: string, question: QuestionId) => Effect.Effect<void>
 }
 
 /** The repository of learning subjects, their objectives and their questions. */
@@ -177,8 +215,8 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         )
 
       const insertSubject: LearningRepoShape["insertSubject"] = (row, now) =>
-        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, created_at, updated_at)
-          VALUES (${row.id}, ${row.profile_id}, ${row.project_id}, ${row.name}, ${row.scope}, ${row.guide}, ${row.task_id}, ${now}, ${now})`.pipe(
+        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, build_model, created_at, updated_at)
+          VALUES (${row.id}, ${row.profile_id}, ${row.project_id}, ${row.name}, ${row.scope}, ${row.guide}, ${row.task_id}, ${row.build_model}, ${now}, ${now})`.pipe(
           Effect.asVoid,
           Effect.orDie,
         )
@@ -264,6 +302,31 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
           yield* sql`UPDATE learning_questions SET ${sql.update(values)} WHERE id = ${id}`
         }).pipe(Effect.orDie)
 
+      const preparedSelect = sql.literal(SELECT_PREPARED)
+      const insertPrepared: LearningRepoShape["insertPrepared"] = (row, now) =>
+        Effect.gen(function* () {
+          const values = yield* encodeColumns({
+            id: row.id,
+            subject_id: row.subject_id,
+            objectives: row.objectives,
+            kind: row.kind,
+            final: row.final,
+            prompt: row.prompt,
+            options: row.options,
+            starter: row.starter,
+            language: row.language,
+            expected: row.expected,
+            check_command: row.check,
+            commit_sha: row.commit,
+            created_at: now,
+          })
+          const next = yield* sql<{ readonly n: number }>`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM learning_prepared WHERE subject_id = ${row.subject_id}`
+          yield* sql`INSERT INTO learning_prepared ${sql.insert({ ...values, number: next[0]?.n ?? 1 })}`
+          const made = yield* first(preparedRows(sql`${preparedSelect} WHERE id = ${row.id}`))
+          if (made === null) return yield* Effect.die(new Error("the prepared question's row is gone"))
+          return made
+        }).pipe(Effect.orDie)
+
       return LearningRepo.of({
         subjects,
         subject: (id) => first(subjectRows(sql`${subject} WHERE s.id = ${id}`)),
@@ -280,6 +343,9 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         question: (id) => first(questionRows(sql`${question} WHERE id = ${id}`)),
         insertQuestion,
         updateQuestion,
+        prepared: (id) => preparedRows(sql`${preparedSelect} WHERE subject_id = ${id} ORDER BY number`),
+        insertPrepared,
+        askedPrepared: (id, asked) => sql`UPDATE learning_prepared SET question_id = ${asked} WHERE id = ${id}`.pipe(Effect.asVoid, Effect.orDie),
       })
     }),
   )

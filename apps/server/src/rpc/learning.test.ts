@@ -118,6 +118,13 @@ describe("the learning RPCs", () => {
         assert.deepStrictEqual(twice._tag === "Conflict" ? twice.reason : twice._tag, "duplicate_name")
         assert.strictEqual((yield* client["learning.update"]({ id: s.id, patch: { status: "known" } }).pipe(Effect.flip))._tag, "Invalid")
         assert.strictEqual((yield* client["learning.update"]({ id: s.id, patch: { guide: "learning-roadbook-language" } })).guide, "learning-roadbook-language")
+        // HE-134: the model its guide and questions are built on, over the wire: none until it's given one, and cleared with null.
+        assert.isNull(s.build_model)
+        assert.strictEqual((yield* client["learning.update"]({ id: s.id, patch: { build_model: "opus" } })).build_model, "opus")
+        assert.isNull((yield* client["learning.update"]({ id: s.id, patch: { build_model: null } })).build_model)
+        const two = yield* client["learning.create"]({ subject: { project_id: project.id, name: "Two models", model: "sonnet", build_model: "opus" } })
+        assert.strictEqual((yield* client["learning.subject"]({ id: two.id })).subject.build_model, "opus")
+        yield* client["learning.remove"]({ id: two.id })
         // HE-135: one of no project, its profile's alone: listed for the profile, not the project.
         const alone = yield* client["learning.create"]({ subject: { profile_id: me.id, name: "Rocket engines" } })
         assert.deepStrictEqual([alone.project_id, alone.profile_id, alone.task_id !== null], [null, me.id, true])

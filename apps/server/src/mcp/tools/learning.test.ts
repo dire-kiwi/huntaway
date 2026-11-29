@@ -14,7 +14,7 @@ import { HostSettings } from "../../settings/HostSettings.ts"
 import { Actor } from "../../platform/Changes.ts"
 import { Tasks } from "../../tasks/Tasks.ts"
 import { Threads } from "../../threads/Threads.ts"
-import { QUIZ_ASKED, QUIZ_HINTED } from "./learning.ts"
+import { QUIZ_ASKED, QUIZ_HINTED, QUIZ_PREPARED } from "./learning.ts"
 import { agentOn, at, call, err, ok, task } from "./tests/board.ts"
 
 // The board's learning tools (HE-128) through `ToolCalls`, as an agent calls them: what each records, and what each
@@ -336,6 +336,128 @@ describe("the learning tools", () => {
       ok(yield* call(me, "quiz_ask", ask("predict", ["O1"])))
       const typed = yield* (yield* Questions).answer(thread, (yield* lastCard(thread)).id, { text: "Checkout\nattempts = 4" }).pipe(Effect.orDie)
       assert.strictEqual(sentTexts(typed).at(-1), "Q3, my answer:\n\nCheckout\nattempts = 4")
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
+  // HE-134
+  it.effect("quiz_prepare keeps a builder's question with its answer for the thread to ask by its id, which nothing a client reads holds", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const { project, subject } = yield* board
+      const thread = threadOf(subject)
+      const repo = yield* LearningRepo
+      const me = yield* fakeAgent({ task: thread })
+      ok(yield* call(me, "learning_set", TWO))
+      // The builder (a subagent of the thread's run, so the thread's caller) hands over two questions.
+      const KEY = "State B, by spec/execution.md:40"
+      const first = ok(
+        yield* call(me, "quiz_prepare", ask("pick", ["O1"], { prompt: "Which state?\n\nIt has two.", expected: KEY, check: "roadbook run a.road" })),
+      )
+      assert.deepStrictEqual(first, { ok: true, prepared: "P1", note: QUIZ_PREPARED })
+      assert.strictEqual(at(ok(yield* call(me, "quiz_prepare", ask("write", ["O2"], { starter: "fn main() {}", language: "rust" }))), "prepared"), "P2")
+      // Nothing is asked or shown yet: no question, no card, and the run isn't waiting.
+      assert.deepStrictEqual([(yield* repo.questions([subject.id])).length, (yield* cards(thread)).length, (yield* me.row).attention], [0, 0, null])
+      // The thread reads what is prepared, without the answers.
+      const before = ok(yield* call(me, "learning_get", {}))
+      assert.deepStrictEqual(at(before, "prepared"), [
+        { id: "P1", objectives: ["O1"], kind: "pick", final: false, prompt: "Which state?" },
+        { id: "P2", objectives: ["O2"], kind: "write", final: false, prompt: "A write question" },
+      ])
+      assert.notInclude(yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(before).pipe(Effect.orDie), KEY)
+      // It asks one by its id, and nothing else: the card and the record are the question as it was prepared.
+      assert.include(err(yield* call(me, "quiz_ask", { prepared: "P1", prompt: "Another?" })), "takes nothing else")
+      assert.include(err(yield* call(me, "quiz_ask", { prepared: "P9" })), "no prepared question P9 (not asked yet: P1, P2)")
+      assert.deepStrictEqual(ok(yield* call(me, "quiz_ask", { prepared: "P1" })), { ok: true, question: "Q1", note: QUIZ_ASKED })
+      assert.strictEqual((yield* me.row).attention, "Q1 · pick: Which state?")
+      const card = yield* lastCard(thread)
+      const quiz = quizCardOf(card) ?? assert.fail("not a quiz card")
+      assert.deepStrictEqual(
+        [card.questions[0].question, quiz.kind, quiz.objectives, quiz.options],
+        ["Which state?\n\nIt has two.", "pick", ["O1"], ["A", "B", "C"]],
+      )
+      const [q] = yield* repo.questions([subject.id])
+      assert.deepStrictEqual([q?.expected, q?.check, q?.request_id], [KEY, "roadbook run a.road", card.id])
+      // Once asked, the thread has what was expected, to mark against; the one left is still listed.
+      const asked = ok(yield* call(me, "learning_get", {}))
+      const record = at(asked, "questions")
+      assert.deepStrictEqual([Array.isArray(record) ? at(record[0], "expected") : null, at(asked, "open")], [KEY, "Q1"])
+      assert.deepStrictEqual(at(asked, "prepared"), [{ id: "P2", objectives: ["O2"], kind: "write", final: false, prompt: "A write question" }])
+      // A client doesn't: not in the subject, nor on the card.
+      assert.isNull((yield* (yield* Learning).subject(subject.id)).questions[0]?.expected)
+      assert.notInclude(yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(card).pipe(Effect.orDie), KEY)
+      // A prepared question is asked once, and not while another is open.
+      assert.include(err(yield* call(me, "quiz_ask", { prepared: "P2" })), "Q1 is still open")
+      ok(yield* call(me, "quiz_mark", { mark: "correct" }))
+      assert.include(err(yield* call(me, "quiz_ask", { prepared: "P1" })), "P1 was asked already, as Q1")
+      // One whose objective was retired since isn't asked; what's prepared is checked as what's asked is.
+      ok(yield* call(me, "learning_set", { objectives: [{ id: "O2", retired: true }] }))
+      assert.include(err(yield* call(me, "quiz_ask", { prepared: "P2" })), "P2 tests O2, retired since it was prepared")
+      assert.include(err(yield* call(me, "quiz_prepare", ask("read", ["O2"]))), "O2 is retired")
+      assert.include(err(yield* call(me, "quiz_prepare", { ...ask("pick", ["O1"]), options: ["A"] })), "two at least")
+      assert.include(err(yield* call(me, "quiz_prepare", { ...ask("read", ["O1"]), expected: " " })), "quiz_prepare needs expected")
+      assert.include(err(yield* call(me, "quiz_ask", { objectives: ["O1"], prompt: "What?", expected: "This" })), "needs the question's kind")
+      // Only a learning thread's run prepares one.
+      const ordinary = yield* agentOn(yield* task(project, "Write the guide"))
+      assert.strictEqual(err(yield* call(ordinary, "quiz_prepare", ask("read", ["O1"]))), NOT_A_LEARNING_THREAD("quiz_prepare"))
+
+      // As a client reads the thread of a subject with a builder: the builder's call, its steps under it (its
+      // `quiz_prepare` among them) and what it returned, then the thread's `quiz_ask` by the id and its `learning_get`.
+      const threads = yield* Threads
+      const brief = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(asked).pipe(Effect.orDie)
+      yield* threads
+        .appendFromAgent(thread, [
+          {
+            type: "item.added",
+            item: {
+              id: "toolu_builder",
+              type: "tool_call",
+              name: "Agent",
+              kind: "subagent",
+              status: "running",
+              input: { subagent_type: "learning-builder", description: "Prepare a question", prompt: "Prepare a pick question on O1." },
+            },
+          },
+          {
+            type: "item.added",
+            item: {
+              id: "toolu_prepare",
+              parent_id: "toolu_builder",
+              type: "tool_call",
+              name: "quiz_prepare",
+              server: "huntaway",
+              kind: "mcp",
+              status: "running",
+              input: { objectives: ["O1"], kind: "pick", prompt: "Which state?", options: ["A", "B"], expected: KEY, check: "roadbook run a.road" },
+            },
+          },
+          {
+            type: "item.added",
+            item: { id: "toolu_asked", type: "tool_call", name: "quiz_ask", server: "huntaway", kind: "mcp", status: "running", input: { prepared: "P1" } },
+          },
+          {
+            type: "item.added",
+            item: { id: "toolu_read", type: "tool_call", name: "learning_get", server: "huntaway", kind: "mcp", status: "running", input: {} },
+          },
+        ])
+        .pipe(Effect.orDie)
+      yield* threads
+        .appendFromAgent(thread, [
+          // A later patch of the builder's call (its whole input again) is kept without the key too.
+          { type: "item.updated", item_id: "toolu_prepare", patch: { input: { kind: "pick", prompt: "Which state?", expected: KEY }, status: "completed" } },
+          { type: "item.updated", item_id: "toolu_prepare", patch: { result: { content: '{"ok":true,"prepared":"P1"}' } } },
+          { type: "item.updated", item_id: "toolu_builder", patch: { status: "completed", result: { content: "P1 is prepared: a pick question on O1." } } },
+          { type: "item.updated", item_id: "toolu_read", patch: { status: "completed", result: { content: brief } } },
+        ])
+        .pipe(Effect.orDie)
+      const [window] = yield* threads.watch(thread, { limit: 50 }).pipe(Stream.take(1), Stream.runCollect, Effect.orDie)
+      const items = isSnapshot(window) ? window.items : assert.fail("no snapshot")
+      const shown = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(items).pipe(Effect.orDie)
+      assert.notInclude(shown, KEY)
+      assert.notInclude(shown, "roadbook run a.road")
+      // What isn't an answer is as it was: the question, and what the builder returned.
+      const prepared = items.find((i) => i.id === "toolu_prepare")
+      assert.deepStrictEqual(prepared?.type === "tool_call" ? prepared.input : null, { kind: "pick", prompt: "Which state?" })
+      assert.include(shown, "P1 is prepared: a pick question on O1.")
     }).pipe(Effect.provide(TestMcp())),
   )
 

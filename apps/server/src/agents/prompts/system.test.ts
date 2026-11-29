@@ -4,7 +4,8 @@ import type { StartFrom, ThreadKindFields } from "@huntaway/contracts"
 import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { SetBrief, SetMember } from "../../prompts/setNote.ts"
 import { githubNote } from "../../prompts/github.ts"
-import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark } from "../../mcp/tools/learning.ts"
+import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
+import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, QuizPrepare } from "../../mcp/tools/learning.ts"
 import type { PromptContext, PromptProject, PromptTask } from "./context.ts"
 import { systemPromptGoldens } from "./fixtures/systemPrompts.ts"
 import { basePrompt, systemPrompt } from "./system.ts"
@@ -221,6 +222,7 @@ const cases: ReadonlyArray<readonly [string, Thread, Partial<PromptContext>]> = 
   ["learning thread", learning, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
   ["learning thread on an ACP agent", learning, { codex: true, acp: true }],
   ["learning thread in no project", { ...learning, project_id: null, title: "Rocket engines" }, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
+  ["learning thread with a builder", learning, { builder: "claude-opus-5-5", docsTools: true }],
 ]
 
 /**
@@ -474,6 +476,56 @@ describe("systemPrompt", () => {
     assertParagraphs(own)
     const acp = base({ ...learning, project_id: null, title: "Rocket engines" }, { codex: true, acp: true })
     assert.include(acp, "establish each question's answer from a source you read in this thread")
+  })
+
+  it("a learning thread with a builder is told what the builder does and what stays its own (HE-134)", () => {
+    const own = base(learning, { builder: "claude-opus-5-5" })
+    assert.include(own, `built on another model than yours, claude-opus-5-5, which you have as the subagent \`${LEARNING_BUILDER}\``)
+    // Between its skills and its tools: the guide and the questions are the builder's, the asking and the marks its own.
+    assert.isTrue(
+      own.indexOf("Work by the two skills") < own.indexOf(LEARNING_BUILDER) && own.indexOf(LEARNING_BUILDER) < own.indexOf("The learning tools"),
+      own,
+    )
+    assert.isTrue(own.includes("- The guide:") && own.includes("- A question:") && own.includes("- A mark, or a hint:"), own)
+    // A prepared question's answer goes to the board, not through what the builder returns: the thread asks by its id,
+    // and reads what was expected from the record.
+    assert.include(own, `hands the question to the board with its answer (\`${QuizPrepare.name}\`) and returns only the question's id (\`P3\`)`)
+    assert.include(own, `ask it with \`${QuizAsk.name}\` and that id as \`prepared\`, and nothing else`)
+    assert.include(own, "Give the id of a question the builder prepared as `prepared`")
+    assert.notInclude(own, "you established from the repository in this turn")
+    assert.include(own, "not what was expected, which it reads itself")
+    assert.include(own, "Wait for the builder each time rather than running it in the background")
+    assertParagraphs(own)
+    // The same thread without one, and any agent that isn't Claude Code, is told nothing of it: only Claude Code is given the subagent.
+    assert.strictEqual(base(learning, { builder: null }), base(learning))
+    assert.notInclude(base(learning), LEARNING_BUILDER)
+    assert.strictEqual(base(learning, { builder: "claude-opus-5-5", codex: true }), base(learning, { codex: true }))
+    assert.strictEqual(base(learning, { builder: "claude-opus-5-5", codex: true, acp: true }), base(learning, { codex: true, acp: true }))
+    // What the builder itself is told names the same tools as the thread's own, and none of the thread's as its to call.
+    const builder = learningBuilder("claude-opus-5-5")
+    assert.strictEqual(builder.model, "claude-opus-5-5")
+    for (const tool of BUILDER_KEPT_FROM) assert.include(builder.prompt, `\`${tool}\``)
+    assert.deepStrictEqual(BUILDER_KEPT_FROM, [QuizAsk.name, QuizHint.name, QuizMark.name, LearningFinish.name, "request_user_input"])
+    assert.include(builder.prompt, `\`${LearningSet.name}\``)
+    // It hands each question to the board, and is told its answers aren't to be in what it returns.
+    assert.include(builder.prompt, `hand each question to the board with \`${QuizPrepare.name}\``)
+    assert.include(builder.prompt, "nothing of its answer")
+    assert.include(builder.prompt, "never write the answer to a question that isn't marked yet")
+    assert.isFalse(BUILDER_KEPT_FROM.includes(QuizPrepare.name))
+    assertParagraphs(builder.prompt)
+    // HE-135: a subject of no project has no repository, and its thread and its builder are told of sources instead.
+    const alone = base({ ...learning, project_id: null, title: "Rocket engines" }, { builder: "claude-opus-5-5" })
+    assert.include(alone, `which you have as the subagent \`${LEARNING_BUILDER}\``)
+    assert.include(alone, "have it survey the subject's sources")
+    assert.notInclude(alone, "survey the code")
+    assertParagraphs(alone)
+    const sourced = learningBuilder("claude-opus-5-5", false).prompt
+    assert.include(sourced, "The subject isn't a part of any project on the board, so there is no repository for it")
+    assert.include(sourced, "Each has a section on a subject that isn't a part of a project")
+    for (const not of ["You don't change the project", "the commit", "path:line", "of a project on the Huntaway board"]) assert.notInclude(sourced, not)
+    for (const tool of BUILDER_KEPT_FROM) assert.include(sourced, `\`${tool}\``)
+    assertParagraphs(sourced)
+    assert.include(builder.prompt, "You don't change the project")
   })
 
   it("a stack's own thread is told it manages the stack, and its stack last (HE-105)", () => {

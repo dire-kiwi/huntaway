@@ -171,7 +171,8 @@ page lists its subjects, each with:
   that size ("Rocket engines: the turbopump", not "Rocket engines");
 - **what it should cover, and what for**, in your own words: what's in, what's out, what you want to be able to do;
 - the **guide**: _Write one first_ (the agent proposes an outline and objectives, you correct them, and it writes and
-  publishes the guide), or _Use an existing guide_, with a link to the Docs document (or its slug).
+  publishes the guide), or _Use an existing guide_, with a link to the Docs document (or its slug);
+- two **models** (below): the **thread's model**, which talks with you, and the one for the **guide and questions**.
 
 **Start learning** makes the subject and its thread, starts the thread, and opens the subject's page. A project can
 have as many subjects as you like, and so can a profile of subjects of no project, each learnt on its own: starting,
@@ -182,6 +183,24 @@ and it isn't on the profile's board: the profile's Learn page is where it is. It
 board's `docs` server as every thread has it, and whatever skills and MCP servers **the profile switches on** in
 Settings → Skills and MCP (a search server, say). For the reading, it uses its agent's own web search and fetch, which
 ask you first unless the thread's mode allows them.
+
+### Two models
+
+A subject can use two models, one for each kind of work:
+
+- The **thread's model** talks with you: it asks the questions, marks your answers and says what was right. A fast
+  model keeps a sitting moving. Left at _Default model_, it is the project's, then the profile's, then the host's, as
+  for any task.
+- The **guide and questions** model reads the code, writes the guide and prepares each question with its answer. The
+  thread hands it that work as a subagent (`learning-builder`) and waits for what it returns, so you see its steps in
+  the thread's folded working and beside the subject, with the agent's other subagents. It gives each question's
+  answer to the board, not to the thread, so what it returns doesn't hold the answers. Left at _Same as the thread_,
+  the thread does all of it itself, as before.
+
+Pick both in **New subject**. Afterwards, the thread's model is beside its message box, as in any thread, and the
+guide and questions model is in the subject's column, under its levels (**Guide and questions**). A change applies
+from the thread's next turn. The second model needs a thread on Claude Code: a subject whose thread runs on Codex or
+an ACP agent isn't offered it, and its thread builds for itself.
 
 ### A subject's page
 

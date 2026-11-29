@@ -8,17 +8,18 @@ import { clsx } from "clsx"
 import { Exit } from "effect"
 import { BookOpen, ChevronRight, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { failureOf, isTagged, useAction } from "../../state/mutation"
+import { failureOf, isTagged, useAction, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
 import { useBoard } from "../../state/board"
-import { useProfileName, useProject } from "../boardHelpers"
+import { useAvailableConfigs, useProfileName, useProject } from "../boardHelpers"
 import { TaskView } from "../task/TaskView"
 import { isCodeQuestion, KIND_LABEL, MarkedFeedback, MarkPill } from "../task/thread/QuizCard"
 import { HighlightedCode } from "../task/thread/HighlightedCode"
 import { Markdown } from "../task/thread/Markdown"
-import { Ago, Button, ErrorBox, MenuButton, resultError, resultValue, useConfirm } from "../ui"
+import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, useConfirm } from "../ui"
 import { LevelBar } from "./LearnPage"
 import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID } from "./learning"
+import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./Models"
 
 /** `/p/<project>/learn/<subject>`, or (HE-135) `/profile/<name>/learn/<subject>` for a subject of no project. */
 export function SubjectPage({ projectId, profile, subjectId }: { projectId?: string | undefined; profile?: string | undefined; subjectId: string }) {
@@ -139,6 +140,7 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
             </button>
           )}
         </div>
+        <BuildModel subject={subject} host={host} />
         {subject.scope && (
           <details className="text-[12.5px]">
             <summary className="cursor-pointer text-faint hover:text-muted">What it covers</summary>
@@ -182,6 +184,36 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
         </Button>
       </div>
       {dialog}
+    </div>
+  )
+}
+
+/**
+ * HE-134: the model the subject's guide and questions are built on, which its thread's next run builds with. (The
+ * thread's own model is beside its message box, as any thread's.) Nothing for a subject whose thread is gone, or runs on
+ * an agent that takes no builder.
+ */
+function BuildModel({ subject, host }: { subject: LearningSubjectDetail["subject"]; host: string }) {
+  const thread = useBoard((s) => (subject.task_id ? s.tasks[subject.task_id] : undefined))
+  const project = useProject(subject.project_id)
+  const available = useAvailableConfigs(host, subject.profile_id, project)
+  // The config its thread runs on: its own, else the first its project (or, in no project, its profile) offers, as its launch picks.
+  const config = available.find((c) => c.id === thread?.claude_config_id) ?? available[0]
+  const [{ error }, update] = useMutation("learning.update")
+  if (!thread || !hasBuilder(config)) return null
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5 text-[12px] text-muted">
+        <span className="shrink-0">Guide and questions</span>
+        <BuildModelPicker
+          value={subject.build_model ?? ""}
+          commitOnBlur
+          className="h-6 min-w-0 flex-1 rounded-md border border-line bg-transparent px-1 text-[11.5px] text-muted outline-none hover:border-line-strong hover:bg-white/5"
+          onChange={(m) => void update(host, { id: subject.id, patch: { build_model: m || null } })}
+        />
+        <Help label="Guide and questions">{BUILD_MODEL_HELP} A change applies from the thread&apos;s next turn.</Help>
+      </div>
+      {error !== null && <div className="text-[11.5px] text-red-400">Couldn&apos;t change the model: {error}</div>}
     </div>
   )
 }

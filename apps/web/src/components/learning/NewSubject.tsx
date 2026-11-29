@@ -1,18 +1,26 @@
 // HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and either an
 // existing guide (a Docs document) or "write one first". `learning.create` makes the subject and its thread and starts
 // it; the subject's page opens on it. HE-135: from a profile's Learn page it can be of no project ("rocket engines"),
-// which is what the page offers first: a project's own subjects are made from its page more often.
+// which is what the page offers first: a project's own subjects are made from its page more often. HE-134: and its two
+// models, the thread's own and the one its guide and questions are built on.
 import type { HostProfile as Profile, HostProject as Project } from "@huntaway/client"
 import { ProfileId, ProjectId } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
+import { inheritedModel, modelOptions, modelPlaceholder, ownModelPick, useAgentModels } from "../../agents"
 import { useBoard } from "../../state/board"
 import { isTagged, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
+import { useAvailableConfigs } from "../boardHelpers"
+import { ModelPicker } from "../layout/newTask/ModelPicker"
 import { Button, ErrorBox, Field, Help, Input, Modal, ModalFooter, Select, SUBMIT_KEYS, Textarea } from "../ui"
 import { guideSlug } from "./learning"
+import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder, THREAD_MODEL_HELP } from "./Models"
+
+/** A model picker as wide as its field. */
+const MODEL_CLASS = "h-8 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-fg outline-none"
 
 /** Where a new subject can be: in a project, or in none, as its profile's alone on one of the hosts the profile is on. */
 type Place = { readonly key: string; readonly label: string; readonly host: string } & (
@@ -50,13 +58,34 @@ export function NewSubjectModal({
   const [scope, setScope] = useState("")
   const [existing, setExisting] = useState(false)
   const [guide, setGuide] = useState("")
+  // HE-134: its thread runs on the first config its project offers, or its profile's for a subject of no project (as
+  // `learning.create` picks it), so the models are that one's.
+  const host = place?.host ?? ""
+  const profileId = project?.profile_id ?? place?.profile?.id ?? ""
+  const config = useAvailableConfigs(host, profileId, project)[0]
+  const models = useAgentModels(host, config)
+  const profileModel = useBoard((s) => s.profiles.find((p) => p.host_id === host && p.id === profileId)?.default_model)
+  const hostModel = useBoard((s) => s.hostSettings[host]?.default_model)
+  const [model, setModel] = useState("")
+  const [buildModel, setBuildModel] = useState("")
+  const builds = hasBuilder(config)
   const [{ busy, error, failure }, create] = useMutation("learning.create")
   const slug = guideSlug(guide)
   const ready = !!place && name.trim() !== "" && (!existing || slug !== "") && !busy
   const submit = () => {
     if (!ready) return
     const of = place.project ? { project_id: ProjectId.make(place.project.id) } : { profile_id: ProfileId.make(place.profile.id) }
-    void create(place.host, { subject: { ...of, name: name.trim(), scope: scope.trim(), guide: existing ? slug : null } }).then((exit) => {
+    void create(place.host, {
+      subject: {
+        ...of,
+        name: name.trim(),
+        scope: scope.trim(),
+        guide: existing ? slug : null,
+        // A pick left from another place's agent isn't this one's to run.
+        model: (builds ? model : ownModelPick(model, models)) || null,
+        build_model: (builds && buildModel) || null,
+      },
+    }).then((exit) => {
       if (!Exit.isSuccess(exit)) return
       if (place.project) navigate({ name: "learn", projectId: place.project.id, subject: exit.value.id })
       else navigate({ name: "profileLearn", profile: place.profile.name, subject: exit.value.id })
@@ -150,6 +179,24 @@ export function NewSubjectModal({
               onChange={(e) => setGuide(e.target.value)}
               placeholder="A link to the document, or its slug"
             />
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
+          <Field label="Thread's model" help={THREAD_MODEL_HELP}>
+            <ModelPicker
+              title="Thread's model"
+              value={model}
+              onChange={setModel}
+              options={modelOptions(config, models)}
+              placeholder={modelPlaceholder(config)}
+              inherited={inheritedModel(config, models, project?.model, profileModel, hostModel)}
+              className={MODEL_CLASS}
+            />
+          </Field>
+          {builds && (
+            <Field label="Guide and questions" help={BUILD_MODEL_HELP}>
+              <BuildModelPicker value={buildModel} onChange={setBuildModel} className={MODEL_CLASS} />
+            </Field>
           )}
         </div>
         <ModalFooter className="space-y-3">
