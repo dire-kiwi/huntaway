@@ -2679,6 +2679,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
+name = "huntaway-board"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-protocol",
+ "huntaway-store",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-client"
 version = "0.1.0"
 dependencies = [
