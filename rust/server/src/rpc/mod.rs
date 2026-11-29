@@ -43,7 +43,6 @@ pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
 pub mod automations;
-pub mod workflows;
 pub mod board;
 pub mod browser;
 pub mod catalog;
@@ -68,6 +67,7 @@ pub mod tasks;
 pub mod teleport;
 pub mod terminal;
 pub mod threads;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::future::Future;

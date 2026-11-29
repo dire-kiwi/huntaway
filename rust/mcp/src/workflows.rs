@@ -75,8 +75,15 @@ impl WorkflowTools {
     }
 
     /// The workflow an agent names in `workflow_id`: its id, or its name in `project_id` (or the agent's own project).
-    fn resolve(&self, caller: &Caller, args: &Map<String, Value>) -> Result<(Workflow, ProjectRow), ToolError> {
-        let raw = args.get("workflow_id").and_then(Value::as_str).unwrap_or("");
+    fn resolve(
+        &self,
+        caller: &Caller,
+        args: &Map<String, Value>,
+    ) -> Result<(Workflow, ProjectRow), ToolError> {
+        let raw = args
+            .get("workflow_id")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let r = huntaway_prompts::js::trim(raw).to_owned();
         if let Ok(w) = self.workflows.get(&r) {
             let p = self

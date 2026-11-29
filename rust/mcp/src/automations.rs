@@ -246,7 +246,12 @@ impl Reach {
     }
 
     /// A task named by an agent: its id or a project key like `ABC-12`, optionally as `<profile>:ABC-12`.
-    pub(crate) fn task(&self, caller: &Caller, r: &str, profile: Option<&str>) -> Result<String, ToolError> {
+    pub(crate) fn task(
+        &self,
+        caller: &Caller,
+        r: &str,
+        profile: Option<&str>,
+    ) -> Result<String, ToolError> {
         let (prefix, rest) = self.split_ref(r)?;
         let rest = huntaway_prompts::js::trim(rest);
         let boards = self.pick_boards(caller, prefix.or(profile))?;

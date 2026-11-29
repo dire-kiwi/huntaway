@@ -33,7 +33,10 @@ pub async fn run(
                 flow.reviews.reconcile_all().await;
                 // 6.6: workflow runs a restart interrupted go on (`WorkflowEngine.resume`).
                 if let Err(e) = flow.engine.resume().await {
-                    tracing::error!(module = "recovery", "resuming the workflow runs failed: {e:?}");
+                    tracing::error!(
+                        module = "recovery",
+                        "resuming the workflow runs failed: {e:?}"
+                    );
                 }
             }
             // The runs that ended and weren't counted (R3.6).

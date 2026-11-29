@@ -269,7 +269,11 @@ pub async fn handle(r: &Reactor, change: Change) {
                         .on_status(before.as_deref(), Some(a), &cause)
                         .await
                 {
-                    tracing::error!(module = "reactor", "task={} its workflows' step: {e:?}", a.id);
+                    tracing::error!(
+                        module = "reactor",
+                        "task={} its workflows' step: {e:?}",
+                        a.id
+                    );
                 }
             }
             if let Some(flow) = &r.flow {
@@ -368,7 +372,10 @@ pub async fn handle(r: &Reactor, change: Change) {
             if let Some(flow) = &r.flow {
                 flow.reviews.supersede(&task).await;
                 if let Err(e) = flow.engine.supersede(&task).await {
-                    tracing::error!(module = "reactor", "task={task} its workflows' supersede: {e:?}");
+                    tracing::error!(
+                        module = "reactor",
+                        "task={task} its workflows' supersede: {e:?}"
+                    );
                 }
             }
         }
@@ -384,7 +391,10 @@ pub async fn handle(r: &Reactor, change: Change) {
                     .work_done(&task, due.as_ref(), merge_finished)
                     .await
             {
-                tracing::error!(module = "reactor", "task={task} its workflow's work done: {e:?}");
+                tracing::error!(
+                    module = "reactor",
+                    "task={task} its workflow's work done: {e:?}"
+                );
             }
         }
         // 6.6: a workflow run ended: a task it held in its column moves on.
@@ -421,7 +431,11 @@ pub async fn handle(r: &Reactor, change: Change) {
                 match row {
                     Ok(Some(p)) => {
                         if let Err(e) = flow.workflows.move_review_settings(&p) {
-                            tracing::error!(module = "reactor", "project={} moving its reviews: {e:?}", p.id);
+                            tracing::error!(
+                                module = "reactor",
+                                "project={} moving its reviews: {e:?}",
+                                p.id
+                            );
                         }
                     }
                     Ok(None) => {}

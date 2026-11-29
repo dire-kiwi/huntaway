@@ -249,7 +249,9 @@ pub fn running(c: &Connection, task: Option<&str>) -> Result<Vec<RunRow>> {
     match task {
         None => runs(
             c,
-            &format!("SELECT {RUN_COLUMNS} FROM workflow_runs WHERE state = 'running' ORDER BY seq"),
+            &format!(
+                "SELECT {RUN_COLUMNS} FROM workflow_runs WHERE state = 'running' ORDER BY seq"
+            ),
             [],
         ),
         Some(t) => runs(
@@ -292,8 +294,11 @@ pub fn set_disabled_mcp_servers(c: &Connection, thread: &str, names: &str) -> Re
 
 /// Whether a workflow `id` is there (a read for the tools' resolving).
 pub fn exists(c: &Connection, id: &str) -> Result<bool> {
-    Ok(c
-        .query_row("SELECT 1 FROM workflows WHERE id = ?1", params![id], |_| Ok(()))
+    Ok(
+        c.query_row("SELECT 1 FROM workflows WHERE id = ?1", params![id], |_| {
+            Ok(())
+        })
         .optional()?
-        .is_some())
+        .is_some(),
+    )
 }
