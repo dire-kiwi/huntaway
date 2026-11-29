@@ -243,7 +243,7 @@ impl RoutinesView {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(a.name.clone())),
+                    .child(div().min_w_0().truncate().medium().child(huntaway_a11y::text(a.name.clone()))),
             )
             .child(
                 div()
@@ -377,7 +377,7 @@ impl RoutinesView {
                             .flex_none()
                             .child(huntaway_a11y::text(format!("Last {}:", time_ago(&last.created_at)))),
                     )
-                    .child(div().flex_none().text_color(color).child(status));
+                    .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)));
                 if last.status != AutomationRunStatus::Ok
                     && let Some(d) = &last.detail
                 {
@@ -403,7 +403,7 @@ impl RoutinesView {
                                     r.open_task(&task_id, None, false);
                                 }
                             })
-                            .child(t.key.clone()),
+                            .child(huntaway_a11y::text(t.key.clone())),
                     );
                 }
             }
@@ -517,9 +517,9 @@ impl RoutinesView {
                                     .w(px(64.))
                                     .flex_none()
                                     .text_color(theme::faint())
-                                    .child(source),
+                                    .child(huntaway_a11y::text(source)),
                             )
-                            .child(div().flex_none().text_color(color).child(status))
+                            .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
                             .children(r.task.as_ref().map(|t| {
                                 div()
                                     .min_w_0()
@@ -539,7 +539,7 @@ impl RoutinesView {
                         r.detail
                             .clone()
                             .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(d)),
+                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(huntaway_a11y::text(d))),
                     ),
             );
         }

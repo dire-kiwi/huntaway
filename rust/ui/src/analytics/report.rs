@@ -150,7 +150,7 @@ pub(super) fn grid_lines(lines: Vec<(f32, String)>, left: f32, label_w: f32) -> 
                         .w(px(label_w))
                         .text_right()
                         .text_color(theme::faint())
-                        .child(label),
+                        .child(huntaway_a11y::text(label)),
                 )
                 .into_any_element()
         })
@@ -197,7 +197,7 @@ pub(super) fn day_tip(
     div()
         .child(div().mb(px(4.)).child(chart::weekday_day_month(day)))
         .when(parts.is_empty(), |d| {
-            d.child(div().text_color(theme::faint()).child(none.to_string()))
+            d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(none.to_string())))
         })
         .children(parts.iter().map(|(c, name, v)| {
             div()
@@ -211,9 +211,9 @@ pub(super) fn day_tip(
                         .min_w_0()
                         .truncate()
                         .text_color(theme::muted())
-                        .child(name.clone()),
+                        .child(huntaway_a11y::text(name.clone())),
                 )
-                .child(div().pl(px(12.)).child(v.clone()))
+                .child(div().pl(px(12.)).child(huntaway_a11y::text(v.clone())))
         }))
         .when(parts.len() > 1, |d| {
             d.child(
@@ -223,7 +223,7 @@ pub(super) fn day_tip(
                     .border_color(theme::line())
                     .pt(px(4.))
                     .text_right()
-                    .child(total.to_string()),
+                    .child(huntaway_a11y::text(total.to_string())),
             )
         })
         .into_any_element()
@@ -448,7 +448,7 @@ pub(super) fn task_table(
                             theme::faint(),
                         )))
                         .child(swatch(hex(g.project.color)))
-                        .child(div().flex_none().child(g.project.name.clone()))
+                        .child(div().flex_none().child(huntaway_a11y::text(g.project.name.clone())))
                         .child(
                             div()
                                 .flex_none()
@@ -460,7 +460,7 @@ pub(super) fn task_table(
                                 ))),
                         ),
                 )
-                .child(cell(Some(80.), true).child(g.prompts.to_string()))
+                .child(cell(Some(80.), true).child(huntaway_a11y::text(g.prompts.to_string())))
                 .child(cell(Some(96.), true).child(hm(g.active)))
                 .child(
                     cell(Some(96.), true)
@@ -524,13 +524,13 @@ pub(super) fn task_table(
                                     .font_family(theme::MONO)
                                     .text_size(px(11.5))
                                     .text_color(theme::faint())
-                                    .child(label),
+                                    .child(huntaway_a11y::text(label)),
                             )
                             .child(
                                 div()
                                     .truncate()
                                     .when(t.is_none(), |d| d.text_color(theme::faint()).italic())
-                                    .child(title),
+                                    .child(huntaway_a11y::text(title)),
                             ),
                     )
                     .child(cell(Some(80.), true).text_color(theme::muted()).child(
@@ -641,7 +641,7 @@ pub(super) fn prompt_log(
                 13.,
                 theme::faint(),
             ))
-            .child(title)
+            .child(huntaway_a11y::text(title))
             .child(
                 div()
                     .text_color(theme::faint())

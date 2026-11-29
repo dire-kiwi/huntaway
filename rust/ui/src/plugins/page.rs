@@ -252,7 +252,7 @@ impl Render for PluginPage {
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::fg()))
                 .child(icon(Icon::ChevronLeft, 14., theme::muted()))
-                .child(div().max_w(px(192.)).truncate().child(text))
+                .child(div().max_w(px(192.)).truncate().child(huntaway_a11y::text(text)))
                 .on_click(move |_, _, _| r.navigate(&to, false))
         });
         let header = crate::settings::header(

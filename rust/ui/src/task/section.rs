@@ -73,7 +73,7 @@ pub fn title_button(label: &'static str) -> Div {
         .text_color(theme::faint())
         .hover(|s| s.text_color(theme::fg()))
         .cursor_pointer()
-        .child(label)
+        .child(huntaway_a11y::text(label))
 }
 
 /// `<Row>`: a label 80px wide, faint, and its value, muted, at 12.5px.

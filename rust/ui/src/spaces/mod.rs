@@ -573,7 +573,7 @@ impl SettingsPage {
                             .truncate()
                             .medium()
                             .text_color(theme::fg())
-                            .child(s.name.clone()),
+                            .child(huntaway_a11y::text(s.name.clone())),
                     )
                     .child(
                         div()
@@ -589,7 +589,7 @@ impl SettingsPage {
                                         .child(spinner(11., detail_color)),
                                 )
                             })
-                            .child(div().min_w_0().truncate().child(detail)),
+                            .child(div().min_w_0().truncate().child(huntaway_a11y::text(detail))),
                     ),
             )
             .child(

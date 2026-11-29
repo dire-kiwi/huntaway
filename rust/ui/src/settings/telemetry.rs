@@ -337,7 +337,7 @@ impl SettingsPage {
                 .p(px(8.))
                 .text_px(12.)
                 .text_color(tw::red_300())
-                .child(text)
+                .child(huntaway_a11y::text(text))
         };
         Some(
             div()
@@ -368,8 +368,8 @@ impl SettingsPage {
                                 .gap(px(8.))
                                 .text_px(12.5)
                                 .child(dot(6., state_color))
-                                .child(div().text_color(theme::fg()).child(label))
-                                .child(div().text_color(theme::muted()).child(facts)),
+                                .child(div().text_color(theme::fg()).child(huntaway_a11y::text(label)))
+                                .child(div().text_color(theme::muted()).child(huntaway_a11y::text(facts))),
                         )
                         .children(
                             status["last_error"]

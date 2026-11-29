@@ -271,7 +271,7 @@ impl SettingsPage {
 /// A field's help, behind its ?.
 fn help(id: &str, label: &str, text: &str) -> Help {
     Help::new(SharedString::from(id.to_string()), label.to_string())
-        .child(div().child(text.to_string()))
+        .child(div().child(huntaway_a11y::text(text.to_string())))
 }
 
 pub struct SignInForm {

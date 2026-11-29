@@ -319,7 +319,7 @@ impl ThreadView {
         let question = t(13.5, 20.25)
             .semibold()
             .text_color(if pending { theme::fg() } else { theme::muted() })
-            .child(q.question.clone());
+            .child(huntaway_a11y::text(q.question.clone()));
         let list = (!options.is_empty()).then(|| {
             let mut list = div().mt(px(8.)).flex().flex_col().gap(px(6.));
             for (i, o) in options.iter().enumerate() {
@@ -552,7 +552,7 @@ impl ThreadView {
                     .text_color(if pending { theme::fg() } else { theme::muted() })
                     .child(huntaway_a11y::text(format!("Connect {label}"))),
             )
-            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(reason)))
+            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(huntaway_a11y::text(reason))))
             .when(status == "connected", |d| {
                 d.child(
                     t(12.5, 18.75)
@@ -562,7 +562,7 @@ impl ThreadView {
                 )
             })
             .when(pending, |d| {
-                d.when_some(problem, |d, p| d.child(t(12.5, 18.75).mt(px(8.)).text_color(tw::amber_300()).child(p)))
+                d.when_some(problem, |d, p| d.child(t(12.5, 18.75).mt(px(8.)).text_color(tw::amber_300()).child(huntaway_a11y::text(p))))
                     .children(buttons)
                     .child(t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                         "{}The board also looks every 30 seconds while this is open, and tells the assistant to carry on once it's connected.",
@@ -854,7 +854,7 @@ impl ThreadView {
                                     },
                                 ))
                             })
-                            .child(o.clone()),
+                            .child(huntaway_a11y::text(o.clone())),
                     );
                 }
                 chips.into_any_element()

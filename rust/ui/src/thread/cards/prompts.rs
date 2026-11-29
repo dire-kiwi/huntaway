@@ -186,7 +186,7 @@ impl ThreadView {
                 return self.approval_card(
                     key,
                     data,
-                    div().child(title).into_any_element(),
+                    div().child(huntaway_a11y::text(title)).into_any_element(),
                     None,
                     false,
                     None,
@@ -275,7 +275,7 @@ impl ThreadView {
                     } else {
                         "Permission for\u{a0}".to_owned()
                     })
-                    .child(div().mono().child(data.tool_name.clone())),
+                    .child(div().mono().child(huntaway_a11y::text(data.tool_name.clone()))),
             )
             .children(from)
             .children(status_pill);
@@ -291,7 +291,7 @@ impl ThreadView {
                 .truncate()
                 .mono()
                 .text_color(theme::faint())
-                .child(m.summary)
+                .child(huntaway_a11y::text(m.summary))
                 .into_any_element()
         };
         let buttons = pending.then(|| {
@@ -549,7 +549,7 @@ impl ThreadView {
         });
         let head = header(Icon::MessageCircleQuestion, open)
             .mb(px(8.))
-            .child(said)
+            .child(huntaway_a11y::text(said))
             .children(self.prompt_from(data, cx))
             .children(pill);
         let mut list = div().flex().flex_col().gap(px(12.));
@@ -589,14 +589,14 @@ impl ThreadView {
                             .px(px(6.))
                             .py(px(1.))
                             .text_color(theme::muted())
-                            .child(h),
+                            .child(huntaway_a11y::text(h)),
                     )
                 })
                 .child(
                     t(13.5, 20.25)
                         .semibold()
                         .text_color(if open { theme::fg() } else { theme::muted() })
-                        .child(q.question.clone()),
+                        .child(huntaway_a11y::text(q.question.clone())),
                 )
                 .when(q.multi && open, |d| {
                     d.child(
@@ -696,7 +696,7 @@ impl ThreadView {
                                 .p(px(8.))
                                 .mono()
                                 .text_color(rgb(0xc9c9d6))
-                                .child(p),
+                                .child(huntaway_a11y::text(p)),
                         )
                     })
                     .children(other_field)
@@ -891,7 +891,7 @@ impl ThreadView {
                             div()
                                 .ml(px(6.))
                                 .text_color(if open { theme::fg() } else { theme::muted() })
-                                .child(title.clone()),
+                                .child(huntaway_a11y::text(title.clone())),
                         )
                     }),
             )
@@ -1245,7 +1245,7 @@ impl ThreadView {
                 t(12., 18.)
                     .truncate()
                     .text_color(theme::faint())
-                    .child(s)
+                    .child(huntaway_a11y::text(s))
                     .into_any_element(),
             ),
             (_, Some(s)) => {
@@ -1260,7 +1260,7 @@ impl ThreadView {
                             v.cards.opened.insert(k.clone());
                             cx.notify();
                         }))
-                        .child(s)
+                        .child(huntaway_a11y::text(s))
                         .into_any_element(),
                 )
             }
@@ -1395,7 +1395,7 @@ impl ThreadView {
         let title = div()
             .flex()
             .child(huntaway_a11y::text(format!("{what}\u{a0}")))
-            .child(div().medium().child(name))
+            .child(div().medium().child(huntaway_a11y::text(name)))
             .child(if op == "create" {
                 format!(" to {project}")
             } else {
@@ -1519,7 +1519,7 @@ impl ThreadView {
                             .truncate()
                             .medium()
                             .text_color(theme::fg())
-                            .child(site.clone()),
+                            .child(huntaway_a11y::text(site.clone())),
                     )
                     .when(*identity, |d| {
                         d.child(
@@ -1616,7 +1616,7 @@ impl ThreadView {
                             } else {
                                 "Sign-ins for\u{a0}".to_owned()
                             })
-                            .child(div().medium().child(space)),
+                            .child(div().medium().child(huntaway_a11y::text(space))),
                     )
                     .children(self.prompt_from(data, cx))
                     .children(pill),
@@ -1691,7 +1691,7 @@ fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement> {
                     div()
                         .flex()
                         .child(huntaway_a11y::text("Your approval rule\u{a0}"))
-                        .child(div().mono().child(rule))
+                        .child(div().mono().child(huntaway_a11y::text(rule)))
                         .child(huntaway_a11y::text("\u{a0}asks first, whatever the thread's mode.")),
                 )
             })
@@ -1825,7 +1825,7 @@ fn reason(v: Option<&Value>) -> Option<AnyElement> {
             .px(px(12.))
             .py(px(8.))
             .text_color(theme::muted())
-            .child(text)
+            .child(huntaway_a11y::text(text))
             .into_any_element(),
     )
 }
@@ -1849,7 +1849,7 @@ fn block(text: String, to: bool) -> AnyElement {
             if text.is_empty() {
                 d.text_color(theme::faint()).child(huntaway_a11y::text("(empty)"))
             } else {
-                d.child(text)
+                d.child(huntaway_a11y::text(text))
             }
         })
         .into_any_element()
@@ -1911,10 +1911,10 @@ fn change_detail(i: &Value) -> AnyElement {
                                 .truncate()
                                 .text_color(theme::faint())
                                 .line_through()
-                                .child(from),
+                                .child(huntaway_a11y::text(from)),
                         )
                         .child(icon(Icon::ArrowRight, 12., theme::faint()))
-                        .child(div().truncate().text_color(theme::fg()).child(to))
+                        .child(div().truncate().text_color(theme::fg()).child(huntaway_a11y::text(to)))
                         .into_any_element()
                 }),
         );
@@ -2071,7 +2071,7 @@ fn deletion_detail(i: &Value) -> AnyElement {
                     .flex_wrap()
                     .text_color(theme::muted())
                     .child(huntaway_a11y::text("The branch\u{a0}"))
-                    .child(div().mono().text_color(theme::fg()).child(b))
+                    .child(div().mono().text_color(theme::fg()).child(huntaway_a11y::text(b)))
                     .child(if delete_branch { "\u{a0}is deleted too." } else { "\u{a0}is kept." }),
             )
         })

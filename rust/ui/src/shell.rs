@@ -264,7 +264,7 @@ impl Shell {
             div()
                 .p(px(32.))
                 .text_color(theme::muted())
-                .child(t)
+                .child(huntaway_a11y::text(t))
                 .into_any_element()
         };
         match route {
@@ -581,7 +581,7 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
                 .px(px(20.))
                 .border_b_1()
                 .border_color(theme::line())
-                .child(text(14., 21.).semibold().child(title)),
+                .child(text(14., 21.).semibold().child(huntaway_a11y::text(title))),
         )
         .child(
             div()
@@ -650,9 +650,9 @@ fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl Int
                             text(11.5, 17.25)
                                 .font_family(theme::MONO)
                                 .text_color(theme::faint())
-                                .child(key),
+                                .child(huntaway_a11y::text(key)),
                         )
-                        .child(text(14., 21.).semibold().truncate().child(title))
+                        .child(text(14., 21.).semibold().truncate().child(huntaway_a11y::text(title)))
                         .child(
                             div().ml_auto().child(
                                 IconButton::new("close-task", Icon::X, 16.)

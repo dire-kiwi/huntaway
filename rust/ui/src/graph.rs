@@ -472,10 +472,10 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
                 .line_height(px(16.5))
                 .text_color(theme::faint())
                 .child(status_icon(st, 12))
-                .child(div().mono().child(key))
+                .child(div().mono().child(huntaway_a11y::text(key)))
                 .children(
                     tags.into_iter()
-                        .map(|t| div().text_color(theme::accent()).child(t)),
+                        .map(|t| div().text_color(theme::accent()).child(huntaway_a11y::text(t))),
                 )
                 .when(working, |d| d.child(div().ml_auto().child(running_dot()))),
         )
@@ -489,7 +489,7 @@ fn node(task: &T, key: String, ghost: bool) -> gpui::Stateful<gpui::Div> {
                 } else {
                     theme::fg()
                 })
-                .child(task.title.clone()),
+                .child(huntaway_a11y::text(task.title.clone())),
         )
 }
 

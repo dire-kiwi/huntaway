@@ -70,12 +70,12 @@ impl Render for DraggedTask {
                     .mb(px(4.))
                     .font_family(theme::MONO)
                     .text_color(theme::faint())
-                    .child(self.key.clone()),
+                    .child(huntaway_a11y::text(self.key.clone())),
             )
             .child(
                 text(13., 17.875)
                     .text_color(theme::fg())
-                    .child(self.title.clone()),
+                    .child(huntaway_a11y::text(self.title.clone())),
             )
     }
 }
@@ -216,7 +216,7 @@ fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
         out.push(
             card_badge(tw::amber_300())
                 .child(icon("shield-alert", 11., tw::amber_300()))
-                .child(f.to.clone())
+                .child(huntaway_a11y::text(f.to.clone()))
                 .into_any_element(),
         );
     }
@@ -262,7 +262,7 @@ fn dependency_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElemen
     Some(
         card_badge(theme::faint())
             .child(icon("link-2", 11., theme::faint()))
-            .child(label)
+            .child(huntaway_a11y::text(label))
             .into_any_element(),
     )
 }
@@ -323,7 +323,7 @@ fn review_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
         _ => icon("circle-slash", 11., tone).into_any_element(),
     };
     let value: Option<AnyElement> = if !compact {
-        Some(div().child(label).into_any_element())
+        Some(div().child(huntaway_a11y::text(label)).into_any_element())
     } else if r.state == ReviewState::Issues {
         Some(
             div()
@@ -490,8 +490,8 @@ fn card_todos(t: &HTask) -> Div {
                 .gap(px(6.))
                 .text_color(color)
                 .when(t.status == TodoStatus::Completed, |d| d.line_through())
-                .child(div().flex_none().child(mark))
-                .child(div().min_w_0().truncate().child(t.text.clone()))
+                .child(div().flex_none().child(huntaway_a11y::text(mark)))
+                .child(div().min_w_0().truncate().child(huntaway_a11y::text(t.text.clone())))
         }))
         .when(more > 0, |d| {
             d.child(
@@ -570,7 +570,7 @@ fn links_row(t: &HTask, env: &CardEnv, list: bool) -> Vec<AnyElement> {
             div()
                 .flex_none()
                 .when(!list, |d| d.ml_auto())
-                .child(c)
+                .child(huntaway_a11y::text(c))
                 .into_any_element(),
         );
     }
@@ -714,7 +714,7 @@ pub fn task_card(
                             )
                         })
                         .child(agent_mark(agent, 11., theme::muted()))
-                        .child(key.clone()),
+                        .child(huntaway_a11y::text(key.clone())),
                 )
                 .child(
                     div()
@@ -738,7 +738,7 @@ pub fn task_card(
                 } else {
                     theme::fg()
                 })
-                .child(t.title.clone()),
+                .child(huntaway_a11y::text(t.title.clone())),
         )
         .when_some(
             t.attention_reason
@@ -758,7 +758,7 @@ pub fn task_card(
                         .text_size(px(12.))
                         .line_height(px(16.5))
                         .text_color(alpha(tw::amber_200(), 0.9))
-                        .child(div().line_clamp(3).child(reason.clone())),
+                        .child(div().line_clamp(3).child(huntaway_a11y::text(reason.clone()))),
                 )
             },
         )
@@ -770,7 +770,7 @@ pub fn task_card(
                     .text_size(px(12.))
                     .line_height(px(16.5))
                     .text_color(theme::muted())
-                    .child(w),
+                    .child(huntaway_a11y::text(w)),
             )
         })
         .when(!t.todos.is_empty(), |d| d.child(card_todos(t)))
@@ -911,7 +911,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .text_size(px(11.5))
                 .line_height(px(17.25))
                 .text_color(theme::faint())
-                .child(key.clone()),
+                .child(huntaway_a11y::text(key.clone())),
         )
         .child(
             div()
@@ -923,7 +923,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                         .text_size(px(13.))
                         .line_height(px(19.5))
                         .text_color(theme::fg())
-                        .child(t.title.clone()),
+                        .child(huntaway_a11y::text(t.title.clone())),
                 )
                 .when_some(
                     t.attention_reason
@@ -937,7 +937,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                                 .text_size(px(12.))
                                 .line_height(px(18.))
                                 .text_color(alpha(tw::amber_200(), 0.8))
-                                .child(r.clone()),
+                                .child(huntaway_a11y::text(r.clone())),
                         )
                     },
                 )
@@ -949,7 +949,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                             .text_size(px(12.))
                             .line_height(px(18.))
                             .text_color(theme::muted())
-                            .child(w),
+                            .child(huntaway_a11y::text(w)),
                     )
                 }),
         )
@@ -975,7 +975,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                         .gap(px(4.))
                         .text_color(c)
                         .child(icon(i, 11., c))
-                        .child(label)
+                        .child(huntaway_a11y::text(label))
                 }))
                 .children(links_row(t, env, true))
                 .child(agent_mark(agent, 12., theme::muted()))

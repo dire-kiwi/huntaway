@@ -204,7 +204,7 @@ impl Render for TestDelivery {
                 .px(px(12.))
                 .py(px(8.))
                 .text_px(12.5)
-                .child(div().flex_none().text_color(color).child(status))
+                .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
                 .children(r.task_id.as_ref().map(|_| {
                     match &r.task {
                         Some(t) => div()
@@ -220,7 +220,7 @@ impl Render for TestDelivery {
                         .min_w_0()
                         .truncate()
                         .text_color(theme::faint())
-                        .child(d)
+                        .child(huntaway_a11y::text(d))
                 }))
         });
         let footer = modal_footer()

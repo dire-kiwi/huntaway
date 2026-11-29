@@ -115,7 +115,7 @@ pub fn agent_badge(c: &AgentConfig) -> Option<AnyElement> {
             .text_px(10.5)
             .line_height(px(15.75))
             .text_color(theme::muted())
-            .child(label)
+            .child(huntaway_a11y::text(label))
             .into_any_element(),
     )
 }
@@ -171,7 +171,7 @@ impl SettingsPage {
                             .py(px(10.))
                             .text_px(13.)
                             .medium()
-                            .child(name.clone()),
+                            .child(huntaway_a11y::text(name.clone())),
                     )
                     .children(rows.iter().map(|c| {
                         let label = host_name(board, &c.host_id);
@@ -198,7 +198,7 @@ impl SettingsPage {
                                         .id(SharedString::from(format!("setup-{}-{name}", h.id)))
                                         .text_color(theme::accent())
                                         .hover(|s| s.underline())
-                                        .child(h.name.clone())
+                                        .child(huntaway_a11y::text(h.name.clone()))
                                         .on_click(move |_, window, cx| {
                                             let _ = this.update(cx, |p, cx| {
                                                 p.open_config_form(
@@ -419,7 +419,7 @@ impl SettingsPage {
                     Checkbox::new(SharedString::from(id), checked)
                         .on_change(move |v, w, cx| f(v, w, cx)),
                 )
-                .child(text)
+                .child(huntaway_a11y::text(text))
         };
         let (edit_this, host_s, cfg) = (this.clone(), host.to_string(), c.clone());
         let (del_this, del_host, del_cfg, del_used) =
@@ -432,7 +432,7 @@ impl SettingsPage {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(label.to_string()))
+                    .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(huntaway_a11y::text(label.to_string())))
                     .children(agent_badge(c))
                     .child(div().min_w_0().flex_1().truncate().text_px(11.5).child(line.build()))
                     .when(!acp, |d| {
@@ -850,7 +850,7 @@ impl Render for ConfigForm {
                             .hover(|s| s.text_color(theme::fg()))
                     }
                 })
-                .child(a.label)
+                .child(huntaway_a11y::text(a.label))
                 .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |f, cx| f.set_agent(id, cx));
                 })

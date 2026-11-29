@@ -356,7 +356,7 @@ impl GuideView {
                             .text_color(theme::faint())
                             .child((i + 1).to_string()),
                     )
-                    .child(div().min_w_0().flex_1().child(p.title.clone()))
+                    .child(div().min_w_0().flex_1().child(huntaway_a11y::text(p.title.clone())))
                     .when(waiting.get(&p.path).copied().unwrap_or(0) > 0, |d| {
                         d.child(
                             div()
@@ -926,7 +926,7 @@ impl Render for GuideView {
                                     .hover(|s| s.underline())
                                     .cursor_pointer()
                                     .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
-                                    .child(slug),
+                                    .child(huntaway_a11y::text(slug)),
                             )
                             .into_any_element(),
                     );
@@ -1071,7 +1071,7 @@ impl Render for GuideView {
                 .when(back, |d| {
                     d.child(icon(Icon::ArrowLeft, 14., theme::muted()))
                 })
-                .child(div().min_w_0().truncate().child(p.title.clone()))
+                .child(div().min_w_0().truncate().child(huntaway_a11y::text(p.title.clone())))
                 .when(!back, |d| {
                     d.child(icon(Icon::ArrowRight, 14., theme::muted()))
                 })

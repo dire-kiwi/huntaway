@@ -1122,7 +1122,7 @@ impl TaskBoard {
                             .flex_none()
                             .when(narrow, |d| d.flex_shrink(1.).min_w_0().truncate())
                             .semibold()
-                            .child(name),
+                            .child(huntaway_a11y::text(name)),
                     )
                     .when(!narrow, |d| d.child(note)),
             )
@@ -1208,7 +1208,7 @@ fn pen_tabs(total: usize, narrow: bool) -> impl IntoElement {
                 .child(
                     text(11., 16.5)
                         .text_color(theme::faint())
-                        .child(total.to_string()),
+                        .child(huntaway_a11y::text(total.to_string())),
                 ),
         )
         .child(
@@ -1352,7 +1352,7 @@ impl Render for TaskBoard {
                         .py(px(8.))
                         .text_size(px(12.5))
                         .text_color(tw::red_300())
-                        .child(div().flex_1().min_w_0().child(err))
+                        .child(div().flex_1().min_w_0().child(huntaway_a11y::text(err)))
                         .child(
                             IconButton::new("drop-error", Icon::X, 14.)
                                 .title("Dismiss")

@@ -262,7 +262,7 @@ pub fn kanban(
                             .child(
                                 text(12., 18.)
                                     .text_color(theme::faint())
-                                    .child(count.to_string()),
+                                    .child(huntaway_a11y::text(count.to_string())),
                             )
                             .child(
                                 div()
@@ -380,7 +380,7 @@ fn strip_inside(
         .child(
             text(12., 18.)
                 .text_color(theme::faint())
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
         .child(vertical_text(model::status_label(s), theme::muted()))
 }

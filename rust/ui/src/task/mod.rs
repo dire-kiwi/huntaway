@@ -1307,7 +1307,7 @@ impl TaskView {
                                     .bg(theme::tw::emerald_400()),
                             )
                         })
-                        .child(t.name.clone())
+                        .child(huntaway_a11y::text(t.name.clone()))
                         .tooltip(huntaway_widgets::tooltip::text(if is_open {
                             format!("{} (open)", t.command)
                         } else {

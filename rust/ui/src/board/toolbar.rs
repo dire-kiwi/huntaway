@@ -204,7 +204,7 @@ fn filter_button(
                     .px(px(4.))
                     .text_size(px(11.))
                     .text_color(theme::fg())
-                    .child(count.to_string()),
+                    .child(huntaway_a11y::text(count.to_string())),
             )
         })
         .on_click(cx.listener(|b, _, _, cx| {
@@ -352,7 +352,7 @@ fn bin_label(
                 } else {
                     theme::faint()
                 })
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
 }
 
@@ -609,17 +609,17 @@ fn bin_popover(
                                 .pt(px(12.))
                                 .pb(px(7.))
                                 .child(icon_el)
-                                .child(text(12.5, 18.75).child(name))
+                                .child(text(12.5, 18.75).child(huntaway_a11y::text(name)))
                                 .child(
                                     text(12., 18.)
                                         .text_color(theme::faint())
-                                        .child(count.to_string()),
+                                        .child(huntaway_a11y::text(count.to_string())),
                                 )
                                 .child(
                                     text(11.5, 17.25)
                                         .ml_auto()
                                         .text_color(theme::faint())
-                                        .child(note),
+                                        .child(huntaway_a11y::text(note)),
                                 ),
                         )
                         .child(
@@ -920,7 +920,7 @@ fn filter_menu(
             on,
             vec![
                 status_icon(ws(s), 13).into_any_element(),
-                div().child(label).into_any_element(),
+                div().child(huntaway_a11y::text(label)).into_any_element(),
             ],
             move |b, cx| {
                 let mut q = b.query.clone();
@@ -936,7 +936,7 @@ fn filter_menu(
             items.push(check_item(
                 format!("f-k-{label}").into(),
                 q.kinds.contains(&k),
-                vec![div().child(label).into_any_element()],
+                vec![div().child(huntaway_a11y::text(label)).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.kinds = model::toggled(&q.kinds, k);
@@ -953,7 +953,7 @@ fn filter_menu(
             items.push(check_item(
                 format!("f-p-{id}").into(),
                 on,
-                vec![div().child(label).into_any_element()],
+                vec![div().child(huntaway_a11y::text(label)).into_any_element()],
                 move |b, cx| {
                     let mut q = b.query.clone();
                     q.projects = model::toggled(&q.projects, id.clone());
@@ -968,7 +968,7 @@ fn filter_menu(
         items.push(check_item(
             format!("f-f-{label}").into(),
             q.flags.contains(&f),
-            vec![div().child(label).into_any_element()],
+            vec![div().child(huntaway_a11y::text(label)).into_any_element()],
             move |b, cx| {
                 let mut q = b.query.clone();
                 q.flags = model::toggled(&q.flags, f);

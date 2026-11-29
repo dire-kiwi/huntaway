@@ -269,7 +269,7 @@ impl ThreadView {
                 .px(px(8.))
                 .text_color(theme::faint())
                 .child(spinner(12., theme::faint()))
-                .child(title)
+                .child(huntaway_a11y::text(title))
                 .into_any_element(),
             Text::Read(doc, html) => {
                 self.page_view(&kept.id, &kept.name, &title, &page, doc, html, cx)
@@ -535,7 +535,7 @@ impl ThreadView {
                     .flex_1()
                     .truncate()
                     .text_color(theme::fg())
-                    .child(title.clone()),
+                    .child(huntaway_a11y::text(title.clone())),
             )
             .child(
                 IconButton::new("full-zoom-out", Icon::Minus, 13.)

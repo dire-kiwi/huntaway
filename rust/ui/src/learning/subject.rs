@@ -718,7 +718,7 @@ impl SubjectAside {
                             } else {
                                 theme::muted()
                             })
-                            .child(r.clone())
+                            .child(huntaway_a11y::text(r.clone()))
                     }),
                 ));
             }
@@ -783,7 +783,7 @@ impl SubjectAside {
                             .min_w_0()
                             .flex_1()
                             .text_color(theme::fg())
-                            .child(o.text.clone())
+                            .child(huntaway_a11y::text(o.text.clone()))
                             .when(!o.core, |d| {
                                 d.child(
                                     div()
@@ -834,7 +834,7 @@ impl SubjectAside {
                     .p(px(8.))
                     .font_family(theme::MONO)
                     .text_px(11.5)
-                    .child(a)
+                    .child(huntaway_a11y::text(a))
             } else {
                 div()
                     .rounded(px(4.))
@@ -844,7 +844,7 @@ impl SubjectAside {
                     .px(px(8.))
                     .py(px(4.))
                     .text_color(theme::muted())
-                    .child(a)
+                    .child(huntaway_a11y::text(a))
             };
             div()
                 .child(
@@ -1088,7 +1088,7 @@ impl Render for SubjectAside {
                                     .line_height(px(21.))
                                     .semibold()
                                     .text_color(theme::fg())
-                                    .child(s.name.clone()),
+                                    .child(huntaway_a11y::text(s.name.clone())),
                             )
                             .child(pill(status, sbg, sfg)),
                     )
@@ -1135,7 +1135,7 @@ impl Render for SubjectAside {
                                         div()
                                             .mt(px(4.))
                                             .text_color(theme::muted())
-                                            .child(s.scope.clone()),
+                                            .child(huntaway_a11y::text(s.scope.clone())),
                                     )
                                 }),
                         )

@@ -316,7 +316,7 @@ fn tree_row(
                 .truncate()
                 .text_color(name_color)
                 .when(r.ignored, |d| d.opacity(0.6))
-                .child(r.name.clone()),
+                .child(huntaway_a11y::text(r.name.clone())),
         )
         .when_some(mark, |d, (letter, _, color)| {
             d.child(
@@ -516,7 +516,7 @@ impl Render for FileTree {
                                 div()
                                     .flex_none()
                                     .when(ignored_files.contains(p), |d| d.opacity(0.6))
-                                    .child(name),
+                                    .child(huntaway_a11y::text(name)),
                             )
                             .child(
                                 div()
@@ -524,7 +524,7 @@ impl Render for FileTree {
                                     .truncate()
                                     .text_px(11.)
                                     .text_color(theme::faint())
-                                    .child(dir),
+                                    .child(huntaway_a11y::text(dir)),
                             ),
                     );
                 }
@@ -607,7 +607,7 @@ impl Render for FileTree {
                                 .px(px(12.))
                                 .py(px(8.))
                                 .text_color(theme::faint())
-                                .child(empty),
+                                .child(huntaway_a11y::text(empty)),
                         )
                     }),
             )

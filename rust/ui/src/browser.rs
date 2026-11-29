@@ -867,7 +867,7 @@ impl Render for BrowserStream {
             div()
                 .max_w(px(448.))
                 .text_color(if red { tw::red_400() } else { theme::muted() })
-                .child(text)
+                .child(huntaway_a11y::text(text))
                 .into_any_element()
         };
         match &state {
@@ -960,7 +960,7 @@ impl Render for BrowserStream {
                     .py(px(4.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(div().min_w_0().flex_1().child(f))
+                    .child(div().min_w_0().flex_1().child(huntaway_a11y::text(f)))
                     .child(
                         div()
                             .id("browser-dismiss")

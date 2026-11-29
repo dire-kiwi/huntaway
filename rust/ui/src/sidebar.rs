@@ -267,7 +267,7 @@ impl Sidebar {
                     .font_family(theme::MONO)
                     .text_size(px(10.5))
                     .text_color(theme::faint())
-                    .child(t.key.clone()),
+                    .child(huntaway_a11y::text(t.key.clone())),
                 t.title.clone(),
                 open_id.as_deref() == Some(t.id.as_str()),
                 false,
@@ -781,7 +781,7 @@ impl Render for Sidebar {
                                     .cursor_pointer()
                                     .when(!lit, |d| d.hover(|s| s.text_color(theme::fg())))
                                     .child(icon("folder", 14., theme::muted()))
-                                    .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+                                    .child(div().flex_1().min_w_0().truncate().child(huntaway_a11y::text(name.clone())))
                                     .when(!open || empty, |d| {
                                         d.child(
                                             div()
@@ -931,7 +931,7 @@ impl Render for Sidebar {
                     nav_item(
                         SharedString::from(format!("orphan-{key}")),
                         icon("folder", 14., theme::faint()),
-                        div().italic().child(name.clone()),
+                        div().italic().child(huntaway_a11y::text(name.clone())),
                         matches!(&route, Route::Group { host_id, group } if *host_id == h && group == name),
                         false,
                         narrow,
@@ -1055,7 +1055,7 @@ impl Render for Sidebar {
                         14.,
                         theme::accent(),
                     ))
-                    .child(div().truncate().child(l))
+                    .child(div().truncate().child(huntaway_a11y::text(l)))
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.go(
                             Route::Settings {
@@ -1087,7 +1087,7 @@ impl Render for Sidebar {
                             div()
                                 .font_weight(gpui::FontWeight::NORMAL)
                                 .child(huntaway_a11y::text(" · "))
-                                .child(div().text_color(theme::accent()).child(a)),
+                                .child(div().text_color(theme::accent()).child(huntaway_a11y::text(a))),
                         )
                     }),
             )

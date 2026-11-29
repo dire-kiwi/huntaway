@@ -814,7 +814,7 @@ impl ChangesView {
                                 div()
                                     .mt(px(4.))
                                     .text_color(theme::muted())
-                                    .child(c.to_string()),
+                                    .child(huntaway_a11y::text(c.to_string())),
                             )
                         },
                     )
@@ -1168,7 +1168,7 @@ impl ChangesView {
                     .flex()
                     .justify_center()
                     .text_color(mark_fg(l.kind))
-                    .child(l.kind.to_string()),
+                    .child(huntaway_a11y::text(l.kind.to_string())),
             )
             .child(text_el.when(l.no_eol, |d| {
                 d.child(
@@ -1358,7 +1358,7 @@ impl ChangesView {
                             .text_px(12.5)
                             .line_height(px(18.75))
                             .text_color(theme::fg())
-                            .child(c.note.clone()),
+                            .child(huntaway_a11y::text(c.note.clone())),
                     )
                     .into_any_element()
             }

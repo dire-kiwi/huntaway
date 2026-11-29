@@ -160,7 +160,7 @@ impl SettingsPage {
                             div()
                                 .min_w_0()
                                 .flex_1()
-                                .child(div().mono().text_px(12.5).child(name.clone()))
+                                .child(div().mono().text_px(12.5).child(huntaway_a11y::text(name.clone())))
                                 .child(
                                     div()
                                         .truncate()
@@ -248,7 +248,7 @@ impl SettingsPage {
                                                 .hover(|s| s.text_color(theme::muted()))
                                         }
                                     })
-                                    .child(pname.clone())
+                                    .child(huntaway_a11y::text(pname.clone()))
                                     .on_click(move |_, _, cx| {
                                         run(
                                             "agentTools.setSwitch",
@@ -289,7 +289,7 @@ impl SettingsPage {
                 .p(px(12.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(text)
+                .child(huntaway_a11y::text(text))
                 .into_any_element()
         };
         if offline {
@@ -394,7 +394,7 @@ impl SettingsPage {
                                                                 .text_px(12.5)
                                                                 .medium()
                                                                 .child(huntaway_widgets::icon(Icon::GitBranch, 12., theme::faint()))
-                                                                .child(div().truncate().child(name.clone()))
+                                                                .child(div().truncate().child(huntaway_a11y::text(name.clone())))
                                                                 .child(div().text_px(11.5).text_color(theme::faint()).child(huntaway_a11y::text(format!(
                                                                     "{} skill{}",
                                                                     in_src.len(),

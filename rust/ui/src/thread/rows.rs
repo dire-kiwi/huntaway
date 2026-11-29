@@ -312,7 +312,7 @@ impl ThreadView {
                     })
                     .child(div().h(px(1.)).flex_1().bg(theme::line()))
                     .child(icon(Icon::Layers, 12., theme::faint()))
-                    .child(text)
+                    .child(huntaway_a11y::text(text))
                     .when(summary.is_some(), |d| {
                         d.child(chevron(11., theme::faint(), open))
                     })
@@ -393,7 +393,7 @@ impl ThreadView {
                                     .flex_none()
                                     .mono()
                                     .text_color(theme::faint())
-                                    .child(k),
+                                    .child(huntaway_a11y::text(k)),
                             )
                         },
                     ),
@@ -489,7 +489,7 @@ impl ThreadView {
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
                     .child(chevron(12., theme::faint(), open))
                     .child(icon(m.icon, 13., theme::muted()))
-                    .child(div().flex_none().text_color(theme::muted()).child(m.label))
+                    .child(div().flex_none().text_color(theme::muted()).child(huntaway_a11y::text(m.label)))
                     .child(
                         div()
                             .min_w_0()
@@ -932,7 +932,7 @@ impl ThreadView {
             .text_size(px(14.))
             .line_height(px(24.))
             .text_color(theme::fg())
-            .children(paras.into_iter().map(|p| div().child(p)))
+            .children(paras.into_iter().map(|p| div().child(huntaway_a11y::text(p))))
             .into_any_element()
     }
 
@@ -952,7 +952,7 @@ impl ThreadView {
                     None => "Waiting\u{2026}".to_owned(),
                 };
                 row.child(icon(Icon::Hourglass, 12., theme::muted()))
-                    .child(text)
+                    .child(huntaway_a11y::text(text))
                     .into_any_element()
             }
             None => row
@@ -1204,13 +1204,13 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
                         .max_w(px(256.))
                         .truncate()
                         .text_color(theme::faint())
-                        .child(a),
+                        .child(huntaway_a11y::text(a)),
                 )
             })
             .child(spinner(12., theme::status(Status::InProgress))),
         SubagentStatus::Completed => row
             .when_some(s.duration(), |d, took| {
-                d.child(div().text_color(theme::faint()).child(took))
+                d.child(div().text_color(theme::faint()).child(huntaway_a11y::text(took)))
             })
             .child(icon(Icon::Check, 12., tw::emerald_400())),
         SubagentStatus::Failed => row.child(

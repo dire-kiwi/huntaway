@@ -229,7 +229,7 @@ impl SettingsPage {
                                 .gap_x(px(8.))
                                 .text_px(13.)
                                 .text_color(theme::fg())
-                                .child(name.clone())
+                                .child(huntaway_a11y::text(name.clone()))
                                 .when(m["recommended"].as_bool() == Some(true), |d| {
                                     d.child(
                                         div()
@@ -283,7 +283,7 @@ impl SettingsPage {
                                         .gap(px(8.))
                                         .text_color(theme::fg())
                                         .child(huntaway_widgets::loading::spinner(12., theme::accent()))
-                                        .child(label),
+                                        .child(huntaway_a11y::text(label)),
                                 )
                                 .child(
                                     div().h(px(4.)).overflow_hidden().rounded(px(4.)).bg(theme::line()).child(

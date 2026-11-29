@@ -282,7 +282,7 @@ impl Render for DiskUsage {
             .border_color(theme::line())
             .px(px(20.))
             .py(px(8.))
-            .child(text(12., 18.).text_color(theme::faint()).child(status))
+            .child(text(12., 18.).text_color(theme::faint()).child(huntaway_a11y::text(status)))
             .child(
                 div()
                     .ml_auto()
@@ -320,7 +320,7 @@ impl Render for DiskUsage {
                         .py(px(8.))
                         .text_size(px(12.5))
                         .text_color(tw::amber_200())
-                        .child(e.clone())
+                        .child(huntaway_a11y::text(e.clone()))
                         .into_any_element(),
                 );
             }
@@ -402,7 +402,7 @@ impl DiskUsage {
             .text_size(px(12.5))
             .line_height(px(18.75))
             .child(
-                div().flex().items_center().gap(px(8.)).child(head).child(
+                div().flex().items_center().gap(px(8.)).child(huntaway_a11y::text(head)).child(
                     div()
                         .id("disk-dismiss")
                         .ml_auto()
@@ -421,7 +421,7 @@ impl DiskUsage {
             .children(
                 errors
                     .iter()
-                    .map(|e| div().text_color(tw::red_300()).child(e.clone())),
+                    .map(|e| div().text_color(tw::red_300()).child(huntaway_a11y::text(e.clone()))),
             )
             .child(
                 div()
@@ -442,9 +442,9 @@ impl DiskUsage {
                                     } else {
                                         theme::faint().into()
                                     })
-                                    .child(r.key.clone()),
+                                    .child(huntaway_a11y::text(r.key.clone())),
                             )
-                            .child(div().min_w_0().truncate().child(r.title.clone()))
+                            .child(div().min_w_0().truncate().child(huntaway_a11y::text(r.title.clone())))
                             .child(
                                 div()
                                     .ml_auto()
@@ -553,7 +553,7 @@ impl DiskUsage {
                                     theme::faint(),
                                 )))
                                 .child(swatch(hex(p.color)))
-                                .child(div().flex_none().child(p.name.clone()))
+                                .child(div().flex_none().child(huntaway_a11y::text(p.name.clone())))
                                 .when(many_hosts, |d| {
                                     d.child(
                                         div()
@@ -605,7 +605,7 @@ impl DiskUsage {
                                     .font_family(theme::MONO)
                                     .text_size(px(11.5))
                                     .text_color(theme::faint())
-                                    .child(p.repo_path.clone()),
+                                    .child(huntaway_a11y::text(p.repo_path.clone())),
                             )
                             .when_some(p.git.as_ref(), |d, g| {
                                 d.child(
@@ -650,7 +650,7 @@ impl DiskUsage {
                                 cell(None, false)
                                     .pl(px(36.))
                                     .text_color(theme::muted())
-                                    .child(label),
+                                    .child(huntaway_a11y::text(label)),
                             ),
                         )
                         .child(
@@ -678,7 +678,7 @@ impl DiskUsage {
                                 cell(None, false)
                                     .pl(px(36.))
                                     .text_color(theme::muted())
-                                    .child(label),
+                                    .child(huntaway_a11y::text(label)),
                             ),
                     )
                     .child(div().w(px(96.)).flex_none())
@@ -777,7 +777,7 @@ impl DiskUsage {
                     cell(Some(144.), false)
                         .when(spare, |c| c.italic().text_color(theme::faint()))
                         .when(!spare, |c| c.text_color(theme::muted()))
-                        .child(status),
+                        .child(huntaway_a11y::text(status)),
                 )
             })
             .child(
@@ -860,7 +860,7 @@ impl DiskUsage {
             .line_height(px(11.5 * 1.625))
             .text_color(theme::faint())
             .child(StyledText::new(text_all).with_runs(runs))
-            .children(lines.into_iter().map(|l| div().child(l)))
+            .children(lines.into_iter().map(|l| div().child(huntaway_a11y::text(l))))
             .into_any_element()
     }
 }
@@ -894,19 +894,19 @@ fn disk_tile(label: &str, value: String, hint: String, hero: bool) -> Div {
         .child(
             text(11.5, 17.25)
                 .text_color(theme::faint())
-                .child(label.to_string()),
+                .child(huntaway_a11y::text(label.to_string())),
         )
         .child(
             text(if hero { 26. } else { 20. }, 32.)
                 .mt(px(4.))
                 .font_weight(FontWeight::BOLD)
-                .child(value),
+                .child(huntaway_a11y::text(value)),
         )
         .child(
             text(11.5, 17.25)
                 .mt(px(2.))
                 .text_color(theme::faint())
-                .child(hint),
+                .child(huntaway_a11y::text(hint)),
         )
 }
 
@@ -1021,7 +1021,7 @@ fn bars(data: &Disk, tip: &Entity<Tip>) -> AnyElement {
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .text_color(theme::muted())
-                    .child(p.name.clone()),
+                    .child(huntaway_a11y::text(p.name.clone())),
             )
             .child(
                 div().flex().h(px(14.)).flex_1().min_w_0().child(
@@ -1060,7 +1060,7 @@ fn bars(data: &Disk, tip: &Entity<Tip>) -> AnyElement {
                         .items_center()
                         .gap(px(6.))
                         .child(swatch(hex(color)))
-                        .child(name.clone()),
+                        .child(huntaway_a11y::text(name.clone())),
                 )
                 .children(PARTS.iter().enumerate().map(|(i, (label, op))| {
                     div()

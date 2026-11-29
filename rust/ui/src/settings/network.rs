@@ -328,7 +328,7 @@ impl SettingsPage {
                                                 .truncate()
                                                 .text_px(11.5)
                                                 .text_color(theme::faint())
-                                                .child(when),
+                                                .child(huntaway_a11y::text(when)),
                                         ),
                                 )
                                 .child(

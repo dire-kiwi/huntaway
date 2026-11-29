@@ -155,7 +155,7 @@ fn histogram_section(turns: &[CTurn], tip: &Entity<Tip>) -> AnyElement {
                             .mb(px(4.))
                             .text_center()
                             .text_color(theme::muted())
-                            .child(b.turns.to_string()),
+                            .child(huntaway_a11y::text(b.turns.to_string())),
                     )
                 })
                 .child(
@@ -313,7 +313,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         .children(
             cols.iter()
                 .zip(&widths)
-                .map(|((h, right, _), w)| auto_col(*w, *right).child(h.clone())),
+                .map(|((h, right, _), w)| auto_col(*w, *right).child(huntaway_a11y::text(h.clone()))),
         );
     let body = rows.iter().map(|row| {
         let mut cells: Vec<AnyElement> = vec![];
@@ -325,7 +325,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         );
         cells.push(
             auto_col(w(1), true)
-                .child(row.turns.to_string())
+                .child(huntaway_a11y::text(row.turns.to_string()))
                 .child(
                     div()
                         .text_color(theme::faint())
@@ -335,7 +335,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         );
         cells.push(
             auto_col(w(2), true)
-                .child(row.tasks.to_string())
+                .child(huntaway_a11y::text(row.tasks.to_string()))
                 .into_any_element(),
         );
         let mut k = 3;
@@ -354,7 +354,7 @@ fn limits(turns: &[CTurn], compactions: &[CCompaction], window: &Window) -> AnyE
         }
         cells.push(
             auto_col(w(k), true)
-                .child(row.compactions.to_string())
+                .child(huntaway_a11y::text(row.compactions.to_string()))
                 .into_any_element(),
         );
         div()

@@ -875,7 +875,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                                 .text_color(theme::accent())
                                 .child(stack_name(s)),
                         )
-                        .child(div().truncate().child(levels))
+                        .child(div().truncate().child(huntaway_a11y::text(levels)))
                         .child(
                             div()
                                 .ml_auto()
@@ -922,7 +922,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                         .text_px(13.)
                         .line_height(px(17.875))
                         .text_color(theme::fg())
-                        .child(title),
+                        .child(huntaway_a11y::text(title)),
                 )
                 .when_some(description, |d, desc| {
                     d.child(
@@ -932,7 +932,7 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                             .line_height(px(16.5))
                             .text_color(theme::muted())
                             .line_clamp(3)
-                            .child(desc),
+                            .child(huntaway_a11y::text(desc)),
                     )
                 })
                 .when(!notes.is_empty(), |d| {
@@ -1008,7 +1008,7 @@ pub fn stack_tab(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyEl
             .text_color(theme::accent())
             .cursor_pointer()
             .child(icon(Icon::Layers, 10., theme::accent()))
-            .child(label)
+            .child(huntaway_a11y::text(label))
             .child(icon(Icon::FoldVertical, 10., alpha(theme::accent(), 0.7)))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();

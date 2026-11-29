@@ -107,7 +107,7 @@ fn command(id: &str, text: String) -> gpui::Div {
                 .mono()
                 .text_px(11.)
                 .text_color(theme::alpha(theme::fg(), 0.9))
-                .child(text),
+                .child(huntaway_a11y::text(text)),
         )
         .child(
             div().size(px(20.)).flex_none().child(
@@ -461,12 +461,12 @@ impl SettingsPage {
             .when(st["verified"].as_bool() == Some(true), |d| {
                 d.child(div().text_color(tw::emerald_400()).child(huntaway_a11y::text("Google took its sign-in just now.")))
             })
-            .children(st["verify_error"].as_str().map(|e| div().text_color(tw::amber_300()).child(e.to_string())))
-            .children(st["problem"].as_str().map(|e| div().text_color(tw::amber_300()).child(e.to_string())))
+            .children(st["verify_error"].as_str().map(|e| div().text_color(tw::amber_300()).child(huntaway_a11y::text(e.to_string()))))
+            .children(st["problem"].as_str().map(|e| div().text_color(tw::amber_300()).child(huntaway_a11y::text(e.to_string()))))
             .children(
                 warnings
                     .into_iter()
-                    .map(|w| div().text_color(theme::alpha(tw::amber_300(), 0.9)).child(w)),
+                    .map(|w| div().text_color(theme::alpha(tw::amber_300(), 0.9)).child(huntaway_a11y::text(w))),
             )
             .when(server_missing, |d| {
                 d.child(

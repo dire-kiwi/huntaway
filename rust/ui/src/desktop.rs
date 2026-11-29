@@ -198,7 +198,7 @@ impl Render for DesktopPane {
                     .flex_1()
                     .truncate()
                     .text_color(theme::muted())
-                    .child(what),
+                    .child(huntaway_a11y::text(what)),
             )
             .child(
                 IconButton::new("desktop-close", Icon::X, 13.)
@@ -286,7 +286,7 @@ impl Render for DesktopPane {
                                 .bg(status_color(o.status)),
                         )
                         .child(div().min_w_0().flex_1().child(
-                            div().text_color(theme::fg()).child(o.summary.clone()).when(
+                            div().text_color(theme::fg()).child(huntaway_a11y::text(o.summary.clone())).when(
                                 o.status != DesktopOpStatus::Ok,
                                 |d| {
                                     d.child(

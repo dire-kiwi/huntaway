@@ -47,7 +47,7 @@ pub(super) fn span_tip(
                 div()
                     .mt(px(2.))
                     .text_color(theme::fg())
-                    .child(t.title.clone()),
+                    .child(huntaway_a11y::text(t.title.clone())),
             )
         })
         .child(div().mt(px(4.)).text_color(theme::muted()).child(huntaway_a11y::text(format!(
@@ -150,7 +150,7 @@ pub(super) fn day_timeline(
             .text_size(px(11.5))
             .line_height(px(17.25))
             .text_color(theme::muted())
-            .child(words)
+            .child(huntaway_a11y::text(words))
     };
     let hour_row = div().flex().child(div().w(px(64.)).flex_none()).child(
         div()
@@ -225,7 +225,7 @@ pub(super) fn day_timeline(
                                 div()
                                     .text_color(theme::muted())
                                     .child(huntaway_a11y::text(format!("{} · ", chart::clock(e2.at))))
-                                    .child(div().font_family(theme::MONO).child(key))
+                                    .child(div().font_family(theme::MONO).child(huntaway_a11y::text(key)))
                                     .flex(),
                             )
                             .child(div().mt(px(2.)).line_clamp(4).child(

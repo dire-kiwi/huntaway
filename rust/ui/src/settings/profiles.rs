@@ -109,7 +109,7 @@ impl SettingsPage {
                             .py(px(10.))
                             .text_px(13.)
                             .medium()
-                            .child(name.clone()),
+                            .child(huntaway_a11y::text(name.clone())),
                     )
                     .children(rows.iter().map(|p| {
                         let host = p.host_id.to_string();
@@ -130,7 +130,7 @@ impl SettingsPage {
                             .gap(px(12.))
                             .px(px(16.))
                             .py(px(10.))
-                            .child(div().w(px(112.)).flex_none().truncate().text_px(12.).text_color(theme::muted()).child(hname))
+                            .child(div().w(px(112.)).flex_none().truncate().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(hname)))
                             .child(super::parts::facts(profile_facts(board, p, &host)).flex_1())
                             .child(
                                 Button::new(SharedString::from(format!("signins-{id}")))
@@ -196,7 +196,7 @@ impl SettingsPage {
                                         .id(SharedString::from(format!("profile-setup-{}-{name}", h.id)))
                                         .text_color(theme::accent())
                                         .hover(|s| s.underline())
-                                        .child(h.name.clone())
+                                        .child(huntaway_a11y::text(h.name.clone()))
                                         .on_click(move |_, window, cx| {
                                             let _ = this.update(cx, |p, cx| {
                                                 p.open_profile_form(host.clone(), None, Some(name.clone()), window, cx)
@@ -287,7 +287,7 @@ impl SettingsPage {
                             .px(px(16.))
                             .py(px(10.))
                             .when(i + 1 < n, |d| d.border_b_1().border_color(theme::line()))
-                            .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(p.name.clone()))
+                            .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(huntaway_a11y::text(p.name.clone())))
                             .child(super::parts::facts(facts).flex_1())
                             .child(Button::new(SharedString::from(format!("host-edit-{}", p.id))).small().ghost().label("Edit").on_click(
                                 move |_, window, cx| {
@@ -681,7 +681,7 @@ fn switch(
                 cx.notify();
             });
         }),
-        Help::new(SharedString::from(format!("help-{id}")), label).child(div().child(help)),
+        Help::new(SharedString::from(format!("help-{id}")), label).child(div().child(huntaway_a11y::text(help))),
     )
     .into_any_element()
 }
@@ -1290,7 +1290,7 @@ fn config_picker(
                 .child(
                     div()
                         .when(i.is_none(), |d| d.text_color(theme::muted()))
-                        .child(c.name.clone()),
+                        .child(huntaway_a11y::text(c.name.clone())),
                 )
                 .children(agent_badge(c))
                 .child(
@@ -1403,7 +1403,7 @@ fn access_picker(
                         });
                     }),
                 )
-                .child(n.clone())
+                .child(huntaway_a11y::text(n.clone()))
         }))
         .child({
             let this = this.clone();

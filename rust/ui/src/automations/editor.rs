@@ -1582,7 +1582,7 @@ impl AutomationEditor {
                             cx.notify();
                         });
                     })
-                    .child(text)
+                    .child(huntaway_a11y::text(text))
                     .into_any_element()
             })
             .collect();

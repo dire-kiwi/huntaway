@@ -748,7 +748,7 @@ impl Analytics {
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(theme::faint())
-                        .child(label)
+                        .child(huntaway_a11y::text(label))
                         .child(select_box(
                             Select::new(
                                 id,
@@ -851,7 +851,7 @@ impl Analytics {
                         .py(px(8.))
                         .text_size(px(12.5))
                         .text_color(theme::tw::amber_200())
-                        .child(e.clone())
+                        .child(huntaway_a11y::text(e.clone()))
                         .into_any_element(),
                 );
             }

@@ -83,7 +83,7 @@ pub(crate) fn quote_el(quote: &str, place: Option<String>) -> Option<AnyElement>
                     .font_family(theme::MONO)
                     .text_px(11.)
                     .text_color(theme::faint())
-                    .child(p)
+                    .child(huntaway_a11y::text(p))
             }))
             .when(!quote.is_empty(), |d| {
                 d.child(
@@ -557,7 +557,7 @@ impl Render for CommentThread {
                     .text_px(13.)
                     .line_height(huntaway_widgets::text::line(1.7))
                     .text_color(theme::fg())
-                    .child(m.text.clone())
+                    .child(huntaway_a11y::text(m.text.clone()))
                     .into_any_element(),
                 GuideMessageBy::Agent => {
                     let md = self.mds.get(&format!("{}:{i}", c.id), &m.text, true, cx);

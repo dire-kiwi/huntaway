@@ -289,7 +289,7 @@ impl Render for NewSubject {
                     this.existing = on;
                     cx.notify();
                 }))
-                .child(label)
+                .child(huntaway_a11y::text(label))
         };
         let t1 = this.clone();
         let t2 = this.clone();

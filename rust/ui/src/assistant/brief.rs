@@ -405,7 +405,7 @@ impl BriefView {
                             div()
                                 .text_px(12.5)
                                 .text_color(theme::fg())
-                                .child(it.title.clone()),
+                                .child(huntaway_a11y::text(it.title.clone())),
                         )
                         .child(
                             div()
@@ -648,7 +648,7 @@ impl Render for BriefView {
                             .when_some(r.next_run_at.clone().filter(|_| r.enabled), |d, n| {
                                 d.tooltip(huntaway_widgets::tooltip::text(locale_string(&n)))
                             })
-                            .child(next),
+                            .child(huntaway_a11y::text(next)),
                     )
                     .child(run.label("Run now").on_click(move |_, _, cx| {
                         let id = id.clone();

@@ -110,7 +110,7 @@ pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
                 if let Some(c) = short(host.commit.as_deref()) {
                     s.push_str(&format!(" · {c}"));
                 }
-                div().h(px(17.)).mono().child(s)
+                div().h(px(17.)).mono().child(huntaway_a11y::text(s))
             }))
             .when(outdated, |d| {
                 d.child(
@@ -258,7 +258,7 @@ impl SettingsPage {
                 .gap(px(8.))
                 .text_px(13.)
                 .medium()
-                .child(host.name.clone())
+                .child(huntaway_a11y::text(host.name.clone()))
                 .child(dot(6., color))
                 .into_any_element()
         };
@@ -512,7 +512,7 @@ impl SettingsPage {
                         },
                     ),
                     Help::new(SharedString::from(format!("help-mesh-{}", host.id)), label)
-                        .children(help.into_iter().map(|h| div().child(h).into_any_element())),
+                        .children(help.into_iter().map(|h| div().child(huntaway_a11y::text(h)).into_any_element())),
                 ))
                 .children(action.error.map(error_line))
                 .into_any_element(),
@@ -563,7 +563,7 @@ impl SettingsPage {
                         SharedString::from(format!("help-uplink-{}", host.id)),
                         "Let this host's agents use this board",
                     )
-                    .children(help.into_iter().map(|h| div().child(h).into_any_element())),
+                    .children(help.into_iter().map(|h| div().child(huntaway_a11y::text(h)).into_any_element())),
                 ))
                 .when(host.uplink && host.mode == "inbound", |d| {
                     d.child(

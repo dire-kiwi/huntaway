@@ -108,7 +108,7 @@ pub fn badge(n: usize, bg: Hsla, color: impl Into<Hsla>) -> Option<Div> {
             .semibold()
             .flex()
             .justify_center()
-            .child(n.to_string())
+            .child(huntaway_a11y::text(n.to_string()))
     })
 }
 

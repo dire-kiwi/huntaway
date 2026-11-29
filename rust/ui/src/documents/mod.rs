@@ -271,7 +271,7 @@ impl DocumentView {
                     12.,
                     if lit { theme::fg() } else { theme::muted() },
                 ))
-                .child(label)
+                .child(huntaway_a11y::text(label))
                 .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |d, cx| {
                         d.source = on;
@@ -297,7 +297,7 @@ impl DocumentView {
                     .gap(px(6.))
                     .text_color(theme::muted())
                     .child(icon(glyph, 12., theme::muted()))
-                    .child(name),
+                    .child(huntaway_a11y::text(name)),
             )
             .children(select)
             .when(writing, |d| {
@@ -497,7 +497,7 @@ impl DocumentView {
                     .text_px(13.)
                     .line_height(px(19.5))
                     .text_color(theme::muted())
-                    .child(what)
+                    .child(huntaway_a11y::text(what))
                     .child(
                         div()
                             .id("doc-show-source")

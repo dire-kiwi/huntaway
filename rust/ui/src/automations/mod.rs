@@ -359,7 +359,7 @@ impl SettingsPage {
                         13.,
                         theme::muted(),
                     ))
-                    .child(div().min_w_0().truncate().medium().child(a.name.clone())),
+                    .child(div().min_w_0().truncate().medium().child(huntaway_a11y::text(a.name.clone()))),
             )
             .child(
                 div()
@@ -471,7 +471,7 @@ impl SettingsPage {
 
         // The last and next run, which open the history.
         let last = a.last_run.as_ref();
-        let small = |t: String| div().flex_none().child(t);
+        let small = |t: String| div().flex_none().child(huntaway_a11y::text(t));
         let mut line = div()
             .id(SharedString::from(format!("automation-runs-{id}")))
             .mt(px(4.))
@@ -515,11 +515,11 @@ impl SettingsPage {
                 let (status, color) = run_status(run);
                 line = line
                     .child(small(format!("Last {word} {}:", time_ago(&run.created_at))))
-                    .child(div().flex_none().text_color(color).child(status))
+                    .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
                     .children(
                         run.task
                             .as_ref()
-                            .map(|t| div().min_w_0().truncate().child(t.key.clone())),
+                            .map(|t| div().min_w_0().truncate().child(huntaway_a11y::text(t.key.clone()))),
                     );
             }
             None => {
@@ -641,8 +641,8 @@ impl SettingsPage {
                             div()
                                 .flex()
                                 .gap(px(3.))
-                                .child(div().font_family(theme::MONO).child(t.key.clone()))
-                                .child(t.title.clone()),
+                                .child(div().font_family(theme::MONO).child(huntaway_a11y::text(t.key.clone())))
+                                .child(huntaway_a11y::text(t.title.clone())),
                         )
                         .into_any_element()
                 }
@@ -672,7 +672,7 @@ impl SettingsPage {
                                     .text_color(theme::faint())
                                     .child(source_label(r.source)),
                             )
-                            .child(div().flex_none().text_color(color).child(status))
+                            .child(div().flex_none().text_color(color).child(huntaway_a11y::text(status)))
                             .children(r.event.clone().map(|e| {
                                 div()
                                     .flex_none()
@@ -701,7 +701,7 @@ impl SettingsPage {
                         r.detail
                             .clone()
                             .filter(|_| r.status != AutomationRunStatus::Duplicate)
-                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(d)),
+                            .map(|d| div().pl(px(136.)).text_color(theme::faint()).child(huntaway_a11y::text(d))),
                     ),
             );
         }

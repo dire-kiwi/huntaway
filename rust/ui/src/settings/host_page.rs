@@ -62,7 +62,7 @@ pub fn section_title(title: &str) -> gpui::Div {
         .h(px(19.5))
         .text_px(13.)
         .semibold()
-        .child(title.to_string())
+        .child(huntaway_a11y::text(title.to_string()))
 }
 
 /// The muted paragraph under a section's heading.
@@ -181,7 +181,7 @@ impl SettingsPage {
                 )
                 .child(div().text_color(theme::faint()).child(huntaway_a11y::text("/")))
                 .child(huntaway_widgets::icon(Icon::Server, 14., theme::muted()))
-                .child(div().text_px(14.).semibold().child(host.name.clone()))
+                .child(div().text_px(14.).semibold().child(huntaway_a11y::text(host.name.clone())))
                 .child(dot(
                     6.,
                     if host.connected {
@@ -210,7 +210,7 @@ impl SettingsPage {
                 .gap(px(4.))
                 .text_px(12.5)
                 .text_color(theme::muted())
-                .child(div().h(px(18.75)).child(info))
+                .child(div().h(px(18.75)).child(huntaway_a11y::text(info)))
                 .children(host_version(&board, &host, 0.))
                 .when(host.connected && !agents, |d| {
                     d.child(about(

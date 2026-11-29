@@ -441,7 +441,7 @@ impl TerminalPane {
                 .font_family(theme::MONO)
                 .text_color(color)
                 .whitespace_nowrap()
-                .child(text)
+                .child(huntaway_a11y::text(text))
         };
         div()
             .flex()
@@ -536,7 +536,7 @@ impl TerminalPane {
                 .bg(alpha(theme::bg(), 0.85))
                 .text_px(13.)
                 .text_color(theme::muted())
-                .child(div().child(message))
+                .child(div().child(huntaway_a11y::text(message)))
                 .child(
                     div()
                         .flex()

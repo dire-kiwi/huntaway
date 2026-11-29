@@ -534,7 +534,7 @@ pub fn todo_list(input: &Value, drift: &Drift) -> AnyElement {
                         .flex_none()
                         .h(px(0.))
                         .line_height(px(18.75))
-                        .child(mark),
+                        .child(huntaway_a11y::text(mark)),
                 )
                 .child(
                     div()

@@ -267,9 +267,9 @@ pub fn section_of(
                         div()
                             .min_w_0()
                             .flex_1()
-                            .child(div().text_px(12.5).line_height(px(20.)).child(item.title.clone()))
+                            .child(div().text_px(12.5).line_height(px(20.)).child(huntaway_a11y::text(item.title.clone())))
                             .children(note.map(|n| {
-                                div().text_px(11.5).line_height(px(16.)).text_color(theme::faint()).child(n)
+                                div().text_px(11.5).line_height(px(16.)).text_color(theme::faint()).child(huntaway_a11y::text(n))
                             })),
                     )
                     .children(item.task_key.clone().map(|k| {
@@ -282,7 +282,7 @@ pub fn section_of(
                             .mono()
                             .text_px(10.5)
                             .text_color(theme::faint())
-                            .child(k)
+                            .child(huntaway_a11y::text(k))
                             .children(linked.as_ref().map(|t| {
                                 huntaway_widgets::status::status_icon(model::widget_status(t.status), 11)
                             }))

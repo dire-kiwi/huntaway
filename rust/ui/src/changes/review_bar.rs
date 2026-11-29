@@ -109,7 +109,7 @@ impl ChangesView {
                                         .flex_none()
                                         .text_px(11.)
                                         .text_color(theme::faint())
-                                        .child(c.lines.source.clone()),
+                                        .child(huntaway_a11y::text(c.lines.source.clone())),
                                 )
                                 .child(
                                     div()

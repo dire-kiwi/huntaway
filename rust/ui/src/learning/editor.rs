@@ -716,7 +716,7 @@ impl EditorBlock {
                 .items_center()
                 .gap(px(4.))
                 .child(div().size(px(6.)).rounded_full().bg(tw::emerald_400()))
-                .child(name)
+                .child(huntaway_a11y::text(name))
                 .into_any_element(),
             Status::Connecting => small(div())
                 .flex()
@@ -822,7 +822,7 @@ fn frame(
                             .font_family(theme::MONO)
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child(name.clone()),
+                            .child(huntaway_a11y::text(name.clone())),
                     )
                 })
                 .when(shown.is_none(), |d| {
@@ -890,7 +890,7 @@ impl Render for EditorBlock {
                         .py(px(12.))
                         .text_px(12.5)
                         .text_color(tw::amber_300())
-                        .child(e.clone())
+                        .child(huntaway_a11y::text(e.clone()))
                         .into_any_element(),
                 )
                 .into_any_element();

@@ -269,7 +269,7 @@ fn month_grid(page: &Analytics, view: &View, cx: &mut Context<Analytics>) -> Any
                         .children(
                             weekdays()
                                 .into_iter()
-                                .map(|w| div().flex_1().min_w_0().px(px(8.)).py(px(6.)).child(w)),
+                                .map(|w| div().flex_1().min_w_0().px(px(8.)).py(px(6.)).child(huntaway_a11y::text(w))),
                         ),
                 )
                 .child(
@@ -442,10 +442,10 @@ fn week_grid(
                         .text_color(gpui::white())
                         .bg(hex(named.color_of(&b.task_id)))
                         .when(height >= 14., |e| {
-                            e.child(div().font_family(theme::MONO).child(key))
+                            e.child(div().font_family(theme::MONO).child(huntaway_a11y::text(key)))
                         })
                         .when(height >= 28., |e| {
-                            e.child(div().truncate().opacity(0.9).child(title))
+                            e.child(div().truncate().opacity(0.9).child(huntaway_a11y::text(title)))
                         }),
                     &page.tip,
                     move || span_tip(&data.named, &id, s, e, "Prompting"),

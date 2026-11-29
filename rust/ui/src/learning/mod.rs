@@ -508,7 +508,7 @@ impl LearnPage {
                                             .hover(|s| s.underline())
                                             .cursor_pointer()
                                             .on_click(move |_, _, cx| o1(None, cx))
-                                            .child(s.name.clone()),
+                                            .child(huntaway_a11y::text(s.name.clone())),
                                     )
                                     .child(pill(status, status_bg, status_fg))
                                     .when(thread.is_some_and(|t| t.running), |d| {
@@ -544,7 +544,7 @@ impl LearnPage {
                                         .line_height(px(18.75))
                                         .text_color(theme::muted())
                                         .line_clamp(2)
-                                        .child(s.scope.clone()),
+                                        .child(huntaway_a11y::text(s.scope.clone())),
                                 )
                             }),
                     )

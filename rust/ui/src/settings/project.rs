@@ -592,7 +592,7 @@ impl SettingsPage {
                 .text_px(12.5)
                 .text_color(theme::muted())
                 .hover(|s| s.text_color(theme::fg()))
-                .child(item.name.clone())
+                .child(huntaway_a11y::text(item.name.clone()))
                 .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |p, _| {
                         if let Some(r) = &p.router {
@@ -1066,7 +1066,7 @@ impl SettingsPage {
                         .child(
                             div()
                                 .when(!on, |d| d.text_color(theme::muted()))
-                                .child(c.name.clone()),
+                                .child(huntaway_a11y::text(c.name.clone())),
                         )
                         .children(super::configs::agent_badge(c))
                         .child(
@@ -1480,11 +1480,11 @@ impl SettingsPage {
                                         .text_tw_xs()
                                         .medium()
                                         .text_color(theme::muted())
-                                        .child(label),
+                                        .child(huntaway_a11y::text(label)),
                                 )
                                 .child(
                                     Help::new(SharedString::from(format!("help-{field}")), label)
-                                        .child(div().child(help)),
+                                        .child(div().child(huntaway_a11y::text(help))),
                                 )
                                 .child(
                                     div()
@@ -1881,7 +1881,7 @@ impl SettingsPage {
                     ),
                 )
                 .when(!own, |d| {
-                    d.child(div().text_px(12.5).text_color(theme::muted()).child(has))
+                    d.child(div().text_px(12.5).text_color(theme::muted()).child(huntaway_a11y::text(has)))
                 })
                 .when(own, |d| {
                     d.child(
@@ -1917,7 +1917,7 @@ impl SettingsPage {
                     let _ = this.update(cx, |p, cx| p.set_field(field, v.into(), cx));
                 }),
                 Help::new(SharedString::from(format!("help-{field}")), label)
-                    .child(div().child(help)),
+                    .child(div().child(huntaway_a11y::text(help))),
             )
         };
         let reviewers = profile
@@ -2008,7 +2008,7 @@ impl SettingsPage {
                 )
                 .on_change(move |v, _, cx| set(v.into(), cx)),
                 Help::new(SharedString::from(format!("help-{field}")), label)
-                    .child(div().child(help)),
+                    .child(div().child(huntaway_a11y::text(help))),
             )
         };
         let tri = |field: &'static str,

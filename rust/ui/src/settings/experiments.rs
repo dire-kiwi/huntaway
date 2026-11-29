@@ -67,7 +67,7 @@ impl SettingsPage {
                                     });
                                 }),
                             Help::new(SharedString::from(format!("experiment-help-{id}")), e.name)
-                                .child(div().child(e.description)),
+                                .child(div().child(huntaway_a11y::text(e.description))),
                         )
                         .h_full();
                         (19.5, row.into_any_element())

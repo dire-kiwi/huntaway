@@ -252,7 +252,7 @@ fn checkbox_row(
         .gap(px(10.))
         .text_color(theme::fg())
         .child(Checkbox::new(id.into(), checked).on_change(on_change))
-        .child(label.to_string())
+        .child(huntaway_a11y::text(label.to_string()))
 }
 
 impl SettingsPage {
@@ -367,7 +367,7 @@ impl SettingsPage {
                 .text_tw_xs()
                 .medium()
                 .text_color(theme::muted())
-                .child(text.to_string())
+                .child(huntaway_a11y::text(text.to_string()))
         };
         let modes = div()
             .flex()
@@ -880,7 +880,7 @@ impl SettingsPage {
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .text_color(theme::fg())
-                            .child(shown)
+                            .child(huntaway_a11y::text(shown))
                             .when(d["kind"] == "expo", |d| {
                                 d.child(
                                     div()
@@ -889,7 +889,7 @@ impl SettingsPage {
                                 )
                             }),
                     )
-                    .child(div().flex_none().text_color(theme::faint()).child(when))
+                    .child(div().flex_none().text_color(theme::faint()).child(huntaway_a11y::text(when)))
                     .child(
                         Button::new(SharedString::from(format!("push-test-{id}")))
                             .small()

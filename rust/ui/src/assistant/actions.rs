@@ -179,7 +179,7 @@ impl Render for ActionLogView {
                                     .truncate()
                                     .mono()
                                     .text_color(theme::fg())
-                                    .child(a.tool_name.clone()),
+                                    .child(huntaway_a11y::text(a.tool_name.clone())),
                             )
                             .child(
                                 div()
@@ -191,7 +191,7 @@ impl Render for ActionLogView {
                                     .text_px(11.)
                                     .bg(bg)
                                     .text_color(fg)
-                                    .child(a.outcome.as_str()),
+                                    .child(huntaway_a11y::text(a.outcome.as_str())),
                             ),
                     )
                     .when(!a.summary.is_empty(), |d| {
@@ -204,7 +204,7 @@ impl Render for ActionLogView {
                                 .text_px(11.5)
                                 .text_color(theme::muted())
                                 .tooltip(huntaway_widgets::tooltip::text(a.summary.clone()))
-                                .child(a.summary.clone()),
+                                .child(huntaway_a11y::text(a.summary.clone())),
                         )
                     })
                     .child(
@@ -220,7 +220,7 @@ impl Render for ActionLogView {
                                 div()
                                     .flex()
                                     .child(huntaway_a11y::text("rule "))
-                                    .child(div().mono().child(a.rule.clone()))
+                                    .child(div().mono().child(huntaway_a11y::text(a.rule.clone())))
                                     .child(huntaway_a11y::text(format!(" ({})", a.decision.as_str()))),
                             )
                             .children(other)

@@ -1553,7 +1553,7 @@ impl Render for NewTask {
                     Icon::Paperclip => icon(ic, 14., theme::faint()).into_any_element(),
                     _ => huntaway_widgets::agent::asana_mark(13.).into_any_element(),
                 })
-                .when(!label.is_empty(), |d| d.child(label))
+                .when(!label.is_empty(), |d| d.child(huntaway_a11y::text(label)))
         };
         let attach_click = {
             let this = this.clone();
@@ -1617,7 +1617,7 @@ impl Render for NewTask {
                                                 13.,
                                                 theme::muted(),
                                             ))
-                                            .child(div().truncate().child(name))
+                                            .child(div().truncate().child(huntaway_a11y::text(name)))
                                     }),
                             ),
                         )

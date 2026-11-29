@@ -621,7 +621,7 @@ impl MemoryView {
                                 .truncate()
                                 .mono()
                                 .text_px(12.)
-                                .child(name),
+                                .child(huntaway_a11y::text(name)),
                         )
                         .when(unsaved, |d| {
                             d.child(
@@ -738,7 +738,7 @@ impl MemoryView {
                     .mono()
                     .text_px(13.)
                     .text_color(theme::fg())
-                    .child(self.path.clone()),
+                    .child(huntaway_a11y::text(self.path.clone())),
             );
         if let Some(cap) = cap {
             let mut t = format!(
@@ -771,7 +771,7 @@ impl MemoryView {
                     .tooltip(huntaway_widgets::tooltip::text(
                         "How much of it the assistant is told at the start of each run",
                     ))
-                    .child(t),
+                    .child(huntaway_a11y::text(t)),
             );
         }
         let mut buttons = div().ml_auto().flex().items_center().gap(px(6.));
@@ -949,7 +949,7 @@ impl MemoryView {
                     .p(px(12.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(e.clone()),
+                    .child(huntaway_a11y::text(e.clone())),
             );
         }
         let Some(h) = h else {
@@ -995,7 +995,7 @@ impl MemoryView {
                             .truncate()
                             .text_px(12.5)
                             .text_color(theme::fg())
-                            .child(c.message.clone()),
+                            .child(huntaway_a11y::text(c.message.clone())),
                     )
                     .child(
                         div()
@@ -1008,7 +1008,7 @@ impl MemoryView {
                             .child(
                                 div()
                                     .when(c.author == "You", |d| d.text_color(theme::accent()))
-                                    .child(c.author.clone()),
+                                    .child(huntaway_a11y::text(c.author.clone())),
                             )
                             .child(
                                 div()
@@ -1381,7 +1381,7 @@ impl Render for ImportDialog {
                                 .text_px(12.5)
                                 .line_height(px(12.5 * 1.625))
                                 .text_color(theme::fg())
-                                .child(self.prompt.clone())
+                                .child(huntaway_a11y::text(self.prompt.clone()))
                                 .child(
                                     div().absolute().top(px(8.)).right(px(8.)).child(
                                         Button::new("import-copy")

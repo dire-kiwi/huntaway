@@ -339,7 +339,7 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                     .flex_shrink(1.)
                     .truncate()
                     .text_color(theme::fg())
-                    .child(p.to_string())
+                    .child(huntaway_a11y::text(p.to_string()))
                     .into_any_element()
             } else {
                 let f = on_folder.clone();
@@ -353,7 +353,7 @@ fn crumbs(path: &str, folder: &str, on_folder: OnPath) -> impl IntoElement {
                             .text_color(theme::muted())
                             .hover(|s| s.text_color(theme::fg()).underline())
                             .on_click(move |_, w, cx| f(&full, w, cx))
-                            .child(p.to_string()),
+                            .child(huntaway_a11y::text(p.to_string())),
                     )
                     .child(div().px(px(4.)).text_color(theme::faint()).child(huntaway_a11y::text("/")))
                     .into_any_element()
@@ -366,7 +366,7 @@ fn note(text: String) -> AnyElement {
         .p(px(24.))
         .text_px(13.)
         .text_color(theme::muted())
-        .child(text)
+        .child(huntaway_a11y::text(text))
         .into_any_element()
 }
 
@@ -612,7 +612,7 @@ impl Render for CodeView {
                             .px(px(4.))
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child(f),
+                            .child(huntaway_a11y::text(f)),
                     )
                 })
                 .child(
@@ -871,7 +871,7 @@ impl CodeView {
                                         })
                                         .ok();
                                     })
-                                    .child(label)
+                                    .child(huntaway_a11y::text(label))
                             })),
                     )
                 })

@@ -856,7 +856,7 @@ impl Render for ChangesView {
                             .mono()
                             .text_px(12.)
                             .text_color(theme::fg())
-                            .child(path.clone()),
+                            .child(huntaway_a11y::text(path.clone())),
                     )
                     .when_some(file.as_ref(), |d, f| {
                         d.child(
@@ -1001,7 +1001,7 @@ impl Render for ChangesView {
                         .py(px(4.))
                         .text_px(11.5)
                         .text_color(theme::muted())
-                        .child(f),
+                        .child(huntaway_a11y::text(f)),
                 )
             })
             .children(self.confirm.clone())
@@ -1040,7 +1040,7 @@ impl ChangesView {
                             w.update(cx, |v, cx| v.toggle_layout(cx)).ok();
                         }
                     })
-                    .child(label)
+                    .child(huntaway_a11y::text(label))
             }))
     }
 }

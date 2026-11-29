@@ -117,7 +117,7 @@ fn note(text: String) -> Div {
         .mt(px(2.))
         .text_px(11.)
         .text_color(theme::faint())
-        .child(text)
+        .child(huntaway_a11y::text(text))
 }
 
 /// A message steering the running agent, which reads it once it finishes its current step.
@@ -219,7 +219,7 @@ pub fn comments(comments: &[Comment], cx: &mut Context<Composer>) -> impl IntoEl
                     .min_w_0()
                     .truncate()
                     .text_color(theme::fg())
-                    .child(c.note.clone()),
+                    .child(huntaway_a11y::text(c.note.clone())),
             )
             .child(
                 div()
@@ -344,7 +344,7 @@ pub fn skill_menu(
                         .min_w_0()
                         .truncate()
                         .text_color(theme::faint())
-                        .child(i.description.clone()),
+                        .child(huntaway_a11y::text(i.description.clone())),
                 )
                 .tooltip(tooltip::text(i.description.clone()))
             })
@@ -433,7 +433,7 @@ pub fn skill_hint(i: &SkillItem) -> impl IntoElement {
                     i.args.unwrap_or("[arguments]")
                 ))),
         )
-        .child(div().min_w_0().truncate().child(description))
+        .child(div().min_w_0().truncate().child(huntaway_a11y::text(description)))
 }
 
 /// The projects and tasks the text names, each once (`RefChips`): `px-4 pt-1 pb-2`.
@@ -478,9 +478,9 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
                         .mono()
                         .text_px(11.5)
                         .text_color(theme::accent())
-                        .child(m.value.clone()),
+                        .child(huntaway_a11y::text(m.value.clone())),
                 )
-                .child(div().min_w_0().truncate().child(m.title.clone()))
+                .child(div().min_w_0().truncate().child(huntaway_a11y::text(m.title.clone())))
         }))
 }
 
@@ -504,7 +504,7 @@ fn chip(name: &str, pending: bool) -> Div {
         } else {
             icon(Icon::FileText, 13., theme::muted()).into_any_element()
         })
-        .child(div().min_w_0().truncate().child(name.to_string()))
+        .child(div().min_w_0().truncate().child(huntaway_a11y::text(name.to_string())))
 }
 
 /// A picture's thumbnail, which opens it full size; another file's chip (`Thumb`).
@@ -637,7 +637,7 @@ pub fn lightbox(
                     .rounded(px(6.))
                     .object_fit(ObjectFit::Contain),
             )
-            .child(div().text_px(12.).text_color(theme::muted()).child(name)),
+            .child(div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(name))),
     )
     .priority(3)
 }
@@ -717,14 +717,14 @@ pub fn mode_select(
                                     .text_px(12.5)
                                     .line_height(px(18.75))
                                     .text_color(theme::fg())
-                                    .child(m.label),
+                                    .child(huntaway_a11y::text(m.label)),
                             )
                             .child(
                                 div()
                                     .text_px(11.5)
                                     .line_height(px(17.25))
                                     .text_color(theme::faint())
-                                    .child(m.description),
+                                    .child(huntaway_a11y::text(m.description)),
                             ),
                     )
                     .when(m.mode == current, |d| {
@@ -925,7 +925,7 @@ pub fn model_effort(
                 .text_px(11.5)
                 .text_color(tw::amber_300())
                 .child(icon(Icon::ShieldAlert, 11., tw::amber_300()))
-                .child(to)
+                .child(huntaway_a11y::text(to))
                 .into_any_element(),
         );
     }
@@ -981,7 +981,7 @@ pub fn model_effort(
                 .text_px(11.)
                 .text_color(tw::red_400())
                 .tooltip(tooltip::text(e.clone()))
-                .child(e.clone())
+                .child(huntaway_a11y::text(e.clone()))
                 .into_any_element(),
         );
     }

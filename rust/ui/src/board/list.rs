@@ -96,11 +96,11 @@ fn heading(
             theme::faint(),
         ))
         .child(icon_el)
-        .child(text(13., 19.5).child(label))
+        .child(text(13., 19.5).child(huntaway_a11y::text(label)))
         .child(
             text(12., 18.)
                 .text_color(theme::faint())
-                .child(count.to_string()),
+                .child(huntaway_a11y::text(count.to_string())),
         )
 }
 
@@ -121,7 +121,7 @@ fn dashed(t: &'static str, hot: bool) -> impl IntoElement {
         .text_size(px(12.5))
         .line_height(px(18.75))
         .text_color(theme::faint())
-        .child(t)
+        .child(huntaway_a11y::text(t))
 }
 
 /// The list view (`ListView`).
