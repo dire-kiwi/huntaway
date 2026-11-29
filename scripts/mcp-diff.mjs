@@ -25,11 +25,15 @@
 // application/json), `lastEventId`. What is compared is the status, the content type, the `allow` header and the body:
 // JSON as its text (so key order counts), an event stream as its events, keepalives and progress left out and a call's
 // id in an event id as "<call>". A `known` difference is reported apart, with why; it fails the run once the two agree.
+//
+// The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
+// `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
 import { execFileSync } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
+import http from "node:http"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
@@ -181,6 +185,19 @@ function addRuns(dir, runs) {
 
 const runSecret = (token, run) => crypto.createHmac("sha256", token).update(`mcp:${run}`).digest("hex")
 
+/** The cases' web pages on a free port of 127.0.0.1: its address, and how to stop it. */
+async function serveSite(pages) {
+  const server = http.createServer((req, res) => {
+    const body = pages[req.url ?? "/"]
+    res.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html" }).end(body ?? "not found")
+  })
+  await new Promise((done) => server.listen(0, "127.0.0.1", done))
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
+}
+
+/** `v` with "<site>" in its strings as the site's address. */
+const withSite = (v, site) => (v === undefined || site === null ? v : JSON.parse(JSON.stringify(v).replaceAll("<site>", site)))
+
 /** Every request of a case: one for each run, server and auth. */
 function expand(c) {
   const out = []
@@ -197,7 +214,7 @@ async function send(host, r) {
     r.auth === "run" ? runSecret(host.token, run) : r.auth === "board" ? host.token : r.auth === "other" ? runSecret(host.token, runId("plan")) : null
   if (secret !== null) headers.authorization = `Bearer ${secret}`
   if (r.lastEventId !== undefined) headers["last-event-id"] = r.lastEventId
-  const body = r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body
+  const body = withSite(r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body, host.site)
   const method = r.method ?? "POST"
   const text = r.raw ?? (body === undefined ? undefined : JSON.stringify(body))
   if (text !== undefined) headers["content-type"] = "application/json"
@@ -274,6 +291,7 @@ async function main() {
   const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
   const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
   const started = []
+  const site = file.site === undefined ? null : await serveSite(file.site)
   try {
     const source = startServer(["--demo", "--no-agents"])
     let ts
@@ -289,6 +307,7 @@ async function main() {
     // Once they run: a run a starting server finds with no agent behind it, it ends.
     addRuns(ts.dataDir, file.runs)
     addRuns(rust.dataDir, file.runs)
+    ts.site = rust.site = site?.url ?? null
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }
     for (const r of requests) {
@@ -318,6 +337,7 @@ async function main() {
     console.log(`${t.same} same, ${t.differs} differ, ${t.known} known differences${t.fixed ? `, ${t.fixed} known ones gone` : ""}`)
     process.exitCode = t.differs || t.fixed ? 1 : 0
   } finally {
+    site?.close()
     if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)
     else for (const h of started) stopServer(h)
   }

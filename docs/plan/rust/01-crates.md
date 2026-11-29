@@ -251,6 +251,48 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   their refusals). The React UI's Terminal tab against the Rust host, typed into, is the TS host's screen but for the
   data folder's name in the prompt (`ui-check.mjs`, 0.04 % of the page's pixels differ).
 
+#### As built in R7.7: the browser and HTML pages
+
+`huntaway-machine::browser` (`rust/machine/src/browser`) is `apps/server/src/browser`, `rpc/browser.rs` with
+`GET /api/browser/<ticket>` (`http.rs`) its RPC group and socket, and its tools go on the MCP servers from `main.rs`
+(`browser::tools::register`, `browser::html::register`): machine is below mcp in the dependency order, so
+`huntaway-machine` depends on `huntaway-mcp` and puts its handlers in the stubs' places with `McpServers::add`.
+
+- **The same Chrome**: `chrome` starts the program `install` gives (`HUNTAWAY_CHROME`, else Chrome for Testing's
+  pinned chrome-headless-shell under `<data>/browser/chrome/<version>`, downloaded with reqwest, its size and SHA-256
+  checked, unpacked with `unzip`, a failed try not repeated for five minutes) with the TypeScript's flags, in the same
+  order, and the same profile, `<data>/browser/profile`: a profile one host wrote, the other opens. CDP goes over
+  `--remote-debugging-pipe` as in the TS (fds 3 and 4 dup'd in `pre_exec` from close-on-exec pipes numbered above 9,
+  NUL-ended messages), not a websocket: no port is opened, and no CDP crate is needed (`cdp` is `cdp.ts` by hand, a
+  `Cdp` over two channels, so the desktop pane's socket carries the same connection). Shutdown asks `Browser.close`
+  (the profile written out), then SIGKILLs; `main.rs` does it when the server stops. A server killed outright leaves
+  Chrome to see its pipe close, and exit.
+- **`service::Browsers`** is `Browsers.ts`: a `Tab` per task (its headless page or desktop pane, `info` and `size` as
+  `watch` channels where the TS has `SubscriptionRef`s, `Signal`s for its `Deferred`s), the same two locks in the same
+  order, Chrome's start ids, popups closed and loaded in the opener's page, dialogs accepted and told once, `reap`
+  (every minute, `spawn_reaper`), the SOCKS proxy followed on `settings_changed` (`spawn_proxy_follower`), `scratch`
+  pages, tickets (24 random bytes, a minute, once) and `prepare`/`Serve::run` for the socket's two roles.
+  `viewer::relay_viewer` is `viewer.ts` as one `select!` loop: the same frames (`BrowserServerFrame`,
+  `BrowserClientFrame` from `huntaway-protocol`), one JPEG in flight and the newest waiting, Chrome's ack after the
+  viewer's, a still after 300 ms, the title read every 2 s, `navigate`/`go` beside the input, 1012 when the page goes.
+  The desktop role joins a pane's parts with `huntaway-shared`'s `PaneJoin`.
+- **The tools**: the `browser` server's ten and the board's `html_render` and `html_preview`, with the TS's texts;
+  `html_render` keeps the page with `huntaway_store::datadir::attachments::save`, `html_preview` loads the wrapper
+  (`preview_document`) from `https://preview.huntaway.invalid/` answered through `Fetch`. The `browser` server is served
+  to runs wherever a Chrome can run (`ChromeInstall::can_run`).
+- **Not ported**: nothing of the area's behaviour. The proxy's own case (`fakeSocks`, `hostEcho`) isn't ported to Rust
+  (its following is the same code path as the TS's; no SOCKS server is in the Rust tests yet). A payload of the wrong
+  type (`browser.open`'s `width: 1.5`) is refused in serde's words, not Effect's (`rpc::word` knows missing keys only):
+  a known case in `wire-cases.json`.
+- **Tests**: `chrome.test.ts`, `page.test.ts`, `Browsers.test.ts` and `HtmlRender.test.ts` in
+  `rust/machine/tests/browser.rs` on this machine's Chromium (`browser::system_chrome`, skipped without one): the tools
+  through the dispatcher, viewers over sockets in memory, the desktop pane played by a second Chromium relayed as the
+  app does, the reap racing a Chrome held at its start by FIFOs, a pane's 20 MiB answer in parts; the pure parts
+  (`keys`, `snapshot`, `lastSaid`, the NUL split, the failed install) beside the code. Wire: the `browser.*` cases of
+  `wire-cases.json`. MCP: `mcp-cases.json` serves a `site` on 127.0.0.1 (`<site>` in a call) and drives the `browser`
+  server on both hosts through navigate, snapshot, evaluate, type, click, scroll, back and two screenshots: the same
+  answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`).
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:

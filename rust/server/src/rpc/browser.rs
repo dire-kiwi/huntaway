@@ -5,7 +5,9 @@
 
 use huntaway_machine::browser::{BrowserError, ViewStart};
 use huntaway_protocol::errors::RpcError;
-use huntaway_protocol::rpc::browser::{BrowserPage, BrowserRole, BrowserTicket, Open, Pane, Status};
+use huntaway_protocol::rpc::browser::{
+    BrowserPage, BrowserRole, BrowserTicket, Open, Pane, Status,
+};
 
 use super::{Registry, Reply, die, fail, success};
 

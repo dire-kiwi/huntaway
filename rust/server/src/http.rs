@@ -301,7 +301,11 @@ async fn browser_socket(
     let int = |v: Option<String>, fallback: i64| {
         v.and_then(|v| {
             let t = v.trim();
-            if t.is_empty() { Some(0.0) } else { t.parse::<f64>().ok() }
+            if t.is_empty() {
+                Some(0.0)
+            } else {
+                t.parse::<f64>().ok()
+            }
         })
         .filter(|n| n.is_finite() && *n > 0.0)
         .map_or(fallback, |n| n.round() as i64)
