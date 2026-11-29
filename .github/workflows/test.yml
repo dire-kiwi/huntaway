@@ -1,7 +1,8 @@
 # Runs the checks and tests on each pull request: `pnpm check` (format, lint, type check and Effect's rules over the
 # workspace), `pnpm test` (the server's and the packages' tests), the server's whole-process tests (`pnpm test:e2e`),
-# the browser checks in apps/web/tests/ui against a test server, and `cargo test` for ia-shim (rust/shim).
-# It needs no secrets, so pull requests from forks run it too.
+# the browser checks in apps/web/tests/ui against a test server, `cargo test` for the Rust workspace (ia-shim and the
+# Rust port's host crates), the GPUI crates and their web build (`rust-ui`), and the Rust port's parity with the
+# TypeScript (`parity`: wire-diff.mjs, folder-swap.sh, ui-compare.mjs). It needs no secrets, so pull requests from forks run it too.
 #
 # A run tests a tree (the files of the commit it checks out), and a tree that a run has passed isn't tested again: the
 # `tree` job finds the earlier run and the other jobs are skipped, which GitHub and the board count as passed. To test a
@@ -103,6 +104,65 @@ jobs:
       # Each test binary runs in a TMPDIR of its own and fails if it leaves anything in it (.cargo/test-runner).
       - name: cargo test
         run: cargo test --locked
+
+  # The GPUI crates (HE-141), which the plain `cargo test` above leaves out (the root Cargo.toml's default-members):
+  # huntaway-ui's tests, and the board's web build (rust/web/build.sh: huntaway-web for wasm32, by LLVM, and
+  # wasm-bindgen), which `parity` takes from here as an artifact.
+  rust-ui:
+    needs: tree
+    if: needs.tree.outputs.skip != 'true'
+    runs-on: *runs-on
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Tidy the checkout
+        if: runner.environment == 'self-hosted'
+        run: *tidy
+
+      # GPUI's native platform links the X11, Wayland and xkbcommon clients and fontconfig; a self-hosted runner has
+      # them already.
+      - name: GPUI's libraries
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev
+
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      # Its own cache: GPUI's build is several times the rest of the workspace's.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+        with:
+          key: gpui
+
+      - name: cargo test -p huntaway-ui
+        run: cargo test --locked -p huntaway-ui
+
+      # build.sh wants wasm-bindgen's CLI at the version of the wasm-bindgen crate in Cargo.lock. Installed outside the
+      # checkout, so the workspace's .cargo/config.toml doesn't apply; the cache above keeps ~/.cargo/bin.
+      - name: wasm-bindgen
+        run: |
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          have=$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }') || true
+          [ "$have" = "$want" ] || (cd "$RUNNER_TEMP" && cargo install --locked wasm-bindgen-cli --version "$want")
+
+      - name: The web build
+        run: rust/web/build.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rust/web/dist
+          if-no-files-found: error
+          retention-days: 1
 
   # `pnpm check`: format, lint, type check and Effect's rules over the whole workspace, with the lockfile checked
   # against the manifests (pnpm install in CI won't change it).
@@ -222,9 +282,88 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The Rust port held to the TypeScript (HE-141, docs/plan/rust/03-testing.md): the same RPCs answered the same by both
+  # hosts over HTTP and the websocket (wire-diff.mjs), a folder the TypeScript host wrote read the same by the Rust host
+  # and back (folder-swap.sh), and the GPUI board's screens against the React app's (ui-compare.mjs, under each screen's
+  # threshold). The servers are test servers of this checkout; the Rust one is built here (Cranelift), the GPUI page is
+  # rust-ui's web build.
+  parity:
+    needs: [tree, rust-ui]
+    if: needs.tree.outputs.skip != 'true'
+    runs-on: *runs-on
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Tidy the checkout
+        if: runner.environment == 'self-hosted'
+        run: *tidy
+
+      - uses: *setup-vp
+        with: *setup-vp-with
+
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+
+      # As the ui job's: Playwright's Chromium, its system packages if they install.
+      - name: Chromium
+        if: runner.environment == 'github-hosted'
+        working-directory: apps/web
+        run: |
+          pnpm exec playwright-core install --with-deps chromium && exit 0
+          echo "::warning::installing Chromium's system packages failed; installing the browser alone"
+          pnpm exec playwright-core install chromium
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rust/web/dist
+
+      # The servers below: the TypeScript one serves this build of the React app; the Rust one is built once here
+      # (test-server.sh --rust builds it too, but under its time limit for a start).
+      - name: Build
+        run: |
+          pnpm build
+          cargo build --locked -p huntaway-server
+
+      - name: wire-diff
+        run: node scripts/wire-diff.mjs --fail-missing --quiet
+
+      - name: folder-swap
+        run: bash scripts/folder-swap.sh
+
+      # Headless Chromium with WebGPU on SwiftShader (ui-compare.mjs's flags), so both pages are drawn by the same
+      # software renderer on any runner.
+      - name: ui-compare
+        run: |
+          scripts/test-server.sh --demo --no-agents > "$RUNNER_TEMP/server-env"
+          . "$RUNNER_TEMP/server-env"
+          status=0
+          node scripts/ui-compare.mjs --env "$HUNTAWAY_TEST_ENV" --cases tests/parity/ui-cases.json --out "$RUNNER_TEMP/ui-compare" || status=$?
+          scripts/test-server.sh stop "$HUNTAWAY_TEST_DATA_DIR"
+          cat "$RUNNER_TEMP/ui-compare/table.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit $status
+
+      # Each screen's a.png, b.png and diff.png, and the table.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ui-compare-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ui-compare
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Records that this run's tree passed, for `tree` in later runs: it runs only when every job above succeeded.
   green:
-    needs: [tree, rust, check, test, e2e, ui]
+    needs: [tree, rust, rust-ui, check, test, e2e, ui, parity]
     if: needs.tree.outputs.skip != 'true' && needs.tree.outputs.tree != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,60 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "public.health", "method": "public.health" },
+    { "name": "public.health, a token given", "method": "public.health", "token": "bad" },
+    { "name": "public.openToken", "method": "public.openToken" },
+    { "name": "host.info", "method": "host.info" },
+    { "name": "host.info, no token", "method": "host.info", "token": "none" },
+    { "name": "host.info, a wrong token", "method": "host.info", "token": "bad" },
+    { "name": "host.info, an object for no payload", "method": "host.info", "payload": {} },
+    { "name": "host.settings", "method": "host.settings" },
+    { "name": "host.usage", "method": "host.usage", "payload": {} },
+    { "name": "admin.status", "method": "admin.status" },
+    { "name": "an unknown method", "method": "nope.nothing" },
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "configs.list", "method": "configs.list" },
+    { "name": "plugins.list", "method": "plugins.list", "known": "the Rust host runs no plugins yet: plugins are TypeScript modules the TS host loads" },
+    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id" }, "as": "projects" },
+    { "name": "projects.list, archived", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id", "archived": true } },
+    { "name": "projects.list, no such profile", "method": "projects.list", "payload": { "profile_id": "nobody" } },
+    { "name": "projects.get", "method": "projects.get", "payload": { "id": "$projects[key=DEMO].id" } },
+    { "name": "projects.get, no such project", "method": "projects.get", "payload": { "id": "nope" } },
+    {
+      "name": "tasks.list, by project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id" } },
+      "as": "tasks"
+    },
+    {
+      "name": "tasks.list, by project, reviews",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id", "kind": "review" } }
+    },
+    { "name": "tasks.list, no such project", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProject", "project_id": "nope" } } },
+    { "name": "tasks.list, by profile", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=Default].id" } } },
+    {
+      "name": "tasks.list, by profile, with the assistant's",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=Default].id", "include_assistant": true } }
+    },
+    {
+      "name": "tasks.list, projectless",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "Projectless", "profile_id": "$profiles[name=Default].id" } }
+    },
+    { "name": "tasks.get, by id", "method": "tasks.get", "payload": { "id": "$tasks[key=DEMO-3].id" } },
+    { "name": "tasks.get, by key", "method": "tasks.get", "payload": { "id": "DEMO-3" } },
+    { "name": "tasks.get, by key in lower case and spaced", "method": "tasks.get", "payload": { "id": " demo-3 " } },
+    { "name": "tasks.get, by profile and key", "method": "tasks.get", "payload": { "id": "Default:DEMO-3" } },
+    { "name": "tasks.get, a projectless task", "method": "tasks.get", "payload": { "id": "S-1" } },
+    { "name": "tasks.get, no such task", "method": "tasks.get", "payload": { "id": "DEMO-99" } },
+    { "name": "tasks.get, no such profile", "method": "tasks.get", "payload": { "id": "Nobody:DEMO-3" } },
+    { "name": "tasks.get, no id", "method": "tasks.get", "payload": { "nope": 1 } },
+    { "name": "hub.hosts.list", "method": "hub.hosts.list" },
+    { "name": "hub.hosts.watch", "method": "hub.hosts.watch", "stream": 1 },
+    { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 },
+    { "name": "board.watch, events only", "method": "board.watch", "payload": { "events_only": true }, "stream": 1 },
+    { "name": "board.watch, since another boot", "method": "board.watch", "payload": { "since": { "boot": "other", "seq": 0 } }, "stream": 1 }
+  ]
+}

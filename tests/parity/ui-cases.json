@@ -1,0 +1,29 @@
+{
+  "screens": [
+    {
+      "name": "board",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.5,
+      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again"
+    },
+    {
+      "name": "board.wide",
+      "path": "/",
+      "size": "1900x1000",
+      "threshold": 2,
+      "outside": 0.45,
+      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside"
+    },
+    {
+      "name": "board.x2",
+      "path": "/",
+      "size": "1600x900",
+      "scale": 2,
+      "threshold": 1.9,
+      "outside": 0.21,
+      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside"
+    }
+  ]
+}

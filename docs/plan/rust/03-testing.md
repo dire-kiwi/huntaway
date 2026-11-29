@@ -8,16 +8,16 @@ answers, files and pixels with the reference directly.
 
 | Tier | Where | Runs | Checks |
 | --- | --- | --- | --- |
-| Wire | `scripts/wire-diff.mjs`, scenarios in `tests/wire/` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
+| Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
-| Folder | `tests/folder/`, `scripts/folder-swap.sh` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
+| Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
 | Ported cases | beside each module, `#[cfg(test)]`, and `rust/<crate>/tests/` | `cargo test`, `tokio::time::pause()` | The cases of the TypeScript tests the module replaces (64,925 lines of server tests) |
 | Recorded sessions | `packages/testing/fixtures/threads/` | `cargo test` | The 42 recorded Claude and Codex sessions produce the same items through the Rust translators |
 | Prompts | `rust/prompts/tests/` | `cargo test`, fixtures from Node | Every prompt, filled with the same inputs, is the same text, byte for byte |
 | Whole server | `apps/server/tests/e2e/` (25 test files), unchanged | Vitest, with `HUNTAWAY_IMPL=rust`, which has `bin/huntaway` exec `huntaway-rs` in place of Node | The TypeScript e2e suite passes against the Rust host, through the launcher |
 | Whole app | `apps/web/tests/ui/` (125 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
-| Screens | `scripts/ui-compare.mjs`, `tests/compare/screens.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
+| Screens | `scripts/ui-compare.mjs`, `tests/parity/ui-cases.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
 | Shim | `rust/shim/tests/` | `cargo test` | As now |
 
 The rules of [10-testing.md](../10-testing.md#tiers) hold for the Rust tests too: no sleeps, no polling loops, no
@@ -27,35 +27,58 @@ environment variable read by the code under test.
 
 ## Wire
 
-A scenario is a list of RPC calls with captures (`$task = tasks.create {…}`, then `tasks.get {id: $task.id}`) and
-subscriptions (`board.watch`, its first events). `wire-diff.mjs` copies one seeded data folder twice (made by the
-TypeScript server's `--seed` or `--demo`, so both start from the same rows), starts a TypeScript and a Rust test server
-on the copies, runs the scenario on both, and compares each answer as JSON after normalising what may differ: ids
-either side made (replaced by placeholders in order of appearance), times, tokens, boot ids. Sequence numbers are
-compared. A difference prints the call, both answers and the path of the first difference, and fails.
+`tests/parity/wire-cases.json` is a list of RPC calls: a method, its payload, the token (the board's, none, or a wrong
+one), `as` to keep an answer for later payloads (`"$profiles[name=Default].id"`, `"$tasks[key=DEMO-3].id"`), and
+`stream: n` for a subscription (`board.watch`, `hub.hosts.watch`: its first n chunks, then an `Interrupt`).
+`wire-diff.mjs` starts a TypeScript test server with `--demo` to make a folder, stops it, and starts a TypeScript and a
+Rust test server on two copies of that folder (`test-server.sh --from=`), so both are on their first boot of the same
+rows: the same ids, and the board's event numbers both start at 0 (a host numbers events per boot, and the one that
+made the demo board has numbered its rows'). `--ts <env> --rust <env>` takes two running servers instead. It runs each
+call on both, over HTTP (`POST /api/rpc`, one request a body) and over one websocket per host (Acks for a stream's
+chunks), and compares the messages as JSON text, so the order of an object's keys counts, after normalising what may
+differ: a test server's data folder in any string (a copied folder's rows name the folder it was copied from), and the
+values of the `ignore` keys (`boot`, `boot_id`, `started_at`, `fiberId`). Sequence numbers are compared. A difference
+prints the call and each path where the answers part, both values, and fails. Ids either side made are not replaced
+by placeholders yet: no case creates rows on both hosts until the Rust host writes (R2), and the first one that does
+adds the placeholders. A stream is taken over the websocket only: over HTTP both hosts answer only when the stream
+ends.
 
-Every RPC group gets at least one scenario in the task that ports it, covering its errors as well as its answers:
-an `Unauthorized`, a `Forbidden` for a missing scope, a `NotFound`, an `Invalid`. `wire-diff.mjs --record` also saves
-the TypeScript side's messages as NDJSON under `rust/protocol/tests/fixtures/`, which the protocol crate decodes and
-encodes back without Node.
+A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
+fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
+cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
+writes the TypeScript side's messages, one `{case, transport, sent, got}` a line, for fixtures under
+`rust/protocol/tests/fixtures/` and `rust/server/tests/fixtures/`, which the Rust tests check without Node.
 
-A method the Rust host does not serve yet answers the contract's `Unavailable` with `what: "<method> on the Rust
-host"`, so the React app shows its own "not yet" state rather than failing, and a scenario that reaches one fails by
-name.
+Every RPC group gets at least one case in the task that ports it, covering its errors as well as its answers: an
+`Unauthorized`, a `Forbidden` for a missing scope, a `NotFound`, an `Invalid`.
+
+A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
+answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
+takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the
+contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, should the Rust host answer that
+instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
+so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
+left.
 
 ## Folder
 
 The folder is the format that matters most, because no importer stands between the two servers. `folder-swap.sh`:
 
-1. Starts the TypeScript server on a fresh folder with the fake agent, runs a scenario that writes every family of
-   rows (profiles, projects, tasks with stacks and dependencies, threads, runs, reviews, workflows, automations,
-   documents, attachments, learning, links), and saves every read: `board.watch`'s snapshot, each thread's pages, each
-   settings read.
-2. Stops it, starts the Rust server on the same folder, makes the same reads, and compares.
-3. The reverse: the Rust server writes, the TypeScript reads.
-4. **A run across the switch**: a run started by one server under `ia-shim` (the fake agent waiting on a marker),
-   the server stopped, the other started; it re-attaches from the saved offset and applies the run's end. This is
-   the TypeScript's restart test with two servers.
+1. Starts the TypeScript server on a fresh folder (`--seed --demo`), makes rows through its RPCs (tasks, one depending
+   on another, in a pen, labelled, starred, moved and renamed; a project's key changed; a profile's settings; a
+   config; the host's settings), restarts it so its reads are a first boot's, and saves its answers to the reads of
+   `tests/parity/folder-cases.json` (`wire-diff.mjs --save`): `board.watch`'s snapshot, the lists and gets, a task by
+   its project's former key, the settings.
+2. Stops it (its folder kept), starts the Rust server on a copy of that folder, makes the same reads, and compares.
+3. The reverse: stops it, starts the TypeScript server on a copy of the folder the Rust server ran on, and compares
+   again. Until the Rust host writes, this checks only what its start leaves in the folder; when it writes (R2), the
+   Rust server makes rows here as the TypeScript one does in step 1, and the TypeScript server reads them.
+4. Not yet, **a run across the switch**: a run started by one server under `ia-shim` (the fake agent waiting on a
+   marker), the server stopped, the other started; it re-attaches from the saved offset and applies the run's end.
+   This is the TypeScript's restart test with two servers, and comes with the Rust host's runs (R4).
+
+Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
+join step 1 and the cases file as the Rust host reads them.
 
 The schema tier and the column cases of [01-crates.md](01-crates.md#the-database-and-the-data-folder) catch most
 differences sooner; this tier is what says the two hosts are one.
@@ -89,7 +112,11 @@ The four pairings, each a CI job:
 | GPUI | Rust | The end state. **The port is done when this pairing passes the whole suite** |
 
 A file joins a pairing's job when the task that ports its area makes it pass there; the job runs the files listed in
-`tests/pairings.json` for it, so nothing that passed can fail unnoticed.
+`tests/parity/pairings.json` for it, so nothing that passed can fail unnoticed. R0.5 did not make that file: React on
+TypeScript is today's `ui` job, which runs every file, and no file passes on another pairing yet (the Rust host
+serves only the board's reads, and nothing reaches it through `bin/huntaway` without `HUNTAWAY_IMPL=rust`; the GPUI
+page has no routes or mirror). The first task that makes a file pass on another pairing adds the file, with that
+pairing's list, and the pairing's job.
 
 ## Screens
 
@@ -109,7 +136,7 @@ storage are the same on both pages. For each screen it:
 5. Writes `<out>/<screen>/{react.png, gpui.png, diff.png}` and a table of every screen's mismatch, layout distance
    and threshold, and fails on any screen over either threshold.
 
-`tests/compare/screens.json` lists the screens: a name, the route, the steps, the viewport, the seed (`--seed`,
+`tests/parity/ui-cases.json` lists the screens: a name, the route, the steps, the viewport, the seed (`--seed`,
 `--demo`, or a scenario run first), the thresholds, and masked regions (a stream's frame, which is a live image).
 Viewports: 1900×1000 (`ui-check.mjs`'s default, where the Done column fits), 1280×800, and 390×844 with touch (the
 phone layout).
@@ -133,6 +160,35 @@ R0.5 calibrates these on two static screens before any is relied on: each thresh
 comparison measured plus half again, and from then on **a screen's threshold only goes down**. A task that cannot meet
 one says why in its pull request and lists it in [05-risks-and-open.md](05-risks-and-open.md).
 
+### What R0.5 built, and the calibration
+
+`ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
+of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
+(not built yet, nor `test-server.sh --ui`/`--ui-alt`); it shows only the board, so a screen is a path for the React
+page and a query for the GPUI one, with no steps, and there is no layout check (it needs the mirror, G0.3). A page is
+taken once two screenshots in a row are the same. **Mismatch** is the share of pixels more than 24 apart in some
+channel (not `pixelmatch`), with glyph edges counted; beside it, the mismatch **outside text and icons** (the React
+page's text runs, SVGs and images, a pixel around each, left out), which is layout, boxes and colours, and is the
+sharper check. The browser's fontconfig resolves the React page's sans-serif fallbacks (it asks for Inter, which it
+does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
+does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
+`--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`,
+`threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+over either threshold.
+
+Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
+(`backend=webgl`) measured the same:
+
+| Screen | Size | Measured | Threshold | Outside text, measured | Threshold |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `board` | 1600×900 | 1.64–1.67 % | 2 % | 0.31 % | 0.5 % |
+| `board.wide` | 1900×1000 | 1.40–1.42 % | 2 % | 0.29 % | 0.45 % |
+| `board.x2` | 1600×900 at scale 2 | 1.24–1.28 % | 1.9 % | 0.14 % | 0.21 % |
+
+Each is the measure and half again, capped at the board's 2 %. At 1280×800 the board measures 4.09 % (2.02 % outside
+text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one does not. That is
+`BoardControls`' to close (G2.2), and the screen joins the cases then.
+
 ## Tools for agents
 
 | Tool | Change |
@@ -140,9 +196,9 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 | `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` chooses the build at `/` (`gpui` builds `huntaway-web` with the `web-dev` profile); `--ui-alt` serves the other for `ui-compare.mjs`. `restart` and `stop` as now |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
 | `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation |
-| `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --screen board.default --out $TMPDIR/compare` |
-| `scripts/wire-diff.mjs` | New: above |
-| `scripts/folder-swap.sh` | New: above |
+| `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
+| `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
+| `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
 | `scripts/tw2gpui.mjs` | New: a `className` to GPUI style calls ([02-ui.md](02-ui.md#styling-fonts-and-icons)) |
 
 CLAUDE.md's rules are unchanged: never a fixed port, never the live board, a fresh data folder under `$TMPDIR`, agents
@@ -157,16 +213,24 @@ Added to `.github/workflows/test.yml`; `green` needs them all.
 | `rust` | `cargo test --locked` for the workspace on the pinned nightly, Cranelift debug builds; `cargo clippy -- -D warnings`; `cargo fmt --check`; `cargo deny check licenses` (no GPL) |
 | `rust-wasm` | `cargo build -p huntaway-web --target wasm32-unknown-unknown --profile web` (LLVM), `wasm-bindgen` at the version the lockfile has, the size budget |
 | `rust-release` | `cargo build --release -p huntaway-server` (LLVM), and the release smoke test (`huntaway-rs --version`, a start to the ready line) |
-| `wire` | `wire-diff.mjs` over every scenario |
-| `folder` | `folder-swap.sh` |
 | `e2e-rust` | `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` and the Cranelift build of `huntaway-rs` |
 | `ui (pairing, shard)` | `pnpm test:ui` for each pairing's files, three shards as now |
 | `compare (shard)` | `ui-compare.mjs` over every screen; the diff images and the table uploaded as an artefact |
 
+What R0.5 added: **`rust-ui`** (the X11, Wayland, xkbcommon and fontconfig development packages; `cargo test -p
+huntaway-ui`; `wasm-bindgen` at the lockfile's version; `rust/web/build.sh`, its `dist` uploaded for the next job) and
+**`parity`** (after `rust-ui`: `pnpm build` and the Cranelift `huntaway-rs`; `wire-diff.mjs --fail-missing`;
+`folder-swap.sh`; `ui-compare.mjs --cases` against a `--demo` server in Playwright's Chromium, the table in the run's
+summary and the images as an artefact). `parity` stands for `wire`, `folder` and `compare` above until they are long
+enough to be worth their own runners. `rust-wasm` (the `web` profile and the size budget) and `rust-release` are not
+there yet; `rust-ui`'s web build is `build.sh`'s release one.
+
 **The browser**: Chromium headless with WebGPU on SwiftShader (`--enable-unsafe-webgpu --enable-features=Vulkan
 --use-vulkan=swiftshader --use-angle=swiftshader`), so both pages are drawn by the same software renderer on every
 runner and a screenshot does not depend on a GPU. If WebGPU on SwiftShader does not run headless, both pages use WebGL2
-(`gpui_wgpu`'s fallback). Which one works is checked in R0.5; the same flags are used by agents on this machine.
+(`gpui_wgpu`'s fallback). WebGPU on SwiftShader runs headless on the owner's machine (Chromium 158), and WebGL2 gives
+the same screenshots; on GitHub's runners, with Playwright's Chromium, it is first tried by the `parity` job, which
+cannot be run before the pull request. The same flags are used by agents on this machine.
 
 Native snapshots of single views (`gpui_wgpu`'s headless renderer, a PNG per view state compared with a stored one)
 are possible and are not in CI at first: they need a Vulkan device (lavapipe), and the parity that matters is the

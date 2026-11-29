@@ -3,6 +3,7 @@
 //
 //   node scripts/ui-compare.mjs --env $TMPDIR/server-env [options]
 //   node scripts/ui-compare.mjs --a <url> --b <url> [options]
+//   node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json [--only <regex>] [options]
 //
 // With --env (test-server.sh's output, as ui-check.mjs takes it), A is the server's web UI at --path, signed in, and B
 // is the GPUI board from --dist (rust/web/dist, built by rust/web/build.sh), served on a free port on 127.0.0.1 and
@@ -24,8 +25,16 @@
 // to grey, with the pixels that differ in red: dark red over text and icons, bright red elsewhere (brighter the further
 // apart). Exits 1 if a page fails to load.
 //
+// --cases <file> compares several screens, each in a browser of its own, into <out>/<screen>/{a,b,diff}.png, prints a
+// table of them (also <out>/table.md) and exits 1 when a screen's mismatch is over its threshold (or a page fails). The
+// file is {"screens": [screen...]}; a screen is {name, path (A's page, default /), query (more of B's query string, as
+// an object: now, backend…), size (default 1600x900), scale (default 1), threshold (the most mismatch, in percent),
+// outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at)}.
+// --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
+//
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
-// replaces its flags.
+// replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
+// sans-serif to Liberation Sans, which the GPUI page bundles, so the machine's own sans doesn't count.
 
 import fs from "node:fs"
 import http from "node:http"
@@ -67,6 +76,8 @@ function parseArgs(argv) {
     else if (a === "--backend") o.backend = next()
     else if (a === "--chromium") o.chromium = next()
     else if (a === "--fixture") o.fixture = true
+    else if (a === "--cases") o.cases = next()
+    else if (a === "--only") o.only = new RegExp(next())
     else if (a === "-h" || a === "--help") {
       const lines = fs
         .readFileSync(fileURLToPath(import.meta.url), "utf8")
@@ -84,6 +95,7 @@ function parseArgs(argv) {
     } else throw new Error(`unknown argument ${a}`)
   }
   if (!o.env && !(o.a && o.b)) throw new Error("pass --env <server env>, or --a <url> and --b <url> (see --help)")
+  if (o.cases && !o.env) throw new Error("--cases needs --env: each screen's pages are the server's (see --help)")
   return o
 }
 
@@ -96,6 +108,37 @@ function playwright() {
     }
   }
   throw new Error(`playwright-core isn't installed; run \`pnpm install\` in ${root}`)
+}
+
+/**
+ * A fontconfig file for the browser: the system's, with the sans-serif families the React page falls back to (it asks
+ * for Inter, which it doesn't bundle, then the system's sans) resolved to Liberation Sans, which the GPUI page bundles
+ * (rust/ui/assets/fonts). Without it the React page draws in whatever sans the machine has (DejaVu Sans on Ubuntu, so on
+ * GitHub's runners): Adwaita Sans in its place took the board from 1.64% to 2.22%. Answers its path, in `dir`.
+ */
+function fontsConf(dir) {
+  const system = process.env.FONTCONFIG_FILE || "/etc/fonts/fonts.conf"
+  const families = ["Inter", "sans-serif", "sans", "system-ui", "ui-sans-serif"]
+  const file = path.join(dir, "fonts.conf")
+  fs.writeFileSync(
+    file,
+    `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">${system}</include>
+  <dir>${path.join(root, "rust/ui/assets/fonts")}</dir>
+${families
+  .map(
+    (f) => `  <match target="pattern">
+    <test qual="any" name="family"><string>${f}</string></test>
+    <edit name="family" mode="prepend_first" binding="strong"><string>Liberation Sans</string></edit>
+  </match>`,
+  )
+  .join("\n")}
+</fontconfig>
+`,
+  )
+  return file
 }
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".svg": "image/svg+xml" }
@@ -230,19 +273,20 @@ async function diff(browser, aFile, bFile, diffFile, tolerance, glyphs = [], sca
   return result
 }
 
-async function main() {
-  const o = parseArgs(process.argv.slice(2))
-  const [width, height] = o.size.split("x").map(Number)
-  fs.mkdirSync(o.out, { recursive: true })
-  const env = o.env ? readEnv(o.env) : null
-  const served = o.b ? null : await serveStatic(o.dist)
-  const query = new URLSearchParams()
+/**
+ * Screenshots one screen on both pages and diffs them: `screen` is {out, size, scale, path, query, backend}. Answers
+ * the diff's counts; throws if a page fails to load.
+ */
+async function compareScreen(o, env, served, screen) {
+  const [width, height] = screen.size.split("x").map(Number)
+  fs.mkdirSync(screen.out, { recursive: true })
+  const query = new URLSearchParams(screen.query ?? {})
   if (env && !o.fixture) {
     query.set("server", env.url)
     query.set("token", env.token)
   }
-  if (o.backend) query.set("backend", o.backend)
-  const aUrl = o.a ?? env.url.replace(/\/+$/, "") + o.path
+  if (screen.backend) query.set("backend", screen.backend)
+  const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
   const bUrl = o.b ?? `${served.url}${query.size ? `?${query}` : ""}`
 
   // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
@@ -250,14 +294,15 @@ async function main() {
   const args = process.env.UI_COMPARE_ARGS
     ? process.env.UI_COMPARE_ARGS.split(" ")
     : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader"]
-  if (o.scale !== 1) args.push(`--force-device-scale-factor=${o.scale}`, `--window-size=${width},${height}`)
-  const browser = await playwright().chromium.launch({ ...launchOptions(o.chromium), args })
+  if (screen.scale !== 1) args.push(`--force-device-scale-factor=${screen.scale}`, `--window-size=${width},${height}`)
+  const launch = launchOptions(o.chromium)
+  const browser = await playwright().chromium.launch({ ...launch, env: { ...launch.env, FONTCONFIG_FILE: fontsConf(o.out) }, args })
   const failed = []
   try {
     // A scale other than 1 is the browser's own (--force-device-scale-factor, with each window sized to the viewport), not
     // Playwright's emulation of it: under that, ResizeObserver's devicePixelContentBoxSize is in CSS pixels, and gpui_web
     // sizes its canvas from it, drawing the board at twice its size in a quarter of the page.
-    const context = await browser.newContext(o.scale === 1 ? { viewport: { width, height } } : { viewport: null })
+    const context = await browser.newContext(screen.scale === 1 ? { viewport: { width, height } } : { viewport: null })
     if (env)
       await context.addInitScript(
         ([token, origin]) => {
@@ -275,9 +320,9 @@ async function main() {
     const a = await context.newPage()
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
-    if (o.scale !== 1) await fitWindow(a, width, height)
+    if (screen.scale !== 1) await fitWindow(a, width, height)
     await a.goto(aUrl)
-    await settledShot(a, path.join(o.out, "a.png"), o.timeout, async () => {
+    await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
       await a.waitForLoadState("networkidle").catch(() => {})
       await a.evaluate(() => document.fonts.ready)
     }).catch((e) => failed.push(`A: ${e.message}`))
@@ -306,22 +351,95 @@ async function main() {
     const b = await context.newPage()
     watchErrors(b, "B")
     console.log(`B: ${bUrl.replace(/token=[^&]+/, "token=…")}`)
-    if (o.scale !== 1) await fitWindow(b, width, height)
+    if (screen.scale !== 1) await fitWindow(b, width, height)
     await b.goto(bUrl)
-    await settledShot(b, path.join(o.out, "b.png"), o.timeout, async (deadline) => {
+    await settledShot(b, path.join(screen.out, "b.png"), o.timeout, async (deadline) => {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
       await b.waitForFunction(() => document.body.dataset.drawn === "1", null, { timeout: Math.max(1, deadline - Date.now()) })
       await b.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 
-    const r = await diff(browser, path.join(o.out, "a.png"), path.join(o.out, "b.png"), path.join(o.out, "diff.png"), o.tolerance, glyphs, o.scale)
+    const r = await diff(
+      browser,
+      path.join(screen.out, "a.png"),
+      path.join(screen.out, "b.png"),
+      path.join(screen.out, "diff.png"),
+      o.tolerance,
+      glyphs,
+      screen.scale,
+    )
     if (r.size[0] !== r.size[2] || r.size[1] !== r.size[3]) console.warn(`  the shots differ in size: A ${r.size[0]}x${r.size[1]}, B ${r.size[2]}x${r.size[3]}`)
     console.log(`mismatch: ${percent(r.differ, r.total)} (${r.differ} of ${r.total} pixels, tolerance ${o.tolerance})`)
     console.log(`  outside text and icons: ${percent(r.differOutside, r.outside)} (${r.differOutside} of ${r.outside} pixels)`)
-    console.log(`wrote ${path.join(o.out, "a.png")}, b.png, diff.png`)
+    console.log(`wrote ${path.join(screen.out, "a.png")}, b.png, diff.png`)
+    return { mismatch: (100 * r.differ) / r.total, outside: (100 * r.differOutside) / r.outside }
   } finally {
     await browser.close()
+  }
+}
+
+/** The screens of a cases file (see --help), each with its defaults filled in. */
+function loadScreens(o) {
+  const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
+  const names = new Set()
+  const screens = file.screens ?? []
+  for (const s of screens) {
+    if (!s.name || !/^[\w.-]+$/.test(s.name)) throw new Error(`${o.cases}: a screen's name is letters, digits, . _ and - (${s.name})`)
+    if (names.has(s.name)) throw new Error(`${o.cases}: two screens named ${s.name}`)
+    names.add(s.name)
+    if (typeof s.threshold !== "number") throw new Error(`${o.cases}: ${s.name} has no threshold`)
+    s.path ??= "/"
+    s.size ??= "1600x900"
+    s.scale ??= 1
+    s.backend ??= o.backend
+    s.out = path.join(o.out, s.name)
+  }
+  return screens.filter((s) => !o.only || o.only.test(s.name))
+}
+
+const fixed = (n) => `${n.toFixed(2)}%`
+
+/** --cases: every screen, a table of them, and whether each is under its thresholds. */
+async function runCases(o, env, served) {
+  const rows = []
+  for (const screen of loadScreens(o)) {
+    console.log(`\n== ${screen.name}: ${screen.path} at ${screen.size}${screen.scale === 1 ? "" : ` x${screen.scale}`}`)
+    let r
+    try {
+      r = await compareScreen(o, env, served, screen)
+    } catch (e) {
+      console.error(e.message)
+      rows.push({ screen, error: e.message })
+      continue
+    }
+    const over = r.mismatch > screen.threshold || (screen.outside !== undefined && r.outside > screen.outside)
+    rows.push({ screen, ...r, over })
+  }
+  const table = [
+    "| Screen | Mismatch | Threshold | Outside text | Threshold | |",
+    "| --- | ---: | ---: | ---: | ---: | --- |",
+    ...rows.map(({ screen: s, mismatch, outside, over, error }) =>
+      error
+        ? `| ${s.name} | | ${fixed(s.threshold)} | | ${s.outside === undefined ? "" : fixed(s.outside)} | failed: ${error.split("\n")[0]} |`
+        : `| ${s.name} | ${fixed(mismatch)} | ${fixed(s.threshold)} | ${fixed(outside)} | ${s.outside === undefined ? "" : fixed(s.outside)} | ${over ? "OVER" : "ok"} |`,
+    ),
+  ].join("\n")
+  fs.writeFileSync(path.join(o.out, "table.md"), `${table}\n`)
+  console.log(`\n${table}\n\nwrote ${path.join(o.out, "table.md")} and each screen's a.png, b.png and diff.png under ${o.out}`)
+  return rows.every((r) => !r.error && !r.over)
+}
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2))
+  fs.mkdirSync(o.out, { recursive: true })
+  const env = o.env ? readEnv(o.env) : null
+  const served = o.b ? null : await serveStatic(o.dist)
+  try {
+    if (o.cases) {
+      if (!(await runCases(o, env, served))) process.exitCode = 1
+    } else await compareScreen(o, env, served, { out: o.out, size: o.size, scale: o.scale, path: o.path, backend: o.backend })
+  } finally {
     await served?.stop()
   }
 }

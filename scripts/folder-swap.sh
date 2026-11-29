@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# A board made and changed by the TypeScript host, then opened by the Rust host, then by the TypeScript host again after
+# the Rust host ran on it: every read gives the same answers on each (HE-141, docs/plan/rust/03-testing.md, Folder).
+#
+#   scripts/folder-swap.sh [--cases <file>] [--keep]
+#
+# 1. A TypeScript test server on a fresh folder (--seed --demo --no-agents) makes rows through its RPCs: tasks (one
+#    depending on another, in a pen, labelled, starred, moved), a project's and a profile's changes, a config, the
+#    host's settings. Then it restarts, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its
+#    answers to the cases (default tests/parity/folder-cases.json).
+# 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same.
+# 3. It stops, and a TypeScript server starts on a copy of the folder the Rust one ran on: the same again.
+#
+# Not yet: the Rust host writes nothing, so "the Rust server writes, the TypeScript reads" is only step 3 (what the Rust
+# host's start leaves in the folder); nor a run across the switch (the Rust host runs no agents yet).
+#
+# Exits 1 when an answer differs (wire-diff.mjs prints where). --keep leaves the three folders (their servers stopped;
+# `test-server.sh restart <dir>` starts one again) and the saved answers for a look. Servers are stopped by PID; the
+# folders are removed with test-server.sh stop.
+set -euo pipefail
+shopt -s inherit_errexit
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+test_server=$root/scripts/test-server.sh
+cases=$root/tests/parity/folder-cases.json
+keep=""
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --cases) cases=$2; shift 2 ;;
+    --keep) keep=1; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unknown argument $1 (see --help)" >&2; exit 2 ;;
+  esac
+done
+
+work="$(mktemp -d -t folder-swap-XXXXXX)"
+dirs=()
+cleanup() {
+  if [[ -n $keep ]]; then
+    echo "kept: ${dirs[*]} (stop each with $test_server stop <dir>); answers in $work"
+    return
+  fi
+  for d in "${dirs[@]}"; do "$test_server" stop "$d" > /dev/null || true; done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# start <name> <test-server.sh args...>: a test server, its env in $work/<name>-env.
+start() {
+  local name=$1
+  shift
+  "$test_server" "$@" > "$work/$name-env"
+  dirs+=("$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$work/$name-env")")
+}
+
+var() { sed -n "s/^export $2=//p" "$work/$1-env"; }
+
+# halt <name>: stops its server by its PID (TERM, and waits for it to exit), keeping its folder.
+halt() {
+  local pid dir
+  pid="$(var "$1" HUNTAWAY_TEST_PID)"
+  dir="$(var "$1" HUNTAWAY_TEST_DATA_DIR)"
+  # The PID's command line names the folder (as test-server.sh checks), so a reused PID isn't signalled.
+  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$dir" || return 0
+  kill -TERM "$pid"
+  timeout 30 tail --pid="$pid" -f /dev/null || { echo "the server $pid didn't stop in 30s" >&2; return 1; }
+}
+
+# rpc <name> <method> [json]: the call's result, as JSON.
+rpc() { "$root/apps/server/bin/huntaway" rpc --env "$work/$1-env" "$2" "${3:-null}"; }
+
+# field <json> <key>: the value of a key of a JSON object, as text.
+field() {
+  node -e 'const v = JSON.parse(process.argv[1])[process.argv[2]]
+    if (v === undefined) process.exit(1)
+    console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1" "$2"
+}
+
+# created <name> <json>: tasks.create's task's id.
+created() {
+  local out
+  out="$(rpc "$1" tasks.create "$2")"
+  field "$out" id
+}
+
+compare() { node "$root/scripts/wire-diff.mjs" --quiet --cases "$cases" --host "$work/$1-env" "${@:2}"; }
+
+echo "1. the TypeScript host makes the board"
+start ts --seed --demo --no-agents
+profile="$(var ts HUNTAWAY_TEST_PROFILE)"
+project="$(var ts HUNTAWAY_TEST_PROJECT)"
+first="$(created ts "{\"task\":{\"project_id\":\"$project\",\"title\":\"Made by the TypeScript host\",\"description\":\"Read back by the Rust one.\",\"labels\":[\"plan\",\"diagram\"]}}")"
+second="$(created ts "{\"task\":{\"project_id\":\"$project\",\"title\":\"Waits for the first\",\"depends_on\":[\"$first\"],\"pen\":\"Swap\",\"status\":\"backlog\"}}")"
+rpc ts tasks.update "{\"id\":\"$first\",\"patch\":{\"status\":\"in_review\",\"starred\":true,\"external_links\":[{\"provider\":\"asana\",\"id\":\"1200\",\"title\":\"Plan\",\"url\":\"https://app.asana.com/0/1/1200\"}]}}" > /dev/null
+rpc ts tasks.update "{\"id\":\"$second\",\"patch\":{\"title\":\"Waits for the first, renamed\",\"position\":0.5}}" > /dev/null
+demo="$(rpc ts tasks.get '{"id":"DEMO-1"}')"
+rpc ts tasks.update "{\"id\":\"$(field "$demo" id)\",\"patch\":{\"status\":\"done\",\"resolution\":\"wont_fix\"}}" > /dev/null
+rpc ts projects.update "{\"id\":\"$project\",\"patch\":{\"key\":\"TS\",\"base_branch\":\"main\",\"setup_script\":\"echo set up\"}}" > /dev/null
+rpc ts profiles.update "{\"id\":\"$profile\",\"patch\":{\"default_model\":\"sonnet\",\"merge_approval\":true}}" > /dev/null
+rpc ts configs.create '{"config":{"name":"second","config_dir":"~/.claude-second"}}' > /dev/null
+rpc ts host.updateSettings '{"patch":{"default_model":"opus","terminal_tools":[{"name":"htop","command":"htop"}]}}' > /dev/null
+# A first boot's reads, as the others' will be.
+"$test_server" restart "$(var ts HUNTAWAY_TEST_DATA_DIR)" > "$work/ts-env"
+compare ts --save "$work/ts.json"
+halt ts
+
+echo "2. the Rust host opens it"
+start rust --rust --no-agents --from="$(var ts HUNTAWAY_TEST_DATA_DIR)"
+compare rust --expect "$work/ts.json"
+halt rust
+
+echo "3. the TypeScript host opens it after the Rust host"
+start ts2 --no-agents --from="$(var rust HUNTAWAY_TEST_DATA_DIR)"
+compare ts2 --expect "$work/ts.json"
+halt ts2
+
+echo "the same answers from all three"
