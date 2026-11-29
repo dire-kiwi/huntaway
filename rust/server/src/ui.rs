@@ -269,6 +269,16 @@ pub async fn serve(
     if let Ok(vary) = HeaderValue::from_str(&vary) {
         r.headers_mut().insert(header::VARY, vary);
     }
+    // The builds this server has, for a page's "Use the new UI" switch (apps/web/src/state/uiBuild.ts; routes.ts).
+    let has = |root: &Path| root.join("index.html").is_file();
+    let built: Vec<&str> = [(builds.react, "react"), (builds.web, "gpui")]
+        .into_iter()
+        .filter(|(root, _)| has(root))
+        .map(|(_, name)| name)
+        .collect();
+    if let Ok(v) = HeaderValue::from_str(&built.join(",")) {
+        r.headers_mut().insert("x-huntaway-ui-builds", v);
+    }
     r
 }
 

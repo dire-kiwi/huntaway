@@ -375,7 +375,10 @@ jobs:
         env:
           HUNTAWAY_TEST_UI: ${{ startsWith(matrix.pairing, 'gpui-') && 'gpui' || 'react' }}
           HUNTAWAY_TEST_HOST: ${{ endsWith(matrix.pairing, '-rust') && 'rust' || 'ts' }}
-          HUNTAWAY_UI_TEST_JOBS: "4"
+          # The GPUI page renders WebGPU in software (SwiftShader) on a runner's 4 CPUs: two files at a time, and 15 s a
+          # step rather than 5 (it passes at 5 s on a desktop machine).
+          HUNTAWAY_UI_TEST_JOBS: ${{ startsWith(matrix.pairing, 'gpui-') && '2' || '4' }}
+          HUNTAWAY_UI_STEP_TIMEOUT: ${{ startsWith(matrix.pairing, 'gpui-') && '15000' || '' }}
         run: |
           HUNTAWAY_UI_TEST_FILES=$(node -p 'require("../../tests/parity/pairings.json")[process.argv[1]].files.join(",")' "${{ matrix.pairing }}")
           if [ -z "$HUNTAWAY_UI_TEST_FILES" ]; then echo "no files pass on ${{ matrix.pairing }} yet"; exit 0; fi

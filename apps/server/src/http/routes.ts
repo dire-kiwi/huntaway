@@ -81,6 +81,7 @@ export const StaticUi = Layer.unwrap(
         }),
       )
     }
+    const builds = [...(hasReact ? ["react"] : []), ...(hasWeb ? ["gpui"] : [])].join(",")
     return HttpRouter.use(
       Effect.fn(function* (router) {
         const react = hasReact ? [yield* HttpStaticServer.make({ root: reactRoot, spa: true })] : []
@@ -100,6 +101,8 @@ export const StaticUi = Layer.unwrap(
               "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
               // Which build answers depends on the cookie.
               vary: vary === undefined ? "Cookie" : `${vary}, Cookie`,
+              // The builds this server has, for a page's "Use the new UI" switch (apps/web/src/state/uiBuild.ts).
+              "x-huntaway-ui-builds": builds,
             })
           }).pipe(Effect.catch((e) => Effect.succeed(HttpServerResponse.text(e.message, { status: 404 })))),
         )
