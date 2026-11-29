@@ -1,0 +1,21 @@
+[package]
+name = "huntaway-threads"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's task threads (apps/server/src/threads): the thread tables, the board's and the agents' writes, watching a thread, its pages and its readers"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = { version = "2", features = ["serde"] }
+tokio = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
