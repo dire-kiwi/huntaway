@@ -203,7 +203,7 @@ async fn arranges_tasks_into_pens_renames_moves_and_deletes_them() {
     put_in(a, &b.api_task, None);
     assert_eq!(
         a.pens_delete(&today.id, &Actor::User).await.unwrap(),
-        [b.web_task.clone()]
+        std::slice::from_ref(&b.web_task)
     );
     assert_eq!(pen_of(a, &b.web_task), None);
     assert_eq!(

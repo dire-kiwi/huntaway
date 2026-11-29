@@ -203,6 +203,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    // Startup step 4: attachments nothing refers to, now and every 6 hours.
+    let _pruner = server.areas.spawn_attachments_pruner();
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

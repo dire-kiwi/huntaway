@@ -27,6 +27,8 @@
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
 //   as          save the answer's value under this name for later cases' payloads: a string "$name.path[0].id" or
 //               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer)
+//               (a stream's: the values of the chunks it took, in order, so `board.watch` with `events_only` saves
+//               its hello, and a later case's `since` of "$name[0].boot" and "$name[0].seq" replays what happened since)
 //   stream      a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
 //               taken over HTTP, where both hosts answer only when the stream ends)
 //   transports  ["http"], ["ws"] or both
@@ -258,6 +260,12 @@ function successValue(messages) {
   return exit?._tag === "Success" ? exit.value : undefined
 }
 
+/** The values of a stream's chunks, in order, if it sent any (for `as`). */
+function chunkValues(messages) {
+  const chunks = messages.filter((m) => m?._tag === "Chunk")
+  return chunks.length ? chunks.flatMap((m) => m.values ?? []) : undefined
+}
+
 /** Whether the Rust host answered that it doesn't serve the method. */
 function missing(messages, method) {
   const cause = messages.find((m) => m?._tag === "Exit")?.exit?.cause?.[0]
@@ -319,7 +327,7 @@ async function runAll(host, cases, transports) {
           const r = t === "http" ? await overHttp(host, id, call) : await overSocket(socket, host, id, call)
           answers.push({ name: c.name, transport: t, dataDir: host.dataDir, ...r })
           if (c.as && !(c.as in saved)) {
-            const value = successValue(r.messages)
+            const value = successValue(r.messages) ?? chunkValues(r.messages)
             if (value !== undefined) saved[c.as] = value
           }
         } catch (e) {
