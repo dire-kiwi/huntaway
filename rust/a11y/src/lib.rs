@@ -162,6 +162,23 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// A [`Node::scroller`]'s content is to be scrolled to `x`, `y` (CSS pixels from its start): its mirror was
+    /// scrolled from the page (a script's `scrollTo`, `scrollTop`, `scrollIntoView`).
+    Scroll { x: f32, y: f32 },
+}
+
+/// What a scroller shows of its content (see [`Node::scroller`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scroll {
+    /// How far its content is scrolled, from its start (positive).
+    pub x: f32,
+    pub y: f32,
+    /// Its content's size.
+    pub width: f32,
+    pub height: f32,
+    /// Whether the mirror moves to a new offset smoothly (`behavior: "smooth"`), as the React element it stands for
+    /// does, rather than at once.
+    pub smooth: bool,
 }
 
 /// What an element does with a [`Request`].
@@ -193,6 +210,11 @@ pub struct Node {
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
     pub handler: Option<Handler>,
+    /// It scrolls its content: the mirror's element is a scroll container whose scroll position follows this, and
+    /// whose scrolling from the page comes back as [`Request::Scroll`].
+    pub scroll: Option<Scroll>,
+    /// It scrolls as this GPUI scroll handle has it, read once the frame is laid out ([`Node::scroll_handle`]).
+    pub scroll_handle: Option<gpui::ScrollHandle>,
 }
 
 impl std::fmt::Debug for Node {
@@ -274,6 +296,54 @@ impl Node {
     pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
         self.handler = Some(Rc::new(f));
         self
+    }
+    /// It's a scroller of content `width` by `height`, scrolled to `x`, `y`: its descendants are placed in its content
+    /// (where they are, though scrolled out of its box), and the page's scrolling of it is a [`Request::Scroll`] to
+    /// its handler.
+    pub fn scroller(mut self, x: f32, y: f32, width: f32, height: f32) -> Self {
+        self.scroll = Some(Scroll {
+            x,
+            y,
+            width,
+            height,
+            smooth: false,
+        });
+        self
+    }
+    /// A scroller whose mirror moves to a new offset smoothly.
+    pub fn smooth(mut self) -> Self {
+        if let Some(s) = &mut self.scroll {
+            s.smooth = true;
+        }
+        self
+    }
+    /// A scroller of a GPUI scroll `handle` (the element's `track_scroll`): its offset and content as the handle has
+    /// them once the frame is laid out, and the page's scrolling of it sets the handle's offset. As an [`open`] node,
+    /// end it with a [`close_scroller`]: what it holds can start outside its box (scrolled out of it).
+    pub fn scroll_handle(mut self, handle: &gpui::ScrollHandle) -> Self {
+        self.scroll_handle = Some(handle.clone());
+        let h = handle.clone();
+        self.handler(move |r, window, _| {
+            if let Request::Scroll { x, y } = r {
+                h.set_offset(gpui::point(gpui::px(-x), gpui::px(-y)));
+                window.refresh();
+            }
+        })
+    }
+
+    /// What it shows of its content, if it's a scroller: as set, or as its scroll handle has it now.
+    pub fn scrolled(&self) -> Option<Scroll> {
+        self.scroll.or_else(|| {
+            let h = self.scroll_handle.as_ref()?;
+            let (offset, max, bounds) = (h.offset(), h.max_offset(), h.bounds());
+            Some(Scroll {
+                x: -f32::from(offset.x),
+                y: -f32::from(offset.y),
+                width: f32::from(bounds.size.width + max.x),
+                height: f32::from(bounds.size.height + max.y),
+                smooth: false,
+            })
+        })
     }
     /// The name a check finds it by: its name, else its text, else its title.
     pub fn label(&self) -> Option<&SharedString> {
@@ -368,7 +438,12 @@ fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     TREE.with(|t| {
         let mut t = t.borrow_mut();
         while let Some(&top) = t.stack.last() {
-            if t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds) {
+            // A scroller's content can start outside it (scrolled out): it holds what's laid out in it until its
+            // close.
+            let scroller =
+                t.nodes[top].node.scroll.is_some() || t.nodes[top].node.scroll_handle.is_some();
+            if t.opened.last() == Some(&top) && !scroller && !inside(&bounds, &t.nodes[top].bounds)
+            {
                 t.stack.pop();
                 t.opened.pop();
             } else {
@@ -418,17 +493,33 @@ pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
 /// until [`close`], are the node's: `div().child(open(button("Go")))…​.child("Go").child(close())`. Without a
 /// [`close`], the first node laid out after it that isn't inside its bounds ends it.
 pub fn open(node: Node) -> Marker {
-    Marker { node: Some(node) }
+    Marker {
+        node: Some(node),
+        scroller: false,
+    }
 }
 
 /// Ends the node of the [`open`] before it (the parent's last child).
 pub fn close() -> Marker {
-    Marker { node: None }
+    Marker {
+        node: None,
+        scroller: false,
+    }
+}
+
+/// Ends the innermost [`open`] scroller ([`Node::scroll_handle`], [`Node::scroller`]) and what's open in it: the last
+/// child of a scroller that was opened, whose last item may still be open.
+pub fn close_scroller() -> Marker {
+    Marker {
+        node: None,
+        scroller: true,
+    }
 }
 
 /// [`open`]'s and [`close`]'s element: lays out as nothing over its parent.
 pub struct Marker {
     node: Option<Node>,
+    scroller: bool,
 }
 
 impl Element for Marker {
@@ -478,7 +569,18 @@ impl Element for Marker {
                 TREE.with(|t| t.borrow_mut().opened.push(at));
             }
             None => {
-                if let Some(at) = TREE.with(|t| t.borrow().opened.last().copied()) {
+                let at = TREE.with(|t| {
+                    let t = t.borrow();
+                    if self.scroller {
+                        t.opened.iter().rev().copied().find(|&i| {
+                            let n = &t.nodes[i].node;
+                            n.scroll.is_some() || n.scroll_handle.is_some()
+                        })
+                    } else {
+                        t.opened.last().copied()
+                    }
+                });
+                if let Some(at) = at {
                     pop_to(at);
                 }
             }
