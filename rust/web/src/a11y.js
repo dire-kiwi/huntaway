@@ -72,7 +72,21 @@ export function make_mirror(pull, request, draw) {
 
   function make(n) {
     const el = doc.createElement(n.t)
-    const r = { path: n.p, tag: n.t, type: n.ty, el, attrs: new Map(), style: "", text: null, value: undefined, field: n.fd, focused: false, asked: -1, x: 0, y: 0 }
+    const r = {
+      path: n.p,
+      tag: n.t,
+      type: n.ty,
+      el,
+      attrs: new Map(),
+      style: "",
+      text: null,
+      value: undefined,
+      field: n.fd,
+      focused: false,
+      asked: -1,
+      x: 0,
+      y: 0,
+    }
     if (n.ty) el.type = n.ty
     if (n.t === "button") el.type = "button"
     if (r.field) {
@@ -120,7 +134,11 @@ export function make_mirror(pull, request, draw) {
     state("aria-selected", n.se)
     state("aria-expanded", n.ex)
     state("aria-pressed", n.pr)
-    if (n.d) wanted.set(["button", "input", "textarea"].includes(n.t) ? "disabled" : "aria-disabled", n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true")
+    if (n.d)
+      wanted.set(
+        ["button", "input", "textarea"].includes(n.t) ? "disabled" : "aria-disabled",
+        n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
+      )
     if (n.t === "a") wanted.set("href", "#")
     for (const [k, v] of n.a ?? []) wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
@@ -250,7 +268,16 @@ export function make_mirror(pull, request, draw) {
       const r = recOf(t)
       if (!r) return
       const box = r.el.getBoundingClientRect()
-      const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 }
+      const at = {
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+      }
       canvas()?.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }))
       canvas()?.dispatchEvent(new PointerEvent("pointerup", { ...at, buttons: 0 }))
     }

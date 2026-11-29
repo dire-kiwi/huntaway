@@ -221,11 +221,35 @@ The four pairings, each a CI job:
 | GPUI | Rust | The end state. **The port is done when this pairing passes the whole suite** |
 
 A file joins a pairing's job when the task that ports its area makes it pass there; the job runs the files listed in
-`tests/parity/pairings.json` for it, so nothing that passed can fail unnoticed. R0.5 did not make that file: React on
-TypeScript is today's `ui` job, which runs every file, and no file passes on another pairing yet (the Rust host
-serves only the board's reads, and nothing reaches it through `bin/huntaway` without `HUNTAWAY_IMPL=rust`; the GPUI
-page has no routes or mirror). The first task that makes a file pass on another pairing adds the file, with that
-pairing's list, and the pairing's job.
+`tests/parity/pairings.json` for it, so nothing that passed can fail unnoticed.
+
+### As built: the pairings (G0.3)
+
+`apps/web/tests/ui/harness.mjs` takes the pairing from the environment: `HUNTAWAY_TEST_UI=gpui` starts each test
+server with `--ui-dir rust/web/dist` (the GPUI build, which without `?server=` connects to the host that served it) and
+gives `ui-check.mjs` `ui: "gpui"` (`--ui gpui`: WebGPU and WebGL on SwiftShader, and `goto` waits for the mirror's first
+frame, `<body data-a11y>`); `HUNTAWAY_TEST_HOST=rust` adds `--rust`. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
+runs exactly those files (a name on vitest's command line is a substring filter: `sets.test.mjs` also runs
+`workflowPresets.test.mjs`). `tests/parity/pairings.json` lists each pairing's passing files, and the `ui-pairing` job
+of `.github/workflows/test.yml` runs them for `react-rust`, `gpui-ts` and `gpui-rust` (after `rust-ui`, whose web
+build it takes); `react-ts` is the `ui` job, every file. The first counts, 30 November 2026, all 120 files:
+
+| Pairing | Files passing | Tests passing | What fails |
+| --- | ---: | ---: | --- |
+| React + TypeScript | 120 | 354 of 355 (1 skipped) | — |
+| React + Rust | 109 | 327 | workflows (`workflows.list`/`create` unported: workflows, workflowPresets, workflowWires), Asana links, GitHub clone, `compare` (the worktree's uncommitted change), a host page's login copy, a stack's merge, `confirmErrors`, `systemPromptPreview`, `worktreeSetup` |
+| GPUI + TypeScript | 6 | 30 | below |
+| GPUI + Rust | 6 | 16 (all of those files') | run on the GPUI + TypeScript files only |
+
+GPUI + TypeScript passes `board`, `liveUpdates`, `hideProjects`, `profileBoard`, `select` and `planTheme`. The other
+114 fail on the views more than on the mirror: screens and features the GPUI build doesn't have yet or has differently
+(the task page's dialog and side panel, threads' cards and runs, the graph on a project's board, a card's Delete and
+Archive, workflows, settings sections, the docs, guide and learning pages), text a view draws without a node yet
+(element-typed children, unwrapped `StyledText`, canvas-painted charts), React class names and styles the checks read
+(`.animate-slide-in-right`, `.fixed.inset-3`, `div.rounded-xl`), and React DOM details the mirror doesn't give
+(`#archived-tasks`, `[data-thread]`, `[data-merge-work]`, `[data-pen-label]`, a filter menu's `menuitemcheckbox`).
+Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
+pairing.
 
 ## Screens
 
@@ -465,7 +489,7 @@ opens clangd's hover on `add` in both: the same text.
 | --- | --- |
 | `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` chooses the build at `/` (`gpui` builds `huntaway-web` with the `web-dev` profile); `--ui-alt` serves the other for `ui-compare.mjs`. `restart` and `stop` as now |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
-| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation |
+| `scripts/ui-check.mjs` | `--ui gpui`: wait for the mirror after a navigation (built, G0.3) |
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |

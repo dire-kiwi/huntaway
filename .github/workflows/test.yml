@@ -346,9 +346,10 @@ jobs:
           HUNTAWAY_TEST_HOST: ${{ endsWith(matrix.pairing, '-rust') && 'rust' || 'ts' }}
           HUNTAWAY_UI_TEST_JOBS: "4"
         run: |
-          mapfile -t files < <(node -e 'for (const f of require("../../tests/parity/pairings.json")[process.argv[1]].files) console.log(`/${f}`)' "${{ matrix.pairing }}")
-          if [ "${#files[@]}" -eq 0 ]; then echo "no files pass on ${{ matrix.pairing }} yet"; exit 0; fi
-          pnpm exec vp test --config tests/ui/vitest.config.ts "${files[@]}"
+          HUNTAWAY_UI_TEST_FILES=$(node -p 'require("../../tests/parity/pairings.json")[process.argv[1]].files.join(",")' "${{ matrix.pairing }}")
+          if [ -z "$HUNTAWAY_UI_TEST_FILES" ]; then echo "no files pass on ${{ matrix.pairing }} yet"; exit 0; fi
+          export HUNTAWAY_UI_TEST_FILES
+          pnpm exec vp test --config tests/ui/vitest.config.ts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

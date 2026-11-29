@@ -357,8 +357,10 @@ linked hosts link) and `hub.hosts.copyConfig`.
 
 G0.1 is R0.4, the skeleton. In HE-141, G0.2 is built (`rust/client`, with the GPUI board following a TS server's board
 live: a title changed with `huntaway rpc tasks.update` redraws in a few milliseconds, and a server restart is followed)
-and G0.3 in part: routes, storage, the token, the title and icon, visibility and focus, not yet the accessibility
-mirror, the frames layer, notifications or the file input ([02-ui.md](02-ui.md#as-built-the-client-and-the-browsers-side-g02-g03)).
+and G0.3 in part: routes, storage, the token, the title and icon, visibility and focus, the frames layer, and the
+accessibility mirror with the pairings' harness switch and CI job ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03),
+[03-testing.md](03-testing.md#as-built-the-pairings-g03)); not yet notifications or the file input
+([02-ui.md](02-ui.md#as-built-the-client-and-the-browsers-side-g02-g03)).
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |

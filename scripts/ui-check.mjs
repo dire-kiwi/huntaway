@@ -146,7 +146,13 @@ export async function launch(chromium = defaultChromium(), { shell = false, ui =
 }
 
 /** The GPUI page's renderer without a GPU: WebGPU on SwiftShader's Vulkan, WebGL2 on SwiftShader (as ui-compare.mjs). */
-export const GPUI_ARGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader"]
+export const GPUI_ARGS = [
+  "--enable-unsafe-webgpu",
+  "--enable-features=Vulkan",
+  "--use-angle=swiftshader",
+  "--use-vulkan=swiftshader",
+  "--enable-unsafe-swiftshader",
+]
 
 /** On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). */
 export const mirrored = (page) => page.waitForFunction(() => Number(document.body?.dataset.a11y) > 0, null, { timeout: 30000 })
