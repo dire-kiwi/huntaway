@@ -42,11 +42,6 @@ impl Areas {
     pub fn test(root: impl Into<PathBuf>) -> Areas {
         let events = Arc::new(huntaway_platform::events::Events::new());
         let root = root.into();
-        Areas::new(
-            Arc::new(Db::memory(events)),
-            DataDir::at(&root),
-            root,
-            true,
-        )
+        Areas::new(Arc::new(Db::memory(events)), DataDir::at(&root), root, true)
     }
 }

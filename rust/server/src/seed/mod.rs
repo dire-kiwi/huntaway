@@ -15,13 +15,12 @@ use std::sync::Arc;
 use huntaway_platform::DataDir;
 use huntaway_platform::db::{Db, Tx};
 use huntaway_platform::events::Events;
-use huntaway_platform::proc::{Proc, RunOptions};
 use huntaway_store::columns::{now_timestamp, timestamp};
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
 use huntaway_store::rows::document::{self, DocumentRow};
-use huntaway_store::rows::json::{DocumentLabel, Status, Todo, TodoStatus, WatchPullRequests};
+use huntaway_store::rows::json::{DocumentLabel, Status, Todo, TodoStatus};
 use huntaway_store::rows::profile::{self, ProfileRow};
-use huntaway_store::rows::project::{self, ProjectRow};
+use huntaway_store::rows::project;
 use huntaway_store::rows::task::{self, Family, TaskRow};
 
 use crate::board::{Board, Fail};
@@ -139,19 +138,18 @@ pub struct Seeder {
     board: Board,
     events: Arc<Events>,
     data: DataDir,
-    home: PathBuf,
-    proc: Proc,
+    /// The board's writes the seed makes through (projects so far).
+    areas: huntaway_board::Areas,
 }
 
 impl Seeder {
     pub fn new(db: Arc<Db>, data: DataDir, home: PathBuf) -> Seeder {
         Seeder {
+            areas: huntaway_board::Areas::new(db.clone(), data.clone(), home.clone(), true),
             board: Board::new(db.clone(), Some(home.clone())),
             events: db.events().clone(),
             db,
             data,
-            home,
-            proc: Proc::new(),
         }
     }
 
@@ -288,57 +286,8 @@ impl Seeder {
         Ok(made)
     }
 
-    /// Git in `dir`, with its output; a git that can't run is a failed command (`Projects.git`).
-    async fn git(&self, dir: &Path, args: &[&str]) -> (i32, String, String) {
-        let mut all = vec!["-C", dir.to_str().unwrap_or("")];
-        all.extend_from_slice(args);
-        let options = RunOptions {
-            timeout: Some(std::time::Duration::from_secs(20)),
-            ..Default::default()
-        };
-        match self.proc.run("git", &all, options).await {
-            Ok(r) => (r.code, r.stdout, r.stderr),
-            Err(_) => (-1, String::new(), String::new()),
-        }
-    }
-
-    /// A folder made for a new project becomes a repository on `branch`, with a placeholder README as its first commit
-    /// (HE-94). Best effort.
-    async fn init_repository(&self, dir: &Path, name: &str, branch: &str) {
-        let steps = async {
-            let step = |args: Vec<String>| async move {
-                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-                let (code, _, err) = self.git(dir, &refs).await;
-                if code == 0 {
-                    Ok(())
-                } else {
-                    Err(format!("git {}: {}", args.join(" "), err.trim()))
-                }
-            };
-            step(vec!["init".into(), "-q".into(), "-b".into(), branch.into()]).await?;
-            std::fs::write(dir.join("README.md"), format!("# {name}\n"))
-                .map_err(|e| format!("writing README.md: {e}"))?;
-            step(vec!["add".into(), "README.md".into()]).await?;
-            let mut commit = vec![];
-            for (key, default) in [
-                ("user.name", "Huntaway"),
-                ("user.email", "huntaway@localhost"),
-            ] {
-                let (code, out, _) = self.git(dir, &["config", key]).await;
-                if code != 0 || out.trim().is_empty() {
-                    commit.extend(["-c".to_owned(), format!("{key}={default}")]);
-                }
-            }
-            commit.extend(["commit", "-q", "-m", "Initial commit"].map(String::from));
-            step(commit).await
-        };
-        if let Err(why) = steps.await {
-            tracing::warn!("couldn't make {} a git repository: {why}", dir.display());
-        }
-    }
-
-    /// `projects.create` (`Projects.create`): the folder made if it isn't there (a repository with a first commit),
-    /// what git says of it, its scratch folder, and the row.
+    /// `projects.create` (`huntaway-board`'s `projects_create`): the folder made if it isn't there (a repository with
+    /// a first commit), what git says of it, its scratch folder, the row and its `project` event.
     pub async fn create_project(
         &self,
         profile_id: &str,
@@ -347,95 +296,22 @@ impl Seeder {
         repo_path: &Path,
         base_branch: Option<&str>,
         use_worktrees: Option<bool>,
-    ) -> SeedResult<ProjectRow> {
-        let expanded = huntaway_platform::config::expand_tilde(repo_path, &self.home);
-        let made = !expanded.exists();
-        if made {
-            if !expanded.is_absolute() {
-                return Err(format!("{} does not exist", expanded.display()));
-            }
-            std::fs::create_dir_all(&expanded)
-                .map_err(|e| format!("creating {}: {e}", expanded.display()))?;
-        }
-        if !expanded.is_dir() {
-            return Err(format!("{} is not a directory", expanded.display()));
-        }
-        let repo = std::fs::canonicalize(&expanded).unwrap_or(expanded);
-        let name = match name.trim() {
-            "" => repo
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Project".into()),
-            n => n.to_owned(),
+    ) -> SeedResult<huntaway_protocol::domain::Project> {
+        let input = huntaway_protocol::domain::NewProject {
+            profile_id: profile_id.to_owned(),
+            name: Some(name.to_owned()),
+            repo_path: repo_path.to_string_lossy().into_owned(),
+            key: Some(Some(key.to_owned())),
+            base_branch: base_branch.map(|b| Some(b.to_owned())),
+            use_worktrees: use_worktrees.map(Some),
         };
-        if made {
-            self.init_repository(&repo, &name, base_branch.unwrap_or("main"))
-                .await;
-        }
-        let is_git = repo.join(".git").exists();
-        let has_commits = is_git
-            && self
-                .git(
-                    &repo,
-                    &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-                )
-                .await
-                .0
-                == 0;
-        let (code, current, _) = self.git(&repo, &["symbolic-ref", "--short", "HEAD"]).await;
-        let base = base_branch.map(str::to_owned).or_else(|| {
-            (code == 0 && !current.trim().is_empty()).then(|| current.trim().to_owned())
-        });
-        // What tells the repository apart after a move: its root commits, `git` for one without commits.
-        let repo_root = if !is_git {
-            String::new()
-        } else {
-            let (code, out, _) = self
-                .git(&repo, &["rev-list", "--max-parents=0", "HEAD"])
-                .await;
-            let mut roots: Vec<&str> = out.split_whitespace().collect();
-            roots.sort_unstable();
-            if code == 0 && !roots.is_empty() {
-                roots.join(" ")
-            } else {
-                "git".into()
-            }
-        };
-        let id = new_id();
-        let dir = self.data.project_dir(&id);
-        let scratch = dir.join("scratch");
-        std::fs::create_dir_all(&scratch)
-            .map_err(|e| format!("creating {}: {e}", scratch.display()))?;
-        let text = |p: &Path| p.to_string_lossy().into_owned();
-        let row = self
-            .db
-            .tx(|tx| {
-                let mut row = ProjectRow::new(
-                    &id,
-                    profile_id,
-                    &name,
-                    key.trim().to_uppercase(),
-                    text(&repo),
-                    text(&scratch),
-                    text(&dir.join("worktrees")),
-                    now_timestamp(),
-                );
-                row.base_branch = base.clone();
-                row.use_worktrees = use_worktrees.unwrap_or(true);
-                row.is_git = is_git;
-                row.has_commits = has_commits;
-                row.repo_root = Some(repo_root.clone());
-                row.watch_pull_requests = WatchPullRequests::Failures;
-                project::insert(tx, &row)?;
-                Ok::<_, huntaway_store::Error>(row)
+        self.areas
+            .projects_create(&input)
+            .await
+            .map_err(|e| match e {
+                huntaway_board::Fail::Error(e) => format!("{e:?}"),
+                huntaway_board::Fail::Defect(d) => d,
             })
-            .map_err(sql)?;
-        let wire = self
-            .board
-            .projects_get(&huntaway_protocol::domain::ProjectsGet { id: id.clone() })
-            .map_err(fail)?;
-        self.emit("project", "project", wire)?;
-        Ok(row)
     }
 
     /// `Tasks.create` for the boards here: numbered, at the end of its column, on its profile's (or project's) first
