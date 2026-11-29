@@ -19,6 +19,8 @@ const STYLE = `
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
+/* An image (a diagram's, with its src) is the canvas's to draw. */
+#huntaway-a11y img { opacity: 0; }
 /* A link over the text round it (a paragraph's spans have the paragraph's box): a press there is the link's. */
 #huntaway-a11y a { z-index: 1; }
 #huntaway-a11y ::placeholder { color: transparent; }
