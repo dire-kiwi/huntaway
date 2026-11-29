@@ -5,6 +5,7 @@
 
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window};
 use gpui::{div, prelude::*, px, rgb};
+use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputStyle, Keys, TextArea, TextInput};
 use huntaway_widgets::controls::{Button, Checkbox};
 use huntaway_widgets::select::{Select, SelectOption};
@@ -1658,7 +1659,8 @@ fn titled(what: &str, name: &str) -> AnyElement {
     div()
         .flex()
         .child(huntaway_a11y::text(format!("{what}\u{a0}")))
-        .child(div().medium().child(name.to_owned()))
+        .child(div().medium().child(huntaway_a11y::text(name.to_owned())))
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic))
         .into_any_element()
 }
 
@@ -1671,7 +1673,7 @@ fn late_note(text: &str) -> AnyElement {
         .px(px(10.))
         .py(px(6.))
         .text_color(theme::muted())
-        .child(text.to_owned())
+        .child(huntaway_a11y::text(text.to_owned()))
         .into_any_element()
 }
 
@@ -1892,7 +1894,7 @@ fn change_detail(i: &Value) -> AnyElement {
                             div()
                                 .medium()
                                 .text_color(theme::fg())
-                                .child(setting_label(&f).to_owned()),
+                                .child(huntaway_a11y::text(setting_label(&f).to_owned())),
                         )
                         .when(needs, |d| {
                             d.child(
@@ -1958,7 +1960,7 @@ fn detail_row(label: &str, value: AnyElement) -> AnyElement {
                 .w(px(120.))
                 .flex_none()
                 .text_color(theme::faint())
-                .child(label.to_owned()),
+                .child(huntaway_a11y::text(label.to_owned())),
         )
         .child(
             div()
@@ -2075,7 +2077,7 @@ fn deletion_detail(i: &Value) -> AnyElement {
                                 .ml_auto()
                                 .flex_none()
                                 .text_color(theme::faint())
-                                .child(status_label(&shown(field(&d, "status")))),
+                                .child(huntaway_a11y::text(status_label(&shown(field(&d, "status"))))),
                         ),
                 ),
         )

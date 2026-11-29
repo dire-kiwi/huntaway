@@ -151,7 +151,7 @@ impl WorkflowEditor {
             .a11y(
                 Node::new(Role::Generic)
                     .attr("data-testid", "workflow-inspector")
-                    .scroller(&self.inspector_scroll),
+                    .scroll_handle(&self.inspector_scroll),
             )
             .into_any_element()
     }

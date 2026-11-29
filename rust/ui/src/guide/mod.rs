@@ -677,7 +677,7 @@ impl Render for GuidePage {
                         .px(px(if narrow { 16. } else { 32. }))
                         .py(px(24.))
                         .child(body)
-                        .a11y(Node::new(Role::Main).scroller(&self.scroll)),
+                        .a11y(Node::new(Role::Main).scroll_handle(&self.scroll)),
                 ),
             )
     }

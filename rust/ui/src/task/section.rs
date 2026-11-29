@@ -5,6 +5,7 @@ use gpui::{
     AnyElement, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
 use huntaway_widgets::{Icon, icon};
@@ -14,6 +15,9 @@ use huntaway_widgets::{Icon, icon};
 pub fn section(title: &str, right: Option<AnyElement>, children: Option<AnyElement>) -> Div {
     let open = children.is_some();
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Region,
+        )))
         .flex_none()
         .border_b_1()
         .border_color(theme::line())
@@ -67,16 +71,17 @@ pub fn heading(title: &str) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(theme::faint())
         .whitespace_nowrap()
-        // Upper-cased here, in CSS on the React page: the node has the title as written.
-        .child(huntaway_a11y::A11yExt::a11y(
-            SharedString::from(title.to_uppercase()),
-            huntaway_a11y::text_node(title.to_owned()),
+        .child(SharedString::from(title.to_uppercase()).a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(3)).text(title.to_string()),
         ))
 }
 
-/// The small faint button right of a section's title ("Edit").
-pub fn title_button(label: &'static str) -> Div {
+/// The small faint button right of a section's title ("Edit"), named `name` ("Edit description").
+pub fn title_button(label: &'static str, name: &'static str) -> Div {
     div()
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name(name),
+        ))
         .text_px(11.5)
         .line_height(px(17.25))
         .text_color(theme::faint())
@@ -119,7 +124,7 @@ pub fn error(text: impl Into<SharedString>) -> Div {
         .text_px(11.5)
         .line_height(px(17.25))
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
 }
 
 /// A muted paragraph of a section (`text-[12.5px] text-muted`).
@@ -128,7 +133,7 @@ pub fn note(text: impl Into<SharedString>) -> Div {
         .text_px(12.5)
         .line_height(px(18.75))
         .text_color(theme::muted())
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
 }
 
 /// A faint one (`text-[12.5px] text-faint`).
@@ -167,11 +172,18 @@ pub fn scroll_column(
         .child(
             div()
                 .id(gpui::ElementId::Name(format!("{id}-scroller").into()))
+                // The mirror's scroller: what's scrolled out keeps its box, and a click scrolls it in.
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("class", "overflow-y-auto")
+                        .scroll_handle(&handle),
+                ))
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(&handle)
                 // As wide as the column, whatever the content's own width (a paragraph's on one line).
-                .child(div().w_full().min_w_0().child(content)),
+                .child(div().w_full().min_w_0().child(content))
+                .child(huntaway_a11y::close_scroller()),
         )
         .when_some(thumb, |d, (top, height)| {
             d.child(

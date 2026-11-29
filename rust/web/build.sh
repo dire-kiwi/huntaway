@@ -38,4 +38,7 @@ mermaid=$(ls -d "$root"/node_modules/.pnpm/mermaid@*/node_modules/mermaid/dist/m
 if [[ -n $mermaid ]]; then cp "$mermaid" "$dist/"; else echo "build.sh: no mermaid.min.js (pnpm install): diagrams show their source" >&2; fi
 # The React app's service worker, unchanged (push notifications, R7.11), and the icons its notifications name.
 cp "$root/apps/web/public/sw.js" "$root/apps/web/public/icon-192.png" "$root/apps/web/public/badge-96.png" "$dist/"
+# What makes the board installable (HA-13): the React app's manifest and the icons it names, unchanged.
+cp "$root/apps/web/public/manifest.webmanifest" "$root/apps/web/public/icon-512.png" "$root/apps/web/public/icon-maskable-512.png" \
+  "$root/apps/web/public/apple-touch-icon.png" "$dist/"
 echo "built $dist ($(du -sh "$dist" | cut -f1)); serve it as static files, e.g. python3 -m http.server -d $dist -b 127.0.0.1 0"

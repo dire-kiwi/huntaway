@@ -23,6 +23,7 @@ use huntaway_protocol::domain::{Project, Task, TaskKind, TaskType};
 use huntaway_widgets::Status;
 use serde_json::{Value, json};
 
+use crate::model::BoardKind;
 use crate::new_task::NewTask;
 use crate::pens::{self, Naming, PenTab};
 use crate::stacks::{self, Placement, Stack, T};
@@ -37,18 +38,31 @@ pub enum View {
 pub struct Extras {
     pub client: Option<Client>,
     pub board: Board,
+    /// The board the page shows (set by the shell as it draws one): which tasks the stacks, the pens' labels and the
+    /// graph are of. `None` until then, which is the first profile's board.
+    pub scope: Option<BoardKind>,
     /// The tab shown: "" for All, a pen's key, or the Active or Inactive view.
     pub pen_tab: String,
     pub view: View,
     /// The top bar's switch: every stack gathered unless set otherwise on its own (`own`, by the stack's key).
     pub gathered: bool,
     pub own: HashMap<String, bool>,
+    /// The page's storage, which keeps the stacks gathered or spread (`ia.board.stacks`, `ia.board.stackViews`).
+    pub store: Option<huntaway_client::storage::Store>,
     pub naming: Option<Naming>,
     pub new_task: Option<Entity<NewTask>>,
     /// Why a change of pens failed, under the tab bar.
     pub error: Option<String>,
     /// The time relative times count from (fixed for screenshots).
     pub now_ms: Option<i64>,
+    /// The page's state (its router and stores), set by the page as it makes this.
+    pub app: Option<gpui::WeakEntity<crate::app::AppState>>,
+    /// A pen tab's menu, its colours, or the inactive pens (Pens.tsx's `menu`).
+    pub menu: Option<Entity<huntaway_widgets::menu::ContextMenu>>,
+    /// A pen's deletion, asked.
+    pub confirm: Option<Entity<huntaway_widgets::modal::ConfirmModal>>,
+    /// The pen's row a dragged task is over, in the Active and Inactive views (its key).
+    pub lane_over: Option<String>,
 }
 
 impl Extras {
@@ -56,14 +70,20 @@ impl Extras {
         Self {
             client,
             board: Board::default(),
+            scope: None,
             pen_tab: String::new(),
             view: View::Board,
             gathered: true,
             own: HashMap::new(),
+            store: None,
             naming: None,
             new_task: None,
             error: None,
             now_ms,
+            app: None,
+            menu: None,
+            confirm: None,
+            lane_over: None,
         }
     }
 
@@ -111,8 +131,9 @@ impl Extras {
 
     pub fn set_board(&mut self, board: Board, cx: &mut Context<Self>) {
         self.board = board;
-        // A pen tab that's gone shows All.
-        if !self.pen_tab.is_empty()
+        // A pen tab that's gone shows All (once the board has come: a tab kept over a reload waits for its pens).
+        if self.board.loaded
+            && !self.pen_tab.is_empty()
             && !pens::is_pen_view(&self.pen_tab)
             && !self.tabs().iter().any(|t| t.key == self.pen_tab)
         {
@@ -129,9 +150,71 @@ impl Extras {
         })
     }
 
-    /// The profile the board shows: its first, as the board view has it.
+    /// The profile the board shows (a project's or a group's board, its project's profile); without a board yet, the
+    /// first.
     pub fn profile_name(&self) -> Option<String> {
-        self.board.profiles.first().map(|p| p.name.clone())
+        let profile_of = |host: &str, id: &str| {
+            self.board
+                .profiles
+                .iter()
+                .find(|p| &*p.host_id == host && p.id == id)
+                .map(|p| p.name.clone())
+        };
+        match &self.scope {
+            Some(BoardKind::Profile { name, .. }) => Some(name.clone()),
+            Some(BoardKind::Project {
+                host_id,
+                project_id,
+            }) => self
+                .board
+                .projects
+                .iter()
+                .find(|p| &*p.host_id == host_id && &p.id == project_id)
+                .and_then(|p| profile_of(host_id, &p.profile_id)),
+            Some(BoardKind::Group { host_id, name }) => self
+                .board
+                .projects
+                .iter()
+                .find(|p| &*p.host_id == host_id && p.group_name.as_deref() == Some(name))
+                .and_then(|p| profile_of(host_id, &p.profile_id)),
+            None => None,
+        }
+        .or_else(|| self.board.profiles.first().map(|p| p.name.clone()))
+    }
+
+    /// Whether the board shown is a profile's, which has the pens' tabs.
+    pub fn on_profile_board(&self) -> bool {
+        matches!(self.scope, None | Some(BoardKind::Profile { .. }))
+    }
+
+    /// Sets the board shown (no change, no redraw).
+    pub fn set_scope(&mut self, kind: &BoardKind, cx: &mut Context<Self>) {
+        if self.scope.as_ref() != Some(kind) {
+            let was = match &self.scope {
+                Some(BoardKind::Profile { name, .. }) => Some(name.clone()),
+                _ => None,
+            };
+            self.scope = Some(kind.clone());
+            // A profile's board opens on the tab it was last on (`ia.pen.<profile>`).
+            if let BoardKind::Profile { name, .. } = kind
+                && was.as_deref() != Some(name.as_str())
+            {
+                self.pen_tab = self.saved_tab(name, cx).unwrap_or_default();
+            }
+            cx.notify();
+        }
+    }
+
+    /// Whether task `t` is one of the board's (`useBoardTasks`' pick, archived ones too).
+    pub fn in_scope(&self, t: &T) -> bool {
+        match &self.scope {
+            Some(kind) => kind.holds(&self.board, t),
+            None => self.profile_name().is_some_and(|name| {
+                on_board(t)
+                    && pens::profile_ids(&self.board, &name)
+                        .contains(&format!("{}:{}", t.host_id, t.profile_id))
+            }),
+        }
     }
 
     pub fn tabs(&self) -> Vec<PenTab> {
@@ -144,19 +227,11 @@ impl Extras {
 
     /// The tasks the profile's board has (`boardTasks` of Board.tsx): on the board, not archived.
     pub fn board_tasks(&self) -> Vec<&T> {
-        let Some(name) = self.profile_name() else {
-            return vec![];
-        };
-        let ids = pens::profile_ids(&self.board, &name);
         let now = self.now();
         self.board
             .tasks
             .values()
-            .filter(|t| {
-                on_board(t)
-                    && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                    && !stacks::is_archived(t, now)
-            })
+            .filter(|t| on_board(t) && self.in_scope(t) && !stacks::is_archived(t, now))
             .collect()
     }
 
@@ -172,7 +247,7 @@ impl Extras {
 
     /// Whether the board shows task `id` on the tab picked.
     pub fn shows(&self, id: &str) -> bool {
-        if self.pen_tab.is_empty() {
+        if self.pen_tab.is_empty() || !self.on_profile_board() {
             return true;
         }
         let Some(t) = self.board.tasks.get(id) else {
@@ -190,6 +265,9 @@ impl Extras {
     }
 
     pub fn pick_tab(&mut self, key: String, cx: &mut Context<Self>) {
+        if let Some(profile) = self.profile_name().filter(|_| self.on_profile_board()) {
+            self.save_tab(&profile, &key, cx);
+        }
         self.pen_tab = key;
         cx.notify();
     }
@@ -205,7 +283,7 @@ impl Extras {
             .board
             .tasks
             .values()
-            .filter(|t| t.kind == TaskKind::Task && self.shows(&t.id))
+            .filter(|t| t.kind == TaskKind::Task && self.in_scope(t) && self.shows(&t.id))
             .cloned()
             .collect();
         let gathered = |s: &Stack| self.own.get(&s.key).copied().unwrap_or(self.gathered);
@@ -220,18 +298,39 @@ impl Extras {
             .find(|s| s.has(id) && !self.own.get(&s.key).copied().unwrap_or(self.gathered))
     }
 
+    /// Keeps the stacks' views in `store` from now on, starting from what it has.
+    pub fn keep_in(&mut self, store: huntaway_client::storage::Store) {
+        use huntaway_client::storage::{STACKS, stack_views};
+        self.gathered = STACKS.get(&store).as_deref() != Some("spread");
+        self.own = stack_views().get(&store).into_iter().collect();
+        self.store = Some(store);
+    }
+
+    fn save_views(&self) {
+        use huntaway_client::storage::{STACKS, stack_views};
+        if let Some(store) = &self.store {
+            STACKS.set(
+                store,
+                Some(if self.gathered { "gathered" } else { "spread" }),
+            );
+            stack_views().set(store, &self.own.clone().into_iter().collect());
+        }
+    }
+
     pub fn set_gathered(&mut self, key: &str, gathered: bool, cx: &mut Context<Self>) {
         if gathered == self.gathered {
             self.own.remove(key);
         } else {
             self.own.insert(key.to_string(), gathered);
         }
+        self.save_views();
         cx.notify();
     }
 
     pub fn gather_all(&mut self, gathered: bool, cx: &mut Context<Self>) {
         self.gathered = gathered;
         self.own.clear();
+        self.save_views();
         cx.notify();
     }
 
@@ -249,9 +348,11 @@ impl Extras {
         }
     }
 
+    /// Asks for a pen's name: to rename `renaming`, to put `tasks` in a new pen of it (`useNewPen`), or to make one.
     pub fn start_naming(
         &mut self,
         renaming: Option<PenTab>,
+        tasks: Vec<T>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -266,8 +367,16 @@ impl Extras {
         });
         input.update(cx, |i, cx| i.focus(window, cx));
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
+        // Enter saves it, as the form's submit does.
+        cx.subscribe(&input, |e, _, ev: &huntaway_editor::InputEvent, cx| {
+            if matches!(ev, huntaway_editor::InputEvent::Submit(_)) {
+                e.save_naming(cx);
+            }
+        })
+        .detach();
         self.naming = Some(Naming {
             renaming,
+            tasks,
             input,
             busy: false,
             error: None,
@@ -291,6 +400,14 @@ impl Extras {
         };
         let name = naming.input.read(cx).text().trim().to_string();
         if name.is_empty() || naming.busy {
+            return;
+        }
+        // Tasks into a new pen of the name: why it failed shows on the board, and the dialog closes either way.
+        if !naming.tasks.is_empty() {
+            let tasks = std::mem::take(&mut naming.tasks);
+            self.naming = None;
+            self.move_to_pen(tasks, Some(name), cx);
+            cx.notify();
             return;
         }
         let Some(client) = self.client.clone() else {
@@ -336,11 +453,16 @@ impl Extras {
         naming.error = None;
         cx.notify();
         let key = pens::pen_key(&name);
+        // A new pen's tab shows; a renamed one's does if it was showing.
+        let show = match &naming.renaming {
+            None => true,
+            Some(t) => t.key == self.pen_tab,
+        };
         cx.spawn(async move |this, cx| {
             let mut failed = None;
             for (host, method, payload) in calls {
                 if let Err(e) = client.mutate(&host, method, payload).await {
-                    failed.get_or_insert(e.to_string());
+                    failed.get_or_insert(crate::task::model::error_text(&e).unwrap_or_default());
                 }
             }
             let _ = this.update(cx, |e, cx| {
@@ -353,7 +475,9 @@ impl Extras {
                     }
                     None => {
                         e.naming = None;
-                        e.pen_tab = key;
+                        if show {
+                            e.pick_tab(key, cx);
+                        }
                     }
                 }
                 cx.notify();
@@ -389,11 +513,13 @@ pub enum Entry<'a, C> {
 
 /// Column `status`'s cards with the gathered stacks' (`columnEntries`): `tasks` are the column's in order, each with
 /// its id, position and creation time; a gathered stack's levels leave it, and its card goes where its anchor sorts.
+/// Sorted other than by hand (`manual` false), the cards keep the order they came in, and the stacks' cards follow.
 pub fn column_entries<'a, C>(
     this: &Entity<Extras>,
     status: Status,
     tasks: Vec<&'a C>,
     of: impl Fn(&C) -> (&str, f64, &str),
+    manual: bool,
     cx: &App,
 ) -> Vec<Entry<'a, C>> {
     let e = this.read(cx);
@@ -414,63 +540,52 @@ pub fn column_entries<'a, C>(
             out.push((pos, created.to_string(), Entry::Stack(s.clone())));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    if manual {
+        out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    }
     out.into_iter().map(|(_, _, e)| e).collect()
 }
 
-/// The graph view of the board's tasks on the tab picked, in place of the columns; `None` in the board view.
+/// The graph view of `shown` (the board's tasks its filters keep, in the order of the statuses), in place of the
+/// columns; `None` in the board view.
 pub fn graph(
     this: &Entity<Extras>,
+    shown: Vec<T>,
+    env: &crate::board::card::CardEnv,
     width: Pixels,
     window: &gpui::Window,
     cx: &App,
 ) -> Option<AnyElement> {
-    let e = this.read(cx);
-    if e.view != View::Graph {
+    if this.read(cx).view != View::Graph {
         return None;
     }
-    // The board's tasks on the tab, archived ones too (the list view's are, which the graph view draws).
-    let name = e.profile_name()?;
-    let ids = pens::profile_ids(&e.board, &name);
-    let mut tasks: Vec<T> = e
-        .board
-        .tasks
-        .values()
-        .filter(|t| {
-            on_board(t)
-                && ids.contains(&format!("{}:{}", t.host_id, t.profile_id))
-                && e.shows(&t.id)
-        })
-        .cloned()
-        .collect();
-    // In the board's order: by column, then by hand within each (`shownTasks`).
-    let column = |t: &T| {
-        let s = stacks::status_of(t);
-        [
-            Status::Backlog,
-            Status::Todo,
-            Status::InProgress,
-            Status::NeedsAttention,
-            Status::InReview,
-            Status::ReadyForMerge,
-            Status::Done,
-        ]
-        .iter()
-        .position(|x| *x == s)
-    };
-    tasks.sort_by(|a, b| {
-        column(a)
-            .cmp(&column(b))
-            .then(a.position.total_cmp(&b.position))
-            .then_with(|| a.created_at.cmp(&b.created_at))
-    });
-    Some(crate::graph::graph_view(this, &tasks, width, window, cx))
+    Some(crate::graph::graph_view(
+        this, &shown, env, width, window, cx,
+    ))
 }
 
-/// Opens the new task dialog, for a task in column `status`.
+/// Opens the new task dialog, for a task in column `status`: on a pen's tab, for a task in its pen.
 pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
+    let pen = {
+        let e = this.read(cx);
+        (e.on_profile_board() && !pens::is_pen_view(&e.pen_tab))
+            .then(|| e.tabs().into_iter().find(|t| t.key == e.pen_tab))
+            .flatten()
+            .map(|t| t.name)
+    };
+    open_new_task_in(this, status, pen, window, cx);
+}
+
+/// Opens the new task dialog for a task in column `status` and in pen `pen` (a pen's row's +).
+pub fn open_new_task_in(
+    this: &Entity<Extras>,
+    status: Status,
+    pen: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let weak = this.downgrade();
-    let dialog = cx.new(|cx| NewTask::new(weak, status, window, cx));
+    let dialog = cx.new(|cx| NewTask::new(weak, status, pen, window, cx));
     this.update(cx, |e, cx| {
         e.new_task = Some(dialog);
         cx.notify();
@@ -485,6 +600,12 @@ pub fn overlays(this: &Entity<Extras>, cx: &App) -> Vec<AnyElement> {
         out.push(div().child(d.clone()).into_any_element());
     }
     out.extend(pens::name_modal(this, cx));
+    if let Some(m) = &e.menu {
+        out.push(huntaway_widgets::menu::ContextMenu::overlay(m, cx).into_any_element());
+    }
+    if let Some(c) = &e.confirm {
+        out.push(div().child(c.clone()).into_any_element());
+    }
     out
 }
 

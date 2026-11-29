@@ -2,18 +2,20 @@
 //! (`agentTools.get`), each switched on or off by default per profile (`agentTools.setSwitch`), the skills from git
 //! repositories by source (Update, Remove), the board's built-in skills, a server's Allow all tools, and Delete.
 //!
-//! New skill, Add MCP server, Add from git and Edit open tool_editors.rs' dialogs (R7.2). Not ported yet: the host
-//! picker of a board with several hosts that run agents (the first is shown).
+//! New skill, Add MCP server, Add from git and Edit open tool_editors.rs' dialogs (R7.2). With several hosts that run
+//! agents, a picker says whose tools these are (the one with profiles first, kept while it's offline).
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_widgets::Icon;
 use huntaway_widgets::controls::{Button, Checkbox};
 use huntaway_widgets::help::Help;
+use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
 use serde_json::{Value, json};
@@ -68,9 +70,54 @@ impl SettingsPage {
                     .or(hosts.first())
                     .map(|h| h.id.clone())
             });
-        let Some(host) = first.or(board.local_host_id.clone()) else {
+        // The host is settled once the board has loaded and kept while it's offline, so an open editor stays and a
+        // change doesn't move to another host; only a host gone from the board is given up.
+        let settled = self
+            .local
+            .tools_host
+            .clone()
+            .filter(|c| board.hosts.iter().any(|h| h.id == *c));
+        if board.loaded && settled.is_none() {
+            self.local.tools_host = first.clone();
+        }
+        let Some(host) = settled.or(first).or(board.local_host_id.clone()) else {
             return div().into_any_element();
         };
+        let several = hosts.iter().any(|h| h.id != host);
+        let picker = several.then(|| {
+            let mut options: Vec<SelectOption> = hosts
+                .iter()
+                .map(|h| {
+                    SelectOption::new(
+                        h.id.clone(),
+                        format!("{}{}", h.name, if h.local { " (this host)" } else { "" }),
+                    )
+                })
+                .collect();
+            if !hosts.iter().any(|h| h.id == host)
+                && let Some(h) = board.hosts.iter().find(|h| h.id == host)
+            {
+                options.push(SelectOption::new(
+                    h.id.clone(),
+                    format!("{} (offline)", h.name),
+                ));
+            }
+            let this = cx.entity().downgrade();
+            div()
+                .w(px(256.))
+                .child(
+                    Select::new("tools-host", host.clone(), options)
+                        .map(super::parts::select_style)
+                        .on_change(move |v, _, cx| {
+                            let v = v.to_string();
+                            let _ = this.update(cx, |p, cx| {
+                                p.local.tools_host = Some(v);
+                                cx.notify();
+                            });
+                        }),
+                )
+                .into_any_element()
+        });
         let host_name = board
             .hosts
             .iter()
@@ -145,6 +192,10 @@ impl SettingsPage {
                 }
             };
             div()
+                .relative()
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("class", "space-y-1.5 px-3 py-2.5"),
+                ))
                 .flex()
                 .flex_col()
                 .gap(px(6.))
@@ -167,7 +218,7 @@ impl SettingsPage {
                                         .text_px(11.5)
                                         .text_color(theme::faint())
                                         .when(server, |d| d.mono())
-                                        .child(describe(item)),
+                                        .child(huntaway_a11y::text(describe(item))),
                                 ),
                         )
                         .when(server, |d| {
@@ -248,7 +299,7 @@ impl SettingsPage {
                                                 .hover(|s| s.text_color(theme::muted()))
                                         }
                                     })
-                                    .child(huntaway_a11y::text(pname.clone()))
+                                    .child(pname.clone())
                                     .on_click(move |_, _, cx| {
                                         run(
                                             "agentTools.setSwitch",
@@ -261,6 +312,15 @@ impl SettingsPage {
                                             cx,
                                         )
                                     })
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .text(pname.clone())
+                                            .title(if on {
+                                                format!("On by default in {pname}'s projects. Click to turn off.")
+                                            } else {
+                                                format!("Off by default in {pname}'s projects. Click to turn on.")
+                                            }),
+                                    )
                             })),
                     )
                 })
@@ -279,7 +339,7 @@ impl SettingsPage {
                 )
                 .children(items.into_iter().enumerate().map(|(n, i)| row(i, n)))
         };
-        let mut body: Vec<AnyElement> = Vec::new();
+        let mut body: Vec<AnyElement> = picker.into_iter().collect();
         let dashed = |text: String| {
             div()
                 .rounded(px(12.))
@@ -300,7 +360,8 @@ impl SettingsPage {
         if let Some(t) = &tools {
             if profiles.is_empty() {
                 body.push(dashed(format!(
-                    "{host_name} has no profiles, so its skills and MCP servers reach no agent and there is nothing to switch on."
+                    "{host_name} has no profiles, so its skills and MCP servers reach no agent and there is nothing to switch on.{}",
+                    if several { " Pick the host your projects run on." } else { "" }
                 )));
             }
             let skills: Vec<&Value> = t["skills"]
@@ -360,6 +421,11 @@ impl SettingsPage {
                 .flatten()
                 .collect();
                 let name = src["name"].as_str().unwrap_or_default().to_string();
+                let src_ids: Vec<String> = in_src
+                    .iter()
+                    .filter_map(|s| s["id"].as_str().map(String::from))
+                    .collect();
+                let src_id = sid.clone();
                 let (run_u, sid_u) = (run.clone(), sid.clone());
                 let (this_r, host_r, name_r, n_r) =
                     (this.clone(), host.clone(), name.clone(), in_src.len());
@@ -453,7 +519,69 @@ impl SettingsPage {
                                     div().text_px(11.5).text_color(theme::tw::red_400()).child(huntaway_a11y::text(format!(
                                         "The last update failed, so these skills are as they were: {e}"
                                     )))
-                                })),
+                                }))
+                                .when(!profiles.is_empty() && !src_ids.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap(px(6.))
+                                            .text_px(11.5)
+                                            .text_color(theme::faint())
+                                            .child(huntaway_a11y::text("All skills on by default in"))
+                                            .children(profiles.iter().map(|(pid, pname)| {
+                                                let count = src_ids.iter().filter(|id| is_on(pid, id)).count();
+                                                let all = count == src_ids.len();
+                                                let (run, pid, sid) = (run.clone(), pid.clone(), src_id.clone());
+                                                div()
+                                                    .id(SharedString::from(format!("switch-all-{pid}-{sid}")))
+                                                    .rounded_full()
+                                                    .border_1()
+                                                    .px(px(8.))
+                                                    .py(px(2.))
+                                                    .map(|d| {
+                                                        if all {
+                                                            d.border_color(theme::alpha(theme::accent(), 0.5))
+                                                                .bg(theme::alpha(theme::accent(), 0.15))
+                                                                .text_color(theme::fg())
+                                                        } else if count > 0 {
+                                                            d.border_color(theme::alpha(theme::accent(), 0.3))
+                                                                .text_color(theme::muted())
+                                                        } else {
+                                                            d.border_color(theme::line())
+                                                                .text_color(theme::faint())
+                                                                .hover(|s| s.text_color(theme::muted()))
+                                                        }
+                                                    })
+                                                    .child(pname.clone())
+                                                    .on_click(move |_, _, cx| {
+                                                        run(
+                                                            "agentTools.setSwitch",
+                                                            json!({
+                                                                "scope": "profile",
+                                                                "scope_id": pid,
+                                                                "source_id": sid,
+                                                                "enabled": if all { Value::Null } else { true.into() },
+                                                            }),
+                                                            cx,
+                                                        )
+                                                    })
+                                                    .a11y(
+                                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                                            .text(pname.clone())
+                                                            .title(if all {
+                                                                format!("All on by default in {pname}'s projects. Click to turn them all off.")
+                                                            } else {
+                                                                format!(
+                                                                    "{count} of {} on in {pname}. Click to turn them all on.",
+                                                                    src_ids.len()
+                                                                )
+                                                            }),
+                                                    )
+                                            })),
+                                    )
+                                }),
                         )
                         .children(in_src.into_iter().enumerate().map(|(n, i)| row(i, n + 1)))
                         .into_any_element(),
@@ -487,6 +615,7 @@ impl SettingsPage {
             }
         }
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Region)))
             .child(panel_heading(
                 "Skills and MCP",
                 Some(

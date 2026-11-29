@@ -3,13 +3,14 @@
 //! Mesh and uplink switches (`hub.hosts.update`), Configure (its page), Rename and Remove; the hosts found nearby
 //! (`hub.hosts.discover`), and the scratch task host of a board that can't run agents.
 //!
-//! Not ported yet: Add host and Connect from elsewhere (hosts/AddHost.tsx's dialogs), and the version line's Update
-//! (hosts/hostUpdate.ts, which follows a cluster's update to its end).
+//! Add host and Connect from elsewhere are hosts_add.rs' dialogs (hosts/AddHost.tsx), and the version line's Update
+//! host_update.rs' (hosts/hostUpdate.ts, which follows a cluster's update to its end).
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_editor::{InputEvent, InputStyle};
@@ -77,70 +78,28 @@ pub fn status_of(host: &Host) -> (&'static str, gpui::Hsla) {
     }
 }
 
-fn short(c: Option<&str>) -> Option<String> {
-    c.map(|c| c.chars().take(7).collect())
-}
-
-/// The version line (`HostVersion`): what the host runs, and whether it needs an update. `mt` is its `mt-0.5`, which
-/// collapses into the margin above it on a host's page (`space-y-1`, a block box).
-pub fn host_version(board: &Board, host: &Host, mt: f32) -> Option<AnyElement> {
-    let outdated = host.status.as_deref() == Some("needs_update");
-    if host.version.is_none() && !outdated {
-        return None;
-    }
-    let local = board.hosts.iter().find(|h| h.local);
-    let behind = !host.local
-        && host.commit.is_some()
-        && local.and_then(|l| l.commit.as_ref()).is_some()
-        && host.commit != local.and_then(|l| l.commit.clone());
-    Some(
-        div()
-            .mt(px(mt))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text_px(11.5)
-            .line_height(px(17.25))
-            .text_color(theme::faint())
-            .children(host.version.as_ref().map(|v| {
-                let mut s = format!("v{v}");
-                if let Some(p) = host.protocol {
-                    s.push_str(&format!(" · protocol {p}"));
-                }
-                if let Some(c) = short(host.commit.as_deref()) {
-                    s.push_str(&format!(" · {c}"));
-                }
-                div().h(px(17.)).mono().child(huntaway_a11y::text(s))
-            }))
-            .when(outdated, |d| {
-                d.child(
-                    div()
-                        .rounded(px(4.))
-                        .bg(theme::alpha(
-                            theme::status(huntaway_widgets::Status::NeedsAttention),
-                            0.15,
-                        ))
-                        .px(px(6.))
-                        .py(px(1.))
-                        .text_color(tw::amber_300())
-                        .child(huntaway_a11y::text("Needs an update")),
-                )
-            })
-            .when(behind && !outdated, |d| {
-                d.child(
-                    div()
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(format!(
-                            "differs from this board ({})",
-                            short(local.and_then(|l| l.commit.as_deref())).unwrap_or_default()
-                        ))),
-                )
-            })
-            .into_any_element(),
-    )
-}
-
 impl SettingsPage {
+    /// Add host's dialog, by URL with `url` filled in (a nearby host's Link), else over SSH.
+    pub(super) fn open_add_host(
+        &mut self,
+        url: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (client, page) = (self.client.clone(), cx.entity().downgrade());
+        let form = cx.new(|cx| super::hosts_add::AddHostForm::new(client, page, url, window, cx));
+        self.dialog = Some(super::Dialog::AddHost(form));
+        cx.notify();
+    }
+
+    /// Connect from elsewhere's dialog.
+    pub(super) fn open_join(&mut self, cx: &mut Context<Self>) {
+        let (client, page) = (self.client.clone(), cx.entity().downgrade());
+        let form = cx.new(|cx| super::hosts_add::JoinForm::new(client, page, cx));
+        self.dialog = Some(super::Dialog::Join(form));
+        cx.notify();
+    }
+
     pub(super) fn render_hosts(
         &mut self,
         board: &Board,
@@ -160,10 +119,10 @@ impl SettingsPage {
                 Some("The machines whose projects and agents this board shows.".into()),
                 Some(vec![
                     div()
-                        .child(
+                        .child(huntaway_a11y::text(
                             "Each host keeps its own projects, tasks and agent threads. Any other board linked to a \
                              host sees the same data.",
-                        )
+                        ))
                         .into_any_element(),
                     div()
                         .child(
@@ -185,11 +144,13 @@ impl SettingsPage {
                         .ghost()
                         .icon(Icon::KeyRound, 13.)
                         .label("Connect from elsewhere")
+                        .on_click(cx.listener(|p, _, _, cx| p.open_join(cx)))
                         .into_any_element(),
                     Button::new("add-host")
                         .small()
                         .icon(Icon::Plus, 13.)
                         .label("Add host")
+                        .on_click(cx.listener(|p, _, window, cx| p.open_add_host(None, window, cx)))
                         .into_any_element(),
                 ],
             ))
@@ -263,7 +224,10 @@ impl SettingsPage {
                 .text_px(13.)
                 .medium()
                 .child(huntaway_a11y::text(host.name.clone()))
-                .child(dot(6., color))
+                .child(
+                    dot(6., color)
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text).title(label)),
+                )
                 .into_any_element()
         };
         let id = host.id.clone();
@@ -308,6 +272,7 @@ impl SettingsPage {
                     .small()
                     .ghost()
                     .title("Remove from this board (its data stays on the host)")
+                    .aria_label(format!("Remove {}", host.name))
                     .icon(Icon::Trash2, 13.)
                     .on_click({
                         let (this, id, name) = (this.clone(), id.clone(), name.clone());
@@ -330,7 +295,16 @@ impl SettingsPage {
                     .into_any_element(),
             );
         }
-        card()
+        div()
+            .relative()
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("class", "rounded-xl border border-line")
+                    .attr("data-host", host.id.clone()),
+            ))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme::line())
             .flex()
             .items_center()
             .gap(px(12.))
@@ -343,7 +317,7 @@ impl SettingsPage {
                     .flex_1()
                     .child(name)
                     .child(super::parts::facts(facts))
-                    .children(host_version(board, host, 2.))
+                    .children(self.host_version_line(board, host, 2., cx))
                     .children(
                         rename_action
                             .error
@@ -666,13 +640,16 @@ impl SettingsPage {
                                 }
                             })
                             .label(if busy { "Searching…" } else { "Search again" })
-                            .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |p, cx| {
-                                    if let Some(h) = p.client.board().get().local_host_id {
-                                        p.refresh(&h, "hub.hosts.discover");
-                                    }
-                                    cx.notify();
-                                });
+                            .on_click({
+                                let this = this.clone();
+                                move |_, _, cx| {
+                                    let _ = this.update(cx, |p, cx| {
+                                        if let Some(h) = p.client.board().get().local_host_id {
+                                            p.refresh(&h, "hub.hosts.discover");
+                                        }
+                                        cx.notify();
+                                    });
+                                }
                             }),
                     ),
             )
@@ -696,7 +673,10 @@ impl SettingsPage {
                         if let Some(v) = h["version"].as_str() {
                             line.push_str(&format!(" · v{v}"));
                         }
+                        let name = h["name"].as_str().unwrap_or_default().to_string();
                         div()
+                            .relative()
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)))
                             .flex()
                             .items_center()
                             .gap(px(12.))
@@ -706,12 +686,29 @@ impl SettingsPage {
                             .py(px(8.))
                             .child(
                                 div()
+                                    .relative()
+                                    .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)))
                                     .min_w_0()
                                     .flex_1()
-                                    .child(div().text_px(12.5).medium().child(h["name"].as_str().unwrap_or_default().to_string()))
+                                    .child(
+                                        div()
+                                            .text_px(12.5)
+                                            .medium()
+                                            .child(name.clone())
+                                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).text(name)),
+                                    )
                                     .child(super::parts::facts(line)),
                             )
-                            .child(Button::new(SharedString::from(format!("link-{}", h["url"]))).small().label("Link"))
+                            .child({
+                                let url = h["url"].as_str().unwrap_or_default().to_string();
+                                let this = this.clone();
+                                Button::new(SharedString::from(format!("link-{}", h["url"]))).small().label("Link").on_click(
+                                    move |_, window, cx| {
+                                        let url = url.clone();
+                                        let _ = this.update(cx, |p, cx| p.open_add_host(Some(url), window, cx));
+                                    },
+                                )
+                            })
                     })))
                 }
             })

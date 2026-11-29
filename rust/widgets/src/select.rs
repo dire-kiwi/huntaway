@@ -403,12 +403,14 @@ impl RenderOnce for Select {
                     .child(div().truncate().child(crate::a11y::text(
                         shown.map(|i| options[i].label.clone()).unwrap_or_default(),
                     )))
+                    // As the React page's `<span data-text>`s: no text of their own (a check reads the button's as
+                    // the picked label alone).
                     .children(options.iter().map(|o| {
                         div()
                             .h_0()
                             .overflow_hidden()
-                            // Unseen, and not the button's text (`innerText` is the picked one's).
                             .child(o.label.clone())
+                            .a11y(Node::new(Role::Text).attr("data-text", o.label.clone()))
                     })),
             )
             .child(icon(Icon::ChevronDown, 13., theme::alpha(chevron, 0.6)));

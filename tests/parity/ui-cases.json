@@ -2150,7 +2150,8 @@
       "touch": true,
       "threshold": 2.5,
       "outside": 0.2,
-      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Experiments. Measured 1.97%, 0.12% outside"
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Experiments. Measured 1.97%, 0.12% outside The new-UI switch is masked as on the desktop case: on in GPUI, off in React, by design.",
+      "mask": ["section div.mt-5 > div:last-child [role=switch] > span"]
     },
     {
       "name": "plugin.docs.phone",

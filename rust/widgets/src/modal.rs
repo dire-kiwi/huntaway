@@ -15,7 +15,7 @@ use gpui::{
 use smallvec::SmallVec;
 
 use crate::a11y::{A11yExt as _, Node, Role};
-use crate::controls::{Button, IconButton, IntoLabel};
+use crate::controls::{Button, IconButton};
 use crate::text::TextStyles;
 use crate::theme::{self, black, tw};
 use crate::{Icon, focus};
@@ -33,8 +33,36 @@ struct ModalState {
     before: Option<FocusHandle>,
     /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
     pressed: bool,
-    /// The body's scroll, which its accessibility node follows.
-    body: gpui::ScrollHandle,
+    /// Its body's scroll, which the accessibility mirror's scroller follows.
+    scroll: gpui::ScrollHandle,
+    _open: Open,
+}
+
+thread_local! {
+    static OPEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a dialog as open while it's kept: a [`Modal`]'s state while it's drawn, and a dialog's own entity (a
+/// [`ConfirmModal`], or one that draws a [`Modal`]) from when it's made, before it's drawn.
+pub struct Open;
+
+impl Open {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        OPEN.with(|n| n.set(n.get() + 1));
+        Open
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.with(|n| n.set(n.get().saturating_sub(1)));
+    }
+}
+
+/// Whether a dialog is open (as `[data-modal]` on the React page): a press outside a panel then is the dialog's.
+pub fn any_open() -> bool {
+    OPEN.with(|n| n.get() > 0)
 }
 
 /// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
@@ -42,6 +70,8 @@ struct ModalState {
 pub struct Modal {
     id: ElementId,
     title: AnyElement,
+    /// The title's words, when it's text: the heading's text in the accessibility mirror.
+    title_text: Option<SharedString>,
     on_close: Handler,
     on_submit: Option<Handler>,
     max_width: f32,
@@ -53,12 +83,14 @@ pub struct Modal {
 impl Modal {
     pub fn new(
         id: impl Into<ElementId>,
-        title: impl IntoLabel,
+        title: impl crate::controls::IntoLabel,
         on_close: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
+        let (title, title_text) = title.into_label();
         Self {
             id: id.into(),
-            title: title.into_label(),
+            title,
+            title_text,
             on_close: Rc::new(on_close),
             on_submit: None,
             max_width: 512.,
@@ -113,11 +145,12 @@ impl RenderOnce for Modal {
                 focus,
                 before,
                 pressed: false,
-                body: gpui::ScrollHandle::new(),
+                scroll: gpui::ScrollHandle::new(),
+                _open: Open::new(),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
-        let body_scroll = state.read(cx).body.clone();
+        let scroll = state.read(cx).scroll.clone();
         let narrow = crate::narrow(window);
         let viewport = window.viewport_size();
         // Closing gives the focus back to what had it before the dialog (if it's still there), as it was in the dialog.
@@ -180,11 +213,11 @@ impl RenderOnce for Modal {
                     .px(px(16.))
                     .py(px(12.))
                     .child(
-                        div()
-                            .text_px(14.)
-                            .semibold()
-                            .child(self.title)
-                            .a11y(Node::new(Role::Heading(2)).attr("id", title_id.clone())),
+                        div().text_px(14.).semibold().child(self.title).a11y(
+                            Node::new(Role::Heading(2))
+                                .attr("id", title_id.clone())
+                                .map_text(self.title_text.clone()),
+                        ),
                     )
                     .child(
                         div().when(narrow, |d| d.mr(px(-4.))).child(
@@ -198,9 +231,14 @@ impl RenderOnce for Modal {
             .child(
                 div()
                     .id("dialog-body")
+                    .child(crate::a11y::open(
+                        Node::new(Role::Generic)
+                            .attr("class", "overflow-y-auto")
+                            .scroll_handle(&scroll),
+                    ))
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&body_scroll)
+                    .track_scroll(&scroll)
                     .child(
                         div()
                             .p(px(if narrow { 12. } else { 16. }))
@@ -209,7 +247,7 @@ impl RenderOnce for Modal {
                             })
                             .children(self.children),
                     )
-                    .a11y(Node::new(Role::Generic).scroller(&body_scroll)),
+                    .child(crate::a11y::close_scroller()),
             )
             .children(self.footer.map(|(f, _)| {
                 div()
@@ -264,7 +302,14 @@ impl RenderOnce for Modal {
 
 /// A dialog's buttons, with the error above them (`ModalFooter`).
 pub fn modal_footer() -> gpui::Div {
-    div().flex().flex_col().gap(px(12.))
+    div()
+        .relative()
+        .child(crate::a11y::open(
+            Node::new(Role::Generic).attr("class", "space-y-3"),
+        ))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
 }
 
 /// A red box with an error in it (`ErrorBox`).
@@ -294,6 +339,7 @@ pub struct ConfirmModal {
     busy: bool,
     error: Option<String>,
     task: Option<Task<()>>,
+    _open: Open,
 }
 
 impl ConfirmModal {
@@ -315,9 +361,15 @@ impl ConfirmModal {
             busy: false,
             error: None,
             task: None,
+            _open: Open::new(),
         }
     }
 
+    /// `max-w-lg` (512) and the like, for a body that needs the room.
+    pub fn wide(mut self, max_width: f32) -> Self {
+        self.max_width = max_width;
+        self
+    }
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self

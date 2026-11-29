@@ -18,11 +18,16 @@ impl KeyValue for LocalStorage {
     }
 
     fn set(&self, key: &str, value: Option<&str>) {
-        let Some(s) = storage() else { return };
-        let _ = match value {
+        self.try_set(key, value);
+    }
+
+    fn try_set(&self, key: &str, value: Option<&str>) -> bool {
+        let Some(s) = storage() else { return false };
+        match value {
             Some(v) => s.set_item(key, v),
             None => s.remove_item(key),
-        };
+        }
+        .is_ok()
     }
 }
 

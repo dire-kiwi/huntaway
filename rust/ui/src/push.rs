@@ -148,6 +148,24 @@ pub trait PushHost {
     fn unsubscribe(&self) -> LocalBoxFuture<'static, Result<(), String>>;
     /// Shows a system notification (Try it).
     fn show_notification(&self, title: &str, body: &str);
+    /// Shows a task's notification (the notifier's), `on_click` when it's clicked (after the window is focused); what
+    /// closes it, or None where none was shown.
+    fn show_task_notification(
+        &self,
+        _title: &str,
+        _body: &str,
+        _on_click: Box<dyn Fn()>,
+    ) -> Option<Rc<dyn Fn()>> {
+        None
+    }
+    /// Whether this tab is the one that notifies, of all of the browser's tabs on this board.
+    fn leading(&self) -> bool {
+        true
+    }
+    /// Whether the page is shown and has the focus.
+    fn focused(&self) -> bool {
+        true
+    }
 }
 
 struct Host(Rc<dyn PushHost>);

@@ -254,6 +254,11 @@ impl ThreadView {
         !self.entries.iter().any(Entry::in_column)
     }
 
+    /// Whether it has anything to show (a thread with no items shows its task's notice, as Thread.tsx's `empty`).
+    pub fn has_items(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
     /// The task, once the board has it.
     pub fn task(&self) -> Option<&Arc<Task>> {
         self.task.as_ref()
@@ -785,7 +790,13 @@ fn open_link(target: &LinkTarget, cx: &mut App) {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // `data-thread` as Thread.tsx's root has it once the thread is loaded.
+        let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
+        if self.thread.snap.is_some() {
+            node = node.attr("data-thread", "items");
+        }
         let root = huntaway_widgets::text::page(div())
+            .child(huntaway_a11y::open(node))
             .size_full()
             .flex()
             .flex_col()
@@ -834,27 +845,45 @@ impl Render for ThreadView {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(
-                        div()
-                            .flex_1()
-                            .h_full()
-                            .min_w_0()
-                            .child(
-                                list(
-                                    state.clone(),
-                                    cx.processor(|this, ix, window, cx| {
-                                        this.render_entry(ix, window, cx)
-                                    }),
-                                )
-                                .size_full(),
+                    .child({
+                        // The mirror's scroller (Thread.tsx's `data-autoscroll` one): its content as tall as the
+                        // list's, scrolled as the list is, and a scroll from the page scrolls the list.
+                        let to = state.clone();
+                        let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .attr("data-autoscroll", "")
+                            .attr("class", "overflow-y-auto")
+                            .scroller(0., offset, 0., viewport + max)
+                            .handler(move |r, window, _| {
+                                if let huntaway_a11y::Request::Scroll { y, .. } = r {
+                                    // A scroll to where it is already doesn't stop it following its end; one that
+                                    // leaves its end in sight (a check scrolling the latest card into view) follows it
+                                    // still, as the page's thread stays pinned.
+                                    let now = -f32::from(to.scroll_px_offset_for_scrollbar().y);
+                                    if (now - y).abs() < 1. {
+                                        return;
+                                    }
+                                    to.set_offset_from_scrollbar(gpui::point(px(0.), px(-y)));
+                                    let max = f32::from(to.max_offset_for_scrollbar().y);
+                                    let shown =
+                                        f32::from(to.viewport_bounds().size.height).max(80.);
+                                    if max - y < shown {
+                                        to.set_follow_mode(gpui::FollowMode::Tail);
+                                    }
+                                    window.refresh();
+                                }
+                            });
+                        huntaway_a11y::A11yExt::a11y(
+                            list(
+                                state,
+                                cx.processor(|this, ix, window, cx| {
+                                    this.render_entry(ix, window, cx)
+                                }),
                             )
-                            // The rows scroll in the mirror as here, so a row out of sight is a row, as the page's is.
-                            .a11y(
-                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
-                                    .attr("data-autoscroll", "")
-                                    .list_scroller(&state),
-                            ),
-                    )
+                            .flex_1()
+                            .h_full(),
+                            node,
+                        )
+                    })
                     .when_some(thumb, |d, (top, height)| {
                         d.child(
                             div()

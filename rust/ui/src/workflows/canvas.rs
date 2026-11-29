@@ -563,7 +563,7 @@ impl WorkflowEditor {
             .a11y(
                 Node::new(Role::Generic)
                     .attr("data-testid", "workflow-viewport")
-                    .scroller(&self.canvas_scroll),
+                    .scroll_handle(&self.canvas_scroll),
             )
             .into_any_element()
     }

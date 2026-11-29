@@ -19,11 +19,11 @@ use super::SettingsPage;
 /// A field's hint with `<code>` in it, all in the hint's faint colour.
 fn hint_code(parts: &[(bool, &str)]) -> gpui::AnyElement {
     div()
-        .child(huntaway_widgets::text::with_code(
+        .child(huntaway_a11y::styled(huntaway_widgets::text::with_code(
             parts,
             theme::faint(),
             theme::faint(),
-        ))
+        )))
         .into_any_element()
 }
 
@@ -157,15 +157,31 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_scoped_tool_dialog(host, None, which, window, cx)
+    }
+
+    /// A skill's or server's dialog for `project`'s own (its Skills and MCP tab), or the host's global ones.
+    pub fn open_scoped_tool_dialog(
+        &mut self,
+        host: String,
+        project: Option<String>,
+        which: ToolDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let page = cx.entity().downgrade();
         let client = self.client.clone();
         self.dialog = Some(match which {
-            ToolDialog::Skill(item) => super::Dialog::Skill(
-                cx.new(|cx| SkillForm::new(client, page, host, item.as_ref(), window, cx)),
-            ),
-            ToolDialog::Server(item) => super::Dialog::Server(
-                cx.new(|cx| ServerForm::new(client, page, host, item.as_ref(), window, cx)),
-            ),
+            ToolDialog::Skill(item) => super::Dialog::Skill(cx.new(|cx| {
+                let mut f = SkillForm::new(client, page, host, item.as_ref(), window, cx);
+                f.project_id = project;
+                f
+            })),
+            ToolDialog::Server(item) => super::Dialog::Server(cx.new(|cx| {
+                let mut f = ServerForm::new(client, page, host, item.as_ref(), window, cx);
+                f.project_id = project;
+                f
+            })),
             ToolDialog::Source => {
                 super::Dialog::Source(cx.new(|cx| SourceForm::new(client, page, host, window, cx)))
             }
@@ -181,6 +197,8 @@ pub struct SkillForm {
     client: huntaway_client::Client,
     page: WeakEntity<SettingsPage>,
     host: String,
+    /// A project's own skill (its Skills and MCP tab), else the host's global one.
+    pub project_id: Option<String>,
     /// The skill's id and name, when it's one to change.
     skill: Option<(String, String)>,
     content: Entity<TextInput>,
@@ -208,6 +226,7 @@ impl SkillForm {
             client,
             page,
             host,
+            project_id: None,
             skill: skill.map(|s| {
                 (
                     s["id"].as_str().unwrap_or_default().to_owned(),
@@ -228,11 +247,11 @@ impl SkillForm {
         let (method, payload) = match &self.skill {
             Some((id, _)) => (
                 "agentTools.updateSkill",
-                json!({"project_id": null, "id": id, "skill": {"content": content}}),
+                json!({"project_id": self.project_id, "id": id, "skill": {"content": content}}),
             ),
             None => (
                 "agentTools.addSkill",
-                json!({"project_id": null, "skill": {"content": content}}),
+                json!({"project_id": self.project_id, "skill": {"content": content}}),
             ),
         };
         self.busy = true;
@@ -425,6 +444,8 @@ pub struct ServerForm {
     client: huntaway_client::Client,
     page: WeakEntity<SettingsPage>,
     host: String,
+    /// A project's own server, else the host's global one.
+    pub project_id: Option<String>,
     server: Option<(String, String)>,
     name: Entity<TextInput>,
     kind: String,
@@ -483,6 +504,7 @@ impl ServerForm {
             client,
             page,
             host,
+            project_id: None,
             server: server.map(|s| {
                 (
                     s["id"].as_str().unwrap_or_default().to_owned(),
@@ -574,11 +596,11 @@ impl ServerForm {
         let (method, payload) = match &self.server {
             Some((id, _)) => (
                 "agentTools.updateServer",
-                json!({"project_id": null, "id": id, "server": body}),
+                json!({"project_id": self.project_id, "id": id, "server": body}),
             ),
             None => (
                 "agentTools.addServer",
-                json!({"project_id": null, "server": body}),
+                json!({"project_id": self.project_id, "server": body}),
             ),
         };
         self.busy = true;

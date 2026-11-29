@@ -797,7 +797,19 @@ impl Render for TaskView {
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
-        let width = self.root.get().map(|b| f32::from(b.size.width));
+        // Before it's been laid out, the width its frame gives it (frame.rs's dialog: `inset-x-10` at most 1400 wide), so
+        // its first frame isn't laid out for a width it hasn't (React's comes from its ResizeObserver before paint).
+        let width = self
+            .root
+            .get()
+            .map(|b| f32::from(b.size.width))
+            .or_else(|| {
+                let vw = f32::from(window.viewport_size().width);
+                matches!(self.mode, Mode::Expanded | Mode::Modal).then(|| {
+                    let inset = if vw >= 768. { 40. } else { 12. };
+                    (vw - 2. * inset).min(1400.) - 2.
+                })
+            });
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
         let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
@@ -827,7 +839,10 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = self.header(&f, window, cx);
+        let header = huntaway_a11y::A11yExt::a11y(
+            self.header(&f, window, cx),
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
+        );
         let body = self.body(&f, window, cx);
         div()
             .relative()
@@ -1102,7 +1117,7 @@ impl TaskView {
                 .text_px(11.5)
                 .line_height(px(17.25))
                 .text_color(theme::tw::red_400())
-                .child(div().min_w_0().flex_1().child(e))
+                .child(div().min_w_0().flex_1().child(huntaway_a11y::text(e)))
                 .child(
                     IconButton::new("dismiss", Icon::X, 12.)
                         .title("Dismiss")
@@ -1745,14 +1760,15 @@ impl TaskView {
             && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
         let main = self.main_area(f, window, cx);
         let mut body = div().flex().min_h_0().flex_1();
-        body = body.child(
+        body = body.child(huntaway_a11y::A11yExt::a11y(
             div()
                 .min_w_0()
                 .flex_1()
                 .h_full()
                 .when(pane && !f.wide, |d| d.hidden())
                 .child(main),
-        );
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Main),
+        ));
         // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
         if self.desktop {
             let key = format!("{}:{}", task.host_id, task.id);

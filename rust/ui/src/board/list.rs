@@ -13,6 +13,7 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{TaskBoard, status_color};
 use crate::model::{self, BoardTasks, HTask, SortKey, ws};
 use crate::parts::{icon, text};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 fn rows(
     items: &[HTask],
@@ -77,9 +78,15 @@ fn heading(
     count: usize,
     open: bool,
     ring: bool,
+    title: Option<&'static str>,
 ) -> gpui::Stateful<gpui::Div> {
+    let mut node = Node::new(Role::Button);
+    if let Some(t) = title {
+        node = node.title(t);
+    }
     div()
         .id(id)
+        .child(huntaway_a11y::open(node))
         .flex()
         .items_center()
         .gap(px(8.))
@@ -98,7 +105,11 @@ fn heading(
             theme::faint(),
         ))
         .child(icon_el)
-        .child(text(13., 19.5).child(huntaway_a11y::text(label)))
+        .child(
+            text(13., 19.5)
+                .child(label)
+                .a11y(Node::new(Role::Heading(2)).text(label)),
+        )
         .child(
             text(12., 18.)
                 .text_color(theme::faint())
@@ -182,6 +193,7 @@ pub fn list_view(
                                 items.len(),
                                 open,
                                 !open && hot,
+                                None,
                             )
                             .on_click(cx.listener(
                                 move |b, _, _, cx| {
@@ -201,6 +213,10 @@ pub fn list_view(
                             d.child(
                                 div()
                                     .id(SharedString::from(format!("list-new-{}", s.as_str())))
+                                    .child(huntaway_a11y::open(
+                                        Node::new(Role::Button)
+                                            .title(format!("New task in {label}")),
+                                    ))
                                     .on_click(cx.listener(move |b, _, window, cx| {
                                         b.new_task_in(s, window, cx)
                                     }))
@@ -234,6 +250,11 @@ pub fn list_view(
                         d.child(rows(items, &env, Some(s), b, hot, manual, window))
                     }
                 })
+                .a11y(
+                    Node::new(Role::Region)
+                        .key(format!("section:{}", s.as_str()))
+                        .attr("data-status", s.as_str()),
+                )
                 .into_any_element()
         })
         .collect();
@@ -256,6 +277,7 @@ pub fn list_view(
                             tasks.shown_archived.len(),
                             archived_open,
                             false,
+                            Some("Tasks done for two days or more"),
                         )
                         .on_click(
                             cx.listener(move |b, _, _, cx| b.set_archived_open(!archived_open, cx)),
@@ -284,12 +306,28 @@ pub fn list_view(
                     ))
                 }
             })
+            .a11y(
+                Node::new(Role::Region)
+                    .key("archived-tasks")
+                    .attr("id", "archived-tasks"),
+            )
     });
+    // The list's first child is its mirror node's marker.
+    let to = sections.len() + 1;
+    if b.to_archived.take() {
+        b.list_scroll.scroll_to_top_of_item(to);
+    }
     div()
         .id("list-view")
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
+        .track_scroll(&b.list_scroll)
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic)
+                .attr("class", "overflow-y-auto")
+                .scroll_handle(&b.list_scroll),
+        ))
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {
@@ -297,13 +335,11 @@ pub fn list_view(
                 b.drag_left(cx);
             }),
         )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(20.))
-                .p(px(if env.narrow { 12. } else { 24. }))
-                .children(sections)
-                .children(archived),
-        )
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .p(px(if env.narrow { 12. } else { 24. }))
+        .children(sections.into_iter().map(|s| div().flex_none().child(s)))
+        .children(archived.map(|a| div().flex_none().child(a)))
+        .child(huntaway_a11y::close_scroller())
 }

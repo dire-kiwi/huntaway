@@ -13,11 +13,12 @@
 
 pub mod card;
 pub mod column;
+pub mod dialogs;
 pub mod lasso;
 pub mod list;
 pub mod toolbar;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
@@ -57,6 +58,8 @@ pub enum BinShown {
     Closed,
     Hover,
     Pinned,
+    /// A task dragged over its label opened it: it closes as the drag ends (`Bin`'s `over`).
+    Dragged,
 }
 
 /// The lasso being drawn: its points (window positions), what was picked before, and whether it adds to that.
@@ -89,7 +92,20 @@ pub struct TaskBoard {
     pub merge_button: Measured,
     pub reminders_popover: Measured,
     pub merge_popover: Measured,
+    /// Where a press outside a pinned bin's popover was: let go there, it's a click, which closes it (a drag isn't).
+    pub bin_press: Option<Point<Pixels>>,
     pub tabs_scroll: gpui::ScrollHandle,
+    /// The list view's scroller, and whether it is to go to the archived tasks once drawn (`toggleArchived`'s scroll).
+    pub list_scroll: gpui::ScrollHandle,
+    /// The search's hits and the Filter menu, which scroll (the mirror's scrollers).
+    pub hits_scroll: gpui::ScrollHandle,
+    pub filter_scroll: gpui::ScrollHandle,
+    /// The kanban board's sideways scroller, and each column's list of cards: the mirror's scrollers follow them.
+    pub kanban_scroll: gpui::ScrollHandle,
+    /// The narrow layout's column whose tab the tabs were last scrolled to (`scrollIntoView` as the column changes).
+    pub tabs_at: std::cell::Cell<Option<Status>>,
+    pub column_scrolls: std::cell::RefCell<HashMap<Status, gpui::ScrollHandle>>,
+    pub to_archived: std::cell::Cell<bool>,
     /// The narrow layout's swipe between columns under way: how far the finger has gone across, and down.
     pub swipe: Option<(f32, f32)>,
     pub drop_target: Option<DropTarget>,
@@ -98,9 +114,11 @@ pub struct TaskBoard {
     pub drop_err: Option<String>,
     pub lasso: Option<Lasso>,
     pub confirm: Option<Entity<ConfirmModal>>,
+    /// A card menu's dialog: a reminder's time, a title, another project (dialogs.rs).
+    pub dialog: Option<gpui::AnyView>,
     /// Where each card was drawn (`card:<id>`) and each column (`column:<status>`).
     pub places: Places,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -159,13 +177,22 @@ impl TaskBoard {
             merge_button: Measured::default(),
             reminders_popover: Measured::default(),
             merge_popover: Measured::default(),
+            bin_press: None,
             tabs_scroll: gpui::ScrollHandle::new(),
+            list_scroll: gpui::ScrollHandle::new(),
+            hits_scroll: gpui::ScrollHandle::new(),
+            filter_scroll: gpui::ScrollHandle::new(),
+            kanban_scroll: gpui::ScrollHandle::new(),
+            tabs_at: std::cell::Cell::new(None),
+            column_scrolls: Default::default(),
+            to_archived: std::cell::Cell::new(false),
             swipe: None,
             drop_target: None,
             dragging: None,
             drop_err: None,
             lasso: None,
             confirm: None,
+            dialog: None,
             places: Places::default(),
             focus: cx.focus_handle(),
             _subscriptions: subs,
@@ -173,6 +200,15 @@ impl TaskBoard {
     }
 
     // ---- what it keeps in the browser ------------------------------------------------------------------------------
+
+    /// Column `s`'s list of cards' scroller.
+    pub fn column_scroll(&self, s: Status) -> gpui::ScrollHandle {
+        self.column_scrolls
+            .borrow_mut()
+            .entry(s)
+            .or_default()
+            .clone()
+    }
 
     pub fn view(&self, cx: &App) -> View {
         View::parse(BOARD_VIEW.get(&self.app.read(cx).store).as_deref())
@@ -237,6 +273,7 @@ impl TaskBoard {
     /// From the Done column's archived button: the list view with Archived open.
     pub fn show_archived(&mut self, cx: &mut Context<Self>) {
         self.set_archived_open(true, cx);
+        self.to_archived.set(true);
         self.set_view(View::List, cx);
     }
 
@@ -467,7 +504,7 @@ impl TaskBoard {
             snooze,
         );
         // G2.3/G2.4 hook: a profile's board shows the pen tab picked, and a gathered stack's levels as its one card.
-        if let (Some(e), BoardKind::Profile { .. }) = (&app.extras, &self.kind) {
+        if let Some(e) = &app.extras {
             let e = e.read(cx);
             for list in tasks.shown.values_mut() {
                 list.retain(|t| e.shows_in_columns(&t.id));
@@ -480,10 +517,7 @@ impl TaskBoard {
 
     /// G2.3/G2.4's state, on a profile's board.
     pub fn extras(&self, cx: &App) -> Option<Entity<crate::extras::Extras>> {
-        match self.kind {
-            BoardKind::Profile { .. } => self.app.read(cx).extras.clone(),
-            _ => None,
-        }
+        self.app.read(cx).extras.clone()
     }
 
     /// Opens New task's dialog for a task in column `s` (G2.3/G2.4 hook).
@@ -540,6 +574,7 @@ impl TaskBoard {
             .filter(|t| t.status == status)
             .and_then(|t| t.before);
         self.dragging = None;
+        self.end_bin_drag();
         let Some(task) = self.task(&d.id, cx) else {
             cx.notify();
             return;
@@ -773,10 +808,11 @@ impl TaskBoard {
             return;
         };
         let (host, id) = (task.host_id.to_string(), task.id.clone());
+        let saving = client.save_marks(&host, &id, patch);
         cx.spawn(async move |this, cx| {
-            if let Err(e) = client.save_marks(&host, &id, patch).await {
+            if let Err(e) = saving.await {
                 let _ = this.update(cx, |b, cx| {
-                    b.drop_err = Some(crate::app::error_text(&e));
+                    b.drop_err = crate::task::model::error_text(&e);
                     cx.notify();
                 });
             }
@@ -832,7 +868,7 @@ impl TaskBoard {
 
     // ---- menus -------------------------------------------------------------------------------------------------------
 
-    fn show_menu(
+    pub(crate) fn show_menu(
         &mut self,
         at: Point<Pixels>,
         title: Option<SharedString>,
@@ -915,6 +951,37 @@ impl TaskBoard {
         } else {
             (key, vec![MenuItem::new("Move to").submenu(moves), star])
         };
+        // Its reminder, its pen, its title, another project (taskBoard/Menus.tsx's order).
+        items.push(self.reminder_menu(&task, window, cx));
+        if let Some(e) = self.extras(cx) {
+            let picked: Vec<String> = self.app.read(cx).picked.iter().cloned().collect();
+            let pen = crate::pens::card_menu(&e, &task, &picked, cx);
+            if !pen.is_empty() {
+                items.push(
+                    MenuItem::new("Pen")
+                        .checked(task.pen_id.is_some())
+                        .submenu(pen),
+                );
+            }
+        }
+        {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Set title…")
+                    .divider()
+                    .on_select(move |window, cx| {
+                        let t = t.clone();
+                        view.update(cx, |b, cx| b.open_title(t, window, cx))
+                    }),
+            );
+        }
+        if dialogs::movable(&task) {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(MenuItem::new("Move to project…").on_select(move |_, cx| {
+                let t = t.clone();
+                view.update(cx, |b, cx| b.open_move(t, cx))
+            }));
+        }
         // The tasks made from its prompt, compared (R7.14).
         let siblings = crate::sets::fanout_of(self.app.read(cx).board.tasks.values(), &task).len();
         if siblings > 1 {
@@ -924,7 +991,91 @@ impl TaskBoard {
                     .on_select(move |_, cx| app.read(cx).router.open_compare(&id)),
             );
         }
+        // The assistant lasts: it can't be deleted.
+        if !model::is_assistants(&task) {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Delete…")
+                    .divider()
+                    .danger()
+                    .on_select(move |_, cx| {
+                        let t = t.clone();
+                        view.update(cx, |b, cx| b.open_delete(t, cx))
+                    }),
+            );
+        }
         self.show_menu(at, Some(title.into()), items, window, cx);
+    }
+
+    fn close_dialog(&mut self, cx: &mut Context<Self>) {
+        self.dialog = None;
+        cx.notify();
+    }
+
+    /// A card menu's Remind me → At…: the time and what for.
+    pub fn pick_reminder(&mut self, task: &HTask, window: &mut Window, cx: &mut Context<Self>) {
+        let (client, now) = (self.app.read(cx).client.clone(), self.app.read(cx).now());
+        let view = cx.entity();
+        let task = task.clone();
+        let d = cx.new(|cx| {
+            dialogs::ReminderDialog::new(
+                task,
+                client,
+                now,
+                move |_, cx| view.update(cx, |b, cx| b.close_dialog(cx)),
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Set title….
+    pub fn open_title(&mut self, task: HTask, window: &mut Window, cx: &mut Context<Self>) {
+        let client = self.app.read(cx).client.clone();
+        let view = cx.entity();
+        let d = cx.new(|cx| {
+            dialogs::TitleDialog::new(
+                task,
+                client,
+                move |_, cx| view.update(cx, |b, cx| b.close_dialog(cx)),
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Move to project….
+    pub fn open_move(&mut self, task: HTask, cx: &mut Context<Self>) {
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        let router = Some(self.app.read(cx).router.clone());
+        let view = cx.entity();
+        let d = cx.new(|_| {
+            dialogs::MoveTaskDialog::new(task, client, router, move |_, cx| {
+                view.update(cx, |b, cx| b.close_dialog(cx))
+            })
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Delete…: asked, then deleted, closing what showed it over the board.
+    pub fn open_delete(&mut self, task: HTask, cx: &mut Context<Self>) {
+        let view = cx.entity();
+        let modal = dialogs::delete_dialog(
+            &task,
+            &self.app,
+            dialogs::Leave::Board,
+            move |_, cx| view.update(cx, |b, cx| b.close_confirm(cx)),
+            cx,
+        );
+        self.confirm = Some(modal);
+        cx.notify();
     }
 
     /// The Sort button's menu (`SortMenu`).
@@ -1105,11 +1256,11 @@ impl TaskBoard {
                         .min_w_0()
                         .truncate()
                         .text_color(theme::faint())
-                        .child(if n == 0 {
+                        .child(huntaway_a11y::text(if n == 0 {
                             format!("{hosts}No projects yet")
                         } else {
                             format!("{hosts}{n} project{}", if n == 1 { "" } else { "s" })
-                        })
+                        }))
                         .into_any_element(),
                 )
             }
@@ -1155,6 +1306,9 @@ impl TaskBoard {
             || matches!(&self.kind, BoardKind::Profile { name, .. }
                 if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some());
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Banner,
+            )))
             .flex()
             .flex_none()
             .items_center()
@@ -1352,6 +1506,9 @@ impl Render for TaskBoard {
         } else {
             None
         };
+        let lanes = extras
+            .as_ref()
+            .and_then(|e| crate::lanes::lanes(e, cx).map(|l| (e.clone(), l)));
         let body: AnyElement = match view {
             View::Triage => div()
                 .p(px(32.))
@@ -1363,7 +1520,18 @@ impl Render for TaskBoard {
             // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
                 .as_ref()
-                .and_then(|e| crate::extras::graph(e, px(width), window, cx))
+                .and_then(|e| {
+                    // Every task shown, in the order of the statuses (`shownTasks`).
+                    let mut shown: Vec<HTask> = tasks
+                        .shown_statuses
+                        .iter()
+                        .flat_map(|s| tasks.shown(*s).iter().cloned())
+                        .collect();
+                    if self.query.shows_status(Status::Done) {
+                        shown.extend(tasks.shown_archived.iter().cloned());
+                    }
+                    crate::extras::graph(e, shown, &env, px(width), window, cx)
+                })
                 .unwrap_or_else(|| {
                     div()
                         .p(px(32.))
@@ -1373,6 +1541,15 @@ impl Render for TaskBoard {
                         ))
                         .into_any_element()
                 }),
+            // G2.3 hook: the Active and Inactive views' rows of pens (lanes.rs).
+            View::List if lanes.is_some() => {
+                let (e, l) = lanes.as_ref().expect("lanes");
+                crate::lanes::list_lanes(e, l, &tasks, &env, true, window, cx)
+            }
+            View::Board if lanes.is_some() && !narrow => {
+                let (e, l) = lanes.as_ref().expect("lanes");
+                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, cx)
+            }
             View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
             View::Board if narrow => {
                 column::narrow_columns(self, &tasks, &env, window, cx).into_any_element()
@@ -1384,7 +1561,8 @@ impl Render for TaskBoard {
         let confirm = self.confirm.clone();
         // G2.3/G2.4 hook: the pens' tab bar, and the dialogs over the board (New task, a pen's name).
         let pen_bar = match (&extras, &self.kind) {
-            (Some(e), _) => Some(crate::pens::tab_bar(e, window, cx)),
+            (Some(e), BoardKind::Profile { .. }) => Some(crate::pens::tab_bar(e, window, cx)),
+            (Some(_), _) => None,
             (None, BoardKind::Profile { .. }) => {
                 Some(pen_tabs(tasks.total - tasks.archived.len(), narrow).into_any_element())
             }
@@ -1401,6 +1579,7 @@ impl Render for TaskBoard {
         div()
             .id("task-board")
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|b, e: &gpui::KeyDownEvent, _, cx| b.bins_key(e, cx)))
             .relative()
             .flex()
             .flex_col()
@@ -1408,7 +1587,13 @@ impl Render for TaskBoard {
             .min_h_0()
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|b, e: &gpui::MouseDownEvent, _, cx| b.lasso_down(e, cx)),
+                cx.listener(|b, e: &gpui::MouseDownEvent, window, cx| {
+                    // The lasso's picks are the board's, which Escape lets go: it takes the keyboard.
+                    if e.modifiers.control {
+                        window.focus(&b.focus, cx);
+                    }
+                    b.lasso_down(e, cx)
+                }),
             )
             .on_mouse_move(cx.listener(|b, e: &gpui::MouseMoveEvent, _, cx| b.lasso_move(e, cx)))
             .on_mouse_up(
@@ -1417,6 +1602,12 @@ impl Render for TaskBoard {
             )
             .child(header)
             .children(pen_bar)
+            // G2.3 hook: why a change of pens failed.
+            .children(
+                extras
+                    .as_ref()
+                    .and_then(|e| crate::pens::error_bar(e, narrow, cx)),
+            )
             .children(filter_bar)
             .when_some(self.drop_err.clone(), |d, err| {
                 d.child(
@@ -1446,12 +1637,13 @@ impl Render for TaskBoard {
             .child(body)
             .children(toolbar::overlays(self, &tasks, &env, window, cx))
             .children(lasso::lasso_path(self))
-            .children(lasso::selection_bar(picked, narrow, self.app.clone()))
+            .children(lasso::selection_bar(picked, narrow, self.app.clone(), cx))
             .children(
                 menu.as_ref()
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
             .children(confirm)
+            .children(self.dialog.clone())
             .children(extra_overlays)
     }
 }

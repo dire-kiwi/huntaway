@@ -52,6 +52,8 @@ pub struct Draft {
     pub sending: usize,
     pub send_err: Option<String>,
     pub unqueue_err: Option<String>,
+    /// The page's storage refused the draft (full): it's kept on the page only, and the composer says so.
+    pub unsaved: bool,
 }
 
 /// The task's draft, read from `store` the first time it's asked for on this page.
@@ -73,6 +75,7 @@ pub fn draft_of(host: &str, task_id: &str, store: &Store, cx: &mut App) -> Entit
         sending: 0,
         send_err: None,
         unqueue_err: None,
+        unsaved: false,
     });
     DRAFTS.with(|m| m.borrow_mut().insert(key, draft.clone()));
     draft
@@ -135,18 +138,18 @@ pub fn fetch_image(
 }
 
 impl Draft {
-    /// Keeps the draft in the page's storage (none when it's empty).
-    fn save(&self) {
+    /// Keeps the draft in the page's storage (none when it's empty), noting whether the storage took it.
+    fn save(&mut self) {
         let d = model::stored(ComposerDraft {
             text: self.text.clone(),
             // As the React app writes it: the files always, `[]` for none.
             files: Some(self.files.clone()),
         });
         let key = composer_draft(&self.host, &self.task_id);
-        match d {
-            Some(d) => key.set(&self.store, &Some(d)),
-            None => key.clear(&self.store),
-        }
+        self.unsaved = !match d {
+            Some(d) => key.try_set(&self.store, &Some(d)),
+            None => key.try_clear(&self.store),
+        };
     }
 
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
