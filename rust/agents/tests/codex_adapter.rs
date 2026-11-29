@@ -2,8 +2,9 @@
 //! codex/adapter/adapter.test.ts's cases): the board's tools go to a new thread as dynamic tools, the app-server's
 //! requests go to the run's output and their answers come back on its input, and with no input (a compaction) they're
 //! declined; against packages/testing's fake-codex, a message during a turn is steered into it and one between turns
-//! starts the next. The adapter runs in the test's process, with its stdin, stdout and stderr given; the fakes are
-//! Node programs (skipped, saying so, without node).
+//! starts the next. The adapter runs in the test's process, with its stdin, stdout and stderr given. The fakes are
+//! rust/testing's (`fake-app-server`, the old test's fake ported, and `fake-codex`) with `HUNTAWAY_FAKES=rust` or no
+//! node, else the Node ones; skipped, saying so, without either (`cargo build -p huntaway-testing` builds the Rust ones).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -68,13 +69,20 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn has_node() -> bool {
-    let ok = Command::new("node")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success());
+/// Whether the fakes are there: rust/testing's (`HUNTAWAY_FAKES=rust`, or no node; `cargo build -p huntaway-testing`),
+/// else packages/testing's, which need node. Skipped, saying so, without them.
+fn has_fakes() -> bool {
+    let ok = if huntaway_testing::rust_fakes() {
+        huntaway_testing::bin("fake-codex").is_some()
+            && huntaway_testing::bin("fake-app-server").is_some()
+    } else {
+        Command::new("node")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
     if !ok {
-        eprintln!("skipped: no node");
+        eprintln!("skipped: no fakes (node, or cargo build -p huntaway-testing)");
     }
     ok
 }
@@ -223,20 +231,29 @@ fn with_log(program: String, var: &'static str) -> impl FnOnce(&Path) -> String 
 async fn old_fake(fields: Value, answer: fn(&Value) -> Value, no_dynamic_tools: bool) -> Ran {
     let input = fields["input"] == true;
     let make = move |dir: &Path| {
-        let f = dir.join("fake-codex.cjs");
-        std::fs::write(&f, FAKE).unwrap();
+        // rust/testing's port of it, else the old test's own for node.
+        let program = match huntaway_testing::rust_fakes() {
+            true => format!(
+                "'{}'",
+                huntaway_testing::bin("fake-app-server").unwrap().display()
+            ),
+            false => {
+                let f = dir.join("fake-codex.cjs");
+                std::fs::write(&f, FAKE).unwrap();
+                format!("node '{}'", f.display())
+            }
+        };
         let wrapper = dir.join("app-server.sh");
         huntaway_platform::proc::write_executable(
             &wrapper,
             format!(
-                "#!/bin/sh\nFAKE_LOG='{}' {} exec node '{}' \"$@\"\n",
+                "#!/bin/sh\nFAKE_LOG='{}' {} exec {program} \"$@\"\n",
                 dir.join("sent.jsonl").display(),
                 if no_dynamic_tools {
                     "FAKE_NO_DYNAMIC_TOOLS=1"
                 } else {
                     ""
                 },
-                f.display()
             ),
         )
         .unwrap();
@@ -271,7 +288,7 @@ fn accept(_: &Value) -> Value {
 
 #[tokio::test]
 async fn requests_go_to_the_output_and_their_answers_come_back_on_the_input() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let ran = old_fake(
@@ -341,7 +358,7 @@ async fn requests_go_to_the_output_and_their_answers_come_back_on_the_input() {
 
 #[tokio::test]
 async fn a_resumed_thread_gets_no_dynamic_tools() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let ran = old_fake(
@@ -362,7 +379,7 @@ async fn a_resumed_thread_gets_no_dynamic_tools() {
 
 #[tokio::test]
 async fn a_codex_that_wont_take_dynamic_tools_gets_the_boards_mcp_server_and_says_so() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let ran = old_fake(
@@ -404,7 +421,7 @@ async fn a_codex_that_wont_take_dynamic_tools_gets_the_boards_mcp_server_and_say
 
 #[tokio::test]
 async fn with_no_input_requests_are_declined() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let ran = old_fake(
@@ -423,10 +440,12 @@ async fn with_no_input_requests_are_declined() {
 }
 
 fn fake_codex() -> String {
-    root()
-        .join("packages/testing/bin/fake-codex")
-        .display()
-        .to_string()
+    match huntaway_testing::rust_fakes() {
+        true => huntaway_testing::bin("fake-codex").unwrap(),
+        false => root().join("packages/testing/bin/fake-codex"),
+    }
+    .display()
+    .to_string()
 }
 
 async fn with_fake_codex(prompt_text: &str, on_line: Box<OnLine<'_>>) -> Ran {
@@ -441,7 +460,7 @@ async fn with_fake_codex(prompt_text: &str, on_line: Box<OnLine<'_>>) -> Ran {
 
 #[tokio::test]
 async fn a_message_during_a_turn_is_steered_into_it_and_echoed_once_the_model_has_moved_on() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let mut steered = false;
@@ -495,7 +514,7 @@ async fn a_message_during_a_turn_is_steered_into_it_and_echoed_once_the_model_ha
 
 #[tokio::test]
 async fn a_message_between_turns_starts_the_next_one_and_an_interrupt_ends_the_turn_going() {
-    if !has_node() {
+    if !has_fakes() {
         return;
     }
     let mut completed = 0;

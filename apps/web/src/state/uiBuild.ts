@@ -25,3 +25,14 @@ export const servedUiBuildAtom = pageRuntime.atom(
     Effect.orElseSucceed(() => ""),
   ),
 )
+
+/**
+ * G6.3 (docs/plan/rust/06-switch.md): whether the server has the GPUI web build, which it serves at `/` to a page
+ * without the `huntaway_ui=react` cookie: its `huntaway_web.js`, which it gives whichever build the cookie names.
+ */
+export const gpuiBuiltAtom = pageRuntime.atom(
+  HttpClient.head("/huntaway_web.js").pipe(
+    Effect.map((res) => res.status === 200 && (res.headers["content-type"] ?? "").includes("javascript")),
+    Effect.orElseSucceed(() => false),
+  ),
+)

@@ -33,7 +33,7 @@ rust/
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
   hooks/         huntaway-hooks          bins approval-hook, gh-hook, gh-run: huntaway-shared and std only
   speech-worker/ huntaway-speech-worker  bin: transcribe.cpp in a process of its own, as speech-worker.ts is
-  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bin fake-gh (R9.5; fake-claude is huntaway-runs' since R3.1)
+  testing/       huntaway-testing        packages/testing's fakes: bins fake-codex, fake-acp, fake-app-server, fake-ssh (R9.5; fake-claude is huntaway-runs', fake-gh huntaway-git's)
   client/        huntaway-client         packages/client and apps/web/src/state: sessions, the board, threads, queries and mutations
   widgets/       huntaway-widgets        the UI's primitives: theme, fonts, icons, controls, menus, dialogs, lists
   markdown/      huntaway-markdown       Markdown as the thread draws it, highlighted code (irosashi), selection
@@ -1665,6 +1665,55 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
   the fake gh and real repositories (`rust/board/tests/archives.rs`, `rust/git/tests/{github_clone,fanout,
   relocation}.rs`, `rust/git/tests/common/fake_gh.rs`); on the wire, `tests/parity/r714-wire.sh` (03-testing.md).
 
+#### As built in R9.5: the fakes (`huntaway-testing`)
+
+- **`huntaway-testing`** (rust/testing, no GPUI, in `default-members`) has the fakes that the Rust host's tests
+  still needed Node for. They are bins, and each one says at its top what it is a port of:
+  - `fake-codex` is packages/testing's fake-codex.ts: every method, marker and `FAKE_CODEX_*` knob, with the same
+    lines out and in its log.
+  - `fake-acp` is fake-acp.ts: every method, marker and `FAKE_ACP_*` knob, and the board's MCP calls over stdio or
+    HTTP/1.1 (`http://` only).
+  - `fake-app-server` is the old adapter.test.ts's fake app-server, which codex_adapter.rs used to write out as a
+    `.cjs`.
+  - `fake-ssh` is scripts/fake-ssh.mjs, the stand-in ssh of `rust/server/tests/hosts.rs`'s SSH case: the forced
+    command's `ssh-host` and the `-L` tunnel, with `FAKE_SSH_ENV`, `_LOG`, `_REFUSE`, `_HOST`, `_PORT` and
+    `_DATA_DIR`.
+
+  An async turn runs on a thread under `huntaway_testing::Loop`, which hands the turn and the stdin loop to each other
+  as Node's event loop does. So a turn runs to its first wait before the next line is read, and the lines come out
+  in the same order. The library also has `rust_fakes()` (`HUNTAWAY_FAKES=rust`, or no `node`: `$HUNTAWAY_NODE`, else
+  PATH's; `HUNTAWAY_FAKES=node` keeps Node's) and `bin(name)`, which finds a built fake above a test's binary (cargo's
+  old and new `target` layouts).
+- **Used by** `rust/agents/tests/{codex_adapter,acp_adapter}.rs` and `rust/server/tests/hosts.rs`, which now run
+  with no Node at all once `cargo build -p huntaway-testing` has built the bins (skipped, saying so, without either),
+  and by
+  `tests/parity/{runs-flow,runs-swap,models-setup}.sh` through `tests/parity/fakes.sh`: with `HUNTAWAY_FAKES=rust` (or
+  no node), the servers' `--codex-bin` and an ACP config's command (`$HUNTAWAY_FAKE_ACP` in runs-flow.mjs,
+  `target/debug/fakes/fake-acp` first on the PATH in models-setup) are the Rust fakes. The Node fakes stay the
+  default.
+- **Checked**: `rust/testing/tests/parity.rs` runs each conversation with both fakes and compares them, the random
+  ids aside. They give the same lines out, the same log and the same exit, over seven scripts: every method and
+  knob, the markers, a turn interrupted or cancelled while it waits, a steer, `fake-crash`, and the board's tools
+  over a stdio server, an HTTP event stream and a server that isn't there. Without Node, it runs the Rust fakes
+  alone. The adapters' 26 tests pass on each (`HUNTAWAY_FAKES=rust`, and with `HUNTAWAY_NODE` pointed at nothing),
+  and so do hosts.rs's 8, the SSH case included.
+  With `HUNTAWAY_FAKES=rust`, `tests/parity/runs-flow.sh codex` and `acp` give "the same", and
+  `models-setup.sh` with `wire-cases-models.json` gives 21 same and 0 differ.
+- **Still Node, and why**:
+  - Fakes with Rust twins elsewhere: `fake-claude` (huntaway-runs), `fake-gh` (huntaway-git), `fake-docker` and
+    `fake-cua-driver` (huntaway-machine), `fake-asana` (huntaway-board). `scripts/test-server.sh --fake-claude`,
+    `--fake-gh`, `--fake-docker` and `--fake-desktop` still give both hosts packages/testing's Node versions. That
+    keeps the TypeScript and the Rust host on one fake. Switching them is a test-server.sh change.
+  - The golden tests that run the TypeScript to compare: `rust/git/tests/golden{,_github}.rs`,
+    `rust/hooks/tests/golden.rs` and `rust/protocol/tests/generated.rs`.
+  - `rust/runs/tests/leftovers.rs`, whose leftover agents are Node processes on purpose (a run's leftovers are
+    found by their command line).
+  - The plugin host (apps/plugin-host), which is the product's and not a fake.
+  - scripts/fake-ssh.mjs for `test-server.sh` and `scripts/hosts-pairs.mjs`, which still run it under Node.
+  - The fakes no Rust test uses yet: fake-lsp, fake-ssh.ts (the TypeScript suites' own), fake-a2ui and fake-quiz (fake-claude's learning quiz,
+    not ported), and the TypeScript test helpers (`TestBoard`, `legacyBoard`, `rehearsal`, fakeGitHub/Push/Spacesd…),
+    which the TypeScript suites and the parity scripts use.
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -1765,7 +1814,7 @@ The migrations folder (21 files, 1,260 lines, about 63 `CREATE TABLE`s) goes to 
 | `packages/shared` | 2,119 | `huntaway-shared` | Approval-rule matching, the shell reader, gh's argument rules, `browserUrl`, `frameCsp`, `htmlRender`, keys. Used by the hooks, the server and the UI |
 | `packages/a2ui` | 3,437 | `huntaway-a2ui` | The macros and builder (ported from A2UI's Python SDK to TypeScript, now to Rust), the catalogs, `a2ui_check`'s rules. The React renderer (`@a2ui/react`) is replaced by views in `huntaway-ui` |
 | `packages/client` | 3,027 | `huntaway-client` | With `apps/web/src/state` (975) |
-| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-gh`. `fake-claude` has a Rust twin in `huntaway-runs` (R3.1), held to the TypeScript one's output |
+| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-gh`. `fake-claude` has a Rust twin in `huntaway-runs` (R3.1), held to the TypeScript one's output. R9.5 ported `fake-codex` and `fake-acp` to `huntaway-testing`, held to the Node ones' lines ([as built](#as-built-in-r95-the-fakes-huntaway-testing)) |
 | `packages/plugin` | 606 | — | A plugin is TypeScript on Effect; see the plugin host |
 | `rust/shim` | 135 | `ia-shim` | Unchanged |
 
