@@ -203,7 +203,17 @@ impl BoardServers for McpServed {
                 desktop: servers.serves("desktop").await,
                 spaces: servers.serves("spaces").await,
                 browser: servers.serves("browser").await,
-                plugins: vec![],
+                // R7.13: the plugins' servers that have tools, in the order they were defined.
+                plugins: servers
+                    .defined()
+                    .into_iter()
+                    .map(
+                        |(name, pre_approved)| huntaway_agents::claude::launch::PluginServer {
+                            name,
+                            pre_approved,
+                        },
+                    )
+                    .collect(),
             }
         })
     }
