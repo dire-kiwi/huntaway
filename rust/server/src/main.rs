@@ -303,7 +303,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             "expiring orphaned prompts failed: {e:?}"
         );
     }
-    lifecycle::recovery::run(&server.areas, Some(&runs), Some(server.git())).await;
+    lifecycle::recovery::run(&server.areas, Some(&runs), Some(server.git()), Some(&flow)).await;
     let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
         areas: server.areas.clone(),
         threads: Some(server.threads.clone()),

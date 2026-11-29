@@ -10,6 +10,8 @@ use huntaway_flow::merge::facts::MergeFacts;
 use huntaway_flow::merge::gate::{GateDecider, MergeGate};
 use huntaway_flow::merge::merge_targets::MergeTargets;
 use huntaway_flow::merge::merges::Merges;
+use huntaway_flow::merge::stack_threads::StackThreads;
+use huntaway_flow::merge::stack_titles::{NoWriter, StackTitles};
 use huntaway_flow::review::in_review::InReview;
 use huntaway_flow::review::reviews::Reviews;
 use huntaway_flow::review::summaries::Summaries;
@@ -28,6 +30,10 @@ pub struct FlowArea {
     pub merges: Arc<Merges>,
     pub gate: Arc<MergeGate>,
     pub targets: Arc<MergeTargets>,
+    /// HE-105: each stack's own thread.
+    pub stack_threads: Arc<StackThreads>,
+    /// HA-387: each stack's title and description, on its bottom (the model's write comes with R3.6: `NoWriter`).
+    pub stack_titles: Arc<StackTitles>,
 }
 
 impl FlowArea {
@@ -97,6 +103,8 @@ impl FlowArea {
             merges,
             gate,
             targets,
+            stack_threads: Arc::new(StackThreads::new(server.areas.clone())),
+            stack_titles: StackTitles::new(server.areas.clone(), Arc::new(NoWriter)),
         }
     }
 }

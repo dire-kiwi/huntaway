@@ -192,6 +192,31 @@ pub fn register(r: &mut Registry) {
         let runs = runs_of!(call, tasks::DropQueued::TAG);
         runs_answer(runs.runs.drop_queued(&p.id).await)
     });
+    // 4.8, HE-105: a stack's title and description set by hand or written again (`StackTitles.update`), and its own
+    // thread, made the first time it's asked for (`StackThreads.thread`).
+    r.method::<tasks::UpdateStack, _, _>(|call, p| async move {
+        let Some(flow) = call.server.flow() else {
+            return unavailable(
+                tasks::UpdateStack::TAG,
+                "this server was built without its flow area",
+            );
+        };
+        let edit = huntaway_flow::merge::stack_titles::StackEdit {
+            title: p.title,
+            description: p.description,
+            regenerate: p.regenerate == Some(true),
+        };
+        board(flow.stack_titles.update(&p.id, &edit).await)
+    });
+    r.method::<tasks::StackThread, _, _>(|call, p| async move {
+        let Some(flow) = call.server.flow() else {
+            return unavailable(
+                tasks::StackThread::TAG,
+                "this server was built without its flow area",
+            );
+        };
+        board(flow.stack_threads.thread(&p.id))
+    });
     let agents = "this host runs no agents yet (R3)";
     let later = [
         (tasks::StopServer::TAG, tasks::StopServer::SCOPE, agents),
@@ -230,16 +255,6 @@ pub fn register(r: &mut Registry) {
             tasks::MergeStack::TAG,
             tasks::MergeStack::SCOPE,
             "merges come with R5",
-        ),
-        (
-            tasks::UpdateStack::TAG,
-            tasks::UpdateStack::SCOPE,
-            "stacks come with R5",
-        ),
-        (
-            tasks::StackThread::TAG,
-            tasks::StackThread::SCOPE,
-            "stacks come with R5",
         ),
         (tasks::Skills::TAG, tasks::Skills::SCOPE, agents),
     ];
