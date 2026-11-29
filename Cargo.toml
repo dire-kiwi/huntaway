@@ -2,5 +2,5 @@
 # runs agents under. The Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
 # HA-339; see apps/server/PORTING.md.
 [workspace]
-members = ["rust/shim"]
+members = ["rust/shim", "rust/store"]
 resolver = "3"
