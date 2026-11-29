@@ -683,11 +683,29 @@ export function make_mirror(pull, request, draw) {
       }
       send(e)
     })
-  doc.addEventListener("pointerup", () => {
+  const releaseLabel = () => {
     const field = labelled
     labelled = null
     if (field?.isConnected) field.focus({ preventScroll: true })
-  })
+  }
+  doc.addEventListener("pointerup", releaseLabel)
+  // The rest of a press that moved (`send`) lands where the element was, which may now be the bare canvas or another
+  // page element, not the mirror: it goes through `send` too, so it follows the element.
+  for (const type of ["pointermove", "pointerup", "pointercancel"])
+    doc.addEventListener(
+      type,
+      (e) => {
+        if (!pressed_at || !e.isTrusted || root.contains(e.target) || over.contains(e.target)) return
+        e.stopImmediatePropagation()
+        send(e)
+        if (type !== "pointermove") {
+          // As the listeners this event no longer reaches would have.
+          releaseLabel()
+          settle()
+        }
+      },
+      true,
+    )
   listen("pointerover", (e) => {
     if (root.contains(e.relatedTarget) || over.contains(e.relatedTarget)) return
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))
