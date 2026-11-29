@@ -5453,7 +5453,7 @@
       "payload": { "filter": { "_tag": "ByProject", "project_id": "$wfprojects[key=DEMO].id" } },
       "as": "wftasks",
       "transports": ["http"],
-      "ignore": ["<uuid>", "created_at", "updated_at", "last_activity_at", "worktree_path", "scratch_path"]
+      "ignore": ["done_at", "<uuid>", "created_at", "updated_at", "last_activity_at", "worktree_path", "scratch_path"]
     },
     { "name": "workflows.list, the demo project's", "method": "workflows.list", "payload": { "project_id": "$wfprojects[key=DEMO].id" } },
     { "name": "workflows.list, no such project", "method": "workflows.list", "payload": { "project_id": "nope" } },
