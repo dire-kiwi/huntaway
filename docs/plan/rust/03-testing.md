@@ -306,11 +306,20 @@ Since then the settings' pass ([02-ui.md](02-ui.md#as-built-the-settings-ui-chec
 files to both GPUI pairings: agentTools, hostPage, hostRelease, hostUpdate, nearbyHosts, notifications, plugins,
 projectSettings, projectSettingsHelp, proxyConfig, push, releaseUpdate, settingsPanels, skillSources,
 systemPromptPreview and telemetry; and hostPage and systemPromptPreview (`projects.systemPrompt` on the Rust host) to
-React + Rust. Of the settings' files these still fail on the GPUI page: acpConfig's second check (New task's models of
-a Codex or ACP config, `configs.models`, which the GPUI dialog doesn't offer yet), globalAgentToolsHost's second (it
-fills `locator("textarea")`, which finds gpui_web's IME textarea as well as the field's: a strict-mode violation the
-page can't avoid without patching gpui_web), hosts' second (the task view's status buttons, `role=button[name='Needs
-attention']`), and forkedSkills (a forked Skill's subagent rows in a thread, `[data-tool-row]`).
+React + Rust. The settings' files that failed on the GPUI page then pass on both GPUI pairings since (HE-141 leftovers):
+acpConfig (New task's models of a Codex or ACP config, `configs.models`; a failure says the error's reason, as
+`configModelsAtom` does), globalAgentToolsHost (gpui_web's IME textarea is out of the page while a field's mirror has
+the keyboard), hosts (the page's socket to a host that went away logged an error for each frame sent while it closed:
+frames are dropped until its close event comes) and forkedSkills (a subagent's view kept the thread's keyboard handle
+out of the page, so Escape reached nothing).
+
+notifications fails on both GPUI pairings in its first test's two-tab part: in the second tab, "Move to" in a card's
+menu is never "stable" for Playwright though its box doesn't move in the page's own frames, and a screenshot of the
+first tab times out. Bisected: it happens only after the first tab's notification was clicked (which opens the task in
+the page, `push.rs`'s click handler) and the page reloaded, under `context.clock.install()`; the same steps with the
+task opened by navigating instead pass, and so does the second tab without the notification click. The cause past that
+(Playwright's rAF-driven stability check and screenshots waiting on frames the browser no longer makes for the tabs)
+isn't found yet.
 
 The assistant's, learning's, the docs', automations', workflows' and the task panes' pass (HE-141) added 23 files to
 both GPUI pairings: assistant, assistantHost, automations, brief, browser, checkIns, desktop, docLinks, docsEditor,
@@ -323,6 +332,14 @@ came in, and with it a press on a card's field or button late in the thread (aft
 the thread's end) is taken by the column round the rows. A quiz card the list doesn't draw is its `Question N` group
 with its pill's words. The documents' Mermaid checks are the slowest on the GPUI page (its start, Mermaid's first
 render) and the first to time out on a loaded machine.
+
+learning passes on GPUI + TypeScript since (HE-141 leftovers), and on GPUI + Rust about half the time: a list's
+summed height short of the scroll GPUI showed clamped the page's scroller, so its rows sat lower than drawn (the
+"I don't know" press missed); and a quiz card that moved as the agent streamed left the press's release on the bare
+canvas (the release now follows the press, a11y.js). On the Rust host it still fails now and then at Q2's code box (the
+scroller takes the press) or after an answer (the thread scrolled to its top, the open card undrawn): the thread list's
+scroll as the Rust host's events come, not yet found.
+
 #### The task, thread and composer files
 
 Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors`, `connectionCard`,
@@ -332,8 +349,7 @@ Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors
 pass on GPUI + TypeScript and GPUI + Rust and all 26 on React + Rust (`confirmErrors` there too: it passes as the host
 is). Not yet:
 
-- `newTaskTokens`' "a repository that becomes git's after the board loads gets worktrees": the board's WorktreeSetup page
-  (a project that isn't ready shows its setup, "Start setup thread") isn't in the GPUI board.
+- `newTaskTokens` passes on both GPUI pairings since the board's WorktreeSetup page came in (`worktree_setup.rs`).
 - `subagentThread` passes since (HE-141 leftovers): the controls' fit (`useControlsFit`) is taken in the frame the
   title is measured in (a notify from inside the render waited for the next input, so after a resize the controls stayed
   beside a title of no width), the row's overflow counts as React's `scrollWidth` does, and the title is measured again

@@ -706,8 +706,7 @@ export function make_mirror(pull, request, draw) {
         const found = [...recs.values()].filter((x) => x.el.isConnected && x.path.endsWith(`/${tail}`))
         return found.length === 1 ? found[0].el : null
       }
-      const find = () =>
-        card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : moved()
+      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : moved())
       settle()
       const after = find()?.getBoundingClientRect()
       shift = before && after ? [after.left - before.left, after.top - before.top] : null
