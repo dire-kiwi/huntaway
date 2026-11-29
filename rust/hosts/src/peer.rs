@@ -106,6 +106,13 @@ struct Conn {
     stop: Arc<tokio::sync::Notify>,
 }
 
+/// A connection nothing holds any more ends: its client went (a link forgotten, a dial-in dropped).
+impl Drop for Conn {
+    fn drop(&mut self) {
+        self.stop.notify_one();
+    }
+}
+
 impl Conn {
     fn is_closed(&self) -> bool {
         *self.closed.borrow()

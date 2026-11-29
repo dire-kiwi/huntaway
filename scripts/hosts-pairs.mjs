@@ -165,6 +165,9 @@ async function until(get, test, what) {
 
 const entry = (list, id) => list.value?.find((h) => h.id === id)
 
+/** The `global/default_model` entry of a `settingsSync.get` answer. */
+const entryOf = (status) => status.value?.entries?.find((e) => e.name === "global/default_model")
+
 /** A server's `links` rows, read-only. */
 function linkRows(host) {
   const db = new DatabaseSync(path.join(host.dataDir, "board.db"), { readOnly: true })
@@ -200,7 +203,7 @@ function normaliser(names) {
       return Object.fromEntries(
         Object.entries(v)
           .map(([k, x]) => [text(k), x])
-          .sort(([a], [b]) => (a < b ? -1 : 1)),
+          .toSorted(([a], [b]) => (a < b ? -1 : 1)),
       )
     if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]))
     return v
@@ -291,7 +294,6 @@ async function scenario(hubKind, hostKind) {
           "the host's setting on the hub",
         ),
       )
-      const entryOf = (s) => s.value?.entries?.find((e) => e.name === "global/default_model")
       const hubEntry = await until(
         () => call(hub, "settingsSync.get"),
         (s) => entryOf(s)?.value === "from-the-host",
@@ -342,7 +344,7 @@ async function scenario(hubKind, hostKind) {
   } catch (e) {
     record("FAILED", { error: String(e.stack ?? e) })
   } finally {
-    if (!o.keep) for (const h of [...started]) stop(h)
+    if (!o.keep) while (started.length > 0) stop(started[0])
   }
   return steps.map((s) => ({ step: s.step, answer: norm(s.answer) }))
 }
