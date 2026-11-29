@@ -423,7 +423,14 @@ channel (not `pixelmatch`), with glyph edges counted; beside it, the mismatch **
 page's text runs, SVGs and images, a pixel around each, left out), which is layout, boxes and colours, and is the
 sharper check. The browser's fontconfig resolves the React page's sans-serif fallbacks (it asks for Inter, which it
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
-does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
+does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans. The same
+file pins how Chromium rasterizes those glyphs, after the system's rules: grey anti-aliasing (`rgba` none), slight
+hinting, the default LCD filter, no autohint or embolden, which is what the thresholds below were measured at (Arch's
+defaults). GitHub's Ubuntu runners turn subpixel `rgba` (rgb) on, and the React page's every glyph then has colour
+fringes the GPUI page's grey glyphs never have: 35 of 61 screens of a shard went over their threshold by text alone
+(`guide` 5.31 % → 11.72 %, `settings.profiles` 0.44 % → 0.88 %) while the GPUI page's shots were byte for byte those
+of this machine. With the rendering pinned, a fontconfig that turns `rgba` on gives the same React shots as one that
+does not.
 `--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
 `session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `clip`, `replay`, `mask`, `threshold`,
 `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
