@@ -1,14 +1,15 @@
-# The Rust that stays beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server
-# runs agents under. The Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
+# The Rust beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server runs agents
+# under; and the Rust port (HE-141, docs/plan/rust): huntaway-store (rust/store), the database and data folder in the
+# TS server's formats; huntaway-protocol (rust/protocol), the wire the TS clients speak; huntaway-server (rust/server),
+# the `huntaway-rs` binary that serves it; huntaway-ui (rust/ui), the GPUI board; and huntaway-web (rust/web), its web
+# build. The earlier Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
 # HA-339; see apps/server/PORTING.md.
-#
-# HE-141: the database and data folder (rust/store, huntaway-store), the GPUI board (rust/ui, huntaway-ui) and its web build (rust/web, huntaway-web).
 [workspace]
-members = ["rust/shim", "rust/store", "rust/ui", "rust/web"]
+members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
-default-members = ["rust/shim", "rust/store"]
+default-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server"]
 resolver = "3"
 
 # GPUI comes from Zed's repository, whose own [patch.crates-io] doesn't reach a crate that depends on it: these are the
@@ -17,3 +18,8 @@ resolver = "3"
 async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
 khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
+
+# serde_json writes floats through zmij, whose SIMD intrinsic (`_mm_mulhi_epu16`) Cranelift doesn't support: a debug
+# build aborts on the first f64 it writes. It is compiled by LLVM instead.
+[profile.dev.package.zmij]
+codegen-backend = "llvm"

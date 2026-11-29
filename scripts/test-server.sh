@@ -19,6 +19,10 @@
 #                  $HUNTAWAY_FAKE_GH_SEED's file if set, else from no accounts and no repositories
 #   --fake-desktop run the Cua Driver as packages/testing/bin/fake-cua-driver (canned windows and images, never this
 #                  machine's desktop), logging its calls to <data-dir>/fake-cua.log, with the screen said to be unlocked
+#   --from=<dir>   start from a copy of another data folder (a stopped test server's, say) rather than an empty one:
+#                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
+#                  served by the TS server and by the Rust one)
+#   --rust         run the Rust server (target/debug/huntaway-rs, which `start` builds with cargo) rather than the TS one
 #
 # `start` prints shell assignments (HUNTAWAY_TEST_URL, HUNTAWAY_TEST_TOKEN, HUNTAWAY_TEST_PID, HUNTAWAY_TEST_DATA_DIR,
 # HUNTAWAY_TEST_ENV, and with --seed HUNTAWAY_TEST_PROFILE, HUNTAWAY_TEST_PROJECT, HUNTAWAY_TEST_REPO), so
@@ -186,9 +190,14 @@ build_shim() {
 }
 
 start() {
-  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=()
+  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() from=""
   for a in "$@"; do
     case $a in
+      --from=*) from=${a#--from=} ;;
+      --rust)
+        bin="$root/target/debug/huntaway-rs"
+        (cd "$root" && cargo build -q -p huntaway-server >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+        ;;
       --seed) do_seed=1 ;;
       --fake-claude) fake=1 ;;
       --fake-gh) fake_gh=1 ;;
@@ -224,6 +233,11 @@ start() {
 
   local dir
   dir="$(mktemp -d -t huntaway-test-XXXXXX)"
+  if [[ -n $from ]]; then
+    [[ -f $from/board.db ]] || { echo "--from=$from has no board.db" >&2; rm -rf "$dir"; exit 1; }
+    cp -a "$from/." "$dir/"
+    rm -rf "$dir/server.pid" "$dir/server.log" "$dir/server.prev.log" "$dir/env" "$dir/launch" "$dir/tmp"
+  fi
   touch "$dir/$marker"
   [[ -n $fake ]] && export HUNTAWAY_FAKE_CLAUDE_LOG="$dir/fake-claude.log"
   if [[ -n $fake_gh ]]; then

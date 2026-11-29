@@ -1,0 +1,29 @@
+[package]
+name = "huntaway-server"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's server in Rust (HE-141): the TS server's protocol, HTTP edge and board, for the same clients"
+
+[[bin]]
+name = "huntaway-rs"
+path = "src/main.rs"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "signal", "fs", "io-util", "time", "process"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = "0.3"
+rand = "0.9"
+subtle = "2"
+uuid = { version = "1", features = ["v4"] }
+httpdate = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.27"
+reqwest = { version = "0.12", default-features = false }
