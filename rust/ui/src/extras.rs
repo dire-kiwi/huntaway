@@ -469,7 +469,7 @@ pub fn graph(
 
 /// Opens the new task dialog, for a task in column `status`.
 pub fn open_new_task(this: &Entity<Extras>, status: Status, window: &mut Window, cx: &mut App) {
-    open_new_task_in(this, status, None, None, window, cx)
+    open_new_task_in(this, status, None, None, None, window, cx)
 }
 
 /// Opens the new task dialog in project `project` (a project's board's), keeping its draft in `store`.
@@ -477,6 +477,7 @@ pub fn open_new_task_in(
     this: &Entity<Extras>,
     status: Status,
     project: Option<String>,
+    group: Option<(String, String)>,
     store: Option<huntaway_client::storage::Store>,
     window: &mut Window,
     cx: &mut App,
@@ -484,7 +485,7 @@ pub fn open_new_task_in(
     let weak = this.downgrade();
     let dialog = cx.new(|cx| {
         let mut d = NewTask::new(weak, status, window, cx);
-        d.start_in(project, store, cx);
+        d.start_in(project, group, store, cx);
         d
     });
     this.update(cx, |e, cx| {

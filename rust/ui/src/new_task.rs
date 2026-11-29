@@ -211,6 +211,9 @@ pub struct Facts {
     pub models_loading: bool,
     pub models_block: Option<String>,
     pub submit_block: Option<String>,
+    /// The group task of the group the dialog's on (`in:group`).
+    pub as_group: bool,
+    pub group: Option<String>,
     pub effort: Option<String>,
     pub default_effort: Option<String>,
     pub style_ok: bool,
@@ -255,7 +258,7 @@ impl Facts {
         base: Option<&HostItem<Project>>,
         text: &str,
     ) -> Facts {
-        Self::new_with(board, profile, base, text, &ConfigModels::default(), None)
+        Self::new_with(board, profile, base, text, &ConfigModels::default(), None, None)
     }
 
     /// As [`Facts::new`], with the configs' models as discovered and what's left of a set.
@@ -266,6 +269,7 @@ impl Facts {
         text: &str,
         discovered: &ConfigModels,
         pending: Option<&Pending>,
+        group: Option<&str>,
     ) -> Facts {
         let all_projects = task_projects(board, profile);
         let scratch = scratch_profile(board, profile);
@@ -294,6 +298,10 @@ impl Facts {
             &["group", NONE_WORD],
         );
         let mut at_vocab = place_names.clone();
+        // The group task, on a group's board (`in:group`).
+        if group.is_some() {
+            at_vocab.push("group".into());
+        }
         if scratch.is_some() {
             at_vocab.push(NONE_WORD.into());
         }
@@ -325,9 +333,12 @@ impl Facts {
             no_project = true;
         }
         let no_project = scratch.is_some() && (no_project || project.is_none());
-        let in_project = if no_project { None } else { project.clone() };
+        let as_group = group.is_some() && at.as_deref() == Some("group") && !no_project && project.is_some();
+        let in_project = if no_project || as_group { None } else { project.clone() };
         let offered: Vec<Option<&'static str>> = if no_project {
             vec![Some("scratch")]
+        } else if as_group {
+            vec![None]
         } else {
             vec![None, Some("scratch")]
         };
@@ -339,7 +350,8 @@ impl Facts {
         let task_type = last_value(&pre, "/")
             .and_then(|w| offered.iter().find(|t| t.unwrap_or("task") == w).copied())
             .unwrap_or(offered[0]);
-        let (host_id, profile_id) = match (&in_project, &scratch) {
+        let target_project = if as_group { project.as_ref() } else { in_project.as_ref() };
+        let (host_id, profile_id) = match (target_project, &scratch) {
             (Some(p), _) => (p.host_id.to_string(), p.profile_id.clone()),
             (None, Some((h, p))) => (h.clone(), p.clone()),
             (None, None) => (String::new(), String::new()),
@@ -533,6 +545,8 @@ impl Facts {
         let code_task = task_type.is_none();
         let noun = if task_type == Some("scratch") {
             "scratch task"
+        } else if as_group {
+            "group task"
         } else {
             "task"
         }
@@ -542,10 +556,14 @@ impl Facts {
 
         // What stops it being made as the text has it, and the models it waits for (`submitBlocks`).
         let worktree_wanted = in_project.as_ref().is_some_and(|_| code_task);
-        let fanout_block = (fanout && worktree_wanted)
-            .then(|| in_project.as_ref().filter(|p| !p.is_git))
-            .flatten()
-            .map(|p| format!("{} isn't a git repository, so its tasks can't each have their own worktree: pick one model, or make it a scratch task.", p.name));
+        let fanout_block = if fanout && as_group && labels.is_empty() {
+            Some("A group task has one agent, so it takes one model.".to_string())
+        } else {
+            (fanout && worktree_wanted)
+                .then(|| in_project.as_ref().filter(|p| !p.is_git))
+                .flatten()
+                .map(|p| format!("{} isn't a git repository, so its tasks can't each have their own worktree: pick one model, or make it a scratch task.", p.name))
+        };
         let unknown: Vec<&Token> = tokens.iter().filter(|t| t.prefix == "!" && t.value.is_none()).collect();
         let as_text = unknown.iter().map(|t| format!("!{}", t.word)).collect::<Vec<_>>().join(", ");
         let rank = |id: &str| if id == config_id { -1 } else { configs_named.iter().position(|c| c.0 == id).map_or(-1, |i| i as i64) };
@@ -676,6 +694,8 @@ impl Facts {
             models_loading,
             models_block,
             submit_block,
+            as_group,
+            group: group.map(str::to_owned),
             effort,
             default_effort: settings.and_then(|s| s.default_effort.as_ref().map(str_of)),
             style_ok,
@@ -888,6 +908,11 @@ impl Facts {
         match &self.project {
             None => {
                 task.insert("profile_id".into(), json!(self.profile_id));
+                if self.as_group
+                    && let Some(g) = &self.group
+                {
+                    task.insert("group".into(), json!(g));
+                }
             }
             Some(p) => {
                 task.insert("project_id".into(), json!(p.id));
@@ -1186,6 +1211,8 @@ pub struct NewTask {
     when_loaded: Option<String>,
     /// The draft's key once it's been read (its project, or a profile's scratch tasks).
     draft_key: Option<String>,
+    /// The group whose board it's opened on.
+    group: Option<String>,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -1247,18 +1274,37 @@ impl NewTask {
             model_reads: vec![],
             when_loaded: None,
             draft_key: None,
+            group: None,
             _subs: subs,
         }
     }
 
     /// Starts in project `project` (the board's it's opened on), with the page's storage for its draft.
-    pub fn start_in(&mut self, project: Option<String>, store: Option<huntaway_client::storage::Store>, cx: &mut Context<Self>) {
-        if let Some(id) = project
-            && let Some(e) = self.extras.upgrade()
-        {
+    pub fn start_in(
+        &mut self,
+        project: Option<String>,
+        group: Option<(String, String)>,
+        store: Option<huntaway_client::storage::Store>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(e) = self.extras.upgrade() {
             let e = e.read(cx);
-            if let Some(p) = e.board.projects.iter().find(|p| p.id == id) {
+            if let Some(id) = &project
+                && let Some(p) = e.board.projects.iter().find(|p| &p.id == id)
+            {
                 self.base = Some(p.clone());
+            }
+            // On a group's board: its first project, and the group task (`in:group`).
+            if let Some((host, name)) = &group {
+                if let Some(p) = e
+                    .board
+                    .projects
+                    .iter()
+                    .find(|p| *p.host_id == **host && p.group_name.as_deref() == Some(name.as_str()))
+                {
+                    self.base = Some(p.clone());
+                }
+                self.group = Some(name.clone());
             }
         }
         self.store = store;
@@ -1413,6 +1459,7 @@ impl NewTask {
             &text,
             &self.discovered(),
             self.pending.as_ref(),
+            self.group.as_deref(),
         ))
     }
 

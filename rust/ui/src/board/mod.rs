@@ -496,8 +496,12 @@ impl TaskBoard {
                 BoardKind::Project { project_id, .. } => Some(project_id.clone()),
                 _ => None,
             };
+            let group = match &self.kind {
+                BoardKind::Group { host_id, name } => Some((host_id.clone(), name.clone())),
+                _ => None,
+            };
             let store = Some(self.app.read(cx).store.clone());
-            crate::extras::open_new_task_in(&e, model::ws(s), project, store, window, cx);
+            crate::extras::open_new_task_in(&e, model::ws(s), project, group, store, window, cx);
         }
     }
 
