@@ -431,6 +431,38 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   `approvedByReviews`, on the fake gh (`rust/git/tests/github.rs`); `tests/golden_github.rs` against the TypeScript;
   `mcp-diff.mjs`, `wire-diff.mjs` and `tests/parity/pr-wire.sh` on the wire and the folder (03-testing.md).
 
+#### As built in R5.5: `Restack` and GitHub's stacks (`huntaway-git`)
+
+- **`huntaway_git::restack::Restack`** is git/Restack.ts with `restack::git` for restack/git.ts, step for step (the
+  same git commands, hooks off, the `huntaway-restack-` worktree under the temp folder, `--force-with-lease`, the
+  texts): `reconcile_dependants(&Task)`, `schedule(id)` (a tokio task per restack, under the board's `KeyedLock`
+  `LockKey::Restack(repo)` and then the level's worktree lock, `Worktrees::with_lock`), `after_run(id)`, `settled(id)`
+  (what a launch waits for: `LaunchFacts::set_before_work`, wired in `runs_area.rs`) and `resume()`. Its writes are
+  `Areas::tasks_change` as the board (derived columns, the `task` event, the reactor's offer), its notices the git
+  board's; the first conflict offers `Change::RestackAsk` with huntaway-prompts' `restack` text. Whether an agent is in
+  a level's worktree is `Worktrees::agent_in_worktree` or, once `main.rs` sets it (`set_is_running`), the runs area's
+  `is_running` of the task and its review threads. `set_after_rebase` is the TypeScript's `AfterRebase`.
+- **`huntaway_git::github::stacks::GhStacks`** is github/GhStacks.ts: `link(id)` (in the background, one at a time
+  under a semaphore, a failure said once per pull-request pair), `link_all()`, `settled()`, `restacked`, `retarget`,
+  `set_wait` (`GhStackWait`). **`GitHubAccess`** gained `restacked`, `retarget` and `link_stacks`, which default to
+  `noGitHubStacks`'s answers; **`GitHubAccessStacked`** (`GitHubAccessLive` with `GhStacks`) has them, and is what
+  `Restack` is given. `TaskBase` keeps the live access (it needs none of them). The fake gh had GitHub's stacks already.
+- **The server**: `GitArea.restack` and `GitArea.github.stacks`. The reactor: `RunExited` → `restack.after_run`; a
+  `TaskChanged` to merged → `restack.reconcile_dependants` (before the merge queue, so a waiting level waits for its
+  restack); a `pr_url` set or changed → `stacks.link`. Recovery (`recovery::run`, which now takes the git area):
+  `restack.resume()` and `stacks.link_all()` in the background, after the runs' re-attach. `huntaway-store`'s
+  `task::restacks_due` and `unstacked_pr_projects` are TaskRepo's.
+- **Checked** (`rust/git/tests/stacks.rs`, 18 cases): Stacks.test.ts' restack cases (a squash-merged level below, an
+  upstream that's another branch, three levels, a conflict to the agent then the user then finished by a run's end,
+  remote ahead and uncommitted, no remote, an agent running, a restack due at a restart; and a reviewer the runs area
+  says runs) and GhStacks.test.ts' (linking and a second level not stacked, said once; the level below linked first;
+  linking at a start; not on one whose base will change; GitHub's restack taken in; unstacking before a retarget,
+  recorded or not; the wait given up and an unstacked level), on real git and the Rust fake gh. No reactor runs there:
+  the tests call what it would, and read `RestackAsk` off the queue. **Left to the flow area**, with `MergeTargets` and
+  `Merges`: `RestackAsk`'s send (`askToRestack`), and the cases "a waiting level merges once restacked", "a restacked
+  level's agent is told…", "a waiting level can be talked to…", where held tasks go and the whole-stack merges; the
+  retarget case sends its level onward with the columns `setTarget`'s `onward` writes.
+
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
