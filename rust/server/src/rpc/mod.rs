@@ -49,6 +49,7 @@ pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
 pub mod desktop;
+pub mod devices;
 pub mod git;
 pub mod github_repos;
 pub mod host;
@@ -123,6 +124,7 @@ pub fn registry() -> Registry {
     analytics::register(&mut r);
     browser::register(&mut r);
     desktop::register(&mut r);
+    devices::register(&mut r);
     spaces::register(&mut r);
     teleport::register(&mut r);
     automations::register(&mut r);
@@ -185,6 +187,8 @@ pub struct Server {
     pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
     /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
     pub push: Arc<huntaway_hosts::push::Push>,
+    /// HE-91: the phone app's paired devices (`hub.devices.*`, `public.pair`, a device's session).
+    pub devices: Arc<crate::devices::Devices>,
     /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
     /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
     pub lag: Arc<huntaway_platform::lag::Lag>,
@@ -524,6 +528,11 @@ impl Server {
             config.data_dir.clone(),
         ));
         let push = huntaway_hosts::push::Push::new(db.clone(), &identity.host_id);
+        let devices = Arc::new(crate::devices::Devices::new(
+            db.clone(),
+            &identity.host_id,
+            &identity.host_name,
+        ));
         let lag = Arc::new(huntaway_platform::lag::Lag::new(config.lag_log_ms));
         let telemetry = huntaway_platform::telemetry::Telemetry::new(
             db.clone(),
@@ -533,6 +542,7 @@ impl Server {
         db.set_telemetry(telemetry.clone());
         Server {
             push,
+            devices,
             lag,
             telemetry,
             learning,
@@ -659,6 +669,12 @@ impl Server {
             Session::BOARD
         } else if self.identity.is_hub_token(given) {
             Session::HUB
+        } else if self.devices.by_token(given).is_some() {
+            // HE-91: a paired device, `read` and `operate`.
+            Session {
+                kind: huntaway_protocol::session::SessionKind::Device,
+                scopes: &[Scope::Read, Scope::Operate],
+            }
         } else {
             return Err(RpcError::Unauthorized {});
         };
@@ -725,7 +741,11 @@ impl Server {
             None if matches!(route, readonly::Route::Board) => {
                 return catalog::unavailable(self, info, &request.payload, &headers);
             }
-            None => None,
+            // The payload is decoded before `Auth` here too, as Effect's server decodes it.
+            None => match catalog::decode_payload(info.tag, &request.payload) {
+                Ok(()) => None,
+                Err(why) => return die(why),
+            },
         };
         let session = match info.scope {
             None => None,

@@ -19,6 +19,7 @@ pub mod assistant_area;
 pub mod board;
 pub mod board_links;
 pub mod cli;
+pub mod devices;
 pub mod flow_area;
 pub mod git_area;
 pub mod http;

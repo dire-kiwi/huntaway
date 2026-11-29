@@ -108,6 +108,10 @@ pub fn route(info: &MethodInfo) -> Route {
         return Route::Unknown;
     }
     let tag = info.tag;
+    // Every RPC that isn't a read dies, whatever handler its group has (`refuseChanges` is laid over them all).
+    if info.scope.is_some_and(|s| s != Scope::Read) {
+        return Route::Refused(tag);
+    }
     match tag {
         "public.openToken" => {
             return Route::Own(|_, _| fail(RpcError::not_found("route", "public.openToken")));
@@ -211,5 +215,84 @@ pub fn authorize(
         })
     } else {
         Err(RpcError::forbidden(scope.as_str()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ReadOnlyMain.test.ts's "a change that got past Auth meets a handler that dies without acting": every RPC that
+    /// isn't a read is refused by its route, whatever the session; the reads of groups with reads reach the board's
+    /// handlers or a read-only one of their own.
+    #[test]
+    fn a_change_that_got_past_auth_meets_a_handler_that_dies_without_acting() {
+        let mut changes = 0;
+        for m in huntaway_protocol::rpc::all() {
+            match (m.scope, route(m)) {
+                (_, Route::Unknown) => assert!(!SERVED.contains(&m.group), "{}", m.tag),
+                (Some(Scope::Read), Route::Refused(_)) => assert!(
+                    REFUSED.contains(&m.group)
+                        || m.tag.starts_with("hub.")
+                        || m.tag.starts_with("speech."),
+                    "{} is a read of a group with reads",
+                    m.tag
+                ),
+                (Some(Scope::Read) | None, _) => {}
+                (Some(_), Route::Refused(_)) => changes += 1,
+                (Some(_), _) => panic!("{} changes and isn't refused", m.tag),
+            }
+        }
+        assert!(changes > 100, "{changes}");
+    }
+
+    #[test]
+    fn its_session_is_the_board_tokens_narrowed_to_read() {
+        use std::sync::Arc;
+        let dir = tempfile::tempdir().unwrap();
+        let config = huntaway_platform::config::ServerConfig::test(dir.path());
+        let data = huntaway_store::datadir::DataDir::open(dir.path()).unwrap();
+        let identity = huntaway_platform::identity::Identity::load(&data, &config).unwrap();
+        let events = Arc::new(huntaway_platform::events::Events::new());
+        let (db, _) =
+            huntaway_platform::db::Db::open(&data, events.clone(), false, &mut |_| {}).unwrap();
+        let db = Arc::new(db);
+        let record = huntaway_store::datadir::files::ImportRecord {
+            from: "/old".into(),
+            at: "2026-11-12T01:02:03.000Z".into(),
+            old_host_id: None,
+            rehearsal: true,
+            database: "huntaway-2.db".into(),
+        };
+        let board = crate::board::Board::new(db.clone(), None);
+        let server = Server::new_with(config, identity, db, board, events, Some(record));
+        let bearer = |t: &str| vec![("authorization".to_owned(), format!("Bearer {t}"))];
+        let token = server.identity.token.clone();
+        assert!(authorize(&server, &bearer(&token), Scope::Read).is_ok());
+        assert_eq!(
+            authorize(&server, &bearer(&token), Scope::Operate).unwrap_err(),
+            RpcError::forbidden("operate")
+        );
+        assert_eq!(
+            authorize(&server, &bearer("nope"), Scope::Read).unwrap_err(),
+            RpcError::Unauthorized {}
+        );
+        let hub = server.identity.hub_token.clone();
+        assert_eq!(
+            authorize(&server, &bearer(&hub), Scope::Link).unwrap_err(),
+            RpcError::Unauthorized {}
+        );
+        let mut sealed = bearer(&token);
+        sealed.push(("x-huntaway-link".into(), "x".into()));
+        assert_eq!(
+            authorize(&server, &sealed, Scope::Read).unwrap_err(),
+            RpcError::Unauthorized {}
+        );
+        let info = server.about.info(None);
+        assert_eq!(
+            (info.read_only, info.agents, info.capabilities.clone()),
+            (true, false, vec!["read_only".to_owned()])
+        );
+        assert_eq!(info.rehearsal.unwrap().from, "/old");
     }
 }

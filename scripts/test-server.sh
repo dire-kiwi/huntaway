@@ -269,7 +269,10 @@ start() {
   dir="$(mktemp -d -t huntaway-test-XXXXXX)"
   if [[ -n $from ]]; then
     [[ -f $from/board.db ]] || { echo "--from=$from has no board.db" >&2; rm -rf "$dir"; exit 1; }
-    cp -a "$from/." "$dir/"
+    # All but its temp folder, which a running server (its Node compile cache) changes under the copy.
+    for entry in "$from"/* "$from"/.[!.]*; do
+      [[ -e $entry && $(basename "$entry") != tmp ]] && cp -a "$entry" "$dir/"
+    done
     rm -rf "$dir/server.pid" "$dir/server.log" "$dir/server.prev.log" "$dir/env" "$dir/launch" "$dir/tmp"
   fi
   touch "$dir/$marker"
