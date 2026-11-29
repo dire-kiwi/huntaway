@@ -23,6 +23,7 @@ use super::TaskBoard;
 use crate::app::AppState;
 use crate::model::{self, HTask, Progress, ws};
 use crate::parts::{Places, icon, star_filled, text};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// What every card is drawn with besides its task.
 #[derive(Clone)]
@@ -728,7 +729,8 @@ pub fn task_card(
                         .children(task_marks(t, env, true)),
                 )
                 .child(card_state(t, env))
-                .when(env.narrow, |d| d.child(move_button(t, env))),
+                .when(env.narrow, |d| d.child(move_button(t, env)))
+                .a11y(Node::new(Role::Generic)),
         )
         .child(
             text(13., 17.875)
@@ -738,7 +740,8 @@ pub fn task_card(
                 } else {
                     theme::fg()
                 })
-                .child(huntaway_a11y::text(t.title.clone())),
+                .child(huntaway_a11y::text(t.title.clone()))
+                .a11y(Node::new(Role::Generic)),
         )
         .when_some(
             t.attention_reason
@@ -810,7 +813,19 @@ pub fn task_card(
         })
         .when(open, |d| d.child(ring(alpha(theme::accent(), 0.6), 1.)))
         .when(picked, |d| d.child(ring(theme::accent().into(), 2.)));
-    interactive(card, t, env, &key, from_reminders)
+    interactive(card, t, env, &key, from_reminders).a11y(task_node(t, picked))
+}
+
+/// A card's, row's or tile's node: `data-task` (and `data-selected`), as `useSelectable` gives the React one.
+pub fn task_node(t: &HTask, picked: bool) -> Node {
+    let node = Node::new(Role::Generic)
+        .key(format!("task:{}", t.id))
+        .attr("data-task", t.id.clone());
+    if picked {
+        node.attr("data-selected", "true")
+    } else {
+        node
+    }
 }
 
 /// A ring drawn inside a card's edge (`ring-1`, and `[data-selected]`'s outline).
@@ -1008,7 +1023,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
             )
         })
         .when(env.narrow, |d| d.child(move_button(t, env)));
-    interactive(row, t, env, &key, false)
+    interactive(row, t, env, &key, false).a11y(task_node(t, picked))
 }
 
 /// A pen's label over a card whose task is in a pen (Pens.tsx's `CardPenLabel`): G2.3's. None yet.

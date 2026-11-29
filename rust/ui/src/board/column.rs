@@ -17,6 +17,7 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{TaskBoard, status_color};
 use crate::model::{self, BoardTasks, HTask, SortKey, StripAction, ws};
 use crate::parts::{icon, text, vertical_text};
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// What a column with nothing to show says (`emptyText`).
 fn empty_text(tasks: &BoardTasks, s: Status, narrow: bool) -> &'static str {
@@ -179,6 +180,13 @@ fn drop_column(
         .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, s, cx)))
 }
 
+/// A column's node: a `section` with its `data-status`, as `DropColumn` is.
+fn column_node(s: Status) -> Node {
+    Node::new(Role::Region)
+        .key(format!("column:{}", s.as_str()))
+        .attr("data-status", s.as_str())
+}
+
 /// A small square icon button (`IconButton` with `h-6 w-6`).
 fn small_button(id: SharedString, name: &str) -> gpui::Stateful<gpui::Div> {
     div()
@@ -243,6 +251,7 @@ pub fn kanban(
                     .min_w(px(40.))
                     .flex_none()
                     .child(strip_inside(s, count, action, title, cx))
+                    .a11y(column_node(s))
                     .into_any_element()
             } else {
                 drop_column(id, s, ids, hot, cx)
@@ -258,7 +267,7 @@ pub fn kanban(
                             .pt(px(12.))
                             .pb(px(7.))
                             .child(status_icon(ws(s), 14))
-                            .child(text(12.5, 18.75).child(model::status_label(s)))
+                            .child(text(12.5, 18.75).child(huntaway_a11y::text(model::status_label(s))))
                             .child(
                                 text(12., 18.)
                                     .text_color(theme::faint())
@@ -308,6 +317,7 @@ pub fn kanban(
                             .pb(px(12.))
                             .children(cards(b, tasks, &env, s, window, cx)),
                     )
+                    .a11y(column_node(s))
                     .into_any_element()
             }
         })
@@ -382,7 +392,10 @@ fn strip_inside(
                 .text_color(theme::faint())
                 .child(huntaway_a11y::text(count.to_string())),
         )
-        .child(vertical_text(model::status_label(s), theme::muted()))
+        .child(
+            vertical_text(model::status_label(s), theme::muted())
+                .a11y(huntaway_a11y::text_node(model::status_label(s))),
+        )
 }
 
 /// The narrow layout's board: one column at a time, picked by its tab above it (`NarrowColumns`).

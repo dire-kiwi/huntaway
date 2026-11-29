@@ -454,7 +454,8 @@ impl Root {
             return;
         };
         let this = cx.entity().downgrade();
-        let _ = window.update(cx, |_, window, cx| {
+        // Root is being updated here: the screen is made in the window and kept below, not through `this`.
+        let screen = window.update(cx, |_, window, cx| {
             let screen = cx.new(|cx| {
                 let mut screen = huntaway_ui::TokenScreen::new(window, cx);
                 screen.on_drawn(mark_drawn);
@@ -469,11 +470,12 @@ impl Root {
                 });
             })
             .detach();
-            let _ = this.update(cx, |root, cx| {
-                root.token = Some(screen);
-                cx.notify();
-            });
+            screen
         });
+        if let Ok(screen) = screen {
+            self.token = Some(screen);
+            cx.notify();
+        }
     }
 }
 

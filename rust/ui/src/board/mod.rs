@@ -1314,7 +1314,11 @@ impl Render for TaskBoard {
             }
             _ => None,
         };
-        let extra_overlays = extras
+        // New task's dialog opens over any board (a project's too), not only where the pens are.
+        let extra_overlays = self
+            .app
+            .read(cx)
+            .extras
             .as_ref()
             .map(|e| crate::extras::overlays(e, cx))
             .unwrap_or_default();
