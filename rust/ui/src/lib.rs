@@ -41,6 +41,7 @@ pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+pub mod harnesses;
 pub mod lanes;
 pub mod learning;
 pub mod live;

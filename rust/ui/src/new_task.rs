@@ -5,11 +5,14 @@
 //! Create, which calls `tasks.create` as the React dialog does, a task for each model named.
 //!
 //! Not here yet (docs/plan/rust/04-milestones.md, G2.4): the Asana picker, dictation, a set across repositories
-//! ("Also in other projects"), the group task, a Codex or ACP config's own models, and the options and drafts the
-//! React dialog keeps in localStorage between dialogs.
+//! ("Also in other projects"), the group task, and the options and drafts the React dialog keeps in localStorage
+//! between dialogs. A `!` names a model of any of the configs it can run with ([`crate::harnesses`]): Claude's aliases,
+//! and a Codex or ACP config's own models as its host lists them (`configs.models`, asked as the dialog finds the
+//! config); while they're being listed, or when they couldn't be, Create waits (the React dialog creates the task
+//! once they're in).
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
@@ -31,6 +34,9 @@ use huntaway_widgets::{Icon, Status, icon};
 use serde_json::{Map, Value, json};
 
 use crate::extras::{Extras, task_projects};
+use crate::harnesses::{
+    self, CODEX_MODEL_ALIASES, Harness, HarnessConfig, HarnessWord, harnesses_of,
+};
 use crate::stacks::{T, is_merged, status_of};
 use crate::tokens::{
     self, STYLE_PREFIX, STYLE_WORD, Token, all_values, completion_at, find_tokens,
@@ -191,6 +197,28 @@ pub struct Opened {
     pub store: Option<Store>,
 }
 
+/// A Codex or ACP config's models as its host lists them (`configs.models`, `useConfigsModels`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Listed {
+    Loading,
+    /// `(id, label)`: the model's name, else its id.
+    Models(Vec<(String, String)>),
+    /// Why they couldn't be listed (the error's reason, else its tag).
+    Failed(String),
+}
+
+/// The models listed so far, by `<host>:<config id>`.
+pub type ConfigModels = HashMap<String, Listed>;
+
+/// A full Claude model id, which `!` takes too in a Claude config (what "Specific model…" was for).
+fn claude_model_id(w: &str) -> bool {
+    w.len() > 7
+        && w[..7].eq_ignore_ascii_case("claude-")
+        && w[7..]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
 /// What the description and where it goes make of the task (`useWhere`, `useAgentChoice`, `useTokens`).
 pub struct Facts {
     /// The `in:` it goes by (what the text last settled on, while one is being typed).
@@ -226,7 +254,18 @@ pub struct Facts {
     pub pick_config: bool,
     pub claude: bool,
     pub model_vocab: Vec<String>,
-    pub named: Vec<String>,
+    /// What `!` names (`harnessVocab`), the full Claude ids typed (`specific`), and the configs it names models of.
+    pub harness_vocab: Vec<HarnessWord>,
+    pub specific: Vec<String>,
+    pub harness_configs: Vec<HarnessConfig>,
+    /// The harnesses named, a task each (none: one, in the config with its default model).
+    pub named: Vec<Harness>,
+    /// The Codex and ACP configs whose models are asked of the host (`configs.models`).
+    pub listed: Vec<String>,
+    /// What the models still being listed, or that couldn't be, leave unknown (`modelsBlock`), and whether they're
+    /// still being listed.
+    pub models_block: Option<String>,
+    pub models_loading: bool,
     pub inherited: Option<String>,
     pub effort: Option<String>,
     pub default_effort: Option<String>,
@@ -236,6 +275,189 @@ pub struct Facts {
     pub linking: bool,
     pub host_id: String,
     pub profile_id: String,
+}
+
+/// What [`models_block`] works from.
+struct ModelsAsk<'a> {
+    tokens: &'a [Token],
+    vocab: &'a [HarnessWord],
+    configs: &'a [HarnessConfig],
+    selected: &'a str,
+    /// The Codex and ACP configs, whose models are listed by their host.
+    listed: &'a [String],
+    state: &'a dyn Fn(&str) -> Option<Listed>,
+    effort: Option<&'a str>,
+    named: &'a [Harness],
+}
+
+/// What a Codex or ACP config's models, still being listed or that couldn't be, leave unknown (blocks.ts's
+/// `modelsBlock`): which model a `!` that names none yet is; which config a `!` names a model of, when a config of the
+/// same agent before it may have the model too; and whether a config takes the effort picked. And whether they're still
+/// being listed.
+fn models_block(a: &ModelsAsk) -> (Option<String>, bool) {
+    let unknown: Vec<&Token> = a
+        .tokens
+        .iter()
+        .filter(|t| t.prefix == "!" && t.value.is_none())
+        .collect();
+    let as_text = unknown
+        .iter()
+        .map(|t| format!("!{}", t.word))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rank = |id: &str| -> i64 {
+        if id == a.selected {
+            -1
+        } else {
+            a.configs
+                .iter()
+                .position(|c| c.id == id)
+                .map_or(-1, |p| p as i64)
+        }
+    };
+    let agent_of = |id: &str| a.configs.iter().find(|c| c.id == id).map(|c| c.agent);
+    let word_of = |t: &Token| {
+        t.value
+            .as_ref()
+            .and_then(|v| a.vocab.iter().find(|w| w.word == *v))
+    };
+    let claimable = |c: &HarnessConfig| -> Vec<&Token> {
+        a.tokens
+            .iter()
+            .filter(|t| {
+                t.prefix == "!"
+                    && word_of(t).is_some_and(|w| {
+                        let plain = w.word.eq_ignore_ascii_case(&w.harness.model)
+                            || CODEX_MODEL_ALIASES.contains(&w.word.as_str());
+                        !w.harness.model.is_empty()
+                            && plain
+                            && agent_of(&w.harness.config) == Some(c.agent)
+                            && rank(&c.id) < rank(&w.harness.config)
+                    })
+            })
+            .collect()
+    };
+    let runs_in = |c: &HarnessConfig| {
+        if a.named.is_empty() {
+            c.id == a.selected
+        } else {
+            a.named.iter().any(|h| h.config == c.id)
+        }
+    };
+    let effort_waits = |c: &HarnessConfig| a.effort.is_some() && runs_in(c);
+    let waits_for =
+        |c: &HarnessConfig| !unknown.is_empty() || !claimable(c).is_empty() || effort_waits(c);
+    let listed: Vec<&HarnessConfig> = a
+        .configs
+        .iter()
+        .filter(|c| a.listed.contains(&c.id))
+        .collect();
+    let loading: Vec<&HarnessConfig> = listed
+        .iter()
+        .copied()
+        .filter(|c| matches!((a.state)(&c.id), None | Some(Listed::Loading)) && waits_for(c))
+        .collect();
+    let failed: Vec<(&HarnessConfig, String)> = listed
+        .iter()
+        .filter_map(|c| match (a.state)(&c.id) {
+            Some(Listed::Failed(why)) if waits_for(c) => Some((*c, why)),
+            _ => None,
+        })
+        .collect();
+    let names = |cs: &[&HarnessConfig]| {
+        cs.iter()
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let claimed = |cs: &[&HarnessConfig]| {
+        let mut out: Vec<String> = vec![];
+        for c in cs {
+            for t in claimable(c) {
+                let w = format!("!{}", t.word);
+                if !out.contains(&w) {
+                    out.push(w);
+                }
+            }
+        }
+        out.join(", ")
+    };
+    // The words that name the config a model is taken from, for a model another config may have too.
+    let qualified = |cs: &[&HarnessConfig]| {
+        let mut out: Vec<String> = vec![];
+        for c in cs {
+            for t in claimable(c) {
+                let Some(h) = word_of(t).map(|w| &w.harness) else {
+                    continue;
+                };
+                if let Some(w) = a
+                    .vocab
+                    .iter()
+                    .find(|x| x.harness == *h && !x.word.eq_ignore_ascii_case(&h.model))
+                {
+                    let w = format!("!{}", w.word);
+                    if !out.contains(&w) {
+                        out.push(w);
+                    }
+                }
+            }
+        }
+        out.join(", ")
+    };
+    let what = |cs: &[&HarnessConfig]| {
+        let several = cs.len() > 1;
+        if !unknown.is_empty() {
+            format!("which {as_text} is")
+        } else if !claimed(cs).is_empty() {
+            format!(
+                "whether {} {} too",
+                if several { "they have" } else { "it has" },
+                claimed(cs)
+            )
+        } else {
+            format!(
+                "whether {} {} effort",
+                if several { "they take" } else { "it takes" },
+                a.effort.unwrap_or_default()
+            )
+        }
+    };
+    let take_out = |cs: &[&HarnessConfig]| {
+        if !unknown.is_empty() {
+            "it out".to_owned()
+        } else if !claimed(cs).is_empty() {
+            format!(
+                "{} out, or name its config ({})",
+                claimed(cs),
+                qualified(cs)
+            )
+        } else {
+            "the effort out".to_owned()
+        }
+    };
+    if !loading.is_empty() {
+        return (
+            Some(format!(
+                "Loading {}'s models, to see {}…",
+                names(&loading),
+                what(&loading)
+            )),
+            true,
+        );
+    }
+    if let Some((_, why)) = failed.first() {
+        let cs: Vec<&HarnessConfig> = failed.iter().map(|(c, _)| *c).collect();
+        return (
+            Some(format!(
+                "Couldn't load {}'s models ({why}), so there's no telling {}: take {}, or open the dialog again to try again.",
+                names(&cs),
+                what(&cs),
+                take_out(&cs)
+            )),
+            false,
+        );
+    }
+    (None, false)
 }
 
 fn str_of<S: serde::Serialize>(v: &S) -> String {
@@ -289,7 +511,15 @@ impl Facts {
             base: base.map(|p| p.id.clone()),
             no_project: false,
         };
-        Facts::of(board, profile, &origin, text, None, None)
+        Facts::of(
+            board,
+            profile,
+            &origin,
+            text,
+            None,
+            None,
+            &ConfigModels::new(),
+        )
     }
 
     /// What the description makes of the task, opened at `origin`. `typing` is the start of the token the caret is
@@ -302,6 +532,7 @@ impl Facts {
         text: &str,
         typing: Option<usize>,
         settled: Option<Option<String>>,
+        models: &ConfigModels,
     ) -> Facts {
         let on_project = origin.board_project.is_some();
         let all_projects = match &origin.board_project {
@@ -502,10 +733,74 @@ impl Facts {
             .or_else(|| profile_obj.and_then(|p| p.default_model.clone()))
             .or_else(|| settings.and_then(|s| s.default_model.clone()))
             .filter(|m| !m.trim().is_empty() && claude);
-        let mut model_vocab = vec![DEFAULT_WORD.to_string()];
-        if claude {
-            model_vocab.extend(MODEL_ALIASES.iter().map(|m| m.to_string()));
-        }
+        // What `!` names: a model of any of the configs, or one's default model (`useHarnesses`); with no configs to
+        // pick from, Claude's own config.
+        let lists = |a: Agent| matches!(a, Agent::Codex | Agent::Acp);
+        let aliases = || {
+            MODEL_ALIASES
+                .iter()
+                .map(|m| {
+                    let mut label = (*m).to_owned();
+                    label[..1].make_ascii_uppercase();
+                    ((*m).to_owned(), label)
+                })
+                .collect::<Vec<_>>()
+        };
+        let listed_of = |id: &str| models.get(&format!("{host_id}:{id}"));
+        let harness_configs: Vec<HarnessConfig> = if configs.is_empty() {
+            vec![HarnessConfig {
+                id: String::new(),
+                name: String::new(),
+                agent: Agent::Claude,
+                models: aliases(),
+            }]
+        } else {
+            configs
+                .iter()
+                .map(|c| HarnessConfig {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    agent: c.agent,
+                    models: if lists(c.agent) {
+                        match listed_of(&c.id) {
+                            Some(Listed::Models(m)) => m.clone(),
+                            _ => vec![],
+                        }
+                    } else {
+                        aliases()
+                    },
+                })
+                .collect()
+        };
+        let listed: Vec<String> = configs
+            .iter()
+            .filter(|c| lists(c.agent))
+            .map(|c| c.id.clone())
+            .collect();
+        let selected = config.map_or(String::new(), |c| c.id.clone());
+        let claude_config = harness_configs
+            .iter()
+            .find(|c| c.id == selected && c.agent == Agent::Claude)
+            .or_else(|| harness_configs.iter().find(|c| c.agent == Agent::Claude));
+        let specific: Vec<HarnessWord> = claude_config
+            .map(|cc| {
+                found
+                    .iter()
+                    .filter(|t| t.prefix == "!" && claude_model_id(&t.word))
+                    .map(|t| HarnessWord {
+                        word: t.word.to_lowercase(),
+                        harness: Harness {
+                            config: cc.id.clone(),
+                            model: t.word.to_lowercase(),
+                        },
+                        label: t.word.to_lowercase(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut harness_vocab = harnesses::harness_words(&harness_configs, &selected, DEFAULT_WORD);
+        harness_vocab.extend(specific.iter().cloned());
+        let model_vocab: Vec<String> = harness_vocab.iter().map(|w| w.word.clone()).collect();
         let style_ok = claude;
         let mut style_words: Vec<String> = if style_ok {
             huntaway_shared::output_styles::BUILT_IN_OUTPUT_STYLES
@@ -540,11 +835,18 @@ impl Facts {
             }
         };
         let tokens = resolve(&vocab);
-        let named: Vec<String> = all_values(&tokens, "!")
-            .into_iter()
-            .filter(|m| m != DEFAULT_WORD)
-            .collect();
+        let named = harnesses_of(&harness_vocab, &all_values(&tokens, "!"));
         let effort = last_value(&tokens, "^").filter(|e| e != DEFAULT_WORD);
+        let (models_block, models_loading) = models_block(&ModelsAsk {
+            tokens: &tokens,
+            vocab: &harness_vocab,
+            configs: &harness_configs,
+            selected: &selected,
+            listed: &listed,
+            state: &|id: &str| listed_of(id).cloned(),
+            effort: effort.as_deref(),
+            named: &named,
+        });
         let mut depends_on: Vec<String> = Vec::new();
         for k in all_values(&tokens, "#") {
             depends_on.extend(
@@ -605,7 +907,13 @@ impl Facts {
             pick_config: configs.len() > 1,
             claude,
             model_vocab,
+            harness_vocab,
+            specific: specific.into_iter().map(|w| w.word).collect(),
+            harness_configs,
             named,
+            listed,
+            models_block,
+            models_loading,
             inherited,
             effort,
             default_effort: settings.and_then(|s| s.default_effort.as_ref().map(str_of)),
@@ -657,21 +965,20 @@ impl Facts {
                 out
             }
             "!" => self
-                .model_vocab
+                .harness_vocab
                 .iter()
+                .filter(|w| !self.specific.contains(&w.word))
                 .map(|w| {
-                    if w == DEFAULT_WORD {
+                    if w.word == DEFAULT_WORD && !self.pick_config {
                         s(
-                            w,
+                            &w.word,
                             &match &self.inherited {
                                 Some(m) => format!("Default model ({m})"),
                                 None => "Default model".into(),
                             },
                         )
                     } else {
-                        let mut label = w.clone();
-                        label[..1].make_ascii_uppercase();
-                        s(w, &label)
+                        s(&w.word, &w.label)
                     }
                 })
                 .collect(),
@@ -777,14 +1084,56 @@ impl Facts {
         format!("{base} Type {hint}.")
     }
 
-    /// The `tasks.create` payload for a task with model `model` ("" for the default), as the React dialog's `make`.
+    /// The harness a `!` word names (`harnessOf`).
+    pub fn harness_of(&self, word: Option<&str>) -> Option<&Harness> {
+        let word = word?;
+        self.harness_vocab
+            .iter()
+            .find(|w| w.word == word)
+            .map(|w| &w.harness)
+    }
+
+    /// What a task is made with when no `!` names one: the config, with its default model.
+    pub fn runs(&self) -> Vec<Harness> {
+        if self.named.is_empty() {
+            vec![Harness {
+                config: self.config_id.clone().unwrap_or_default(),
+                model: String::new(),
+            }]
+        } else {
+            self.named.clone()
+        }
+    }
+
+    /// A harness as the "Reads as" row has it (`runLabel`): its model (or the one it inherits), and its config where
+    /// there are several.
+    pub fn run_label(&self, h: &Harness) -> String {
+        let c = self.harness_configs.iter().find(|c| c.id == h.config);
+        let m = if h.model.is_empty() {
+            match &self.inherited {
+                Some(i) => format!("default model ({i})"),
+                None => "default model".into(),
+            }
+        } else {
+            c.and_then(|c| c.models.iter().find(|(id, _)| *id == h.model))
+                .map_or_else(|| h.model.clone(), |(_, l)| l.clone())
+        };
+        match c.filter(|_| self.pick_config) {
+            Some(c) => format!("{m} · {}", c.name),
+            None => m,
+        }
+    }
+
+    /// The `tasks.create` payload for a task with harness `run` (its model "" for the config's default), as the React
+    /// dialog's `make`.
     pub fn payload(
         &self,
         opts: &Options,
-        model: &str,
+        run: &Harness,
         files: &[Attached],
         fanout: Option<&str>,
     ) -> Value {
+        let model = run.model.as_str();
         let mut task = Map::new();
         if !self.labels.is_empty() {
             task.insert("labels".into(), json!(self.labels));
@@ -804,10 +1153,8 @@ impl Facts {
         if let Some(st) = self.output_style.as_ref().filter(|_| self.claude) {
             task.insert("output_style".into(), json!(st));
         }
-        if self.pick_config
-            && let Some(c) = &self.config_id
-        {
-            task.insert("claude_config_id".into(), json!(c));
+        if self.pick_config && !run.config.is_empty() {
+            task.insert("claude_config_id".into(), json!(run.config));
         }
         if let Some(f) = fanout {
             task.insert("fanout_id".into(), json!(f));
@@ -1089,6 +1436,8 @@ pub struct NewTask {
     /// projects picked (by id), and the set's title.
     also_open: bool,
     also_in: Vec<String>,
+    /// The Codex and ACP configs' models, as their hosts listed them (`configs.models`), by `<host>:<config id>`.
+    models: ConfigModels,
     set_title: Entity<TextInput>,
     _subs: Vec<gpui::Subscription>,
 }
@@ -1211,6 +1560,7 @@ impl NewTask {
             pen,
             also_open: false,
             also_in: vec![],
+            models: ConfigModels::new(),
             set_title,
             _subs: subs,
         }
@@ -1256,6 +1606,61 @@ impl NewTask {
             .collect()
     }
 
+    /// Asks the host for the models of the Codex and ACP configs the task can run with that it hasn't asked yet
+    /// (`useConfigsModels`): kept for as long as the dialog is open.
+    fn list_models(&mut self, facts: &Facts, cx: &mut Context<Self>) {
+        let Some(client) = self
+            .extras
+            .upgrade()
+            .and_then(|e| e.read(cx).client.clone())
+        else {
+            return;
+        };
+        for id in &facts.listed {
+            let key = format!("{}:{id}", facts.host_id);
+            if self.models.contains_key(&key) {
+                continue;
+            }
+            self.models.insert(key.clone(), Listed::Loading);
+            let call = client.call(&facts.host_id, "configs.models", json!({ "id": id }));
+            cx.spawn(async move |this, cx| {
+                let listed = match call.await {
+                    Ok(v) => Listed::Models(
+                        v.as_array()
+                            .map(|ms| {
+                                ms.iter()
+                                    .filter_map(|m| {
+                                        let id = m.get("id")?.as_str()?.to_owned();
+                                        let name = m
+                                            .get("name")
+                                            .and_then(Value::as_str)
+                                            .filter(|n| !n.is_empty())
+                                            .map_or_else(|| id.clone(), str::to_owned);
+                                        Some((id, name))
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    ),
+                    // What the React dialog says of it: the error's reason, else its tag.
+                    Err(huntaway_client::wire::CallError::Failed(e)) => Listed::Failed(
+                        e.get("reason")
+                            .and_then(Value::as_str)
+                            .or_else(|| e.get("_tag").and_then(Value::as_str))
+                            .unwrap_or("failed")
+                            .to_owned(),
+                    ),
+                    Err(e) => Listed::Failed(e.to_string()),
+                };
+                let _ = this.update(cx, |d, cx| {
+                    d.models.insert(key, listed);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
     pub fn input(&self) -> &Entity<TextInput> {
         &self.input
     }
@@ -1271,7 +1676,15 @@ impl NewTask {
         if let Some(e) = self.extras.upgrade() {
             let e = e.read(cx);
             if let Some(profile) = e.profile_name() {
-                let facts = Facts::of(&e.board, &profile, &self.origin, text, None, None);
+                let facts = Facts::of(
+                    &e.board,
+                    &profile,
+                    &self.origin,
+                    text,
+                    None,
+                    None,
+                    &self.models,
+                );
                 let mut o = self.offer.borrow_mut();
                 o.facts = Some(Rc::new(facts));
                 o.refs = ref_items(&e.board, &profile);
@@ -1290,7 +1703,15 @@ impl NewTask {
         let caret = self.input.read(cx).selection().head;
         let typing = completion_at(&text, caret).map(|c| c.start);
         let settled = self.settled.borrow().clone();
-        let facts = Facts::of(&e.board, &profile, &self.origin, &text, typing, settled);
+        let facts = Facts::of(
+            &e.board,
+            &profile,
+            &self.origin,
+            &text,
+            typing,
+            settled,
+            &self.models,
+        );
         *self.settled.borrow_mut() = Some(facts.at.clone());
         Some(facts)
     }
@@ -1308,6 +1729,7 @@ impl NewTask {
             &text,
             None,
             None,
+            &self.models,
         ))
     }
 
@@ -1475,11 +1897,11 @@ impl NewTask {
             cx.notify();
             return;
         }
-        let runs: Vec<String> = if facts.named.is_empty() {
-            vec![String::new()]
-        } else {
-            facts.named.clone()
-        };
+        // Waiting for a Codex or ACP config's models, or without them, it isn't made (`submitBlock`).
+        if facts.models_block.is_some() {
+            return;
+        }
+        let runs = facts.runs();
         let fanout = (runs.len() > 1).then(new_fanout_id);
         let also_in = self.also_in(&facts, cx);
         let set_title = self.set_title.read(cx).text().trim().to_string();
@@ -1726,6 +2148,7 @@ impl Render for NewTask {
         let Some(facts) = self.facts(cx) else {
             return div().into_any_element();
         };
+        self.list_models(&facts, cx);
         let facts = Rc::new(facts);
         {
             let refs = self.extras.upgrade().map_or(vec![], |e| {
@@ -1960,10 +2383,14 @@ impl Render for NewTask {
             );
         } else {
             let fanout = facts.named.len() > 1;
-            for m in &facts.named {
-                let mut label = m.clone();
-                label[..1].make_ascii_uppercase();
-                let named = m.clone();
+            for h in &facts.named {
+                let label = facts.run_label(h);
+                let words: Vec<String> = facts
+                    .harness_vocab
+                    .iter()
+                    .filter(|w| w.harness == *h)
+                    .map(|w| w.word.clone())
+                    .collect();
                 reads.push(
                     chip_x(
                         window,
@@ -1977,7 +2404,8 @@ impl Render for NewTask {
                                 "Remove the model"
                             },
                             Rc::new(move |t: &Token| {
-                                t.prefix == "!" && t.value.as_deref() == Some(named.as_str())
+                                t.prefix == "!"
+                                    && t.value.as_ref().is_some_and(|v| words.contains(v))
                             }),
                         )),
                     )
@@ -2333,7 +2761,7 @@ impl Render for NewTask {
                 .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Also in"))
         });
         let busy = self.busy || !self.uploading.is_empty();
-        let has_content = has_content && !set_blocked;
+        let has_content = has_content && !set_blocked && facts.models_block.is_none();
         let submit_click = submit.clone();
         let cancel = close.clone();
 
@@ -2434,6 +2862,20 @@ impl Render for NewTask {
                     .text_color(theme::faint())
                     .children(legend),
             )
+            // The models a Codex or ACP config is still listing, or couldn't (`modelsBlock`).
+            .when_some(facts.models_block.clone(), |d, block| {
+                d.child(
+                    div()
+                        .text_px(12.)
+                        .line_height(px(18.))
+                        .text_color(if facts.models_loading {
+                            theme::muted().into()
+                        } else {
+                            gpui::Hsla::from(theme::tw::amber_300())
+                        })
+                        .child(huntaway_a11y::text(block)),
+                )
+            })
             .when(facts.task_type == Some("scratch") && facts.project.is_some(), |d| {
                 d.child(div().text_px(12.).line_height(px(18.)).text_color(theme::muted()).child(
                     huntaway_a11y::text("Its agent works in the task's own folder and reads the repository without changing it, and can look across the board and create and start tasks. There's no worktree, review or merge."),
@@ -2625,7 +3067,7 @@ mod tests {
             start: false,
             add_another: false,
         };
-        let p = f.payload(&opts, "", &[], None);
+        let p = f.payload(&opts, &f.runs()[0], &[], None);
         let project = f.project.as_ref().unwrap();
         assert_eq!(
             p,
@@ -2652,7 +3094,13 @@ mod tests {
         );
         assert_eq!(f.text, "Fix it");
         assert_eq!(f.labels, ["plan"]);
-        assert_eq!(f.named, ["opus"]);
+        assert_eq!(
+            f.named,
+            [Harness {
+                config: f.config_id.clone().unwrap_or_default(),
+                model: "opus".into()
+            }]
+        );
         assert_eq!(f.effort.as_deref(), Some("high"));
         assert_eq!(f.depends_on.len(), 1);
         let p = f.payload(
@@ -2662,7 +3110,7 @@ mod tests {
                 start: false,
                 add_another: false,
             },
-            "opus",
+            &f.named[0],
             &[Attached {
                 id: "a".into(),
                 name: "n.txt".into(),
