@@ -6,13 +6,15 @@
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
-//! `Terminals::kill_all`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
+//! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged) and GitHub's stacks (a pull request set). The
+//! rest joins with its area: reviews, merges, stack threads and titles,
 //! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
 //! `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
+use huntaway_board::tasks::checks::merged;
 use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::{Change, NoteLevel};
 use huntaway_protocol::domain::Status;
@@ -144,13 +146,15 @@ pub async fn handle(r: &Reactor, change: Change) {
                     })
                     .await;
             }
-            // 6.5's routines' reports come with R7.3; 4.8's restack after a run with R5.5.
+            // 6.5's routines' reports come with R7.3.
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;
                 // 4.5: the pull request its agent may have opened, looked up in the background (a task with a branch
                 // and none; `PullRequests.find` skips the rest).
                 git.github.pull_requests.find_later(&task);
+                // 4.8: a restack its agent (or a reviewer) held off is done now that none is in its worktree.
+                git.restack.after_run(&task).await;
             }
         }
         Change::TaskChanged {
@@ -185,12 +189,27 @@ pub async fn handle(r: &Reactor, change: Change) {
                     }
                 }
             }
+            // 4.8: merged, the stack levels on it are marked to restack onto where it went (before the merge queue is
+            // looked at, so a level waiting in Ready for merge waits for its restack) and restacked in the background.
+            if let (Some(a), Some(git)) = (&after, &r.git)
+                && merged(a)
+                && !before.as_deref().is_some_and(merged)
+            {
+                git.restack.reconcile_dependants(a).await;
+            }
             // Done: the tasks stacked on it keep where they took its branch up to (4.1).
             if let (Some(after), Some(git)) = (&after, &r.git)
                 && moved
                 && after.status == Status::Done
             {
                 git.base.keep_starts(&after.id).await;
+            }
+            // 4.8: a pull request set (or changed): linked into a stack on GitHub with the one below, in the background.
+            if let (Some(a), Some(git)) = (&after, &r.git)
+                && a.pr_url.is_some()
+                && before.as_ref().map(|b| &b.pr_url) != Some(&a.pr_url)
+            {
+                git.github.stacks.link(&a.id);
             }
         }
         // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).

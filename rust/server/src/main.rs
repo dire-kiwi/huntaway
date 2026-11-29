@@ -271,6 +271,11 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
+    server.git().restack.set_is_running(Arc::new({
+        let runs = runs.runs.clone();
+        move |id: &str| runs.is_running(id)
+    }));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -293,7 +298,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             "expiring orphaned prompts failed: {e:?}"
         );
     }
-    lifecycle::recovery::run(&server.areas, Some(&runs)).await;
+    lifecycle::recovery::run(&server.areas, Some(&runs), Some(server.git())).await;
     let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
         areas: server.areas.clone(),
         threads: Some(server.threads.clone()),

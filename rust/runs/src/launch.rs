@@ -150,7 +150,12 @@ pub struct LaunchFacts {
     checkpoints: Option<Arc<Checkpoints>>,
     rules: Arc<dyn LaunchRules>,
     config: LaunchConfig,
+    before_work: std::sync::RwLock<Option<BeforeWork>>,
 }
+
+/// 4.8: what a launch waits for before it readies the task's work (`Restack.settled` of the task, or of a review
+/// thread's task), given the task's id.
+pub type BeforeWork = Arc<dyn Fn(String) -> crate::output::BoxFuture<'static, ()> + Send + Sync>;
 
 impl LaunchFacts {
     #[allow(clippy::too_many_arguments)]
@@ -177,7 +182,14 @@ impl LaunchFacts {
             checkpoints,
             rules,
             config,
+            before_work: std::sync::RwLock::new(None),
         }
+    }
+
+    /// 4.8: a launch waits for `f` of its task (a review thread's task) before it readies its work (`main.rs` gives
+    /// `Restack::settled`).
+    pub fn set_before_work(&self, f: BeforeWork) {
+        *self.before_work.write().unwrap_or_else(|e| e.into_inner()) = Some(f);
     }
 
     pub fn checkpoints(&self) -> Option<&Arc<Checkpoints>> {
@@ -425,6 +437,20 @@ impl LaunchFacts {
         in_project: bool,
     ) -> Result<Task, LaunchFailed> {
         let task = start;
+        // 4.8: a run doesn't launch in the middle of a restack of the task's branch (or its task's, for a review
+        // thread).
+        let wait = self
+            .before_work
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(wait) = wait {
+            let of = match (&task.kind, &task.parent_id) {
+                (TaskKind::Review, Some(parent)) => parent.clone(),
+                _ => task.id.clone(),
+            };
+            wait(of).await;
+        }
         if in_project
             && task.kind == TaskKind::Review
             && let Some(parent) = &task.parent_id

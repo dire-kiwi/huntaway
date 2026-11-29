@@ -16,7 +16,9 @@
 //!   [`files_tab::FilesTab`] the Code tab's files, reads and symbols; [`changes`] what they share.
 //! - [`checkpoints::Checkpoints`] (R5.2): checkpoints of a task's worktree, its turns' diffs, rewinding.
 //!
-//! Not here: `Restack` and GitHub's stacks (R5.5), `Relocation` (R7.14); they hook in through [`board::Board`].
+//! - [`restack::Restack`] (R5.5): stack levels restacked onto where the level below went once it merged.
+//!
+//! Not here: `Relocation` (R7.14); it hooks in through [`board::Board`].
 
 pub mod board;
 pub mod branch_names;
@@ -28,6 +30,7 @@ pub mod git;
 pub mod github;
 pub mod github_access;
 pub mod paths;
+pub mod restack;
 pub mod status_scripts;
 pub mod task_base;
 pub mod wire;

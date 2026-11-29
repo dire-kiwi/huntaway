@@ -320,6 +320,14 @@ impl RunsArea {
                 host_name: server.identity.host_name.clone(),
             },
         ));
+        // 4.8: a launch waits for a restack of its task's branch to settle first.
+        facts.set_before_work(Arc::new({
+            let restack = git.restack.clone();
+            move |id: String| {
+                let restack = restack.clone();
+                Box::pin(async move { restack.settled(&id).await })
+            }
+        }));
         let runs = Runs::new(RunsParts {
             areas: server.areas.clone(),
             repo: repo.clone(),
