@@ -69,15 +69,17 @@ impl Layout {
         )
     }
 
-    /// The bottom of the box a browser gives the caret at `offset` (its font's ascent and descent, centred in the
-    /// line), from the top of the text: where a list anchored at the caret starts.
-    /// The bottom of the row `offset` is on: its line box's, line height and all.
-    pub fn line_bottom(&self, offset: usize) -> Pixels {
-        self.rows
-            .get(self.row_of(offset))
-            .map_or(self.line_height, |row| row.y + self.line_height)
+    /// The top of the box a browser gives the caret at `offset` (an inline box's `offsetTop`: the line's top and half
+    /// its leading), from the top of the text.
+    pub fn caret_top(&self, offset: usize, font_size: Pixels) -> Pixels {
+        let Some(row) = self.rows.get(self.row_of(offset)) else {
+            return px(0.);
+        };
+        row.y * 2. + self.line_height - self.caret_bottom(offset, font_size)
     }
 
+    /// The bottom of the box a browser gives the caret at `offset` (its font's ascent and descent, centred in the
+    /// line), from the top of the text: where a list anchored at the caret starts.
     pub fn caret_bottom(&self, offset: usize, font_size: Pixels) -> Pixels {
         let Some(row) = self.rows.get(self.row_of(offset)) else {
             return self.line_height;

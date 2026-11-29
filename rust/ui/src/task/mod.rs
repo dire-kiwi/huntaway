@@ -83,37 +83,32 @@ pub fn thread_view(
             ),
         ]
     };
-    cx.new(|_| slots::ThreadPlaceholder { notice, composer })
-        .into()
+    // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
+    let thread = (task.running || task.session_id.is_some()).then(|| {
+        let client = client.clone();
+        let id = task.id.clone();
+        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
+    });
+    cx.new(|_| slots::ThreadPlaceholder {
+        notice,
+        composer,
+        thread,
+    })
+    .into()
 }
 
 /// The composer under a tab (the thread's, kept under every other tab): what is typed in it goes to the task's agent.
-/// `placeholder` is the field's own for a kind of thread (the assistant's…), else the composer's.
-///
-/// G3.4 replaces this with the composer; until then it's its empty look.
+/// `placeholder` is the field's own for a kind of thread (the assistant's…), else the composer's. G3.4's
+/// ([`crate::composer`]).
 pub fn composer_view(
-    _client: &Client,
-    _host: &str,
+    client: &Client,
+    host: &str,
     task: &Task,
     placeholder: Option<&'static str>,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let can_start_empty = !task.running && task.session_id.is_none();
-    let placeholder = placeholder.unwrap_or(if can_start_empty {
-        "Add extra instructions, or press Enter to start"
-    } else {
-        "Reply to the agent…"
-    });
-    let session = match &task.session_id {
-        Some(s) => format!("session {}", s.chars().take(8).collect::<String>()),
-        None => "new session".into(),
-    };
-    cx.new(|_| slots::ComposerPlaceholder {
-        placeholder: placeholder.into(),
-        session: session.into(),
-    })
-    .into()
+    crate::composer::composer_view(client, host, task, placeholder, window, cx)
 }
 
 /// The composer's placeholder for a kind of thread (TabContent.tsx's `placeholder`).
@@ -535,7 +530,7 @@ impl Render for TaskView {
         // The opening tab is picked when the task opens, or once it's found.
         if self.shown_for != (self.task_id.clone(), true) {
             self.shown_for = (self.task_id.clone(), true);
-            self.picked = model::opening_tab(Some(&task));
+            self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
@@ -1228,7 +1223,7 @@ impl TaskView {
         let content: AnyElement = if f.shown == "details" {
             self.details_tab(task, &f.board, f.wide, window, cx)
         } else {
-            slots::tab_placeholder(&f.tab)
+            slots::tab_view(self, &f.tab, task, window, cx)
         };
         let key = format!("{}:{}", task.host_id, task.id);
         if self.composer.as_ref().is_none_or(|(k, _)| *k != key) {

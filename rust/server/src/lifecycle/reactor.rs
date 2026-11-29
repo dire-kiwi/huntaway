@@ -5,14 +5,17 @@
 //! What it does so far, of the TypeScript's: a run's end (`RunEnds`, then what its agent took in of the branch it's
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
-//! `Dependencies.reconcile`, which only finds them). The rest joins with its area: reviews, merges, restacks, stack
-//! threads and titles, workflows, status scripts, terminals, temp folders, permissions, telemetry, previews following
-//! a project's template (the `match` below names each).
+//! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
+//! `Terminals::kill_all`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
+//! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
+//! `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
+use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::{Change, NoteLevel};
+use huntaway_protocol::domain::Status;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
 use huntaway_threads::threads::Threads;
@@ -28,6 +31,8 @@ pub struct Reactor {
     pub threads: Option<Arc<Threads>>,
     pub runs: Option<Arc<RunsArea>>,
     pub git: Option<Arc<GitArea>>,
+    /// 6.1: the terminals a task done or deleted ends.
+    pub terminals: Option<Arc<Terminals>>,
 }
 
 impl Reactor {
@@ -38,6 +43,7 @@ impl Reactor {
             threads: None,
             runs: None,
             git: None,
+            terminals: None,
         }
     }
 }
@@ -47,10 +53,31 @@ pub fn spawn(reactor: Reactor) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             let change = reactor.areas.changes.take().await;
+            let ends = terminals_end(&change);
             handle(&reactor, change).await;
+            // 6.1: its terminals end with it.
+            if let (Some(task), Some(terminals)) = (ends, &reactor.terminals) {
+                terminals.kill_all(&task).await;
+            }
             reactor.areas.changes.done();
         }
     })
+}
+
+/// The task whose terminals a change ends: one deleted, or one that moved to Done.
+pub fn terminals_end(change: &Change) -> Option<String> {
+    let Change::TaskChanged { before, after, .. } = change else {
+        return None;
+    };
+    match (before, after) {
+        (Some(b), None) => Some(b.id.clone()),
+        (b, Some(a))
+            if a.status == Status::Done && b.as_ref().map(|b| b.status) != Some(a.status) =>
+        {
+            Some(a.id.clone())
+        }
+        _ => None,
+    }
 }
 
 /// One change, as `Reactor.handle` does what this host has of it.
@@ -115,7 +142,7 @@ pub async fn handle(r: &Reactor, change: Change) {
             // Done: the tasks stacked on it keep where they took its branch up to (4.1).
             if let (Some(after), Some(git)) = (&after, &r.git)
                 && moved
-                && after.status == huntaway_protocol::contracts::Status::Done
+                && after.status == Status::Done
             {
                 git.base.keep_starts(&after.id).await;
             }

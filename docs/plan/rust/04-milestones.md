@@ -226,7 +226,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 
 | Task | Title | Does | Size | Needs | Read | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
-| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing |
+| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
@@ -315,6 +315,17 @@ backdrop differ; what's left of each row is listed there.
 | G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
 | G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
 
+G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
+screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
+`Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's
+link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
+are the model's unit tests and the screens so far).
+
+G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `huntaway_ui::composer`, compared on six
+screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
+recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
+or ACP config's own models, and the composer's `tests/ui` files.
+
 ## G4: code
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
@@ -322,6 +333,11 @@ backdrop differ; what's left of each row is listed there.
 | G4.1 | Changes tab | `changes/`: the tree of changes, `DiffLines` virtual, compare, line comments, highlighting | 2,950 | G3.1, G1.3 | a diff split and unified, a comment, a large diff scrolled (4 %) | The Changes tab's files |
 | G4.2 | Code tab | `code/`: the file tree, the file view, symbols | 1,100 | G3.1, G1.3 | a tree and a file (4 %) | Its files |
 | G4.3 | Learning and the editor | `learning/`, `huntaway-editor` in place of Monaco, its LSP client over the ticket socket, Mermaid through the host | 2,950, and new (the editor) | G1.3, G1.2 | the learn page, a subject, a guide page with an editor (3 %, 4 %) | `guide`, `learning` files |
+
+In HE-141, G4.1 and G4.2 are built but for the compare view (`Compare.tsx`, the fanout's tasks side by side, opened
+from a card's model badge: it goes with the board's fanout, G2.3's rest) ([02-ui.md](02-ui.md#as-built-the-changes-and-code-tabs-g41-g42)).
+Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `--seed --demo` server with
+`tests/parity/ui-seed-code.sh` run on it) measure 0.75 % to 3.38 %, under the 4 % of the row.
 
 ## G5: settings
 

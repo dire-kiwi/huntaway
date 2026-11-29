@@ -122,9 +122,9 @@
         "text": "See @DEMO-1"
       },
       "seed": "tests/parity/ui-seed.sh",
-      "threshold": 3.1,
-      "outside": 0.7,
-      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside: its rows are 27px where Chromium's are 26.75 (huntaway-editor's list). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside, when its rows were 27px where Chromium's are 26.75; G3.4 put them on Chromium's pixels and the codes at Chromium's widths: 1.67%, 0.17% outside (on the plain demo board). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
     },
     {
       "name": "new-task.phone",
@@ -384,6 +384,326 @@
       "threshold": 2,
       "outside": 0.4,
       "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"
+    },
+    {
+      "name": "thread.tools",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3.3,
+      "outside": 1.0,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Thinking, a reply, a tool group, Markdown, an automatic message: scrolled to the end. Measured 3.14%, 0.89% outside: the Markdown reply's blocks are a 64th of a pixel lower each in Chromium's thread than in the Markdown crate (and on the crate's own dev page), 0.11px over the reply, which puts the end of the thread a pixel lower and everything over it with it (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.tools.open",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The group's earlier calls shown, the todo list and the failed command opened, at the top. Measured 2.16%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000", "click Show 3 earlier tool calls", "click 4 items", "click pnpm vitest run apps/web/src/components/board"]
+    },
+    {
+      "name": "thread.subagent",
+      "path": "/t/TES-2",
+      "query": {
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.2,
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A subagent's row opened: its prompt, calls and reply. Measured 1.82%, 0.20% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Read the release notes"]
+    },
+    {
+      "name": "thread.subagent.own",
+      "path": "/t/TES-2",
+      "query": {
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-thread]",
+      "threshold": 2.0,
+      "outside": 0.7,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The subagent's own thread in place of the main one, with its bar (the whole [data-thread] less the composer: B has none, so its bottom is the page's). Measured 1.54%, 0.54% outside (the bar's text) (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Open subagent thread"]
+    },
+    {
+      "name": "thread.running",
+      "path": "/t/TES-3",
+      "query": {
+        "page": "thread",
+        "task": "TES-3",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A turn still going: a call running, Working…. Measured 1.02%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.streaming",
+      "path": "/t/TES-5",
+      "query": {
+        "page": "thread",
+        "task": "TES-5",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.0,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A reply being written (streamed text, a paragraph each) under the turn's calls. Measured 1.47%, 0.02% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.long",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Over 300 items (a window, older ones paged): scrolled to the end. Measured 2.08%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.long.middle",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same, 3000px up from the end. Measured 2.24%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000"]
+    },
+    {
+      "name": "thread.long.top",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same scrolled to the top: the page before the window loaded in front of it. Measured 2.52%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -30000", "wheel -30000"]
+    },
+    {
+      "name": "changes.unified",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes"
+      },
+      "threshold": 2.1,
+      "outside": 0.3,
+      "why": "G4.1: the Changes tab, every file's diff unified and highlighted, on a server started with --seed --demo --no-agents and tests/parity/ui-seed-code.sh run on it (these screens need the seeded project, so they run on a server of their own: --only 'changes|code'). The board behind the dialog is the Default profile's on the GPUI page and test's on the React one. Measured 1.68%, 0.13% outside"
+    },
+    {
+      "name": "changes.split",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "click text=split", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "layout": "split"
+      },
+      "threshold": 2.7,
+      "outside": 0.4,
+      "why": "G4.1: the same, side by side. Measured 2.29%, 0.17% outside"
+    },
+    {
+      "name": "changes.comment",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait src/util.ts",
+        "click text=util.ts",
+        "wait css=[data-diff=\"src/util.ts\"]",
+        "sleep 800",
+        "click css=[data-diff=\"src/util.ts\"] [data-i=\"4\"] span >> nth=0",
+        "press n",
+        "type Why lower case?",
+        "press Enter",
+        "wait text=not sent yet",
+        "sleep 1500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "file": "src/util.ts",
+        "comment": "src/util.ts:3:Why lower case?"
+      },
+      "threshold": 3.1,
+      "outside": 1.2,
+      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Measured 2.69%, 1.24% outside before the composer showed the comment as a chip over its field (G3.4, which moves the review bar up 63px as React's does); since, 2.19%, 0.81% outside"
+    },
+    {
+      "name": "changes.large",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait big.ts",
+        "sleep 1500",
+        "eval document.querySelector('[data-testid=changes-view] .overflow-auto.bg-bg').scrollTop = 2000",
+        "sleep 1000"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-2",
+        "tab": "changes",
+        "scroll": "2000"
+      },
+      "threshold": 3.8,
+      "outside": 0.3,
+      "why": "G4.1: a diff of 1,200 added lines (a virtual list on the GPUI page) scrolled 2,000px down, the file's header kept at the top. All but glyph edges: measured 3.38%, 0.13% outside"
+    },
+    {
+      "name": "code.tree",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code"
+      },
+      "threshold": 1.2,
+      "outside": 0.3,
+      "why": "G4.2: the Code tab on its tree, the README's preview shown until a file is picked. Measured 0.75%, 0.17% outside"
+    },
+    {
+      "name": "code.file",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "click text=src", "click text=util.ts", "wait text=toLowerCase", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code",
+        "open": "src/util.ts"
+      },
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.2: a file, highlighted, its folder opened in the tree. Measured 1.08%, 0.17% outside"
+    },
+    {
+      "name": "composer.draft",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        { "click": [640, 800] },
+        { "type": "Fix the login page so it remembers the last user" },
+        { "press": "Shift+Enter" },
+        { "type": "and add a test for it" }
+      ],
+      "threshold": 1.5,
+      "outside": 0.42,
+      "why": "G3.4: the composer of a task in progress (its Thread tab), focused, two lines typed (clicked and typed on both pages: GPUI has a real text field). Measured 1.25%, 0.28% outside; the page around it (task.thread) is 1.19% of that"
+    },
+    {
+      "name": "composer.mode",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [300, 828] }],
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
+    },
+    {
+      "name": "composer.completion",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [640, 800] }, { "type": "See @DEMO" }],
+      "threshold": 2.3,
+      "outside": 0.3,
+      "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
+    },
+    {
+      "name": "composer.skills",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [{ "click": [640, 800] }, { "type": "/" }, { "wait": 1000 }],
+      "threshold": 2.9,
+      "outside": 0.3,
+      "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
+    },
+    {
+      "name": "composer.attachment",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "wait Something being worked on",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[placeholder^=\"Add extra\"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "attach": "notes.txt"
+      },
+      "threshold": 1.5,
+      "outside": 0.33,
+      "why": "G3.4: a file attached in the composer (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 1.20%, 0.22% outside"
+    },
+    {
+      "name": "composer.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "size": "390x844",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "threshold": 3.5,
+      "outside": 1.1,
+      "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; the composer itself is within a pixel, the rest is the thread and the header above it (task.phone)"
     }
   ]
 }

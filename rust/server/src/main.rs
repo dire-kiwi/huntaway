@@ -255,7 +255,10 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         threads: Some(server.threads.clone()),
         runs: Some(runs.clone()),
         git: Some(server.git().clone()),
+        terminals: Some(server.terminals.clone()),
     });
+    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
+    let _reaper = server.terminals.spawn_reaper();
     // Tasks waiting for a usage limit carry on once it resets.
     let _limit_resets = runs.runs.spawn_limit_resets();
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.

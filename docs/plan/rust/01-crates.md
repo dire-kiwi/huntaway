@@ -206,6 +206,51 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   model). Wire: the `speech.*` cases of `tests/parity/wire-cases.json` (status, the refusals, every `transcribe`
   refusal with no model).
 
+#### As built in R7.1: terminals
+
+`huntaway-machine::terminal` (`rust/machine/src/terminal`) is `apps/server/src/terminal`, and `rpc/terminal.rs` with
+`GET /api/terminal/<ticket>` (`http.rs`) is its RPC group and socket:
+
+- **The same tmux server and names**: every tmux command is `tmux -S <data dir>/tmux.sock …` with tmux's environment
+  the agents' (`ServerConfig::agent_env`, `TMUX` and `TMUX_PANE` removed, `TERM`/`COLORTERM`/`TERM_PROGRAM` set), and
+  the sessions are `ia-<task>` and `ia-<task>~<tool>` with the TypeScript's options (`status off`, `mouse on`,
+  `set-clipboard external`, `detach-on-destroy on`) and tool wrapper. So a session one host made is the other's after a
+  switch: `scripts/terminal-swap.mjs` starts a TS test server, types into DEMO-3's terminal, stops it by PID, starts
+  the Rust server on the same folder and port (the `launch` file's program changed, `test-server.sh restart`), finds
+  the session running, attaches it (the TS shell's output repainted) and types into it, then does the same back.
+- **`pty`** is the system's `openpty` (libc) in place of `Pty.ts`' Python helper: the command leads a new session with
+  the pty its controlling terminal (`setsid`, `TIOCSCTTY` before `exec`), the first size set before it starts (HE-74),
+  a resize is `TIOCSWINSZ` on the master, and dropping the `PtyProcess` closes the master and sends the command's
+  group `SIGHUP`, as the helper's end does. `python3` is no longer needed.
+- **`relay`** is `attach.ts` over two channels (`Incoming` frames in, `Outgoing` frames and a `Close` out), so the
+  axum websocket and a test's socket in memory are the same to it: `ready`, binary output and input, the
+  `TerminalClientFrame`s decoded as Effect's schema does (an `Int` checked, anything else left alone), the pty not read
+  while 384 KiB is unacknowledged, `ping` every 15 s, a board that answered one and then went silent a minute closed
+  1001.
+- **`service::Terminals`**: `status`, `open` (24 random bytes in hex, a minute, once), `prepare` (the socket's checks
+  before the upgrade: 403 a bad ticket, 404 a task that's gone, 503 no tmux, as `http/terminal.ts`) and `Attach::run`
+  (the session made if it isn't there, attached, relayed; 1000 "Session ended", 1011 with the reason), `kill`,
+  `kill_all`, `keepalive`, `reap` and `spawn_reaper` (now and every 30 s), `register_teardown` (`Terminals.registered`:
+  `Worktrees::before_teardown`, so `huntaway-machine` depends on `huntaway-git`). What it runs is a `Commands` trait
+  (`RealCommands`: `Proc` and `pty::spawn`; a test records them) and its time a `Clock` trait (leases and tickets on a
+  clock moved by hand in tests: tokio's paused clock would fire `Proc`'s timeouts while tmux runs).
+- **Where a terminal starts** is a `Places` trait: `StorePlaces` is `LaunchFacts.workEnv` (a task's `work_dir`, a pen's,
+  scratch task's or learning subject's documents folder, a review's parent's worktree, the worktree, the repository
+  while the worktree is missing, the profile's scratch folder; the config's folder by the conversation's first run, and
+  its proxy) and `TaskTmp.ensure` (the same `<tmp>/ha-<fnv1a of the data folder>/<12 of the id>` folder, 0700, its root
+  checked), over the store. The runs area's `LaunchFacts` replaces it when it is ported. **Left out**: an assistant's
+  workspace as its terminal's place (R7.5 gives it through `Places`); a relayed terminal on another host (R8).
+- **Composition**: `rpc::Server` has `terminals` (built in `Server::new`); `main.rs` starts the reaper; the reactor ends a
+  task's terminals when it is deleted or moves to Done (`lifecycle::reactor::terminals_end`). No git `Worktrees` is
+  built by the server yet, so `register_teardown` is called by whoever builds one (the tests do).
+- **Tests**: `tmux.test.ts`, `attach.test.ts` (tokio's paused clock) and `Pty.test.ts` beside the code;
+  `Terminals.test.ts` in `rust/machine/tests/terminal.rs` on a real tmux over the git area's test board
+  (`rust/git/tests/common`, by `#[path]`), its Done and deletion half as a reactor case; `rust/server/tests/terminal.rs`
+  opens a terminal on the server's router over HTTP and a real websocket, types `echo h''i` and reads `hi` back. Wire:
+  the `terminal.*` cases of `tests/parity/wire-cases.json` (status, open with its ticket ignored, kill, keepalive, and
+  their refusals). The React UI's Terminal tab against the Rust host, typed into, is the TS host's screen but for the
+  data folder's name in the prompt (`ui-check.mjs`, 0.04 % of the page's pixels differ).
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
@@ -567,7 +612,7 @@ from the TypeScript server unless said.
 | `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process (open question, [02-ui.md](02-ui.md#plugin-pages) and [05](05-risks-and-open.md#open-questions)) |
 | `push/` | 1,028 | `huntaway-hosts::push` | `p256` (ECDH, ECDSA for VAPID), `hkdf`, `aes-gcm`, `sha2`: RFC 8291 and 8292 as `push/crypto.ts` |
 | `hosts/` | 5,258 | `huntaway-hosts::hosts` | `tokio-tungstenite` for dialled links, `ssh` (the CLI), `socket2` for mDNS's multicast interface, `if-addrs`; DNS messages by hand as `discovery/dns.ts` |
-| `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); `rustix` or `nix` `openpty`, which **replaces the Python helper** (`python3` stops being needed) |
+| `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); libc's `openpty`, which **replaces the Python helper** (`python3` stops being needed; as built in R7.1, above) |
 | `desktop/` | 1,653 | `huntaway-machine::desktop` | `cua-driver` |
 | `spaces/` | 3,860 | `huntaway-machine::spaces` | `docker` (the CLI); Teleport: `rusty-leveldb`, `snap`, `aes` and `cbc` and `pbkdf2` for Chromium's cookies, `oo7` for the keyring |
 | `browser/` | 2,404 | `huntaway-machine::browser` | Chrome over `--remote-debugging-pipe` (fds 3 and 4 through `command-fds`), CDP by hand as `cdp.ts`, `zip` for Chrome for Testing |

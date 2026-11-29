@@ -1,0 +1,747 @@
+//! A task's thread (HE-141, G3.2): apps/web/src/components/task/Thread.tsx's `ThreadView` and the rows of
+//! task/thread/ (ItemList, items, tools, subagents), drawn from the thread huntaway-client follows (`threads.watch`, older
+//! pages with `threads.page`) as itemModel.ts makes rows of it ([`model`]).
+//!
+//! ```ignore
+//! let thread = cx.new(|cx| ThreadView::new(client.clone(), "HE-12", cx)); // a task's id or key
+//! ```
+//!
+//! [`ThreadView`] is the scrolled list of the thread (Thread.tsx's scroller, and the subagent bar over it when a
+//! subagent's own thread is shown); the composer, the background banner and the summaries above it are the task view's
+//! (G3.1, G3.4). The rows are a virtual list (GPUI's `list`, heights measured): it starts at the end, stays there while
+//! the thread grows, and keeps what's on screen where it was as older pages come in above it. Scrolled near the top, it
+//! loads the page before.
+//!
+//! What's drawn as a placeholder until G3.3: the request cards (permissions, questions, quizzes, connections), the
+//! assistant's suggestions, HTML pages, interactive (A2UI) replies. Not done: rewinding from a user message (G3.5's
+//! turns), attachments under a user message, a published document's link under its call, revealing a subagent in the
+//! main thread from elsewhere, folding finished turns (the experiment; [`model::finished_turns`] is ported and drawn when
+//! `fold_turns` is set), selecting text across rows (each Markdown row selects its own).
+
+pub mod model;
+mod rows;
+mod text;
+pub mod tools;
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use futures::StreamExt;
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, FollowMode, IntoElement, ListAlignment,
+    ListState, ParentElement, Render, SharedString, Styled, WeakEntity, Window, div, list, px,
+};
+use huntaway_client::client::{Client, ThreadHandle};
+use huntaway_markdown::{LinkTarget, Markdown, Options, TaskLink};
+use huntaway_protocol::domain::Task;
+use huntaway_widgets::theme;
+
+use model::{FoldedTurn, Row, ThreadModel};
+use text::Drift;
+
+/// The key [`ThreadView::settle`] keeps the last row's bottom's move under.
+const TAIL: &str = "\u{0}tail";
+
+/// Thread.tsx's thread column: `max-w-3xl` (768px) with `px-5`.
+pub const COLUMN: f32 = 768.;
+const PAD_X: f32 = 20.;
+
+/// What the list shows, one entry a row (`space-y-4` between them).
+#[derive(Clone, Debug)]
+enum Entry {
+    /// Why the thread can't be shown, and the way to try again.
+    Notice(String),
+    /// "Load earlier messages" (or that they're loading).
+    Older,
+    /// A row of the main conversation, with the key it keeps (a tool group keeps its first one).
+    Row(String, Rc<Row>),
+    /// A finished turn folded into one row (the "Fold finished turns" experiment).
+    Folded(Rc<FoldedTurn>),
+    /// The reply being written.
+    Streaming,
+    /// "Working…", or what the agent waits on.
+    Working,
+}
+
+impl Entry {
+    fn key(&self) -> &str {
+        match self {
+            Entry::Notice(_) => "notice",
+            Entry::Older => "older",
+            Entry::Row(key, _) => key,
+            Entry::Folded(t) => &t.at,
+            Entry::Streaming => "streaming",
+            Entry::Working => "working",
+        }
+    }
+
+    /// Whether it draws the same as `other` (a row's content compared by identity, as the model keeps what's
+    /// unchanged).
+    fn same(&self, other: &Entry) -> bool {
+        match (self, other) {
+            (Entry::Row(a, x), Entry::Row(b, y)) => a == b && Rc::ptr_eq(x, y),
+            (Entry::Folded(a), Entry::Folded(b)) => a == b,
+            (Entry::Notice(a), Entry::Notice(b)) => a == b,
+            (Entry::Older, Entry::Older)
+            | (Entry::Streaming, Entry::Streaming)
+            | (Entry::Working, Entry::Working) => true,
+            _ => false,
+        }
+    }
+
+    /// Whether it's one of the thread's own rows (`space-y-4`'s children), rather than the notice or the loader
+    /// above them.
+    fn in_column(&self) -> bool {
+        !matches!(self, Entry::Notice(_) | Entry::Older)
+    }
+}
+
+/// The thread of one task: see the module.
+pub struct ThreadView {
+    client: Client,
+    /// The task as asked for: its id or key.
+    want: String,
+    task: Option<Arc<Task>>,
+    /// Where its paths are shown relative to (its worktree, or its project's repository).
+    cwd: Option<String>,
+    handle: Option<ThreadHandle>,
+    /// The client's thread as last read.
+    thread: huntaway_client::thread::ThreadView,
+    preview: Option<String>,
+    model: ThreadModel,
+    entries: Vec<Entry>,
+    list: ListState,
+    /// Each tool group's key, by its calls: a group keeps the key it was first drawn with as older calls join it.
+    group_keys: HashMap<String, String>,
+    /// What's opened: tool calls, groups, thinking, events, subagents, prompts, folded turns.
+    open: HashSet<String>,
+    /// The subagent whose own thread is shown in place of the main one.
+    viewing: Option<String>,
+    older_failed: bool,
+    /// The "Fold finished turns" experiment.
+    pub fold_turns: bool,
+    /// Draw the page's thin scrollbar beside the rows when they overflow (Chromium's; headless Chromium, as the screenshots
+    /// take the React page, hides its scrollbars).
+    pub scrollbar: bool,
+    markdowns: RefCell<HashMap<String, Entity<Markdown>>>,
+    /// Each entry's drift as last laid out (see [`text::Drift`]), with the Markdown documents in it, by its key.
+    drifts: HashMap<String, (Drift, Vec<Entity<Markdown>>)>,
+    /// The drift of the entry being drawn.
+    drift: Drift,
+    /// The Markdown documents of the entry being drawn.
+    drift_docs: Vec<Entity<Markdown>>,
+    /// The pixels each entry is moved down by (or up), so the rows land where Chromium's do (see [`Self::settle`]).
+    fixes: HashMap<String, f32>,
+    /// Where Chromium's row starts below each one's box, then (a fraction of a pixel, either way).
+    offsets: HashMap<String, f32>,
+    settling: bool,
+    sub_scroll: gpui::ScrollHandle,
+    on_drawn: Option<Box<dyn FnOnce()>>,
+    _follow: Vec<gpui::Task<()>>,
+}
+
+impl ThreadView {
+    /// The thread of `task` (its id or key) on `client`'s board, followed while this lives.
+    pub fn new(client: Client, task: &str, cx: &mut Context<Self>) -> Self {
+        let list = ListState::new(0, ListAlignment::Top, px(1000.)).measure_all();
+        list.set_follow_mode(FollowMode::Tail);
+        let this = cx.entity().downgrade();
+        list.set_scroll_handler(move |_, _window, cx| {
+            // Later: the list's state is borrowed while it tells of a scroll.
+            let this = this.clone();
+            cx.defer(move |cx| {
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |v, cx| v.near_top(cx));
+                }
+            });
+        });
+        let board = client.board().clone();
+        let follow = cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let mut changes = board.changes();
+            loop {
+                if this.update(cx, |v, cx| v.board_changed(cx)).is_err() {
+                    return;
+                }
+                if changes.next().await.is_none() {
+                    return;
+                }
+            }
+        });
+        ThreadView {
+            client,
+            want: task.to_owned(),
+            task: None,
+            cwd: None,
+            handle: None,
+            thread: Default::default(),
+            preview: None,
+            model: ThreadModel::default(),
+            entries: vec![],
+            list,
+            group_keys: HashMap::new(),
+            open: HashSet::new(),
+            viewing: None,
+            older_failed: false,
+            fold_turns: false,
+            scrollbar: true,
+            markdowns: RefCell::new(HashMap::new()),
+            drifts: HashMap::new(),
+            drift: Drift::default(),
+            drift_docs: vec![],
+            fixes: HashMap::new(),
+            offsets: HashMap::new(),
+            settling: false,
+            sub_scroll: gpui::ScrollHandle::new(),
+            on_drawn: None,
+            _follow: vec![follow],
+        }
+    }
+
+    /// Called once the thread has drawn its first items (the web build marks the page for scripts).
+    pub fn on_drawn(&mut self, f: impl FnOnce() + 'static) {
+        self.on_drawn = Some(Box::new(f));
+    }
+
+    /// The task, once the board has it.
+    pub fn task(&self) -> Option<&Arc<Task>> {
+        self.task.as_ref()
+    }
+
+    /// The board changed: the task as it is now, and its thread followed once its host is known.
+    fn board_changed(&mut self, cx: &mut Context<Self>) {
+        let board = self.client.board().get();
+        let found = board.tasks.get(&self.want).or_else(|| {
+            board
+                .tasks
+                .values()
+                .find(|t| t.item.key.eq_ignore_ascii_case(&self.want))
+        });
+        let Some(found) = found else { return };
+        let (host, task) = (found.host_id.to_string(), found.item.clone());
+        let cwd = task.worktree_path.clone().or_else(|| {
+            let pid = task.project_id.as_deref()?;
+            board
+                .projects
+                .iter()
+                .find(|p| p.item.id == pid)
+                .map(|p| p.item.repo_path.clone())
+        });
+        let changed = self.task.as_ref().is_none_or(|t| !Arc::ptr_eq(t, &task));
+        self.cwd = cwd;
+        self.task = Some(task.clone());
+        if self.handle.is_none()
+            && let Some(handle) = self.client.thread(&host, &task.id)
+        {
+            let (view, preview) = (handle.view.clone(), handle.preview.clone());
+            self.handle = Some(handle);
+            self._follow
+                .push(cx.spawn(async move |this: WeakEntity<Self>, cx| {
+                    let mut changes = futures::stream::select(view.changes(), preview.changes());
+                    loop {
+                        let (v, p) = (
+                            view.get(),
+                            preview.with(|p| p.as_ref().map(|p| p.text.clone())),
+                        );
+                        if this.update(cx, |t, cx| t.thread_changed(v, p, cx)).is_err() {
+                            return;
+                        }
+                        if changes.next().await.is_none() {
+                            return;
+                        }
+                    }
+                }));
+        }
+        if changed {
+            self.rebuild(cx);
+        }
+    }
+
+    fn thread_changed(
+        &mut self,
+        thread: huntaway_client::thread::ThreadView,
+        preview: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let rebuild = thread != self.thread;
+        self.thread = thread;
+        self.preview = preview.filter(|p| !p.is_empty());
+        if rebuild {
+            self.rebuild(cx);
+        } else {
+            let entries = self.entries_now();
+            self.set_entries(entries, cx);
+        }
+    }
+
+    fn running(&self) -> bool {
+        self.task.as_ref().is_some_and(|t| t.running)
+    }
+
+    /// The model again from the thread's window, and the list's entries from it.
+    fn rebuild(&mut self, cx: &mut Context<Self>) {
+        if let Some(snap) = &self.thread.snap {
+            let context = snap.context.as_ref().map_or(0, Vec::len);
+            self.model = model::build(
+                &snap.items,
+                &snap.requests,
+                context,
+                self.running(),
+                Some(&self.model),
+            );
+        }
+        let entries = self.entries_now();
+        self.set_entries(entries, cx);
+    }
+
+    /// Whether there's more of the thread before what's loaded.
+    fn more(&self) -> bool {
+        self.thread
+            .snap
+            .as_ref()
+            .and_then(|s| s.start)
+            .is_some_and(|s| s > 0)
+    }
+
+    fn entries_now(&mut self) -> Vec<Entry> {
+        let mut out = vec![];
+        if let Some(why) = &self.thread.failed {
+            out.push(Entry::Notice(why.clone()));
+        }
+        if self.more() {
+            out.push(Entry::Older);
+        }
+        let turns: Vec<Rc<FoldedTurn>> = if self.fold_turns {
+            model::finished_turns(&self.model.items, false)
+                .into_iter()
+                .map(Rc::new)
+                .collect()
+        } else {
+            vec![]
+        };
+        let hidden: HashSet<&String> = turns
+            .iter()
+            .filter(|t| !self.open.contains(&format!("turn:{}", t.at)))
+            .flat_map(|t| t.folded.iter())
+            .collect();
+        let rows: Vec<Rc<Row>> = self.model.items.clone();
+        for row in rows {
+            if let Some(t) = turns.iter().find(|t| t.at == row.key()) {
+                out.push(Entry::Folded(t.clone()));
+            }
+            if hidden.contains(&row.key().to_owned()) {
+                continue;
+            }
+            let key = self.stable_key(&row);
+            out.push(Entry::Row(key, row));
+        }
+        if self.preview.is_some() {
+            out.push(Entry::Streaming);
+        }
+        if let Some(t) = &self.task
+            && t.running
+            && !t.background_work.as_ref().is_some_and(|b| b.idle)
+        {
+            out.push(Entry::Working);
+        }
+        out
+    }
+
+    /// A row's key as the list keeps it: a tool group's is the one it was first drawn with.
+    fn stable_key(&mut self, row: &Row) -> String {
+        let Row::Tools { key, calls } = row else {
+            return row.key().to_owned();
+        };
+        let kept = calls
+            .iter()
+            .find_map(|c| self.group_keys.get(&c.id).cloned())
+            .unwrap_or_else(|| key.clone());
+        for c in calls {
+            self.group_keys.insert(c.id.clone(), kept.clone());
+        }
+        kept
+    }
+
+    /// Shows `next`, telling the list which entries were added, removed or changed, so what's on screen stays put.
+    fn set_entries(&mut self, next: Vec<Entry>, cx: &mut Context<Self>) {
+        let old = std::mem::replace(&mut self.entries, next);
+        let new = &self.entries;
+        let prefix = old
+            .iter()
+            .zip(new.iter())
+            .take_while(|(a, b)| a.key() == b.key())
+            .count();
+        let suffix = old[prefix..]
+            .iter()
+            .rev()
+            .zip(new[prefix..].iter().rev())
+            .take_while(|(a, b)| a.key() == b.key())
+            .count();
+        let (old_mid, new_mid) = (prefix..old.len() - suffix, prefix..new.len() - suffix);
+        // The space above a row depends on whether it's the column's first: the one after a change is laid out again.
+        let mut changed: Vec<usize> = (0..prefix)
+            .chain(new_mid.end..new.len())
+            .filter(|&i| {
+                let j = if i < prefix {
+                    i
+                } else {
+                    i - new_mid.end + old_mid.end
+                };
+                !old[j].same(&new[i])
+            })
+            .collect();
+        if new_mid.end < new.len() {
+            changed.push(new_mid.end);
+        }
+        if old_mid != new_mid || !old_mid.is_empty() {
+            self.list.splice(old_mid, new_mid.len());
+        }
+        for i in changed {
+            self.list.remeasure_items(i..i + 1);
+        }
+        cx.notify();
+    }
+
+    /// Scrolled near the top of what's loaded (or it doesn't fill the screen): the page before it.
+    fn near_top(&mut self, cx: &mut Context<Self>) {
+        // Once its rows have been laid out (and it's scrolled to the end).
+        let laid_out = self.list.viewport_bounds().size.height > px(0.)
+            && !self.entries.is_empty()
+            && self
+                .entries
+                .iter()
+                .all(|e| self.drifts.contains_key(e.key()));
+        if !laid_out
+            || self.viewing.is_some()
+            || !self.more()
+            || self.thread.loading
+            || self.older_failed
+        {
+            return;
+        }
+        let top = -f32::from(self.list.scroll_px_offset_for_scrollbar().y);
+        if top < 800. {
+            self.load_older(cx);
+        }
+    }
+
+    fn load_older(&mut self, cx: &mut Context<Self>) {
+        let Some(handle) = &self.handle else { return };
+        let thread = handle.thread.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let failed = thread.older().await.is_err();
+            let _ = this.update(cx, |v, cx| {
+                v.older_failed = failed;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn toggle(&mut self, what: String, cx: &mut Context<Self>) {
+        if !self.open.remove(&what) {
+            self.open.insert(what);
+        }
+        if self.fold_turns {
+            let entries = self.entries_now();
+            self.set_entries(entries, cx);
+        }
+        cx.notify();
+    }
+
+    /// Opens `what` (for a page that shows a row opened: `tool:<call id>`, `group:<key>`, `sub:<id>`, `think:<key>`…).
+    pub fn set_open(&mut self, what: impl Into<String>, cx: &mut Context<Self>) {
+        self.open.insert(what.into());
+        cx.notify();
+    }
+
+    /// Shows subagent `id`'s own thread in place of the main one, or the main one again.
+    pub fn show_subagent(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        self.viewing = id;
+        self.sub_scroll = gpui::ScrollHandle::new();
+        cx.notify();
+    }
+
+    /// The Markdown view of row `key`, made once and given the text it has now; its height counts in the row's drift.
+    fn markdown(&mut self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {
+        let md = self.markdown_view(key, text, cx);
+        self.drift_docs.push(md.clone());
+        md
+    }
+
+    fn markdown_view(&self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {
+        if let Some(md) = self.markdowns.borrow().get(key) {
+            if md.read(cx).source() != text {
+                let text = SharedString::from(text.to_owned());
+                md.update(cx, |md, cx| md.set_source(text, cx));
+            }
+            return md.clone();
+        }
+        let options = Options {
+            resolve_task: Some(self.resolver()),
+            ..Options::default()
+        };
+        let source = SharedString::from(text.to_owned());
+        let md = cx.new(|cx| {
+            let mut md = Markdown::new(source, options, cx);
+            md.on_link(|target, _window, cx| open_link(target, cx));
+            md
+        });
+        self.markdowns
+            .borrow_mut()
+            .insert(key.to_owned(), md.clone());
+        md
+    }
+
+    /// Finds the task a key in the text names, on the board as it is when it's drawn (taskRefs.ts's `resolveTaskRef`,
+    /// simplified: the key on this task's profile first, or in the profile named before it).
+    fn resolver(&self) -> huntaway_markdown::ResolveTask {
+        let board = self.client.board().clone();
+        let near = self.task.as_ref().map(|t| t.profile_id.clone());
+        Rc::new(move |key: &str, profile: &str| {
+            let b = board.get();
+            let profile_id = (!profile.is_empty()).then(|| {
+                b.profiles
+                    .iter()
+                    .find(|p| p.item.name.eq_ignore_ascii_case(profile) || p.item.id == profile)
+                    .map(|p| p.item.id.clone())
+            });
+            let want = match &profile_id {
+                Some(Some(id)) => Some(id.clone()),
+                Some(None) => None,
+                None => near.clone(),
+            };
+            let mut found = b
+                .tasks
+                .values()
+                .filter(|t| t.item.key.eq_ignore_ascii_case(key));
+            let task = match &want {
+                Some(p) => {
+                    let all: Vec<_> = found.collect();
+                    all.iter()
+                        .find(|t| &t.item.profile_id == p)
+                        .or(all.first())
+                        .map(|t| t.item.clone())
+                }
+                None => found.next().map(|t| t.item.clone()),
+            }?;
+            Some(TaskLink {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                qualified: matches!(&profile_id, Some(Some(id)) if *id == task.profile_id),
+            })
+        })
+    }
+
+    fn render_entry(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(entry) = self.entries.get(ix).cloned() else {
+            return div().into_any_element();
+        };
+        let first_in_column = entry.in_column() && !self.entries[..ix].iter().any(Entry::in_column);
+        let last = ix + 1 == self.entries.len();
+        self.drift = Drift::starting_at(self.offsets.get(entry.key()).copied().unwrap_or(0.));
+        self.drift_docs.clear();
+        let fix = self.fixes.get(entry.key()).copied().unwrap_or(0.);
+        let body = match &entry {
+            Entry::Notice(why) => self.render_notice(why, cx),
+            Entry::Older => self.render_older(cx),
+            Entry::Row(key, row) => self.render_row(key, row, self.running(), window, cx),
+            Entry::Folded(turn) => self.render_folded(turn, cx),
+            Entry::Streaming => self.render_streaming(),
+            Entry::Working => self.render_working(),
+        };
+        let drift = (
+            std::mem::take(&mut self.drift),
+            std::mem::take(&mut self.drift_docs),
+        );
+        self.drifts.insert(entry.key().to_owned(), drift);
+        if !entry.in_column() {
+            // Above the column: the notice and the loader are as wide as the thread.
+            return body;
+        }
+        let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
+        column(
+            body,
+            if first_in_column { 24. } else { 16. } + fix,
+            if last { 24. + tail } else { 0. },
+        )
+    }
+
+    /// Moves each row by whole pixels so that it starts where Chromium's does. GPUI gives each row a whole number of
+    /// pixels, and each text and document in it the next or nearest whole pixel; Chromium keeps the fractions and
+    /// places each row where the last ended, snapping only what it paints. So each row's drift (what its boxes leave
+    /// out) is added up from the top, and each row is moved to start `round(D)` from where GPUI puts it, `D` the drift
+    /// of the rows above it. Run after a frame: the rows' drifts are
+    /// known once laid out (all of them, as the list measures every row), and a change lays them all out again.
+    fn settle(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.settling = false;
+        let scale = window.scale_factor();
+        let (mut sum, mut placed) = (0., 0.);
+        let mut fixes = HashMap::new();
+        let mut offsets = HashMap::new();
+        for e in &self.entries {
+            let key = e.key();
+            let Some((drift, docs)) = self.drifts.get(key) else {
+                continue;
+            };
+            let mut d = drift.total();
+            for doc in docs {
+                if let Some(h) = doc.read(cx).laid_height() {
+                    // GPUI gives a document's box the next whole device pixel.
+                    d += h - (h * scale).ceil() / scale;
+                }
+            }
+            // Where it starts: the drift of the rows above it, to the nearest pixel.
+            let fix = f32::round(sum) - placed;
+            if fix != 0. {
+                fixes.insert(key.to_owned(), fix);
+            }
+            placed += fix;
+            if sum != placed {
+                offsets.insert(key.to_owned(), sum - placed);
+            }
+            sum += d;
+        }
+        // And the end of the last, which the list is scrolled to.
+        let tail = f32::round(sum) - placed;
+        if tail != 0. {
+            fixes.insert(TAIL.to_owned(), tail);
+        }
+        if fixes != self.fixes || offsets != self.offsets {
+            self.fixes = fixes;
+            self.offsets = offsets;
+            self.list.remeasure();
+            cx.notify();
+        }
+        // After each change: a page that doesn't fill the screen loads the one before it.
+        self.near_top(cx);
+    }
+
+    fn render_subagent_thread(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(sub) = self.model.subagents.get(id).cloned() else {
+            return div().into_any_element();
+        };
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(self.render_subagent_bar(&sub, cx))
+            .child(
+                div()
+                    .id("subagent-thread")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.sub_scroll)
+                    .child(column(self.render_subagent_own(&sub, window, cx), 24., 24.)),
+            )
+            .into_any_element()
+    }
+}
+
+/// A row in the thread's column: centred, at most 768px wide with 20px each side, `top` above it (24px for the first,
+/// `py-6`, then 16px, `space-y-4`) and `bottom` under it (24px under the last).
+fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
+    div()
+        .w_full()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .w_full()
+                .max_w(px(COLUMN))
+                .px(px(PAD_X))
+                .pt(px(top))
+                .pb(px(bottom))
+                .child(body),
+        )
+        .into_any_element()
+}
+
+/// Opens a link of a message: another page in a new tab; a task or a document isn't opened from here yet.
+fn open_link(target: &LinkTarget, cx: &mut App) {
+    match target {
+        LinkTarget::Url(url) => cx.open_url(url),
+        other => log::info!("the thread doesn't open {other:?} yet"),
+    }
+}
+
+impl Render for ThreadView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = huntaway_widgets::text::page(div())
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .bg(theme::bg());
+        if (self.thread.snap.is_some() || self.thread.failed.is_some())
+            && let Some(drawn) = self.on_drawn.take()
+        {
+            // Once its rows are laid out and painted.
+            window.on_next_frame(move |_, _| drawn());
+        }
+        if let Some(id) = self.viewing.clone() {
+            return root.child(self.render_subagent_thread(&id, window, cx));
+        }
+        if !self.settling {
+            self.settling = true;
+            let this = cx.entity().downgrade();
+            window.on_next_frame(move |window, cx| {
+                let _ = this.update(cx, |v, cx| v.settle(window, cx));
+            });
+        }
+        let state = self.list.clone();
+        let offset = -f32::from(state.scroll_px_offset_for_scrollbar().y);
+        let max = f32::from(state.max_offset_for_scrollbar().y);
+        let viewport = f32::from(state.viewport_bounds().size.height);
+        let thumb = huntaway_widgets::scroll::thumb(viewport, viewport + max, -offset)
+            .filter(|_| self.scrollbar);
+        root.child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .child(
+                    list(
+                        state,
+                        cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
+                    )
+                    .flex_1()
+                    .h_full(),
+                )
+                .when_some(thumb, |d, (top, height)| {
+                    d.child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
+                            .h_full()
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(top + 2.))
+                                    .left(px(2.))
+                                    .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
+                                    .h(px((height - 4.).max(8.)))
+                                    .rounded_full()
+                                    .bg(theme::scrollbar()),
+                            ),
+                    )
+                }),
+        )
+    }
+}
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
