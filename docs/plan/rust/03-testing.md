@@ -425,6 +425,29 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
 
+### The review, rewinding and the context
+
+G3.5's screens run on a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with
+`tests/parity/ui-seed-review.sh` run on it, a server of their own (`--only '^(review|rewind)\.'`). Measured on a TS host
+and on the Rust host (the same to 0.03 %):
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `review.done` (a review passed on its second round, the round of fixes) | 0.88–0.89 % | 1.3 % | 0.13 % | 0.3 % |
+| `review.running` (Reviewing…) | 0.68–0.69 % | 1.1 % | 0.15 % | 0.3 % |
+| `review.issues` (an issue after the rounds of fixes) | 1.12 % | 1.5 % | 0.18 % | 0.35 % |
+| `review.more-rounds` (its Details tab's Status) | 1.60–1.61 % | 2.0 % | 0.34 % | 0.5 % |
+| `review.summary` (the bar over the composer; the thread masked) | 1.48–1.50 % | 1.9 % | 0.27 % | 0.45 % |
+| `review.summary.open` | 1.44–1.45 % | 1.9 % | 0.20 % | 0.4 % |
+| `rewind.note` (the note over the composer, the rewound mark) | 1.38–1.39 % | 1.8 % | 0.22 % | 0.4 % |
+| `rewind.picker` (`/rewind`'s list) | 1.12 % | 1.5 % | 0.16 % | 0.3 % |
+| `rewind.dialog` (the newest message picked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `review.context` (the context dialog) | 1.69 % | 2.1 % | 0.03 % | 0.15 % |
+
+The thread's rows behind the summary bar are masked (`[data-autoscroll]`): the GPUI thread keeps room for its scrollbar
+in the task view, which headless Chromium doesn't draw (the thread's own screens pass `scrollbars=0`). What's left is
+GPUI's whole-pixel lines (13px text on 19px lines where Chromium has 19.5) and the key items' column (G3.1).
+
 ## Tools for agents
 
 | Tool | Change |

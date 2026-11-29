@@ -158,6 +158,19 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
             &board.approval_rules,
             &format!("log {}", text(payload.get("profile_id"))),
         ),
+        // A task's turns: its latest `checkpoints` event (a turn's was taken, or it was rewound), its run, its
+        // worktree and its session (board/turns.ts's `versionByKey`).
+        "checkpoints.turns" => {
+            let id = text(payload.get("task_id"));
+            let t = task(id);
+            format!(
+                "{}:{}:{}:{}",
+                board.checkpoints.get(id).copied().unwrap_or(0),
+                t.is_some_and(|t| t.running),
+                t.map(|t| wire_text(&t.worktree_state)).unwrap_or_default(),
+                t.and_then(|t| t.session_id.clone()).unwrap_or_default()
+            )
+        }
         "tasks.document" => task(id)
             .and_then(|t| t.document_at.clone())
             .unwrap_or_default(),
@@ -483,6 +496,23 @@ mod tests {
         rt.run();
         assert_eq!(calls.borrow().len(), 2);
         assert_eq!(a.state.get().value, Some(Ok(json!(2))));
+    }
+
+    #[test]
+    fn a_tasks_turns_are_read_again_on_its_checkpoints_run_and_session() {
+        let payload = json!({"task_id": "task-1"});
+        let at = |b: &HostBoard| trigger("checkpoints.turns", b, &payload).unwrap();
+        let before = board(task(json!({})));
+        assert_eq!(at(&before), at(&board(task(json!({"title": "Renamed"})))));
+        assert_ne!(at(&before), at(&board(task(json!({"running": true})))));
+        assert_ne!(at(&before), at(&board(task(json!({"session_id": "s-2"})))));
+        let checkpoint = apply_board_event(
+            &before,
+            &json!({"type": "checkpoints", "seq": 13, "task_id": "task-1"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_ne!(at(&before), at(&checkpoint));
     }
 
     #[test]

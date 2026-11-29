@@ -704,6 +704,12 @@ impl TaskView {
             .child(list)
             .children(resolution)
             .children(self.status_notes(task, window))
+            // G3.5: more rounds of fixes, once the review's are used up (`MoreFixRounds`).
+            .children(
+                (task.status == Status::NeedsAttention)
+                    .then(|| crate::review::more_fix_rounds(&self.client, task, window, cx))
+                    .flatten(),
+            )
             .children(self.part_error("status"));
         section("Status", None, Some(body.into_any_element())).into_any_element()
     }
@@ -2166,7 +2172,15 @@ impl TaskView {
                         .child(time)
                         .children(spent.map(|s| format!("· {s}"))),
                 );
-            let body = div().child(line).children(self.status_notes(task, _window));
+            let body = div()
+                .child(line)
+                .children(self.status_notes(task, _window))
+                // G3.5: more rounds of fixes (`StatusNotes`' `MoreFixRounds`).
+                .children(
+                    (task.status == Status::NeedsAttention)
+                        .then(|| crate::review::more_fix_rounds(&self.client, task, _window, cx))
+                        .flatten(),
+                );
             col = col.child(section("Status", None, Some(body.into_any_element())));
         }
         // G3.7: the assistant's tracked work.

@@ -41,6 +41,8 @@ pub mod model;
 pub mod new_task;
 pub mod parts;
 pub mod pens;
+// G3.5: a task's review, summaries, rewinding and context.
+pub mod review;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;
