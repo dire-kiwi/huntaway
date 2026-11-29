@@ -5,15 +5,15 @@
 //! bytes.
 
 use huntaway_protocol::domain::{ProjectsGet, ProjectsList, TasksGet, TasksList};
-use huntaway_server::db::{Db, Fail};
+use huntaway_server::board::{Board, Fail};
 use serde_json::Value;
 
 const DEMO: &str = include_str!("fixtures/demo.sql");
 const CAPTURE: &str = include_str!("fixtures/ts-board-capture.jsonl");
 const READS: &str = include_str!("fixtures/ts-reads.jsonl");
 
-fn demo() -> Db {
-    Db::from_sql(DEMO).unwrap_or_else(|e| panic!("demo.sql: {e:?}"))
+fn demo() -> Board {
+    Board::from_sql(DEMO).unwrap_or_else(|e| panic!("demo.sql: {e:?}"))
 }
 
 /// The raw text between `prefix` and `suffix` of `line`.

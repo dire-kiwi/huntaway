@@ -7,8 +7,8 @@ use super::{insert_sql, update_sql};
 use crate::Result;
 use crate::columns::{bit, json, json_or, to_json, to_json_or};
 
-/// A `profiles` row: every column.
-#[derive(Debug, Clone, PartialEq)]
+/// A `profiles` row: every column. It serializes as its columns by name, but the Asana token.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ProfileRow {
     pub id: String,
     pub name: String,
@@ -20,6 +20,7 @@ pub struct ProfileRow {
     pub github_account: Option<String>,
     pub clone_dir: Option<String>,
     /// A secret: only `ProfileRepo.asanaToken` reads it in the TypeScript, and no wire type has it.
+    #[serde(skip)]
     pub asana_token: Option<String>,
     pub asana_user: Option<String>,
     pub asana_enabled: bool,
