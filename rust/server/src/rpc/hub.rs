@@ -1,6 +1,7 @@
 //! `hub.hosts.*` (apps/server/src/rpc/hub.ts): the directory of hosts, linking, and the relay to the others, on the
 //! hosts area (`huntaway-hosts`, `crate::hosts_area`); copying a config is `crate::copy_config`. Linking over SSH
-//! (`addSsh`, `sshKey`) is R8.2's and pushing an update R9.1's: until then they answer `Unavailable`.
+//! (`addSsh`, `sshKey`) is R8.2's: until then they answer `Unavailable`. Pushing an update (`hub.hosts.pushUpdate`) is
+//! `admin.rs`'s, over the updater (R9.1).
 
 use huntaway_hosts::links::Change;
 use huntaway_hosts::relay::RelayedFor;

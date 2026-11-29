@@ -131,6 +131,13 @@ pub struct Opened {
 }
 
 impl Opened {
+    /// The paired device the socket is for, if a device's (R9.3: its unpairing ends the socket).
+    pub fn device_id(&self) -> Option<&str> {
+        (self.ticket.session.kind == AssertedSessionKind::Device)
+            .then_some(self.ticket.session.device_id.as_deref())
+            .flatten()
+    }
+
     /// The socket to the host.
     pub async fn end(&self) -> Result<End, RpcError> {
         match &self.ticket.target {

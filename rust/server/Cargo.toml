@@ -44,6 +44,12 @@ regex = "1"
 # R7.11: push to ClickHouse over https too (`telemetry_cli.rs`).
 reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
 tokio-tungstenite = "0.27"
+# R9.3: `google-auth`'s PKCE and state.
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+# A payload's refusal says where in it, as Effect's does (`Expected string\n  at ["id"]`).
+serde_path_to_error = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
