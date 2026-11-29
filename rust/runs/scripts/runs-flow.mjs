@@ -3,8 +3,8 @@
 // 03-testing.md, Wire): the same steps on a TypeScript host and a Rust host, each with the fake claude, give the same
 // tasks and threads once ids, times and paths are normalized.
 //
-//   node tests/parity/runs-flow.mjs --env <server env> [--out <file>]
-//   node tests/parity/runs-flow.mjs --compare <a.json> <b.json>
+//   node rust/runs/scripts/runs-flow.mjs --env <server env> [--out <file>]
+//   node rust/runs/scripts/runs-flow.mjs --compare <a.json> <b.json>
 //
 // The server is a `scripts/test-server.sh --seed --fake-claude` one (`--rust` too, for the Rust host). The steps, on its
 // project "Test" (TES), with automatic reviews off (the reviews area is R5.4's):
@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 const args = process.argv.slice(2)
 const opt = (name) => {
   const i = args.indexOf(name)
@@ -125,7 +125,13 @@ const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
 const normal = (v) =>
   JSON.parse(
     JSON.stringify(v, (k, x) => {
-      if (typeof x === "string") return x.split(dataDir).join("<data>").replace(UUID, "<uuid>").replace(TIME, "<time>").replace(/stream:[^"]*/u, "stream:<id>")
+      if (typeof x === "string")
+        return x
+          .split(dataDir)
+          .join("<data>")
+          .replace(UUID, "<uuid>")
+          .replace(TIME, "<time>")
+          .replace(/stream:[^"]*/u, "stream:<id>")
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
       return x

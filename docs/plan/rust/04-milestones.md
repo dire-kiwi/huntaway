@@ -165,6 +165,17 @@ folder is written byte for byte as the TypeScript server wrote it (`claude_launc
 `Checkpoints`, `AgentTools` and `TurnHooks` (a `ClaudeHooks` call after each line is the place), and several lines to
 a transaction (`handleChunk`).
 
+R3.4 and R3.5 are done in HE-141 for Claude runs ([01-crates.md](01-crates.md#as-built-in-r34-and-r35-send-steer-stop-and-the-end-of-a-run)):
+`Runs`, `RunInput`, `queue`, `LaunchFacts` (Claude's), `AgentRequests` with a `Permissions` hook for R4.2, `TurnHooks`,
+`RunEnds`, `finish`, `runs/sets`, the reactor's `RunExited`, re-attaching at startup and the delete's abort; the
+Prompts service in huntaway-agents. Checked: the pure cases (26), 35 of `Runs.test.ts`/`RunEnds.test.ts`, the same
+tasks and threads as the TypeScript host for a scripted flow (`rust/runs/scripts/runs-flow.mjs`) and for a run across the
+switch both ways (`tests/parity/runs-swap.sh`), wire cases, and the React app against the Rust host by hand (start,
+thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `SetupThread` (its RPC, `projects.setupThread`, isn't
+served), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
+isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
+the TypeScript server only), and what each area left out says in 01-crates.md.
+
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
 the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before going on.

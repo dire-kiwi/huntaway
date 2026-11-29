@@ -2,8 +2,8 @@
 // A run that one host started and another follows, steers, stops and ends (HE-141, R3.5; tests/parity/runs-swap.sh drives
 // it): its two halves, each on one test server's env.
 //
-//   node tests/parity/runs-swap.mjs start --env <server env>    a task whose turn goes on until it is stopped, started
-//   node tests/parity/runs-swap.mjs finish --env <server env>   steered, stopped, and its end: the task and its thread,
+//   node rust/runs/scripts/runs-swap.mjs start --env <server env>    a task whose turn goes on until it is stopped, started
+//   node rust/runs/scripts/runs-swap.mjs finish --env <server env>   steered, stopped, and its end: the task and its thread,
 //                                                               normalized, on stdout
 //
 // The task is TES-1 of a `test-server.sh --seed --fake-claude` server's project (its description
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 const [step, , envFile] = process.argv.slice(2)
 const env = Object.fromEntries(
   readFileSync(envFile, "utf8")

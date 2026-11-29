@@ -5,7 +5,7 @@
 #   tests/parity/runs-swap.sh [--keep]
 #
 # Four rounds, each on a fresh `test-server.sh --seed --fake-claude` folder: the first host starts TES-1, whose turn
-# goes on until it is stopped (tests/parity/runs-swap.mjs start); the server is restarted on the same folder and port as
+# goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
 # the second host (its launch file's binary swapped: `test-server.sh restart`), which re-attaches the run; then the
 # second host steers it, stops it and ends it (runs-swap.mjs finish). TS→TS is the reference; TS→Rust, Rust→TS and
 # Rust→Rust must give its task and thread (normalized).
@@ -43,13 +43,13 @@ round() {
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
   dirs+=("$dir")
-  node "$root/tests/parity/runs-swap.mjs" start --env "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env"
   local bin=$ts_bin
   [[ $second == rust ]] && bin=$rs_bin
   # The same folder, port and serve arguments, under the other host's binary.
   sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
   "$test_server" restart "$dir" > "$env"
-  node "$root/tests/parity/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
+  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
   echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
 }
 
@@ -60,6 +60,6 @@ round rust-rust rust rust
 failed=0
 for r in ts-rust rust-ts rust-rust; do
   echo "== $r against ts-ts"
-  node "$root/tests/parity/runs-flow.mjs" --compare "$work/ts-ts.json" "$work/$r.json" || failed=1
+  node "$root/rust/runs/scripts/runs-flow.mjs" --compare "$work/ts-ts.json" "$work/$r.json" || failed=1
 done
 exit $failed

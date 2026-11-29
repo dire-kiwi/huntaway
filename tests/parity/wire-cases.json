@@ -2051,7 +2051,7 @@
     {
       "name": "tasks runs: tasks.send, with no agents",
       "method": "tasks.send",
-      "payload": {"id": "$first.id", "text": "Go"},
+      "payload": { "id": "$first.id", "text": "Go" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2059,7 +2059,7 @@
     {
       "name": "tasks runs: tasks.send, queued for the turn's end, with no agents",
       "method": "tasks.send",
-      "payload": {"id": "$first.id", "text": "Later", "queue": true},
+      "payload": { "id": "$first.id", "text": "Later", "queue": true },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2067,7 +2067,7 @@
     {
       "name": "tasks runs: tasks.send, /new with no conversation",
       "method": "tasks.send",
-      "payload": {"id": "$first.id", "text": "/new"},
+      "payload": { "id": "$first.id", "text": "/new" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2075,7 +2075,7 @@
     {
       "name": "tasks runs: tasks.send, no such task",
       "method": "tasks.send",
-      "payload": {"id": "nope", "text": "Go"},
+      "payload": { "id": "nope", "text": "Go" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2083,7 +2083,7 @@
     {
       "name": "tasks runs: tasks.stop, no run",
       "method": "tasks.stop",
-      "payload": {"id": "$first.id"},
+      "payload": { "id": "$first.id" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2091,7 +2091,7 @@
     {
       "name": "tasks runs: tasks.stop, no such task",
       "method": "tasks.stop",
-      "payload": {"id": "nope"},
+      "payload": { "id": "nope" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2099,7 +2099,7 @@
     {
       "name": "tasks runs: tasks.dropQueued, nothing queued",
       "method": "tasks.dropQueued",
-      "payload": {"id": "$first.id"},
+      "payload": { "id": "$first.id" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
@@ -2107,7 +2107,7 @@
     {
       "name": "tasks runs: tasks.dropQueued, no such task",
       "method": "tasks.dropQueued",
-      "payload": {"id": "nope"},
+      "payload": { "id": "nope" },
       "transports": ["http"],
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"],
       "events": 0
