@@ -52,6 +52,8 @@ pub mod sets;
 pub mod automations;
 // G5.3: a project's workflows (its settings' Workflows section and the canvas editor), a task's workflow tabs.
 pub mod workflows;
+// HE-141: a project's board while its folder can't have worktrees yet.
+pub mod worktree_setup;
 // G5.1/G5.2: the settings pages.
 pub mod settings;
 pub mod shell;

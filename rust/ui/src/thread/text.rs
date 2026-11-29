@@ -161,6 +161,8 @@ impl State {
 pub struct FracText {
     state: Rc<State>,
     drift: Option<(Drift, usize)>,
+    /// Its text, for the accessibility mirror.
+    text: SharedString,
 }
 
 impl FracText {
@@ -216,6 +218,7 @@ pub fn frac_text(text: impl Into<SharedString>, look: Look) -> FracText {
             laid: RefCell::new(None),
         }),
         drift: None,
+        text,
     }
 }
 
@@ -271,11 +274,16 @@ impl Element for FracText {
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _: &mut (),
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) {
+        huntaway_a11y::leaf(
+            huntaway_a11y::text_node(self.text.clone()),
+            bounds,
+            window,
+        );
     }
 
     fn paint(

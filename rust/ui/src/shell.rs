@@ -303,6 +303,15 @@ impl Shell {
                     }
                     return words("Project not found.".into());
                 };
+                // A folder that can't have worktrees yet shows its setup in the board's place (WorktreeSetup.tsx).
+                if crate::worktree_setup::needs_worktree_setup(p)
+                    && let Some(client) = self.app.read(cx).client.clone()
+                {
+                    self.board = None;
+                    let router = self.app.read(cx).router.clone();
+                    return crate::worktree_setup::WorktreeSetup::keyed(&client, Some(router), p, window, cx)
+                        .into_any_element();
+                }
                 let kind = BoardKind::Project {
                     host_id: p.host_id.to_string(),
                     project_id: p.id.clone(),
