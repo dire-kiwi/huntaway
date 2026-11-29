@@ -4,8 +4,8 @@
 //! kept as its SHA-256 only (`device_tokens`); the hashes are in memory too, so a call with a device's token reads no
 //! row. A device's session has `read` and `operate`.
 //!
-//! Not here yet (R8): a device reaching a linked host through the hub's relay, and a device's open streams ended when
-//! it is unpaired (the TypeScript's `revoked`); a call after its unpairing is refused.
+//! A device's relayed socket ends when it is unpaired (`revoked`). Not here yet: a device's own open streams on this
+//! host (a `board.watch`) don't end when it is unpaired; its next call is refused.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -106,6 +106,8 @@ pub struct Devices {
     mode: Mutex<Option<Mode>>,
     /// Every paired device's token hash, and the device.
     tokens: Mutex<HashMap<String, String>>,
+    /// Bumped on every unpairing, for `revoked`'s waiters.
+    unpaired: tokio::sync::watch::Sender<u64>,
     /// When each device's `last_used_at` was last written here (ms).
     touched: Mutex<HashMap<String, i64>>,
 }
@@ -125,6 +127,7 @@ impl Devices {
             host_name: host_name.to_owned(),
             mode: Mutex::new(None),
             tokens: Mutex::new(tokens),
+            unpaired: tokio::sync::watch::channel(0).0,
             touched: Mutex::default(),
         }
     }
@@ -285,8 +288,25 @@ impl Devices {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|_, d| d != id);
+        self.unpaired.send_modify(|n| *n += 1);
         tracing::info!(module = "devices", "unpaired device {id}");
         Ok(())
+    }
+
+    /// Done once `id` is not (or no longer) a device paired here: what a device's relayed socket ends on.
+    pub async fn revoked(&self, id: &str) {
+        let mut changes = self.unpaired.subscribe();
+        loop {
+            let paired = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .values()
+                .any(|d| d == id);
+            if !paired || changes.changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     /// The paired device whose token this is, if one is (noting when it was used, once a minute).

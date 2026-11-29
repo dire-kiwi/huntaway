@@ -400,15 +400,16 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   and session cases of ReadOnlyMain.test.ts, and `rehearsal.test.ts` with `HUNTAWAY_IMPL=rust`.
 - **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
   `huntaway-server::devices`. `scripts/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
-  finds the demo board's tasks in its Tasks tab. Not done: a device through a hub's relay, and its open streams ended
-  on unpairing (R8).
+  finds the demo board's tasks in its Tasks tab. Through a hub's relay (R8.1) too, its socket ended on
+  unpairing. Not done: its own open streams on the host (a `board.watch`) ended on unpairing (its next call is refused).
 
-`pnpm test:e2e` with `HUNTAWAY_IMPL=rust` (each server, its restarts included, `huntaway-rs` under the launcher): 30
-of 50 pass (17 of 25 files whole: `releases`, `rehearsal`, `restart`, `server`, `runs`, `board`,
-`threads`, `permissions`, `mcp`, `boardTools`, `flow`, `hooks`, `automations`, `learning`, `guide`, `codex`, `acp`; and 3 of `launcher`'s 5).
-The 20 that fail: the 16 of `hosts*.test.ts` (links, the relay, SSH, mesh, sync and a device through a hub: R8, not on
-the Rust host yet), `docs.test.ts`'s 2 (the docs plugin's MCP server and its page: R7.13's plugins), and
-`launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
+`pnpm test:e2e` with `HUNTAWAY_IMPL=rust` (each server, its restarts included, `huntaway-rs` under the launcher), after
+merging R8.1 and R8.3's hosts: 43 of 50 pass (20 of 25 files whole, `hosts.test.ts` but its SSH case, and 3 of
+`launcher.test.ts`'s 5). `hub.hosts.pushUpdate` (a hub's push, the up-to-date, ahead and other-branch hosts, 24 at
+once) and `hosts-devices.test.ts` (a phone paired by PIN on the hub, its session there and through the relay on the
+linked host, its relayed socket ended on unpairing) pass. The 7 that fail: `hosts.test.ts`'s SSH case and
+`hosts-assistant`, `hosts-tools`' 2 and `hosts-mesh`'s chain (R8.2: SSH, the assistant's host, host tools, the mesh),
+and `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
 which `HUNTAWAY_IMPL=rust` gives `huntaway-rs` instead; they pass on the TypeScript server).
 
 ## G0: the UI's foundation

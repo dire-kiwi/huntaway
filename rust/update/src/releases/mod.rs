@@ -5,6 +5,8 @@
 //! `app/state.json` is shared with the desktop shell. The rules are [`rules`]; this is the service over them.
 
 pub mod rules;
+#[cfg(test)]
+mod tests;
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
