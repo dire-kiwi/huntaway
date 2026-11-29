@@ -3,7 +3,7 @@ name = "huntaway-flow"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Huntaway's flow (apps/server/src/review, merge): reviews and summaries, the merge queue and its gate, merge targets, stacks"
+description = "Huntaway's review, merge, workflows and automations (apps/server/src/{review,merge,workflows,automations}); review, merge and automations so far"
 
 [dependencies]
 huntaway-store = { path = "../store" }
@@ -24,6 +24,14 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 regex = "1"
+indexmap = "2"
+jiff = "1"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+futures-util = "0.3"
+libc = "0.2"
+form_urlencoded = "1"
 
 [dev-dependencies]
 tempfile = "3"

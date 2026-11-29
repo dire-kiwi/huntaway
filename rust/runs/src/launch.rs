@@ -6,7 +6,7 @@
 //! each left as the TypeScript is with the area off: the assistant's workspace, memory and routines' reports
 //! (`AssistantLaunch`, 6.7: the assistant works in its profile's scratch folder), a set's lead's followers' worktrees
 //! (HE-118: none are set up or granted), a learning subject's builder (HE-134), telemetry's environment (6.9), the
-//! project's agent tools (`AgentTools.forRun`, R7.2: none), restacks and relocations settling first (R5.5, 6.11), and
+//! project's agent tools (`AgentTools.forRun`, R7.2), restacks and relocations settling first (R5.5, 6.11), and
 //! the approval rules (R4.5: [`LaunchRules`], none by default, which is what every thread but the assistant has).
 
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 
-use huntaway_agents::claude::access::RunTools;
 use huntaway_agents::claude::launch::{
     BoardMcp, ClaudeLaunchInput, LaunchSpec, LaunchTask, claude_launch, recorded_effort,
 };
@@ -151,6 +150,8 @@ pub struct LaunchFacts {
     rules: Arc<dyn LaunchRules>,
     config: LaunchConfig,
     before_work: std::sync::RwLock<Option<BeforeWork>>,
+    /// R7.2: the project's skills and servers a run gets (`AgentTools.forRun`); none until given.
+    agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
 }
 
 /// 4.8: what a launch waits for before it readies the task's work (`Restack.settled` of the task, or of a review
@@ -158,6 +159,16 @@ pub struct LaunchFacts {
 pub type BeforeWork = Arc<dyn Fn(String) -> crate::output::BoxFuture<'static, ()> + Send + Sync>;
 
 impl LaunchFacts {
+    /// The agent tools, once given.
+    pub fn agent_tools(&self) -> Option<&Arc<huntaway_agents::agent_tools::AgentTools>> {
+        self.agent_tools.get()
+    }
+
+    /// Gives the launches the agent tools (once).
+    pub fn set_agent_tools(&self, tools: Arc<huntaway_agents::agent_tools::AgentTools>) {
+        let _ = self.agent_tools.set(tools);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: Arc<Db>,
@@ -183,6 +194,7 @@ impl LaunchFacts {
             rules,
             config,
             before_work: std::sync::RwLock::new(None),
+            agent_tools: std::sync::OnceLock::new(),
         }
     }
 
@@ -519,6 +531,25 @@ impl LaunchFacts {
         }
     }
 
+    /// HE-134: a learning thread's builder (`TaskRepo.learningBuildModel`): its subject's `build_model`, if it has one.
+    fn builder_of(
+        &self,
+        task: &Task,
+        in_project: bool,
+    ) -> Option<huntaway_agents::claude::launch::Builder> {
+        let learning = task.task_type == Some(TaskType::Learning)
+            && task.learning_subject_id.clone().flatten().is_some();
+        if !learning {
+            return None;
+        }
+        let model = self
+            .db
+            .read(|c| huntaway_store::rows::learning::build_model_of_thread(c, &task.id))
+            .ok()
+            .flatten()?;
+        Some(huntaway_agents::claude::launch::Builder { model, in_project })
+    }
+
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let mut task = self.load(&run.task_id)?;
         let (project, profile, host) = self
@@ -671,9 +702,14 @@ impl LaunchFacts {
             output_style,
             code_mode: Some(host.experiments.iter().any(|e| e == "code_mode")),
             session_code_mode: Some(task.session_id.is_some() && session_code_mode),
-            builder: None,
+            // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
+            builder: self.builder_of(&task, project.is_some()),
             rules: self.rules.for_task(&task),
-            tools: RunTools::default(),
+            tools: self
+                .agent_tools
+                .get()
+                .map(|t| t.for_run(&task))
+                .unwrap_or_default(),
             served,
             github_account: non_blank(project.as_ref().and_then(|p| p.github_account.as_deref()))
                 .or_else(|| non_blank(profile.as_ref().and_then(|p| p.github_account.as_deref()))),

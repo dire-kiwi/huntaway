@@ -1053,8 +1053,8 @@ impl Runs {
     }
 
     /// HE-102: `/output-style [name]`: the task's runs are given the style from now on, and a running agent is told at
-    /// once. The styles its agent lists (`AgentTools.taskSkills`) aren't read on this host yet (R7.2): a style is taken
-    /// as it is named, as the TypeScript does before an agent has listed them.
+    /// once. Without a name, or with one its agent didn't list (`AgentTools.taskSkills`), the thread says which there
+    /// are.
     fn output_style_locked(&self, id: &str, name: &str) -> R<Task> {
         let task = self.load(id)?;
         let cfg = self.p.facts.config(&task);
@@ -1073,7 +1073,21 @@ impl Runs {
             )?;
             return Ok(task);
         }
-        let names = "";
+        let listing = self
+            .p
+            .facts
+            .agent_tools()
+            .and_then(|t| t.task_skills(id).ok());
+        let styles = listing
+            .as_ref()
+            .and_then(|l| l.output_styles.clone())
+            .unwrap_or_default();
+        let names = styles
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let current = listing.and_then(|l| l.output_style.flatten());
         if name.is_empty() {
             let (project, profile) = self.db().read(|c| -> R<_> {
                 let project = match &task.project_id {
@@ -1108,9 +1122,10 @@ impl Runs {
                     },
                 ),
             };
-            let text = match &given {
-                None => "Output style: as Claude Code's settings say".to_owned(),
-                Some((s, from)) => format!("Output style: {s}{from}"),
+            let text = match (&given, &current) {
+                (Some((s, from)), _) => format!("Output style: {s}{from}"),
+                (None, Some(s)) => format!("Output style: {s}"),
+                (None, None) => "Output style: as Claude Code's settings say".to_owned(),
             };
             let detail =
                 format!("The styles: {names}. /output-style <name> picks one for this task.");
@@ -1119,7 +1134,19 @@ impl Runs {
                 .notice(id, NoticeLevel::Info, &text, Some(&detail))?;
             return Ok(task);
         }
-        let picked = name.to_owned();
+        // Before its agent has listed them, a style of a plugin's is taken as it is named.
+        let picked = match huntaway_agents::agent_tools::output_styles::style_named(&styles, name) {
+            Some(p) => p,
+            None if current.is_none() => name.to_owned(),
+            None => {
+                let text = format!("No output style is called {name}");
+                let detail = format!("The styles: {names}");
+                self.p
+                    .threads
+                    .notice(id, NoticeLevel::Warning, &text, Some(&detail))?;
+                return Ok(task);
+            }
+        };
         let at = now();
         let after = self.db().tx(|tx| {
             let after = write(

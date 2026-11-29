@@ -9,7 +9,8 @@
 //! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged, `RestackAsk` to `MergeTargets`) and GitHub's
 //! stacks (a pull request set); R5.4's reviews (`ReviewFinished`, `ReviewDue`, `PromptStarted`, a task entering In
 //! review) and R5.5's merge targets, merge queue, stack titles and stack threads (the flow area's, in the TypeScript's
-//! order). The rest joins with its area: workflows, status scripts, temp folders, telemetry (the `match` below names
+//! order); after a run's end, its automations' step (R7.3, `Routines.runEnded`). The rest joins with its area:
+//! workflows, status scripts, temp folders, telemetry (the `match` below names
 //! each).
 
 use std::sync::Arc;
@@ -42,6 +43,8 @@ pub struct Reactor {
     pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
     /// R5.4, R5.5: reviews, summaries, merges and stacks.
     pub flow: Option<Arc<FlowArea>>,
+    /// R7.3: the automations a run's end charges, and the routine threads that report.
+    pub automations: Option<Arc<huntaway_flow::automations::Automations>>,
 }
 
 impl Reactor {
@@ -55,6 +58,7 @@ impl Reactor {
             terminals: None,
             permissions: None,
             flow: None,
+            automations: None,
         }
     }
 }
@@ -145,14 +149,23 @@ pub async fn handle(r: &Reactor, change: Change) {
             if let Some(runs) = &r.runs {
                 runs.ends
                     .ended(&RunExited {
-                        run,
+                        run: run.clone(),
                         task: task.clone(),
-                        exit,
-                        error_tail,
+                        exit: exit.clone(),
+                        error_tail: error_tail.clone(),
                     })
                     .await;
             }
-            // 6.5's routines' reports come with R7.3.
+            // 6.5 (R7.3): after `RunEnds`, the automation runs it took the messages of record its cost, and a routine
+            // thread's run reports (`Routines.runEnded`).
+            if let Some(automations) = &r.automations
+                && let Err(e) = automations.run_ended(&run, &exit, &error_tail)
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "run={run} its automations' step failed: {e:?}"
+                );
+            }
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;

@@ -296,7 +296,6 @@ pub fn register(r: &mut Registry) {
             agents,
         ),
         (tasks::WaitForLimit::TAG, tasks::WaitForLimit::SCOPE, agents),
-        (tasks::Skills::TAG, tasks::Skills::SCOPE, agents),
     ];
     for (tag, scope, reason) in later {
         r.unary(tag, scope, move |_call, _p: serde_json::Value| async move {

@@ -213,6 +213,15 @@ written on the run's input, a late answer's message), `AgentRequests` handing `c
 through `UserMessages`, and so the end to end with a real fake-claude run on the Rust host, which this checks with its
 own harness (the tests hand `on_control` the line, and the assistant line goes through `ClaudeOutput`).
 
+R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
+([01-crates.md](01-crates.md#as-built-in-r43-and-r44-the-boards-tools-approvals-and-wait)): `huntaway_mcp::board`
+has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6),
+which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
+prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
+over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
+(R5.4), the workflows' runs (R7.4), `BackgroundWork.sync` and `RunWaits` (a turn's end and a subagent's ending a wait).
+mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
+
 ## R5: git, GitHub, review, merge
 
 | Task | Title | Does | Size | Needs | Read | Done when |
@@ -263,6 +272,8 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
+| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
+| R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
 | R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
 | R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
@@ -271,6 +282,15 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
+
+R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
+[01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
+Automations section) is [02-ui.md](02-ui.md)'s.
+R7.2 is built ([01-crates.md](01-crates.md#as-built-in-r72-agent-tools-and-task-documents)): `huntaway-agents::agent_tools`,
+`huntaway-assistant::docs`, every `agentTools.*`, `tasks.skills` and `tasks.document` (but the assistant's `brief`,
+R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the same. With it G3.5's documents
+([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
+and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
@@ -403,6 +423,9 @@ Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experime
 a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
+G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
+half is not.
 
 ## G6: the UI switch
 

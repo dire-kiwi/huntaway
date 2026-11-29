@@ -127,8 +127,16 @@ caller (a thread, a review, a learning thread, plan mode, a run with the machine
 transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
 kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
-the docs plugin's server (no plugins on the Rust host, R7.13), an assistant's board call (the approval rules, R4.5),
-and a board tool's real answer (R4.3). As R4.3 and later port tools, their calls join the cases and leave `known`.
+the docs plugin's server (no plugins on the Rust host, R7.13) and an assistant's board call (the approval rules, R4.5).
+Since R4.3/R4.4 the cases call the board's tools too (78 of them): every read tool on the demo board, the thread tools'
+refusals, the assistant's tracked work and suggestions, `request_user_input`'s card, waits on the fake GitHub's pull
+requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
+refusals before anything is asked, then the changes in order (a project's prompts, tasks made and started on a host
+with no agents, a pen made, used, changed and deleted, a thread's `created_tasks`): 195 requests the same, 0 differ,
+2 known (the docs plugin, and the assistant's `request_connection`). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
+`<id8>` or a regular expression; a tool's JSON text is compared value by value; `--show <regex>` prints the Rust host's
+answers. What asks the user (an approval, a wait's command) is left out: the TypeScript host's call would wait for an
+answer no one gives; `rust/mcp/tests/board_tools.rs` has those cases with a user that answers.
 The gh server's tools (R5.3) are called for real, on the fake GitHub (`--fake-gh` over `tests/parity/mcp-github.json`
 on both hosts): views, lists, checks pending, comments, issues, runs and their logs, the API, merges (a stacked level
 with merge-async, one below an unmerged level), an account gh isn't signed in to, and the refusals.
@@ -400,6 +408,22 @@ The cards' behaviour is checked the same way: two more tasks of each card thread
 same `replay` clicks (`path` the React one, `query.task` the GPUI one), then both threads read with `threads.page`
 and compared all but ids, times and the tasks' own names: the run's input is what the thread shows of it (the
 stand-in's tool result, or its reply to the message).
+
+### A task's documents and the Skills and MCP dialogs
+
+R7.2's screens: the plan on the demo board's DEMO-10 (an unseeded `--demo` server; B is `?page=task&tab=plan`) and the
+Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` server (`--only '^agents\.'`).
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `task.plan` (the bar and the composer; the plan's frame masked, `["iframe"]`) | 2.06–2.23 % | 2.5 % | 0.34–0.35 % | 0.5 % |
+| `task.plan.source` (Source, replayed: the HTML as wrapped mono text) | 2.53–2.58 % | 2.9 % | 0.19–0.20 % | 0.3 % |
+| `agents.skill-editor` (New skill) | 1.23 % | 1.5 % | 0.37 % | 0.5 % |
+| `agents.server-editor` (Add MCP server, a stdio server's form) | 0.93 % | 1.3 % | 0.34 % | 0.5 % |
+| `agents.source-adder` (Add from git) | 0.62 % | 1.0 % | 0.03 % | 0.1 % |
+
+On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
+missing, 6 known.
 
 ## Tools for agents
 

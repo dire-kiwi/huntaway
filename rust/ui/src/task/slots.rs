@@ -142,6 +142,33 @@ pub(super) fn tab_view(
                 )
                 .into_any_element()
         }
+        // R7.2/G3.5: a label's document.
+        "plan" | "artifact" | "diagram" => {
+            let label = match tab {
+                "plan" => huntaway_protocol::contracts::DocumentLabel::Plan,
+                "artifact" => huntaway_protocol::contracts::DocumentLabel::Artifact,
+                _ => huntaway_protocol::contracts::DocumentLabel::Diagram,
+            };
+            let client = view.client.clone();
+            let me = cx.entity().downgrade();
+            let item = task.item.clone();
+            window
+                .use_keyed_state(
+                    SharedString::from(format!("doc:{key}:{tab}")),
+                    cx,
+                    move |window, cx| {
+                        let to_thread =
+                            std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                                me.update(cx, |v, cx| v.select_tab("thread".into(), cx))
+                                    .ok();
+                            });
+                        crate::documents::DocumentView::new(
+                            client, host, &item, label, to_thread, window, cx,
+                        )
+                    },
+                )
+                .into_any_element()
+        }
         _ => tab_placeholder(tab),
     }
 }

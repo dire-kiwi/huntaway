@@ -20,6 +20,23 @@ fn js_err(e: JsValue) -> String {
         .unwrap_or_else(|| "unknown error".into())
 }
 
+/// `n` random bytes from the page's `crypto.getRandomValues` (a webhook's signing secret); none if it has none.
+pub fn random_bytes(n: usize) -> Vec<u8> {
+    let array = js_sys::Uint8Array::new_with_length(n as u32);
+    let filled = js_sys::Reflect::get(&js_sys::global(), &"crypto".into())
+        .ok()
+        .and_then(|crypto| {
+            js_sys::Reflect::get(&crypto, &"getRandomValues".into())
+                .ok()?
+                .dyn_into::<js_sys::Function>()
+                .ok()?
+                .call1(&crypto, &array)
+                .ok()
+        })
+        .is_some();
+    if filled { array.to_vec() } else { Vec::new() }
+}
+
 /// Resolves after `duration`, on the page's `setTimeout`.
 pub fn sleep(duration: Duration) -> LocalBoxFuture<'static, ()> {
     let (tx, rx) = oneshot::channel::<()>();

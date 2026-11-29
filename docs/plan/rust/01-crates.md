@@ -251,6 +251,97 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   their refusals). The React UI's Terminal tab against the Rust host, typed into, is the TS host's screen but for the
   data folder's name in the prompt (`ui-check.mjs`, 0.04 % of the page's pixels differ).
 
+#### As built in R7.7: the browser and HTML pages
+
+`huntaway-machine::browser` (`rust/machine/src/browser`) is `apps/server/src/browser`, `rpc/browser.rs` with
+`GET /api/browser/<ticket>` (`http.rs`) its RPC group and socket, and its tools go on the MCP servers from `main.rs`
+(`browser::tools::register`, `browser::html::register`): machine is below mcp in the dependency order, so
+`huntaway-machine` depends on `huntaway-mcp` and puts its handlers in the stubs' places with `McpServers::add`.
+
+- **The same Chrome**: `chrome` starts the program `install` gives (`HUNTAWAY_CHROME`, else Chrome for Testing's
+  pinned chrome-headless-shell under `<data>/browser/chrome/<version>`, downloaded with reqwest, its size and SHA-256
+  checked, unpacked with `unzip`, a failed try not repeated for five minutes) with the TypeScript's flags, in the same
+  order, and the same profile, `<data>/browser/profile`: a profile one host wrote, the other opens. CDP goes over
+  `--remote-debugging-pipe` as in the TS (fds 3 and 4 dup'd in `pre_exec` from close-on-exec pipes numbered above 9,
+  NUL-ended messages), not a websocket: no port is opened, and no CDP crate is needed (`cdp` is `cdp.ts` by hand, a
+  `Cdp` over two channels, so the desktop pane's socket carries the same connection). Shutdown asks `Browser.close`
+  (the profile written out), then SIGKILLs; `main.rs` does it when the server stops. A server killed outright leaves
+  Chrome to see its pipe close, and exit.
+- **`service::Browsers`** is `Browsers.ts`: a `Tab` per task (its headless page or desktop pane, `info` and `size` as
+  `watch` channels where the TS has `SubscriptionRef`s, `Signal`s for its `Deferred`s), the same two locks in the same
+  order, Chrome's start ids, popups closed and loaded in the opener's page, dialogs accepted and told once, `reap`
+  (every minute, `spawn_reaper`), the SOCKS proxy followed on `settings_changed` (`spawn_proxy_follower`), `scratch`
+  pages, tickets (24 random bytes, a minute, once) and `prepare`/`Serve::run` for the socket's two roles.
+  `viewer::relay_viewer` is `viewer.ts` as one `select!` loop: the same frames (`BrowserServerFrame`,
+  `BrowserClientFrame` from `huntaway-protocol`), one JPEG in flight and the newest waiting, Chrome's ack after the
+  viewer's, a still after 300 ms, the title read every 2 s, `navigate`/`go` beside the input, 1012 when the page goes.
+  The desktop role joins a pane's parts with `huntaway-shared`'s `PaneJoin`.
+- **The tools**: the `browser` server's ten and the board's `html_render` and `html_preview`, with the TS's texts;
+  `html_render` keeps the page with `huntaway_store::datadir::attachments::save`, `html_preview` loads the wrapper
+  (`preview_document`) from `https://preview.huntaway.invalid/` answered through `Fetch`. The `browser` server is served
+  to runs wherever a Chrome can run (`ChromeInstall::can_run`).
+- **Not ported**: nothing of the area's behaviour. The proxy's own case (`fakeSocks`, `hostEcho`) isn't ported to Rust
+  (its following is the same code path as the TS's; no SOCKS server is in the Rust tests yet). A payload of the wrong
+  type (`browser.open`'s `width: 1.5`) is refused in serde's words, not Effect's (`rpc::word` knows missing keys only):
+  a known case in `wire-cases.json`.
+- **Tests**: `chrome.test.ts`, `page.test.ts`, `Browsers.test.ts` and `HtmlRender.test.ts` in
+  `rust/machine/tests/browser.rs` on this machine's Chromium (`browser::system_chrome`, skipped without one): the tools
+  through the dispatcher, viewers over sockets in memory, the desktop pane played by a second Chromium relayed as the
+  app does, the reap racing a Chrome held at its start by FIFOs, a pane's 20 MiB answer in parts; the pure parts
+  (`keys`, `snapshot`, `lastSaid`, the NUL split, the failed install) beside the code. Wire: the `browser.*` cases of
+  `wire-cases.json`. MCP: `mcp-cases.json` serves a `site` on 127.0.0.1 (`<site>` in a call) and drives the `browser`
+  server on both hosts through navigate, snapshot, evaluate, type, click, scroll, back and two screenshots: the same
+  answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`;
+  the pane's pixels are the TS host's, 0 differ). A profile the TS host wrote is the Rust host's: a page's
+  `localStorage` mark made through the TS host's pane is the one the Rust host's pane shows on a copy of its folder.
+#### As built in R7.6: learning and language servers
+
+`huntaway-assistant` (`rust/assistant`, made by R7.6 with `learning` and `lsp`; `documents` and `assistant` come with
+R7.2 and R7.5) is `apps/server/src/learning` and `apps/server/src/lsp`; its rows are `huntaway-store::rows::learning`
+(the six learning tables of [16-learning.md](../16-learning.md#data), `LearningRepo.ts` and `GuideRepo.ts`'s reads and
+writes, their statuses, kinds and marks as stored text).
+
+- **`learning::Learning`** is one struct for `Learning.ts`, `Quiz.ts`, `Guide.ts` and `GuideFiles.ts` (`service`,
+  `quiz`, `guide`, `files`), over the board's `Areas` (a thread is a task row, made with `tasks::repo::insert` in the
+  subject's transaction, renamed with `tasks_change`, deleted with `tasks_delete` after its run is aborted, as
+  `tasks.delete` does), `Threads` (a quiz card is a question request with `metadata.quiz`) and the runs (`set_runs`: the
+  start message and a guide's questions are sent with `Runs::send`; without the runs, or refused, they wait). `decide`
+  is the rule, with every case of `decide.test.ts`; `guide_text` and `text` are `guideText.ts` and `text.ts`. Every
+  method reads `experiment_learning` first. JavaScript's `trim`, `length` and `slice` are `js` (UTF-16 units).
+  `localeCompare` for pages' names is ICU's root order roughly (punctuation, digits, letters, then case).
+- **The hooks where the TypeScript has them**: `Questions::on_quiz_answer` (huntaway-runs; the learning area's
+  `QuizAnswers`, registered by `runs_area.rs`) says what a quiz card's answer sends the agent and records it once sent;
+  the launch (`LaunchFacts::builder_of`) and the prompt (`Prompts`' `builder`) read a learning thread's
+  `build_model` (`rows::learning::build_model_of_thread`, `TaskRepo.learningBuildModel`), so HE-134's `--agents`
+  builder and its paragraph are given.
+- **The tools** are `huntaway-mcp::tools::learning` (`mcp/tools/learning.ts`), added in their stubs' places with
+  `McpServers::add` in `main.rs`: their definitions stay huntaway-prompts' `tools.json`. `quiz_ask`, `quiz_hint` and
+  `guide_answer`'s reopened card set the run's `attention`.
+- **`lsp::LanguageServers`**: `open` (the candidates of `servers.ts`, looked for with `sh -c 'command -v'` in the
+  agents' environment, the repository's `node_modules/.bin` first; a ticket of 24 random bytes, a minute, once),
+  `redeem`, and `serve` over a stream of `FromClient` frames and a sink of `ToClient` ones (so the axum websocket of
+  `GET /api/lsp/<ticket>` in `http.rs`, and a test, are the same to it): `framing` cuts the server's output into
+  messages, `initialize::rooted` gives the client's `initialize` the host's folders and options, `ping` is never passed
+  on, a client silent two minutes is closed 1001, a server that stops closes 1011 with the last line of its stderr.
+- **Composition**: `rpc::Server::learning` (built in `Server::new` with the agents' environment for the language
+  servers), `rpc/learning.rs` and `rpc/learning_guide.rs`.
+- **Checked**: the cases of `decide.test.ts`, `guideText.test.ts` and `framing.test.ts` beside the code; those of
+  `Learning.test.ts`, `Guide.test.ts` and `mcp/tools/learning.test.ts` on the area in `rust/assistant/tests/learning.rs`
+  (without runs); `tests/parity/wire-cases-learning.json` (every `learning.*` method and its refusals, with their
+  events: 77 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
+  `setup` switches Learning on, makes the learning run's task a subject's thread and writes its guide's files: every
+  tool and its refusals, 45 the same, the cards in the thread the same but for the threads crate's key order in
+  `thread_events`); `scripts/lsp-relay.mjs` (a ticket, the socket, `initialize`, a hover, `shutdown`, how it
+  closed, the ticket again: the fake server and clangd the same on both hosts; this machine's `rust-analyzer` is a
+  rustup proxy without the component, so both close 1011 with the same reason); and `scripts/learning-e2e.mjs`
+  (the TypeScript fake claude's `fake-quiz fake-guide` on each host from new to known, a hint, an "I don't know" and a
+  question on the guide on the way: the records and guides the same).
+- **Not ported**: `fake-quiz` in the Rust `fake-claude` (the e2e runs the TypeScript fake against both hosts); the
+  read-only server's `Unavailable` learning handlers (the Rust host has no read-only mode yet, R9.4); the built-in
+  `learning-guide` and `learning-quiz` skills given to every learning thread (`AgentTools`, R7.2); a run's report of
+  them. A question's `expected`/`check` kept out of a thread's tool calls is the threads crate's (`keyless`, already
+  there).
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
@@ -280,7 +371,7 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   before following, then the task's `steerable`, `RunInput::rearm`, and the tasks `idle_running` finds (Needs
   attention, "Interrupted by server restart").
 - **`fake-claude`** (`src/bin/fake-claude.rs`): packages/testing's `fake-claude.ts` in Rust, every knob and marker but
-  `fake-quiz` (learning's, which comes with it). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
+  `fake-quiz` (learning's: R7.6's `scripts/learning-e2e.mjs` runs the TypeScript fake on the Rust host). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
   21 scenarios (`tests/fixtures/fake-claude`, recorded by `rust/runs/scripts/record-fake-claude.mjs`). A
   `fake-dev-server` shell is `fake-claude __fake_dev_server` (a listener), not Node.
 
@@ -591,6 +682,54 @@ writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter)
 every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
 93 requests answered the same by both hosts, 3 known differences.
 
+#### As built in R4.3 and R4.4: the board's tools, approvals and wait
+
+`huntaway_mcp::board` (`rust/mcp/src/board`) is `mcp/tools/`, `resolve.ts`, `tasks/TaskRefs.ts`, `permissions/
+Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve and TaskRefs, rule for rule),
+`task_json`, `projects`, `tasks`, `pens`, `questions`, `tracking` (with `assistant/trackedList.ts`), `suggestions`
+(with `suggestionText.ts` and `Suggestions.post`, a card through `Threads::card`), `connections`, `review`, `wait`,
+`approvals` and `waits`. `huntaway-mcp` now depends on `huntaway-board`, `huntaway-threads` and `huntaway-agents`.
+
+- **`Board::new(BoardParts)`** is built by `main.rs` over `Server.areas` and `Server.threads` (so the MCP area is
+  built after the RPC server now); `board::register` puts each tool in its stub's place; `Board::hooks(inner)` is the
+  `McpHooks` the dispatcher gets (`Wait.hooks`: `call_made` ends the run's wait, `cancelled` the call's, `ask_rule`
+  is `inner`'s, the permissions' with R4.2).
+- **Results are the TypeScript's bytes**: a tool builds a `serde_json` map in the TypeScript's insertion order
+  (`preserve_order`), wire values serialized from the protocol's types; the dispatcher writes it with `js::pretty`.
+- **`RegisteredTool::with_prepare`**: what `boardTool` does to the arguments before they're decoded (nulls dropped
+  unless `keepNulls`; `request_user_input`'s plain-string options, `update_project`'s nullable reviewers,
+  `submit_review`'s one-string lists).
+- **`Links`** (`board/links.rs`) is what the tools need of the areas above `huntaway-mcp`: `Runs.send`/`isRunning`
+  (`SendFail::Refused` is `SendRefused`), `TaskDeletion.delete`, `Permissions.approve`/`asked`, `Questions.card`/
+  `ask`, `CommandApproval.ask`, `ApprovalRules.decide` for Bash, `Reviews.submit`, `PrWatch.request`,
+  `WorkflowEngine.latestRuns`, `BackgroundWork.sync`, `RunInput.queuedForTurnEnd`, `TaskTmp.ensure`, `Gh.shellEnv`.
+  `NoLinks` answers as a host started with `--no-agents` and no one to ask: `send` is `decideSend` with no agents
+  (an archived project refused, a conversation with nothing to say a no-op, else `no_agents`), an approval is refused
+  as `refuseAsk`, a question or a review "isn't available on the Rust host yet", a wait's command that needs asking
+  is refused as `CommandApproval.layerNone`, a wait's `pull_request` refused, no workflows; the tests use it.
+  **`huntaway_server::board_links::ServerLinks`** is the host's, over `Server`: `Runs::send` with the agent's hops,
+  `is_running`, a deletion stopping the task's runs and its review threads' first (as `tasks.delete`),
+  `Permissions::approve`/`asked`/`ask` (a wait's command a `Bash` prompt), `Questions::card`/`ask`, the approval
+  rules' `decide` for Bash, `PrWatch::request`/`poll`/`watch`/`delivered`/`last`, `Gh::shell_env` for the task's
+  account, `RunInput::queued_for_turn_end` and `LaunchFacts::task_tmp` (`RunsArea.facts`). The runs are reached as
+  `server.runs()`, set after the MCP area is built. Still missing: `Reviews.submit` (R5.4: `submit_review` says it
+  isn't available), the workflows' runs (R7.4), `BackgroundWork.sync` (not ported), and `RunWaits` (a turn's end, a
+  subagent's end, R3.4's line handlers: `Wait::over` ends a wait on another board call meanwhile).
+- **`Wait`** (`board/waits.rs`): a wait per run (a new one of the run supersedes the last, which returns `resumed`),
+  subscribed to the board's events before it reads, checking on every event of its tasks and every 5 s; its clock is
+  tokio's (paused in tests) over the wall time at start. Its command runs under `bash -c LAUNCH` in a process group of
+  its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
+  `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
+  project's approvals) is the permissions' (R4.2).
+- **Not ported**: a new `repo_path` for a project (`Relocation`, R7.14) is refused before asking ("changing a
+  project's repo_path isn't available on the Rust host yet"); `request_connection` checks its caller and reason, then
+  says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
+  R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
+  case-insensitive compare, not ICU's `localeCompare`.
+- **Checked**: `rust/mcp/tests/board_tools.rs` (28 cases of resolve, approvals, tasks, starting, hops, pens,
+  tracking, questions, wait and Wait tests, with a `Links` whose user answers when the test says); the rules' own cases
+  in each module; and mcp-diff's 63 tool cases ([03-testing.md](03-testing.md#mcp)).
+
 #### As built in R3.2: threads and the Claude driver
 
 **`huntaway-threads`** (`rust/threads`) is `threads/`: `huntaway-board` isn't made yet, so the threads are a crate of
@@ -667,9 +806,10 @@ tools an `init` lists, and `handleChunk` (each line is a transaction of its own,
   **`prompts::Prompts`**, `Prompts.ts`: the `PromptContext` gathered from the rows), `claude_launch`, the run's
   `config_dir` and effort recorded. A Codex or ACP config is refused (R6.1, R6.2). Not ported: the assistant's
   workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
-  (HE-118), a learning subject's builder, telemetry's environment, the project's agent tools (R7.2), restacks and
+  (HE-118), telemetry's environment, the project's agent tools (R7.2), restacks and
   relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
-  `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). The hooks' launcher is
+  `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). R7.6 added a learning subject's
+  builder (`builder_of`). The hooks' launcher is
   `HUNTAWAY_EXE`, else the server's own binary (`huntaway-rs approval-hook`). The prompts leave the stack facts, a set's brief and workflows out (as the TypeScript does with those
   areas off).
 - **`service::Runs`** (`Runs.ts`): `send` (with `/output-style`, `/new`, `/plan`), `send_queued`, `stop`, `abort`,
@@ -743,12 +883,12 @@ the server half of `agents/rules.ts`):
 - The rows are `huntaway_store::rows::permission` (`PromptRow`, `ExpireScope`, the statements) and
   `rows::approval_log` (the log, and `profiles.approval_rules`). `Threads::append_in(tx, …)` writes a prompt's request
   in its row's transaction.
-- Served: `permissions.*`, `approvalRules.*`, `threads.answerQuestion`. huntaway-mcp's `hooks::PermissionHooks` and
+- Served: `permissions.*`, `approvalRules.*`, `threads.answerQuestion` (a quiz card's answer is the learning area's
+  from R7.6: `Questions::on_quiz_answer`). huntaway-mcp's `hooks::PermissionHooks` and
   `hooks::ApprovalRulesOf` are the server's `McpHooks` and `Rules` (`NoHooks` and `NoRules` stay for tests). The
   reactor (`lifecycle::reactor::spawn_with`) expires a deleted task's prompts and the requests to delete it, and
   applies a changed mode.
-- Not ported: telemetry's `permission` event (R7.11); HE-128's quiz cards, which `Questions::answer` answers as any
-  card until the learning area (R7.6) registers its answerer; the Codex answer's shape (`promptAnswer`, R6.1, behind
+- Not ported: telemetry's `permission` event (R7.11); the Codex answer's shape (`promptAnswer`, R6.1, behind
   `RunLink::respond_codex`).
 
 **`huntaway-hooks`** (`rust/hooks`; `apps/server/src/hooks`): `approval-hook`, `gh-hook` and `gh-run`, with
@@ -783,6 +923,84 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   compared on a seeded board with a task's worktree, a stray worktree, a folder that isn't one and a hard link, each
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
+
+#### As built in R7.3: automations (`huntaway-flow::automations`)
+
+- **`huntaway-flow`** (`rust/flow`) is made with `automations` (review, merge and workflows join it, below it in the
+  TypeScript order). Rows are `huntaway-store`'s `rows::automation` (AutomationRepo.ts's statements); the trigger,
+  action and active hours stay JSON text, read leniently by `model::stored_trigger`/`stored_action` (stored.ts), and
+  written with sorted keys (`delivery::sorted_json`, JavaScript's integer keys first) as the TypeScript writes them.
+- **Cron without `croner`.** schedule.ts uses Effect's `Cron`, not croner, so `automations::cron` is Effect's rules
+  ported (its segment parser and its error texts word for word, `and` for a day field that starts with `*`, Sunday as
+  0 or 7, names) with schedule.ts's `cronNext` on top: the first matching wall time after a moment, up to four years
+  ahead; a wall time in a daylight-saving gap runs where `Cron.next` moves it (on by the gap's length) if that matches
+  too, else at the gap's end; one that happens twice, at the first. Zones are `jiff` (`schedule::host_zone()` is the
+  system's, as `zoneMakeLocal`); the arithmetic is on naive milliseconds as schedule.ts's is. Checked: schedule.test.ts's
+  cases, and 1056 zone × trigger × start cases (six zones incl. Lord Howe's half-hour shift, 22 triggers, eight starts
+  around the 2026 changes, twelve runs each) recorded from the TypeScript host by `rust/flow/scripts/cron-fixture.mjs`
+  (`src/automations/fixtures/next-runs.json`): all the same.
+- **The service** is `automations::Automations` (built over `Parts`: the database, `Areas` for creating and deleting
+  tasks, a `Clock`, the zone, the agents' environment, the permission prompts and the threads), made once on first use
+  by `Server::automations()`. Its modules follow the TypeScript's files: `service.rs` (Automations.ts, act.ts,
+  receive.ts), `routines.rs`, `scheduler.rs`, `webhooks.rs`, `precheck.rs` (bash in a process group of its own, killed
+  after 120 s), `host.rs` (RoutineHost.ts's row-based default), `approvals.rs` (AutomationApprovals.ts). Messages go
+  through a `Messenger` trait (`RunsMessenger` over `Runs::send`, set by `main.rs` once the runs area is built; tests use
+  a fake that records them), and why a send was refused is `SendFail::why`, act.ts's `why` (a `SendRefused`'s reason
+  literal, as the TypeScript's run detail says it). Tests move a `TestClock`.
+- **Wiring**: `rpc/automations.rs` (`automations.*`); `POST /api/hooks/{id}/{token}` in `http.rs` (its own 1 MiB limit
+  and 413); `Automations::spawn_loops()` from `main.rs` after recovery (`Scheduler.loop`: interrupted runs marked, a pass
+  every 5 s, pruning hourly); the reactor's `RunExited` step after `RunEnds` (`Routines.runEnded`: the automation runs
+  the run took the messages of record its cost split between them, and a routine thread reports to the assistant). The
+  board tools `list/create/update/delete/run_automation` are `huntaway_mcp::automations::register`, called by `main.rs`
+  after `Mcp::new` (`McpServers::add` in their stubs' places); they resolve projects and a message's task as resolve.ts
+  does (no `G-`/`S-`/`A-` keys, no linked hosts).
+- **Checked**: 23 of Automations.test.ts's and Routines.test.ts's cases (`rust/flow/tests/automations.rs`: schedules
+  across a restart, a database error part way, missed times, active hours, webhooks with untrusted values, tokens,
+  signatures, rates, replays, coalescing, ping, too many waiting, run now and test deliveries, pruning, templates,
+  routines' at, owner, fresh threads and reports, prechecks, budget); 25 wire-diff cases (33 calls, the same bytes as the
+  TS host, `--fail-missing` 0 over the whole file); 17 mcp-diff cases for the tools (the refusals and lists; approvals
+  wait for the user and aren't diffed); on a running Rust host with fake-claude, a signed delivery that makes and starts
+  a task (its run charged to the automation run), the 401, 413 and 404, and an `at` fired by the scheduler.
+- **Not here**: the assistant's launch reading unread routine reports (`Routines.unreadReports`/`markRead`) and the
+  assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
+  TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
+  (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+#### As built in R7.2: agent tools and task documents
+
+- **`huntaway-agents::agent_tools`** (`rust/agents/src/agent_tools/`) is `AgentTools.ts`, `agentTools/*`,
+  `BuiltinSkills.ts` and `configEnv.ts`: `validation` (the frontmatter as Claude Code reads it, the checks and their
+  messages, what to clone), `effective` (what is on where, `with_board_skills`, `merge_seen`, `forget_skill`),
+  `source_plan`, `files` (`discover`, `copy_skill`, `sync_skills`, on `std::fs`, links never followed), `task_skills`
+  (`claude_skills`, `installed_plugins`), `output_styles`, `builtin` (`BuiltinSkills::read`: `config.skills_dir`, else
+  the checkout's `skills/`), `config_env`, and `service::AgentTools`, built once in `rpc::Server::new` and held as
+  `server.agent_tools`. Reads are `Db::read`, writes `Db::tx`; a source's clone runs git through `huntaway_git::Git`
+  (`GIT_ALLOW_PROTOCOL`, ssh in batch mode, 180 s) under a `tokio::sync::Mutex`. A change to the host's global ones
+  publishes `agent_tools_changed`; `spawn_catching_up` (main.rs) clones settings sync's new sources at the start and on
+  each such event. Errors are `ToolError` with `to_rpc()`, rpc/agentTools.ts' mapping. Its rows are
+  `huntaway_store::rows::agent_tools` (AgentToolsRepo.ts's SQL word for word, so rows come back in the same order; JSON
+  columns read leniently, a server's config as `JsonColumn(McpServerConfig, {})`).
+- **The runs** take them where the TypeScript does, each given once by `runs_area.rs` (a `set_agent_tools`, so no
+  constructor changed): `LaunchFacts` passes `for_run(&task)` as the launch's `tools` (the skills folder written, the
+  servers, `--allowedTools`, `--disallowedTools`), `Prompts` reads `preview` for `ghTools`/`docsTools`,
+  `ClaudeOutput` records a `system/init` line's skills and servers (`record_seen`, in the line's transaction) and the
+  `initialize` answer's output styles (in memory, as the TypeScript), and `/output-style` (`Runs`) lists them from
+  `task_skills`. A deleted task's documents folder and its threads' skills folders go on its `task_deleted` event
+  (`runs_area::spawn_folder_cleanup`; the thread's profile isn't on the event, so every profile's folder is tried), a
+  deleted project's tasks' documents by a sweep on `project_deleted`.
+- **`huntaway-assistant`** (`rust/assistant`, new) has `docs::TaskDocuments` (`docs/TaskDocuments.ts`): `get` for
+  `tasks.document`, `keep_file` (the assistant's brief, R7.5), `follow`/`turn_ended` (which nothing on a run calls
+  since HE-122, as in the TypeScript), `removed`, `sweep`. `huntaway_store::rows::document` gained its reads.
+- **RPCs**: `rpc/agent_tools.rs` (every `agentTools.*`, and `tasks.skills`), `rpc/task_documents.rs`
+  (`tasks.document`; the `brief` label is `Unavailable` until the assistant, R7.5). No MCP tool reads agent tools or
+  documents, so `huntaway-mcp` is unchanged.
+- **Not ported**: Codex's own skill listing (`CodexQueries.skills`: a Codex task's `/` menu has the board's skills
+  only, until R6.1), and a source clone's rename error, which quotes Rust's I/O error rather than Node's.
+- **Checked**: the cases of `validation.test.ts`, `effective.test.ts`, `files.test.ts`, `outputStyles.test.ts`,
+  `BuiltinSkills.test.ts`, `AgentTools.test.ts` and `AgentTools.sources.test.ts` (on local git repositories; a task's
+  deletion is the folder's removal) in `rust/agents`, and `TaskDocuments.test.ts` in `rust/assistant` (but the HE-122
+  case, which is the runs area's). On the wire, 72 cases in `wire-cases.json` (`agent tools: …`: the reads, every
+  write with its event count, the refusals, a source that can't be cloned, the demo's three documents, `tasks.skills`
+  with the demo config pointed at an empty folder first), the same bytes over both transports.
 
 ## The toolchain and Cranelift
 
@@ -848,7 +1066,7 @@ from the TypeScript server unless said.
 | `review/` | 2,226 | `huntaway-flow::review` | — |
 | `merge/` | 1,365 | `huntaway-flow::merge` | — |
 | `workflows/` | 3,473 | `huntaway-flow::workflows` | — |
-| `automations/` | 3,394 | `huntaway-flow::automations` | `croner` for schedules, checked against the cases of `schedule.ts` (which uses Effect's `Cron`), `jiff` for time zones |
+| `automations/` | 3,394 | `huntaway-flow::automations` | Effect's `Cron` rules ported (not `croner`), checked against `schedule.ts`' cases and the TypeScript host's next runs; `jiff` for time zones ([as built](#as-built-in-r73-automations-huntaway-flowautomations)) |
 | `docs/` | 299 | `huntaway-assistant::documents` | — |
 | `assistant/` | 3,341 | `huntaway-assistant::assistant` | `reqwest` (Google) |
 | `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |

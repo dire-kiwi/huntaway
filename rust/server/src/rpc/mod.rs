@@ -38,16 +38,21 @@
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
+pub mod agent_tools;
 pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
+pub mod automations;
 pub mod board;
+pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
 pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
+pub mod learning;
+pub mod learning_guide;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -55,6 +60,7 @@ pub mod profiles;
 pub mod projects;
 pub mod public;
 pub mod speech;
+pub mod task_documents;
 pub mod tasks;
 pub mod terminal;
 pub mod threads;
@@ -108,6 +114,12 @@ pub fn registry() -> Registry {
     permissions::register(&mut r);
     approval_rules::register(&mut r);
     analytics::register(&mut r);
+    browser::register(&mut r);
+    automations::register(&mut r);
+    learning::register(&mut r);
+    learning_guide::register(&mut r);
+    agent_tools::register(&mut r);
+    task_documents::register(&mut r);
     r
 }
 
@@ -129,15 +141,25 @@ pub struct Server {
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
     /// The flow area (reviews, summaries, merges, stacks: `huntaway-flow`), once the composition root has built it.
     flow: std::sync::OnceLock<Arc<crate::flow_area::FlowArea>>,
+    /// R7.3: the automations, made on first use (`automations()`).
+    automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
     pub terminals: Arc<huntaway_machine::terminal::Terminals>,
+    /// R7.7: the tasks' browsers (`huntaway-machine`): `browser.*`, `/api/browser/<ticket>`, the `browser` tools.
+    pub browsers: Arc<huntaway_machine::browser::Browsers>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
     pub questions: Arc<huntaway_runs::permissions::questions::Questions>,
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
+    /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
+    pub learning: Arc<huntaway_assistant::learning::Learning>,
+    /// R7.2: skills and MCP servers for agents (`agentTools.*`, `tasks.skills`, a run's tools).
+    pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
+    /// R7.2: a task's documents (`tasks.document`).
+    pub documents: Arc<huntaway_assistant::docs::TaskDocuments>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -357,6 +379,7 @@ impl Server {
         ));
         let threads = threads::service(db.clone(), events.clone());
         let terminals = terminals(&config, &db);
+        let browsers = browsers(&config, &db);
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -371,13 +394,39 @@ impl Server {
             db.clone(),
             threads.clone(),
         ));
+        let learning = Arc::new(huntaway_assistant::learning::Learning::new(
+            areas.clone(),
+            threads.clone(),
+            Arc::new(huntaway_assistant::lsp::LanguageServers::new(
+                config.agent_env(),
+            )),
+        ));
+        let agent_tools = Arc::new(huntaway_agents::agent_tools::AgentTools::new(
+            db.clone(),
+            config.data_dir.clone(),
+            &config.home,
+            huntaway_git::git::Git::new(config.agent_env()),
+            huntaway_agents::agent_tools::builtin::BuiltinSkills::read(
+                config.skills_dir.as_deref(),
+                config.release,
+            ),
+        ));
+        let documents = Arc::new(huntaway_assistant::docs::TaskDocuments::new(
+            db.clone(),
+            threads.clone(),
+            config.data_dir.clone(),
+        ));
         Server {
+            learning,
+            agent_tools,
+            documents,
             permissions,
             questions,
             approval_rules,
             changes: areas.changes.clone(),
             areas,
             terminals,
+            browsers,
             config,
             identity,
             about,
@@ -388,6 +437,7 @@ impl Server {
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
             flow: std::sync::OnceLock::new(),
+            automations: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -402,6 +452,24 @@ impl Server {
                 self.threads.clone(),
                 self.areas.clone(),
             ))
+        })
+    }
+
+    /// The automations (R7.3): on the system's clock, in the host's time zone.
+    pub fn automations(&self) -> &Arc<huntaway_flow::automations::Automations> {
+        self.automations.get_or_init(|| {
+            huntaway_flow::automations::Automations::new(huntaway_flow::automations::Parts {
+                db: self.db.clone(),
+                areas: self.areas.clone(),
+                clock: Arc::new(huntaway_flow::automations::service::SystemClock),
+                zone: huntaway_flow::automations::schedule::host_zone(),
+                agent_env: self.config.agent_env(),
+                home: self.config.home.clone(),
+                host_id: self.identity.host_id.clone(),
+                host_name: self.identity.host_name.clone(),
+                permissions: Some(self.permissions.clone()),
+                threads: self.threads.clone(),
+            })
         })
     }
 
@@ -510,6 +578,26 @@ pub(crate) fn terminals(
         Arc::new(places),
         Arc::new(RealCommands),
         Arc::new(SystemClock::default()),
+    )
+}
+
+/// The data folder's tasks' browsers: `HUNTAWAY_CHROME`, else Chrome for Testing's build under `<data>/browser/chrome`.
+pub(crate) fn browsers(
+    config: &ServerConfig,
+    db: &Arc<Db>,
+) -> Arc<huntaway_machine::browser::Browsers> {
+    use huntaway_machine::browser::{Browsers, install::ChromeInstall};
+    let install = ChromeInstall::new(
+        &config.data_dir,
+        config.chrome_bin.clone(),
+        config.chrome_release.clone(),
+        &config.platform,
+    );
+    Browsers::new(
+        db.clone(),
+        &config.data_dir,
+        Arc::new(install),
+        config.chrome_sandbox,
     )
 }
 
