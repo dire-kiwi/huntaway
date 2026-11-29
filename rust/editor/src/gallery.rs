@@ -108,6 +108,7 @@ fn slash_completions(text: &str, caret: usize) -> Option<Completions> {
         caret: None,
         below_line: false,
         name: Some("Type, label or command".into()),
+        enter_breaks: false,
     })
 }
 

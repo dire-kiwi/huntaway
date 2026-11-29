@@ -999,6 +999,7 @@ fn ref_completions(
         caret: None,
         below_line: true,
         name: Some("Projects and tasks".into()),
+        enter_breaks: false,
     })
 }
 

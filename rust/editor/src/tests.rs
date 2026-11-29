@@ -367,6 +367,7 @@ fn completions_open_at_the_at_and_pick(cx: &mut TestAppContext) {
                     caret: None,
                     below_line: false,
                     name: None,
+                    enter_breaks: false,
                 })
             }))
     });

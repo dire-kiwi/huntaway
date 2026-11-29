@@ -207,6 +207,8 @@ enum Drag {
 struct Menu {
     completions: Completions,
     lit: usize,
+    /// An item was arrowed to since the list opened.
+    arrowed: bool,
 }
 
 /// A text field or text area. Make one with `cx.new(|cx| TextInput::new(window, cx))` or
@@ -668,7 +670,12 @@ impl TextInput {
                 }
                 _ => 0,
             };
-            Menu { completions, lit }
+            let arrowed = matches!(&self.menu, Some(m) if m.arrowed && m.completions.range == completions.range);
+            Menu {
+                completions,
+                lit,
+                arrowed,
+            }
         });
         cx.notify();
     }
@@ -801,6 +808,7 @@ impl TextInput {
         if let Some(menu) = &mut self.menu {
             let n = menu.completions.items.len();
             menu.lit = (menu.lit + n - 1) % n;
+            menu.arrowed = true;
             self.menu_scroll.scroll_to_item(menu.lit);
             cx.notify();
             return;
@@ -815,6 +823,7 @@ impl TextInput {
     fn down(&mut self, _: &Down, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = &mut self.menu {
             menu.lit = (menu.lit + 1) % menu.completions.items.len();
+            menu.arrowed = true;
             self.menu_scroll.scroll_to_item(menu.lit);
             cx.notify();
             return;
@@ -957,8 +966,11 @@ impl TextInput {
 
     fn enter_key(&mut self, key: Submit, action: EnterKey, cx: &mut Context<Self>) {
         // An open completion list takes a plain Enter.
-        if key == Submit::Enter && self.menu.is_some() {
-            let lit = self.menu.as_ref().map_or(0, |m| m.lit);
+        if key == Submit::Enter
+            && let Some(m) = &self.menu
+            && !(m.completions.enter_breaks && !m.arrowed)
+        {
+            let lit = m.lit;
             self.pick(lit, cx);
             return;
         }

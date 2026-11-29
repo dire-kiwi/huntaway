@@ -996,6 +996,7 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
             caret: None,
             below_line: true,
             name: Some("Projects and tasks".into()),
+            enter_breaks: false,
         });
     }
     let facts = o.facts.as_ref()?;
@@ -1049,6 +1050,7 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
         caret: None,
         below_line: false,
         name: Some(token_what(c.prefix).into()),
+        enter_breaks: c.prefix.ends_with(':') && c.query.is_empty(),
     })
 }
 
@@ -1241,6 +1243,41 @@ impl NewTask {
             None,
             None,
         ))
+    }
+
+    /// Takes the tokens `which` picks out of the text (`untoken`), the caret staying where it was among the rest.
+    fn untoken(&mut self, which: impl Fn(&Token) -> bool, cx: &mut Context<Self>) {
+        let Some(facts) = self.facts_now(cx) else {
+            return;
+        };
+        let gone: Vec<Token> = facts
+            .tokens
+            .iter()
+            .filter(|t| t.value.is_some() && which(t))
+            .cloned()
+            .collect();
+        let (text, caret) = {
+            let i = self.input.read(cx);
+            (i.text(), i.selection().head)
+        };
+        let next = tokens::remove_tokens(&text, &gone);
+        let before: usize = gone
+            .iter()
+            .filter(|t| t.end <= caret)
+            .map(|t| t.end - t.start)
+            .sum();
+        let at = caret.saturating_sub(before).min(next.len());
+        self.input.update(cx, |i, cx| {
+            i.set_text(&next, cx);
+            i.select(
+                huntaway_editor::Selection {
+                    anchor: at,
+                    head: at,
+                },
+                cx,
+            );
+        });
+        cx.notify();
     }
 
     /// Keeps the draft (`useDraft`): the text, tokens and all, and the files uploaded; none once it's empty.
@@ -1465,6 +1502,8 @@ impl NewTask {
                     d.draft_key = there;
                 }
                 d.files.clear();
+                // The description has the keyboard again, for the next one.
+                d.focused = false;
                 match theirs {
                     Some((text, files)) => {
                         d.files = files;
@@ -1516,8 +1555,22 @@ fn new_fanout_id() -> String {
     format!("{}-{tail}", to36(now))
 }
 
-/// A value of the "Reads as" row (`ReadsChip`): one a token set; a dashed one is the default.
-fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> impl IntoElement {
+/// What takes a chip's token out: its title (`removeTitle`) and what it does.
+type Remove = (&'static str, Rc<dyn Fn(&mut Window, &mut App)>);
+
+/// A value of the "Reads as" row (`ReadsChip`): one a token set has an × that takes the token out (`remove`); a
+/// dashed one is the default.
+fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> gpui::Div {
+    chip_x(window, icon_of, label, dashed, None)
+}
+
+fn chip_x(
+    window: &Window,
+    icon_of: Option<Icon>,
+    label: String,
+    dashed: bool,
+    remove: Option<Remove>,
+) -> gpui::Div {
     div()
         .flex()
         .flex_none()
@@ -1549,6 +1602,24 @@ fn chip(window: &Window, icon_of: Option<Icon>, label: String, dashed: bool) -> 
                 .min_w_0()
                 .truncate(),
         )
+        .when_some(remove, |d, (title, f)| {
+            d.mr(px(-2.)).child(
+                div()
+                    .id(title)
+                    .flex_none()
+                    .rounded(px(4.))
+                    .p(px(2.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(white(0.05)))
+                    .on_click(move |_, window, cx| f(window, cx))
+                    .child(icon(Icon::X, 11., theme::faint()))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .name(title)
+                            .title(title),
+                    ),
+            )
+        })
 }
 
 impl Render for NewTask {
@@ -1655,6 +1726,26 @@ impl Render for NewTask {
         let has_content = !facts.text.trim().is_empty() || !self.files.is_empty();
 
         // Reads as.
+        let untoken = |title: &'static str, which: Rc<dyn Fn(&Token) -> bool>| -> Remove {
+            let this = this.clone();
+            (
+                title,
+                Rc::new(move |_: &mut Window, cx: &mut App| {
+                    let which = which.clone();
+                    let _ = this.update(cx, |d, cx| d.untoken(|t| which(t), cx));
+                }),
+            )
+        };
+        let set_by = |prefix: &str| {
+            facts
+                .tokens
+                .iter()
+                .any(|t| t.prefix == prefix && t.value.is_some())
+        };
+        let is_label = |v: &Option<String>| {
+            v.as_deref()
+                .is_some_and(|v| LABELS.iter().any(|l| l.0 == v))
+        };
         let mut reads: Vec<AnyElement> = vec![
             div()
                 .mr(px(2.))
@@ -1662,8 +1753,12 @@ impl Render for NewTask {
                 .into_any_element(),
         ];
         if let Some(t) = facts.type_tabs.iter().find(|t| **t == facts.task_type) {
+            let type_set = facts
+                .tokens
+                .iter()
+                .any(|t| t.prefix == "/" && t.value.is_some() && !is_label(&t.value));
             reads.push(
-                chip(
+                chip_x(
                     window,
                     Some(if t.is_some() {
                         Icon::NotebookPen
@@ -1672,17 +1767,44 @@ impl Render for NewTask {
                     }),
                     if t.is_some() { "Scratch" } else { "Task" }.into(),
                     false,
+                    type_set.then(|| {
+                        untoken(
+                            "Remove the type",
+                            Rc::new(|t: &Token| {
+                                t.prefix == "/"
+                                    && !t
+                                        .value
+                                        .as_deref()
+                                        .is_some_and(|v| LABELS.iter().any(|l| l.0 == v))
+                            }),
+                        )
+                    }),
                 )
                 .into_any_element(),
             );
         }
         for l in &facts.labels {
             if let Some(info) = LABELS.iter().find(|x| x.0 == l) {
-                reads.push(chip(window, Some(info.2), info.1.into(), false).into_any_element());
+                let l = l.clone();
+                reads.push(
+                    chip_x(
+                        window,
+                        Some(info.2),
+                        info.1.into(),
+                        false,
+                        Some(untoken(
+                            "Remove the label",
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "/" && t.value.as_deref() == Some(&l)
+                            }),
+                        )),
+                    )
+                    .into_any_element(),
+                );
             }
         }
         reads.push(
-            chip(
+            chip_x(
                 window,
                 Some(if facts.no_project {
                     Icon::NotebookPen
@@ -1695,6 +1817,12 @@ impl Render for NewTask {
                     where_.clone()
                 },
                 false,
+                set_by("in:").then(|| {
+                    untoken(
+                        "Go back to where it started",
+                        Rc::new(|t: &Token| t.prefix == "in:"),
+                    )
+                }),
             )
             .into_any_element(),
         );
@@ -1712,17 +1840,45 @@ impl Render for NewTask {
                 .into_any_element(),
             );
         } else {
+            let fanout = facts.named.len() > 1;
             for m in &facts.named {
                 let mut label = m.clone();
                 label[..1].make_ascii_uppercase();
-                reads.push(chip(window, Some(Icon::Cpu), label, false).into_any_element());
+                let named = m.clone();
+                reads.push(
+                    chip_x(
+                        window,
+                        Some(Icon::Cpu),
+                        label,
+                        false,
+                        Some(untoken(
+                            if fanout {
+                                "Don't make a task with this model"
+                            } else {
+                                "Remove the model"
+                            },
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "!" && t.value.as_deref() == Some(named.as_str())
+                            }),
+                        )),
+                    )
+                    .into_any_element(),
+                );
             }
         }
         reads.push(match &facts.effort {
-            Some(e) => {
-                chip(window, Some(Icon::Gauge), format!("{e} effort"), false).into_any_element()
-            }
-            None => chip(
+            Some(e) => chip_x(
+                window,
+                Some(Icon::Gauge),
+                format!("{e} effort"),
+                false,
+                Some(untoken(
+                    "Remove the effort",
+                    Rc::new(|t: &Token| t.prefix == "^"),
+                )),
+            )
+            .into_any_element(),
+            None => chip_x(
                 window,
                 None,
                 match &facts.default_effort {
@@ -1730,33 +1886,71 @@ impl Render for NewTask {
                     None => "default effort".into(),
                 },
                 true,
+                set_by("^").then(|| untoken("Remove", Rc::new(|t: &Token| t.prefix == "^"))),
             )
             .into_any_element(),
         });
         if let Some(st) = &facts.output_style {
             reads.push(
-                chip(window, Some(Icon::Feather), format!("{st} style"), false).into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::Feather),
+                    format!("{st} style"),
+                    false,
+                    Some(untoken(
+                        "Use Claude Code's output style",
+                        Rc::new(|t: &Token| t.prefix == STYLE_PREFIX),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         if let Some(from) = facts.start_from.as_ref().filter(|_| facts.code_task) {
             reads.push(
-                chip(window, Some(Icon::GitBranch), format!("from {from}"), false)
-                    .into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::GitBranch),
+                    format!("from {from}"),
+                    false,
+                    Some(untoken(
+                        "Start from the base branch",
+                        Rc::new(|t: &Token| t.prefix == "from:"),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         if let (Some(_), Some(k)) = (&facts.merges_into, &facts.into_key) {
             reads.push(
-                chip(window, Some(Icon::GitMerge), format!("into {k}"), false).into_any_element(),
+                chip_x(
+                    window,
+                    Some(Icon::GitMerge),
+                    format!("into {k}"),
+                    false,
+                    Some(untoken(
+                        "Merge into the base branch",
+                        Rc::new(|t: &Token| t.prefix == "into:"),
+                    )),
+                )
+                .into_any_element(),
             );
         }
         for id in &facts.depends_on {
             if let Some(t) = facts.dep_tasks.iter().find(|t| &t.id == id) {
+                let key = facts.key(t);
+                let k = key.clone();
                 reads.push(
-                    chip(
+                    chip_x(
                         window,
                         Some(Icon::Link2),
-                        format!("after {}", facts.key(t)),
+                        format!("after {key}"),
                         false,
+                        Some(untoken(
+                            "Remove",
+                            Rc::new(move |t: &Token| {
+                                t.prefix == "#" && t.value.as_deref() == Some(k.as_str())
+                            }),
+                        )),
                     )
                     .into_any_element(),
                 );
@@ -1987,7 +2181,8 @@ impl Render for NewTask {
                     .text_px(12.)
                     .line_height(px(18.))
                     .text_color(theme::faint())
-                    .children(reads),
+                    .children(reads)
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).name("Reads as")),
             )
             .child(
                 div()

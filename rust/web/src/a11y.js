@@ -41,7 +41,8 @@ export function make_mirror(pull, request, draw) {
   doc.head.append(style)
   const root = doc.createElement("div")
   root.id = "huntaway-a11y"
-  doc.body.append(root)
+  // First in the page, so its fields come before gpui_web's IME textarea (a check's `querySelector("textarea")`).
+  doc.body.prepend(root)
 
   const canvas = () => doc.querySelector("body > canvas")
   // gpui_web's IME textarea. While a field's mirror has the keyboard it's out of the page (kept, with where it was),
