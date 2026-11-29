@@ -198,9 +198,13 @@ impl Docker {
     }
 
     pub async fn stop(&self, name: &str) -> Result<(), DockerError> {
-        self.ok(&["stop", "--time", "10", name], Duration::from_secs(45), None)
-            .await
-            .map(drop)
+        self.ok(
+            &["stop", "--time", "10", name],
+            Duration::from_secs(45),
+            None,
+        )
+        .await
+        .map(drop)
     }
 
     /// Remove it, running or not, with its anonymous volumes.

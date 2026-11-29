@@ -135,8 +135,8 @@ mod tests {
         .expect("credentials");
         assert!(!claude.contains("rt"));
         assert!(claude.contains(r#""accessToken": "at""#));
-        let codex = codex_auth(r#"{"tokens":{"access_token":"at","refresh_token":"rt"}}"#)
-            .expect("auth");
+        let codex =
+            codex_auth(r#"{"tokens":{"access_token":"at","refresh_token":"rt"}}"#).expect("auth");
         assert!(codex.contains(r#""refresh_token": """#));
         assert_eq!(claude_credentials("not json"), None);
     }
@@ -144,7 +144,9 @@ mod tests {
     #[test]
     fn keeps_the_settings_but_not_the_hooks_and_adds_the_configs_proxy() {
         let s = claude_settings(
-            Some(r#"{"model":"opus","hooks":{"Stop":[]},"statusLine":{"command":"x"},"env":{"A":"1"}}"#),
+            Some(
+                r#"{"model":"opus","hooks":{"Stop":[]},"statusLine":{"command":"x"},"env":{"A":"1"}}"#,
+            ),
             &[("ANTHROPIC_BASE_URL".into(), "http://p".into())],
         );
         assert_eq!(

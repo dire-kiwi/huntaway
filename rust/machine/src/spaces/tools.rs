@@ -25,7 +25,9 @@ use huntaway_store::rows::json::TaskKind;
 use huntaway_store::rows::task::TaskRow;
 use serde_json::{Map, Value, json};
 
-use super::driver_mcp::{DriverAnswer, DriverTool, driver_tools, hidden, read_only, tool_detail, tools_summary};
+use super::driver_mcp::{
+    DriverAnswer, DriverTool, driver_tools, hidden, read_only, tool_detail, tools_summary,
+};
 use super::fill::{mask_username, origin_of};
 use super::service::Spaces;
 use super::sign_ins::{SignInTab, SignIns};
@@ -94,7 +96,9 @@ fn told(s: &Space, verb: &str) -> Value {
             s.name,
             s.id,
             state_word(s.state),
-            s.detail.as_ref().map_or(String::new(), |d| format!(": {d}")),
+            s.detail
+                .as_ref()
+                .map_or(String::new(), |d| format!(": {d}")),
             js::pretty(&shown(s))
         ),
         s.state == SpaceState::Failed,
@@ -166,7 +170,11 @@ impl SpacesTools {
         }
     }
 
-    async fn tools_of(&self, id: &str, task: &TaskRow) -> Result<Result<Vec<DriverTool>, String>, RpcError> {
+    async fn tools_of(
+        &self,
+        id: &str,
+        task: &TaskRow,
+    ) -> Result<Result<Vec<DriverTool>, String>, RpcError> {
         Ok(
             match self
                 .spaces
@@ -215,7 +223,10 @@ impl SpacesTools {
                 direct: None,
             })
             .await?;
-        Ok(told(&self.spaces.settled(&made.id).await?, "Made the Space"))
+        Ok(told(
+            &self.spaces.settled(&made.id).await?,
+            "Made the Space",
+        ))
     }
 
     async fn remove(&self, caller: &Caller, reference: &str) -> Result<Value, RpcError> {
@@ -238,7 +249,12 @@ impl SpacesTools {
         ))
     }
 
-    async fn bash(&self, reference: &str, command: &str, timeout: Option<f64>) -> Result<Value, RpcError> {
+    async fn bash(
+        &self,
+        reference: &str,
+        command: &str,
+        timeout: Option<f64>,
+    ) -> Result<Value, RpcError> {
         let s = self.spaces.find(reference).await?;
         let r = self
             .spaces
@@ -258,7 +274,12 @@ impl SpacesTools {
         Ok(text(&out.join("\n\n"), r.code != 0))
     }
 
-    async fn list_tools(&self, task: &TaskRow, reference: &str, tool: Option<&str>) -> Result<Value, RpcError> {
+    async fn list_tools(
+        &self,
+        task: &TaskRow,
+        reference: &str,
+        tool: Option<&str>,
+    ) -> Result<Value, RpcError> {
         let s = self.spaces.find(reference).await?;
         let listed = match self.tools_of(&s.id, task).await? {
             Err(e) => return Ok(text(&e, true)),
@@ -340,12 +361,19 @@ impl SpacesTools {
         ))
     }
 
-    async fn sign_in(&self, caller: &Caller, task: &TaskRow, a: &Map<String, Value>) -> Result<Value, RpcError> {
+    async fn sign_in(
+        &self,
+        caller: &Caller,
+        task: &TaskRow,
+        a: &Map<String, Value>,
+    ) -> Result<Value, RpcError> {
         let s = self.spaces.find(str_arg(a, "space").unwrap_or("")).await?;
         let url = str_arg(a, "url").unwrap_or("");
         let Some(origin) = origin_of(url) else {
             return Ok(text(
-                &format!("{url} isn't a website's address: give the sign-in page's http:// or https:// URL."),
+                &format!(
+                    "{url} isn't a website's address: give the sign-in page's http:// or https:// URL."
+                ),
                 true,
             ));
         };
@@ -362,14 +390,18 @@ impl SpacesTools {
                     "- {}: {}{}",
                     x.id,
                     mask_username(&x.username),
-                    x.label.as_ref().map_or(String::new(), |l| format!(" ({l})"))
+                    x.label
+                        .as_ref()
+                        .map_or(String::new(), |l| format!(" ({l})"))
                 )
             })
             .collect::<Vec<_>>()
             .join("\n");
         if saved.is_empty() {
             return Ok(text(
-                &format!("The user has no sign-in saved for {origin}. Ask them to add one (Settings → Profiles → Site sign-ins), then call space_sign_in again; never ask them for the password itself."),
+                &format!(
+                    "The user has no sign-in saved for {origin}. Ask them to add one (Settings → Profiles → Site sign-ins), then call space_sign_in again; never ask them for the password itself."
+                ),
                 true,
             ));
         }
@@ -384,7 +416,9 @@ impl SpacesTools {
         }
         if named.len() > 1 {
             return Ok(text(
-                &format!("The user has several sign-ins for {origin}: name one with sign_in.\n{listed}"),
+                &format!(
+                    "The user has several sign-ins for {origin}: name one with sign_in.\n{listed}"
+                ),
                 true,
             ));
         }
@@ -456,7 +490,12 @@ impl SpacesTools {
         let sites: Vec<String> = a
             .get("sites")
             .and_then(Value::as_array)
-            .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|l| {
+                l.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let CheckedSites { valid, invalid } = check_sites(&sites);
         if valid.is_empty() {
@@ -499,7 +538,11 @@ impl SpacesTools {
         let input = ask_input(&s.id, &s.name, picked, &valid);
         let offered: Vec<String> = input.offered.iter().map(|o| o.site.clone()).collect();
         let input = serde_json::to_value(&input).unwrap_or(Value::Null);
-        let asked = match self.hooks.ask_rule(caller, REQUEST_TOOL, &input, None).await {
+        let asked = match self
+            .hooks
+            .ask_rule(caller, REQUEST_TOOL, &input, None)
+            .await
+        {
             Ok(v) => v,
             Err(e) => {
                 return Ok(Ok(text(
@@ -541,7 +584,10 @@ impl SpacesTools {
         if !left.is_empty() {
             out.push(format!(
                 "Not brought: {}.",
-                left.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+                left.iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         if !invalid.is_empty() {
@@ -561,7 +607,12 @@ impl SpacesTools {
     }
 
     /// A tool's call: refused while Spaces are off for agents, with the Spaces' failures told as error results.
-    async fn run(&self, name: &str, a: Map<String, Value>, caller: &Caller) -> Result<Value, ToolError> {
+    async fn run(
+        &self,
+        name: &str,
+        a: Map<String, Value>,
+        caller: &Caller,
+    ) -> Result<Value, ToolError> {
         let (_, task) = own_thread(caller, name)?;
         if !self.spaces.tools_enabled() {
             return Ok(text(&self.off(), true));
@@ -593,17 +644,24 @@ impl SpacesTools {
                 let reuse = a.get("reuse").and_then(Value::as_bool).unwrap_or(true);
                 self.create(str_arg(&a, "name").unwrap_or(""), reuse).await
             }
-            "start_space" => async {
-                let s = self.spaces.find(&space).await?;
-                self.spaces.start(&s.id).await?;
-                Ok(told(&self.spaces.settled(&s.id).await?, "Started the Space"))
+            "start_space" => {
+                async {
+                    let s = self.spaces.find(&space).await?;
+                    self.spaces.start(&s.id).await?;
+                    Ok(told(
+                        &self.spaces.settled(&s.id).await?,
+                        "Started the Space",
+                    ))
+                }
+                .await
             }
-            .await,
-            "stop_space" => async {
-                let s = self.spaces.find(&space).await?;
-                Ok(told(&self.spaces.stop(&s.id).await?, "Stopped the Space"))
+            "stop_space" => {
+                async {
+                    let s = self.spaces.find(&space).await?;
+                    Ok(told(&self.spaces.stop(&s.id).await?, "Stopped the Space"))
+                }
+                .await
             }
-            .await,
             "delete_space" => self.remove(caller, &space).await,
             "space_bash" => {
                 let timeout = a.get("timeout").and_then(Value::as_f64);

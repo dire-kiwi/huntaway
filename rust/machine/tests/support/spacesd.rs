@@ -504,7 +504,12 @@ fn reply(status: u16, headers: &[(&str, &str)], body: impl Into<axum::body::Body
 /// `initialize`, answers 404 for one it doesn't know and 400 for one without `mcp-protocol-version`, and answers a
 /// request without a session too. `tools/list` is JSON, `tools/call` an event stream.
 fn mcp(state: &Mutex<FakeState>, headers: &HeaderMap, raw: &[u8]) -> Response {
-    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
     let auth = header("authorization").unwrap_or_default();
     if !auth.starts_with("Bearer ") || auth.len() <= 7 {
         return reply(401, &[], "unauthorized");
@@ -533,17 +538,25 @@ fn mcp(state: &Mutex<FakeState>, headers: &HeaderMap, raw: &[u8]) -> Response {
             s.opened += 1;
             let opened = format!("mcp-fake-{}", s.opened);
             s.sessions.insert(opened.clone());
-            let body = json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-06-18"}});
+            let body =
+                json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-06-18"}});
             reply(
                 200,
-                &[("content-type", "application/json"), ("mcp-session-id", &opened)],
+                &[
+                    ("content-type", "application/json"),
+                    ("mcp-session-id", &opened),
+                ],
                 body.to_string(),
             )
         }
         "tools/list" => {
             s.listed += 1;
             let body = json!({"jsonrpc": "2.0", "id": id, "result": {"tools": tools()}});
-            reply(200, &[("content-type", "application/json")], body.to_string())
+            reply(
+                200,
+                &[("content-type", "application/json")],
+                body.to_string(),
+            )
         }
         "tools/call" => {
             let tool = request["params"]["name"].as_str().unwrap_or("").to_owned();
@@ -567,8 +580,11 @@ fn mcp(state: &Mutex<FakeState>, headers: &HeaderMap, raw: &[u8]) -> Response {
         }
         _ => {
             let body = json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}});
-            reply(200, &[("content-type", "application/json")], body.to_string())
+            reply(
+                200,
+                &[("content-type", "application/json")],
+                body.to_string(),
+            )
         }
     }
 }
-

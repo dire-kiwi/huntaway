@@ -125,7 +125,9 @@ pub fn percent_decoded(text: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {
-            let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+            let hex = b
+                .get(i + 1..i + 3)
+                .and_then(|h| std::str::from_utf8(h).ok());
             match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 Some(v) => {
                     out.push(v);
@@ -157,7 +159,8 @@ pub fn parse_viewer_ticket(body: &[u8]) -> Result<ViewerTicket, String> {
     let mut trailers = String::new();
     while at + 5 <= body.len() {
         let flag = body[at];
-        let len = u32::from_be_bytes([body[at + 1], body[at + 2], body[at + 3], body[at + 4]]) as usize;
+        let len =
+            u32::from_be_bytes([body[at + 1], body[at + 2], body[at + 3], body[at + 4]]) as usize;
         if at + 5 + len > body.len() {
             return Err("spacesd's answer didn't parse".into());
         }
@@ -272,9 +275,9 @@ const DROPPED: [&str; 4] = [
 fn stripped(directive: &str) -> bool {
     let lower = directive.to_ascii_lowercase();
     ["sandbox", "frame-ancestors"].iter().any(|name| {
-        lower.strip_prefix(name).is_some_and(|rest| {
-            rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace())
-        })
+        lower
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace()))
     })
 }
 
@@ -464,7 +467,10 @@ mod tests {
         let csp = format!("frame-ancestors 'self'; {SANDBOX}");
         assert_eq!(
             out,
-            h(&[("content-type", "text/html"), ("content-security-policy", &csp)])
+            h(&[
+                ("content-type", "text/html"),
+                ("content-security-policy", &csp)
+            ])
         );
         let own = response_headers(
             &h(&[(

@@ -24,15 +24,16 @@ async fn space_port(asked: Arc<Mutex<Vec<String>>>) -> u16 {
         .route(
             "/media",
             axum::routing::get(|ws: WebSocketUpgrade| async move {
-                ws.protocols(["rcdp.v2"]).on_upgrade(|mut socket| async move {
-                    while let Some(Ok(m)) = socket.recv().await {
-                        if let WsMessage::Text(t) = m {
-                            let _ = socket
-                                .send(WsMessage::Text(format!("echo {}", t.as_str()).into()))
-                                .await;
+                ws.protocols(["rcdp.v2"])
+                    .on_upgrade(|mut socket| async move {
+                        while let Some(Ok(m)) = socket.recv().await {
+                            if let WsMessage::Text(t) = m {
+                                let _ = socket
+                                    .send(WsMessage::Text(format!("echo {}", t.as_str()).into()))
+                                    .await;
+                            }
                         }
-                    }
-                })
+                    })
             }),
         )
         .fallback(move |uri: Uri| {
@@ -144,7 +145,10 @@ async fn sandboxes_a_page_from_the_space_whatever_csp_it_sends_and_drops_its_coo
         .send()
         .await
         .unwrap();
-    let csp = r.headers()["content-security-policy"].to_str().unwrap().to_owned();
+    let csp = r.headers()["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .to_owned();
     assert!(!csp.contains("allow-same-origin"), "{csp}");
     assert!(csp.ends_with(
         "frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-downloads allow-pointer-lock"

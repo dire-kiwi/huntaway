@@ -48,12 +48,12 @@ pub fn register(r: &mut Registry) {
     r.method::<s::SignInsList, _, _>(|call, p| async move {
         answer(call.server.sign_ins.list(p.profile_id.as_deref()))
     });
-    r.method::<s::SignInsCreate, _, _>(|call, p| async move {
-        answer(call.server.sign_ins.create(p))
-    });
-    r.method::<s::SignInsUpdate, _, _>(|call, p| async move {
-        answer(call.server.sign_ins.update(p))
-    });
+    r.method::<s::SignInsCreate, _, _>(
+        |call, p| async move { answer(call.server.sign_ins.create(p)) },
+    );
+    r.method::<s::SignInsUpdate, _, _>(
+        |call, p| async move { answer(call.server.sign_ins.update(p)) },
+    );
     r.method::<s::SignInsDelete, _, _>(|call, p| async move {
         answer(call.server.sign_ins.remove(&p.id))
     });

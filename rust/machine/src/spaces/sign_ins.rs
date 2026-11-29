@@ -139,9 +139,7 @@ impl SignIns {
             label: trimmed(input.label.flatten().as_deref()),
             at: now_timestamp(),
         };
-        self.db
-            .tx(|tx| sign_in::insert(tx, &row))
-            .map_err(defect)?;
+        self.db.tx(|tx| sign_in::insert(tx, &row)).map_err(defect)?;
         self.found(&id)
     }
 
@@ -241,7 +239,10 @@ impl SignIns {
             }) as futures_util::future::BoxFuture<'static, _>
         };
         let call: DriverCall<'_> = &call;
-        let fresh = format!("huntaway-sign-in-{}", &uuid::Uuid::new_v4().to_string()[..8]);
+        let fresh = format!(
+            "huntaway-sign-in-{}",
+            &uuid::Uuid::new_v4().to_string()[..8]
+        );
         let done = fill_sign_in(
             call,
             &Fill {

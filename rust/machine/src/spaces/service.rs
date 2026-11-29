@@ -424,7 +424,11 @@ impl Spaces {
         for f in files {
             let script = format!(
                 r#"set -e; h=$(getent passwd "$(id -un)" | cut -d: -f6); f="${{h:-$HOME}}/$1"; {}mkdir -p "$(dirname "$f")"; {}cat > "$f.tmp"; mv "$f.tmp" "$f""#,
-                if only_new { r#"[ -e "$f" ] && exit 0; "# } else { "" },
+                if only_new {
+                    r#"[ -e "$f" ] && exit 0; "#
+                } else {
+                    ""
+                },
                 if f.secret { "umask 077; " } else { "" },
             );
             let r = self
@@ -472,10 +476,7 @@ impl Spaces {
     async fn health(&self, id: &str) -> Result<u16, RpcError> {
         let c = self.container(id).await?;
         if c.state.status != "running" {
-            return Err(unavailable(format!(
-                "the container is {}",
-                c.state.status
-            )));
+            return Err(unavailable(format!("the container is {}", c.state.status)));
         }
         let Some(port) = port_of(&c) else {
             return Err(unavailable("spacesd's port isn't published"));
@@ -556,7 +557,11 @@ impl Spaces {
                 }
             }
             let mut state = me.lock();
-            if state.work.get(&space.id).is_some_and(|w| w.generation == generation) {
+            if state
+                .work
+                .get(&space.id)
+                .is_some_and(|w| w.generation == generation)
+            {
                 state.work.remove(&space.id);
             }
             drop(state);
@@ -608,7 +613,12 @@ impl Spaces {
             Box::pin(async move {
                 let image = me.image.clone();
                 let base = me.base.clone();
-                if !me.docker.image_exists(&image).await.map_err(docker_failed)? {
+                if !me
+                    .docker
+                    .image_exists(&image)
+                    .await
+                    .map_err(docker_failed)?
+                {
                     if !me.docker.image_exists(&base).await.map_err(docker_failed)? {
                         step.set(&format!("Pulling {base}"));
                         me.docker.pull(&base).await.map_err(docker_failed)?;
@@ -893,7 +903,12 @@ impl Spaces {
 
     /// Run `command` with `bash -l` in a running Space, as its desktop user in its home, for at most `seconds`
     /// ([`BASH_MAX_SECONDS`]); its exit code (124 when it timed out) and output.
-    pub async fn bash(&self, id: &str, command: &str, seconds: f64) -> Result<BashOutput, RpcError> {
+    pub async fn bash(
+        &self,
+        id: &str,
+        command: &str,
+        seconds: f64,
+    ) -> Result<BashOutput, RpcError> {
         let c = self.running(id).await?;
         let limit = (seconds.round() as i64).clamp(1, BASH_MAX_SECONDS as i64) as u64;
         // `docker exec --user` keeps the image's HOME (/root), so the user's own is looked up; `timeout` stops the
@@ -974,7 +989,12 @@ impl Spaces {
     /// A new MCP session with the Space's driver (`initialize`, then `initialized`); None if spacesd keeps none.
     async fn open_session(&self, port: u16, token: &str) -> Result<Option<String>, RpcError> {
         let init = self
-            .post(port, token, request_body(1, "initialize", &initialize()), None)
+            .post(
+                port,
+                token,
+                request_body(1, "initialize", &initialize()),
+                None,
+            )
             .await?;
         if init.status == 401 {
             return Err(unavailable("spacesd refused the Space's token"));
@@ -1032,7 +1052,10 @@ impl Spaces {
             ));
         }
         if r.status != 200 {
-            return Ok(DriverAnswer::Error(format!("spacesd answered {}", r.status)));
+            return Ok(DriverAnswer::Error(format!(
+                "spacesd answered {}",
+                r.status
+            )));
         }
         Ok(parse_answer(&r.content_type, &r.text, 2))
     }

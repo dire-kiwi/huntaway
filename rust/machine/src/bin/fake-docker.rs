@@ -31,7 +31,9 @@ fn split_eq(l: &str) -> (String, String) {
         Some(i) => (l[..i].to_owned(), l[i + 1..].to_owned()),
         // `slice(0, -1)` and `slice(0)`, as the TypeScript's `indexOf` of -1 gives.
         None => (
-            l.chars().take(l.chars().count().saturating_sub(1)).collect(),
+            l.chars()
+                .take(l.chars().count().saturating_sub(1))
+                .collect(),
             l.to_owned(),
         ),
     }
@@ -103,7 +105,9 @@ fn main() {
     let fail_file = fake.dir.join(format!("fail-{command}"));
     if fail_file.exists() {
         fail(
-            std::fs::read_to_string(&fail_file).unwrap_or_default().trim(),
+            std::fs::read_to_string(&fail_file)
+                .unwrap_or_default()
+                .trim(),
             1,
         );
     }

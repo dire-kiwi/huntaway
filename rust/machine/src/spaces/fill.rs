@@ -34,7 +34,10 @@ pub fn origin_of(url: &str) -> Option<String> {
 /// A username as the agent is told it: its first character, then `***`, and an email's domain.
 pub fn mask_username(username: &str) -> String {
     let units: Vec<u16> = username.encode_utf16().collect();
-    let at = units.iter().rposition(|&u| u == u16::from(b'@')).filter(|&i| i > 0);
+    let at = units
+        .iter()
+        .rposition(|&u| u == u16::from(b'@'))
+        .filter(|&i| i > 0);
     let name = &units[..at.unwrap_or(units.len())];
     let first = String::from_utf16_lossy(&name[..name.len().min(1)]);
     let domain = at.map_or(String::new(), |i| String::from_utf16_lossy(&units[i..]));
@@ -65,9 +68,9 @@ pub fn scrub(text: &str, secret: &str) -> String {
             forms.push(f);
         }
     }
-    forms
-        .iter()
-        .fold(text.to_owned(), |t, f| t.split(f.as_str()).collect::<Vec<_>>().join("***"))
+    forms.iter().fold(text.to_owned(), |t, f| {
+        t.split(f.as_str()).collect::<Vec<_>>().join("***")
+    })
 }
 
 /// Whether an address carries `secret` in its query or fragment: a form sent by GET puts the password there, encoded
@@ -167,7 +170,9 @@ pub fn pick_login_fields(refs: &[Value]) -> Option<LoginFields> {
     let after = &rows[pw + 1..];
     let submit = after
         .iter()
-        .find(|r| (r.node == "button" || r.node == "input") && attr(r.label, "type") == Some("submit"))
+        .find(|r| {
+            (r.node == "button" || r.node == "input") && attr(r.label, "type") == Some("submit")
+        })
         .or_else(|| {
             after
                 .iter()
@@ -309,7 +314,10 @@ pub async fn fill_sign_in(call: DriverCall<'_>, fill: &Fill) -> Result<SignedIn,
         // A Chromium of the driver's own, on a fresh throwaway profile, on the sign-in page.
         let prepared = reply(
             "browser_prepare",
-            with(&session, json!({"allow_launch": true, "profile": {"mode": "isolated_new"}})),
+            with(
+                &session,
+                json!({"allow_launch": true, "profile": {"mode": "isolated_new"}}),
+            ),
         )
         .await?;
         let Some(pid) = int_of(prepared.as_ref(), "prepared_pid") else {
@@ -512,7 +520,11 @@ mod tests {
                     ok(json!({"target_id": "bt-1", "tabs": [{"tab_id": "tab-1", "active": true}]}))
                 }
                 "get_browser_state" => {
-                    let refs = if tab.ends_with("/login") { login_refs() } else { vec![] };
+                    let refs = if tab.ends_with("/login") {
+                        login_refs()
+                    } else {
+                        vec![]
+                    };
                     ok(json!({"url": *tab, "refs": refs}))
                 }
                 "browser_navigate" => {
@@ -525,7 +537,10 @@ mod tests {
                 },
                 "browser_click" => {
                     // As a browser sends a GET form.
-                    let origin = url::Url::parse(&tab).unwrap().origin().ascii_serialization();
+                    let origin = url::Url::parse(&tab)
+                        .unwrap()
+                        .origin()
+                        .ascii_serialization();
                     *tab = format!("{origin}/home?pw={}#x", form_encoded(SECRET));
                     ok(json!({}))
                 }
@@ -550,7 +565,12 @@ mod tests {
     }
 
     fn tools(calls: &Calls) -> Vec<String> {
-        calls.lock().unwrap().iter().map(|(t, _)| t.clone()).collect()
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(t, _)| t.clone())
+            .collect()
     }
 
     #[test]
@@ -576,7 +596,10 @@ mod tests {
             "a *** b *** c ***"
         );
         assert_eq!(scrub("pw=Passw0rd%21", "Passw0rd!"), "pw=***");
-        assert!(carries("https://x.test/done?user=a&pw=its%28me%29%7E", "its(me)~"));
+        assert!(carries(
+            "https://x.test/done?user=a&pw=its%28me%29%7E",
+            "its(me)~"
+        ));
         assert!(carries("https://x.test/done#pw=Hunter2%21", "Hunter2!"));
         assert!(!carries("https://x.test/done?user=a", "Hunter2!"));
         assert_eq!(
@@ -610,7 +633,13 @@ mod tests {
         let done = fill_sign_in(&call, &fill(|_| {})).await.unwrap();
         assert_eq!(
             tools(&calls)[..5],
-            ["browser_prepare", "list_windows", "get_browser_state", "browser_navigate", "get_browser_state"]
+            [
+                "browser_prepare",
+                "list_windows",
+                "get_browser_state",
+                "browser_navigate",
+                "get_browser_state"
+            ]
         );
         let all = calls.lock().unwrap().clone();
         assert_eq!(
@@ -624,7 +653,10 @@ mod tests {
             .collect();
         assert_eq!(
             typed,
-            [json!(["p1:1", "ada@example.test", false]), json!(["p1:3", SECRET, true])]
+            [
+                json!(["p1:1", "ada@example.test", false]),
+                json!(["p1:3", SECRET, true])
+            ]
         );
         let click = all.iter().find(|(t, _)| t == "browser_click").unwrap();
         assert_eq!(click.1["delivery_mode"], "foreground");
@@ -659,7 +691,10 @@ mod tests {
             f.tab_id = Some("tab-9".into());
         };
         let (own, own_calls) = scripted("https://login.example.test/login", None);
-        assert_eq!(fill_sign_in(&own, &fill(tab)).await.unwrap().tab_id, "tab-9");
+        assert_eq!(
+            fill_sign_in(&own, &fill(tab)).await.unwrap().tab_id,
+            "tab-9"
+        );
         assert!(!tools(&own_calls).contains(&"browser_prepare".to_owned()));
 
         let (look, look_calls) = scripted("https://login.example.test.evil.test/login", None);

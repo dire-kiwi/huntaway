@@ -61,7 +61,10 @@ fn answer_of(message: &Value, id: i64) -> Option<DriverAnswer> {
         return None;
     }
     if let Some(Value::Object(error)) = m.get("error") {
-        let said = error.get("message").and_then(Value::as_str).unwrap_or("error");
+        let said = error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("error");
         return Some(DriverAnswer::Error(format!("Cua Driver: {said}")));
     }
     Some(match m.get("result") {
@@ -276,6 +279,8 @@ mod tests {
             tools_summary(&tools),
             "- click(pid, x, y): Click an element or a point.\n- get_desktop_state (read-only)(): A screenshot."
         );
-        assert!(tool_detail(&tools[1]).starts_with("get_desktop_state (read-only)\n\nA screenshot.\n\nArguments (JSON Schema):\n{}"));
+        assert!(tool_detail(&tools[1]).starts_with(
+            "get_desktop_state (read-only)\n\nA screenshot.\n\nArguments (JSON Schema):\n{}"
+        ));
     }
 }

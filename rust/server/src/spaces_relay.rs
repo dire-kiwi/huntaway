@@ -24,7 +24,9 @@ fn json(status: StatusCode, error: &str) -> Response {
     Response::builder()
         .status(status)
         .header("content-type", "application/json")
-        .body(Body::from(serde_json::json!({ "error": error }).to_string()))
+        .body(Body::from(
+            serde_json::json!({ "error": error }).to_string(),
+        ))
         .expect("a JSON answer")
 }
 
@@ -71,7 +73,11 @@ pub(crate) async fn relay(
     let headers: Vec<(String, String)> = request
         .headers()
         .iter()
-        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_owned(), v.to_owned())))
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|v| (k.as_str().to_owned(), v.to_owned()))
+        })
         .collect();
     let upgrade = request
         .headers()
@@ -126,7 +132,11 @@ pub(crate) async fn relay(
     let got: Vec<(String, String)> = answer
         .headers()
         .iter()
-        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_owned(), v.to_owned())))
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|v| (k.as_str().to_owned(), v.to_owned()))
+        })
         .collect();
     let mut response = Response::builder().status(status);
     for (k, v) in response_headers(&got, &prefix) {

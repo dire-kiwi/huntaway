@@ -348,7 +348,10 @@ async fn gives_a_viewer_a_relay_ticket_for_the_spaces_port_until_the_space_is_de
     assert_eq!(view.direct_port, None);
     let ticket = view.relay_path.split('/').nth(4).unwrap().to_owned();
     let target = b.spaces.relay_target(&ticket).unwrap();
-    assert_eq!((target.id.as_str(), target.port), (made.id.as_str(), b.spacesd.port));
+    assert_eq!(
+        (target.id.as_str(), target.port),
+        (made.id.as_str(), b.spacesd.port)
+    );
     assert!(b.spaces.relay_target("nope").is_none());
     b.spaces.remove(&made.id).await.unwrap();
     assert!(b.spaces.relay_target(&ticket).is_none());
@@ -389,8 +392,7 @@ async fn refuses_a_bad_name_or_a_config_of_the_other_agent_and_shows_why_a_space
             .await,
         Err(RpcError::NotFound { .. })
     ));
-    b.docker
-        .set_fail("run", Some("no space left on device"));
+    b.docker.set_fail("run", Some("no space left on device"));
     let made = b.spaces.create(new_space("Doomed")).await.unwrap();
     let failed = b.spaces.settled(&made.id).await.unwrap();
     b.docker.set_fail("run", None);
@@ -494,14 +496,26 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
             json!({"space": id, "command": "false; exit 3"}),
         )
         .await;
-    assert!(failed.error && failed.text.starts_with("exit code 3"), "{}", failed.text);
+    assert!(
+        failed.error && failed.text.starts_with("exit code 3"),
+        "{}",
+        failed.text
+    );
 
     // The driver's tools, without spacesd's own Spaces tools.
     let listed = b
         .call(&agent, "space_list_tools", json!({"space": id}))
         .await;
-    assert!(listed.text.contains("- get_desktop_state (read-only)(): A screenshot of the whole desktop."));
-    assert!(listed.text.contains("- click(pid, x, y): Click an element or a point."));
+    assert!(
+        listed
+            .text
+            .contains("- get_desktop_state (read-only)(): A screenshot of the whole desktop.")
+    );
+    assert!(
+        listed
+            .text
+            .contains("- click(pid, x, y): Click an element or a point.")
+    );
     assert!(!listed.text.contains("create_space"));
     let one = b
         .call(
@@ -572,7 +586,15 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
         .await;
     assert!(!again.error, "{}", again.text);
     let reopened = b.spacesd.calls().last().unwrap().session.clone().unwrap();
-    assert!(b.spacesd.state.lock().unwrap().mcp.sessions.contains(&reopened));
+    assert!(
+        b.spacesd
+            .state
+            .lock()
+            .unwrap()
+            .mcp
+            .sessions
+            .contains(&reopened)
+    );
     let hidden = b
         .call(
             &agent,
@@ -585,8 +607,7 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
     // The user's link to watch it.
     let view = b.call(&agent, "space_view", json!({"space": id})).await;
     assert!(
-        view.text
-            .starts_with("http://127.0.0.1:4321/api/spaces/v/")
+        view.text.starts_with("http://127.0.0.1:4321/api/spaces/v/")
             && view.text.contains("/viewer/#ticket="),
         "{}",
         view.text
@@ -596,11 +617,19 @@ async fn makes_a_space_runs_commands_in_it_and_drives_its_desktop_through_its_cu
     let stopped = b.call(&agent, "stop_space", json!({"space": id})).await;
     assert!(stopped.text.contains("is stopped"), "{}", stopped.text);
     let refused = b
-        .call(&agent, "space_bash", json!({"space": id, "command": "true"}))
+        .call(
+            &agent,
+            "space_bash",
+            json!({"space": id, "command": "true"}),
+        )
         .await;
     assert!(refused.text.contains("isn't running"), "{}", refused.text);
     let started = b.call(&agent, "start_space", json!({"space": id})).await;
-    assert!(started.text.contains("Started the Space Lab"), "{}", started.text);
+    assert!(
+        started.text.contains("Started the Space Lab"),
+        "{}",
+        started.text
+    );
     let none = b
         .call(
             &agent,
@@ -684,7 +713,11 @@ async fn delete_space_asks_the_user_first_whatever_the_mode() {
             .await
             .text,
     );
-    b.asked.answers.lock().unwrap().extend([None, Some(Value::Null)]);
+    b.asked
+        .answers
+        .lock()
+        .unwrap()
+        .extend([None, Some(Value::Null)]);
     let refused = b
         .call(&agent, "delete_space", json!({"space": "Doomed"}))
         .await;
@@ -697,7 +730,11 @@ async fn delete_space_asks_the_user_first_whatever_the_mode() {
     let deleted = b
         .call(&agent, "delete_space", json!({"space": "Doomed"}))
         .await;
-    assert!(deleted.text.contains(&format!("Deleted the Space Doomed ({id})")));
+    assert!(
+        deleted
+            .text
+            .contains(&format!("Deleted the Space Doomed ({id})"))
+    );
     assert_eq!(
         b.docker.calls().into_iter().find(|c| c[0] == "rm").unwrap(),
         ["rm", "--force", "--volumes", &format!("{NAME_PREFIX}{id}")]
@@ -774,7 +811,10 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
         .call(&agent, "space_sign_in", json!({"space": "Web", "url": url}))
         .await;
     assert!(
-        none.error && none.text.contains("no sign-in saved for http://site.test:8000"),
+        none.error
+            && none
+                .text
+                .contains("no sign-in saved for http://site.test:8000"),
         "{}",
         none.text
     );
@@ -796,21 +836,40 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
     let listed = serde_json::to_string(&b.sign_ins.list(Some("p")).unwrap()).unwrap();
     assert!(!listed.contains("s3cret"));
 
-    b.asked.answers.lock().unwrap().extend([None, Some(Value::Null)]);
+    b.asked
+        .answers
+        .lock()
+        .unwrap()
+        .extend([None, Some(Value::Null)]);
     let refused = b
         .call(&agent, "space_sign_in", json!({"space": "Web", "url": url}))
         .await;
-    assert!(refused.error && refused.text.contains("Not signed in"), "{}", refused.text);
-    assert!(b.spacesd.calls().iter().all(|c| !c.tool.starts_with("browser_")));
+    assert!(
+        refused.error && refused.text.contains("Not signed in"),
+        "{}",
+        refused.text
+    );
+    assert!(
+        b.spacesd
+            .calls()
+            .iter()
+            .all(|c| !c.tool.starts_with("browser_"))
+    );
 
     let done = b
         .call(&agent, "space_sign_in", json!({"space": "Web", "url": url}))
         .await;
     assert!(!done.error, "{}", done.text);
-    assert!(done.text.contains("Signed in to http://site.test:8000 as a***@example.test in Web"));
+    assert!(
+        done.text
+            .contains("Signed in to http://site.test:8000 as a***@example.test in Web")
+    );
     // The form went by GET, so the address after had the password in it: the agent is told the page without its
     // query, and the tab is taken off that address.
-    assert!(done.text.contains(r#""page_url": "http://site.test:8000/done""#));
+    assert!(
+        done.text
+            .contains(r#""page_url": "http://site.test:8000/done""#)
+    );
     assert!(done.text.contains(r#""password_in_address": true"#));
     assert!(!done.text.contains("pw="));
     let browser = b.spacesd.browser();
@@ -841,9 +900,8 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
     assert_eq!(sessions.len(), 1);
 
     // Nothing the board kept of the calls has the password.
-    let kept: Vec<String> = b
-        .db
-        .read(|c| {
+    let kept: Vec<String> =
+        b.db.read(|c| {
             let mut s = c.prepare("SELECT args || coalesce(result, '') FROM mcp_calls")?;
             s.query_map([], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -880,7 +938,11 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
     let review = b
         .call(&reviewer, "space_sign_in", json!({"space": id, "url": url}))
         .await;
-    assert!(review.error && review.text.contains("reviewers"), "{}", review.text);
+    assert!(
+        review.error && review.text.contains("reviewers"),
+        "{}",
+        review.text
+    );
 }
 
 // RequestSignIns.test.ts
@@ -937,7 +999,12 @@ async fn space_request_sign_ins_asks_the_user_itself_offers_what_the_profile_hol
         &[
             (".github.com", "user_session", "gh-secret", ""),
             // A partitioned (CHIPS) twin, set inside another site's page: never sent as the first-party cookie.
-            (".github.com", "user_session", "gh-partitioned", "https://other.example"),
+            (
+                ".github.com",
+                "user_session",
+                "gh-partitioned",
+                "https://other.example",
+            ),
             ("accounts.google.com", "SID", "g-secret", ""),
             (".other.com", "pref", "o-value", ""),
         ],
@@ -952,12 +1019,17 @@ async fn space_request_sign_ins_asks_the_user_itself_offers_what_the_profile_hol
             .await
             .error
     );
-    let args = json!({"space": "Signed", "sites": ["github.com", "google.com", "com", "nothere.com"]});
+    let args =
+        json!({"space": "Signed", "sites": ["github.com", "google.com", "com", "nothere.com"]});
 
     // Asked whatever the mode; the card offers github.com ticked and google.com unticked.
     b.asked.answers.lock().unwrap().push_back(None);
     let no = b.call(&agent, "space_request_sign_ins", args.clone()).await;
-    assert!(no.error && no.text.contains("No sign-ins were brought"), "{}", no.text);
+    assert!(
+        no.error && no.text.contains("No sign-ins were brought"),
+        "{}",
+        no.text
+    );
     let (name, input) = b.asked.asked.lock().unwrap()[0].clone();
     assert_eq!(name, "mcp__spaces__space_request_sign_ins");
     assert_eq!(input["sites"], json!(["github.com"]));
@@ -974,7 +1046,10 @@ async fn space_request_sign_ins_asks_the_user_itself_offers_what_the_profile_hol
         .collect();
     assert_eq!(
         offered,
-        [("github.com".to_owned(), false), ("google.com".to_owned(), true)]
+        [
+            ("github.com".to_owned(), false),
+            ("google.com".to_owned(), true)
+        ]
     );
     assert_eq!(input["not_found"], json!(["nothere.com"]));
     assert_eq!(input["profile_label"], "Me");
@@ -996,8 +1071,12 @@ async fn space_request_sign_ins_asks_the_user_itself_offers_what_the_profile_hol
     assert!(!bundle.contains(&b64("o-value")));
     assert!(!bundle.contains(&b64("gh-partitioned")));
     // The Space's browser was closed by exact process names first.
-    assert!(b.docker.calls().iter().any(|c| c[0] == "exec"
-        && c.last().is_some_and(|l| l.contains("pkill -TERM -x"))));
+    assert!(
+        b.docker
+            .calls()
+            .iter()
+            .any(|c| c[0] == "exec" && c.last().is_some_and(|l| l.contains("pkill -TERM -x")))
+    );
 
     // Removing it wipes it in the Space.
     let space = b.spaces.find("Signed").await.unwrap().id;
