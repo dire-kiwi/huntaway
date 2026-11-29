@@ -256,6 +256,11 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// Whether it has anything to show (a thread with no items shows its task's notice, as Thread.tsx's `empty`).
+    pub fn has_items(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
     /// The task, once the board has it.
     pub fn task(&self) -> Option<&Arc<Task>> {
         self.task.as_ref()
@@ -424,7 +429,7 @@ impl ThreadView {
                 }
                 let mut node = Node::new(Role::Generic).key(key);
                 if e.in_column() {
-                    node = node.within(column_node());
+                    node = node.in_group(column_node());
                 }
                 let parts = parts.into_iter().map(huntaway_a11y::text_node).collect();
                 huntaway_a11y::leaf_with(node, b, parts, window);
@@ -869,7 +874,7 @@ impl ThreadView {
             .a11y(
                 Node::new(Role::Generic)
                     .key(format!("row:{}", entry.key()))
-                    .within(column_node()),
+                    .in_group(column_node()),
             )
             .into_any_element();
         column(
@@ -1112,7 +1117,13 @@ fn open_link(target: &LinkTarget, cx: &mut App) {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // `data-thread` as Thread.tsx's root has it once the thread is loaded.
+        let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
+        if self.thread.snap.is_some() {
+            node = node.attr("data-thread", "items");
+        }
         let root = huntaway_widgets::text::page(div())
+            .child(huntaway_a11y::open(node))
             .size_full()
             .flex()
             .flex_col()

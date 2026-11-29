@@ -41,6 +41,7 @@ pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+pub mod lanes;
 pub mod learning;
 pub mod live;
 pub mod model;
@@ -49,6 +50,7 @@ pub mod notifier;
 pub mod parts;
 pub mod pens;
 pub mod plugins;
+pub mod project_dialogs;
 pub mod push;
 pub mod restart;
 // G3.5: a task's review, summaries, rewinding and context.

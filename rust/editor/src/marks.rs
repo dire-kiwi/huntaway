@@ -30,7 +30,7 @@ pub fn marks_a11y(input: &Entity<TextInput>) -> impl IntoElement {
                     Node::new(Role::Text)
                         .text(shown.to_owned())
                         .attr("class", m.class.clone())
-                        .within(
+                        .in_group(
                             Node::new(Role::Generic)
                                 .key("marks")
                                 .attr("aria-hidden", "true"),

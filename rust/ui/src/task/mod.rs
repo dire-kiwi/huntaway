@@ -699,7 +699,10 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = self.header(&f, window, cx);
+        let header = huntaway_a11y::A11yExt::a11y(
+            self.header(&f, window, cx),
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
+        );
         let body = self.body(&f, window, cx);
         div()
             .relative()
@@ -969,7 +972,7 @@ impl TaskView {
                 .text_px(11.5)
                 .line_height(px(17.25))
                 .text_color(theme::tw::red_400())
-                .child(div().min_w_0().flex_1().child(e))
+                .child(div().min_w_0().flex_1().child(huntaway_a11y::text(e)))
                 .child(
                     IconButton::new("dismiss", Icon::X, 12.)
                         .title("Dismiss")
@@ -1245,6 +1248,9 @@ impl TaskView {
                     bar = bar.child(
                         div()
                             .id(SharedString::from(format!("tab-{t}")))
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                                huntaway_a11y::Role::Button,
+                            )))
                             .flex()
                             .flex_none()
                             .items_center()

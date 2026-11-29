@@ -281,6 +281,15 @@ Archive, workflows, settings sections, the docs, guide and learning pages), text
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
+The board's, the sidebar's and the pens' files (HE-141): archiveProjects, archivedTasks, backlogColumn, boardApprovals,
+boardBins, boardQuery, boardViews, contextMenuScroll, deleteTask, favoriteProjects, graphPicks, lassoPens,
+modalOverflow, moveBackMenu, moveTaskProject, penLabels, penViews, pens, profileSidebar, reminders, selfDrop, sets,
+stacks, taskCards, uiPolish and uiState pass on GPUI + TypeScript and GPUI + Rust (and stacks on React + Rust, once a
+stack's merge moved and joined each level in one write: CI's react-rust job had read a level in Ready for merge before
+it was in the run). narrowLayout passes 10 of its 11 there: "a task opens full screen" reads the page's only
+`textarea` (`locator('textarea').inputValue()`), and the GPUI page has two, the composer's mirror and gpui_web's IME
+textarea, which the mirror can't take out of the DOM (gpui_web checks it's `document.activeElement`).
+
 Since then the settings' pass ([02-ui.md](02-ui.md#as-built-the-settings-ui-checks-on-the-gpui-page-he-141)) added 16
 files to both GPUI pairings: agentTools, hostPage, hostRelease, hostUpdate, nearbyHosts, notifications, plugins,
 projectSettings, projectSettingsHelp, proxyConfig, push, releaseUpdate, settingsPanels, skillSources,
@@ -310,16 +319,14 @@ is). Not yet:
 What made the rest pass, beside the views' features (draft cards, the Subagents section and Agents pill, the task
 header and frames, the new task dialog's tokens and drafts, the Tokens tab):
 
-- **Scrolled boxes.** A node may say it scrolls (`Node::scroll`, `list_scroller` for a `ListState`, `handle_scroller`
-  for a `ScrollHandle`): its mirror is an `overflow-y: auto` box as tall inside as GPUI's content, scrolled as GPUI's is,
-  its children placed in its content. A script's `scrollTop = …` is caught by the element's own `scrollTop` setter and
-  is GPUI's at once (asked, then drawn, before the script's next line reads where things are); a native scroll
-  (Playwright scrolling into view) is asked for on its `scroll` event, or before the next press; a scroll the browser
-  made as the content shrank isn't the page's. What's inside a scrolled box has its whole box, not the part shown.
+- **Scrolled boxes.** A GPUI `list` is a scroller of the mirror's (`a11y::list_scroller`, on `Node::scroller`), as a
+  scroll handle's box is (`Node::scroll_handle`). A script's `scrollTop = …` is caught by the element's own `scrollTop`
+  setter and is GPUI's at once (asked, then drawn, before the script's next line reads where things are); a scroll the
+  browser made as the content shrank isn't the page's.
 - **A virtual list's rows.** The thread's rows that GPUI's list doesn't draw are nodes too (`huntaway_a11y::hook` after
   the list, `leaf_with`), at their place in the scrolled column with their text runs, as the React page has every loaded
   row in its DOM: below the screen where the list measured them, above it by the heights they had when drawn, scaled to
-  the height above. `Node::within` makes the rows, which the list lays out as its own items, children of one element
+  the height above. `Node::in_group` makes the rows, which the list lays out as its own items, children of one element
   (`div.mx-auto`, the loader not in it), put in the order shown (`data-a11y-order`). The rows are read once the list has
   measured them and is scrolled where it stays (`a11y::mute` until then), and an older page keeps what's on screen
   where it was (the row below the loader, or an opened group of tool calls that grew above it).

@@ -23,6 +23,7 @@ mod context;
 mod report;
 mod timeline;
 
+use huntaway_a11y::A11yExt as _;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -30,7 +31,6 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, IntoElement, ParentElement, Render, ScrollHandle,
     SharedString, Styled, Task, Window, div, prelude::*, px,
 };
-use huntaway_a11y::A11yExt as _;
 use huntaway_client::route::Route;
 use huntaway_protocol::rpc::analytics::{AnalyticsReport, ContextReport, TokenReport};
 use huntaway_widgets::Icon;
@@ -532,6 +532,9 @@ impl Analytics {
         let this = cx.entity().downgrade();
         let app = self.app.clone();
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Banner,
+            )))
             .flex()
             .flex_none()
             .items_center()
@@ -554,7 +557,10 @@ impl Analytics {
                 text(14., 21.)
                     .flex_none()
                     .semibold()
-                    .child(huntaway_a11y::text("Analytics")),
+                    .child("Analytics")
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Analytics"),
+                    ),
             )
             .child(segmented(
                 "analytics-tab",

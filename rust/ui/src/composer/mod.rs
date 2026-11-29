@@ -1036,6 +1036,7 @@ impl Render for Composer {
         let d = self.draft.read(cx);
         let text = d.text.clone();
         let (busy, uploading) = (d.sending > 0, d.uploading());
+        let unsaved = d.unsaved;
         let has_files = d.has_files();
         let shown_err = self
             .err
@@ -1197,6 +1198,17 @@ impl Render for Composer {
                     .max_w(px(768.))
                     .children(note)
                     .when_some(shown_err, |d, e| d.child(parts::error_line(e)))
+                    .when(unsaved, |d| {
+                        d.child(
+                            div()
+                                .mb(px(8.))
+                                .text_tw_xs()
+                                .text_color(huntaway_widgets::theme::tw::amber_400())
+                                .child(huntaway_a11y::text(
+                                    "This browser couldn't save the draft (its storage may be full), so it's only kept until the page is closed or reloaded.",
+                                )),
+                        )
+                    })
                     .child(box_),
             )
             .children(lightbox)
@@ -1277,23 +1289,32 @@ impl Composer {
             .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx)));
         let disabled = busy || uploading;
         let queue = (working && can_steer && something).then(|| {
-            parts::round_button("composer-queue", round, false, disabled)
-                .child(icon(
-                    Icon::ListEnd,
-                    14.,
-                    if disabled {
-                        theme::faint()
-                    } else {
-                        theme::fg()
-                    },
-                ))
-                .tooltip(huntaway_widgets::tooltip::text(format!(
+            parts::round_button(
+                "composer-queue",
+                round,
+                false,
+                disabled,
+                format!(
                     "Queue: send when the agent finishes its turn{}",
                     if touch() { "" } else { " (Alt+Enter)" }
-                )))
-                .when(!disabled, |b| {
-                    b.on_click(cx.listener(|this, _, w, cx| this.send(true, w, cx)))
-                })
+                ),
+            )
+            .child(icon(
+                Icon::ListEnd,
+                14.,
+                if disabled {
+                    theme::faint()
+                } else {
+                    theme::fg()
+                },
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(format!(
+                "Queue: send when the agent finishes its turn{}",
+                if touch() { "" } else { " (Alt+Enter)" }
+            )))
+            .when(!disabled, |b| {
+                b.on_click(cx.listener(|this, _, w, cx| this.send(true, w, cx)))
+            })
         });
         let send_icon = |busy: bool, on: bool| -> AnyElement {
             if busy {
@@ -1312,29 +1333,34 @@ impl Composer {
             }
         };
         let steer = (working && something).then(|| {
-            parts::round_button("composer-steer", round, true, disabled)
+            let title = format!(
+                "{}{enter}",
+                if can_steer {
+                    "Send to the agent now"
+                } else {
+                    "Queue"
+                }
+            );
+            parts::round_button("composer-steer", round, true, disabled, title.clone())
                 .child(send_icon(busy, !disabled))
-                .tooltip(huntaway_widgets::tooltip::text(format!(
-                    "{}{enter}",
-                    if can_steer {
-                        "Send to the agent now"
-                    } else {
-                        "Queue"
-                    }
-                )))
+                .tooltip(huntaway_widgets::tooltip::text(title))
                 .when(!disabled, |b| {
                     b.on_click(cx.listener(|this, _, w, cx| this.send(false, w, cx)))
                 })
         });
         let last = if working {
             let title = crate::task::model::stop_title(task);
-            parts::round_button("composer-stop", round, false, false)
-                .child(div().size(px(9.)).rounded(px(1.5)).bg(theme::fg()))
+            parts::round_button("composer-stop", round, false, false, title)
+                .child(huntaway_a11y::A11yExt::a11y(
+                    div().size(px(9.)).rounded(px(1.5)).bg(theme::fg()),
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Icon)
+                        .attr("class", "lucide lucide-square"),
+                ))
                 .tooltip(huntaway_widgets::tooltip::text(title))
                 .on_click(cx.listener(|this, _, _, cx| this.stop(cx)))
         } else {
             let off = disabled || (!something && !model::can_start_empty(task));
-            parts::round_button("composer-send", round, true, off)
+            parts::round_button("composer-send", round, true, off, format!("Send{enter}"))
                 .child(send_icon(busy, !off))
                 .tooltip(huntaway_widgets::tooltip::text(format!("Send{enter}")))
                 .when(!off, |b| {

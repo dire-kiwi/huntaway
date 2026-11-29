@@ -171,7 +171,7 @@ pub fn error(text: impl Into<SharedString>) -> Div {
         .text_px(11.5)
         .line_height(px(17.25))
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
 }
 
 /// A muted paragraph of a section (`text-[12.5px] text-muted`).
@@ -180,7 +180,7 @@ pub fn note(text: impl Into<SharedString>) -> Div {
         .text_px(12.5)
         .line_height(px(18.75))
         .text_color(theme::muted())
-        .child(text.into())
+        .child(huntaway_a11y::text(text))
 }
 
 /// A faint one (`text-[12.5px] text-faint`).
@@ -219,13 +219,18 @@ pub fn scroll_column(
         .child(
             div()
                 .id(gpui::ElementId::Name(format!("{id}-scroller").into()))
+                // The mirror's scroller: what's scrolled out keeps its box, and a click scrolls it in.
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("class", "overflow-y-auto")
+                        .scroll_handle(&handle),
+                ))
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(&handle)
                 // As wide as the column, whatever the content's own width (a paragraph's on one line).
                 .child(div().w_full().min_w_0().child(content))
-                // The mirror's box scrolls as this does (`overflow-y-auto`).
-                .a11y(huntaway_a11y::handle_scroller(&handle)),
+                .child(huntaway_a11y::close_scroller()),
         )
         .when_some(thumb, |d, (top, height)| {
             d.child(

@@ -49,6 +49,8 @@ pub struct DetailsState {
     /// What went wrong with each part, until it's tried again.
     errs: std::collections::HashMap<&'static str, String>,
     confirm: Option<Entity<ConfirmModal>>,
+    /// Move to project…'s dialog (board/dialogs.rs).
+    dialog: Option<gpui::AnyView>,
     /// The Agent section is open (collapsible, closed at first).
     agent_open: Option<bool>,
     worktree_busy: bool,
@@ -111,6 +113,7 @@ impl DetailsState {
             pr,
             errs: Default::default(),
             confirm: None,
+            dialog: None,
             agent_open: None,
             worktree_busy: false,
             fix_busy: false,
@@ -129,7 +132,10 @@ impl DetailsState {
 
     /// The dialogs open over the view.
     pub fn modals(&self) -> Option<AnyElement> {
-        self.confirm.clone().map(|m| m.into_any_element())
+        self.confirm
+            .clone()
+            .map(|m| m.into_any_element())
+            .or_else(|| self.dialog.clone().map(|d| d.into_any_element()))
     }
 }
 
@@ -772,7 +778,11 @@ impl TaskView {
         };
         let mut out = vec![];
         if model::merge_queued(task) {
-            out.push(boxed("Queued to merge. Another task in this project is merging; this one starts when it's done.".into()));
+            // G2.3: a stack level waits for the one below it (`useStackWait`).
+            let board = self.client.board().get();
+            out.push(boxed(crate::stacks::stack_wait(task, &board).unwrap_or_else(|| {
+                "Queued to merge. Another task in this project is merging; this one starts when it's done.".into()
+            })));
         }
         if model::merge_awaits_approval(task) {
             out.push(boxed(if task.running {
@@ -972,6 +982,8 @@ impl TaskView {
         {
             out.push(self.asana_section(task, asana, cx));
         }
+        // HE-120: the set of tasks across repositories it's in (sets.rs).
+        out.extend(crate::sets::set_section(task, board, self.router.as_ref()));
         if fx.group_task
             || model::task_labels(task).contains(&huntaway_protocol::domain::DocumentLabel::Plan)
         {
@@ -1017,6 +1029,27 @@ impl TaskView {
         }
         if fx.learning_thread {
             out.push(section("Learning thread", None, Some(note("A learning subject's thread: one lasting conversation in which its agent teaches you the subject and questions you on it.").into_any_element())).into_any_element());
+        }
+        // G2.3: the task a stack level lands after (`StackedOnSection`).
+        if crate::stacks::stacked_below_id(task).is_some() {
+            let router = self.router.clone();
+            out.push(
+                section(
+                    crate::stacks::stacked_on_title(task),
+                    None,
+                    Some(crate::stacks::stacked_on_section(
+                        task,
+                        board,
+                        &self.client,
+                        move |id, _, _| {
+                            if let Some(r) = &router {
+                                r.open_task(id, None, false);
+                            }
+                        },
+                    )),
+                )
+                .into_any_element(),
+            );
         }
         if task.kind == TaskKind::Task && !fx.group_task && !fx.scratch && !fx.lasting {
             out.push(
@@ -1099,12 +1132,12 @@ impl TaskView {
                                 .small()
                                 .icon(Icon::ArrowRightLeft, 12.)
                                 .label("Move to project…")
-                                .on_click(move |_, _, cx| {
-                                    mv.update(cx, |v, cx| {
-                                        // The move dialog is G2.1's.
-                                        v.mark_err = Some("Moving a task to another project isn't in the GPUI board yet.".into());
-                                        cx.notify();
-                                    })
+                                .on_click({
+                                    let t = task.clone();
+                                    move |_, _, cx| {
+                                        let t = t.clone();
+                                        mv.update(cx, |v, cx| v.open_move(t, cx))
+                                    }
                                 }),
                         )
                     })
@@ -1122,6 +1155,26 @@ impl TaskView {
             );
         }
         out
+    }
+
+    /// Move to project…: the dialog that makes the task in another project (board/dialogs.rs).
+    fn open_move(&mut self, task: HostItem<Task>, cx: &mut Context<Self>) {
+        let view = cx.entity();
+        let d = cx.new(|_| {
+            crate::board::dialogs::MoveTaskDialog::new(
+                task,
+                self.client.clone(),
+                self.router.clone(),
+                move |_, cx| {
+                    view.update(cx, |v, cx| {
+                        v.details.dialog = None;
+                        cx.notify();
+                    })
+                },
+            )
+        });
+        self.details.dialog = Some(d.into());
+        cx.notify();
     }
 
     fn ask_delete(&mut self, task: &HostItem<Task>, _window: &mut Window, cx: &mut Context<Self>) {
@@ -2321,6 +2374,24 @@ impl TaskView {
                 "Depends on",
                 None,
                 Some(self.dependencies(task, board, true, cx)),
+            ));
+        }
+        // G2.3: the task a stack level lands after (`StackedOnSection`).
+        if crate::stacks::stacked_below_id(task).is_some() {
+            let router = self.router.clone();
+            col = col.child(section(
+                crate::stacks::stacked_on_title(task),
+                None,
+                Some(crate::stacks::stacked_on_section(
+                    task,
+                    board,
+                    &self.client,
+                    move |id, _, _| {
+                        if let Some(r) = &router {
+                            r.open_task(id, None, false);
+                        }
+                    },
+                )),
             ));
         }
         if fx.code && (task.branch.is_some() || task.worktree_error.is_some()) {

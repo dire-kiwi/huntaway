@@ -437,7 +437,12 @@ impl MergeTargets {
                     continue;
                 }
                 let p = patch(json!({ "status": "ready_for_merge", "position": end + i as f64 }))?;
-                if let Err(e) = self.areas.tasks_update(&x.id, &p, &Actor::User).await {
+                // Moved and joined to the run in one transaction: nothing reads it moved but not in the run.
+                if let Err(e) = self
+                    .areas
+                    .tasks_update_then(&x.id, &p, &Actor::User, join(true))
+                    .await
+                {
                     // Those below it merge without it, as levels do; it and those above stay where they are.
                     if moved.is_empty() {
                         return Err(conflict(
@@ -464,10 +469,6 @@ impl MergeTargets {
                     ));
                 }
                 // Bottom first, so the run is whole at each step.
-                let _ = self
-                    .areas
-                    .tasks_change(&x.id, join(true), &Actor::User)
-                    .await;
                 moved.push(x);
             }
         }

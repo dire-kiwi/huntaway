@@ -97,6 +97,12 @@ pub enum Role {
     Pre,
     /// `<code>`.
     Code,
+    /// An icon (`<svg>`), with the class React's lucide icon has (`lucide lucide-square`), for checks that find a
+    /// button by its icon.
+    Icon,
+    /// An SVG `<path>` (a line drawn between two things, as the graph's arrows are): a box of no role, found by its
+    /// tag and attributes (`marker-end`).
+    Path,
     /// `<strong>`: bold words in a paragraph (a release's notes).
     Strong,
 }
@@ -164,6 +170,8 @@ impl Role {
             ColumnHeader => ("div", Some("columnheader")),
             Pre => ("pre", None),
             Code => ("code", None),
+            Icon => ("svg", None),
+            Path => ("path", None),
             Strong => ("strong", None),
         }
     }
@@ -187,9 +195,23 @@ pub enum Request {
     },
     /// A file input's mirror was given a file (a script's `setInputFiles`, a file dropped on it): its name and bytes.
     File { name: String, data: Vec<u8> },
-    /// Scroll it so that `top` pixels of its content are above its box: its mirror was scrolled (a script's
-    /// `scrollTop`, Playwright scrolling an element into view).
-    Scroll { top: f32 },
+    /// A [`Node::scroller`]'s content is to be scrolled to `x`, `y` (CSS pixels from its start): its mirror was
+    /// scrolled from the page (a script's `scrollTo`, `scrollTop`, `scrollIntoView`).
+    Scroll { x: f32, y: f32 },
+}
+
+/// What a scroller shows of its content (see [`Node::scroller`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scroll {
+    /// How far its content is scrolled, from its start (positive).
+    pub x: f32,
+    pub y: f32,
+    /// Its content's size.
+    pub width: f32,
+    pub height: f32,
+    /// Whether the mirror moves to a new offset smoothly (`behavior: "smooth"`), as the React element it stands for
+    /// does, rather than at once.
+    pub smooth: bool,
 }
 
 /// What an element does with a [`Request`].
@@ -220,24 +242,22 @@ pub struct Node {
     pub key: Option<SharedString>,
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
+    /// Whether it has the keyboard, for an element that keeps that itself (a menu's item): the mirror puts the page's
+    /// focus on it, as the React page's `focus()` does.
+    pub has_focus: bool,
+    /// The key of the node it belongs in, where it's drawn elsewhere (a submenu, floated over the page, is in its
+    /// menu, as the React menu's is).
+    pub within: Option<SharedString>,
     pub handler: Option<Handler>,
-    /// A scrolled box's place: how far its content is scrolled and how tall that content is (its mirror is a box that
-    /// scrolls as far, so `scrollTop` and `scrollHeight` read what GPUI shows, and setting `scrollTop` asks
-    /// [`Request::Scroll`]).
+    /// It scrolls its content: the mirror's element is a scroll container whose scroll position follows this, and
+    /// whose scrolling from the page comes back as [`Request::Scroll`].
     pub scroll: Option<Scroll>,
+    /// It scrolls as this GPUI scroll handle has it, read once the frame is laid out ([`Node::scroll_handle`]).
+    pub scroll_handle: Option<gpui::ScrollHandle>,
     /// A text field's selection (UTF-16 offsets, as the DOM counts), which its mirror's follows as GPUI's changes.
     pub selection: Option<Range<usize>>,
-    /// The box its siblings of the same group share (see [`Node::within`]).
+    /// The box its siblings of the same group share (see [`Node::in_group`]).
     pub group: Option<Box<Node>>,
-}
-
-/// See [`Node::scroll`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Scroll {
-    /// The pixels of content above the box.
-    pub top: f32,
-    /// The height of all of it.
-    pub height: f32,
 }
 
 impl std::fmt::Debug for Node {
@@ -323,20 +343,25 @@ impl Node {
         self.focus = Some(focus.clone());
         self
     }
-    pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
-        self.handler = Some(Rc::new(f));
+    /// It has the keyboard (see [`Node::has_focus`]).
+    pub fn focused(mut self, on: bool) -> Self {
+        self.has_focus = on;
         self
     }
-    /// A scrolled box, `top` pixels down content `height` tall; its handler takes [`Request::Scroll`].
-    pub fn scroll(mut self, top: f32, height: f32) -> Self {
-        self.scroll = Some(Scroll { top, height });
+    /// It belongs in the node keyed `key` (see [`Node::within`]).
+    pub fn within(mut self, key: impl Into<SharedString>) -> Self {
+        self.within = Some(key.into());
+        self
+    }
+    pub fn handler(mut self, f: impl Fn(&Request, &mut Window, &mut App) + 'static) -> Self {
+        self.handler = Some(Rc::new(f));
         self
     }
     /// Puts it in `group`, a node with a key that has no element of its own: the nodes recorded one after another
     /// under the same parent with the same group's key are its children, and its box is theirs together. For the
     /// React element round a run of rows that GPUI lays out as its parent's items (a virtual list's rows, which share
     /// the list with a loader above them).
-    pub fn within(mut self, group: Node) -> Self {
+    pub fn in_group(mut self, group: Node) -> Self {
         self.group = Some(Box::new(group));
         self
     }
@@ -344,6 +369,54 @@ impl Node {
     pub fn selection(mut self, selection: Range<usize>) -> Self {
         self.selection = Some(selection);
         self
+    }
+    /// It's a scroller of content `width` by `height`, scrolled to `x`, `y`: its descendants are placed in its content
+    /// (where they are, though scrolled out of its box), and the page's scrolling of it is a [`Request::Scroll`] to
+    /// its handler.
+    pub fn scroller(mut self, x: f32, y: f32, width: f32, height: f32) -> Self {
+        self.scroll = Some(Scroll {
+            x,
+            y,
+            width,
+            height,
+            smooth: false,
+        });
+        self
+    }
+    /// A scroller whose mirror moves to a new offset smoothly.
+    pub fn smooth(mut self) -> Self {
+        if let Some(s) = &mut self.scroll {
+            s.smooth = true;
+        }
+        self
+    }
+    /// A scroller of a GPUI scroll `handle` (the element's `track_scroll`): its offset and content as the handle has
+    /// them once the frame is laid out, and the page's scrolling of it sets the handle's offset. As an [`open`] node,
+    /// end it with a [`close_scroller`]: what it holds can start outside its box (scrolled out of it).
+    pub fn scroll_handle(mut self, handle: &gpui::ScrollHandle) -> Self {
+        self.scroll_handle = Some(handle.clone());
+        let h = handle.clone();
+        self.handler(move |r, window, _| {
+            if let Request::Scroll { x, y } = r {
+                h.set_offset(gpui::point(gpui::px(-x), gpui::px(-y)));
+                window.refresh();
+            }
+        })
+    }
+
+    /// What it shows of its content, if it's a scroller: as set, or as its scroll handle has it now.
+    pub fn scrolled(&self) -> Option<Scroll> {
+        self.scroll.or_else(|| {
+            let h = self.scroll_handle.as_ref()?;
+            let (offset, max, bounds) = (h.offset(), h.max_offset(), h.bounds());
+            Some(Scroll {
+                x: -f32::from(offset.x),
+                y: -f32::from(offset.y),
+                width: f32::from(bounds.size.width + max.x),
+                height: f32::from(bounds.size.height + max.y),
+                smooth: false,
+            })
+        })
     }
     /// The name a check finds it by: its name, else its text, else its title.
     pub fn label(&self) -> Option<&SharedString> {
@@ -359,8 +432,8 @@ pub fn button(text: impl Into<SharedString>) -> Node {
     Node::new(Role::Button).text(text)
 }
 
-/// A box scrolled by GPUI's `list` with `state`, as the page sees it (see [`Node::scroll`]): set from the page, it
-/// scrolls the list, and `then` runs (what the list's own scroll handler would do on a wheel, which this doesn't
+/// A box scrolled by GPUI's `list` with `state`, as the page sees it (see [`Node::scroller`]): scrolled from the page,
+/// it scrolls the list, and `then` runs (what the list's own scroll handler would do on a wheel, which this doesn't
 /// call).
 pub fn list_scroller(
     state: &gpui::ListState,
@@ -368,13 +441,18 @@ pub fn list_scroller(
 ) -> Node {
     let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
     let max = f32::from(state.max_offset_for_scrollbar().y);
-    let viewport = f32::from(state.viewport_bounds().size.height);
+    let viewport = state.viewport_bounds().size;
     let state = state.clone();
     Node::new(Role::Generic)
-        .scroll(top, viewport + max)
+        .scroller(
+            0.,
+            top,
+            f32::from(viewport.width),
+            f32::from(viewport.height) + max,
+        )
         .handler(move |request, window, cx| {
-            if let Request::Scroll { top } = request {
-                state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-top)));
+            if let Request::Scroll { y, .. } = request {
+                state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-y)));
                 then(window, cx);
                 window.refresh();
             }
@@ -382,24 +460,9 @@ pub fn list_scroller(
 }
 
 /// A box scrolled with a `ScrollHandle` (`overflow_y_scroll().track_scroll(handle)`), as the page sees it (see
-/// [`Node::scroll`]).
+/// [`Node::scroll_handle`]), for an element it wraps ([`A11yExt::a11y`]).
 pub fn handle_scroller(handle: &gpui::ScrollHandle) -> Node {
-    let top = -f32::from(handle.offset().y);
-    let max = f32::from(handle.max_offset().y);
-    let viewport = f32::from(handle.bounds().size.height);
-    let handle = handle.clone();
-    Node::new(Role::Generic)
-        .scroll(top, viewport + max)
-        .handler(move |request, window, _cx| {
-            if let Request::Scroll { top } = request {
-                let max = f32::from(handle.max_offset().y);
-                handle.set_offset(gpui::point(
-                    gpui::px(0.),
-                    gpui::px(-top.clamp(0., max.max(0.))),
-                ));
-                window.refresh();
-            }
-        })
+    Node::new(Role::Generic).scroll_handle(handle)
 }
 
 /// A run of text.
@@ -480,12 +543,36 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 /// isn't inside is closed first: its parent element ended without a [`close`].
 fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let masked = bounds.intersect(&window.content_mask().bounds);
-    let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
+    let focused = node.has_focus || node.focus.as_ref().is_some_and(|f| f.is_focused(window));
     let group = node.group.take();
     TREE.with(|t| {
         let mut t = t.borrow_mut();
+        if let Some(key) = node.within.clone() {
+            let home = t
+                .nodes
+                .iter()
+                .rposition(|p| p.node.key.as_ref() == Some(&key));
+            if let Some(parent) = home {
+                let index = t.nodes.len();
+                t.nodes.push(Placed {
+                    node,
+                    bounds,
+                    clip: masked,
+                    parent: Some(parent),
+                    focused,
+                });
+                t.stack.push(index);
+                return index;
+            }
+        }
         while let Some(&top) = t.stack.last() {
-            let ends_open = t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds);
+            // A scroller's content can start outside it (scrolled out): it holds what's laid out in it until its
+            // close.
+            let scroller =
+                t.nodes[top].node.scroll.is_some() || t.nodes[top].node.scroll_handle.is_some();
+            let ends_open = t.opened.last() == Some(&top)
+                && !scroller
+                && !inside(&bounds, &t.nodes[top].bounds);
             // A group ends with the first node after it that isn't one of its own.
             let ends_group = t.groups.last() == Some(&top)
                 && group
@@ -502,7 +589,10 @@ fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
         }
         // In a scrolled box, what's scrolled out of it is where it is in its content (the mirror's box scrolls as far,
         // and clips it), as a DOM element scrolled out of view is: a check finds it, and scrolls it into view.
-        let scrolled = t.stack.iter().any(|&i| t.nodes[i].node.scroll.is_some());
+        let scrolled = t
+            .stack
+            .iter()
+            .any(|&i| t.nodes[i].node.scroll.is_some() || t.nodes[i].node.scroll_handle.is_some());
         let clip = if scrolled && masked.size.width > gpui::px(0.) {
             Bounds::new(
                 gpui::point(masked.origin.x, bounds.origin.y),
@@ -760,17 +850,33 @@ pub fn end(at: Option<usize>) {
 /// until [`close`], are the node's: `div().child(open(button("Go")))…​.child("Go").child(close())`. Without a
 /// [`close`], the first node laid out after it that isn't inside its bounds ends it.
 pub fn open(node: Node) -> Marker {
-    Marker { node: Some(node) }
+    Marker {
+        node: Some(node),
+        scroller: false,
+    }
 }
 
 /// Ends the node of the [`open`] before it (the parent's last child).
 pub fn close() -> Marker {
-    Marker { node: None }
+    Marker {
+        node: None,
+        scroller: false,
+    }
+}
+
+/// Ends the innermost [`open`] scroller ([`Node::scroll_handle`], [`Node::scroller`]) and what's open in it: the last
+/// child of a scroller that was opened, whose last item may still be open.
+pub fn close_scroller() -> Marker {
+    Marker {
+        node: None,
+        scroller: true,
+    }
 }
 
 /// [`open`]'s and [`close`]'s element: lays out as nothing over its parent.
 pub struct Marker {
     node: Option<Node>,
+    scroller: bool,
 }
 
 impl Element for Marker {
@@ -816,11 +922,32 @@ impl Element for Marker {
         }
         match self.node.take() {
             Some(node) => {
+                // In a scrolling element the marker (absolute, inset 0) scrolls with the content: the element's own
+                // box is where it would be unscrolled, and nothing of it is masked by its own clip.
+                let bounds = match &node.scroll_handle {
+                    Some(h) => {
+                        let mut b = bounds;
+                        b.origin -= h.offset();
+                        b
+                    }
+                    None => bounds,
+                };
                 let at = push(node, bounds, window);
                 TREE.with(|t| t.borrow_mut().opened.push(at));
             }
             None => {
-                if let Some(at) = TREE.with(|t| t.borrow().opened.last().copied()) {
+                let at = TREE.with(|t| {
+                    let t = t.borrow();
+                    if self.scroller {
+                        t.opened.iter().rev().copied().find(|&i| {
+                            let n = &t.nodes[i].node;
+                            n.scroll.is_some() || n.scroll_handle.is_some()
+                        })
+                    } else {
+                        t.opened.last().copied()
+                    }
+                });
+                if let Some(at) = at {
                     pop_to(at);
                 }
             }

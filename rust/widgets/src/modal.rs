@@ -33,6 +33,36 @@ struct ModalState {
     before: Option<FocusHandle>,
     /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
     pressed: bool,
+    /// Its body's scroll, which the accessibility mirror's scroller follows.
+    scroll: gpui::ScrollHandle,
+    _open: Open,
+}
+
+thread_local! {
+    static OPEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a dialog as open while it's kept: a [`Modal`]'s state while it's drawn, and a dialog's own entity (a
+/// [`ConfirmModal`], or one that draws a [`Modal`]) from when it's made, before it's drawn.
+pub struct Open;
+
+impl Open {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        OPEN.with(|n| n.set(n.get() + 1));
+        Open
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.with(|n| n.set(n.get().saturating_sub(1)));
+    }
+}
+
+/// Whether a dialog is open (as `[data-modal]` on the React page): a press outside a panel then is the dialog's.
+pub fn any_open() -> bool {
+    OPEN.with(|n| n.get() > 0)
 }
 
 thread_local! {
@@ -133,9 +163,12 @@ impl RenderOnce for Modal {
                 focus,
                 before,
                 pressed: false,
+                scroll: gpui::ScrollHandle::new(),
+                _open: Open::new(),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
+        let scroll = state.read(cx).scroll.clone();
         let narrow = crate::narrow(window);
         let viewport = window.viewport_size();
         // Closing gives the focus back to what had it before the dialog (if it's still there), as it was in the dialog.
@@ -214,14 +247,25 @@ impl RenderOnce for Modal {
             )
             // No taller than the window: what doesn't fit scrolls, under the title.
             .child(
-                div().id("dialog-body").min_h_0().overflow_y_scroll().child(
-                    div()
-                        .p(px(if narrow { 12. } else { 16. }))
-                        .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
-                            d.pb(px((gap - 12.).max(0.)))
-                        })
-                        .children(self.children),
-                ),
+                div()
+                    .id("dialog-body")
+                    .child(crate::a11y::open(
+                        Node::new(Role::Generic)
+                            .attr("class", "overflow-y-auto")
+                            .scroll_handle(&scroll),
+                    ))
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(
+                        div()
+                            .p(px(if narrow { 12. } else { 16. }))
+                            .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
+                                d.pb(px((gap - 12.).max(0.)))
+                            })
+                            .children(self.children),
+                    )
+                    .child(crate::a11y::close_scroller()),
             )
             .children(self.footer.map(|(f, _)| {
                 div()
@@ -294,7 +338,7 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(crate::a11y::text(text.into()))
+        .child(crate::a11y::text(text))
 }
 
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.
@@ -313,6 +357,7 @@ pub struct ConfirmModal {
     busy: bool,
     error: Option<String>,
     task: Option<Task<()>>,
+    _open: Open,
 }
 
 impl ConfirmModal {
@@ -334,9 +379,15 @@ impl ConfirmModal {
             busy: false,
             error: None,
             task: None,
+            _open: Open::new(),
         }
     }
 
+    /// `max-w-lg` (512) and the like, for a body that needs the room.
+    pub fn wide(mut self, max_width: f32) -> Self {
+        self.max_width = max_width;
+        self
+    }
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
@@ -378,9 +429,11 @@ impl Render for ConfirmModal {
         let this = cx.entity();
         let submit = this.clone();
         let busy = self.busy;
-        Modal::new("confirm", self.title.clone(), move |window, cx| {
-            on_close(window, cx)
-        })
+        Modal::new(
+            "confirm",
+            crate::a11y::text(self.title.clone()),
+            move |window, cx| on_close(window, cx),
+        )
         .max_width(self.max_width)
         .on_submit(move |window, cx| submit.update(cx, |m, cx| m.confirm(window, cx)))
         .child(

@@ -138,7 +138,7 @@ fn card_badge(color: impl Into<Hsla>) -> Div {
 
 /// Words that only show once the card has room (`Wide`), or always in a list row.
 fn words(env: &CardEnv, compact: bool, w: impl Into<SharedString>) -> Option<AnyElement> {
-    (!compact || env.wide).then(|| div().child(w.into()).into_any_element())
+    (!compact || env.wide).then(|| div().child(huntaway_a11y::text(w)).into_any_element())
 }
 
 fn label_info(l: DocumentLabel) -> (&'static str, &'static str) {
@@ -270,10 +270,209 @@ fn dependency_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElemen
     )
 }
 
-/// G2.3's badges: a stack level's (`StackedOnBadge`, `LevelsBadge`), what it merges into and what merges into it
-/// (`MergesIntoBadge`, `IncomingBadge`), its fan-out (`FanoutBadge`) and set (`SetBadge`, `useSetWait`). None yet.
-pub fn stack_badges(_t: &HTask, _env: &CardEnv, _compact: bool) -> Vec<AnyElement> {
-    vec![]
+/// G2.3's badges: a stack level's (board/StackedOn.tsx's `StackedOnBadge`, `LevelsBadge`). What it merges into and
+/// what merges into it (`MergesIntoBadge`, `IncomingBadge`), its fan-out (`FanoutBadge`) and set (`SetBadge`) aren't
+/// drawn here yet.
+pub fn stack_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
+    stacked_on_badge(t, env, compact)
+        .into_iter()
+        .chain(levels_badge(t, env, compact))
+        .collect()
+}
+
+/// A task's key as a stack badge names it: its project's prefix and number.
+fn short_key(board: &Board, t: &HTask) -> (String, i64) {
+    let prefix = project_of(board, t).map_or_else(|| "T".to_string(), |p| p.key.clone());
+    (prefix, t.number)
+}
+
+/// Its status as a stack badge says it: "merged", "closed", else its column's name (`statusLabel`).
+fn stack_status_label(t: &HTask) -> &'static str {
+    if crate::stacks::is_merged(t) {
+        "merged"
+    } else if t.status == Status::Done {
+        "closed"
+    } else {
+        model::status_label(t.status)
+    }
+}
+
+/// On a stack level's card: the task it lands after ("after SHOP-1", "stacked on SHOP-1" on GitHub), and once it's in
+/// Ready for merge that it waits for it; that it's being restacked, or couldn't be; or that the one below was closed or
+/// deleted (`StackedOnBadge`). Opens the task below.
+fn stacked_on_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
+    use huntaway_protocol::domain::TaskRestack;
+    let below_id = crate::stacks::stacked_below_id(t);
+    let below = below_id.and_then(|id| env.board.tasks.get(id));
+    let open = t.status != Status::Done;
+    #[derive(PartialEq)]
+    enum St {
+        Restack,
+        Conflict,
+        Deleted,
+        Merged,
+        Closed,
+        Open,
+    }
+    let st = if open && t.restack == Some(TaskRestack::Due) {
+        St::Restack
+    } else if open && t.restack == Some(TaskRestack::Conflict) {
+        St::Conflict
+    } else if below_id.is_none() {
+        return None;
+    } else if let Some(b) = below {
+        if crate::stacks::is_merged(b) {
+            St::Merged
+        } else if b.status == Status::Done {
+            St::Closed
+        } else {
+            St::Open
+        }
+    } else {
+        St::Deleted
+    };
+    if st == St::Merged || !open {
+        return None;
+    }
+    let github = t.github_stack.is_some();
+    let key = below.map(|b| {
+        let (p, n) = short_key(&env.board, b);
+        format!("{p}-{n}")
+    });
+    let short = below.map(|b| {
+        let (p, n) = short_key(&env.board, b);
+        if compact && !env.wide {
+            n.to_string()
+        } else {
+            format!("{p}-{n}")
+        }
+    });
+    let held = matches!(st, St::Closed | St::Deleted);
+    let waits = st == St::Open && t.status == Status::ReadyForMerge;
+    let short = short.unwrap_or_default();
+    let label = match st {
+        St::Restack => "restacking".to_string(),
+        St::Conflict => "restack conflict".to_string(),
+        St::Deleted => "below deleted".to_string(),
+        St::Closed => format!("{short} closed"),
+        _ if waits => format!("waits for {short}"),
+        _ if github => format!("stacked on {short}"),
+        _ => format!("after {short}"),
+    };
+    let by = if github { "GitHub" } else { "the board" };
+    let below_title = below.map(|b| b.title.clone()).unwrap_or_default();
+    let k = key.clone().unwrap_or_else(|| "The task below".into());
+    let title = match st {
+        St::Restack => format!("{k} is merged: {by} is restacking this onto where it went"),
+        St::Conflict => format!("{k} is merged, but the board couldn't restack this onto where it went: its agent is asked to"),
+        St::Deleted => "The task this landed after was deleted: its merge waits until you choose where it goes now (in its sidebar)".into(),
+        St::Closed => format!("{k} ({below_title}), which this lands after, was closed without being merged: its merge waits until you choose where it goes now (in its sidebar)"),
+        _ if github => format!(
+            "Stacked on {k} ({below_title}) on GitHub: its pull request is in a GitHub stack with {k}'s, and it merges after it{}. Once {k} is merged, GitHub restacks it.",
+            if waits { ", which it waits for" } else { "" }
+        ),
+        _ => format!(
+            "Lands after {k} ({below_title}): its pull request targets that branch, and it merges after {k}{}. It's an ordinary pull request, not in a stack on GitHub: the board restacks it once {k} is merged.",
+            if waits { ", which it waits for" } else { "" }
+        ),
+    };
+    let color: Hsla = if held || st == St::Conflict {
+        theme::status(huntaway_widgets::Status::NeedsAttention).into()
+    } else {
+        theme::muted().into()
+    };
+    let (app, below) = (env.app.clone(), below.map(|b| b.id.clone()));
+    Some(
+        card_badge(color)
+            .id(SharedString::from(format!("stacked-on-{}", t.id)))
+            .child(huntaway_a11y::open(
+                Node::new(Role::Button).title(title.clone()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title))
+            .cursor_pointer()
+            .child(icon(
+                if github {
+                    "layers"
+                } else {
+                    "arrow-up-from-line"
+                },
+                11.,
+                color,
+            ))
+            .child(huntaway_a11y::text(label))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                if let Some(id) = &below {
+                    app.update(cx, |a, cx| a.open_task(id, cx));
+                }
+            })
+            .into_any_element(),
+    )
+}
+
+/// On the card of a task others land after: how many ("1 after", "2 stacked" when all are on GitHub), each with where
+/// it stands in its title (`LevelsBadge`).
+fn levels_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
+    if t.status == Status::Done {
+        return None;
+    }
+    let mut levels: Vec<&HTask> = env
+        .board
+        .tasks
+        .values()
+        .filter(|x| {
+            x.host_id == t.host_id
+                && crate::stacks::stacked_below_id(x) == Some(t.id.as_str())
+                && x.status != Status::Done
+        })
+        .collect();
+    if levels.is_empty() {
+        return None;
+    }
+    levels.sort_by_key(|x| x.number);
+    let stacked = levels.iter().all(|x| x.github_stack.is_some());
+    let title = format!(
+        "Landing after this task:\n{}",
+        levels
+            .iter()
+            .map(|x| {
+                let (p, n) = short_key(&env.board, x);
+                format!(
+                    "{p}-{n} {} ({}{})",
+                    x.title,
+                    stack_status_label(x),
+                    if x.github_stack.is_some() {
+                        ", stacked on it on GitHub"
+                    } else {
+                        ""
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let word = if stacked { " stacked" } else { " after" };
+    let muted = theme::muted();
+    Some(
+        card_badge(muted)
+            .id(SharedString::from(format!("levels-{}", t.id)))
+            .child(huntaway_a11y::open(
+                Node::new(Role::Text).title(title.clone()),
+            ))
+            .tooltip(huntaway_widgets::tooltip::text(title))
+            .child(icon(
+                if stacked {
+                    "layers"
+                } else {
+                    "arrow-up-from-line"
+                },
+                11.,
+                muted,
+            ))
+            .child(huntaway_a11y::text(levels.len().to_string()))
+            .children(words(env, compact, word))
+            .into_any_element(),
+    )
 }
 
 /// G2.3's mark of a task whose merge has work of its own (board/MergeWork.tsx's `MergeWorkMark`). None yet.
@@ -331,7 +530,7 @@ fn review_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
         Some(
             div()
                 .flex()
-                .child(r.issues.len().to_string())
+                .child(huntaway_a11y::text(r.issues.len().to_string()))
                 .children(words(
                     env,
                     true,
@@ -404,36 +603,86 @@ fn resolution_style(r: Resolution) -> (&'static str, Hsla, &'static str) {
 }
 
 /// The one state at the right of a card's top line, with the time (ui/status.tsx's `CardState`).
-fn card_state(t: &HTask, env: &CardEnv) -> Div {
+fn card_state(t: &HTask, env: &CardEnv) -> impl IntoElement {
     let attention: Hsla = theme::status(huntaway_widgets::Status::NeedsAttention).into();
-    let (mark, color): (Option<AnyElement>, Hsla) = if t.status == Status::NeedsAttention {
-        (
-            Some(icon("circle-alert", 11., attention).into_any_element()),
-            attention,
-        )
-    } else if t.running {
-        if model::agent_waiting(t).is_some() {
+    let at = |iso: &str| crate::automations::text::locale_string(iso);
+    let working = format!(
+        "{}{}",
+        if model::merge_awaits_approval(t) {
+            "Summarizing the merge"
+        } else if t.merging {
+            "Merging"
+        } else {
+            "Working"
+        },
+        t.run_started_at
+            .as_deref()
+            .map(|s| format!(" since {}", at(s)))
+            .unwrap_or_default()
+    );
+    // React's class for the state's colour, and its tooltip (`CardState`).
+    let (mark, color, class, title): (Option<AnyElement>, Hsla, &str, Option<String>) =
+        if t.status == Status::NeedsAttention {
             (
-                Some(icon("hourglass", 11., theme::muted()).into_any_element()),
-                theme::muted().into(),
+                Some(icon("circle-alert", 11., attention).into_any_element()),
+                attention,
+                "text-st-attention",
+                Some(format!(
+                    "Needs your input · {}",
+                    if t.running {
+                        working.to_lowercase()
+                    } else {
+                        at(&t.last_activity_at)
+                    }
+                )),
             )
-        } else if model::background_idle(t).is_some() {
+        } else if t.running {
+            if let Some(w) = model::agent_waiting(t) {
+                (
+                    Some(icon("hourglass", 11., theme::muted()).into_any_element()),
+                    theme::muted().into(),
+                    "text-muted",
+                    Some(model::wait_title(w)),
+                )
+            } else if let Some(w) = model::background_idle(t) {
+                (
+                    Some(icon("monitor-play", 11., theme::muted()).into_any_element()),
+                    theme::muted().into(),
+                    "text-muted",
+                    Some(model::idle_title(w)),
+                )
+            } else {
+                (
+                    Some(running_dot()),
+                    theme::status(huntaway_widgets::Status::InProgress).into(),
+                    "text-st-progress",
+                    Some(working.clone()),
+                )
+            }
+        } else if let (Status::Done, Some(r)) = (t.status, t.resolution) {
+            let (i, c, label) = resolution_style(r);
             (
-                Some(icon("monitor-play", 11., theme::muted()).into_any_element()),
-                theme::muted().into(),
+                Some(icon(i, 11., c).into_any_element()),
+                c,
+                match r {
+                    Resolution::Done => "text-st-done",
+                    Resolution::NotDone => "text-amber-300/80",
+                    Resolution::WontFix => "text-faint",
+                },
+                Some(format!("Resolution: {label} · {}", at(&t.last_activity_at))),
             )
         } else {
-            (
-                Some(running_dot()),
-                theme::status(huntaway_widgets::Status::InProgress).into(),
-            )
-        }
-    } else if let (Status::Done, Some(r)) = (t.status, t.resolution) {
-        let (i, c, _) = resolution_style(r);
-        (Some(icon(i, 11., c).into_any_element()), c)
-    } else {
-        (None, theme::faint().into())
-    };
+            (None, theme::faint().into(), "", None)
+        };
+    let mut node = Node::new(Role::Text).attr(
+        "class",
+        format!("ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums {class}")
+            .trim_end()
+            .to_string(),
+    );
+    if let Some(title) = title {
+        node = node.title(title);
+    }
     let ended = (!t.running && t.status == Status::Done)
         .then_some(t.resolution)
         .flatten();
@@ -453,10 +702,11 @@ fn card_state(t: &HTask, env: &CardEnv) -> Div {
                 .children(
                     ended
                         .filter(|_| env.wide)
-                        .map(|r| format!("{} · ", resolution_style(r).2)),
+                        .map(|r| huntaway_a11y::text(format!("{} · ", resolution_style(r).2))),
                 )
-                .child(activity_time(t, env.now)),
+                .child(huntaway_a11y::text(activity_time(t, env.now))),
         )
+        .a11y(node)
 }
 
 /// The height of row `i` of a stack of rows `height` tall and `gap` apart, that keeps each where the web UI has it.
@@ -487,6 +737,11 @@ fn card_todos(t: &HTask) -> Div {
                 TodoStatus::InProgress => ("◐", theme::fg().into()),
                 TodoStatus::Pending => ("○", theme::muted().into()),
             };
+            let class = match t.status {
+                TodoStatus::Completed => "flex gap-1.5 text-faint line-through",
+                TodoStatus::InProgress => "flex gap-1.5 text-fg",
+                TodoStatus::Pending => "flex gap-1.5 text-muted",
+            };
             div()
                 .flex()
                 .h(px(stacked_row(i, 16.5, 2.)))
@@ -500,6 +755,7 @@ fn card_todos(t: &HTask) -> Div {
                         .truncate()
                         .child(huntaway_a11y::text(t.text.clone())),
                 )
+                .a11y(Node::new(Role::ListItem).attr("class", class))
         }))
         .when(more > 0, |d| {
             d.child(
@@ -509,7 +765,8 @@ fn card_todos(t: &HTask) -> Div {
                     .child(huntaway_a11y::text(format!(
                         "({more} more item{})",
                         if more == 1 { "" } else { "s" }
-                    ))),
+                    )))
+                    .a11y(Node::new(Role::ListItem).attr("class", "text-faint")),
             )
         })
 }
@@ -797,7 +1054,9 @@ pub fn task_card(
                     .child(huntaway_a11y::text(w)),
             )
         })
-        .when(!t.todos.is_empty(), |d| d.child(card_todos(t)))
+        .when(!t.todos.is_empty(), |d| {
+            d.child(card_todos(t).a11y(Node::new(Role::List).name("Todo list")))
+        })
         .when(!links.is_empty(), |d| {
             d.child(
                 div()
@@ -865,6 +1124,12 @@ fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
     let (view, id) = (env.view.clone(), t.id.clone());
     div()
         .id(SharedString::from(format!("move-{}", t.id)))
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .name(format!("Move {} to…", t.title))
+                .title("Move to…")
+                .attr("aria-haspopup", "menu"),
+        ))
         .flex()
         .flex_none()
         .items_center()
@@ -927,7 +1192,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .child(key.clone());
+        .child(huntaway_a11y::text(key.clone()));
     // On a phone the title is on a line of its own under the rest (`narrow:order-last narrow:basis-full`), in two
     // lines at most.
     let title_el = div()
@@ -946,7 +1211,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .text_size(px(13.))
                 .line_height(px(19.5))
                 .text_color(theme::fg())
-                .child(t.title.clone()),
+                .child(huntaway_a11y::text(t.title.clone())),
         )
         .when_some(
             t.attention_reason
@@ -960,7 +1225,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(alpha(tw::amber_200(), 0.8))
-                        .child(r.clone()),
+                        .child(huntaway_a11y::text(r.clone())),
                 )
             },
         )
@@ -972,7 +1237,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .text_color(theme::muted())
-                    .child(w),
+                    .child(huntaway_a11y::text(w)),
             )
         });
     let meta_el = div()
@@ -1001,7 +1266,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .gap(px(4.))
                 .text_color(c)
                 .child(icon(i, 11., c))
-                .child(label)
+                .child(huntaway_a11y::text(label))
         }))
         .children(links_row(t, env, true))
         .child(agent_mark(agent, 12., theme::muted()))
@@ -1016,7 +1281,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 })
                 .flex()
                 .justify_end()
-                .child(activity_time(t, env.now)),
+                .child(huntaway_a11y::text(activity_time(t, env.now))),
         );
     let row = div()
         .id(SharedString::from(format!("row-{}", t.id)))
