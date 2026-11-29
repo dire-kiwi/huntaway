@@ -336,7 +336,7 @@ mod tests {
             "merge_approval": null, "depends_on": [], "waiting": false, "session_id": null, "running": false,
             "run_started_at": null, "steerable": false, "limit_reset_at": null, "agent_wait": null,
             "background_work": null, "servers": [], "queued_message": null, "steering": [], "model": null,
-            "effort": null, "permission_mode": null, "claude_config_id": null, "auto_allow": []
+            "effort": null, "permission_mode": null, "claude_config_id": null, "auto_allow": [], "review": null, "summaries": [], "rewind": null
         });
         for (k, val) in more.as_object().cloned().unwrap_or_default() {
             v[k] = val;
