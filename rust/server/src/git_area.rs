@@ -145,6 +145,8 @@ pub struct GitArea {
     pub changes: ChangesTab,
     pub files: FilesTab,
     pub checkpoints: Arc<Checkpoints>,
+    /// R7.14: tasks made from one prompt (`tasks.fanout`, `tasks.pickFanout`).
+    pub fanout: Arc<huntaway_git::fanout::Fanout>,
 }
 
 impl GitArea {
@@ -178,7 +180,7 @@ impl GitArea {
             merged: Arc::new(MergedWatcher::new(
                 prs.clone(),
                 worktrees.clone(),
-                areas,
+                areas.clone(),
                 Arc::new({
                     let reads = Reads::new(db.clone());
                     move |id: &str| reads.task(id).is_some_and(|t| t.running)
@@ -196,7 +198,14 @@ impl GitArea {
             config.data_dir.to_string_lossy().into_owned(),
         );
         let _ = board.checkpoints.set(Arc::downgrade(&checkpoints));
+        let fanout = Arc::new(huntaway_git::fanout::Fanout::new(
+            github.gh.clone(),
+            base.clone(),
+            worktrees.clone(),
+            areas,
+        ));
         GitArea {
+            fanout,
             github,
             changes: ChangesTab::new(base.clone()),
             files: FilesTab::new(base.clone()),

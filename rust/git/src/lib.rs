@@ -23,6 +23,7 @@ pub mod branch_names;
 pub mod changes;
 pub mod changes_tab;
 pub mod checkpoints;
+pub mod fanout;
 pub mod files_tab;
 pub mod git;
 pub mod github;

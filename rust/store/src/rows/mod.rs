@@ -14,6 +14,7 @@ pub mod approval_log;
 pub mod automation;
 pub mod checkpoint;
 pub mod document;
+pub mod fanout;
 pub mod json;
 pub mod learning;
 pub mod migration;
