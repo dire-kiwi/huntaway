@@ -921,6 +921,7 @@ pub fn model_effort(
                 Select::new("composer-model", value.clone(), options)
                     .w(px(w))
                     .aria_label("Model")
+                    .title("Model")
                     .on_change(move |v, window, cx| {
                         let v = v.to_string();
                         let _ = this.update(cx, |c, cx| {
@@ -985,6 +986,7 @@ pub fn model_effort(
             Select::new("composer-effort", effort, options)
                 .w(px(w))
                 .aria_label("Effort")
+                .title("Effort")
                 .on_change(move |v, _, cx| {
                     let e = (!v.is_empty()).then(|| v.to_string());
                     let _ = this.update(cx, |c, cx| {

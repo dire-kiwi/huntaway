@@ -9,6 +9,7 @@ use gpui::{
     AnyElement, Context, Entity, IntoElement, ParentElement, Render, ScrollHandle, SharedString,
     Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::route::Router;
 use huntaway_markdown::Markdown;
@@ -370,6 +371,15 @@ impl Render for SummaryBar {
                     .child(huntaway_a11y::text(format!("· {}", line.preview))),
             );
         }
+        let button = button.a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .title(if open {
+                    "Fold the summary"
+                } else {
+                    "Show the summary of the changes"
+                })
+                .expanded(open),
+        );
         let body = open.then(|| {
             let max = f32::from(window.viewport_size().height) * 0.45;
             div()
@@ -399,6 +409,10 @@ impl Render for SummaryBar {
                     .text_px(12.)
                     .child(button)
                     .children(body),
+            )
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("data-summary-bar", if open { "open" } else { "folded" }),
             )
             .into_any_element()
     }

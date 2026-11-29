@@ -156,8 +156,7 @@ pub fn subagents_section(
                     Some(&serde_json::Value::Object(kept).to_string()),
                 );
             }
-        })
-        .a11y(Node::new(Role::Button).expanded(open));
+        });
     let right = div()
         .text_px(11.5)
         .line_height(px(17.25))
@@ -176,7 +175,6 @@ pub fn subagents_section(
     });
     Some(
         crate::task::section::section_with(toggle.into_any_element(), Some(right), body)
-            .a11y(Node::new(Role::Region).key("subagents"))
             .into_any_element(),
     )
 }
