@@ -226,9 +226,7 @@ fn hover_runs(
 fn hover_text(inlines: &[huntaway_markdown::parse::Inline]) -> gpui::AnyElement {
     let mut runs = (String::new(), vec![]);
     hover_runs(inlines, &mut runs);
-    gpui::StyledText::new(runs.0)
-        .with_runs(runs.1)
-        .into_any_element()
+    huntaway_a11y::styled(gpui::StyledText::new(runs.0).with_runs(runs.1)).into_any_element()
 }
 
 impl Render for HoverBox {

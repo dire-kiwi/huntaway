@@ -172,20 +172,6 @@ fn a11y_lines(
         )
     };
     let editor = huntaway_a11y::begin(class("monaco-editor"), b, window);
-    let text_box = Bounds::new(
-        point(text_left, b.top()),
-        size(b.size.width - lay.text_left, b.size.height),
-    );
-    let lines = huntaway_a11y::begin(class("view-lines"), text_box, window);
-    for (line, s, shaped) in &lay.lines {
-        let node = class("view-line").text(s.text.clone());
-        huntaway_a11y::leaf(
-            node,
-            row(*line, text_left - lay.scroll.x, shaped.width),
-            window,
-        );
-    }
-    huntaway_a11y::end(lines);
     let shown = |line: usize| lay.lines.iter().any(|(l, _, _)| *l == line);
     for m in marks {
         for line in (m.first..=m.last).filter(|l| shown(*l)) {
@@ -214,6 +200,34 @@ fn a11y_lines(
         let left = text_left + x0 - lay.scroll.x;
         huntaway_a11y::leaf(class("squiggly-error"), row(line, left, x1 - x0), window);
     }
+    // The lines last, over the marks and squiggles (which are under the text, as Monaco's layers are).
+    let text_box = Bounds::new(
+        point(text_left, b.top()),
+        size(b.size.width - lay.text_left, b.size.height),
+    );
+    let lines = huntaway_a11y::begin(class("view-lines"), text_box, window);
+    for (line, s, shaped) in &lay.lines {
+        let node = class("view-line").text(s.text.clone());
+        let left = text_left - lay.scroll.x;
+        let open = huntaway_a11y::begin(node, row(*line, left, shaped.width), window);
+        // Its words, each at its box (Monaco's token spans), for a check that points at one.
+        let mut start = None;
+        for (i, c) in s.text.char_indices().chain([(s.text.len(), ' ')]) {
+            let word = c.is_alphanumeric() || c == '_' || c == '$';
+            match (start, word) {
+                (None, true) => start = Some(i),
+                (Some(a), false) => {
+                    let (x0, x1) = (shaped.x_for_index(a), shaped.x_for_index(i));
+                    let span = Node::new(Role::Text).text(s.text[a..i].to_owned());
+                    huntaway_a11y::leaf(span, row(*line, left + x0, x1 - x0), window);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        huntaway_a11y::end(open);
+    }
+    huntaway_a11y::end(lines);
     huntaway_a11y::end(editor);
 }
 
