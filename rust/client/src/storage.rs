@@ -23,6 +23,11 @@ pub trait KeyValue {
     fn get(&self, key: &str) -> Option<String>;
     /// `None` removes the key.
     fn set(&self, key: &str, value: Option<&str>);
+    /// [`KeyValue::set`], saying whether the storage took it (a full one refuses).
+    fn try_set(&self, key: &str, value: Option<&str>) -> bool {
+        self.set(key, value);
+        true
+    }
 }
 
 /// Keys in memory: the tests', and a page whose storage is blocked.
@@ -118,11 +123,17 @@ impl Store {
     }
 
     pub fn set_raw(&self, key: &str, value: Option<&str>) {
-        self.kv.set(key, value);
+        self.try_set_raw(key, value);
+    }
+
+    /// [`Store::set_raw`], saying whether the storage took it.
+    pub fn try_set_raw(&self, key: &str, value: Option<&str>) -> bool {
+        let ok = self.kv.try_set(key, value);
         self.changes.update(|n| {
             *n += 1;
             true
         });
+        ok
     }
 
     /// Another tab changed a key (the browser's `storage` event): what reads it reads again.
@@ -172,12 +183,22 @@ impl<T: Serialize + DeserializeOwned> Json<T> {
     }
 
     pub fn set(&self, store: &Store, value: &T) {
+        self.try_set(store, value);
+    }
+
+    /// [`Json::set`], saying whether the storage took it.
+    pub fn try_set(&self, store: &Store, value: &T) -> bool {
         let text = serde_json::to_string(value).unwrap_or_default();
-        store.set_raw(&self.key, Some(&text));
+        store.try_set_raw(&self.key, Some(&text))
     }
 
     pub fn clear(&self, store: &Store) {
         store.set_raw(&self.key, None);
+    }
+
+    /// [`Json::clear`], saying whether the storage took it.
+    pub fn try_clear(&self, store: &Store) -> bool {
+        store.try_set_raw(&self.key, None)
     }
 }
 

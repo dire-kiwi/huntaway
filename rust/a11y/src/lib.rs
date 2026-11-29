@@ -84,6 +84,9 @@ pub enum Role {
     Pre,
     /// `<code>`.
     Code,
+    /// An icon (`<svg>`), with the class React's lucide icon has (`lucide lucide-square`), for checks that find a
+    /// button by its icon.
+    Icon,
 }
 
 impl Role {
@@ -142,6 +145,7 @@ impl Role {
             ColumnHeader => ("div", Some("columnheader")),
             Pre => ("pre", None),
             Code => ("code", None),
+            Icon => ("svg", None),
         }
     }
 

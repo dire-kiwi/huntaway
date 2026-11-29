@@ -77,8 +77,13 @@ impl Render for ThreadPlaceholder {
             .flex()
             .flex_col()
             .child(match &self.thread {
-                Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
-                None => div().min_h_0().flex_1().child(
+                Some(thread)
+                    if thread.read(cx).has_items()
+                        || thread.read(cx).task().is_some_and(|t| t.running) =>
+                {
+                    div().min_h_0().flex_1().child(thread.clone())
+                }
+                _ => div().min_h_0().flex_1().child(
                     div()
                         .mx_auto()
                         .w_full()

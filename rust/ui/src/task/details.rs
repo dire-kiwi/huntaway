@@ -263,7 +263,7 @@ impl TaskView {
         let right = editing.is_none().then(|| {
             let this = this.clone();
             let title = task.title.clone();
-            title_button("Edit")
+            title_button("Edit", "Edit title")
                 .id("edit-title")
                 .on_click(move |_, window, cx| {
                     let title = title.clone();
@@ -430,7 +430,7 @@ impl TaskView {
         let right = editing.is_none().then(|| {
             let this = this.clone();
             let desc = task.description.clone();
-            title_button("Edit")
+            title_button("Edit", "Edit description")
                 .id("edit-description")
                 .on_click(move |_, window, cx| {
                     let desc = desc.clone();

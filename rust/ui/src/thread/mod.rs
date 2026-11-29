@@ -231,6 +231,11 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// Whether it has anything to show (a thread with no items shows its task's notice, as Thread.tsx's `empty`).
+    pub fn has_items(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
     /// The task, once the board has it.
     pub fn task(&self) -> Option<&Arc<Task>> {
         self.task.as_ref()

@@ -85,8 +85,9 @@ pub fn thread_view(
             ),
         ]
     };
-    // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
-    let thread = (task.running || task.session_id.is_some()).then(|| {
+    // The task's thread (G3.2): until it has items, the notice, as Thread.tsx's `empty` (an agent may not have
+    // worked on it, or its thread came another way).
+    let thread = Some({
         let client = client.clone();
         let id = task.id.clone();
         cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
@@ -100,12 +101,18 @@ pub fn thread_view(
             cx,
         )
     });
-    cx.new(|_| slots::ThreadPlaceholder {
-        notice,
-        composer,
-        thread,
-        summaries,
-        reviews: false,
+    cx.new(|cx| {
+        // Drawn again as the thread changes (its items come, or its task starts).
+        if let Some(t) = &thread {
+            cx.observe(t, |_, _, cx| cx.notify()).detach();
+        }
+        slots::ThreadPlaceholder {
+            notice,
+            composer,
+            thread,
+            summaries,
+            reviews: false,
+        }
     })
     .into()
 }
@@ -665,7 +672,10 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = self.header(&f, window, cx);
+        let header = huntaway_a11y::A11yExt::a11y(
+            self.header(&f, window, cx),
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
+        );
         let body = self.body(&f, window, cx);
         div()
             .relative()
@@ -931,7 +941,7 @@ impl TaskView {
                 .text_px(11.5)
                 .line_height(px(17.25))
                 .text_color(theme::tw::red_400())
-                .child(div().min_w_0().flex_1().child(e))
+                .child(div().min_w_0().flex_1().child(huntaway_a11y::text(e)))
                 .child(
                     IconButton::new("dismiss", Icon::X, 12.)
                         .title("Dismiss")
