@@ -2808,6 +2808,7 @@ dependencies = [
 name = "huntaway-assistant"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "huntaway-board",
  "huntaway-flow",
  "huntaway-git",

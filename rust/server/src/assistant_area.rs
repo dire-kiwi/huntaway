@@ -11,6 +11,7 @@ use huntaway_assistant::assistant::connections::Connections;
 use huntaway_assistant::assistant::google::{Google, ReqwestToken};
 use huntaway_assistant::assistant::hooks::{Access, Launcher, Turns};
 use huntaway_assistant::assistant::memory::{Memory, system_clock};
+use huntaway_assistant::assistant::suggestions::Suggestions;
 use huntaway_assistant::assistant::{Assistant, BoxFuture, Sender};
 use huntaway_board::Fail;
 use huntaway_protocol::contracts::Task;
@@ -26,6 +27,7 @@ pub struct AssistantArea {
     pub brief: Arc<Brief>,
     pub google: Arc<Google>,
     pub connections: Arc<Connections>,
+    pub suggestions: Arc<Suggestions>,
 }
 
 impl AssistantArea {
@@ -60,7 +62,12 @@ impl AssistantArea {
             server.threads.clone(),
             server.questions.clone(),
         );
+        let suggestions = Arc::new(Suggestions {
+            assistant: assistant.clone(),
+            threads: server.threads.clone(),
+        });
         AssistantArea {
+            suggestions,
             assistant,
             brief,
             google,

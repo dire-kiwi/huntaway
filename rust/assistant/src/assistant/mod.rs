@@ -14,6 +14,7 @@ pub mod connections;
 pub mod google;
 pub mod hooks;
 pub mod memory;
+pub mod suggestions;
 
 use std::future::Future;
 use std::pin::Pin;

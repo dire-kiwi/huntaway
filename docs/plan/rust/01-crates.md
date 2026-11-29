@@ -816,7 +816,8 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   `memory::notes` (frontmatter, keywords: `regex` without look-around, so the word edges are checked by hand),
   `brief` (the brief's and the check-in's templates, `apply` of a rating to MEMORY.md), `google` (the card's status,
   `setup`, `{{google}}`; the refresh token tried through a `TokenClient`, `ReqwestToken` the real one, a fake in the
-  tests) and `connections` (the cards: ask, check, skip, the 30 s sweep). The texts of assistant/ are here, not in
+  tests), `connections` (the cards: ask, check, skip, the 30 s sweep) and `suggestions` (`act`: a suggestions card's
+  row picked on, under `LockKey::Suggestions`, doing what the board's button does as the user). The texts of assistant/ are here, not in
   `huntaway-prompts` (which left them to this area); `memory.ts`'s are `huntaway-prompts::texts::memory`.
 - **Registered with the areas above** (`hooks.rs`, `AssistantHooks.ts`), by `huntaway-server::assistant_area` from
   `main.rs`: `huntaway_flow::automations::host::AssistantAccess` (`RoutineHost::register`: the assistant made if need
@@ -828,20 +829,22 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   user's, `Runs::send` as the board's for a card settled). `request_connection` replaces its stub with
   `huntaway_mcp::board::connections::register`.
 - **RPCs**: `rpc/assistant.rs`, every `assistant.*`, `tasks.removeTracked` (on huntaway-mcp's `untrack`) and
-  `threads.checkConnection`/`skipConnection`. A profile whose `assistant_host` is a linked host is answered as the
+  `threads.checkConnection`/`skipConnection`/`actOnSuggestion`. A profile whose `assistant_host` is a linked host is answered as the
   TypeScript answers with no hub (`AssistantHost` is R8.2's).
 - **Not ported yet**: the brief's document (`Brief.document`, `Brief.keep`: `brief.html`/`brief.json` kept as the
   `brief` and `brief_items` documents a version a day, which needs the task documents of R7.2) and so the brief's items
-  (`briefText.items`); `Suggestions.act` (`threads.actOnSuggestion`, served `Unavailable`); the Google consent flow
+  (`briefText.items`); push's `noteMove` before a suggestion's move (R7.11); the Google consent flow
   (`huntaway google-auth`, R9.3); the server row and switch `setup` writes are the agent tools' SQL, written here until
   R7.2 brings `AgentTools`; an assistant's terminal in its workspace (`LaunchFacts::workspace_of` is there for
   `huntaway-machine`'s `Places`, not called yet); an imported board's workspace in the old folder is followed as the
   TypeScript does, but no rehearsal host exists to try it on (R9.4).
 - **Tests**: the cases of `Memory.test.ts`, `Assistant.test.ts`, `Brief.test.ts`/`CheckIn.test.ts`' templates and
   ratings, `Google.test.ts` and `Connections.test.ts` (`rust/assistant/tests/assistant.rs`, a fake sender and token
-  endpoint), `text.test.ts`, `notes.test.ts`, `briefText.test.ts`, `googleText.test.ts`' (beside the code). Wire: 46
+  endpoint), `Suggestions.test.ts`' `act` (`tests/suggestions.rs`), `text.test.ts`, `notes.test.ts`,
+  `briefText.test.ts`, `googleText.test.ts`' (beside the code). Wire: 48
   cases in `wire-cases.json` (get, memory and every refusal, write, history, diff, restore, ratings, the templates,
-  Google's status and set-up, the tracked work, the cards' refusals, send and import with no agents), the same on both
+  Google's status and set-up, the tracked work, the cards' and suggestions' refusals, send and import with no agents),
+  the same on both
   hosts; mcp-diff's `request_connection` of the assistant the same (its card asked). `tests/parity/assistant-flow.mjs`
   runs the assistant with the fake claude on each host (its folder, its instructions' memory, the memory update before
   a later message, its thread and history): the same, but the context meter (R3.6).

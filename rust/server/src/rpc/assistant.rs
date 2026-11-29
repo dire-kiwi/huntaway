@@ -1,5 +1,6 @@
 //! `assistant.*` and `tasks.removeTracked` (apps/server/src/rpc/assistant.ts), and the connection cards'
-//! `threads.checkConnection` and `threads.skipConnection` (apps/server/src/rpc/threads.ts), on `huntaway-assistant`
+//! `threads.checkConnection` and `threads.skipConnection` and the suggestions cards' `threads.actOnSuggestion`
+//! (apps/server/src/rpc/threads.ts), on `huntaway-assistant`
 //! (`Server::assistant`, R7.5). A profile whose assistant runs on a linked host is answered as the TypeScript answers
 //! it with no hub here (`AssistantHost`, R8.2): `get` and `send` are this host's, refused unless it has one or `here`.
 
@@ -216,6 +217,23 @@ pub fn register(r: &mut Registry) {
                 .assistant()
                 .connections
                 .check(&p.task_id, &p.request_id)
+                .await,
+        )
+    });
+    // HE-61: a row of a suggestions card picked on, as the user (whose move of the task doesn't notify them).
+    r.method::<t::ActOnSuggestion, _, _>(|call, p| async move {
+        reply(
+            call.server
+                .assistant()
+                .suggestions
+                .act(
+                    &p.task_id,
+                    &p.item_id,
+                    p.index,
+                    &p.choice,
+                    &Actor::User,
+                    p.todos_override.unwrap_or(false),
+                )
                 .await,
         )
     });

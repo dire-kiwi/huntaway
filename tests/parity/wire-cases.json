@@ -4147,6 +4147,26 @@
         "profile_id": "$aprofiles[name=Default].id"
       },
       "events": 1
+    },
+    {
+      "name": "threads.actOnSuggestion, a task that isn't there",
+      "method": "threads.actOnSuggestion",
+      "payload": {
+        "task_id": "nope",
+        "item_id": "legacy:1",
+        "index": 0,
+        "choice": "done"
+      }
+    },
+    {
+      "name": "threads.actOnSuggestion, no such card",
+      "method": "threads.actOnSuggestion",
+      "payload": {
+        "task_id": "$asst.id",
+        "item_id": "nope",
+        "index": 2,
+        "choice": "keep"
+      }
     }
   ]
 }
