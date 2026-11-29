@@ -1,0 +1,304 @@
+#!/usr/bin/env node
+// Run the same MCP sessions against the TypeScript host and the Rust host (HE-141, R4.1) and diff what they answer
+// (docs/plan/rust/03-testing.md, MCP): `initialize`, `tools/list` for each server and each kind of caller, and the
+// errors of `tools/call` (unknown tools, bad arguments, refused calls), over `/api/mcp/<run>/<server>` with each run's
+// own secret.
+//
+//   node scripts/mcp-diff.mjs [options]
+//
+// It starts a TypeScript test server (`scripts/test-server.sh --demo --no-agents`), then a TypeScript and a Rust test
+// server on copies of its folder (`--from`), so both have the same board and tokens, and stops the first. Then it adds
+// to both boards the runs the cases name (tests/parity/mcp-cases.json `runs`: a task of each kind, a live run of it,
+// and the run folder's `mcp-run.json` as a launch writes it), with the same ids, so the runs' secrets are the same:
+// after the servers start, since a starting server ends the runs it finds with no agent behind them. It stops both at
+// the end (--keep leaves them running and prints their env files).
+//
+// Options:
+//   --cases <file>    the cases, default tests/parity/mcp-cases.json
+//   --only <regex>    only the cases whose name matches
+//   --keep            leave the servers running
+//   --quiet           print only what differs, and the totals
+//
+// A case is a request to each of its `servers` for each of its `runs` (and each of its `auths`: "run", the default,
+// the run's own secret; "none"; "board", the board token; "other", another run's secret): `method` (default POST),
+// `body` (JSON) or `raw` (text), or `call` (a `tools/call`'s params, sent with id 7), `accept` (default
+// application/json), `lastEventId`. What is compared is the status, the content type, the `allow` header and the body:
+// JSON as its text (so key order counts), an event stream as its events, keepalives and progress left out and a call's
+// id in an event id as "<call>". A `known` difference is reported apart, with why; it fails the run once the two agree.
+// Exits 1 on a difference or a known one gone, 2 on bad arguments.
+
+import { execFileSync } from "node:child_process"
+import crypto from "node:crypto"
+import fs from "node:fs"
+import path from "node:path"
+import { DatabaseSync } from "node:sqlite"
+import { fileURLToPath } from "node:url"
+
+const root = fileURLToPath(new URL("..", import.meta.url))
+const testServer = path.join(root, "scripts/test-server.sh")
+const PATIENCE = 30_000
+const AT = "2026-11-30T00:00:00.000Z"
+
+function usage(message) {
+  console.error(`${message} (see --help)`)
+  process.exit(2)
+}
+
+function parseArgs(argv) {
+  const o = { cases: path.join(root, "tests/parity/mcp-cases.json") }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    const next = () => {
+      if (i + 1 >= argv.length) usage(`${a} needs a value`)
+      return argv[++i]
+    }
+    if (a === "--cases") o.cases = next()
+    else if (a === "--only") o.only = new RegExp(next())
+    else if (a === "--keep") o.keep = true
+    else if (a === "--quiet") o.quiet = true
+    else if (a === "-h" || a === "--help") {
+      const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1)
+      console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith("//"))).join("\n"))
+      process.exit(0)
+    } else usage(`unknown argument ${a}`)
+  }
+  return o
+}
+
+/** test-server.sh's variables from a data folder's `env`. */
+function readEnv(dir) {
+  const vars = {}
+  for (const line of fs.readFileSync(path.join(dir, "env"), "utf8").split("\n")) {
+    const m = line.match(/^\s*(?:export\s+)?(\w+)=(.*)$/)
+    if (m) vars[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, "$2")
+  }
+  return { url: vars.HUNTAWAY_TEST_URL.replace(/\/+$/, ""), token: vars.HUNTAWAY_TEST_TOKEN ?? "", dataDir: dir, env: path.join(dir, "env") }
+}
+
+function startServer(args) {
+  const out = execFileSync(testServer, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 600_000 })
+  const dir = out.match(/^export HUNTAWAY_TEST_DATA_DIR=(.*)$/m)?.[1]
+  if (!dir) throw new Error(`test-server.sh ${args.join(" ")} printed no data folder:\n${out}`)
+  return readEnv(dir)
+}
+
+function stopServer(host) {
+  try {
+    execFileSync(testServer, ["stop", host.dataDir], { cwd: root, stdio: ["ignore", "ignore", "inherit"] })
+  } catch (e) {
+    console.error(`stopping ${host.dataDir}: ${e.message}`)
+  }
+}
+
+// ---- The runs ----
+
+/** A run's id: the same on every host, from its name. */
+const runId = (name) => {
+  const h = crypto.createHash("sha256").update(`mcp-diff ${name}`).digest("hex")
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+
+/** What `mcp-run.json` says, as a launch writes it (`spaces`, `browser` and `learning` only when true). */
+const mcpRun = (given) => {
+  const out = {
+    cwd: "/tmp",
+    github_account: given.github_account ?? null,
+    review: given.review === true,
+    in_process: given.in_process === true,
+    desktop: given.desktop === true,
+  }
+  for (const k of ["spaces", "browser", "learning"]) if (given[k] === true) out[k] = true
+  return out
+}
+
+/**
+ * The cases' tasks and runs, on the board of the (running) server at `dir`: a task of each kind of the demo profile,
+ * a live run of each case's run, and its folder.
+ */
+function addRuns(dir, runs) {
+  const db = new DatabaseSync(path.join(dir, "board.db"), { timeout: 5000 })
+  try {
+    const profile = db.prepare("SELECT id FROM profiles ORDER BY created_at LIMIT 1").get()?.id
+    if (!profile) throw new Error(`no profile in ${dir}`)
+    const insertTask = (id, extra) => {
+      const cols = { id, profile_id: profile, title: `mcp-diff ${id}`, status: "in_progress", running: 1, last_activity_at: AT, created_at: AT, updated_at: AT, ...extra }
+      const names = Object.keys(cols)
+      db.prepare(`INSERT INTO tasks (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...Object.values(cols))
+      return id
+    }
+    const thread = insertTask(runId("task thread"), {})
+    const assistant =
+      db.prepare("SELECT id FROM tasks WHERE profile_id = ? AND task_type = 'assistant'").get(profile)?.id ?? insertTask(runId("task assistant"), { task_type: "assistant" })
+    const tasks = {
+      thread,
+      review: insertTask(runId("task review"), { kind: "review", parent_id: thread }),
+      learning: insertTask(runId("task learning"), { task_type: "learning" }),
+      plan: insertTask(runId("task plan"), { permission_mode: "plan" }),
+      assistant,
+    }
+    for (const [name, r] of Object.entries(runs)) {
+      const id = runId(name)
+      const task = tasks[r.task] ?? usage(`run ${name}'s task ${r.task} isn't one of ${Object.keys(tasks).join(", ")}`)
+      db.prepare("INSERT INTO runs (id, task_id, status, created_at, ended_at) VALUES (?, ?, ?, ?, ?)").run(
+        id,
+        task,
+        r.ended === true ? "exited" : "running",
+        AT,
+        r.ended === true ? AT : null,
+      )
+      const folder = path.join(dir, "runs", id)
+      fs.mkdirSync(folder, { recursive: true })
+      if (r.mcp_run) fs.writeFileSync(path.join(folder, "mcp-run.json"), JSON.stringify(mcpRun(r.mcp_run)))
+    }
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+  } finally {
+    db.close()
+  }
+}
+
+// ---- The requests ----
+
+const runSecret = (token, run) => crypto.createHmac("sha256", token).update(`mcp:${run}`).digest("hex")
+
+/** Every request of a case: one for each run, server and auth. */
+function expand(c) {
+  const out = []
+  for (const run of c.runs) for (const server of c.servers) for (const auth of c.auths ?? ["run"]) out.push({ ...c, run, server, auth, label: `${c.name} [${run} ${server}${auth === "run" ? "" : ` ${auth}`}]` })
+  return out
+}
+
+async function send(host, r) {
+  const run = runId(r.run)
+  const headers = { accept: r.accept ?? "application/json" }
+  const secret = r.auth === "run" ? runSecret(host.token, run) : r.auth === "board" ? host.token : r.auth === "other" ? runSecret(host.token, runId("plan")) : null
+  if (secret !== null) headers.authorization = `Bearer ${secret}`
+  if (r.lastEventId !== undefined) headers["last-event-id"] = r.lastEventId
+  const body = r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body
+  const method = r.method ?? "POST"
+  const text = r.raw ?? (body === undefined ? undefined : JSON.stringify(body))
+  if (text !== undefined) headers["content-type"] = "application/json"
+  const response = await fetch(`${host.url}/api/mcp/${run}/${r.server}`, {
+    method,
+    headers,
+    ...(text === undefined || method === "GET" ? {} : { body: text }),
+    signal: AbortSignal.timeout(PATIENCE),
+  })
+  const type = response.headers.get("content-type")
+  const got = await response.text()
+  return {
+    status: response.status,
+    "content-type": type,
+    ...(response.headers.get("allow") ? { allow: response.headers.get("allow") } : {}),
+    body: type?.includes("text/event-stream") ? events(got) : json(got),
+  }
+}
+
+function json(text) {
+  if (text === "") return ""
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { unparsed: text }
+  }
+}
+
+/** An event stream's events: keepalives and progress notifications left out, a call's id in an event id as `<call>`. */
+function events(text) {
+  const out = []
+  for (const block of text.split("\n\n")) {
+    const e = {}
+    for (const line of block.split("\n")) {
+      if (line === "" || line.startsWith(":")) continue
+      const at = line.indexOf(":")
+      const key = at < 0 ? line : line.slice(0, at)
+      const value = at < 0 ? "" : line.slice(at + 1).replace(/^ /, "")
+      e[key] = key === "data" && e.data !== undefined ? `${e.data}\n${value}` : value
+    }
+    if (Object.keys(e).length === 0) continue
+    if (e.id !== undefined) e.id = e.id.replace(/^([a-z][a-z0-9_]*)\.[0-9a-f-]{36}\./, "$1.<call>.")
+    if (e.data !== undefined && e.data !== "") e.data = json(e.data)
+    if (e.data?.method === "notifications/progress") continue
+    out.push(e)
+  }
+  return out
+}
+
+// ---- Comparing ----
+
+/** The paths where `a` and `b` part, with each side's value. */
+function differences(a, b, at = "") {
+  if (JSON.stringify(a) === JSON.stringify(b)) return []
+  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+    const ka = Object.keys(a)
+    const kb = Object.keys(b)
+    if (!Array.isArray(a) && ka.join() !== kb.join() && ka.toSorted().join() === kb.toSorted().join()) return [{ at: at || "(root)", a: `keys ${ka.join(",")}`, b: `keys ${kb.join(",")}` }]
+    const out = []
+    for (const k of new Set([...ka, ...kb])) out.push(...differences(a[k], b[k], `${at}${Array.isArray(a) ? `[${k}]` : `.${k}`}`))
+    return out
+  }
+  return [{ at: at || "(root)", a, b }]
+}
+
+const short = (v) => {
+  const s = JSON.stringify(v) ?? "undefined"
+  return s.length > 300 ? `${s.slice(0, 300)}…` : s
+}
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2))
+  const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
+  const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
+  const started = []
+  try {
+    const source = startServer(["--demo", "--no-agents"])
+    let ts
+    let rust
+    try {
+      ts = startServer(["--no-agents", `--from=${source.dataDir}`])
+      started.push(ts)
+      rust = startServer(["--rust", "--no-agents", `--from=${source.dataDir}`])
+      started.push(rust)
+    } finally {
+      stopServer(source)
+    }
+    // Once they run: a run a starting server finds with no agent behind it, it ends.
+    addRuns(ts.dataDir, file.runs)
+    addRuns(rust.dataDir, file.runs)
+    if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
+    const t = { same: 0, differs: 0, known: 0, fixed: 0 }
+    for (const r of requests) {
+      const a = await send(ts, r)
+      const b = await send(rust, r)
+      const diff = differences(a, b)
+      if (r.known !== undefined) {
+        if (diff.length === 0) {
+          t.fixed++
+          console.log(`KNOWN, NOW THE SAME ${r.label}: drop its "known" (${r.known})`)
+        } else {
+          t.known++
+          if (!o.quiet) console.log(`known   ${r.label}: ${r.known}`)
+        }
+        continue
+      }
+      if (diff.length === 0) {
+        t.same++
+        if (!o.quiet) console.log(`same    ${r.label}`)
+        continue
+      }
+      t.differs++
+      console.log(`DIFFERS ${r.label}`)
+      for (const d of diff.slice(0, 10)) console.log(`  at ${d.at}\n    TypeScript: ${short(d.a)}\n    Rust:       ${short(d.b)}`)
+      if (diff.length > 10) console.log(`  … and ${diff.length - 10} more`)
+    }
+    console.log(`${t.same} same, ${t.differs} differ, ${t.known} known differences${t.fixed ? `, ${t.fixed} known ones gone` : ""}`)
+    process.exitCode = t.differs || t.fixed ? 1 : 0
+  } finally {
+    if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)
+    else for (const h of started) stopServer(h)
+  }
+}
+
+main().catch((e) => {
+  console.error(e.stack ?? e.message)
+  process.exit(1)
+})

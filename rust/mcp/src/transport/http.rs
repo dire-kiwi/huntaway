@@ -47,16 +47,13 @@ pub struct Http {
 
 /// `POST|GET|DELETE /api/mcp/<run id>/<server>`; any other method there is no route, as any other `/api` path.
 pub fn router(state: Arc<Http>) -> Router {
-    let route = axum::routing::post(serve)
-        .get(serve)
-        .delete(serve)
-        .fallback(no_route);
+    // Every method comes to `serve`, which answers the others as no route (axum's own fallback would add `Allow`).
     Router::new()
-        .route("/api/mcp/{run}/{server}", route)
+        .route("/api/mcp/{run}/{server}", axum::routing::any(serve))
         .with_state(state)
 }
 
-async fn no_route(request: Request) -> Response {
+fn no_route(request: &Request) -> Response {
     let url = request
         .uri()
         .path_and_query()
@@ -356,6 +353,9 @@ async fn serve(
     Path((run, server)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if ![Method::POST, Method::GET, Method::DELETE].contains(request.method()) {
+        return no_route(&request);
+    }
     let servers = state.calls.servers();
     if !is_server_name(&server) || !servers.known(&server) {
         return not_found();
