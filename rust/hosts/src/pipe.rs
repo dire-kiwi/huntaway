@@ -109,6 +109,14 @@ pub async fn dial(url: &str, headers: &[(&str, &str)]) -> Result<End, String> {
         .await
         .map_err(|_| format!("{url}: no answer in time"))?
         .map_err(|e| format!("{url}: {e}"))?;
+    Ok(end_of(socket))
+}
+
+/// A tungstenite websocket (one this host dialled, or accepted) as one end of a pipe.
+pub fn end_of<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> End
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let (sink, stream) = socket.split();
     let tx = sink
         .sink_map_err(|e| e.to_string())
@@ -119,7 +127,7 @@ pub async fn dial(url: &str, headers: &[(&str, &str)]) -> Result<End, String> {
             Err(e) => Some(Err(e.to_string())),
         })
     });
-    Ok(End::new(Box::pin(tx), Box::pin(rx)))
+    End::new(Box::pin(tx), Box::pin(rx))
 }
 
 /// Whether the socket at `path` speaks RPC, so its frames may be cut anywhere: not a relay's (`/api/relay/<ticket>`, a

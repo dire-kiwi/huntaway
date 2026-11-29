@@ -33,7 +33,13 @@ impl SyncPeer for LinkPeer {
     }
 
     fn get(&self) -> BoxFuture<'_, Result<Value, String>> {
-        Box::pin(async move { self.0.client.call_value("settingsSync.get", Value::Null).await.map_err(|e| e.reason()) })
+        Box::pin(async move {
+            self.0
+                .client
+                .call_value("settingsSync.get", Value::Null)
+                .await
+                .map_err(|e| e.reason())
+        })
     }
 
     fn merge(&self, entries: Vec<SyncEntry>) -> BoxFuture<'_, Result<(), String>> {
@@ -54,7 +60,9 @@ fn taking(conns: &Connections) -> Vec<Arc<Live>> {
     conns
         .connected()
         .into_iter()
-        .filter(|live| takes_part(&live.hello) && shared_with(live.via, rows.iter().find(|r| r.id == live.id)))
+        .filter(|live| {
+            takes_part(&live.hello) && shared_with(live.via, rows.iter().find(|r| r.id == live.id))
+        })
         .collect()
 }
 
@@ -62,25 +70,46 @@ fn taking(conns: &Connections) -> Vec<Arc<Live>> {
 async fn watch_link(live: Arc<Live>, exchange: Arc<Exchange>) {
     loop {
         // Only the events: a peer's whole board was read, sent and decoded for nothing (HE-104).
-        match live.client.stream("board.watch", &json!({ "events_only": true })).await {
+        match live
+            .client
+            .stream("board.watch", &json!({ "events_only": true }))
+            .await
+        {
             Ok(mut events) => {
                 while let Some(Ok(message)) = events.next().await {
-                    if message.get("type").and_then(Value::as_str).is_some_and(synced) {
+                    if message
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .is_some_and(synced)
+                    {
                         exchange.schedule();
                     }
                 }
             }
-            Err(e) => tracing::debug!(module = "hosts", "settings sync: watching {}: {e}", live.hello.name),
+            Err(e) => tracing::debug!(
+                module = "hosts",
+                "settings sync: watching {}: {e}",
+                live.hello.name
+            ),
         }
         tokio::time::sleep(REWATCH).await;
     }
 }
 
 /// Runs the exchange of `sync` over `conns`' links, following this host's events too; it stops when the handles go.
-pub fn spawn(conns: Arc<Connections>, sync: Arc<SettingsSync>, events: &Events) -> (Arc<Exchange>, Vec<Task>) {
+pub fn spawn(
+    conns: Arc<Connections>,
+    sync: Arc<SettingsSync>,
+    events: &Events,
+) -> (Arc<Exchange>, Vec<Task>) {
     let peers = {
         let conns = conns.clone();
-        Arc::new(move || taking(&conns).into_iter().map(|l| Arc::new(LinkPeer(l)) as Arc<dyn SyncPeer>).collect())
+        Arc::new(move || {
+            taking(&conns)
+                .into_iter()
+                .map(|l| Arc::new(LinkPeer(l)) as Arc<dyn SyncPeer>)
+                .collect()
+        })
     };
     let exchange = Exchange::new(sync, peers, DELAY);
     let own = exchange.follow(events);
@@ -92,10 +121,15 @@ pub fn spawn(conns: Arc<Connections>, sync: Arc<SettingsSync>, events: &Events) 
             loop {
                 let lives = taking(&conns);
                 for live in &lives {
-                    if watched.get(&live.id).is_some_and(|(w, _)| Arc::ptr_eq(w, live)) {
+                    if watched
+                        .get(&live.id)
+                        .is_some_and(|(w, _)| Arc::ptr_eq(w, live))
+                    {
                         continue;
                     }
-                    let task = Task(tokio::spawn(watch_link(live.clone(), exchange.clone())).abort_handle());
+                    let task = Task(
+                        tokio::spawn(watch_link(live.clone(), exchange.clone())).abort_handle(),
+                    );
                     watched.insert(live.id.clone(), (live.clone(), task));
                     exchange.schedule();
                 }
@@ -106,5 +140,8 @@ pub fn spawn(conns: Arc<Connections>, sync: Arc<SettingsSync>, events: &Events) 
             }
         })
     };
-    (exchange, vec![Task(own.abort_handle()), Task(reconcile.abort_handle())])
+    (
+        exchange,
+        vec![Task(own.abort_handle()), Task(reconcile.abort_handle())],
+    )
 }

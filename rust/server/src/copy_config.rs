@@ -36,26 +36,37 @@ impl ConfigHost {
     async fn call(&self, server: &Arc<Server>, tag: &str, payload: Value) -> Result<Value, Failed> {
         match self {
             ConfigHost::Local => {
-                let request = serde_json::from_value(json!({"id": 0, "tag": tag, "payload": payload}))
-                    .expect("a request decodes");
-                let headers = vec![("authorization".to_owned(), format!("Bearer {}", server.identity.token))];
+                let request =
+                    serde_json::from_value(json!({"id": 0, "tag": tag, "payload": payload}))
+                        .expect("a request decodes");
+                let headers = vec![(
+                    "authorization".to_owned(),
+                    format!("Bearer {}", server.identity.token),
+                )];
                 match server.dispatch(&request, headers).await {
                     Reply::Exit(Exit::Success { value }) => Ok(value.unwrap_or(Value::Null)),
                     Reply::Exit(Exit::Failure { cause }) => Err(cause
                         .into_iter()
                         .find_map(|c| match c {
                             Cause::Fail { error } => Some(error),
-                            Cause::Die { defect } => Some(json!({"_tag": "Die", "message": defect})),
+                            Cause::Die { defect } => {
+                                Some(json!({"_tag": "Die", "message": defect}))
+                            }
                             Cause::Interrupt { .. } => None,
                         })
                         .unwrap_or(json!({"_tag": "Interrupt"}))),
                     _ => Err(json!({"_tag": "Die", "message": "a stream"})),
                 }
             }
-            ConfigHost::Linked(live) => live.client.call_value(tag, payload).await.map_err(|e| match e {
-                huntaway_hosts::peer::CallError::Failed(error) => error,
-                other => json!({"_tag": "RpcClientError", "message": other.reason()}),
-            }),
+            ConfigHost::Linked(live) => {
+                live.client
+                    .call_value(tag, payload)
+                    .await
+                    .map_err(|e| match e {
+                        huntaway_hosts::peer::CallError::Failed(error) => error,
+                        other => json!({"_tag": "RpcClientError", "message": other.reason()}),
+                    })
+            }
         }
     }
 }
@@ -69,13 +80,18 @@ fn unavailable(host: &str, e: &Value) -> RpcError {
     let message = e.get("message").and_then(Value::as_str).unwrap_or("");
     RpcError::Unavailable {
         what: format!("the agent configs on {host}"),
-        reason: if message.is_empty() { tag(e).to_owned() } else { message.to_owned() },
+        reason: if message.is_empty() {
+            tag(e).to_owned()
+        } else {
+            message.to_owned()
+        },
     }
 }
 
 /// `Invalid` as it came (and, from this host itself, `Unavailable` too); anything else as `unavailable`.
 fn invalid_or_unavailable(from: &ConfigHost, host: &str, e: Value) -> RpcError {
-    let passes = tag(&e) == "Invalid" || (matches!(from, ConfigHost::Local) && tag(&e) == "Unavailable");
+    let passes =
+        tag(&e) == "Invalid" || (matches!(from, ConfigHost::Local) && tag(&e) == "Unavailable");
     if passes {
         serde_json::from_value(e.clone()).unwrap_or_else(|_| unavailable(host, &e))
     } else {
@@ -95,7 +111,10 @@ fn by_name<'a>(configs: &'a Value, name: &str) -> Option<&'a Value> {
 }
 
 /// `hub.hosts.copyConfig`.
-pub async fn copy(server: &Arc<Server>, input: CopyConfig) -> Result<HostsCopyConfigSuccess, RpcError> {
+pub async fn copy(
+    server: &Arc<Server>,
+    input: CopyConfig,
+) -> Result<HostsCopyConfigSuccess, RpcError> {
     if input.from_host == input.to_host {
         return Err(RpcError::invalid("to_host", "pick two different hosts"));
     }
@@ -117,18 +136,26 @@ pub async fn copy(server: &Arc<Server>, input: CopyConfig) -> Result<HostsCopyCo
         .await
         .map_err(|e| unavailable(&from_name, &e))?;
     let Some(source) = by_name(&sources, &name).cloned() else {
-        return Err(RpcError::not_found(&format!("agent config on {from_name}"), name));
+        return Err(RpcError::not_found(
+            &format!("agent config on {from_name}"),
+            name,
+        ));
     };
     let exported = from
         .call(server, "configs.exportArchive", json!({"id": source["id"]}))
         .await
         .map_err(|e| invalid_or_unavailable(&from, &from_name, e))?;
-    let targets = to.call(server, "configs.list", Value::Null).await.map_err(|e| unavailable(&to_name, &e))?;
+    let targets = to
+        .call(server, "configs.list", Value::Null)
+        .await
+        .map_err(|e| unavailable(&to_name, &e))?;
     let target = match by_name(&targets, &name).cloned() {
         Some(t) => t,
         None => {
             let dir = match input.config_dir.as_deref().map(str::trim) {
-                Some(d) if !d.is_empty() => Value::String(input.config_dir.clone().unwrap_or_default()),
+                Some(d) if !d.is_empty() => {
+                    Value::String(input.config_dir.clone().unwrap_or_default())
+                }
                 _ => source["config_dir"].clone(),
             };
             let mut config = json!({"name": name, "config_dir": dir, "agent": source["agent"]});
@@ -138,7 +165,9 @@ pub async fn copy(server: &Arc<Server>, input: CopyConfig) -> Result<HostsCopyCo
             to.call(server, "configs.create", json!({ "config": config }))
                 .await
                 .map_err(|e| match tag(&e) {
-                    "Conflict" => RpcError::invalid("config", e["detail"].as_str().unwrap_or_default()),
+                    "Conflict" => {
+                        RpcError::invalid("config", e["detail"].as_str().unwrap_or_default())
+                    }
                     _ => invalid_or_unavailable(&to, &to_name, e),
                 })?
         }
@@ -153,8 +182,10 @@ pub async fn copy(server: &Arc<Server>, input: CopyConfig) -> Result<HostsCopyCo
         "Conflict" => RpcError::invalid("overwrite", e["detail"].as_str().unwrap_or_default()),
         _ => invalid_or_unavailable(&to, &to_name, e),
     })?;
-    let files = exported["files"]
-        .as_array()
-        .map(|f| f.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
+    let files = exported["files"].as_array().map(|f| {
+        f.iter()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect()
+    });
     Ok(HostsCopyConfigSuccess { ok: true, files })
 }

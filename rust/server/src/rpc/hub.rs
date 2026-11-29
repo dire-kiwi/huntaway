@@ -6,8 +6,8 @@ use huntaway_hosts::links::Change;
 use huntaway_hosts::relay::RelayedFor;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::hub::{
-    HostsAdd, HostsCopyConfig, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay, HostsOpenRelayPayloadAsKind,
-    HostsOpenRelaySuccess, HostsRemove, HostsUpdate, HostsWatch,
+    HostsAdd, HostsCopyConfig, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay,
+    HostsOpenRelayPayloadAsKind, HostsOpenRelaySuccess, HostsRemove, HostsUpdate, HostsWatch,
 };
 use huntaway_protocol::session::SessionKind;
 use tokio::sync::mpsc;
