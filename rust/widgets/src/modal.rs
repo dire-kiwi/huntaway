@@ -15,7 +15,7 @@ use gpui::{
 use smallvec::SmallVec;
 
 use crate::a11y::{A11yExt as _, Node, Role};
-use crate::controls::{Button, IconButton};
+use crate::controls::{Button, IconButton, IntoLabel};
 use crate::text::TextStyles;
 use crate::theme::{self, black, tw};
 use crate::{Icon, focus};
@@ -53,12 +53,12 @@ pub struct Modal {
 impl Modal {
     pub fn new(
         id: impl Into<ElementId>,
-        title: impl IntoElement,
+        title: impl IntoLabel,
         on_close: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
             id: id.into(),
-            title: title.into_any_element(),
+            title: title.into_label(),
             on_close: Rc::new(on_close),
             on_submit: None,
             max_width: 512.,

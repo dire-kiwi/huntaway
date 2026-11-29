@@ -87,11 +87,18 @@ pub fn thread_view(
         ]
     };
     // The task's thread (G3.2), read whether or not an agent has worked on it (a thread can have requests and no
-    // items); while it has nothing to show, the notice, as Thread.tsx's `empty`.
+    // items, an assistant's its routines' reports before its own agent has run); while it has nothing to show, the
+    // notice, as Thread.tsx's `empty`.
+    let notice_until_rows = !task.running && task.session_id.is_none();
     let thread = {
-        let client = client.clone();
+        let (client, router, host) = (client.clone(), router.clone(), host.to_owned());
         let id = task.id.clone();
-        Some(cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx)))
+        Some(cx.new(|cx| {
+            let mut v = crate::thread::ThreadView::new(client, &id, cx);
+            v.router = router;
+            v.set_fetched(&host, std::sync::Arc::new(task.clone()), cx);
+            v
+        }))
     };
     let summaries = cx.new(|cx| {
         crate::review::summary::SummaryBar::new(
@@ -103,6 +110,7 @@ pub fn thread_view(
         )
     });
     cx.new(|cx| {
+        // The notice shows while the thread is read and empty: drawn again as the thread changes.
         if let Some(t) = &thread {
             cx.observe(t, |_, _, cx| cx.notify()).detach();
         }
@@ -112,6 +120,7 @@ pub fn thread_view(
             thread,
             summaries,
             reviews: false,
+            notice_until_rows,
         }
     })
     .into()

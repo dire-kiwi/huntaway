@@ -216,8 +216,8 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
-    /// Its accessible name (`aria-label`), where no label names it.
-    aria_label: Option<SharedString>,
+    /// Its accessible name (`aria-label`), where nothing labels it.
+    aria_label: SharedString,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -305,7 +305,7 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
-            aria_label: None,
+            aria_label: SharedString::default(),
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -349,9 +349,9 @@ impl TextInput {
         self.placeholder = placeholder.into();
         self
     }
-    /// `aria-label`: the name a check (or a screen reader) finds it by.
+    /// `aria-label`: its accessible name, where no label names it.
     pub fn with_aria_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.aria_label = Some(label.into());
+        self.aria_label = label.into();
         self
     }
     /// Its accessible name (the React field's `aria-label`): [`TextInput::with_aria_label`].
@@ -456,6 +456,24 @@ impl TextInput {
         let placeholder = placeholder.into();
         if placeholder != self.placeholder {
             self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+    pub fn set_aria_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.aria_label = label.into();
+        cx.notify();
+    }
+    /// Sets (or with None, takes away) an attribute of its mirror's (`aria-invalid`).
+    pub fn set_a11y_attr(&mut self, name: &str, value: Option<&str>, cx: &mut Context<Self>) {
+        let was = self.a11y_attrs.clone();
+        self.a11y_attrs.retain(|(n, _)| n.as_ref() != name);
+        if let Some(v) = value {
+            self.a11y_attrs.push((
+                SharedString::from(name.to_owned()),
+                SharedString::from(v.to_owned()),
+            ));
+        }
+        if was != self.a11y_attrs {
             cx.notify();
         }
     }
@@ -1583,8 +1601,8 @@ impl TextInput {
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
         }
-        if let Some(l) = &self.aria_label {
-            node = node.name(l.clone());
+        if !self.aria_label.is_empty() {
+            node = node.name(self.aria_label.clone());
         }
         // Its font, as a check reads it from the field (a code box's monospace).
         node = node.attr(

@@ -425,6 +425,12 @@ fn thread_page(
 fn install_frames(cx: &mut gpui::App) {
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
     huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
+    // What the React page asks with `window.confirm` (the assistant's Defaults), the browser's own.
+    huntaway_ui::assistant::rules::set_confirm(|q| {
+        web_sys::window()
+            .and_then(|w| w.confirm_with_message(q).ok())
+            .unwrap_or(false)
+    });
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

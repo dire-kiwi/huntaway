@@ -37,6 +37,10 @@ pub fn section(title: &str, right: Option<AnyElement>, children: Option<AnyEleme
 /// A collapsible section's title: a chevron, turned when it's open, that shows or hides it.
 pub fn collapsible_heading(title: &str, open: bool) -> Div {
     div()
+        // A `<button aria-expanded>` round the chevron and the title, as React's.
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open),
+        ))
         .flex()
         .items_center()
         .gap(px(4.))
@@ -52,6 +56,7 @@ pub fn collapsible_heading(title: &str, open: bool) -> Div {
             theme::faint(),
         ))
         .child(heading(title))
+        .child(huntaway_a11y::close())
 }
 
 /// The section title's text: 11px semibold capitals, faint.
@@ -62,9 +67,11 @@ pub fn heading(title: &str) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(theme::faint())
         .whitespace_nowrap()
-        .child(huntaway_a11y::text(SharedString::from(
-            title.to_uppercase(),
-        )))
+        // Upper-cased here, in CSS on the React page: the node has the title as written.
+        .child(huntaway_a11y::A11yExt::a11y(
+            SharedString::from(title.to_uppercase()),
+            huntaway_a11y::text_node(title.to_owned()),
+        ))
 }
 
 /// The small faint button right of a section's title ("Edit").

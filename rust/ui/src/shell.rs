@@ -405,6 +405,35 @@ impl Shell {
                 guide.update(cx, |g, cx| g.set_page(page.clone(), cx));
                 guide.into_any_element()
             }
+            // A task's own page that stays one (`TaskPage`): a task no list has (a routine's thread), read with
+            // `tasks.get`; the others move beside their boards (`settle_route`).
+            Route::Task { task_id } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let app = self.app.read(cx);
+                let (client, router, store) = (
+                    app.client.clone().expect("a client"),
+                    app.router.clone(),
+                    app.store.clone(),
+                );
+                let id = task_id.clone();
+                window
+                    .use_keyed_state(
+                        gpui::SharedString::from(format!("task-page:{task_id}")),
+                        cx,
+                        move |window, cx| {
+                            crate::task::TaskView::new(
+                                client,
+                                Some(router),
+                                Some(store),
+                                id,
+                                crate::task::Mode::Page,
+                                window,
+                                cx,
+                            )
+                        },
+                    )
+                    .into_any_element()
+            }
             other => {
                 self.board = None;
                 self.analytics = None;

@@ -185,6 +185,14 @@ export function make_mirror(pull, request, draw) {
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
     if (r.field && n.v !== r.value) {
       r.value = n.v
+      // A text area's text is its value too, as a React one's is (its default value, the text it was put in the page
+      // with), which getByText reads: what's put in it while it doesn't have the keyboard, not what's typed there.
+      if (n.t === "textarea" && !n.f && r.el.defaultValue !== (n.v ?? "")) {
+        const focused = doc.activeElement === r.el
+        const [start, end] = [r.el.selectionStart, r.el.selectionEnd]
+        r.el.defaultValue = n.v ?? ""
+        if (focused) r.el.setSelectionRange(start, end)
+      }
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
         r.el.value = n.v ?? ""
@@ -460,4 +468,12 @@ export function make_mirror(pull, request, draw) {
   }
   root.addEventListener("keydown", keys)
   root.addEventListener("keyup", keys)
+  // A key sent to the page itself (a script's `dispatchEvent` on the window or the document, which a React page's
+  // window listeners hear) goes to GPUI as one at the canvas does.
+  for (const type of ["keydown", "keyup"])
+    window.addEventListener(type, (e) => {
+      if (e.target !== window && e.target !== doc && e.target !== doc.body) return
+      const target = ime()
+      if (target && !target.dispatchEvent(new KeyboardEvent(e.type, e))) e.preventDefault()
+    })
 }

@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use huntaway_a11y::A11yExt as _;
+
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     SharedString, Styled, Window, div, prelude::*, px,
@@ -504,7 +506,7 @@ impl AutomationEditor {
         let several = self.times.len() > 1;
         let rows: Vec<(usize, String)> = self.times.clone();
         let mut out = div().flex().flex_wrap().items_center().gap(px(6.));
-        for (id, time) in rows {
+        for (i, (id, time)) in rows.into_iter().enumerate() {
             let input = self.time_input(
                 &format!("time-{id}"),
                 &time,
@@ -519,6 +521,15 @@ impl AutomationEditor {
                 window,
                 cx,
             );
+            // TimesInput's names: `Time 2`, or `Time` alone.
+            if let Some(field) = self.inputs.get(&format!("time-{id}")) {
+                let label = if several {
+                    format!("Time {}", i + 1)
+                } else {
+                    "Time".to_owned()
+                };
+                field.update(cx, |f, cx| f.set_aria_label(label, cx));
+            }
             let remove = {
                 let this = this.clone();
                 div()
@@ -539,6 +550,11 @@ impl AutomationEditor {
                         });
                     })
                     .child(icon(Icon::X, 12., theme::faint()))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .name(format!("Remove {time}"))
+                            .title("Remove this time"),
+                    )
             };
             out = out.child(
                 div()
@@ -565,7 +581,12 @@ impl AutomationEditor {
                         cx.notify();
                     });
                 })
-                .child(icon(Icon::Plus, 13., theme::faint())),
+                .child(icon(Icon::Plus, 13., theme::faint()))
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                        .name("Add a time")
+                        .title("Add a time"),
+                ),
         )
         .into_any_element()
     }
