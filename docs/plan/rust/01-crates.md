@@ -1102,9 +1102,10 @@ array, where Effect wants an object.
   `briefText.test.ts`, `googleText.test.ts`' (beside the code). Wire: 48
   cases in `wire-cases.json` (get, memory and every refusal, write, history, diff, restore, ratings, the templates,
   Google's status and set-up, the tracked work, the cards' and suggestions' refusals, send and import with no agents),
-  the same on both hosts; mcp-diff's `request_connection` of the assistant the same (its card asked). `tests/parity/assistant-flow.mjs`
-  runs the assistant with the fake claude on each host (its folder, its instructions' memory, the memory update before
-  a later message, its thread and history): the same (since R3.6, its context meter too).
+  the same on both hosts; mcp-diff's `request_connection` of the assistant the same (its card asked).
+  `rust/assistant/scripts/assistant-flow.mjs` runs the assistant with the fake claude on each host (its folder, its
+  instructions' memory, the memory update before a later message, its thread and history): the same (since R3.6, its
+  context meter too).
 
 #### As built in R7.2: agent tools and task documents
 

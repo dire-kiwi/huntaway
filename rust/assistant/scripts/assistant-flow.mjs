@@ -3,8 +3,8 @@
 // host and a Rust host, each with the fake claude, give the same assistant, thread, memory and launches once ids,
 // times and paths are normalized. As rust/runs/scripts/runs-flow.mjs does for a project's task.
 //
-//   node tests/parity/assistant-flow.mjs --env <server env> [--out <file>]
-//   node tests/parity/assistant-flow.mjs --compare <a.json> <b.json>
+//   node rust/assistant/scripts/assistant-flow.mjs --env <server env> [--out <file>]
+//   node rust/assistant/scripts/assistant-flow.mjs --compare <a.json> <b.json>
 //
 // The server is a `scripts/test-server.sh --seed --fake-claude` one (`--rust` too, for the Rust host). On the "test"
 // profile: its assistant made (`assistant.get`), MEMORY.md written from the Memory tab, a message sent, which starts
@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 const args = process.argv.slice(2)
 const opt = (name) => {
   const i = args.indexOf(name)
