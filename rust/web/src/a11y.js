@@ -207,6 +207,10 @@ export function make_mirror(pull, request, draw) {
   }
 
   function update(json) {
+    // A scroll the page made goes to GPUI before the new frame's content is in (which may be shorter, and have the
+    // browser clamp the box's scroll, which isn't the page's).
+    const pageScrolled = new Set()
+    for (const r of scrollers) if (scrolledBy(r)) pageScrolled.add(r)
     const tree = JSON.parse(json)
     frame = tree.frame
     const placed = []
@@ -242,13 +246,10 @@ export function make_mirror(pull, request, draw) {
         scrollers.delete(r)
       }
     // Scrolled as GPUI has them, now that their content is in; one the page scrolled since is GPUI's to follow.
-    let again = false
+    let again = pageScrolled.size > 0
     for (const r of placed)
       if (r.scroller) {
-        if (scrolledBy(r)) {
-          again = true
-          continue
-        }
+        if (pageScrolled.has(r)) continue
         if (Math.abs(r.el.scrollTop - r.gst) >= 1) r.el.scrollTop = r.gst
         if (Math.abs(r.el.scrollLeft - r.gsl) >= 1) r.el.scrollLeft = r.gsl
         // Where the browser put it (its content may end sooner than GPUI's): its scroll event is its own.

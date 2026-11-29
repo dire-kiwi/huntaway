@@ -595,6 +595,18 @@ impl TaskView {
                 host_id: host.to_owned(),
                 group: task.group_name.clone().unwrap_or_default(),
             })
+        } else if let (true, Some(p)) = (fx.learning_thread, project) {
+            r::href(&Route::Learn {
+                project_id: p.id.clone(),
+                subject: None,
+                guide: None,
+            })
+        } else if let (true, Some(p)) = (fx.learning_thread, &profile) {
+            r::href(&Route::ProfileLearn {
+                profile: p.clone(),
+                subject: None,
+                guide: None,
+            })
         } else if let (true, Some(p)) = (fx.scratch && task.project_id.is_none(), &profile) {
             with_task(Route::Profile { profile: p.clone() })
         } else if let (true, Some(p)) = (fx.assistant, &profile) {

@@ -426,7 +426,9 @@ mod tests {
     fn a_themed_plan_has_the_theme_and_its_components() {
         let page = themed_plan("<h1>Dark mode</h1>", true, true);
         assert!(page.starts_with("<!doctype html><meta charset=\"utf-8\"><style>"));
-        assert!(page.contains("</style>\n<h1>Dark mode</h1>\n<script>(function iaForm(saved, readOnly, key)"));
+        assert!(page.contains(
+            "</style>\n<h1>Dark mode</h1>\n<script>(function iaForm(saved, readOnly, key)"
+        ));
         assert!(page.contains("})({}, true, null)</script>"));
         // The sizer is a string in the script, which can't close it.
         assert!(!page.contains("(\"(function noWebRtc() {\\n  for (const name of [\\\"RTCPeerConnection\\\", \\\"webkitRTCPeerConnection\\\"]) Reflect.deleteProperty(window, name)\\n  window.trustedTypes?.createPolicy(\\\"default\\\", { createHTML: (s) => s, createScript: (s) => s, createScriptURL: (s) => s })\\n  const blobs = new Map()\\n</"));

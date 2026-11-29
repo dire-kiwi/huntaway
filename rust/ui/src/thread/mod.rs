@@ -635,9 +635,12 @@ impl ThreadView {
             std::mem::take(&mut self.drift_docs),
         );
         self.drifts.insert(entry.key().to_owned(), drift);
+        // Each row a node of its own key, so its mirror stays the same element as rows before it come and go.
+        let node =
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).key(entry.key().to_owned());
         if !entry.in_column() {
             // Above the column: the notice and the loader are as wide as the thread.
-            return body;
+            return body.a11y(node).into_any_element();
         }
         let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
         column(
@@ -645,6 +648,8 @@ impl ThreadView {
             if first_in_column { 24. } else { 16. } + fix,
             if last { 24. + tail } else { 0. },
         )
+        .a11y(node)
+        .into_any_element()
     }
 
     /// Moves each row by whole pixels so that it starts where Chromium's does. GPUI gives each row a whole number of

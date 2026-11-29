@@ -17,8 +17,7 @@ use std::rc::Rc;
 use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, IntoElement, ParentElement, Pixels,
-    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*,
-    px,
+    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::controls::{Button, open_link_bar};
@@ -218,8 +217,7 @@ struct Diagram {
 #[derive(Clone)]
 pub struct Mermaid {
     pub svg: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
-    pub raster:
-        Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
+    pub raster: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
     pub bake: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
 }
 
@@ -391,11 +389,7 @@ impl DocumentView {
         } else {
             content.to_owned()
         };
-        let page = SharedString::from(scripts::frame_doc(
-            &html,
-            self.scroll,
-            inset,
-        ));
+        let page = SharedString::from(scripts::frame_doc(&html, self.scroll, inset));
         self.page = Some((Rc::from(content), page.clone()));
         page
     }
@@ -678,9 +672,8 @@ impl DocumentView {
                         IconButton::new("doc-download", Icon::Download, 13.)
                             .title(format!("Download {file}"))
                             .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |d, cx| {
-                                    d.download(download.clone(), themed, cx)
-                                });
+                                let _ = this
+                                    .update(cx, |d, cx| d.download(download.clone(), themed, cx));
                             })
                     })
                     .children(svg.clone().map(|svg| {
@@ -907,9 +900,9 @@ impl DocumentView {
                         .flex_1()
                         .mono()
                         .text_px(11.5)
-                        .child(huntaway_a11y::open(
-                            huntaway_a11y::Node::new(huntaway_a11y::Role::Pre),
-                        ))
+                        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                            huntaway_a11y::Role::Pre,
+                        )))
                         .child(huntaway_a11y::text(e))
                         .child(huntaway_a11y::close()),
                 )
@@ -1106,7 +1099,8 @@ impl Render for DocumentView {
         };
         // The page is told as that grows (`iaInset`); it was made with it.
         if self.page.is_some() && (inset - self.inset_sent).abs() > 0.5 {
-            self.frames.post(&self.frame_id(), &json!({ "iaInset": inset }));
+            self.frames
+                .post(&self.frame_id(), &json!({ "iaInset": inset }));
         }
         self.inset_sent = inset;
         let header = self.header(doc.as_deref(), running, cx);
