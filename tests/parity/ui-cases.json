@@ -248,7 +248,12 @@
         "now": "1764400000000"
       },
       "setup": [
-        ["desktop.setEnabled", { "enabled": true }],
+        [
+          "desktop.setEnabled",
+          {
+            "enabled": true
+          }
+        ],
         ["desktop.check", null]
       ],
       "threshold": 1.4,
@@ -1130,6 +1135,90 @@
       "threshold": 0.9,
       "outside": 0.05,
       "why": "G5.1/G5.2: The Default agent config's form (Edit, replayed on both pages). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.59%, 0.03% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "thread.permission",
+      "path": "/t/TES-6",
+      "query": {
+        "page": "thread",
+        "task": "TES-6",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A Bash call asked about, waiting: Allow, Always allow, Deny under its command. Measured 1.32%, 0.19% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.question",
+      "path": "/t/TES-7",
+      "query": {
+        "page": "thread",
+        "task": "TES-7",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. Claude's AskUserQuestion with two questions, the second of several picks, each with its own answer's field. Measured 2.29%, 0.26% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.plan",
+      "path": "/t/TES-8",
+      "query": {
+        "page": "thread",
+        "task": "TES-8",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.8,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A plan presented with ExitPlanMode, waiting: the plan as Markdown, Approve into a mode, Keep planning. Measured 2.52%, 0.23% outside (HE-141, G3.3, SwiftShader's WebGPU); what's left is huntaway-markdown giving a document that starts with a list no top margin over its first item, which Chromium's prose gives 4px"
+    },
+    {
+      "name": "thread.board-question",
+      "path": "/t/TES-9",
+      "query": {
+        "page": "thread",
+        "task": "TES-9",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.1,
+      "outside": 0.2,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. The board's request_user_input: its options, an answer of one's own and Send. Measured 1.81%, 0.11% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.a2ui",
+      "path": "/t/TES-10",
+      "query": {
+        "page": "thread",
+        "task": "TES-10",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 1.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An interactive reply: Markdown, then a card of a text field, chips, a checkbox, a text area, a divider, an icon and two buttons. Measured 2.63%, 1.09% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.html",
+      "path": "/t/TES-11",
+      "query": {
+        "page": "thread",
+        "task": "TES-11",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.2,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An agent's HTML page (html_render) in its frame over the canvas, as tall as the page says. Measured 0.91%, 0.00% outside (HE-141, G3.3, SwiftShader's WebGPU); the page itself is Chromium's in both"
     }
   ]
 }

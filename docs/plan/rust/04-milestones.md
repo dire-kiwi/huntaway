@@ -350,6 +350,11 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
+`rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
+(`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
+under 3 %), and answered the same as on the React page. Left of its row: mail drafts (the drafts experiment), a quiz's
+mark, and what 02-ui.md lists as not done.
 
 ## G4: code
 

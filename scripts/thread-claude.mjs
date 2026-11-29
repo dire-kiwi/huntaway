@@ -8,6 +8,12 @@
 //   thread-running   a reply and a group of calls, the last still running: the turn goes on until it's interrupted
 //   thread-long      sixty steps of a reply and four tool calls each (over 300 items: the thread loads in pages)
 //   thread-streaming as thread-running, with a reply being written (streamed, not yet said) in place of its last call
+//   thread-permission a Bash call asked about (Claude's can_use_tool): run if allowed, refused if denied (G3.3)
+//   thread-question  AskUserQuestion with two questions (the second takes several picks), answered from its card
+//   thread-plan      a plan presented with ExitPlanMode, approved or sent back with feedback
+//   thread-board-question the board's request_user_input (an in-process MCP call), answered as the user's message
+//   thread-a2ui      a reply with an <a2ui> block of several components (a form, a pick and buttons)
+//   thread-html      an HTML page (the board's html_render, an in-process MCP call), shown in place of its call
 // Anything else is answered with one line and a result. Plain Node, no dependencies.
 
 import process from "node:process"
@@ -90,6 +96,37 @@ async function prompt() {
       return textOf(m)
     }
   }
+}
+
+/** Messages from the user that came while a request of ours waited for its answer: answered after the turn. */
+const queued = []
+let asked = 0
+/**
+ * Sends the server a control request (a permission prompt, an in-process MCP call) and waits for its answer, answering
+ * the server's own control requests and keeping the user's messages that come meanwhile.
+ */
+async function ask(request) {
+  const request_id = `tc_${++asked}`
+  emit({ type: "control_request", request_id, request })
+  for (;;) {
+    const l = await line()
+    if (l === null) process.exit(0)
+    const m = parse(l)
+    if (m?.type === "control_response" && m.response?.request_id === request_id) return m.response.response ?? {}
+    if (m?.type === "control_request") emit({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } })
+    else if (m?.type === "user") queued.push(m)
+  }
+}
+
+/** A tool of the board's own server, called in process as Claude Code calls it (`mcp_message`): its answer's text. */
+async function boardTool(name, given, callId) {
+  const r = await ask({
+    subtype: "mcp_message",
+    server_name: "huntaway",
+    message: { jsonrpc: "2.0", id: asked + 1, method: "tools/call", params: { name, arguments: given, _meta: { "claudecode/toolUseId": callId } } },
+  })
+  const content = r.mcp_response?.result?.content ?? []
+  return { text: content.map((c) => c?.text ?? "").join("\n"), isError: r.mcp_response?.result?.isError === true }
 }
 
 let n = 0
@@ -291,6 +328,152 @@ function longThread() {
   end(610_000, 241, 1.2345)
 }
 
+/** A tool call the board is asked about (Claude's can_use_tool): its answer. */
+const permission = (callId, name, input) =>
+  ask({
+    subtype: "can_use_tool",
+    tool_name: name,
+    display_name: name,
+    input,
+    tool_use_id: callId,
+    permission_suggestions: [{ type: "addRules", rules: [{ toolName: name }], behavior: "allow", destination: "localSettings" }],
+  })
+
+async function permissionThread() {
+  text("I'll run the database migrations against the test database first.")
+  const input = { command: "pnpm db:migrate --env test", description: "Run the database migrations" }
+  const callId = call("Bash", input)
+  const r = await permission(callId, "Bash", input)
+  if (r.behavior === "allow") {
+    result(callId, "Migrated 3 tables: tasks, threads, runs.")
+    text("The migrations ran: the three tables are up to date.")
+  } else {
+    result(callId, r.message || "The user doesn't want to proceed with this tool use.", null, true)
+    text("I won't run the migrations, then.")
+  }
+  end(3_400, 2, 0.0123)
+}
+
+const QUESTIONS = [
+  {
+    question: "Which database should the cache use?",
+    header: "Cache",
+    options: [
+      { label: "SQLite", description: "One file beside the board's, no server to run" },
+      { label: "Redis", description: "Faster, but another process to keep up" },
+    ],
+    multiSelect: false,
+  },
+  {
+    question: "Which pages should it cover?",
+    header: "Pages",
+    options: [{ label: "The board", description: "Columns and cards" }, { label: "Threads", description: "A task's messages" }, { label: "Settings" }],
+    multiSelect: true,
+  },
+]
+
+async function questionThread() {
+  text("Before I start on the cache, two questions.")
+  const input = { questions: QUESTIONS }
+  const callId = call("AskUserQuestion", input)
+  const r = await permission(callId, "AskUserQuestion", input)
+  if (r.behavior === "allow") {
+    const answers = Object.entries(r.updatedInput?.answers ?? {}).map(([q, a]) => `"${q}"="${a}"`)
+    result(callId, `User has answered your questions: ${answers.join(", ")}. You can now continue with the user's answers in mind.`)
+    text("Thanks: I'll build it that way.")
+  } else {
+    result(callId, r.message || "The user dismissed these questions.", null, true)
+    text("I'll pick sensible defaults, then.")
+  }
+  end(2_100, 2, 0.0089)
+}
+
+const PLAN = `# Plan: Cache the board's columns
+
+1. Read each column's tasks once, when the board loads.
+2. Keep the counts in \`board.columns\`, updated by each task event.
+3. Draw the headers from the counts, not the tasks.
+
+The phone layout has no headers, so it's left as it is.`
+
+async function planThread() {
+  text("I've read how the board loads; here's what I'd do.")
+  const input = { plan: PLAN }
+  const callId = call("ExitPlanMode", input)
+  const r = await permission(callId, "ExitPlanMode", input)
+  if (r.behavior === "allow") {
+    result(callId, "User has approved your plan. You can now start coding.")
+    text("Starting on it.")
+  } else {
+    result(callId, r.message || "The user doesn't want to proceed with this plan.", null, true)
+    text("I'll rework the plan.")
+  }
+  end(1_800, 2, 0.0071)
+}
+
+async function boardQuestionThread() {
+  text("One thing before I go on.")
+  const given = {
+    question: "Should the export include archived tasks?",
+    options: [{ label: "Yes, all of them", description: "The export is the whole board" }, { label: "No, only open ones" }],
+  }
+  const callId = call("mcp__huntaway__request_user_input", given)
+  const said = await boardTool("request_user_input", given, callId)
+  result(callId, said.text, null, said.isError)
+  text("I'll wait for your answer.")
+  end(1_200, 2, 0.0042)
+}
+
+const A2UI = `Here's the export, set up as you asked. Change anything below and send it.
+
+<a2ui>
+surface("export")
+$/form/name = "Board export"
+$/form/format = ["csv"]
+name = TextField("File name", $/form/name, checks=[?required])
+format = ChoicePicker("Format", options=[{label: "CSV", value: "csv"}, {label: "JSON", value: "json"}, {label: "Markdown", value: "md"}], value=$/form/format, variant="multipleSelection", displayStyle="chips")
+archived = CheckBox("Include archived tasks", $/form/archived)
+notes = TextField("Notes", $/form/notes, variant="longText", placeholder="Anything else to know")
+cancel = Button(Text("Cancel"), action=Event("cancel"), variant="borderless")
+send = Button(Text("Send the export"), action=Event("export", {name: $/form/name, format: $/form/format, archived: $/form/archived, notes: $/form/notes}), variant="primary")
+summary = Row([Icon("info"), Text("Exports are kept for a week.", variant="caption")])
+root = Card(Column([Text("**Export the board**"), name, format, archived, notes, Divider(), summary, Row([cancel, send], justify="end")]))
+</a2ui>
+
+It runs once you press **Send the export**.`
+
+function a2uiThread() {
+  text(A2UI)
+  end(2_600, 1, 0.0154)
+}
+
+const PAGE = `<style>
+  body { font-family: var(--font-sans, sans-serif); color: var(--fg); margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .bars { display: flex; gap: 10px; align-items: flex-end; height: 120px; }
+  .bar { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; }
+  .bar span { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); }
+  p { font-size: 13px; color: var(--muted); margin: 28px 0 0; }
+</style>
+<h2>Tasks by column</h2>
+<div class="bars">
+  <div class="bar" style="height: 40%"><span>To do</span></div>
+  <div class="bar" style="height: 90%"><span>In progress</span></div>
+  <div class="bar" style="height: 25%"><span>Review</span></div>
+  <div class="bar" style="height: 60%"><span>Done</span></div>
+</div>
+<p>In progress has the most: nine of the board's twenty-two tasks. <a href="https://example.com/board">The board</a></p>`
+
+async function htmlThread() {
+  text("I'll chart the board's columns.")
+  const given = { title: "Tasks by column", html: PAGE, height: 220 }
+  const callId = call("mcp__huntaway__html_render", given)
+  const said = await boardTool("html_render", given, callId)
+  result(callId, said.text, null, said.isError)
+  text("In progress holds the most tasks.")
+  end(2_900, 2, 0.0201)
+}
+
 const p = await prompt()
 emit({ type: "system", subtype: "init", session_id: session, model, cwd: CWD, tools: [] })
 if (p.includes("thread-tools")) toolsThread()
@@ -298,13 +481,20 @@ else if (p.includes("thread-subagent")) subagentThread()
 else if (p.includes("thread-running")) await runningThread(false)
 else if (p.includes("thread-streaming")) await runningThread(true)
 else if (p.includes("thread-long")) longThread()
+else if (p.includes("thread-permission")) await permissionThread()
+else if (p.includes("thread-question")) await questionThread()
+else if (p.includes("thread-plan")) await planThread()
+else if (p.includes("thread-board-question")) await boardQuestionThread()
+else if (p.includes("thread-a2ui")) a2uiThread()
+else if (p.includes("thread-html")) await htmlThread()
 else {
   text(`Replied to: ${p.trim().slice(0, 80)}`)
   end(1000, 1, 0)
 }
 // As Claude Code with stream-json input: it waits for more until its input ends, answering each message with a line.
 if (opt("--input-format") === "stream-json") {
-  for (let l = await line(); l !== null; l = await line()) {
+  const next = async () => (queued.length > 0 ? JSON.stringify(queued.shift()) : await line())
+  for (let l = await next(); l !== null; l = await next()) {
     const m = parse(l)
     if (m?.type === "control_request") emit({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } })
     else if (m?.type === "user") {
