@@ -932,6 +932,8 @@ impl TaskView {
         {
             out.push(self.asana_section(task, asana, cx));
         }
+        // HE-120: the set of tasks across repositories it's in (sets.rs).
+        out.extend(crate::sets::set_section(task, board, self.router.as_ref()));
         if fx.group_task
             || model::task_labels(task).contains(&huntaway_protocol::domain::DocumentLabel::Plan)
         {

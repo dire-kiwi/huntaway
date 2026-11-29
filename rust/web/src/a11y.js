@@ -119,7 +119,9 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px`
+    // A node's "style" attribute is what its element shows of its own (a pen label's colour), after its place.
+    const own = (n.a ?? []).find(([k]) => k === "style")?.[1]
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${own ? `;${own}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -140,7 +142,7 @@ export function make_mirror(pull, request, draw) {
         n.t === "button" || n.t === "input" || n.t === "textarea" ? true : "true",
       )
     if (n.t === "a") wanted.set("href", "#")
-    for (const [k, v] of n.a ?? []) wanted.set(k, v)
+    for (const [k, v] of n.a ?? []) if (k !== "style") wanted.set(k, v)
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c

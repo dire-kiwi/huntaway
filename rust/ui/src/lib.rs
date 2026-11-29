@@ -37,6 +37,7 @@ pub mod extras;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+pub mod lanes;
 pub mod learning;
 pub mod live;
 pub mod model;

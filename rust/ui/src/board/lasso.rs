@@ -8,6 +8,10 @@ use gpui::{
 };
 use huntaway_widgets::theme::{self, alpha};
 
+use huntaway_a11y::{A11yExt as _, Node, Role};
+use huntaway_widgets::Icon;
+use huntaway_widgets::controls::Button;
+
 use super::TaskBoard;
 use crate::app::AppState;
 use crate::parts::icon;
@@ -47,18 +51,35 @@ pub fn lasso_path(b: &TaskBoard) -> Option<AnyElement> {
             .absolute()
             .top_0()
             .left_0()
-            .size_full(),
+            .size_full()
+            .a11y(Node::new(Role::Generic).attr("data-lasso", "")),
         )
         .priority(6)
         .into_any_element(),
     )
 }
 
-/// Over the board's foot while tasks are picked (`SelectionBar`). HOOK(G2.3): its Pen button.
-pub fn selection_bar(count: usize, narrow: bool, app: Entity<AppState>) -> Option<AnyElement> {
+/// Over the board's foot while tasks are picked (`SelectionBar`): how many, the Pen button that puts them in a pen
+/// (where they can be), and the button that lets them go.
+pub fn selection_bar(
+    count: usize,
+    narrow: bool,
+    app: Entity<AppState>,
+    cx: &gpui::App,
+) -> Option<AnyElement> {
     if count == 0 {
         return None;
     }
+    let pen = app.read(cx).extras.clone().filter(|e| {
+        let picked: Vec<String> = app.read(cx).picked.iter().cloned().collect();
+        picked.iter().any(|id| {
+            e.read(cx)
+                .board
+                .tasks
+                .get(id)
+                .is_some_and(|t| !crate::pens::pen_items(e, t, &picked, "", cx).is_empty())
+        })
+    });
     Some(
         div()
             .absolute()
@@ -88,9 +109,26 @@ pub fn selection_bar(count: usize, narrow: bool, app: Entity<AppState>) -> Optio
                                 if count == 1 { "" } else { "s" }
                             ))),
                     )
+                    .when_some(pen, |d, e| {
+                        d.child(
+                            Button::new("pen-picked")
+                                .primary()
+                                .small()
+                                .icon(Icon::Fence, 13.)
+                                .label("Pen")
+                                .title("Put the picked tasks in a pen, or take them out")
+                                .on_click(move |ev, window, cx| {
+                                    let at = ev.position();
+                                    crate::pens::open_picked_pen_menu(&e, at, window, cx)
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .id("clear-picked")
+                            .child(huntaway_a11y::open(
+                                Node::new(Role::Button).title("Let go of the picked tasks (Esc)"),
+                            ))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -105,6 +143,11 @@ pub fn selection_bar(count: usize, narrow: bool, app: Entity<AppState>) -> Optio
                             .on_click(move |_, _, cx| {
                                 app.update(cx, |a, cx| a.set_picked([], cx));
                             }),
+                    )
+                    .a11y(
+                        Node::new(Role::Toolbar)
+                            .name("Picked tasks")
+                            .attr("data-selection-bar", ""),
                     ),
             )
             .into_any_element(),
