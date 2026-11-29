@@ -216,6 +216,8 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
+    /// Its accessible name (`aria-label`), where no label round it names it.
+    label: Option<SharedString>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -301,6 +303,7 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
+            label: None,
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -331,6 +334,11 @@ impl TextInput {
     }
     pub fn with_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+    /// Its accessible name, as an `aria-label` gives a React field.
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
         self
     }
     pub fn with_style(mut self, style: InputStyle) -> Self {
@@ -1548,6 +1556,9 @@ impl TextInput {
         });
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
+        }
+        if let Some(label) = &self.label {
+            node = node.name(label.clone());
         }
         node
     }

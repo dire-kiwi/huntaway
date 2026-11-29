@@ -308,6 +308,11 @@ impl ConfirmModal {
         }
     }
 
+    /// `max-w-lg` (512) and the like, for a body that needs the room.
+    pub fn wide(mut self, max_width: f32) -> Self {
+        self.max_width = max_width;
+        self
+    }
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self

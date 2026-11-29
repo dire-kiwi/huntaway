@@ -294,10 +294,34 @@ export function make_mirror(pull, request, draw) {
     },
     { passive: false },
   )
+  // A task dragged the HTML5 way (a script's DragEvents carrying "text/task-id", as the React board's cards are
+  // dragged): GPUI's cards are dragged with the pointer, so a drop of one on the mirror is made as that drag, from the
+  // task's card to the drop's point (the target's centre when the event has none), and the rest of it is left out.
+  const taskOf = (e) => (e.dataTransfer?.types.includes("text/task-id") ? e.dataTransfer.getData("text/task-id") : "")
+  const pointer = (type, x, y, buttons) =>
+    canvas()?.dispatchEvent(
+      new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons }),
+    )
+  const dragTask = (id, e) => {
+    const src = [...root.querySelectorAll("[data-task]")].find((el) => el.getAttribute("data-task") === id)
+    if (!src) return
+    const from = src.getBoundingClientRect()
+    const box = e.target.getBoundingClientRect()
+    const [x0, y0] = [from.left + Math.min(20, from.width / 2), from.top + from.height / 2]
+    const [x1, y1] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [box.left + box.width / 2, box.top + box.height / 2]
+    pointer("pointermove", x0, y0, 0)
+    pointer("pointerdown", x0, y0, 1)
+    for (let i = 1; i <= 8; i++) pointer("pointermove", x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8, 1)
+    pointer("pointerup", x1, y1, 0)
+    settle()
+  }
+  for (const type of ["dragstart", "dragend"]) root.addEventListener(type, (e) => taskOf(e) && e.preventDefault())
   for (const type of ["dragenter", "dragover", "dragleave", "drop"])
     root.addEventListener(type, (e) => {
       if (type === "dragover" || type === "drop") e.preventDefault()
-      send(e)
+      const task = taskOf(e)
+      if (!task) send(e)
+      else if (type === "drop") dragTask(task, e)
     })
   const keys = (e) => {
     const r = recOf(e.target)

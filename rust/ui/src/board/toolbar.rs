@@ -1245,7 +1245,80 @@ pub fn filter_bar(
         .children(row)
 }
 
+/// The reminder presets from `now` (ms), each with the time it sets (ui/reminders.ts's `reminderPresets`). The
+/// mornings are this page's 9:00.
+pub fn reminder_presets(now: i64) -> [(&'static str, i64); 4] {
+    use chrono::{Datelike, Local, TimeZone};
+    let local = Local
+        .timestamp_millis_opt(now)
+        .single()
+        .unwrap_or_else(Local::now);
+    let morning = |days: i64| {
+        let d = local.date_naive() + chrono::Duration::days(days);
+        d.and_hms_opt(9, 0, 0)
+            .and_then(|n| Local.from_local_datetime(&n).earliest())
+            .map_or(now + days * 86_400_000, |t| t.timestamp_millis())
+    };
+    // To the next Monday: 1 to 7 days on.
+    let weekday = i64::from(local.weekday().num_days_from_monday());
+    let to_monday = 7 - weekday;
+    [
+        ("In 1 hour", now + 3_600_000),
+        ("In 3 hours", now + 3 * 3_600_000),
+        ("Tomorrow at 9:00", morning(1)),
+        ("Next Monday at 9:00", morning(to_monday)),
+    ]
+}
+
 impl TaskBoard {
+    /// A card menu's Remind me (task/Reminders.tsx's `reminderMenu`): the presets, At…, and Clear reminder when it has
+    /// one.
+    pub fn reminder_menu(
+        &mut self,
+        task: &model::HTask,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> huntaway_widgets::menu::MenuItem {
+        use huntaway_widgets::menu::MenuItem;
+        let now = self.app.read(cx).now();
+        let view = cx.entity();
+        let mut items: Vec<MenuItem> = reminder_presets(now)
+            .into_iter()
+            .map(|(label, at)| {
+                let (view, task) = (view.clone(), task.clone());
+                MenuItem::new(label).on_select(move |_, cx| {
+                    let t = task.clone();
+                    view.update(cx, |b, cx| {
+                        b.save_marks(&t, serde_json::json!({"remind_at": model::iso_of(at)}), cx)
+                    })
+                })
+            })
+            .collect();
+        {
+            let (view, task) = (view.clone(), task.clone());
+            items.push(MenuItem::new("At…").on_select(move |window, cx| {
+                let t = task.clone();
+                view.update(cx, |b, cx| b.pick_reminder(&t, window, cx))
+            }));
+        }
+        if task.remind_at.is_some() {
+            let (view, task) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Clear reminder")
+                    .divider()
+                    .on_select(move |_, cx| {
+                        let t = task.clone();
+                        view.update(cx, |b, cx| {
+                            b.save_marks(&t, serde_json::json!({"remind_at": null}), cx)
+                        })
+                    }),
+            );
+        }
+        MenuItem::new("Remind me")
+            .checked(task.remind_at.is_some())
+            .submenu(items)
+    }
+
     /// A task dropped on the Reminders bin: when to be reminded about it (`reminderItems`' presets).
     pub fn ask_reminder(
         &mut self,
@@ -1258,31 +1331,19 @@ impl TaskBoard {
         let Some(task) = self.app.read(cx).board.tasks.get(id).cloned() else {
             return;
         };
-        let day = 86_400_000;
-        let morning = |days: i64| (now.div_euclid(day) + days) * day + 9 * 3_600_000;
-        let weekday = (now.div_euclid(day) + 4).rem_euclid(7); // 0 is Sunday.
-        let to_monday = match (8 - weekday) % 7 {
-            0 => 7,
-            n => n,
-        };
         let view = cx.entity();
-        let items = [
-            ("In 1 hour", now + 3_600_000),
-            ("In 3 hours", now + 3 * 3_600_000),
-            ("Tomorrow at 9:00", morning(1)),
-            ("Next Monday at 9:00", morning(to_monday)),
-        ]
-        .into_iter()
-        .map(|(label, at)| {
-            let (view, task) = (view.clone(), task.clone());
-            huntaway_widgets::menu::MenuItem::new(label).on_select(move |_, cx| {
-                let t = task.clone();
-                view.update(cx, |b, cx| {
-                    b.save_marks(&t, serde_json::json!({"remind_at": model::iso_of(at)}), cx)
+        let items = reminder_presets(now)
+            .into_iter()
+            .map(|(label, at)| {
+                let (view, task) = (view.clone(), task.clone());
+                huntaway_widgets::menu::MenuItem::new(label).on_select(move |_, cx| {
+                    let t = task.clone();
+                    view.update(cx, |b, cx| {
+                        b.save_marks(&t, serde_json::json!({"remind_at": model::iso_of(at)}), cx)
+                    })
                 })
             })
-        })
-        .collect();
+            .collect();
         self.show_menu(at, Some("Remind me about it".into()), items, window, cx);
     }
 }

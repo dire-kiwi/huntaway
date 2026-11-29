@@ -462,6 +462,17 @@ pub fn card_label(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyE
     )
 }
 
+/// The card menu's Pen submenu for `task` (Pens.tsx's `penMenu`): its pens, New pen…, Out of its pen; for the picked
+/// tasks when `task` is one of them. HOOK(G2.3, the pens' card menu): empty until it's built.
+pub fn card_menu(
+    _this: &Entity<Extras>,
+    _task: &crate::model::HTask,
+    _picked: &[String],
+    _cx: &App,
+) -> Vec<huntaway_widgets::menu::MenuItem> {
+    vec![]
+}
+
 /// The pen being named: a new one, or `renaming` one.
 pub struct Naming {
     pub renaming: Option<PenTab>,

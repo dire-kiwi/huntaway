@@ -13,6 +13,7 @@
 
 pub mod card;
 pub mod column;
+pub mod dialogs;
 pub mod lasso;
 pub mod list;
 pub mod toolbar;
@@ -101,6 +102,8 @@ pub struct TaskBoard {
     pub drop_err: Option<String>,
     pub lasso: Option<Lasso>,
     pub confirm: Option<Entity<ConfirmModal>>,
+    /// A card menu's dialog: a reminder's time, a title, another project (dialogs.rs).
+    pub dialog: Option<gpui::AnyView>,
     /// Where each card was drawn (`card:<id>`) and each column (`column:<status>`).
     pub places: Places,
     focus: FocusHandle,
@@ -171,6 +174,7 @@ impl TaskBoard {
             drop_err: None,
             lasso: None,
             confirm: None,
+            dialog: None,
             places: Places::default(),
             focus: cx.focus_handle(),
             _subscriptions: subs,
@@ -779,7 +783,7 @@ impl TaskBoard {
         cx.spawn(async move |this, cx| {
             if let Err(e) = client.save_marks(&host, &id, patch).await {
                 let _ = this.update(cx, |b, cx| {
-                    b.drop_err = Some(crate::app::error_text(&e));
+                    b.drop_err = crate::task::model::error_text(&e);
                     cx.notify();
                 });
             }
@@ -918,6 +922,37 @@ impl TaskBoard {
         } else {
             (key, vec![MenuItem::new("Move to").submenu(moves), star])
         };
+        // Its reminder, its pen, its title, another project (taskBoard/Menus.tsx's order).
+        items.push(self.reminder_menu(&task, window, cx));
+        if let Some(e) = self.extras(cx) {
+            let picked: Vec<String> = self.app.read(cx).picked.iter().cloned().collect();
+            let pen = crate::pens::card_menu(&e, &task, &picked, cx);
+            if !pen.is_empty() {
+                items.push(
+                    MenuItem::new("Pen")
+                        .checked(task.pen_id.is_some())
+                        .submenu(pen),
+                );
+            }
+        }
+        {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Set title…")
+                    .divider()
+                    .on_select(move |window, cx| {
+                        let t = t.clone();
+                        view.update(cx, |b, cx| b.open_title(t, window, cx))
+                    }),
+            );
+        }
+        if dialogs::movable(&task) {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(MenuItem::new("Move to project…").on_select(move |_, cx| {
+                let t = t.clone();
+                view.update(cx, |b, cx| b.open_move(t, cx))
+            }));
+        }
         // The tasks made from its prompt, compared (R7.14).
         let siblings = crate::sets::fanout_of(self.app.read(cx).board.tasks.values(), &task).len();
         if siblings > 1 {
@@ -927,7 +962,88 @@ impl TaskBoard {
                     .on_select(move |_, cx| app.read(cx).router.open_compare(&id)),
             );
         }
+        // The assistant lasts: it can't be deleted.
+        if !model::is_assistants(&task) {
+            let (view, t) = (view.clone(), task.clone());
+            items.push(
+                MenuItem::new("Delete…")
+                    .divider()
+                    .danger()
+                    .on_select(move |_, cx| {
+                        let t = t.clone();
+                        view.update(cx, |b, cx| b.open_delete(t, cx))
+                    }),
+            );
+        }
         self.show_menu(at, Some(title.into()), items, window, cx);
+    }
+
+    fn close_dialog(&mut self, cx: &mut Context<Self>) {
+        self.dialog = None;
+        cx.notify();
+    }
+
+    /// A card menu's Remind me → At…: the time and what for.
+    pub fn pick_reminder(&mut self, task: &HTask, window: &mut Window, cx: &mut Context<Self>) {
+        let (client, now) = (self.app.read(cx).client.clone(), self.app.read(cx).now());
+        let view = cx.entity();
+        let task = task.clone();
+        let d = cx.new(|cx| {
+            dialogs::ReminderDialog::new(
+                task,
+                client,
+                now,
+                move |_, cx| view.update(cx, |b, cx| b.close_dialog(cx)),
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Set title….
+    pub fn open_title(&mut self, task: HTask, window: &mut Window, cx: &mut Context<Self>) {
+        let client = self.app.read(cx).client.clone();
+        let view = cx.entity();
+        let d = cx.new(|cx| {
+            dialogs::TitleDialog::new(
+                task,
+                client,
+                move |_, cx| view.update(cx, |b, cx| b.close_dialog(cx)),
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Move to project….
+    pub fn open_move(&mut self, task: HTask, cx: &mut Context<Self>) {
+        let app = self.app.clone();
+        let view = cx.entity();
+        let d = cx.new(|_| {
+            dialogs::MoveTaskDialog::new(task, app, move |_, cx| {
+                view.update(cx, |b, cx| b.close_dialog(cx))
+            })
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+
+    /// A card menu's Delete…: asked, then deleted, closing what showed it over the board.
+    pub fn open_delete(&mut self, task: HTask, cx: &mut Context<Self>) {
+        let view = cx.entity();
+        let modal = dialogs::delete_dialog(
+            &task,
+            &self.app,
+            dialogs::Leave::Board,
+            move |_, cx| view.update(cx, |b, cx| b.close_confirm(cx)),
+            cx,
+        );
+        self.confirm = Some(modal);
+        cx.notify();
     }
 
     /// The Sort button's menu (`SortMenu`).
@@ -1456,6 +1572,7 @@ impl Render for TaskBoard {
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
             .children(confirm)
+            .children(self.dialog.clone())
             .children(extra_overlays)
     }
 }
