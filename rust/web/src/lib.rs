@@ -15,6 +15,9 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
+//! - `page=thread&task=<id or key>[&still=1][&scrollbars=0]`: a task's thread on `server` (huntaway-ui's `ThreadView`),
+//!   the page `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2); `scrollbars=0` as headless
+//!   Chromium draws the React page, without them.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -86,6 +89,15 @@ pub fn start() {
                         huntaway_widgets::gallery::Gallery::new(open, window, cx)
                     });
                 });
+            return;
+        }
+        Some("thread") => {
+            let task = param("task").unwrap_or_default();
+            let still = param("still").is_some();
+            let scrollbar = param("scrollbars").as_deref() != Some("0");
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(Assets)
+                .run(move |cx| thread_page(cx, server, token, store, task, still, scrollbar));
             return;
         }
         Some("token") => {
@@ -241,6 +253,38 @@ fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
             }
             cx.activate(true);
         });
+}
+
+/// `?page=thread&task=<id or key>`: a task's thread (huntaway-ui's `ThreadView`) filling the page, on the server of
+/// `?server=`, to compare with the thread pane of the React task page (`/t/<key>`, its `[data-autoscroll]`). `still`:
+/// the spinner and the running dot stand still, as the React page's animations do in a screenshot; `scrollbar`: the
+/// thin scrollbar drawn (headless Chromium hides the React page's).
+fn thread_page(
+    cx: &mut gpui::App,
+    server: Option<String>,
+    token: Option<String>,
+    store: Store,
+    task: String,
+    still: bool,
+    scrollbar: bool,
+) {
+    if let Err(e) = huntaway_markdown::load_fonts(cx) {
+        log::error!("failed to load the fonts: {e:#}");
+    }
+    huntaway_markdown::init(cx);
+    huntaway_widgets::set_reduced_motion(still);
+    let Some(url) = server else {
+        web_sys::console::error_1(&"?page=thread needs ?server=".into());
+        return;
+    };
+    let client = huntaway_ui::live::connect(cx, url, token);
+    auth::start(&client, &store);
+    huntaway_ui::open_window(cx, move |_, cx| {
+        let mut view = huntaway_ui::ThreadView::new(client, &task, cx);
+        view.on_drawn(mark_drawn);
+        view.scrollbar = scrollbar;
+        view
+    });
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

@@ -12,11 +12,13 @@ use gpui::{
 pub mod board;
 pub mod data;
 pub mod live;
+pub mod thread;
 pub mod token;
 mod vertical;
 
 pub use board::BoardView;
 pub use huntaway_widgets::theme;
+pub use thread::ThreadView;
 pub use token::TokenScreen;
 
 /// The demo board (`scripts/test-server.sh --demo`): `board.watch`'s snapshot and `plugins.list`.
