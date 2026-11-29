@@ -68,7 +68,7 @@ pub struct InitLine {
     pub plugins: Option<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CompactMetadata {
     #[serde(
         default,

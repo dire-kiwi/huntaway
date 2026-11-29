@@ -15,14 +15,19 @@
 //!   root builds it.
 
 pub mod about;
+pub mod assistant_area;
 pub mod board;
 pub mod board_links;
+pub mod flow_area;
 pub mod git_area;
 pub mod http;
 pub mod lifecycle;
+pub mod plugins_area;
 pub mod profiles;
 pub mod rpc;
 pub mod runs_area;
 pub mod seed;
 pub mod settings;
+pub mod spaces_relay;
+pub mod telemetry_cli;
 pub mod ui;

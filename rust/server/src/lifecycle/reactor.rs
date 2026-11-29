@@ -6,21 +6,27 @@
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
-//! `Terminals::kill_all`); and after a run's end, its automations' step (R7.3, `Routines.runEnded`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
-//! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
-//! `match` below names each).
+//! `Terminals::kill_all`); 4.8's restacks (a run's end, a task merged, `RestackAsk` to `MergeTargets`) and GitHub's
+//! stacks (a pull request set); R5.4's reviews (`ReviewFinished`, `ReviewDue`, `PromptStarted`, a task entering In
+//! review) and R5.5's merge targets, merge queue and stack threads (the flow area's, in the TypeScript's order); after
+//! a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or
+//! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7). The rest
+//! joins with its area: workflows, status scripts, temp folders (`TaskTmp`), telemetry (the `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
+use huntaway_board::tasks::checks::merged;
 use huntaway_machine::terminal::Terminals;
-use huntaway_platform::changes::{Change, NoteLevel};
+use huntaway_platform::changes::{Actor, Change, NoteLevel};
+use huntaway_protocol::contracts::TaskKind;
 use huntaway_protocol::domain::Status;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
 use huntaway_threads::threads::Threads;
 use tokio::task::JoinHandle;
 
+use crate::flow_area::FlowArea;
 use crate::git_area::GitArea;
 use crate::runs_area::RunsArea;
 
@@ -35,6 +41,8 @@ pub struct Reactor {
     pub terminals: Option<Arc<Terminals>>,
     /// R4.2: the permission prompts a change settles.
     pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
+    /// R5.4, R5.5: reviews, summaries, merges and stacks.
+    pub flow: Option<Arc<FlowArea>>,
     /// R7.3: the automations a run's end charges, and the routine threads that report.
     pub automations: Option<Arc<huntaway_flow::automations::Automations>>,
 }
@@ -49,6 +57,7 @@ impl Reactor {
             git: None,
             terminals: None,
             permissions: None,
+            flow: None,
             automations: None,
         }
     }
@@ -128,6 +137,10 @@ pub fn permissions_changed(
 
 /// One change, as `Reactor.handle` does what this host has of it.
 pub async fn handle(r: &Reactor, change: Change) {
+    // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written after a pause.
+    if let (Some(runs), Change::TaskChanged { .. }) = (&r.runs, &change) {
+        runs.stack_titles.changed(&change).await;
+    }
     match change {
         // A run's end (docs/plan/07-agents.md, When a run ends): its task's column, under its lock, then what follows
         // as for any change of the task (the `TaskChanged` it offers).
@@ -148,7 +161,7 @@ pub async fn handle(r: &Reactor, change: Change) {
                     .await;
             }
             // 6.5 (R7.3): after `RunEnds`, the automation runs it took the messages of record its cost, and a routine
-            // thread's run reports (`Routines.runEnded`). 4.8's restack after a run comes with R5.5.
+            // thread's run reports (`Routines.runEnded`).
             if let Some(automations) = &r.automations
                 && let Err(e) = automations.run_ended(&run, &exit, &error_tail)
             {
@@ -163,12 +176,14 @@ pub async fn handle(r: &Reactor, change: Change) {
                 // 4.5: the pull request its agent may have opened, looked up in the background (a task with a branch
                 // and none; `PullRequests.find` skips the rest).
                 git.github.pull_requests.find_later(&task);
+                // 4.8: a restack its agent (or a reviewer) held off is done now that none is in its worktree.
+                git.restack.after_run(&task).await;
             }
         }
         Change::TaskChanged {
             before,
             after,
-            cause: _,
+            cause,
             notes,
         } => {
             let Some(task) = after.as_deref().or(before.as_deref()) else {
@@ -197,6 +212,25 @@ pub async fn handle(r: &Reactor, change: Change) {
                     }
                 }
             }
+            // 4.8: merged, the stack levels on it are marked to restack onto where it went (before the merge queue is
+            // looked at, so a level waiting in Ready for merge waits for its restack) and restacked in the background.
+            if let (Some(a), Some(git)) = (&after, &r.git)
+                && merged(a)
+                && !before.as_deref().is_some_and(merged)
+            {
+                git.restack.reconcile_dependants(a).await;
+            }
+            if let Some(flow) = &r.flow {
+                // 4.8: closed without being merged, what merges into it is held; a new target's branch follows it.
+                flow.targets
+                    .task_changed(before.as_deref(), after.as_deref())
+                    .await;
+                // 4.7: a replaced approval settled, the approval card once its summary run ended, and the merge queue
+                // moved on.
+                flow.merges
+                    .task_changed(before.as_deref(), after.as_deref())
+                    .await;
+            }
             // Done: the tasks stacked on it keep where they took its branch up to (4.1).
             if let (Some(after), Some(git)) = (&after, &r.git)
                 && moved
@@ -204,14 +238,132 @@ pub async fn handle(r: &Reactor, change: Change) {
             {
                 git.base.keep_starts(&after.id).await;
             }
+            // 4.8: a pull request set (or changed): linked into a stack on GitHub with the one below, in the background.
+            if let (Some(a), Some(git)) = (&after, &r.git)
+                && a.pr_url.is_some()
+                && before.as_ref().map(|b| &b.pr_url) != Some(&a.pr_url)
+            {
+                git.github.stacks.link(&a.id);
+            }
+            // 4.6: a task that entered In review (or whose run ended there) is reviewed, if a review is due. Not one the
+            // board moved on from In progress, where it was reviewed (HE-66): that review is over, passed or not, and one
+            // that failed or was stopped would only start again.
+            if let (Some(a), Some(flow)) = (&after, &r.flow) {
+                let ended = before.as_ref().is_some_and(|b| b.running) && !a.running;
+                let reviewed = cause == Actor::Board
+                    && before
+                        .as_ref()
+                        .is_some_and(|b| b.status == Status::InProgress && !b.running);
+                if a.kind == TaskKind::Task
+                    && a.status == Status::InReview
+                    && ((moved && !reviewed) || ended)
+                {
+                    flow.reviews.reconcile(&a.id).await;
+                }
+            }
+            if let Some(flow) = &r.flow {
+                // HE-105: the stack threads stay with their stacks, under each one's bottom; one with no stack left
+                // goes, its runs stopped first (`TaskDeletion.delete`, its branch kept).
+                for id in flow
+                    .stack_threads
+                    .settle(before.as_deref(), after.as_deref())
+                    .await
+                {
+                    if let Some(runs) = &r.runs {
+                        let _ = runs.runs.abort(&id).await;
+                    }
+                    if let Err(e) = r.areas.tasks_delete(&id, false, &Actor::Board).await {
+                        tracing::debug!(
+                            module = "reactor",
+                            "task={id} deleting a stack thread: {e:?}"
+                        );
+                    }
+                }
+            }
+            if let Some(runs) = &r.runs {
+                match (&before, &after) {
+                    // What a deleted task's agents left running, such as a dev server its run's end left (HA-409).
+                    (Some(gone), None) if gone.kind == TaskKind::Task => {
+                        runs.dev_servers.stop_left(&gone.id, "it's being deleted");
+                    }
+                    (_, Some(a)) => {
+                        // Done with no agent left in it, what its agents left running stops (HA-409).
+                        let done_now =
+                            a.kind == TaskKind::Task && a.status == Status::Done && !a.running;
+                        if done_now && (moved || before.as_ref().is_some_and(|b| b.running)) {
+                            runs.dev_servers.stop_left(&a.id, "it's done");
+                        }
+                        // An unpinned title catches up with what was said since.
+                        if before.as_ref().is_some_and(|b| b.title_pinned) && !a.title_pinned {
+                            runs.titles.refresh_later(&a.id);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            // 6.9: telemetry's `task_status`.
+            if let (Some(before), Some(after), Some(t)) = (&before, &after, r.areas.db.telemetry())
+                && moved
+            {
+                use erased::Wire;
+                t.task_event(
+                    &after.id,
+                    huntaway_platform::telemetry::row(serde_json::json!({
+                        "event": "task_status",
+                        "kind": after.kind.wire(),
+                        "status": after.status.wire(),
+                        "outcome": after.resolution.as_ref().map(Wire::wire).unwrap_or_default(),
+                        "attrs": {"from": before.status.wire()},
+                    })),
+                );
+            }
         }
-        // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).
-        Change::RestackAsk { .. }
-        | Change::ReviewFinished { .. }
-        | Change::ReviewDue { .. }
-        | Change::WorkflowWorkDone { .. }
-        | Change::WorkflowRunSettled { .. }
-        | Change::PromptStarted { .. } => {}
+        // 4.8: the board couldn't restack a level: its agent is asked to.
+        Change::RestackAsk { task, text, reason } => {
+            if let Some(flow) = &r.flow {
+                flow.targets.ask_to_restack(&task, &text, &reason).await;
+            }
+        }
+        // 4.6: a reviewer's (or summarizer's) run ended: its part of the review, and once every part has, the review's
+        // outcome (a round of fixes, the task left for the user, or summaries). A workflow step's is R7.4's.
+        Change::ReviewFinished {
+            thread,
+            run,
+            outcome,
+            attention,
+        } => {
+            if let Some(flow) = &r.flow
+                && let Err(e) = flow
+                    .reviews
+                    .finished(
+                        &thread,
+                        &run,
+                        &huntaway_flow::review::reviews::outcome_of(&outcome),
+                        attention.as_deref(),
+                    )
+                    .await
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "thread={thread} a review's part ending: {e:?}"
+                );
+            }
+        }
+        // 4.6: a task's agent finished with a review due, the task left in In progress for it (HE-66).
+        Change::ReviewDue { task } => {
+            if let Some(flow) = &r.flow {
+                flow.reviews.held(&task).await;
+            }
+        }
+        // 4.6: the agent is changing the work under review: its review and summaries in progress stop (a workflow's
+        // runs with R7.4).
+        Change::PromptStarted { task, .. } => {
+            if let Some(flow) = &r.flow {
+                flow.reviews.supersede(&task).await;
+            }
+        }
+        // Workflows (R7.4).
+        Change::WorkflowWorkDone { .. } | Change::WorkflowRunSettled { .. } => {}
         // R5.3: a project's preview template changed: its tasks' previews of their pull requests follow it.
         Change::ProjectChanged { before, after } => {
             if let Some(git) = &r.git
@@ -230,10 +382,24 @@ pub async fn handle(r: &Reactor, change: Change) {
     }
 }
 
+/// A contract value as its wire text (`"in_progress"`).
+mod erased {
+    pub trait Wire {
+        fn wire(&self) -> String;
+    }
+    impl<T: serde::Serialize> Wire for T {
+        fn wire(&self) -> String {
+            match serde_json::to_value(self) {
+                Ok(serde_json::Value::String(s)) => s,
+                _ => String::new(),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use huntaway_platform::changes::Actor;
 
     #[tokio::test]
     async fn handles_every_change_offered_and_idle_waits_for_them() {

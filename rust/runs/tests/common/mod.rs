@@ -3,6 +3,8 @@
 //! process behind it, the built ia-shim, and a line handler that hands the test each line.
 #![allow(dead_code)]
 
+pub mod board;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

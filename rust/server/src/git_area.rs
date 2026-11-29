@@ -25,8 +25,10 @@ use huntaway_git::github::merged_watcher::MergedWatcher;
 use huntaway_git::github::pr_watch::PrWatch;
 use huntaway_git::github::pull_requests::PullRequests;
 use huntaway_git::github::repos::GithubRepos;
+use huntaway_git::github::stacks::{GhStacks, GitHubAccessStacked};
 use huntaway_git::github_access::BoxFut;
 use huntaway_git::relocation::Relocation;
+use huntaway_git::restack::Restack;
 use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
@@ -156,6 +158,8 @@ pub struct GitHub {
     pub pull_requests: Arc<PullRequests>,
     pub merged: Arc<MergedWatcher>,
     pub repos: Arc<GithubRepos>,
+    /// 4.8: GitHub's stacked pull requests (R5.5).
+    pub stacks: Arc<GhStacks>,
 }
 
 /// The git area's services.
@@ -172,6 +176,8 @@ pub struct GitArea {
     pub fanout: Arc<huntaway_git::fanout::Fanout>,
     /// R7.14: changing a project's folder (`projects.update` with a new `repo_path`).
     pub relocation: Arc<Relocation>,
+    /// 4.8: stack levels restacked once the level below merged (R5.5).
+    pub restack: Arc<Restack>,
 }
 
 impl GitArea {
@@ -199,6 +205,17 @@ impl GitArea {
         ));
         let worktrees = Worktrees::new(base.clone(), KeyedLock::new());
         let prs = Arc::new(PrWatch::new(gh.clone(), base.clone()));
+        // 4.8: GitHub's stacks, and the restack, which reaches them through the stacked access (`GitHubAccessStacked`).
+        let stacks = GhStacks::new(gh.clone(), base.clone(), areas.clone());
+        let restack = Restack::new(
+            base.clone(),
+            worktrees.clone(),
+            areas.clone(),
+            Arc::new(GitHubAccessStacked {
+                live: GitHubAccessLive { gh: gh.clone() },
+                stacks: stacks.clone(),
+            }),
+        );
         let github = GitHub {
             pull_requests: Arc::new(PullRequests::new(gh.clone(), base.clone(), areas.clone())),
             // Whether its agent runs: the task's `running` column until `main.rs` gives it the runs area's.
@@ -217,6 +234,7 @@ impl GitArea {
                 areas.clone(),
                 &home,
             )),
+            stacks,
             prs,
             gh,
         };
@@ -259,6 +277,7 @@ impl GitArea {
             base,
             worktrees,
             checkpoints,
+            restack,
         }
     }
 }

@@ -482,3 +482,33 @@ fn keys_the_field_leaves_reach_the_dialog(cx: &mut TestAppContext) {
         vec!["submit", "close"]
     );
 }
+
+#[test]
+fn a_code_box_indents_as_the_quiz_card_does() {
+    use crate::indented;
+    // At the caret: two spaces.
+    assert_eq!(indented("ab", 1, 1, false), Some(("a  b".into(), 3, 3)));
+    // The selected lines, and back.
+    let (t, s, e) = indented("a\nb", 0, 3, false).unwrap();
+    assert_eq!((t.as_str(), s, e), ("  a\n  b", 2, 7));
+    let (t, s, e) = indented(&t, s, e, true).unwrap();
+    assert_eq!((t.as_str(), s, e), ("a\nb", 0, 3));
+    // A tab, or one or two spaces, off.
+    assert_eq!(indented("\tx", 1, 1, true).unwrap().0, "x");
+    assert_eq!(indented(" x", 1, 1, true).unwrap().0, "x");
+}
+
+#[gpui::test]
+fn tab_indents_a_code_box(cx: &mut TestAppContext) {
+    let (input, cx, _) = open(cx, |w, cx| TextArea::new(w, cx).with_tab_indent(true));
+    cx.simulate_input("a");
+    cx.simulate_keystrokes("tab");
+    assert_eq!(text(&input, cx), "a  ");
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(text(&input, cx), "a  ");
+    input.update(cx, |i, cx| i.select(Selection::new(0, 3), cx));
+    cx.simulate_keystrokes("tab");
+    assert_eq!(text(&input, cx), "  a  ");
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(text(&input, cx), "a  ");
+}

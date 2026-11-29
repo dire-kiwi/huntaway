@@ -5,12 +5,14 @@
 //! columns), then launching it, a task per thread that prepares its folder, starts its shim and hands it to the
 //! follower. A stop while it is being prepared gives that up.
 //!
-//! Not here, with the areas they need: the usage limits' switch to another config and their wait when a config runs
-//! out (`Usage`, R3.6: only a task already waiting for a reset keeps waiting), the title refreshed after the user's
-//! message and written for a task created with only a description (`Titles`, R3.6: such a task starts with its
-//! placeholder title), the output styles' listing (`AgentTools.taskSkills`, R7.2: a style is taken as it is named),
-//! telemetry's `run_start` (6.9), the assistant's routines' reports (6.7), the stop of a run's background shells
-//! (`stopBackground`, R3.7) and `waitForReset` (`tasks.waitForLimit`, R3.6).
+//! The usage gate (`usageGate`, R3.6): a task waiting for its config's reset waits on; a config out of usage moves a
+//! task that hasn't started to another of its configs with room (`limit_switch`) or makes it wait for the reset
+//! (`limit_wait`), as the profile says; `waitForReset` is "Carry on then" (`tasks.waitForLimit`). Titles (R3.6): the
+//! user's prompt that may say something new refreshes the title, and a task created with only a description has its
+//! title written before it starts. The banner's Stop of the background shells is `stop_background` (R3.7).
+//!
+//! Not here, with the areas they need: the output styles' listing (`AgentTools.taskSkills`, R7.2: a style is taken as
+//! it is named), telemetry's `run_start` (6.9), the assistant's routines' reports (6.7).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
@@ -287,6 +289,12 @@ pub struct RunsParts {
     pub requests: Arc<AgentRequests>,
     pub background: Arc<dyn Background>,
     pub recovery: Arc<Recovery>,
+    /// The configs' usage, for the usage gate (`Usage.outUntil`): none in tests that leave it out.
+    pub usage: Option<Arc<huntaway_board::usage::Usages>>,
+    /// Task titles: none in tests that leave them out (a described task then starts with its placeholder title).
+    pub titles: Option<Arc<huntaway_agents::titles::Titles>>,
+    /// The context meter, which `/new` clears.
+    pub meter: Option<Arc<huntaway_agents::context_meter::ContextMeter>>,
 }
 
 pub struct Runs {
@@ -322,6 +330,11 @@ impl Runs {
 
     pub fn requests(&self) -> &Arc<AgentRequests> {
         &self.p.requests
+    }
+
+    /// What a launch reads (the reviews and summaries read a thread's config with it).
+    pub fn facts(&self) -> &Arc<LaunchFacts> {
+        &self.p.facts
     }
 
     fn load(&self, id: &str) -> R<Task> {
@@ -435,9 +448,28 @@ impl Runs {
             .repo
             .set_phase(&run.id, RunPhase::Running)
             .map_err(|e| LaunchEnd::Failed(e.to_string()))?;
+        // 6.9: telemetry's `run_start`.
+        if let (Some(info), Some(t)) = (&prepared.run_start, self.p.repo.db().telemetry()) {
+            t.task_event(
+                &run.task_id,
+                huntaway_platform::telemetry::row(serde_json::json!({
+                    "event": "run_start",
+                    "run_id": run.id,
+                    "kind": run.kind.as_str(),
+                    "runtime": info.runtime,
+                    "model": info.model,
+                    "effort": info.effort,
+                    "attrs": {"permission_mode": info.permission_mode, "resume": info.resume},
+                })),
+            );
+        }
         // 4.3: the conversation rollback a rewind asked for is done with (made, or for another session).
         if let Some(c) = self.p.facts.checkpoints() {
             c.rewound(&run.task_id, prepared.rewind.as_ref());
+        }
+        // 6.7: the assistant's routines' reports it started with are read, and its conversation was told its memory.
+        for f in prepared.started {
+            f();
         }
         // Preparing is over: from here a stop goes to the agent, and messages sent meanwhile go to it now.
         self.p.input.write_steers(&run.task_id);
@@ -933,24 +965,13 @@ impl Runs {
                 Ok(after)
             }
             SendDecision::Start { kind, take } => {
-                // A config that's out of usage would refuse the run: one already waiting for its reset waits on.
+                // A config that's out of usage would refuse the run: it starts on another, or waits for the reset.
                 if kind == RunKind::Prompt
                     && task.kind == TaskKind::Task
                     && !task.merging
-                    && let Some(until) = task.limit_reset_at.clone()
-                    && task.waiting
-                    && !huntaway_board::tasks::dependencies::is_reset_due(
-                        &until,
-                        chrono::Utc::now().timestamp_millis(),
-                    )
+                    && let Some(held) = self.usage_gate(&task, message, &at)?
                 {
-                    let name = self
-                        .p
-                        .facts
-                        .config(&task)
-                        .map(|c| c.name)
-                        .unwrap_or_else(|| "its config".into());
-                    return self.wait_for_limit(&task, &name, &until, message, &at);
+                    return Ok(held);
                 }
                 if plan {
                     self.db().tx(|tx| labelled(tx, &task))?;
@@ -959,6 +980,162 @@ impl Runs {
                 self.start(id, message, kind, take, None)
             }
         }
+    }
+
+    /// Before a run of `task` starts (the old `usage::before_run`): already waiting for a reset, a message joins the
+    /// queue; else with its config out of usage, a task that hasn't started moves to another config of the same agent
+    /// with room (the profile's `limit_switch`), or it waits for the reset (`limit_wait`). The task if it waits.
+    fn usage_gate(&self, task: &Task, message: Option<&Outgoing>, at: &str) -> R<Option<Task>> {
+        let now_ms = chrono::DateTime::parse_from_rfc3339(at)
+            .map(|t| t.timestamp_millis())
+            .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
+        let own = self.p.facts.config(task);
+        let name = own
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "its config".into());
+        if let Some(until) = &task.limit_reset_at
+            && task.waiting
+            && !huntaway_board::tasks::dependencies::is_reset_due(until, now_ms)
+        {
+            return self
+                .wait_for_limit(task, &name, until, message, at)
+                .map(Some);
+        }
+        let (Some(usage), Some(own)) = (&self.p.usage, own) else {
+            return Ok(None);
+        };
+        let profile = self
+            .db()
+            .read(|c| huntaway_store::rows::profile::get(c, &task.profile_id))?;
+        let Some(profile) = profile.filter(|p| p.limit_wait || p.limit_switch) else {
+            return Ok(None);
+        };
+        let Some(until) = usage.out_until(&own.id) else {
+            return Ok(None);
+        };
+        if profile.limit_switch && task.session_id.is_none() {
+            // Another of its configs with the same agent, so its model and effort still apply.
+            let others = self.db().read(|c| -> R<Vec<String>> {
+                let project = match &task.project_id {
+                    Some(p) => repo::project(c, p)?,
+                    None => None,
+                };
+                Ok(repo::configs(c, &task.profile_id, project.as_ref())?)
+            })?;
+            for other in others {
+                if other == own.id {
+                    continue;
+                }
+                let row = self
+                    .db()
+                    .read(|c| huntaway_store::rows::agent_config::get(c, &other))?;
+                let Some(row) = row.filter(|r| r.agent == own.agent) else {
+                    continue;
+                };
+                if usage.out_until(&other).is_some() {
+                    continue;
+                }
+                let after = self.db().tx(|tx| -> R<Task> {
+                    let after = write(
+                        tx,
+                        task,
+                        TaskColumns {
+                            claude_config_id: Some(Some(other.clone())),
+                            ..Default::default()
+                        },
+                        at,
+                    )?;
+                    let text = format!(
+                        "Starting on {} instead: {} is out of usage",
+                        row.name, own.name
+                    );
+                    let detail = format!("{} resets at {until}", own.name);
+                    notice_in(
+                        &self.p.threads,
+                        tx,
+                        &task.id,
+                        NoticeLevel::Info,
+                        &text,
+                        Some(&detail),
+                    )?;
+                    Ok(after)
+                })?;
+                let _ = after;
+                return Ok(None);
+            }
+        }
+        if !profile.limit_wait {
+            return Ok(None);
+        }
+        self.wait_for_limit(task, &own.name, &until, message, at)
+            .map(Some)
+    }
+
+    /// "Carry on then" (`tasks.waitForLimit`, the old `wait_for_reset`): a task whose agent ran out of usage waits in
+    /// In progress for the reset. Refused for a thread, a merge, one not out of usage, or one whose agent is running.
+    pub async fn wait_for_reset(&self, id: &str) -> R<Task> {
+        self.locked(id, || {
+            let task = self.load(id)?;
+            let conflict = |detail: &str| {
+                RunsError::Board(Fail::Error(RpcError::Conflict {
+                    reason: huntaway_protocol::contracts::ConflictReason::ChangedMeanwhile,
+                    detail: detail.into(),
+                }))
+            };
+            if task.kind != TaskKind::Task {
+                return Err(RunsError::Board(Fail::Error(RpcError::invalid(
+                    "id",
+                    "only tasks can wait for a usage limit to reset",
+                ))));
+            }
+            // Out of the merge queue's slot while it waited, another merge could start alongside it.
+            if task.merging {
+                return Err(conflict(
+                    "a merge can't wait for a usage limit to reset, as it would give up its place in the merge queue; message its agent once the limit has reset",
+                ));
+            }
+            let at = now();
+            let now_ms = chrono::DateTime::parse_from_rfc3339(&at)
+                .map(|t| t.timestamp_millis())
+                .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
+            let Some(until) = task
+                .limit_reset_at
+                .clone()
+                .filter(|u| !huntaway_board::tasks::dependencies::is_reset_due(u, now_ms))
+            else {
+                return Err(conflict(
+                    "its agent isn't out of usage (or the limit has reset already)",
+                ));
+            };
+            if self.db().read(|c| run_rows::has_active(c, id))? {
+                return Err(conflict("its agent is running"));
+            }
+            let name = self
+                .p
+                .facts
+                .config(&task)
+                .map(|c| c.name)
+                .unwrap_or_else(|| "its config".into());
+            self.wait_for_limit(&task, &name, &until, None, &at)
+        })
+        .await
+    }
+
+    /// The banner's Stop (`tasks.stopBackground`): the task's agent's background shells (or just `shell`) asked to
+    /// stop. The ids asked; `Conflict` when its agent isn't running or has no such shell.
+    pub async fn stop_background(&self, id: &str, shell: Option<&str>) -> R<Vec<String>> {
+        let conflict = |detail: String| {
+            RunsError::Board(Fail::Error(RpcError::Conflict {
+                reason: huntaway_protocol::contracts::ConflictReason::ChangedMeanwhile,
+                detail,
+            }))
+        };
+        self.load(id)?;
+        let Some(run) = self.live_run(id)? else {
+            return Err(conflict("the task's agent isn't running".into()));
+        };
+        self.p.input.stop_background(&run, shell).map_err(conflict)
     }
 
     /// A task out of usage waits in In progress, keeping `message` queued, until its config's limit resets.
@@ -1041,6 +1218,10 @@ impl Runs {
                 "The next message starts a new conversation with the agent",
                 None,
             )?;
+            if let Some(m) = &self.p.meter {
+                m.clear_in(tx, id)
+                    .map_err(|e| RunsError::Board(Fail::Defect(e.to_string())))?;
+            }
             Ok::<_, RunsError>(after)
         })?;
         self.offer(task, after.clone(), Actor::User);
@@ -1212,10 +1393,19 @@ impl Runs {
                 .locked(id, || self.send_locked(id, Some(&message)))
                 .await;
         }
-        // The user's prompt may have moved the task on, so its title follows (`Titles.refreshLater`, R3.6).
-        let _ = is_compact;
-        self.locked(id, || self.send_locked(id, Some(&message)))
-            .await
+        let sent = self
+            .locked(id, || self.send_locked(id, Some(&message)))
+            .await?;
+        // The user's prompt may have moved the task on, so its title follows.
+        if message.source == MessageSource::User
+            && !message.auto
+            && !is_compact(&message.text)
+            && huntaway_agents::titles::text::worth_asking(&message.text)
+            && let Some(t) = &self.p.titles
+        {
+            t.refresh_later(id);
+        }
+        Ok(sent)
     }
 
     /// Send what is queued on a thread whose run has ended (`send_queued`).
@@ -1326,15 +1516,52 @@ impl Runs {
         .await
     }
 
-    /// A task just created (`Tasks.create`, from `input`): its agent starts now if it is to (`start`: true, or a
-    /// message to start it with). A task with only a description would have its title written first (R3.6): here it
-    /// starts with the title it has.
+    /// A task just created (`Tasks.create`, from `input`): a task with only a description has its title written
+    /// first (`Titles.generateLater`), then its agent starts if it is to (unless it was started by hand meanwhile);
+    /// else its agent starts now if it is to (`start`: true, or a message to start it with).
     pub async fn created(&self, task: Task, input: &NewTask) -> R<Task> {
         let starting = match &input.start {
             Some(NewTaskStart::Bool(true)) => Some(String::new()),
             Some(NewTaskStart::String(s)) => Some(s.clone()),
             _ => None,
         };
+        let generate = input
+            .title
+            .as_deref()
+            .map(js::trim)
+            .unwrap_or("")
+            .is_empty()
+            && !input
+                .description
+                .as_deref()
+                .map(js::trim)
+                .unwrap_or("")
+                .is_empty();
+        if generate && let Some(titles) = &self.p.titles {
+            let then = starting.map(|text| {
+                let me = self.this();
+                let id = task.id.clone();
+                let start: huntaway_agents::titles::BoxFuture<'static, ()> = Box::pin(async move {
+                    if me.is_running(&id) {
+                        return;
+                    }
+                    if let Err(e) = me.send(&id, Outgoing::user(text)).await {
+                        let first = e.first_line();
+                        if let Err(e) = me.p.threads.notice(
+                            &id,
+                            NoticeLevel::Error,
+                            "Failed to start agent",
+                            Some(&first),
+                        ) {
+                            tracing::warn!(module = "runs", "task={id} noting a failed start: {e}");
+                        }
+                    }
+                });
+                start
+            });
+            titles.generate_later(&task.id, then);
+            return Ok(task);
+        }
         match starting {
             None => Ok(task),
             Some(text) => self.send(&task.id, Outgoing::user(text)).await,
@@ -1599,4 +1826,70 @@ impl Runs {
             }
         })
     }
+
+    /// Compacting idle Claude sessions (runs/Compaction.ts `compactIdle`): one pass, compacting each session whose last
+    /// run, a prompt run, ended between [`AUTO_COMPACT_UNTIL_MINUTES`] and [`AUTO_COMPACT_AFTER_MINUTES`] ago, while its
+    /// prompt cache (an hour) is still warm.
+    pub async fn compact_idle(&self) {
+        if self.p.areas.no_agents {
+            return;
+        }
+        let now = chrono::Utc::now();
+        let ago = |m: i64| {
+            (now - chrono::Duration::minutes(m))
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        };
+        let ids = match self.db().read(|c| {
+            run_rows::idle_sessions(
+                c,
+                &ago(AUTO_COMPACT_AFTER_MINUTES),
+                &ago(AUTO_COMPACT_UNTIL_MINUTES),
+            )
+        }) {
+            Ok(ids) => ids,
+            Err(e) => {
+                tracing::warn!(module = "runs", "finding idle sessions failed: {e}");
+                return;
+            }
+        };
+        for id in ids {
+            let Ok(task) = self.load(&id) else { continue };
+            // A Claude saving (Codex compacts itself; an ACP agent can't be).
+            let claude = self
+                .p
+                .facts
+                .config(&task)
+                .is_none_or(|c| c.agent == huntaway_store::rows::json::Agent::Claude);
+            if !claude {
+                continue;
+            }
+            let why = format!(
+                "Compacting the conversation after {AUTO_COMPACT_AFTER_MINUTES} minutes idle"
+            );
+            if let Err(e) = self.compact(&id, &why).await {
+                tracing::warn!(
+                    module = "runs",
+                    "task={id} auto-compact failed: {}",
+                    e.first_line()
+                );
+            }
+        }
+    }
+
+    /// [`Runs::compact_idle`] at start, then every minute, as long as the server runs.
+    pub fn spawn_compaction(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        let me = self.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+            loop {
+                every.tick().await;
+                me.compact_idle().await;
+            }
+        })
+    }
 }
+
+/// A session idle this long is compacted.
+pub const AUTO_COMPACT_AFTER_MINUTES: i64 = 50;
+/// Past this, the cache has expired: compacting would cost as much as it saves.
+pub const AUTO_COMPACT_UNTIL_MINUTES: i64 = 60;

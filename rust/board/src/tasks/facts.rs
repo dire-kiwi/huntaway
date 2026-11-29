@@ -2,7 +2,10 @@
 //! apps/server/src/tasks/decide.ts, checks.ts and MergeFacts.ts that cross from the service (`service.rs`, which reads
 //! them under the task's lock) to the pure functions.
 
-use huntaway_protocol::contracts::Task;
+use std::future::Future;
+use std::pin::Pin;
+
+use huntaway_protocol::contracts::{Task, TaskPatch};
 
 use super::columns::TaskColumns;
 
@@ -46,6 +49,16 @@ pub struct GitFacts {
     pub worktree_folder_exists: bool,
     pub start_commit: Option<String>,
     pub pr_approval: PrApproval,
+}
+
+/// The merge area's reader of the facts (MergeFacts.ts `GitFactsReader`, registered as `Merges.registered` does): what
+/// git and GitHub say of `task` for `patch`. Only asked when `needs_git_facts` says the change needs them.
+pub trait MergeFactsReader: Send + Sync {
+    fn read<'a>(
+        &'a self,
+        task: &'a Task,
+        patch: &'a TaskPatch,
+    ) -> Pin<Box<dyn Future<Output = GitFacts> + Send + 'a>>;
 }
 
 /// What `decide_update` needs from beyond the task's row (decide.ts `UpdateFacts`).

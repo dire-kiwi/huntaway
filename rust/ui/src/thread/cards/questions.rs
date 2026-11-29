@@ -810,6 +810,8 @@ impl ThreadView {
                             ..huntaway_editor::Keys::area()
                         })
                         .with_placeholder(if code { "Your code" } else { "Your answer" })
+                        // A code box: Tab indents, Shift+Tab takes an indent off (QuizCard.tsx's `indented`).
+                        .with_tab_indent(code)
                         .with_text(&starter_c)
                 });
                 input.into_any_element()

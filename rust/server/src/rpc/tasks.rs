@@ -67,6 +67,40 @@ fn runs_answer<A: serde::Serialize>(r: Result<A, RunsError>) -> Reply {
     }
 }
 
+/// A flow call's result as the RPC answers it (`reviewRefused`, `sendRefused`, `notFound`).
+fn flow_answer<A: serde::Serialize>(r: Result<A, huntaway_flow::writes::FlowError>) -> Reply {
+    match r {
+        Ok(a) => success(a),
+        Err(e) => match e.to_rpc() {
+            Ok(error) => fail(error),
+            Err(defect) => super::die(defect),
+        },
+    }
+}
+
+/// The task after a review or summary started, or as it is when there was nothing to start (`orTask`).
+fn or_task(
+    call: &Call,
+    id: &str,
+    r: Result<Option<huntaway_protocol::contracts::Task>, huntaway_flow::writes::FlowError>,
+) -> Reply {
+    match r {
+        Ok(Some(t)) => success(t),
+        Ok(None) => board(call.server.areas.tasks_get_by_id(id)),
+        Err(e) => flow_answer::<()>(Err(e)),
+    }
+}
+
+/// The flow area, or `Unavailable` for a server built without one.
+macro_rules! flow_of {
+    ($call:expr, $tag:expr) => {
+        match $call.server.flow() {
+            Some(f) => f.clone(),
+            None => return unavailable($tag, "this server was built without its flow area"),
+        }
+    };
+}
+
 /// The runs area, or `Unavailable` for a server built without one.
 macro_rules! runs_of {
     ($call:expr, $tag:expr) => {
@@ -112,11 +146,14 @@ pub fn register(r: &mut Registry) {
             }
         },
     );
-    // A move the user makes doesn't push them a notification of it (6.8): push comes with R8.
+    // A move the user makes doesn't push them a notification of it (6.8): noted before the change, whose event follows.
     r.unary(
         tasks::Update::TAG,
         tasks::Update::SCOPE,
         |call, p: tasks::UpdatePayload| async move {
+            if let Some(status) = p.patch.status {
+                call.server.push.note_move(&p.id, status.as_str());
+            }
             board(
                 call.server
                     .areas
@@ -175,78 +212,97 @@ pub fn register(r: &mut Registry) {
                 .map_err(board_fail),
         )
     });
-    // Its agent (`Reviews.stopTask`: its review and summaries come with R5.4, its workflow runs with R7.x).
+    // Its agent, and its review and summaries (`Reviews.stopTask`, 4.6; its workflow runs with R7.4).
     r.method::<tasks::Stop, _, _>(|call, p| async move {
         let runs = runs_of!(call, tasks::Stop::TAG);
         if let Err(e) = call.server.areas.tasks_get_by_id(&p.id) {
             return answer::<()>(Err(board_fail(e)));
         }
-        runs_answer(
-            runs.runs
-                .stop(&p.id)
-                .await
-                .map(|stopped| tasks::StopSuccess { stopped }),
-        )
+        match call.server.flow() {
+            Some(flow) => flow_answer(
+                flow.reviews
+                    .stop_task(&p.id)
+                    .await
+                    .map(|stopped| tasks::StopSuccess { stopped }),
+            ),
+            None => runs_answer(
+                runs.runs
+                    .stop(&p.id)
+                    .await
+                    .map(|stopped| tasks::StopSuccess { stopped }),
+            ),
+        }
+    });
+    // 4.6: Review now / Review again, more rounds of fixes, and a summary asked for: the task after (as it is when
+    // there was nothing to start).
+    r.method::<tasks::Review, _, _>(|call, p| async move {
+        let flow = flow_of!(call, tasks::Review::TAG);
+        or_task(&call, &p.id, flow.reviews.start(&p.id, true).await)
+    });
+    r.method::<tasks::ExtendReview, _, _>(|call, p| async move {
+        let flow = flow_of!(call, tasks::ExtendReview::TAG);
+        flow_answer(flow.reviews.extend(&p.id).await)
+    });
+    r.method::<tasks::Summarize, _, _>(|call, p| async move {
+        let flow = flow_of!(call, tasks::Summarize::TAG);
+        or_task(&call, &p.id, flow.summaries.start(&p.id, true).await)
+    });
+    // 4.8: where held tasks go now, and a whole stack's merge.
+    r.method::<tasks::MergeTarget, _, _>(|call, p| async move {
+        let flow = flow_of!(call, tasks::MergeTarget::TAG);
+        board(flow.targets.set_target(&p.id, &p.to).await)
+    });
+    r.method::<tasks::MergeStack, _, _>(|call, p| async move {
+        let flow = flow_of!(call, tasks::MergeStack::TAG);
+        board(flow.targets.merge_stack(&p.id).await)
     });
     r.method::<tasks::DropQueued, _, _>(|call, p| async move {
         let runs = runs_of!(call, tasks::DropQueued::TAG);
         runs_answer(runs.runs.drop_queued(&p.id).await)
     });
-    let agents = "this host runs no agents yet (R3)";
-    let later = [
-        (tasks::StopServer::TAG, tasks::StopServer::SCOPE, agents),
-        (
-            tasks::ForwardServer::TAG,
-            tasks::ForwardServer::SCOPE,
-            agents,
-        ),
-        (
-            tasks::StopBackground::TAG,
-            tasks::StopBackground::SCOPE,
-            agents,
-        ),
-        (tasks::WaitForLimit::TAG, tasks::WaitForLimit::SCOPE, agents),
-        (
-            tasks::Review::TAG,
-            tasks::Review::SCOPE,
-            "reviews come with R4",
-        ),
-        (
-            tasks::ExtendReview::TAG,
-            tasks::ExtendReview::SCOPE,
-            "reviews come with R4",
-        ),
-        (
-            tasks::Summarize::TAG,
-            tasks::Summarize::SCOPE,
-            "summaries come with R4",
-        ),
-        (
-            tasks::MergeTarget::TAG,
-            tasks::MergeTarget::SCOPE,
-            "merges come with R5",
-        ),
-        (
-            tasks::MergeStack::TAG,
-            tasks::MergeStack::SCOPE,
-            "merges come with R5",
-        ),
-        (
-            tasks::UpdateStack::TAG,
-            tasks::UpdateStack::SCOPE,
-            "stacks come with R5",
-        ),
-        (
-            tasks::StackThread::TAG,
-            tasks::StackThread::SCOPE,
-            "stacks come with R5",
-        ),
-    ];
-    for (tag, scope, reason) in later {
-        r.unary(tag, scope, move |_call, _p: serde_json::Value| async move {
-            unavailable(tag, reason)
-        });
-    }
+    // R3.7: the servers a task's processes listen on, stopped or shared with tailcat; the banner's Stop of its
+    // agent's background shells.
+    r.method::<tasks::StopServer, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::StopServer::TAG);
+        board(runs.dev_servers.stop(&p.id, p.port).await)
+    });
+    r.method::<tasks::ForwardServer, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::ForwardServer::TAG);
+        board(runs.port_forwards.forward(&p.id, p.port).await)
+    });
+    r.method::<tasks::StopBackground, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::StopBackground::TAG);
+        runs_answer(
+            runs.runs
+                .stop_background(&p.id, p.background_id.as_deref())
+                .await
+                .map(|stopping| tasks::StopBackgroundSuccess { stopping }),
+        )
+    });
+    // R3.6: "Carry on then", and a stack's title and description by hand or written again.
+    r.method::<tasks::WaitForLimit, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::WaitForLimit::TAG);
+        runs_answer(runs.runs.wait_for_reset(&p.id).await)
+    });
+    r.method::<tasks::UpdateStack, _, _>(|call, p| async move {
+        let runs = runs_of!(call, tasks::UpdateStack::TAG);
+        let edit = huntaway_agents::titles::stack::StackEdit {
+            title: p.title,
+            description: p.description,
+            regenerate: p.regenerate,
+        };
+        board(runs.stack_titles.update(&p.id, &edit).await)
+    });
+    // HE-105: a stack's own thread, made the first time it's asked for (`StackThreads.thread`).
+    r.method::<tasks::StackThread, _, _>(|call, p| async move {
+        let Some(flow) = call.server.flow() else {
+            return unavailable(
+                tasks::StackThread::TAG,
+                "this server was built without its flow area",
+            );
+        };
+        board(flow.stack_threads.thread(&p.id))
+    });
 }
 
 /// `tasks.fixChecks` (`InReview.fixChecks`): the pull request read (its checks kept on the task) and the message

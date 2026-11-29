@@ -32,6 +32,12 @@
 //
 // The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
 // `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
+// The file's `fake_desktop: true` runs both hosts with test-server.sh's --fake-desktop (the fake Cua Driver, an
+// unlocked screen, a driver release on an unreachable port), and its `calls` ([[method, payload]…]) are made on both
+// hosts before the cases, in order: `desktop.setEnabled`, say, so runs get the `desktop` server (R7.8).
+// Its `fake_docker: true` runs both hosts with --fake-docker (Spaces on packages/testing's fake Docker, each host its
+// own) and one fake spacesd for both (scripts/fake-spacesd.mjs), never this machine's Docker (R7.9); its `mask`
+// ([regex…]) has each match in a body's strings read as "<masked>" on both sides (a Space's id, a time, a ticket).
 //
 // A cases file may have a `setup` (R7.6's learning cases): `experiments` switched on on both hosts
 // (`host.updateSettings`), `subjects` (by a run's task name: a learning subject of no project whose thread that task
@@ -40,7 +46,7 @@
 // calls that record when they were made compare.
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import http from "node:http"
@@ -306,6 +312,31 @@ function json(text) {
   }
 }
 
+/** A value with every match of `masks` in its strings read as "<masked>". */
+function masked(v, masks) {
+  if (masks.length === 0) return v
+  if (typeof v === "string") return masks.reduce((t, m) => t.replace(m, "<masked>"), v)
+  if (Array.isArray(v)) return v.map((x) => masked(x, masks))
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, masked(x, masks)]))
+  return v
+}
+
+/** Starts scripts/fake-spacesd.mjs and answers its port and process once it listens. */
+function startSpacesd() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(root, "scripts/fake-spacesd.mjs")], {
+      stdio: ["ignore", "pipe", "inherit"],
+    })
+    let out = ""
+    child.stdout.on("data", (chunk) => {
+      out += chunk
+      const m = /^port (\d+)$/mu.exec(out)
+      if (m) resolve({ port: Number(m[1]), child })
+    })
+    child.on("exit", (code) => reject(new Error(`fake-spacesd exited (${code})`)))
+  })
+}
+
 /** An event stream's events: keepalives and progress notifications left out, a call's id in an event id as `<call>`. */
 function events(text) {
   const out = []
@@ -365,6 +396,8 @@ async function main() {
   maskTimes = file.mask_times === true
   const started = []
   const site = file.site === undefined ? null : await serveSite(file.site)
+  const spacesd = file.fake_docker === true ? await startSpacesd() : null
+  const masks = (file.mask ?? []).map((m) => new RegExp(m, "gu"))
   try {
     const source = startServer(["--demo", "--no-agents"])
     let ts
@@ -372,9 +405,13 @@ async function main() {
     try {
       // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
       const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
-      ts = startServer(["--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+      const desktop = [...(file.fake_desktop === true ? ["--fake-desktop"] : []), ...(spacesd !== null ? ["--fake-docker"] : [])]
+      if (spacesd !== null) gh.HUNTAWAY_FAKE_SPACESD_PORT = String(spacesd.port)
+      if (file.fake_desktop === true)
+        gh.HUNTAWAY_CUA_DRIVER_RELEASE = JSON.stringify({ version: "0.0.0-none", url: "http://127.0.0.1:1/no-downloads", bytes: 1, sha256: "0".repeat(64) })
+      ts = startServer(["--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(ts)
-      rust = startServer(["--rust", "--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+      rust = startServer(["--rust", "--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(rust)
     } finally {
       stopServer(source)
@@ -382,14 +419,15 @@ async function main() {
     // Once they run: a run a starting server finds with no agent behind it, it ends.
     addRuns(ts.dataDir, file.runs, file.setup)
     addRuns(rust.dataDir, file.runs, file.setup)
+    for (const [method, payload] of file.calls ?? []) for (const h of [ts, rust]) await rpc(h, method, payload)
     ts.site = rust.site = site?.url ?? null
     const experiments = file.setup?.experiments ?? []
     if (experiments.length > 0) for (const h of [ts, rust]) await rpc(h, "host.updateSettings", { patch: { experiments } })
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }
     for (const r of requests) {
-      const a = await send(ts, r)
-      const b = await send(rust, r)
+      const a = masked(await send(ts, r), masks)
+      const b = masked(await send(rust, r), masks)
       const diff = differences(a, b)
       if (o.show?.test(r.name)) {
         const text = b.body?.result?.content?.[0]?.text
@@ -419,6 +457,7 @@ async function main() {
     process.exitCode = t.differs || t.fixed ? 1 : 0
   } finally {
     site?.close()
+    spacesd?.child.kill()
     if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)
     else for (const h of started) stopServer(h)
   }

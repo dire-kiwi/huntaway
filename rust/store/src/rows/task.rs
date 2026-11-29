@@ -578,6 +578,31 @@ pub fn worktrees_in_flux(conn: &Connection) -> Result<Vec<TaskRow>> {
     )
 }
 
+/// 4.8: the tasks not done with a restack due (`TaskRepo.restacksDue`, `Restack.resume`), in [`all`]'s order.
+pub fn restacks_due(conn: &Connection) -> Result<Vec<String>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT t.id FROM tasks t WHERE t.kind = 'task' AND t.restack = 'due' AND t.status != 'done'
+           AND (t.project_id IS NOT NULL OR t.task_type IS NOT 'routine') ORDER BY t.project_id, t.position, t.created_at",
+    )?;
+    let rows = statement
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// 4.8: the projects with an open task whose pull request isn't in a GitHub stack (`TaskRepo.unstackedPrProjects`,
+/// `GhStacks.linkAll`).
+pub fn unstacked_pr_projects(conn: &Connection) -> Result<Vec<String>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT DISTINCT t.project_id AS id FROM tasks t WHERE t.project_id IS NOT NULL AND t.kind = 'task'
+           AND t.status != 'done' AND t.github_stack IS NULL AND t.pr_url IS NOT NULL ORDER BY t.project_id",
+    )?;
+    let rows = statement
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
 /// How many of a project's tasks (`ProjectRepo.running`), or a profile's (`ProfileRepo.running`), have an agent
 /// running.
 pub fn running(conn: &Connection, project: Option<&str>, profile: Option<&str>) -> Result<i64> {

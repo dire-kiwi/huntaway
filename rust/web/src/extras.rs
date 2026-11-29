@@ -72,6 +72,7 @@ pub fn start(
 ) {
     // The text inputs' keys (Backspace, the arrows, a completion list's Enter and Tab…).
     huntaway_editor::bind_keys(cx);
+    huntaway_editor::code::bind_code_keys(cx);
     let extras = cx.new(|_| Extras::new(client.clone(), now_ms));
     let app = view.read(cx).app.clone();
     app.update(cx, |a, cx| {

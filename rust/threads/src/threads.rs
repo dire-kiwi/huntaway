@@ -656,6 +656,19 @@ impl Threads {
         )
     }
 
+    /// `append_from_agent` for a run's line handler, in the line's transaction (a Codex line's items, R6.1).
+    pub fn append_from_run(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &str,
+        events: Vec<NewEvent>,
+        metas: ItemMetas,
+    ) -> Result<Vec<SavedEvent>> {
+        Self::check(tx, task)?;
+        let at = self.now();
+        self.commit(tx, task, AgentWrite { events, metas }, &at, None)
+    }
+
     /// An agent's output that needs a write number (`legacy:<n>:<block>` ids for a Claude message's blocks, a turn's
     /// result): `make` is given the next one, taken in the same transaction, and its items and requests get it.
     pub fn write_from_agent(
