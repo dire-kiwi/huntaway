@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, Context, Div, ElementId, Hsla, IntoElement, ParentElement, SharedString, Styled,
     Transformation, Window, div, percentage, prelude::*, px, rgb,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
 use huntaway_widgets::text::TextStyles;
@@ -522,7 +523,8 @@ impl ThreadView {
                         } else {
                             d
                         }
-                    })),
+                    }))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button)),
             )
             .when(open, |d| {
                 let result = call
@@ -549,6 +551,7 @@ impl ThreadView {
                         }),
                 )
             })
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-tool-row", ""))
             .into_any_element()
     }
 
@@ -592,14 +595,14 @@ impl ThreadView {
                                 div()
                                     .flex_none()
                                     .text_color(theme::muted())
-                                    .child(sub.kind().to_owned()),
+                                    .child(huntaway_a11y::text(sub.kind().to_owned())),
                             )
                             .child(
                                 div()
                                     .min_w_0()
                                     .truncate()
                                     .text_color(summary_color())
-                                    .child(sub.title()),
+                                    .child(huntaway_a11y::text(sub.title())),
                             )
                             .child(div().ml_auto().child(status_badge(sub, false))),
                     )
@@ -618,6 +621,7 @@ impl ThreadView {
                     ),
             )
             .when(open, |d| d.child(self.subagent_body(call, sub, window, cx)))
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-tool-row", ""))
             .into_any_element()
     }
 
@@ -934,6 +938,17 @@ impl ThreadView {
                     }),
             )
             .child(chevron(12., theme::faint(), open))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                    .text(bits.join(" \u{b7} "))
+                    .expanded(open)
+                    .title(if open {
+                        "Fold the steps"
+                    } else {
+                        "Show the steps"
+                    })
+                    .attr("data-folded-turn", ""),
+            )
             .into_any_element()
     }
 

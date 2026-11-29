@@ -24,6 +24,7 @@ use gpui::{
     MouseButton, ParentElement, Pixels, Render, SharedString, Styled, Window, div,
     linear_color_stop, linear_gradient, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
@@ -114,6 +115,94 @@ pub fn thread_view(
         }
     })
     .into()
+}
+
+/// The thread's subagents in the column beside it (SubagentsSection.tsx): each shows its own thread. None while it has
+/// none.
+fn subagents_section(thread: &Entity<crate::thread::ThreadView>, cx: &App) -> Option<AnyElement> {
+    let list = thread.read(cx).subagent_list();
+    if list.is_empty() {
+        return None;
+    }
+    let running = list
+        .iter()
+        .filter(|s| s.status == crate::thread::model::SubagentStatus::Running)
+        .count();
+    let settled = list.len() - running;
+    let counts = [
+        (running > 0).then(|| format!("{running} running")),
+        (settled > 0).then(|| format!("{settled} done")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ");
+    let mut rows = div().flex().flex_col();
+    for s in list {
+        let meta = [
+            s.agent_type.clone(),
+            s.model.clone(),
+            s.activity
+                .clone()
+                .filter(|_| s.status == crate::thread::model::SubagentStatus::Running),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ");
+        let (t, id) = (thread.clone(), s.id.clone());
+        rows = rows.child(
+            div()
+                .id(SharedString::from(format!("subagent-{}", s.id)))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(6.))
+                .px(px(8.))
+                .py(px(6.))
+                .cursor_pointer()
+                .hover(|d| d.bg(white(0.05)))
+                .on_click(move |_, _, cx| {
+                    t.update(cx, |v, cx| v.show_subagent(Some(id.clone()), cx));
+                })
+                .child(icon(Icon::Bot, 13., theme::muted()))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_px(12.5)
+                                .line_height(px(18.75))
+                                .text_color(theme::fg())
+                                .child(huntaway_a11y::text(s.title())),
+                        )
+                        .when(!meta.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .truncate()
+                                    .text_px(11.)
+                                    .line_height(px(16.5))
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(meta)),
+                            )
+                        }),
+                )
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button)),
+        );
+    }
+    let right = div()
+        .text_px(11.5)
+        .text_color(theme::faint())
+        .child(huntaway_a11y::text(counts))
+        .into_any_element();
+    Some(
+        section::section("Subagents", Some(right), Some(rows.into_any_element()))
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-subagents", ""))
+            .into_any_element(),
+    )
 }
 
 /// The composer under a tab (the thread's, kept under every other tab): what is typed in it goes to the task's agent.
@@ -474,6 +563,60 @@ impl TaskView {
             Mode::Modal => r.close_task_modal(false),
             _ => r.close_task(false),
         }
+    }
+
+    /// The header's crumb (TaskView.tsx' `toProject`): to the task's group, profile, assistant, Learn page or board,
+    /// with the task still open over it where it's in a dialog or the side panel.
+    fn to_project(&self, host: &str, task: &Task) {
+        use huntaway_client::route::{self as r, Route};
+        let Some(router) = &self.router else { return };
+        let board = self.client.board().get();
+        let project = model::project_of(&board, host, task);
+        let profile = board
+            .profiles
+            .iter()
+            .find(|p| *p.host_id == *host && p.id == task.profile_id)
+            .map(|p| p.name.clone());
+        let fx = facts(task);
+        let page = self.mode == Mode::Page;
+        let with_task = |route: Route| {
+            if page {
+                r::href(&route)
+            } else {
+                format!("{}?task={}", r::href(&route), r::encode_component(&task.id))
+            }
+        };
+        let url = if model::is_group_task(task) {
+            with_task(Route::Group {
+                host_id: host.to_owned(),
+                group: task.group_name.clone().unwrap_or_default(),
+            })
+        } else if let (true, Some(p)) = (fx.scratch && task.project_id.is_none(), &profile) {
+            with_task(Route::Profile { profile: p.clone() })
+        } else if let (true, Some(p)) = (fx.assistant, &profile) {
+            r::href(&Route::Profile { profile: p.clone() })
+        } else if let (true, Some(p)) = (model::is_routine(task), &profile) {
+            r::href(&Route::Assistant { profile: p.clone() })
+        } else if let (true, Some(p)) = (fx.learning_thread, project) {
+            r::href(&Route::Learn {
+                project_id: p.id.clone(),
+                subject: None,
+                guide: None,
+            })
+        } else if let (true, Some(p)) = (fx.learning_thread, &profile) {
+            r::href(&Route::ProfileLearn {
+                profile: p.clone(),
+                subject: None,
+                guide: None,
+            })
+        } else if let Some(p) = project {
+            with_task(Route::Board {
+                project_id: p.id.clone(),
+            })
+        } else {
+            return;
+        };
+        router.navigate(&url, false);
     }
 
     // The header's title.
@@ -851,21 +994,30 @@ impl TaskView {
             .px(px(12.))
             .children(back)
             .when(!narrow, |d| {
+                let label = where_label.unwrap_or_default();
+                let (crumb_host, crumb_task) = (task.host_id.to_string(), (**task).clone());
+                let this = this.clone();
                 d.child(
                     div()
+                        .id("where")
                         .flex_none()
                         .when(!page, |d| d.pl(px(4.)))
                         .text_px(12.5)
                         .line_height(px(18.75))
                         .text_color(theme::muted())
                         .hover(|s| s.text_color(theme::fg()))
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            this.read(cx).to_project(&crumb_host, &crumb_task)
+                        })
                         .child(sized_text(
                             window,
-                            where_label.unwrap_or_default(),
+                            label.clone(),
                             theme::SANS,
                             12.5,
                             FontWeight::NORMAL,
-                        )),
+                        ))
+                        .a11y(huntaway_a11y::button(label)),
                 )
                 .child(icon(Icon::ChevronRight, 12., theme::faint()))
             })
@@ -1666,15 +1818,30 @@ impl TaskView {
             let col = if f.shown == "details" {
                 self.details_side(task, &f.board, window, cx)
             } else if let Some(aside) = self.aside.clone() {
-                // The agent's todo list first, as the key items have it.
+                // The agent's todo list and subagents first, as the key items have them.
+                let thread = self
+                    .thread
+                    .as_ref()
+                    .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
+                    .and_then(|p| p.read(cx).thread.clone());
                 div()
                     .flex()
                     .flex_col()
                     .children(details::todos_section(task))
+                    .children(thread.and_then(|t| subagents_section(&t, cx)))
                     .child(aside)
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary)
+                            .attr("data-key-items", ""),
+                    )
                     .into_any_element()
             } else {
                 self.key_items(task, &f.board, window, cx)
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Complementary)
+                            .attr("data-key-items", ""),
+                    )
+                    .into_any_element()
             };
             body = body.child(
                 section::scroll_column("side", window, cx, col)

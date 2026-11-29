@@ -231,6 +231,18 @@ impl ThreadView {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// The thread's subagents, running ones first, the latest first (AgentsPill.tsx' `useSubagentList`).
+    pub fn subagent_list(&self) -> Vec<Rc<model::Subagent>> {
+        let mut list: Vec<Rc<model::Subagent>> = self.model.subagents.values().cloned().collect();
+        list.sort_by(|a, b| {
+            let running = |s: &model::Subagent| s.status == model::SubagentStatus::Running;
+            running(b)
+                .cmp(&running(a))
+                .then_with(|| b.started_at.cmp(&a.started_at))
+        });
+        list
+    }
+
     /// Whether it has nothing to show yet (no items, no requests): where the page shows its empty notice instead.
     pub fn is_empty(&self) -> bool {
         !self.entries.iter().any(Entry::in_column)
@@ -791,12 +803,33 @@ impl Render for ThreadView {
                     .min_h_0()
                     .flex()
                     .child(
-                        list(
-                            state,
-                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
-                        )
-                        .flex_1()
-                        .h_full(),
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .min_w_0()
+                            .child(
+                                list(
+                                    state.clone(),
+                                    cx.processor(|this, ix, window, cx| {
+                                        this.render_entry(ix, window, cx)
+                                    }),
+                                )
+                                .size_full(),
+                            )
+                            // The rows scroll in the mirror as here, so a row out of sight is a row, as the page's is.
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                    .attr("data-autoscroll", "")
+                                    .scroll_with(offset, viewport + max, {
+                                        let state = state.clone();
+                                        move |top| {
+                                            state.set_offset_from_scrollbar(gpui::point(
+                                                px(0.),
+                                                px(-top),
+                                            ))
+                                        }
+                                    }),
+                            ),
                     )
                     .when_some(thumb, |d, (top, height)| {
                         d.child(
@@ -824,3 +857,4 @@ impl Render for ThreadView {
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+use huntaway_a11y::A11yExt as _;

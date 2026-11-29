@@ -291,17 +291,25 @@ impl Node {
     }
     /// A scrolling element's node: how far `handle`'s element is scrolled down and how tall its content is, and a
     /// handler that scrolls it to where the page asks ([`Request::ScrollTo`]). Call it after [`Node::handler`].
-    pub fn scrolls(mut self, handle: &gpui::ScrollHandle) -> Self {
+    pub fn scrolls(self, handle: &gpui::ScrollHandle) -> Self {
         let max = f32::from(handle.max_offset().y).max(0.);
         let top = (-f32::from(handle.offset().y)).clamp(0., max);
         let height = max + f32::from(handle.bounds().size.height);
-        self.scroll = Some((top, height));
         let handle = handle.clone();
+        self.scroll_with(top, height, move |top| {
+            let max = f32::from(handle.max_offset().y).max(0.);
+            let o = handle.offset();
+            handle.set_offset(gpui::point(o.x, gpui::px(-top.clamp(0., max))));
+        })
+    }
+
+    /// A scrolling element's node from its offset down and its content's height, and `scroll_to`, which scrolls it
+    /// to an offset (a `list`'s state, say). See [`Node::scrolls`].
+    pub fn scroll_with(mut self, top: f32, height: f32, scroll_to: impl Fn(f32) + 'static) -> Self {
+        self.scroll = Some((top, height));
         self.handler = Some(Rc::new(move |request, window, _| {
             if let Request::ScrollTo { top } = request {
-                let max = f32::from(handle.max_offset().y).max(0.);
-                let o = handle.offset();
-                handle.set_offset(gpui::point(o.x, gpui::px(-top.clamp(0., max))));
+                scroll_to(*top);
                 window.refresh();
             }
         }));
