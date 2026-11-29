@@ -20,6 +20,7 @@ import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, useC
 import { LevelBar } from "./LearnPage"
 import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID, subjectRoute } from "./learning"
 import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./Models"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 // HE-137: the subject's guide, a chunk of its own (its Markdown renderer with it), loaded when its tab is first shown.
 const GuideView = lazy(() => import("./guide/GuideView").then((m) => ({ default: m.GuideView })))
@@ -94,6 +95,7 @@ export function SubjectPage({
             What was asked
           </button>
         )}
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       {/* Its thread is gone, and its guide is asked for: the guide alone, to read (there is no agent to ask). */}
       {on && host && detail && !gone && guide !== undefined ? (

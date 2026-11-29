@@ -21,6 +21,7 @@ import { SocksProxyRow } from "./hosts/SocksProxy"
 import { HostService, RemoteServer } from "./server/RemoteServer"
 import { HostTelemetry } from "./Telemetry"
 import { useMutation } from "../../state/mutation"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 // The host page (route "host", docs/plan/09-frontend.md): its version and Update (hosts/HostRow's
 // HostVersion), settings sync, agent configs (with Copy login, `hub.hosts.copyConfig`), profiles, terminal tools, this
@@ -51,6 +52,7 @@ export function HostPage({ hostId }: { hostId: string }) {
         <Server size={14} className="text-muted" />
         <h1 className="text-[14px] font-semibold">{host.name}</h1>
         <span className={clsx("h-1.5 w-1.5 rounded-full", host.connected ? "bg-emerald-400" : "bg-red-400")} />
+        <WindowControlsSpace side="right" className="-mr-3" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-8 p-6">

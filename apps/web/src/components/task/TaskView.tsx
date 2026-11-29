@@ -59,6 +59,7 @@ import { BrowserButton, BrowserPane, useBrowserShare } from "./Browser"
 import { useSoughtTask } from "./view/useSoughtTask"
 // 6.6: a workflow's tabs and runs.
 import { isWorkflowTab, useWorkflowRuns, workflowRunning, workflowTab, workflowTabs } from "./Workflows"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 // Step 1 (docs/plan/09-frontend.md, "Step 1 as done for task/"): what the task view has that needs a later milestone is
 // left out here, each with a note: none of the browser pane any more (HE-62, which brought its splitter; the desktop view,
@@ -560,6 +561,7 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
             {narrow && run}
             {mode !== "page" && <PanelButtons mode={mode} />}
           </div>
+          {mode === "page" && <WindowControlsSpace side="right" className="-mr-3" />}
         </div>
         {/* A phone's row scrolls sideways, with the tabs first (and Start or Stop in the row above), fading out at the edge. */}
         {!controlsInRow && (

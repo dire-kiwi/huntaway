@@ -19,6 +19,7 @@ import { PluginsPanel } from "./Plugins"
 import { ServerPanel } from "./Server"
 import { ShortcutsPanel } from "./Shortcuts"
 import { VoicePanel } from "./Voice"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 type SettingsTab =
   | "hosts"
@@ -104,6 +105,7 @@ export function Settings({ tab }: { tab?: string | undefined }) {
       <header className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-5 narrow:px-3">
         <MenuButton />
         <h1 className="text-[14px] font-semibold">Settings</h1>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* The tabs and the open one are together in the middle, the tabs staying put as it scrolls. */}

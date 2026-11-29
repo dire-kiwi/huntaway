@@ -53,6 +53,8 @@ export interface DesktopShape {
   readonly checkoutRoot: string | null
   readonly platform: string
   readonly arch: string
+  /** `$XDG_CURRENT_DESKTOP`: on a tiling desktop the windows have no buttons of their own (titleBar.ts). */
+  readonly desktopEnv: string | null
   readonly home: string
   /** `$SHELL`, for the login shell's PATH. */
   readonly loginShell: string
@@ -141,6 +143,7 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
           checkoutRoot,
           platform: inputs.platform,
           arch: inputs.arch,
+          desktopEnv: yield* optionalEnv("XDG_CURRENT_DESKTOP"),
           home,
           loginShell: yield* Config.String("SHELL").pipe(Config.withDefault("/bin/sh")),
           path: yield* Config.String("PATH").pipe(Config.withDefault("/usr/bin:/bin")),
@@ -172,6 +175,7 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
         checkoutRoot: null,
         platform: "linux",
         arch: "x64",
+        desktopEnv: null,
         home: config.dataDir,
         loginShell: "/bin/sh",
         path: "/usr/bin:/bin",
