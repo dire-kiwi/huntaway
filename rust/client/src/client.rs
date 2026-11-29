@@ -284,6 +284,11 @@ impl Client {
         r
     }
 
+    /// Reads the queries of `groups` on `host` again (a "Search again", or after a change made another way).
+    pub fn invalidate(&self, host: &str, groups: &[&str]) {
+        self.queries().invalidate(host, groups);
+    }
+
     fn queries(&self) -> Rc<Queries> {
         self.0
             .queries

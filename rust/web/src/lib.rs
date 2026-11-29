@@ -17,6 +17,9 @@
 //! - `page=token`: the token screen.
 //! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
+//! - `page=settings[&tab=<tab>]`, `page=settings&host=<id>`, `page=settings&project=<id>[&tab=<tab>]` (with
+//!   `server`): the settings page, a host's page or a project's settings beside the board's sidebar (huntaway-ui's
+//!   `settings::page`, G5.1/G5.2), until the shell opens them from its routes.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -104,6 +107,39 @@ pub fn start() {
                     let client = huntaway_ui::live::connect(cx, url, token);
                     auth::start(&client, &store);
                     huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
+                });
+            return;
+        }
+        // G5.1/G5.2 hook (HE-141): `?page=settings[&tab=<tab>|&host=<id>|&project=<id>[&tab=<tab>]]`, the settings
+        // page beside the board's sidebar, to compare with the React one until the shell opens it from its routes.
+        Some("settings") => {
+            let Some(url) = server else { return };
+            let http = param("server");
+            let view = match (param("host"), param("project")) {
+                (Some(host_id), _) => huntaway_ui::settings::View::Host { host_id },
+                (None, Some(project_id)) => huntaway_ui::settings::View::Project {
+                    project_id,
+                    tab: param("tab"),
+                },
+                _ => huntaway_ui::settings::View::Settings { tab: param("tab") },
+            };
+            gpui_platform::application_with_web_backend(backend)
+                .with_assets(Assets)
+                .run(move |cx| {
+                    if now_ms.is_some() {
+                        huntaway_widgets::set_reduced_motion(true);
+                    }
+                    let client = huntaway_ui::live::connect(cx, url, token);
+                    auth::start(&client, &store);
+                    huntaway_ui::settings::open(
+                        cx,
+                        client,
+                        route,
+                        Some(store),
+                        view,
+                        http,
+                        mark_drawn,
+                    );
                 });
             return;
         }
