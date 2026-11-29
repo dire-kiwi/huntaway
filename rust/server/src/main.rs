@@ -251,11 +251,22 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         host_id: server.identity.host_id.clone(),
         host_name: server.identity.host_name.clone(),
     });
+    // R7.3: the automation tools in their stubs' places.
+    huntaway_mcp::automations::register(
+        &mcp.servers,
+        server.automations().clone(),
+        server.permissions.clone(),
+        &server.identity.host_name,
+    );
     let mcp_routes = mcp.router(&server.identity.token);
     // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
     // its `RunLink` with the permission prompts and the questions.
     let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
     server.set_runs(runs.clone());
+    // R7.3: the automations send their messages through the runs area.
+    server.automations().set_messenger(Arc::new(
+        huntaway_flow::automations::service::RunsMessenger(runs.runs.clone()),
+    ));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -286,7 +297,11 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         git: Some(server.git().clone()),
         terminals: Some(server.terminals.clone()),
         permissions: Some(server.permissions.clone()),
+        automations: Some(server.automations().clone()),
     });
+    // R7.3: the automations' scheduler (`Scheduler.loop`): runs a stop interrupted marked so, then a pass every 5 s,
+    // and old runs and routine threads pruned now and hourly.
+    let _automations = server.automations().spawn_loops();
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();
     // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.

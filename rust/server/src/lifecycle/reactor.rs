@@ -6,7 +6,7 @@
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
-//! `Terminals::kill_all`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
+//! `Terminals::kill_all`); and after a run's end, its automations' step (R7.3, `Routines.runEnded`). The rest joins with its area: reviews, merges, restacks, stack threads and titles,
 //! workflows, status scripts, temp folders, permissions, telemetry, previews following a project's template (the
 //! `match` below names each).
 
@@ -35,6 +35,8 @@ pub struct Reactor {
     pub terminals: Option<Arc<Terminals>>,
     /// R4.2: the permission prompts a change settles.
     pub permissions: Option<Arc<huntaway_runs::permissions::Permissions>>,
+    /// R7.3: the automations a run's end charges, and the routine threads that report.
+    pub automations: Option<Arc<huntaway_flow::automations::Automations>>,
 }
 
 impl Reactor {
@@ -47,6 +49,7 @@ impl Reactor {
             git: None,
             terminals: None,
             permissions: None,
+            automations: None,
         }
     }
 }
@@ -137,14 +140,23 @@ pub async fn handle(r: &Reactor, change: Change) {
             if let Some(runs) = &r.runs {
                 runs.ends
                     .ended(&RunExited {
-                        run,
+                        run: run.clone(),
                         task: task.clone(),
-                        exit,
-                        error_tail,
+                        exit: exit.clone(),
+                        error_tail: error_tail.clone(),
                     })
                     .await;
             }
-            // 6.5's routines' reports come with R7.3; 4.8's restack after a run with R5.5.
+            // 6.5 (R7.3): after `RunEnds`, the automation runs it took the messages of record its cost, and a routine
+            // thread's run reports (`Routines.runEnded`). 4.8's restack after a run comes with R5.5.
+            if let Some(automations) = &r.automations
+                && let Err(e) = automations.run_ended(&run, &exit, &error_tail)
+            {
+                tracing::error!(
+                    module = "reactor",
+                    "run={run} its automations' step failed: {e:?}"
+                );
+            }
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;

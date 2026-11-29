@@ -1,6 +1,6 @@
 //! The HTTP edge (apps/server/src/Main.ts `RoutesLive`, http/routes.ts; docs/plan/05-protocol.md, Plain HTTP): RPC
 //! over a websocket and over HTTP POST on `/api/rpc`, `GET /api/health`, a JSON 404 for any other `/api` path, the
-//! built UI for everything else; a task's terminal on `GET /api/terminal/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
+//! built UI for everything else; an automation's webhook on `POST /api/hooks/<id>/<token>`; a task's terminal on `GET /api/terminal/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
 //! answered 413.
 
 use std::sync::Arc;
@@ -38,6 +38,7 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
             "/api/terminal/{ticket}",
             axum::routing::get(terminal_socket),
         )
+        .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -53,6 +54,33 @@ fn json(status: StatusCode, body: String) -> Response {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
         .expect("a JSON answer")
+}
+
+/// `POST /api/hooks/<id>/<token>` (http/webhooks.ts): an automation's webhook, with no board token (the token in the
+/// path is the automation's own). Bodies over 1 MiB get a 413.
+async fn webhook(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path((id, token)): axum::extract::Path<(String, String)>,
+    request: Request,
+) -> Response {
+    use huntaway_flow::automations::model::MAX_BODY as MAX_HOOK_BODY;
+    let query = request.uri().query().map(str::to_owned);
+    let headers = header_pairs(request.headers());
+    let Ok(body) = axum::body::to_bytes(request.into_body(), MAX_HOOK_BODY).await else {
+        return json(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            serde_json::json!({ "error": format!("the body is over {MAX_HOOK_BODY} bytes") })
+                .to_string(),
+        );
+    };
+    let answer = server
+        .automations()
+        .deliver(&id, &token, &headers, query.as_deref(), &body)
+        .await;
+    json(
+        StatusCode::from_u16(answer.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+        answer.body.to_string(),
+    )
 }
 
 /// `GET /api/health`, with no token.

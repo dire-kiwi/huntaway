@@ -41,6 +41,7 @@ pub mod admin;
 pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
+pub mod automations;
 pub mod board;
 pub mod catalog;
 pub mod checkpoints;
@@ -106,6 +107,7 @@ pub fn registry() -> Registry {
     permissions::register(&mut r);
     approval_rules::register(&mut r);
     analytics::register(&mut r);
+    automations::register(&mut r);
     r
 }
 
@@ -125,6 +127,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// R7.3: the automations, made on first use (`automations()`).
+    automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -383,6 +387,7 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            automations: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -396,6 +401,24 @@ impl Server {
                 self.db.clone(),
                 self.threads.clone(),
             ))
+        })
+    }
+
+    /// The automations (R7.3): on the system's clock, in the host's time zone.
+    pub fn automations(&self) -> &Arc<huntaway_flow::automations::Automations> {
+        self.automations.get_or_init(|| {
+            huntaway_flow::automations::Automations::new(huntaway_flow::automations::Parts {
+                db: self.db.clone(),
+                areas: self.areas.clone(),
+                clock: Arc::new(huntaway_flow::automations::service::SystemClock),
+                zone: huntaway_flow::automations::schedule::host_zone(),
+                agent_env: self.config.agent_env(),
+                home: self.config.home.clone(),
+                host_id: self.identity.host_id.clone(),
+                host_name: self.identity.host_name.clone(),
+                permissions: Some(self.permissions.clone()),
+                threads: self.threads.clone(),
+            })
         })
     }
 
