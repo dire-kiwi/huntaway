@@ -130,7 +130,11 @@ impl RunInput {
             let _ = tx.send(true);
             if let Some(me) = me.upgrade() {
                 let mut timers = me.timers.lock().unwrap_or_else(|e| e.into_inner());
-                if timers.by.get(&gone).is_some_and(|(g, _, _)| *g == generation) {
+                if timers
+                    .by
+                    .get(&gone)
+                    .is_some_and(|(g, _, _)| *g == generation)
+                {
                     timers.by.remove(&gone);
                 }
             }
@@ -357,7 +361,11 @@ impl RunInput {
             }
             Ok(false) => false,
             Err(e) => {
-                tracing::error!(module = "runs", "run={} sending what was queued: {e}", run.id);
+                tracing::error!(
+                    module = "runs",
+                    "run={} sending what was queued: {e}",
+                    run.id
+                );
                 false
             }
         }
@@ -453,7 +461,10 @@ impl RunInput {
         let sent = match self.dir.folder(run).append_input(&interrupt_line(stop_id)) {
             Ok(sent) => sent,
             Err(e) => {
-                tracing::warn!(module = "runs", "run={run} couldn't interrupt the agent: {e}");
+                tracing::warn!(
+                    module = "runs",
+                    "run={run} couldn't interrupt the agent: {e}"
+                );
                 false
             }
         };

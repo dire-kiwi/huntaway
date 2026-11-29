@@ -7,7 +7,9 @@ use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_platform::changes::RunExitStatus;
 use huntaway_prompts::js;
 use huntaway_prompts::texts::misc::{TODO_NUDGE, TodoItem, todo_list};
-use huntaway_protocol::contracts::{Status, Task, TaskKind, TaskMergeApproval, TaskType, Todo, TodoStatus};
+use huntaway_protocol::contracts::{
+    Status, Task, TaskKind, TaskMergeApproval, TaskType, Todo, TodoStatus,
+};
 use huntaway_protocol::thread::NoticeLevel;
 
 use crate::{Outcome, Run, RunKind, StopState};
@@ -76,11 +78,14 @@ pub fn outcome_from(
     if detached && saw_result {
         return Outcome::Ok;
     }
-    let how = exit.error.clone().unwrap_or_else(|| match (exit.code, exit.signal) {
-        (Some(code), _) => format!("the agent exited with code {code}"),
-        (None, Some(signal)) => format!("the agent was killed by signal {signal}"),
-        (None, None) => "the agent exited unexpectedly".into(),
-    });
+    let how = exit
+        .error
+        .clone()
+        .unwrap_or_else(|| match (exit.code, exit.signal) {
+            (Some(code), _) => format!("the agent exited with code {code}"),
+            (None, Some(signal)) => format!("the agent was killed by signal {signal}"),
+            (None, None) => "the agent exited unexpectedly".into(),
+        });
     let stderr = js::trim(error_tail);
     Outcome::Failed {
         reason: if stderr.is_empty() {
@@ -311,7 +316,10 @@ pub fn decide_finish(f: &FinishFacts) -> FinishDecision {
         notices.push(notice(Error, "Run failed", Some(failed.clone())));
         column = (
             Some(Status::NeedsAttention),
-            Some(format!("Run failed: {}", first_line(failed).unwrap_or_default())),
+            Some(format!(
+                "Run failed: {}",
+                first_line(failed).unwrap_or_default()
+            )),
         );
     } else if let Some(attention) = &f.attention {
         column = (Some(Status::NeedsAttention), Some(attention.clone()));
@@ -358,7 +366,10 @@ pub fn decide_finish(f: &FinishFacts) -> FinishDecision {
         && let Some(due) = &f.finish_due
     {
         if due.asks_finish && !f.finished {
-            column = (Some(Status::NeedsAttention), Some(unfinished_work(due.status)));
+            column = (
+                Some(Status::NeedsAttention),
+                Some(unfinished_work(due.status)),
+            );
         } else {
             column = (None, None);
             work_done = true;

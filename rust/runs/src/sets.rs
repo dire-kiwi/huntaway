@@ -39,7 +39,10 @@ pub enum FollowerMove {
 /// What the end of a set's lead's run, decided as `decision`, does with the set's other tasks (each with whether it
 /// has work, `TaskBase::has_work_to_merge`): nothing unless it finished its work; then each waiting for its lead goes
 /// to In review with work, or is closed as not done without.
-pub fn decide_followers(decision: &FinishDecision, followers: &[(&Task, bool)]) -> Vec<FollowerMove> {
+pub fn decide_followers(
+    decision: &FinishDecision,
+    followers: &[(&Task, bool)],
+) -> Vec<FollowerMove> {
     if !lead_finished(decision) {
         return vec![];
     }

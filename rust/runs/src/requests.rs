@@ -206,8 +206,12 @@ impl AgentRequests {
     /// answered with an error at once, so the agent is never left waiting.
     pub fn handle(&self, run: &Run, request: &ControlRequestLine) {
         let handler: Option<Arc<dyn AgentRequestHandler>> = match &request.request {
-            ControlRequest::CanUseTool(_) => Some(Arc::new(PermissionsAsHandler(self.permissions()))),
-            ControlRequest::McpMessage(_) => self.mcp.read().unwrap_or_else(|e| e.into_inner()).clone(),
+            ControlRequest::CanUseTool(_) => {
+                Some(Arc::new(PermissionsAsHandler(self.permissions())))
+            }
+            ControlRequest::McpMessage(_) => {
+                self.mcp.read().unwrap_or_else(|e| e.into_inner()).clone()
+            }
             ControlRequest::Other { .. } => None,
         };
         let Some(handler) = handler else {

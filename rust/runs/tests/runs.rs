@@ -863,7 +863,7 @@ async fn registers_the_run_with_its_message_the_task_running_and_a_launch_that_f
         .windows(2)
         .filter(|w| w[0] == "--add-dir")
         .map(|w| w[1].clone())
-        .last()
+        .next_back()
         .unwrap();
     assert!(tmp.contains("task-tmp"), "{tmp}");
     assert!(folder.input_closed());

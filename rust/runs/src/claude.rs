@@ -27,8 +27,8 @@ use huntaway_agents::claude::translate::{
 use huntaway_agents::json::flat;
 use huntaway_platform::db::{Db, Tx};
 use huntaway_protocol::thread::{AnyThreadEvent, NoticeLevel, ThreadEvent};
-use huntaway_store::rows::json::{FallbackReason as StoredReason, ModelFallback, TaskKind};
 use huntaway_store::rows::checkpoint::TurnStatus;
+use huntaway_store::rows::json::{FallbackReason as StoredReason, ModelFallback, TaskKind};
 use huntaway_store::rows::run as run_rows;
 use huntaway_store::rows::task::{self as task_rows, TaskRow};
 use huntaway_threads::model::{AgentWrite, ItemMetas, legacy_id};

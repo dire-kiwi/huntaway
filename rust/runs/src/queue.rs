@@ -95,7 +95,9 @@ pub fn output_style_command(text: &str) -> Option<OutputStyleCommand> {
     }
     Some(OutputStyleCommand {
         name: js::trim(after).to_owned(),
-        rest: after_line.map(|r| js::trim(r).to_owned()).unwrap_or_default(),
+        rest: after_line
+            .map(|r| js::trim(r).to_owned())
+            .unwrap_or_default(),
     })
 }
 
@@ -239,10 +241,17 @@ pub enum SendDecision {
     /// Queued for when the live run ends.
     Queue,
     /// HE-118: queued, the task left in To do, until its set's lead's run that has its worktree ends.
-    HoldForLead { lead: String },
+    HoldForLead {
+        lead: String,
+    },
     /// Queued, the task waiting in In progress for its dependencies to be merged.
-    WaitForDependencies { unmet: Vec<String> },
-    Start { kind: RunKind, take: Take },
+    WaitForDependencies {
+        unmet: Vec<String>,
+    },
+    Start {
+        kind: RunKind,
+        take: Take,
+    },
 }
 
 /// The run going on the thread, as a message for it needs to know it.
@@ -307,7 +316,11 @@ fn is_conversation(t: Option<TaskType>) -> bool {
     matches!(
         t,
         Some(
-            TaskType::Assistant | TaskType::Pens | TaskType::Pen | TaskType::Stack | TaskType::Learning
+            TaskType::Assistant
+                | TaskType::Pens
+                | TaskType::Pen
+                | TaskType::Stack
+                | TaskType::Learning
         )
     )
 }
@@ -371,8 +384,7 @@ pub fn decide_send(f: &SendFacts) -> SendDecision {
             && run.kind != RunKind::Compact
             && (run.phase == RunPhase::Preparing || run.accepts_input);
         let queue = f.message.as_ref().is_some_and(|m| m.queue);
-        let steer =
-            steerable && (!queue || (run.phase == RunPhase::Running && run.between_turns));
+        let steer = steerable && (!queue || (run.phase == RunPhase::Running && run.between_turns));
         return if steer {
             SendDecision::Steer
         } else {

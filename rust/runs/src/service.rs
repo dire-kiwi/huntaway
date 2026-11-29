@@ -169,11 +169,15 @@ fn refused(r: Refusal) -> RunsError {
     let (reason, detail) = match r {
         Refusal::Archived { project } => (
             RefusedReason::Archived,
-            format!("the project \"{project}\" is archived; unarchive it in the board's settings to run its agents"),
+            format!(
+                "the project \"{project}\" is archived; unarchive it in the board's settings to run its agents"
+            ),
         ),
         Refusal::MergeQueued { after } => (
             RefusedReason::MergeQueued,
-            format!("this task is queued to merge after \"{after}\"; move it out of Ready for merge to talk to its agent now"),
+            format!(
+                "this task is queued to merge after \"{after}\"; move it out of Ready for merge to talk to its agent now"
+            ),
         ),
         Refusal::NoAgents => (
             RefusedReason::NoAgents,
@@ -199,6 +203,10 @@ fn nothing_queued() -> RunsError {
 }
 
 type R<T> = Result<T, RunsError>;
+
+/// What writes the thread items that explain a run, in its registration's transaction (a compaction's notice): the
+/// write number its first turn starts with.
+type Explain = dyn Fn(&mut Tx<'_>, &Task) -> R<Option<i64>> + Sync;
 
 /// Who a message's change is recorded as caused by.
 fn actor_of(message: Option<&Outgoing>) -> Actor {
@@ -252,7 +260,14 @@ struct Launching {
 }
 
 /// A thread's own words for the board's notices: what `threads.notice` writes, a task gone meanwhile left be.
-fn notice_in(threads: &Threads, tx: &mut Tx<'_>, task: &str, level: NoticeLevel, text: &str, detail: Option<&str>) -> R<()> {
+fn notice_in(
+    threads: &Threads,
+    tx: &mut Tx<'_>,
+    task: &str,
+    level: NoticeLevel,
+    text: &str,
+    detail: Option<&str>,
+) -> R<()> {
     match threads.notice_in(tx, task, level, text, detail) {
         Ok(_) | Err(huntaway_threads::threads::Error::TaskNotFound(_)) => Ok(()),
         Err(e) => Err(e.into()),
@@ -310,7 +325,7 @@ impl Runs {
     }
 
     fn load(&self, id: &str) -> R<Task> {
-        Ok(self.db().read(|c| load_task(c, id))?)
+        self.db().read(|c| load_task(c, id))
     }
 
     fn offer(&self, before: Task, after: Task, cause: Actor) {
@@ -369,7 +384,12 @@ impl Runs {
     }
 
     /// Prepares the run's folder and starts its agent, then follows it. Given up by a stop while it prepares.
-    async fn launch(&self, run: &Run, text: &str, mut cancel: watch::Receiver<bool>) -> Result<(), LaunchEnd> {
+    async fn launch(
+        &self,
+        run: &Run,
+        text: &str,
+        mut cancel: watch::Receiver<bool>,
+    ) -> Result<(), LaunchEnd> {
         let cancelled = async move {
             let _ = cancel.wait_for(|c| *c).await;
         };
@@ -484,7 +504,14 @@ impl Runs {
     // ---- registering ----
 
     /// The thread items that explain a run, in its registration's transaction: its message, or a task's start.
-    fn record(&self, tx: &mut Tx<'_>, task: &Task, kind: RunKind, combined: &Combined, message: Option<&Outgoing>) -> R<Option<i64>> {
+    fn record(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &Task,
+        kind: RunKind,
+        combined: &Combined,
+        message: Option<&Outgoing>,
+    ) -> R<Option<i64>> {
         if !js::trim(&combined.text).is_empty() {
             let meta = UserMessageMeta {
                 auto: message.is_some_and(|m| m.auto),
@@ -493,15 +520,17 @@ impl Runs {
                 user_text: if combined.from_agent {
                     None
                 } else {
-                    combined
-                        .user_text
-                        .clone()
-                        .filter(|u| *u != combined.text)
+                    combined.user_text.clone().filter(|u| *u != combined.text)
                 },
                 routine: combined.routine,
                 ..UserMessageMeta::default()
             };
-            return Ok(Some(self.p.threads.user_message_in(tx, &task.id, &combined.text, &meta)?));
+            return Ok(Some(self.p.threads.user_message_in(
+                tx,
+                &task.id,
+                &combined.text,
+                &meta,
+            )?));
         }
         if task.session_id.is_none() && task.kind == TaskKind::Task && kind != RunKind::Compact {
             let project = match &task.project_id {
@@ -515,7 +544,9 @@ impl Runs {
                 routine: combined.routine,
                 ..UserMessageMeta::default()
             };
-            return Ok(Some(self.p.threads.user_message_in(tx, &task.id, &text, &meta)?));
+            return Ok(Some(
+                self.p.threads.user_message_in(tx, &task.id, &text, &meta)?,
+            ));
         }
         Ok(None)
     }
@@ -528,7 +559,7 @@ impl Runs {
         message: Option<&Outgoing>,
         kind: RunKind,
         take: Take,
-        explain: Option<&(dyn Fn(&mut Tx<'_>, &Task) -> R<Option<i64>> + Sync)>,
+        explain: Option<&Explain>,
     ) -> R<Registered> {
         let run_id = new_id();
         let at = now();
@@ -625,7 +656,7 @@ impl Runs {
         message: Option<&Outgoing>,
         kind: RunKind,
         take: Take,
-        explain: Option<&(dyn Fn(&mut Tx<'_>, &Task) -> R<Option<i64>> + Sync)>,
+        explain: Option<&Explain>,
     ) -> R<Task> {
         let done = self.register(id, message, kind, take, explain)?;
         self.offer(done.before.clone(), done.after.clone(), actor_of(message));
@@ -647,10 +678,14 @@ impl Runs {
         if task.labels.contains(&DocumentLabel::Plan) {
             return Ok(task.clone());
         }
-        let labels: Vec<DocumentLabel> = [DocumentLabel::Plan, DocumentLabel::Artifact, DocumentLabel::Diagram]
-            .into_iter()
-            .filter(|l| *l == DocumentLabel::Plan || task.labels.contains(l))
-            .collect();
+        let labels: Vec<DocumentLabel> = [
+            DocumentLabel::Plan,
+            DocumentLabel::Artifact,
+            DocumentLabel::Diagram,
+        ]
+        .into_iter()
+        .filter(|l| *l == DocumentLabel::Plan || task.labels.contains(l))
+        .collect();
         write(
             tx,
             task,
@@ -767,7 +802,12 @@ impl Runs {
             } else {
                 None
             };
-            Ok((project, Self::active_merge_of(c, &task)?, Self::unmet_of(c, &task)?, held_by))
+            Ok((
+                project,
+                Self::active_merge_of(c, &task)?,
+                Self::unmet_of(c, &task)?,
+                held_by,
+            ))
         })?;
         let decision = decide_send(&SendFacts {
             task: SendTask::from(&task),
@@ -922,7 +962,14 @@ impl Runs {
     }
 
     /// A task out of usage waits in In progress, keeping `message` queued, until its config's limit resets.
-    fn wait_for_limit(&self, task: &Task, config_name: &str, until: &str, message: Option<&Outgoing>, at: &str) -> R<Task> {
+    fn wait_for_limit(
+        &self,
+        task: &Task,
+        config_name: &str,
+        until: &str,
+        message: Option<&Outgoing>,
+        at: &str,
+    ) -> R<Task> {
         let after = self.db().tx(|tx| {
             if let Some(m) = message {
                 task_rows::enqueue_row(tx, &task.id, &row_of(m), at)?;
@@ -930,7 +977,14 @@ impl Runs {
             if !(task.waiting && task.limit_reset_at.as_deref() == Some(until)) {
                 let text = format!("Waiting for {config_name}'s usage limit to reset");
                 let detail = format!("It resets at {until}");
-                notice_in(&self.p.threads, tx, &task.id, NoticeLevel::Info, &text, Some(&detail))?;
+                notice_in(
+                    &self.p.threads,
+                    tx,
+                    &task.id,
+                    NoticeLevel::Info,
+                    &text,
+                    Some(&detail),
+                )?;
             }
             let idle = task.running && !run_rows::has_active(tx, &task.id)?;
             let mut columns = TaskColumns {
@@ -975,7 +1029,7 @@ impl Runs {
                 context: Some(None),
                 ..Default::default()
             };
-            if let Ok(p) = picked {
+            if let Some(p) = picked {
                 columns.claude_config_id = Some(p);
             }
             let after = write(tx, &task, columns, &at)?;
@@ -1021,32 +1075,40 @@ impl Runs {
                     Some(p) => project::get(c, p)?,
                     None => None,
                 };
-                Ok((project, huntaway_store::rows::profile::get(c, &task.profile_id)?))
+                Ok((
+                    project,
+                    huntaway_store::rows::profile::get(c, &task.profile_id)?,
+                ))
             })?;
-            let own = task.output_style.clone().flatten().filter(|s| !js::trim(s).is_empty());
+            let own = task
+                .output_style
+                .clone()
+                .flatten()
+                .filter(|s| !js::trim(s).is_empty());
             let given = match own {
                 Some(s) => Some((js::trim(&s).to_owned(), "")),
                 None if task.kind == TaskKind::Review => None,
-                None => crate::launch::launch_style(&task, project.as_ref(), profile.as_ref()).map(|s| {
-                    let from = if project
-                        .as_ref()
-                        .and_then(|p| p.output_style.as_deref())
-                        .is_some_and(|p| !js::trim(p).is_empty())
-                    {
-                        " (the project's)"
-                    } else {
-                        " (the profile's)"
-                    };
-                    (s, from)
-                }),
+                None => crate::launch::launch_style(&task, project.as_ref(), profile.as_ref()).map(
+                    |s| {
+                        let from = if project
+                            .as_ref()
+                            .and_then(|p| p.output_style.as_deref())
+                            .is_some_and(|p| !js::trim(p).is_empty())
+                        {
+                            " (the project's)"
+                        } else {
+                            " (the profile's)"
+                        };
+                        (s, from)
+                    },
+                ),
             };
             let text = match &given {
                 None => "Output style: as Claude Code's settings say".to_owned(),
                 Some((s, from)) => format!("Output style: {s}{from}"),
             };
-            let detail = format!(
-                "The styles: {names}. /output-style <name> picks one for this task."
-            );
+            let detail =
+                format!("The styles: {names}. /output-style <name> picks one for this task.");
             self.p
                 .threads
                 .notice(id, NoticeLevel::Info, &text, Some(&detail))?;
@@ -1085,7 +1147,11 @@ impl Runs {
                 "request": {"subtype": "apply_flag_settings", "settings": {"outputStyle": picked}},
             }));
             if let Err(e) = self.p.dir.folder(&run.id).append_input(&line) {
-                tracing::warn!(module = "runs", "run={} telling it its output style: {e}", run.id);
+                tracing::warn!(
+                    module = "runs",
+                    "run={} telling it its output style: {e}",
+                    run.id
+                );
             }
         }
         Ok(after)
@@ -1099,7 +1165,9 @@ impl Runs {
         if message.source == MessageSource::User
             && let Some(style) = output_style_command(&message.text)
         {
-            let styled = self.locked(id, || self.output_style_locked(id, &style.name)).await?;
+            let styled = self
+                .locked(id, || self.output_style_locked(id, &style.name))
+                .await?;
             if style.rest.is_empty() {
                 return Ok(styled);
             }
@@ -1113,11 +1181,14 @@ impl Runs {
                 return Ok(renewed);
             }
             message.text = rest;
-            return self.locked(id, || self.send_locked(id, Some(&message))).await;
+            return self
+                .locked(id, || self.send_locked(id, Some(&message)))
+                .await;
         }
         // The user's prompt may have moved the task on, so its title follows (`Titles.refreshLater`, R3.6).
         let _ = is_compact;
-        self.locked(id, || self.send_locked(id, Some(&message))).await
+        self.locked(id, || self.send_locked(id, Some(&message)))
+            .await
     }
 
     /// Send what is queued on a thread whose run has ended (`send_queued`).
@@ -1209,9 +1280,21 @@ impl Runs {
             let threads = self.p.threads.clone();
             let why = why.to_owned();
             let explain = move |tx: &mut Tx<'_>, t: &Task| -> R<Option<i64>> {
-                Ok(Some(threads.notice_in(tx, &t.id, NoticeLevel::Info, &why, None)?))
+                Ok(Some(threads.notice_in(
+                    tx,
+                    &t.id,
+                    NoticeLevel::Info,
+                    &why,
+                    None,
+                )?))
             };
-            self.start(id, Some(&Outgoing::board("/compact")), RunKind::Compact, Take::No, Some(&explain))
+            self.start(
+                id,
+                Some(&Outgoing::board("/compact")),
+                RunKind::Compact,
+                Take::No,
+                Some(&explain),
+            )
         })
         .await
     }
@@ -1369,7 +1452,9 @@ impl Runs {
                     } else {
                         "Nothing it depends on is left to merge, so its agent is starting"
                     };
-                    self.p.threads.notice_in(tx, id, NoticeLevel::Info, why, None)?;
+                    self.p
+                        .threads
+                        .notice_in(tx, id, NoticeLevel::Info, why, None)?;
                     Ok(Some(task))
                 })
             })
@@ -1458,14 +1543,20 @@ impl Runs {
         {
             Ok(r) => r,
             Err(e) => {
-                tracing::error!(module = "runs", "finding the waiting tasks that can start: {e:?}");
+                tracing::error!(
+                    module = "runs",
+                    "finding the waiting tasks that can start: {e:?}"
+                );
                 return;
             }
         };
         // One task's failure doesn't keep the others waiting.
         for id in ready {
             if let Err(e) = self.start_waiting(&id).await {
-                tracing::error!(module = "runs", "task={id} starting a waiting task failed: {e:?}");
+                tracing::error!(
+                    module = "runs",
+                    "task={id} starting a waiting task failed: {e:?}"
+                );
             }
         }
     }

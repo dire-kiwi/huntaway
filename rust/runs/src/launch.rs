@@ -24,9 +24,9 @@ use huntaway_git::checkpoints::{Checkpoints, StartedRun};
 use huntaway_git::worktrees::WorktreeError;
 use huntaway_platform::db::Db;
 use huntaway_protocol::contracts::{PermissionMode, Task, TaskKind, TaskType, WorktreeState};
-use huntaway_store::rows::json::Rewind;
 use huntaway_shared::approval_rules::Rules;
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
+use huntaway_store::rows::json::Rewind;
 use huntaway_store::rows::{profile, project, run as run_rows, settings, task as task_rows};
 use huntaway_threads::threads::Threads;
 
@@ -115,12 +115,16 @@ pub fn tmp_folder(id: &str) -> String {
 
 /// A stored permission mode as the wire's.
 fn wire_mode(m: huntaway_store::rows::json::PermissionMode) -> Option<PermissionMode> {
-    serde_json::to_value(m).ok().and_then(|v| serde_json::from_value(v).ok())
+    serde_json::to_value(m)
+        .ok()
+        .and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// Trimmed, or None when blank.
 fn non_blank(s: Option<&str>) -> Option<String> {
-    s.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned)
+    s.map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
 }
 
 /// The thread types that pick their config from their profile (`threadConfigKey`): the assistant's and the pens'.
@@ -224,8 +228,9 @@ impl LaunchFacts {
                     Some(p) => huntaway_board::tasks::repo::project(c, p).ok().flatten(),
                     None => None,
                 };
-                let ids = huntaway_board::tasks::repo::configs(c, &task.profile_id, project.as_ref())
-                    .unwrap_or_default();
+                let ids =
+                    huntaway_board::tasks::repo::configs(c, &task.profile_id, project.as_ref())
+                        .unwrap_or_default();
                 match ids.first() {
                     Some(id) => agent_config::get(c, id),
                     None => Ok(None),
@@ -236,29 +241,30 @@ impl LaunchFacts {
     }
 
     /// The config a new conversation of the assistant's or the pens' threads starts with (`thread_config`): the one
-    /// its profile picks, if still one of its configs, else its first; `Err(())` for other threads (they keep theirs).
-    pub fn thread_config(&self, task: &Task) -> Result<Option<String>, ()> {
-        let assistant = thread_config_key(task).ok_or(())?;
-        Ok(self
-            .db
-            .read(|c| -> huntaway_store::Result<Option<String>> {
-                let available =
-                    huntaway_board::tasks::repo::configs(c, &task.profile_id, None).unwrap_or_default();
-                let profile = profile::get(c, &task.profile_id)?;
-                let picked = profile.and_then(|p| {
-                    if assistant {
-                        p.assistant_config_id
-                    } else {
-                        p.threads_config_id
-                    }
-                });
-                Ok(available
-                    .iter()
-                    .find(|id| Some(*id) == picked.as_ref())
-                    .or(available.first())
-                    .cloned())
-            })
-            .unwrap_or(None))
+    /// its profile picks, if still one of its configs, else its first; None for other threads (they keep theirs).
+    pub fn thread_config(&self, task: &Task) -> Option<Option<String>> {
+        let assistant = thread_config_key(task)?;
+        Some(
+            self.db
+                .read(|c| -> huntaway_store::Result<Option<String>> {
+                    let available = huntaway_board::tasks::repo::configs(c, &task.profile_id, None)
+                        .unwrap_or_default();
+                    let profile = profile::get(c, &task.profile_id)?;
+                    let picked = profile.and_then(|p| {
+                        if assistant {
+                            p.assistant_config_id
+                        } else {
+                            p.threads_config_id
+                        }
+                    });
+                    Ok(available
+                        .iter()
+                        .find(|id| Some(*id) == picked.as_ref())
+                        .or(available.first())
+                        .cloned())
+                })
+                .unwrap_or(None),
+        )
     }
 
     /// The config folder for the thread (`task_config_dir`): a thread with a conversation goes on in the folder it
@@ -412,7 +418,12 @@ impl LaunchFacts {
 
     /// What the agent works in, made ready: its worktree set up, then a checkpoint of it before the agent changes it.
     /// The task as it is after.
-    async fn prepare_work(&self, run: &Run, start: Task, in_project: bool) -> Result<Task, LaunchFailed> {
+    async fn prepare_work(
+        &self,
+        run: &Run,
+        start: Task,
+        in_project: bool,
+    ) -> Result<Task, LaunchFailed> {
         let task = start;
         if in_project
             && task.kind == TaskKind::Review
@@ -509,7 +520,9 @@ impl LaunchFacts {
                 ..Default::default()
             };
             self.db
-                .tx(|tx| huntaway_board::tasks::repo::write(tx, &task.id, &columns, &run.created_at))
+                .tx(|tx| {
+                    huntaway_board::tasks::repo::write(tx, &task.id, &columns, &run.created_at)
+                })
                 .map_err(|e| failed(format!("{e:?}")))?;
             task = self.load(&task.id)?;
         }
@@ -538,7 +551,10 @@ impl LaunchFacts {
         };
         let permission_mode = task
             .permission_mode
-            .or(project.as_ref().and_then(|p| p.permission_mode).and_then(wire_mode))
+            .or(project
+                .as_ref()
+                .and_then(|p| p.permission_mode)
+                .and_then(wire_mode))
             .or(host.default_permission_mode.and_then(wire_mode))
             .unwrap_or(PermissionMode::Default);
         let model = non_blank(task.model.as_deref())

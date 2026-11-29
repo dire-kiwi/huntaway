@@ -38,7 +38,9 @@ use crate::hooks::{Background, TurnHooks};
 use crate::queue::Outgoing;
 use crate::requests::AgentRequests;
 use crate::service::{Runs, RunsError, write};
-use crate::sets::{FollowerMove, awaits_lead, decide_followers, is_lead, lead_finished, NO_CHANGES};
+use crate::sets::{
+    FollowerMove, NO_CHANGES, awaits_lead, decide_followers, is_lead, lead_finished,
+};
 use crate::{Outcome, Run, RunKind, RunPhase};
 
 /// The run's end as the reactor takes it (`Change::RunExited`).
@@ -84,7 +86,13 @@ impl RunEnds {
     }
 
     /// Part one, under the lock: the outcome, the run ended, its steers queued again, the decision and its notices.
-    fn record_end(&self, change: &RunExited, plan_only: bool, detached: bool, was_nudged: bool) -> R<Option<Ended>> {
+    fn record_end(
+        &self,
+        change: &RunExited,
+        plan_only: bool,
+        detached: bool,
+        was_nudged: bool,
+    ) -> R<Option<Ended>> {
         let no_agents = self.areas.no_agents;
         let reviews = self.reviews;
         self.areas.db.tx(|tx| -> R<Option<Ended>> {
@@ -146,7 +154,9 @@ impl RunEnds {
                 review_due: reviews
                     && review_due(
                         &task,
-                        project_row.as_ref().map(|p| (p.auto_review, p.use_workflows)),
+                        project_row
+                            .as_ref()
+                            .map(|p| (p.auto_review, p.use_workflows)),
                         no_agents,
                     ),
             });
@@ -202,7 +212,10 @@ impl RunEnds {
         if sent.is_ok() {
             return;
         }
-        tracing::warn!(module = "runs", "task={task} asking its agent to finish its todo list failed");
+        tracing::warn!(
+            module = "runs",
+            "task={task} asking its agent to finish its todo list failed"
+        );
         let _held = self.areas.locks.lock(LockKey::Task(task.to_owned())).await;
         let done = self.areas.db.tx(|tx| -> R<Option<(Task, Task)>> {
             let Some(before) = repo::get(tx, task)? else {
@@ -423,7 +436,10 @@ impl RunEnds {
                 self.notice(
                     &id,
                     NoticeLevel::Info,
-                    &format!("Closed as not done when {}'s run ended: {NO_CHANGES}", lead.key),
+                    &format!(
+                        "Closed as not done when {}'s run ended: {NO_CHANGES}",
+                        lead.key
+                    ),
                     None,
                 );
             }
@@ -446,14 +462,22 @@ impl RunEnds {
                 .map(|m| (m.text.as_str(), m.auto == Some(true))),
         );
         let first = {
-            let _held = self.areas.locks.lock(LockKey::Task(change.task.clone())).await;
+            let _held = self
+                .areas
+                .locks
+                .lock(LockKey::Task(change.task.clone()))
+                .await;
             self.record_end(change, plan_only, detached, was_nudged)
         };
         let first = match first {
             Ok(Some(f)) => f,
             Ok(None) => return,
             Err(e) => {
-                tracing::error!(module = "runs", "run={} recording its end failed: {e:?}", change.run);
+                tracing::error!(
+                    module = "runs",
+                    "run={} recording its end failed: {e:?}",
+                    change.run
+                );
                 return;
             }
         };
@@ -502,7 +526,11 @@ impl RunEnds {
             }
         }
         let done = {
-            let _held = self.areas.locks.lock(LockKey::Task(run.task_id.clone())).await;
+            let _held = self
+                .areas
+                .locks
+                .lock(LockKey::Task(run.task_id.clone()))
+                .await;
             self.write_column(&run, &decision.columns)
         };
         let Ok(Some((before, after))) = done else {

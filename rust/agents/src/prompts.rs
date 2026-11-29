@@ -31,7 +31,9 @@ use huntaway_prompts::texts::threads::{PenBrief, PenBriefTask, pen_brief};
 use huntaway_protocol::contracts::{
     DocumentLabel as WireLabel, PermissionMode, Status, Task, TaskKind,
 };
-use huntaway_protocol::domain::thread_kind::{ThreadKind as Kind, ThreadKindFields, thread_kind_of};
+use huntaway_protocol::domain::thread_kind::{
+    ThreadKind as Kind, ThreadKindFields, thread_kind_of,
+};
 use huntaway_store::rows::{pen, profile, project, settings, task as task_rows};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -228,12 +230,9 @@ impl Prompts {
                 continue;
             }
             for p in &all {
-                if let Some(t) = task_rows::numbered_projectless(
-                    c,
-                    &p.id,
-                    task_rows::Family::Scratch,
-                    n,
-                )? {
+                if let Some(t) =
+                    task_rows::numbered_projectless(c, &p.id, task_rows::Family::Scratch, n)?
+                {
                     found.push(recast(&t)?);
                 }
             }
@@ -267,7 +266,13 @@ impl Prompts {
             .into_iter()
             .filter(|t| t.pen_id.as_deref() == Some(&found.id))
             .map(|t| PenBriefTask {
-                key: task_rows::key(&t, t.project_id.as_ref().and_then(|p| keys.get(p)).map(String::as_str)),
+                key: task_rows::key(
+                    &t,
+                    t.project_id
+                        .as_ref()
+                        .and_then(|p| keys.get(p))
+                        .map(String::as_str),
+                ),
                 status: t.status.as_str().to_owned(),
                 running: t.running,
                 project: match &t.project_id {
@@ -343,7 +348,10 @@ impl Prompts {
             .or_else(|| set(profile.github_account.as_deref()));
         Ok(PromptContext {
             task: recast::<_, PromptTask>(task)?,
-            project: project.as_ref().map(recast::<_, PromptProject>).transpose()?,
+            project: project
+                .as_ref()
+                .map(recast::<_, PromptProject>)
+                .transpose()?,
             parent: parent.map(|p| PromptParent {
                 number: p.number,
                 title: p.title.clone(),
@@ -357,13 +365,11 @@ impl Prompts {
                 .map(recast::<_, PromptGroupProject>)
                 .collect::<Result<_>>()?,
             docs: documents_of(&self.documents_folder(&task.id), task),
-            target: target
-                .filter(|t| t.status != Status::Done)
-                .map(|t| Target {
-                    number: t.number,
-                    title: t.title.clone(),
-                    branch: t.branch.clone(),
-                }),
+            target: target.filter(|t| t.status != Status::Done).map(|t| Target {
+                number: t.number,
+                title: t.title.clone(),
+                branch: t.branch.clone(),
+            }),
             codex: run.codex,
             acp: Some(run.acp),
             plan: run.permission_mode == Some(PermissionMode::Plan),
@@ -482,7 +488,11 @@ impl Prompts {
     }
 
     /// The context `start` reads: the task, its project and documents, the rest as with their features off.
-    fn start_context(&self, task: &Task, project: Option<&project::ProjectRow>) -> Result<PromptContext> {
+    fn start_context(
+        &self,
+        task: &Task,
+        project: Option<&project::ProjectRow>,
+    ) -> Result<PromptContext> {
         Ok(PromptContext {
             task: recast(task)?,
             project: project.map(recast).transpose()?,
