@@ -18,3 +18,4 @@ pub mod merge_gate;
 pub mod merged_watcher;
 pub mod pr_watch;
 pub mod pull_requests;
+pub mod repos;

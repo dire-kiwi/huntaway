@@ -24,6 +24,7 @@ use huntaway_git::github::gh::{Gh, GhConfig};
 use huntaway_git::github::merged_watcher::MergedWatcher;
 use huntaway_git::github::pr_watch::PrWatch;
 use huntaway_git::github::pull_requests::PullRequests;
+use huntaway_git::github::repos::GithubRepos;
 use huntaway_git::github_access::BoxFut;
 use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
@@ -122,6 +123,7 @@ pub struct GitHub {
     pub prs: Arc<PrWatch>,
     pub pull_requests: Arc<PullRequests>,
     pub merged: Arc<MergedWatcher>,
+    pub repos: Arc<GithubRepos>,
 }
 
 /// The git area's services.
@@ -168,6 +170,7 @@ impl GitArea {
                     move |id: &str| reads.task(id).is_some_and(|t| t.running)
                 }),
             )),
+            repos: Arc::new(GithubRepos::new(gh.clone())),
             prs,
             gh,
         };

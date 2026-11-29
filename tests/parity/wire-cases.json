@@ -301,6 +301,45 @@
       }
     },
     {
+      "name": "profiles.githubAccounts",
+      "method": "profiles.githubAccounts"
+    },
+    {
+      "name": "profiles.githubRepos",
+      "method": "profiles.githubRepos",
+      "payload": {}
+    },
+    {
+      "name": "profiles.githubRepos, as an account",
+      "method": "profiles.githubRepos",
+      "payload": { "account": "second" }
+    },
+    {
+      "name": "profiles.githubRepos, a search",
+      "method": "profiles.githubRepos",
+      "payload": { "q": "hunt" }
+    },
+    {
+      "name": "profiles.githubRepos, a search in an owner's",
+      "method": "profiles.githubRepos",
+      "payload": { "q": "acme/" }
+    },
+    {
+      "name": "profiles.githubRepos, nothing to search for",
+      "method": "profiles.githubRepos",
+      "payload": { "q": "!!" }
+    },
+    {
+      "name": "profiles.githubRepos, an account gh isn't signed in to",
+      "method": "profiles.githubRepos",
+      "payload": { "account": "nobody" }
+    },
+    {
+      "name": "profiles.githubRepos, not an account",
+      "method": "profiles.githubRepos",
+      "payload": { "account": "not one!" }
+    },
+    {
       "name": "tasks.unmerged",
       "method": "tasks.unmerged",
       "payload": {

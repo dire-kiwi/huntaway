@@ -1,6 +1,15 @@
 {
-  "accounts": [{ "host": "github.com", "login": "octo", "token": "tok-octo", "active": true }],
+  "accounts": [
+    { "host": "github.com", "login": "octo", "token": "tok-octo", "active": true },
+    { "host": "github.com", "login": "second", "token": "tok-second" },
+    { "host": "acme.ghe.com", "login": "Octo-Cat", "token": "tok-acme" }
+  ],
+  "orgs": { "octo": ["acme"] },
   "repos": {
+    "octo/hunt": { "description": "The board", "pushed_at": "2026-11-01T00:00:00Z" },
+    "octo/old": { "private": true, "archived": true, "pushed_at": "2025-01-01T00:00:00Z" },
+    "acme/hunting-tools": { "fork": true, "pushed_at": "2026-10-01T00:00:00Z", "contributors": ["octo"] },
+    "acme/other": { "pushed_at": null, "collaborators": ["octo"] },
     "o/r": {
       "pulls": [
         { "number": 1, "title": "PR 1", "body": "", "state": "OPEN", "head": "x", "base": "main", "checks": [{ "name": "ci", "state": "PENDING", "bucket": "pending" }] },

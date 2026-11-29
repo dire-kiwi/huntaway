@@ -43,6 +43,7 @@ pub mod board;
 pub mod catalog;
 pub mod checkpoints;
 pub mod git;
+pub mod github_repos;
 pub mod host;
 pub mod hub;
 pub mod pens;
@@ -97,6 +98,7 @@ pub fn registry() -> Registry {
     admin::register(&mut r);
     speech::register(&mut r);
     git::register(&mut r);
+    github_repos::register(&mut r);
     checkpoints::register(&mut r);
     threads::register(&mut r);
     terminal::register(&mut r);
