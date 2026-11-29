@@ -146,7 +146,8 @@ export const PluginEventChanged = Schema.Struct({
 export const LearningChanged = Schema.Struct({
   type: Schema.Literal("learning"),
   profile_id: ProfileId,
-  project_id: ProjectId,
+  /** Null for a subject of no project (HE-135). */
+  project_id: Schema.NullOr(ProjectId),
   subject_id: SubjectId,
   removed: Schema.Boolean,
   ...seq,

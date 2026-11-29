@@ -30,7 +30,7 @@ const refuse = (message: string) => Effect.fail(new QuizRefused({ message }))
 
 /** What the quiz tools tell an agent that isn't in a learning thread. */
 export const NOT_A_LEARNING_THREAD = (tool: string) =>
-  `${tool} is for a learning subject's own thread (made from a project's Learn page), and this task isn't one. ` +
+  `${tool} is for a learning subject's own thread (made from a Learn page), and this task isn't one. ` +
   "To register a guide's objectives from another task, use learning_set with the subject's name."
 
 /** How many of the last questions `learning_get` gives. */
@@ -209,7 +209,10 @@ const columnsOf = (o: ObjectiveInput): ObjectiveColumns => {
 export interface QuizShape {
   /** `learning_get`: the thread's subject, its objectives with levels, the last questions, and what the rule still wants. */
   readonly brief: (thread: Task) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
-  /** `learning_set`: changes or adds objectives of a subject of the caller's project (its own, in a learning thread), its guide and commit. */
+  /**
+   * `learning_set`: changes or adds objectives of a subject of the caller's project, or of its profile's of no project
+   * for a caller in none (its own, in a learning thread), its guide and commit.
+   */
   readonly set: (caller: Task, input: SetInput) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
   /**
    * `quiz_ask`: records a question on the thread's subject and opens its card in the thread (once per call). The
@@ -336,7 +339,17 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           return o === undefined ? [] : [oid(o)]
         })
         return {
-          subject: { name: s.name, scope: s.scope, guide: s.guide, commit: s.commit, status: s.status, known_at: s.known_at, summary: s.summary },
+          subject: {
+            name: s.name,
+            scope: s.scope,
+            // HE-135: false for a subject of no project, which has no repository: the skills say what changes.
+            project: s.project_id !== null,
+            guide: s.guide,
+            commit: s.commit,
+            status: s.status,
+            known_at: s.known_at,
+            summary: s.summary,
+          },
           objectives: objectivesView(j),
           questions: j.questions.slice(-LAST_QUESTIONS).map(view),
           asked: j.questions.length,
@@ -353,22 +366,24 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         }
       })
 
-      /** The subject `learning_set` names: the caller's own (a learning thread), or one of its project's by name. */
+      /**
+       * The subject `learning_set` names: the caller's own (a learning thread), or by name one of its project's, or
+       * (HE-135) for a caller in no project one of its profile's subjects of no project.
+       */
       const named = Effect.fnUntraced(function* (caller: Task, name: string | null) {
         const own = caller.task_type === "learning" ? yield* repo.ofThread(caller.id) : null
         if (name === null || (own !== null && own.name.toLowerCase() === name.toLowerCase())) {
           if (own !== null) return own
-          return yield* refuse("learning_set needs the subject: its name, as on the project's Learn page")
+          return yield* refuse("learning_set needs the subject: its name, as on the Learn page")
         }
         const project: ProjectId | null = caller.project_id
-        if (project === null) return yield* refuse("learning_set is for a task in the subject's project, and this task is in none")
         const found = yield* repo.byName(caller.profile_id, project, name)
         if (found === null) {
-          const all = (yield* repo.subjects({ project })).map((s) => `"${s.name}"`)
+          const all = (yield* repo.subjects(project === null ? { profile: caller.profile_id, alone: true } : { project })).map((s) => `"${s.name}"`)
           return yield* refuse(
-            `The project has no subject named "${name}"` +
+            (project === null ? `The profile has no subject of no project named "${name}"` : `The project has no subject named "${name}"`) +
               (all.length === 0 ? "" : ` (it has ${all.join(", ")})`) +
-              ". Subjects are made from the project's Learn page (New subject); leave the objectives on the guide's objectives page, and the subject's thread registers them.",
+              `. Subjects are made from ${project === null ? "the profile's" : "the project's"} Learn page (New subject); leave the objectives on the guide's objectives page, and the subject's thread registers them.`,
           )
         }
         return found

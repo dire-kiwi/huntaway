@@ -2,6 +2,11 @@
 
 Do each check. If one fails, fix the guide before you publish.
 
+For a subject that isn't a part of a project, read "source" for "code", "link and section" for "path, lines and
+commit", and "the source list and the date you read it" for "the commit". The slug is then `learning-<subject>`, the
+label `learning` and the folder `Learning`. The skill's section "A subject that isn't a part of a project" has the
+rest.
+
 ## Scope
 
 - [ ] The user saw the outline and the objectives, and you made their corrections.

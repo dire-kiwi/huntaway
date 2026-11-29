@@ -3,9 +3,11 @@ name: learning-guide
 description: >
   Write a guide that teaches the user one subject of a project whose code they didn't write (agents did): what it
   does, how it works, real code from the repository, a walkthrough, exercises, and a list of objectives that the
-  learning-quiz skill then tests. Publishes it as a Docs document labelled `learning`. Use when the user asks to learn
-  or understand a part of a project, asks for a guide, a tutorial or study notes on it, starts a learning subject, or
-  types /learning-guide followed by a subject such as "Roadbook: the language".
+  learning-quiz skill then tests. Also for a subject that isn't a part of any project (rocket engines, a language, a
+  piece of maths), written from sources you find and read. Publishes it as a Docs document labelled `learning`. Use
+  when the user asks to learn or understand a part of a project or any other subject, asks for a guide, a tutorial or
+  study notes on it, starts a learning subject, or types /learning-guide followed by a subject such as "Roadbook: the
+  language".
 ---
 
 # Learning guide
@@ -19,6 +21,10 @@ These instructions are for Claude Code and Codex agents. Tools are named as thei
 `huntaway` server (`list_tasks`, `get_task`, `request_user_input`, `learning_get`, `learning_set`) and the `docs`
 server (`publish_document`, `get_document`, `read_page`, `list_documents`). Your agent can show these names with a
 prefix, such as `mcp__docs__publish_document`.
+
+A subject can also be **of no project**: something the user wants to learn that has no repository on the board, such
+as "Rocket engines: the turbopump". The steps are the same, and "A subject that isn't a part of a project" below says
+what changes in each. Read that section first when it applies.
 
 Beside this file:
 
@@ -52,6 +58,53 @@ Write down the commit you read: `git rev-parse --short HEAD` in the repository. 
 whose branch hasn't changed the subject's files, use the commit of the branch it came from (`git merge-base HEAD
 <main branch>`), since the task's own commits may never reach the main branch. The commit's date is
 `git log -1 --format=%cd --date=short <commit>`. The guide names this commit.
+
+## A subject that isn't a part of a project
+
+The subject is of no project when your instructions say so (a learning thread made on a profile's Learn page says
+"It isn't a part of any project"), when `learning_get` gives `subject.project` as `false`, or when you are in a task
+in no project and the user names a subject that isn't about a repository. Then there is no repository and no commit.
+**Sources take the repository's place.** Wherever this skill says "the code", "the repository" or "the commit", do
+this instead:
+
+- **Find sources, and read them in this session.** Use the tools you have to search and read the web, and any
+  document the user gives you. Prefer primary and teaching sources: textbooks and lecture notes, standards, papers,
+  the documentation of the organisation that makes or runs the thing. Use an encyclopedia for the overview and for
+  finding those. Don't use a page that gives no author or source for what it says. If you can't read the web and the
+  user gave no documents, say so and ask for sources: don't write a guide from memory.
+- **Keep a source list** as you read, in a file in your folder (`sources.md`): each source's title, author or
+  organisation, link, and the date you read it. Number them (`S1`, `S2`, …). The guide's `index` page lists them, in
+  the place of the commit, with the date.
+- **Nothing from memory** means here: every statement comes from a source that you read in this session, and has that
+  source's number beside it (`[S2]`, with the section or page where the source has them). Where two sources
+  disagree, say so, and say which one the guide follows and why. Quote a source's own words only in short passages,
+  exactly, in quotation marks.
+- **Step 1**: ask the same three questions. "What do you know already?" is about the subject and what it rests on
+  (the physics, the maths, the vocabulary). The default for "what for" is: follow a discussion of it and judge a
+  claim about it.
+- **Step 2, the survey**: read an overview first, then the primary sources for each idea. Give wide reading to
+  sub-agents if you can start them, and ask each for facts with the link, the section and a short exact quotation.
+  Check each fact that goes into the guide against the source yourself. There are no board tasks to read.
+- **Step 4, writing**: an idea page has the same parts. In the place of "real code": the real thing, from a source: a
+  quoted definition, a table of real figures, a diagram (draw it as Mermaid, or describe it and link to the source's
+  figure: a guide can't show an image from another site). A worked example works one real case through with numbers.
+  Where the subject has calculations, compute each number with a small script in your folder and show its real
+  output: don't do arithmetic in your head. The walkthrough follows one thing from start to end (one engine start,
+  one proof, one sentence parsed).
+- **Exercises** are things the reader works out: a calculation, a diagram to label, an argument to find the flaw in,
+  a short piece of writing. Each says how the reader checks it: the answer in a `<Details>`, or a script.
+- **Objectives**: "where" is the guide's page and the source (`engine-cycles`, `S2 §3.1`, or a link). See "Kinds for
+  a subject of no project" in the `learning-quiz` skill for what each kind means here. Include an applied kind
+  (Predict, Fix, Write) only where an answer can be checked by working it out or running it: a calculation you can
+  script, or code. Name that check in "Checked with" (the script's command in your folder), or write "reading".
+- **Step 5, publishing**: the slug is `learning-<subject>`, the title is the subject, the folder is `Learning`, and
+  the label is `learning`.
+- **Step 6**: give `learning_set` no `commit`. From a task that isn't the subject's thread, `learning_set` reaches a
+  subject of no project only from a task in no project, with the subject named as on the profile's Learn page.
+- **Step 7**: elsewhere than in the subject's thread, the quiz starts in a scratch task in no project, or from the
+  subject on the profile's Learn page.
+- **The checklist**: do its checks with "source" for "code", "link and section" for "path, lines and commit", and
+  "the source list and its date" for "the commit".
 
 ## The steps
 

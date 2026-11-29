@@ -1,46 +1,84 @@
 // HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and either an
 // existing guide (a Docs document) or "write one first". `learning.create` makes the subject and its thread and starts
-// it; the subject's page opens on it.
-import type { HostProject as Project } from "@huntaway/client"
-import { ProjectId } from "@huntaway/contracts"
+// it; the subject's page opens on it. HE-135: from a profile's Learn page it can be of no project ("rocket engines"),
+// which is what the page offers first: a project's own subjects are made from its page more often.
+import type { HostProfile as Profile, HostProject as Project } from "@huntaway/client"
+import { ProfileId, ProjectId } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
+import { useBoard } from "../../state/board"
 import { isTagged, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
 import { Button, ErrorBox, Field, Help, Input, Modal, ModalFooter, Select, SUBMIT_KEYS, Textarea } from "../ui"
 import { guideSlug } from "./learning"
 
-/** `projects`: the ones it can be in (one, from a project's Learn page; the profile's, from the profile's). */
-export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray<Project>; onClose: () => void }) {
-  const [projectKey, setProjectKey] = useState(() => (projects[0] ? `${projects[0].host_id}:${projects[0].id}` : ""))
-  const project = projects.find((p) => `${p.host_id}:${p.id}` === projectKey)
+/** Where a new subject can be: in a project, or in none, as its profile's alone on one of the hosts the profile is on. */
+type Place = { readonly key: string; readonly label: string; readonly host: string } & (
+  | { readonly project: Project; readonly profile?: undefined }
+  | { readonly profile: Profile; readonly project?: undefined }
+)
+
+const NO_PROFILES: ReadonlyArray<Profile> = []
+
+/**
+ * `projects`: the ones it can be in (one, from a project's Learn page; the profile's, from the profile's). `profiles`:
+ * from a profile's Learn page, the profile on each host it's on, for a subject of no project.
+ */
+export function NewSubjectModal({
+  projects,
+  profiles = NO_PROFILES,
+  onClose,
+}: {
+  projects: ReadonlyArray<Project>
+  profiles?: ReadonlyArray<Profile> | undefined
+  onClose: () => void
+}) {
+  const hosts = useBoard((s) => s.hosts)
+  const places: ReadonlyArray<Place> = [
+    ...profiles.map((p): Place => {
+      const on = profiles.length > 1 ? ` (${hosts.find((h) => h.id === p.host_id)?.name ?? p.host_id})` : ""
+      return { key: `none:${p.host_id}:${p.id}`, label: `No project${on}`, host: p.host_id, profile: p }
+    }),
+    ...projects.map((p): Place => ({ key: `${p.host_id}:${p.id}`, label: p.name, host: p.host_id, project: p })),
+  ]
+  const [placeKey, setPlaceKey] = useState(() => places[0]?.key ?? "")
+  const place = places.find((p) => p.key === placeKey)
+  const project = place?.project
   const [name, setName] = useState("")
   const [scope, setScope] = useState("")
   const [existing, setExisting] = useState(false)
   const [guide, setGuide] = useState("")
   const [{ busy, error, failure }, create] = useMutation("learning.create")
   const slug = guideSlug(guide)
-  const ready = !!project && name.trim() !== "" && (!existing || slug !== "") && !busy
+  const ready = !!place && name.trim() !== "" && (!existing || slug !== "") && !busy
   const submit = () => {
     if (!ready) return
-    void create(project.host_id, {
-      subject: { project_id: ProjectId.make(project.id), name: name.trim(), scope: scope.trim(), guide: existing ? slug : null },
-    }).then((exit) => {
-      if (Exit.isSuccess(exit)) navigate({ name: "learn", projectId: project.id, subject: exit.value.id })
+    const of = place.project ? { project_id: ProjectId.make(place.project.id) } : { profile_id: ProfileId.make(place.profile.id) }
+    void create(place.host, { subject: { ...of, name: name.trim(), scope: scope.trim(), guide: existing ? slug : null } }).then((exit) => {
+      if (!Exit.isSuccess(exit)) return
+      if (place.project) navigate({ name: "learn", projectId: place.project.id, subject: exit.value.id })
+      else navigate({ name: "profileLearn", profile: place.profile.name, subject: exit.value.id })
     })
   }
-  const said = isTagged(failure, "Conflict") ? `${project?.name ?? "The project"} has a subject called that already.` : error
+  const said = isTagged(failure, "Conflict")
+    ? project
+      ? `${project.name} has a subject called that already.`
+      : "You have a subject called that already."
+    : error
   return (
     <Modal title="New subject" onClose={onClose} onSubmit={submit} width="max-w-lg">
       <div className="space-y-4">
-        {projects.length > 1 && (
-          <Field label="Project">
-            <Select value={projectKey} onChange={setProjectKey} aria-label="Project" className="w-full">
-              {projects.map((p) => (
-                <option key={`${p.host_id}:${p.id}`} value={`${p.host_id}:${p.id}`}>
-                  {p.name}
+        {places.length > 1 && (
+          <Field
+            label="Project"
+            help="A subject of a project is learnt from its repository: the agent reads the code, and checks your answers against it. One of no project is anything else you'd like to learn: the agent finds and reads sources for it."
+          >
+            <Select value={placeKey} onChange={setPlaceKey} aria-label="Project" className="w-full">
+              {places.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
                 </option>
               ))}
             </Select>
@@ -48,9 +86,18 @@ export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray
         )}
         <Field
           label="Name"
-          help="One part of the project, small enough to learn in a few sittings: “Roadbook: the language”, not “Roadbook”. Its thread is called this too."
+          help={
+            project
+              ? "One part of the project, small enough to learn in a few sittings: “Roadbook: the language”, not “Roadbook”. Its thread is called this too."
+              : "One subject, small enough to learn in a few sittings: “Rocket engines: the turbopump”, not “Rocket engines”. Its thread is called this too."
+          }
         >
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Roadbook: the language" />
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={project ? "Roadbook: the language" : "Rocket engines: the turbopump"}
+          />
         </Field>
         <Field
           label="What it should cover, and what for"
@@ -60,15 +107,20 @@ export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray
             rows={4}
             value={scope}
             onChange={(e) => setScope(e.target.value)}
-            placeholder="I want to read and write charts, and review what agents write. Not the viewer."
+            placeholder={
+              project
+                ? "I want to read and write charts, and review what agents write. Not the viewer."
+                : "I want to follow why engines use different cycles, and what limits a pump. Not the nozzle or the propellants."
+            }
           />
         </Field>
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-medium text-muted">Guide</span>
             <Help label="Guide">
-              The documentation the quiz points you to when you miss something: what it does, how it works, real code, and the objectives. Without one, the
-              agent writes it first and publishes it in Docs. With one, give its link or its slug.
+              The documentation the quiz points you to when you miss something: what it does, how it works, real code (for a project&apos;s subject) or worked
+              examples from its sources, and the objectives. Without one, the agent writes it first and publishes it in Docs. With one, give its link or its
+              slug.
             </Help>
           </div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Guide">

@@ -11,6 +11,8 @@ import { RunInput } from "../../runs/RunInput.ts"
 import { Profiles } from "../../profiles/Profiles.ts"
 import { Projects } from "../../projects/Projects.ts"
 import { HostSettings } from "../../settings/HostSettings.ts"
+import { Actor } from "../../platform/Changes.ts"
+import { Tasks } from "../../tasks/Tasks.ts"
 import { Threads } from "../../threads/Threads.ts"
 import { QUIZ_ASKED, QUIZ_HINTED } from "./learning.ts"
 import { agentOn, at, call, err, ok, task } from "./tests/board.ts"
@@ -136,6 +138,47 @@ describe("the learning tools", () => {
       const other = yield* (yield* Projects).create({ profile_id: me.id, name: "Other", key: "OT", repo_path: yield* gitRepo }).pipe(Effect.orDie)
       const elsewhere = yield* agentOn(yield* task(other, "Elsewhere"))
       assert.include(err(yield* call(elsewhere, "learning_set", { subject: "The language", objectives: [] })), 'no subject named "The language"')
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
+  it.effect("a subject of no project: its thread's tools, and learning_set by name from a task in no project (HE-135)", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const { me, project, subject } = yield* board
+      const alone = yield* (yield* Learning).create({ profile_id: me.id, name: "Rocket engines" }).pipe(Effect.orDie)
+      const thread = yield* fakeAgent({ task: threadOf(alone) })
+      // Its record says it has no project; its objectives are registered without a commit.
+      assert.deepStrictEqual(at(ok(yield* call(thread, "learning_get", {})), "subject", "project"), false)
+      const inProject = yield* fakeAgent({ task: threadOf(subject) })
+      assert.deepStrictEqual(at(ok(yield* call(inProject, "learning_get", {})), "subject", "project"), true)
+      const set = ok(
+        yield* call(thread, "learning_set", {
+          guide: "learning-rocket-engines",
+          objectives: [{ text: "Say which cycle an engine uses", kinds: ["pick", "explain"], refs: ["https://example.org/cycles"] }],
+        }),
+      )
+      assert.deepStrictEqual([set["added"], set["guide"], set["commit"]], [["O1"], "learning-rocket-engines", null])
+      // A question asked and marked, as for a project's.
+      const asked = ok(yield* call(thread, "quiz_ask", ask("pick", ["O1"])))
+      assert.strictEqual(asked["question"], "Q1")
+      assert.strictEqual(levelOf(ok(yield* call(thread, "quiz_mark", { mark: "correct", answer: "A" })), "O1"), "shaky")
+      // From a scratch task in no project, by name (in any case); a project's task doesn't reach it, nor it a project's subject.
+      const scratch = yield* (yield* Tasks).create({ profile_id: me.id, task_type: "scratch", title: "Write the guide", description: "" }, Actor.user)
+      const outside = yield* agentOn(scratch)
+      const more = ok(yield* call(outside, "learning_set", { subject: "ROCKET engines", objectives: [{ text: "Size a pump", kinds: ["predict", "read"] }] }))
+      assert.deepStrictEqual(more["added"], ["O2"])
+      const missing = err(yield* call(outside, "learning_set", { subject: "The language", objectives: [] }))
+      assert.include(missing, 'The profile has no subject of no project named "The language" (it has "Rocket engines")')
+      assert.include(missing, "the profile's Learn page")
+      const ordinary = yield* agentOn(yield* task(project, "Elsewhere"))
+      assert.include(
+        err(yield* call(ordinary, "learning_set", { subject: "Rocket engines", objectives: [] })),
+        'The project has no subject named "Rocket engines"',
+      )
+      // Another profile's task in no project doesn't reach it either.
+      const other = yield* (yield* Profiles).create({ name: "other" }).pipe(Effect.orDie)
+      const theirs = yield* agentOn(yield* (yield* Tasks).create({ profile_id: other.id, task_type: "scratch", title: "Theirs", description: "" }, Actor.user))
+      assert.include(err(yield* call(theirs, "learning_set", { subject: "Rocket engines", objectives: [] })), "has no subject of no project named")
     }).pipe(Effect.provide(TestMcp())),
   )
 

@@ -189,9 +189,12 @@ function DetailsRest({ task, mode }: { task: Task; mode: Mode }) {
       {learningThread && (
         <Section title="Learning thread">
           <div className="text-[12.5px] text-muted">
-            A learning subject&apos;s thread: one lasting conversation in which its agent teaches you the subject and questions you on it. It reads the
-            project&apos;s repository without changing it, and the board keeps the record of what you were asked outside the conversation, so /new loses
-            nothing. It&apos;s on the project&apos;s Learn page, and removing the subject deletes it.
+            A learning subject&apos;s thread: one lasting conversation in which its agent teaches you the subject and questions you on it.{" "}
+            {task.project_id
+              ? "It reads the project's repository without changing it"
+              : "Its subject isn't a part of a project, so it teaches from sources it finds and reads"}
+            , and the board keeps the record of what you were asked outside the conversation, so /new loses nothing. It&apos;s on the{" "}
+            {task.project_id ? "project" : "profile"}&apos;s Learn page, and removing the subject deletes it.
           </div>
         </Section>
       )}

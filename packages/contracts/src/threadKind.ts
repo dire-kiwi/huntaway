@@ -26,10 +26,11 @@ export type ThreadKind =
   /** HE-105: a stack's own thread, in its project, under the stack's bottom task (`of`), which looks after the stack. */
   | { readonly _tag: "Stack"; readonly of: TaskId }
   /**
-   * HE-127: a learning subject's own thread, in its project, where the user is taught and quizzed on the subject. It
-   * works in its own folder and reads the project's repository without changing it.
+   * HE-127: a learning subject's own thread, where the user is taught and quizzed on the subject. It works in its own
+   * folder. In the subject's project, it reads the project's repository without changing it; a subject of no project
+   * (HE-135) has its thread in none.
    */
-  | { readonly _tag: "Learning"; readonly project_id: ProjectId; readonly subject: SubjectId }
+  | { readonly _tag: "Learning"; readonly project_id: ProjectId | null; readonly subject: SubjectId }
   /** Threads under a task (kind `review`): a reviewer, a summarizer, a workflow's agent step. */
   | { readonly _tag: "Review"; readonly of: TaskId }
   | { readonly _tag: "Summary"; readonly of: TaskId }
@@ -67,9 +68,10 @@ export const threadKindOf = (task: ThreadKindFields): ThreadKind => {
     case "stack":
       return { _tag: "Stack", of: parent }
     case "learning": {
-      // Always made in a project, for a subject; a row without them (none is made so) works as a scratch task would.
+      // Always made for a subject, in its project if it has one; a row without one (its subject removed some other way)
+      // works as a scratch task would.
       const subject = task.learning_subject_id ?? null
-      if (task.project_id !== null && subject !== null) return { _tag: "Learning", project_id: task.project_id, subject }
+      if (subject !== null) return { _tag: "Learning", project_id: task.project_id, subject }
       return { _tag: "Scratch", project_id: task.project_id }
     }
     case "scratch":
@@ -112,7 +114,8 @@ const facts: { readonly [Tag in ThreadKind["_tag"]]: KindFacts } = {
   PensRoot: { onBoard: false, statuses: lastingStatuses, letter: "S" },
   Pen: { onBoard: false, statuses: lastingStatuses, letter: "S" },
   Stack: { onBoard: false, statuses: lastingStatuses, letter: "T" },
-  Learning: { onBoard: false, statuses: lastingStatuses, letter: "T" },
+  // HE-135: one in no project is numbered with its profile's scratch tasks.
+  Learning: { onBoard: false, statuses: lastingStatuses, letter: "S" },
   Review: { onBoard: false, statuses: noStatus, letter: "T" },
   Summary: { onBoard: false, statuses: noStatus, letter: "T" },
   WorkflowStep: { onBoard: false, statuses: noStatus, letter: "T" },
@@ -129,7 +132,7 @@ export const canMoveTo = (kind: ThreadKind, status: Status): boolean => facts[ki
 
 /**
  * What goes before a task's number in its key: its project's key (`projectKey`, null for a task in no project), else
- * `G` for a group task, `S` for a scratch task and the pens threads, `A` for the assistant and its routines, `T` for
+ * `G` for a group task, `S` for a scratch task, the pens threads and a learning thread, `A` for the assistant and its routines, `T` for
  * anything else. `G`, `S` and `A` are reserved, so no project has them.
  */
 export const keyLetter = (kind: ThreadKind, projectKey: string | null): string => projectKey ?? facts[kind._tag].letter

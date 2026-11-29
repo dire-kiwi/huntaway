@@ -46,10 +46,12 @@ test("a profile's Learn page leaves out a host without Learning, and lists its s
     assert.equal(await page.getByText("No subjects yet").count(), 1)
     assert.equal(await page.getByText(/Unknown request tag|Learning is an experiment/).count(), 0)
 
-    // New subject offers only the hub's project: no project to choose between.
+    // New subject offers only the hub: no project (HE-135, on the hub alone, so its host isn't named), or the hub's project.
     await page.getByRole("button", { name: "New subject" }).first().click()
     await page.getByRole("dialog").getByText("Name").waitFor()
-    assert.equal(await page.getByRole("combobox", { name: "Project" }).count(), 0)
+    await page.getByRole("combobox", { name: "Project" }).click()
+    assert.deepEqual(await page.getByRole("option").allInnerTexts(), ["No project", "Demo"])
+    await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
 
     // The laptop's project's own Learn page says why, and offers no New subject.

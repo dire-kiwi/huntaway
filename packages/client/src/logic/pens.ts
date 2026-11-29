@@ -33,5 +33,8 @@ export const isPenThreads = (t: Pick<Task, "kind" | "task_type">): boolean => is
 /** HE-105: a stack's own thread: in the stack's project, under its bottom task (`parent_id`), off the board's columns. */
 export const isStackThread = (t: Pick<Task, "kind" | "task_type">): boolean => t.kind === "task" && t.task_type === "stack"
 
-/** HE-127: a learning subject's thread: in its project, off the board's columns, reached from the project's Learn page. */
+/**
+ * HE-127: a learning subject's thread: off the board's columns, reached from its Learn page: its project's, or (HE-135,
+ * a subject of no project, its thread in none, keyed `S-<n>`) its profile's.
+ */
 export const isLearningThread = (t: Pick<Task, "kind" | "task_type">): boolean => t.kind === "task" && t.task_type === "learning"

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { Headers } from "effect/http"
 import { RpcMiddleware, RpcTest } from "effect/rpc"
-import { Auth, LearningRpcs, ObjectiveId, ProjectId, QuestionId, SubjectId, Timestamp } from "@huntaway/contracts"
+import { Auth, LearningRpcs, ObjectiveId, ProfileId, ProjectId, QuestionId, SubjectId, Timestamp } from "@huntaway/contracts"
 import { gitRepo, TestBoard } from "@huntaway/testing"
 import { LearningRepo } from "../learning/LearningRepo.ts"
 import { Db } from "../platform/Db.ts"
@@ -118,6 +118,23 @@ describe("the learning RPCs", () => {
         assert.deepStrictEqual(twice._tag === "Conflict" ? twice.reason : twice._tag, "duplicate_name")
         assert.strictEqual((yield* client["learning.update"]({ id: s.id, patch: { status: "known" } }).pipe(Effect.flip))._tag, "Invalid")
         assert.strictEqual((yield* client["learning.update"]({ id: s.id, patch: { guide: "learning-roadbook-language" } })).guide, "learning-roadbook-language")
+        // HE-135: one of no project, its profile's alone: listed for the profile, not the project.
+        const alone = yield* client["learning.create"]({ subject: { profile_id: me.id, name: "Rocket engines" } })
+        assert.deepStrictEqual([alone.project_id, alone.profile_id, alone.task_id !== null], [null, me.id, true])
+        assert.deepStrictEqual(
+          (yield* client["learning.subjects"]({ profile_id: me.id })).map((x) => [x.name, x.project_id]),
+          [
+            ["The language", project.id],
+            ["Rocket engines", null],
+          ],
+        )
+        assert.strictEqual((yield* client["learning.subjects"]({ project_id: project.id })).length, 1)
+        const again = yield* client["learning.create"]({ subject: { profile_id: me.id, name: "rocket engines" } }).pipe(Effect.flip)
+        assert.deepStrictEqual(again._tag === "Conflict" ? again.reason : again._tag, "duplicate_name")
+        assert.strictEqual((yield* client["learning.create"]({ subject: { name: "No one's" } }).pipe(Effect.flip))._tag, "Invalid")
+        const noProfile = yield* client["learning.create"]({ subject: { profile_id: ProfileId.make("nope"), name: "X" } }).pipe(Effect.flip)
+        assert.deepStrictEqual(noProfile._tag === "NotFound" ? noProfile.what : noProfile._tag, "profile")
+        yield* client["learning.remove"]({ id: alone.id })
         // Removed, with its thread.
         yield* client["learning.remove"]({ id: s.id })
         assert.deepStrictEqual(yield* client["learning.subjects"]({ project_id: project.id }), [])

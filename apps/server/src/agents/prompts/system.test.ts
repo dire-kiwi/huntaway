@@ -220,6 +220,7 @@ const cases: ReadonlyArray<readonly [string, Thread, Partial<PromptContext>]> = 
   ["workflow step, no parent", thread({ kind: "review", task_type: "workflow", parent_id: TaskId.make("t3"), number: 0, title: "Step" }), {}],
   ["learning thread", learning, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
   ["learning thread on an ACP agent", learning, { codex: true, acp: true }],
+  ["learning thread in no project", { ...learning, project_id: null, title: "Rocket engines" }, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
 ]
 
 /**
@@ -460,6 +461,19 @@ describe("systemPrompt", () => {
     const acp = base(learning, { codex: true, acp: true })
     assert.include(acp, "Your agent isn't given skills on this board")
     assert.notInclude(acp, "Work by the two skills")
+  })
+
+  it("a learning thread in no project is told there's no repository, and to teach from sources it reads (HE-135)", () => {
+    const own = base({ ...learning, project_id: null, title: "Rocket engines" })
+    assert.isTrue(own.startsWith("You teach the user one subject on the Huntaway board"), own)
+    assert.isTrue(own.includes('learning thread, S-12 (id t1). The subject is "Rocket engines". It isn\'t a part of any project on the board'), own)
+    assert.include(own, "Each has a section on a subject that isn't a part of a project")
+    assert.include(own, "from a source you read in this thread, named with its link")
+    for (const tool of [LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, LearningFinish]) assert.include(own, `- \`${tool.name}\`:`)
+    for (const not of ["repository /src/web", "the commit", "You don't change the project", "In review"]) assert.notInclude(own, not)
+    assertParagraphs(own)
+    const acp = base({ ...learning, project_id: null, title: "Rocket engines" }, { codex: true, acp: true })
+    assert.include(acp, "establish each question's answer from a source you read in this thread")
   })
 
   it("a stack's own thread is told it manages the stack, and its stack last (HE-105)", () => {
