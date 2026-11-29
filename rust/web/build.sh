@@ -2,7 +2,7 @@
 # Builds the GPUI board for the browser into rust/web/dist/: index.html, huntaway_web.js and huntaway_web_bg.wasm, to
 # serve as static files (any server; no special headers: gpui_web runs single-threaded here).
 #
-#   rust/web/build.sh            # release (LLVM, optimized): about 10 MB of wasm
+#   rust/web/build.sh            # release (LLVM, optimized): about 19 MB of wasm, 6.5 MB gzipped
 #   rust/web/build.sh --debug    # a debug build: faster to build, several times bigger and slower
 #
 # Needs the wasm32 target (rust-toolchain.toml installs it) and wasm-bindgen's CLI at the version of the wasm-bindgen
