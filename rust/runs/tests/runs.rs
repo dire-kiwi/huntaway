@@ -992,3 +992,92 @@ async fn a_task_whose_dependencies_are_merged_starts_one_in_an_archived_project_
 fn keep(b: &Board) -> (&tempfile::TempDir, &Arc<RunDir>) {
     (&b.tmp, &b.dir)
 }
+
+#[tokio::test]
+async fn a_message_to_a_task_waiting_for_its_usage_limits_reset_joins_the_queue_and_it_carries_on_once_the_limit_resets()
+ {
+    let b = Board::new(false);
+    let id = b.new_task("in_progress");
+    let soon = chrono::Utc::now() + chrono::Duration::hours(1);
+    let until = soon.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    b.sql(&format!(
+        "UPDATE tasks SET waiting = 1, limit_reset_at = '{until}' WHERE id = '{id}'"
+    ));
+    let t = b.send(&id, "Carry on").await.unwrap();
+    assert_eq!(
+        (
+            t.waiting,
+            t.running,
+            t.queued_message.as_deref(),
+            t.limit_reset_at.as_deref()
+        ),
+        (true, false, Some("Carry on"), Some(until.as_str()))
+    );
+    assert!(!b.runs.is_running(&id));
+    // A minute after the reset, the next pass starts it with what was queued: here the reset is moved back instead.
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2020-01-01T00:00:00.000Z' WHERE id = '{id}'"
+    ));
+    b.runs.start_unblocked(None).await;
+    let after = b.task(&id);
+    assert_eq!(
+        (
+            after.waiting,
+            after.running,
+            after.queued_message,
+            after.limit_reset_at
+        ),
+        (false, true, None, None)
+    );
+    assert!(
+        b.notices(&id)
+            .contains(&"Its usage limit has reset, so its agent is carrying on".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn carry_on_then_a_task_out_of_usage_waits_for_the_reset_not_one_that_isnt_or_is_running() {
+    let b = Board::new(false);
+    let id = b.new_task("needs_attention");
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2999-01-01T00:00:00.000Z' WHERE id = '{id}'"
+    ));
+    let t = b.runs.wait_for_reset(&id).await.unwrap();
+    assert_eq!(
+        (t.waiting, t.status, t.attention_reason),
+        (true, Status::InProgress, None)
+    );
+    let fresh = b.new_task("needs_attention");
+    let refused = b.runs.wait_for_reset(&fresh).await.unwrap_err();
+    assert!(
+        format!("{:?}", refused.to_rpc()).contains("its agent isn't out of usage"),
+        "{refused:?}"
+    );
+    let (running, _agent) = b.running();
+    b.sql(&format!(
+        "UPDATE tasks SET limit_reset_at = '2999-01-01T00:00:00.000Z' WHERE id = '{running}'"
+    ));
+    let refused = b.runs.wait_for_reset(&running).await.unwrap_err();
+    assert!(format!("{:?}", refused.to_rpc()).contains("its agent is running"));
+}
+
+#[tokio::test]
+async fn new_forgets_the_sessions_context() {
+    let b = Board::with(false, true);
+    let (id, agent) = b.running();
+    let reply = json!({"type": "assistant", "parent_tool_use_id": null, "message": {"model": "claude-x",
+        "content": [{"type": "text", "text": "hi"}],
+        "usage": {"input_tokens": 2, "cache_creation_input_tokens": 10, "cache_read_input_tokens": 1000}}});
+    b.output(&agent, &[reply, result("success", 0.1)]).await;
+    assert_eq!(b.task(&id).context.map(|c| c.tokens), Some(1012));
+    // The turn's end asked for the breakdown.
+    assert!(
+        agent
+            .input()
+            .iter()
+            .any(|l| l["request"]["subtype"] == "get_context_usage")
+    );
+    b.ended(&agent, OK).await;
+    b.runs.new_session(&id).await.unwrap();
+    assert_eq!(b.task(&id).context, None);
+}

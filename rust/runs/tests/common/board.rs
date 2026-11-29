@@ -173,6 +173,9 @@ impl Board {
             requests: requests.clone(),
             background: background.clone(),
             recovery,
+            usage: None,
+            titles: None,
+            meter: meter.clone(),
         });
         let ends = RunEnds {
             areas: areas.clone(),
@@ -185,6 +188,8 @@ impl Board {
             checkpoints: None,
             task_base: None,
             reviews: false,
+            tokens: None,
+            dev_servers: None,
         };
         Board {
             tmp,
