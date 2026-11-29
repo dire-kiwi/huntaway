@@ -2,18 +2,18 @@
 //! (`agentTools.get`), each switched on or off by default per profile (`agentTools.setSwitch`), the skills from git
 //! repositories by source (Update, Remove), the board's built-in skills, a server's Allow all tools, and Delete.
 //!
-//! New skill, Add MCP server, Add from git and Edit open tool_editors.rs' dialogs (R7.2). Not ported yet: the host
-//! picker of a board with several hosts that run agents (the first is shown).
+//! New skill, Add MCP server, Add from git and Edit open tool_editors.rs' dialogs (R7.2). With several hosts that run
+//! agents, a picker says whose tools these are (the one with profiles first, kept while it's offline).
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_widgets::Icon;
 use huntaway_widgets::controls::{Button, Checkbox};
-use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::help::Help;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
@@ -97,7 +97,10 @@ impl SettingsPage {
             if !hosts.iter().any(|h| h.id == host)
                 && let Some(h) = board.hosts.iter().find(|h| h.id == host)
             {
-                options.push(SelectOption::new(h.id.clone(), format!("{} (offline)", h.name)));
+                options.push(SelectOption::new(
+                    h.id.clone(),
+                    format!("{} (offline)", h.name),
+                ));
             }
             let this = cx.entity().downgrade();
             div()

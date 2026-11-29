@@ -115,7 +115,8 @@ async fn current_subscription() -> Result<Option<web_sys::PushSubscription>, Str
     let had = wait(manager.get_subscription().map_err(error_text)?).await?;
     // Read as a subscription by its members, not its class, as the React app's code reads it (a test's stand-in, a
     // polyfill's).
-    Ok((!had.is_null() && !had.is_undefined()).then(|| had.unchecked_into::<web_sys::PushSubscription>()))
+    Ok((!had.is_null() && !had.is_undefined())
+        .then(|| had.unchecked_into::<web_sys::PushSubscription>()))
 }
 
 /// The web build's [`PushHost`].
@@ -177,7 +178,10 @@ impl Leader {
                 beat.beat();
             });
             if let Some(w) = window() {
-                let _ = w.set_interval_with_callback_and_timeout_and_arguments_0(every.as_ref().unchecked_ref(), 2_000);
+                let _ = w.set_interval_with_callback_and_timeout_and_arguments_0(
+                    every.as_ref().unchecked_ref(),
+                    2_000,
+                );
             }
             every.forget();
         }
@@ -198,16 +202,24 @@ impl Leader {
         };
         let now = js_sys::Date::now();
         let stale = read().is_none_or(|v| {
-            v["tab"].as_str() == Some(self.tab.as_str()) || now - v["at"].as_f64().unwrap_or(0.) > 6_000.
+            v["tab"].as_str() == Some(self.tab.as_str())
+                || now - v["at"].as_f64().unwrap_or(0.) > 6_000.
         });
         if stale {
-            let _ = storage.set_item(LEADER_KEY, &serde_json::json!({"tab": self.tab, "at": now}).to_string());
+            let _ = storage.set_item(
+                LEADER_KEY,
+                &serde_json::json!({"tab": self.tab, "at": now}).to_string(),
+            );
         }
         read().is_some_and(|v| v["tab"].as_str() == Some(self.tab.as_str()))
     }
 
     fn leading(&self) -> bool {
-        if self.locks { self.held.get() } else { self.beat() }
+        if self.locks {
+            self.held.get()
+        } else {
+            self.beat()
+        }
     }
 }
 
@@ -387,9 +399,10 @@ impl PushHost for WebPush {
     }
 
     fn focused(&self) -> bool {
-        window()
-            .and_then(|w| w.document())
-            .is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible && d.has_focus().unwrap_or(false))
+        window().and_then(|w| w.document()).is_some_and(|d| {
+            d.visibility_state() == web_sys::VisibilityState::Visible
+                && d.has_focus().unwrap_or(false)
+        })
     }
 
     fn show_notification(&self, title: &str, body: &str) {
@@ -455,7 +468,9 @@ pub fn host(store: &Store) -> Rc<WebPush> {
 /// Calls the desktop app's bridge's `name` (its preload's), where it has it.
 fn desktop_call(name: &str) {
     let Some(w) = window() else { return };
-    let Ok(bridge) = Reflect::get(&w, &"huntawayDesktop".into()) else { return };
+    let Ok(bridge) = Reflect::get(&w, &"huntawayDesktop".into()) else {
+        return;
+    };
     if !bridge.is_object() {
         return;
     }
@@ -494,15 +509,23 @@ pub struct DesktopShell;
 impl huntaway_ui::settings::ShellUpdater for DesktopShell {
     fn kind(&self) -> Option<String> {
         let w = window()?;
-        let bridge = Reflect::get(&w, &"huntawayDesktop".into()).ok().filter(|b| b.is_object())?;
-        let f = Reflect::get(&bridge, &"shellUpdateKind".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
+        let bridge = Reflect::get(&w, &"huntawayDesktop".into())
+            .ok()
+            .filter(|b| b.is_object())?;
+        let f = Reflect::get(&bridge, &"shellUpdateKind".into())
+            .ok()?
+            .dyn_into::<js_sys::Function>()
+            .ok()?;
         f.call0(&bridge)
             .ok()?
             .as_string()
             .filter(|k| k == "appimage" || k == "pacman")
     }
 
-    fn update(&self, on_progress: Rc<dyn Fn(serde_json::Value)>) -> LocalBoxFuture<'static, Result<(), String>> {
+    fn update(
+        &self,
+        on_progress: Rc<dyn Fn(serde_json::Value)>,
+    ) -> LocalBoxFuture<'static, Result<(), String>> {
         // Started now, in the click, as the React page's is; what it gives is awaited after.
         let started = (|| -> Result<JsValue, String> {
             let w = window().ok_or("no window")?;

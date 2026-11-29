@@ -27,7 +27,8 @@ use crate::restart::{Kind, RestartDialog, mb, phase_label, staged_release};
 /// the update, which reports its progress (`{phase, version, bytes, total}`) and fails with why.
 pub trait ShellUpdater {
     fn kind(&self) -> Option<String>;
-    fn update(&self, on_progress: Rc<dyn Fn(Value)>) -> LocalBoxFuture<'static, Result<(), String>>;
+    fn update(&self, on_progress: Rc<dyn Fn(Value)>)
+    -> LocalBoxFuture<'static, Result<(), String>>;
 }
 
 struct Shell(Rc<dyn ShellUpdater>);
@@ -41,7 +42,12 @@ pub fn set_shell_updater(cx: &mut App, u: Rc<dyn ShellUpdater>) {
 /// The text of a run, in the page's mono.
 fn mono(t: impl Into<SharedString>, color: impl Into<gpui::Hsla>) -> AnyElement {
     let t: SharedString = t.into();
-    div().mono().text_color(color.into()).child(t.clone()).a11y(Node::new(Role::Text).text(t)).into_any_element()
+    div()
+        .mono()
+        .text_color(color.into())
+        .child(t.clone())
+        .a11y(Node::new(Role::Text).text(t))
+        .into_any_element()
 }
 
 fn line(children: Vec<AnyElement>) -> gpui::Div {
@@ -63,7 +69,14 @@ fn text(t: impl Into<SharedString>) -> AnyElement {
 
 impl SettingsPage {
     /// Opens the restart dialog for `host`'s server (`remote`: a linked host's, whose page follows it).
-    pub(super) fn open_restart(&mut self, host: &str, remote: bool, status: Value, kind: Kind, cx: &mut Context<Self>) {
+    pub(super) fn open_restart(
+        &mut self,
+        host: &str,
+        remote: bool,
+        status: Value,
+        kind: Kind,
+        cx: &mut Context<Self>,
+    ) {
         let this = cx.entity().downgrade();
         let started = this.clone();
         let boot = status["boot_id"].as_str().unwrap_or_default().to_string();
@@ -88,7 +101,7 @@ impl SettingsPage {
                             p.local.remote_watching.insert(host, boot);
                             cx.notify();
                         });
-                    }) as Rc<dyn Fn(&mut App)>
+                    }) as crate::restart::OnApp
                 }),
                 cx,
             )
@@ -123,44 +136,60 @@ impl SettingsPage {
                 tail.push_str(&format!(", published {}", time_ago(p)));
             }
             if latest["newer"].as_bool() != Some(true) {
-                tail.push_str(if compare_versions(v, running) == Some(std::cmp::Ordering::Equal) {
-                    ", which this server runs"
-                } else {
-                    ", older than this server"
-                });
+                tail.push_str(
+                    if compare_versions(v, running) == Some(std::cmp::Ordering::Equal) {
+                        ", which this server runs"
+                    } else {
+                        ", older than this server"
+                    },
+                );
             }
             let url = latest["url"].as_str().unwrap_or_default().to_string();
-            head.push(line(vec![
-                text("Latest release on "),
-                mono(repo.clone(), muted),
-                text(": "),
-                div()
-                    .id(SharedString::from(format!("release-link-{host}")))
-                    .mono()
-                    .text_color(fg)
-                    .hover(|s| s.underline())
-                    .child(format!("v{v}"))
-                    .on_click({
-                        let url = url.clone();
-                        move |_, _, cx| cx.open_url(&url)
-                    })
-                    .a11y(Node::new(Role::Link).text(format!("v{v}")).attr("href", url))
-                    .into_any_element(),
-                text(tail),
-            ])
-            .into_any_element());
+            head.push(
+                line(vec![
+                    text("Latest release on "),
+                    mono(repo.clone(), muted),
+                    text(": "),
+                    div()
+                        .id(SharedString::from(format!("release-link-{host}")))
+                        .mono()
+                        .text_color(fg)
+                        .hover(|s| s.underline())
+                        .child(format!("v{v}"))
+                        .on_click({
+                            let url = url.clone();
+                            move |_, _, cx| cx.open_url(&url)
+                        })
+                        .a11y(
+                            Node::new(Role::Link)
+                                .text(format!("v{v}"))
+                                .attr("href", url),
+                        )
+                        .into_any_element(),
+                    text(tail),
+                ])
+                .into_any_element(),
+            );
         } else if release["checked_at"].is_string() {
-            head.push(line(vec![
-                text("No release on "),
-                mono(repo.clone(), muted),
-                text(format!(
-                    " has a server for this platform{}",
-                    if release["prereleases"].as_bool() == Some(true) { "" } else { " (not counting prereleases)" }
-                )),
-            ])
-            .into_any_element());
+            head.push(
+                line(vec![
+                    text("No release on "),
+                    mono(repo.clone(), muted),
+                    text(format!(
+                        " has a server for this platform{}",
+                        if release["prereleases"].as_bool() == Some(true) {
+                            ""
+                        } else {
+                            " (not counting prereleases)"
+                        }
+                    )),
+                ])
+                .into_any_element(),
+            );
         } else {
-            head.push(line(vec![text("Releases on "), mono(repo.clone(), muted)]).into_any_element());
+            head.push(
+                line(vec![text("Releases on "), mono(repo.clone(), muted)]).into_any_element(),
+            );
         }
         head.push(
             div()
@@ -177,13 +206,26 @@ impl SettingsPage {
             Button::new(SharedString::from(format!("check-release-{host}")))
                 .small()
                 .disabled(check.busy)
-                .map(|b| if check.busy { b.child(huntaway_widgets::loading::spinner(13., theme::fg())) } else { b.icon(Icon::RefreshCw, 13.) })
+                .map(|b| {
+                    if check.busy {
+                        b.child(huntaway_widgets::loading::spinner(13., theme::fg()))
+                    } else {
+                        b.icon(Icon::RefreshCw, 13.)
+                    }
+                })
                 .label("Check now")
                 .on_click(move |_, _, cx| {
                     let host = host.clone();
                     let _ = this.update(cx, |p, cx| {
                         p.local.release_last.insert(host.clone(), "check");
-                        p.mutate(&format!("check-release-{host}"), &host, "admin.checkRelease", Value::Null, |_, _, _| {}, cx)
+                        p.mutate(
+                            &format!("check-release-{host}"),
+                            &host,
+                            "admin.checkRelease",
+                            Value::Null,
+                            |_, _, _| {},
+                            cx,
+                        )
                     });
                 })
         };
@@ -208,7 +250,9 @@ impl SettingsPage {
                         let at = crate::data::parse_time(r)
                             .map(clock_time)
                             .unwrap_or_default();
-                        div().text_color(theme::muted()).child(text(format!("GitHub's rate limit resets at {at}.")))
+                        div()
+                            .text_color(theme::muted())
+                            .child(text(format!("GitHub's rate limit resets at {at}.")))
                     }))
                     .into_any_element(),
             );
@@ -222,7 +266,10 @@ impl SettingsPage {
                         .text_color(tw::red_300())
                         .child(text(format!(
                             "Downloading v{v} failed{}. It's tried again on the next check.",
-                            d["error"].as_str().map(|e| format!(": {e}")).unwrap_or_default()
+                            d["error"]
+                                .as_str()
+                                .map(|e| format!(": {e}"))
+                                .unwrap_or_default()
                         )))
                         .into_any_element(),
                 );
@@ -238,7 +285,10 @@ impl SettingsPage {
                     Some("verifying") => format!("Checking the download of v{v}…"),
                     _ => format!("Unpacking v{v} and checking that it runs…"),
                 };
-                let share = (d["phase"].as_str() == Some("downloading")).then_some(total).flatten().map(|t| (bytes / t).min(1.));
+                let share = (d["phase"].as_str() == Some("downloading"))
+                    .then_some(total)
+                    .flatten()
+                    .map(|t| (bytes / t).min(1.));
                 rows.push(
                     div()
                         .flex()
@@ -260,17 +310,28 @@ impl SettingsPage {
                                 .overflow_hidden()
                                 .rounded_full()
                                 .bg(theme::line())
-                                .child(div().h_full().w(gpui::relative(s as f32)).rounded_full().bg(theme::accent()))
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(s as f32))
+                                        .rounded_full()
+                                        .bg(theme::accent()),
+                                )
                         }))
                         .into_any_element(),
                 );
             }
         }
-        if let Some(staged) = release["staged"].as_str().filter(|s| compare_versions(s, running).is_some_and(|o| o.is_gt())) {
+        if let Some(staged) = release["staged"]
+            .as_str()
+            .filter(|s| compare_versions(s, running).is_some_and(|o| o.is_gt()))
+        {
             rows.push(
                 div()
                     .text_color(fg)
-                    .child(text(format!("v{staged} is downloaded and checked: Update restarts the server on it.")))
+                    .child(text(format!(
+                        "v{staged} is downloaded and checked: Update restarts the server on it."
+                    )))
                     .into_any_element(),
             );
         }
@@ -282,13 +343,30 @@ impl SettingsPage {
             .collect();
         if !bad.is_empty() {
             rows.push(
-                line(vec![text("Not offered again (rolled back from, or didn't start): "), mono(bad.join(", "), muted)])
-                    .into_any_element(),
+                line(vec![
+                    text("Not offered again (rolled back from, or didn't start): "),
+                    mono(bad.join(", "), muted),
+                ])
+                .into_any_element(),
             );
         }
-        let last = self.local.release_last.get(host).copied().unwrap_or("check");
-        if let Some(e) = if last == "check" { check.error } else { toggle.error } {
-            rows.push(div().text_color(tw::red_400()).child(text(e)).into_any_element());
+        let last = self
+            .local
+            .release_last
+            .get(host)
+            .copied()
+            .unwrap_or("check");
+        if let Some(e) = if last == "check" {
+            check.error
+        } else {
+            toggle.error
+        } {
+            rows.push(
+                div()
+                    .text_color(tw::red_400())
+                    .child(text(e))
+                    .into_any_element(),
+            );
         }
         let prereleases = self
             .local
@@ -297,31 +375,45 @@ impl SettingsPage {
             .copied()
             .unwrap_or(release["prereleases"].as_bool() == Some(true));
         // The toggle's value shows until the server's status has it.
-        if self.local.prereleases.get(host).copied() == release["prereleases"].as_bool() && !toggle.busy {
+        if self.local.prereleases.get(host).copied() == release["prereleases"].as_bool()
+            && !toggle.busy
+        {
             self.local.prereleases.remove(host);
         }
         let toggle_el = {
             let (this, host) = (this.clone(), host_s.clone());
-            Toggle::new(SharedString::from(format!("prereleases-{host}")), prereleases, "Include prereleases").on_change(
-                move |on, _, cx| {
-                    let host = host.clone();
-                    let _ = this.update(cx, |p, cx| {
-                        p.local.prereleases.insert(host.clone(), on);
-                        p.local.release_last.insert(host.clone(), "toggle");
-                        p.mutate(
-                            &format!("prereleases-{host}"),
-                            &host,
-                            "host.updateSettings",
-                            json!({"patch": {"release_prereleases": on}}),
-                            |p, _, _| p.client.invalidate(&p.client.board().get().local_host_id.unwrap_or_default(), &["admin"]),
-                            cx,
-                        );
-                    });
-                },
+            Toggle::new(
+                SharedString::from(format!("prereleases-{host}")),
+                prereleases,
+                "Include prereleases",
             )
+            .on_change(move |on, _, cx| {
+                let host = host.clone();
+                let _ = this.update(cx, |p, cx| {
+                    p.local.prereleases.insert(host.clone(), on);
+                    p.local.release_last.insert(host.clone(), "toggle");
+                    p.mutate(
+                        &format!("prereleases-{host}"),
+                        &host,
+                        "host.updateSettings",
+                        json!({"patch": {"release_prereleases": on}}),
+                        |p, _, _| {
+                            p.client.invalidate(
+                                &p.client.board().get().local_host_id.unwrap_or_default(),
+                                &["admin"],
+                            )
+                        },
+                        cx,
+                    );
+                });
+            })
         };
         let rollback = release["rollback_to"].as_str().map(|r| {
-            let to = if r == "bundled" { "the bundled version".to_string() } else { format!("v{r}") };
+            let to = if r == "bundled" {
+                "the bundled version".to_string()
+            } else {
+                format!("v{r}")
+            };
             let (this, host, status) = (this.clone(), host_s.clone(), status.clone());
             Button::new(SharedString::from(format!("rollback-{host}")))
                 .small()
@@ -329,7 +421,9 @@ impl SettingsPage {
                 .label(format!("Roll back to {to}"))
                 .on_click(move |_, _, cx| {
                     let (host, status) = (host.clone(), status.clone());
-                    let _ = this.update(cx, |p, cx| p.open_restart(&host, remote, status, Kind::Rollback, cx));
+                    let _ = this.update(cx, |p, cx| {
+                        p.open_restart(&host, remote, status, Kind::Rollback, cx)
+                    });
                 })
         });
         rows.push(
@@ -357,7 +451,13 @@ impl SettingsPage {
     }
 
     /// The desktop app's own update (`ShellNotice`); `remote`: a linked host's app, which only that host's app updates.
-    pub(super) fn shell_notice(&mut self, host: &str, release: &Value, remote: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn shell_notice(
+        &mut self,
+        host: &str,
+        release: &Value,
+        remote: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let shell = &release["shell"];
         if !shell.is_object() || shell["outdated"].as_bool() != Some(true) {
             return None;
@@ -372,8 +472,11 @@ impl SettingsPage {
         let progress = self.local.shell_progress.get(&key).cloned();
         let err = self.local.shell_error.get(&key).cloned();
         let copied = self.local.copied.as_deref() == Some(key.as_str());
-        let command = (install == "pacman" && pkg.is_object()).then(|| format!("sudo pacman -U {}", pkg["url"].as_str().unwrap_or_default()));
-        let latest_v = latest["version"].as_str().map_or("The latest release".to_string(), |v| format!("v{v}"));
+        let command = (install == "pacman" && pkg.is_object())
+            .then(|| format!("sudo pacman -U {}", pkg["url"].as_str().unwrap_or_default()));
+        let latest_v = latest["version"]
+            .as_str()
+            .map_or("The latest release".to_string(), |v| format!("v{v}"));
         let this = cx.entity().downgrade();
         let mut say = format!("{latest_v} comes with a new version of the app itself");
         if let Some(v) = shell["version"].as_str() {
@@ -420,15 +523,31 @@ impl SettingsPage {
                                 .small()
                                 .primary()
                                 .disabled(progress.is_some())
-                                .map(|b| if progress.is_some() { b.child(huntaway_widgets::loading::spinner(13., theme::fg())) } else { b.icon(Icon::Download, 13.) })
-                                .label(if kind.as_deref() == Some("pacman") { "Install" } else { "Update app" })
+                                .map(|b| {
+                                    if progress.is_some() {
+                                        b.child(huntaway_widgets::loading::spinner(
+                                            13.,
+                                            theme::fg(),
+                                        ))
+                                    } else {
+                                        b.icon(Icon::Download, 13.)
+                                    }
+                                })
+                                .label(if kind.as_deref() == Some("pacman") {
+                                    "Install"
+                                } else {
+                                    "Update app"
+                                })
                                 .on_click(move |_, _, cx| {
                                     let Some(u) = updater.clone() else { return };
                                     let key = key.clone();
                                     let _ = this.update(cx, |p, cx| {
-                                        p.local.shell_progress.insert(key.clone(), json!({"phase": "checking"}));
+                                        p.local
+                                            .shell_progress
+                                            .insert(key.clone(), json!({"phase": "checking"}));
                                         p.local.shell_error.remove(&key);
-                                        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Value>();
+                                        let (tx, mut rx) =
+                                            futures::channel::mpsc::unbounded::<Value>();
                                         let run = u.update(Rc::new(move |v| {
                                             let _ = tx.unbounded_send(v);
                                         }));
@@ -437,10 +556,13 @@ impl SettingsPage {
                                             use futures::StreamExt;
                                             while let Some(v) = rx.next().await {
                                                 let k = k.clone();
-                                                if this.update(cx, |p, cx| {
-                                                    p.local.shell_progress.insert(k, v);
-                                                    cx.notify();
-                                                }).is_err() {
+                                                if this
+                                                    .update(cx, |p, cx| {
+                                                        p.local.shell_progress.insert(k, v);
+                                                        cx.notify();
+                                                    })
+                                                    .is_err()
+                                                {
                                                     return;
                                                 }
                                             }
@@ -464,18 +586,29 @@ impl SettingsPage {
                     }),
             );
         if let Some(p) = &progress {
-            let v = p["version"].as_str().map_or("the new app".to_string(), |v| format!("v{v}"));
+            let v = p["version"]
+                .as_str()
+                .map_or("the new app".to_string(), |v| format!("v{v}"));
             let what = match p["phase"].as_str() {
                 Some("checking") => "Looking up the latest release…".to_string(),
                 Some("downloading") => format!(
                     "Downloading {v}: {}{}",
                     mb(p["bytes"].as_f64().unwrap_or(0.)),
-                    p["total"].as_f64().map(|t| format!(" of {}", mb(t))).unwrap_or_default()
+                    p["total"]
+                        .as_f64()
+                        .map(|t| format!(" of {}", mb(t)))
+                        .unwrap_or_default()
                 ),
-                Some("installing") => format!("Installing {v}: enter your password when the system asks for it"),
+                Some("installing") => {
+                    format!("Installing {v}: enter your password when the system asks for it")
+                }
                 _ => format!(
                     "{}. Restarting the app…",
-                    if kind.as_deref() == Some("appimage") { "Replaced the AppImage".to_string() } else { format!("Installed {v}") }
+                    if kind.as_deref() == Some("appimage") {
+                        "Replaced the AppImage".to_string()
+                    } else {
+                        format!("Installed {v}")
+                    }
                 ),
             };
             col = col.child(
@@ -491,7 +624,10 @@ impl SettingsPage {
             let (this, key, c) = (this.clone(), key.clone(), cmd.clone());
             col = col.child(
                 div()
-                    .child(div().mb(px(4.)).child(text(format!("{} its package with:", if can { "Or install" } else { "Install" }))))
+                    .child(div().mb(px(4.)).child(text(format!(
+                        "{} its package with:",
+                        if can { "Or install" } else { "Install" }
+                    ))))
                     .child(
                         div()
                             .flex()
@@ -504,7 +640,15 @@ impl SettingsPage {
                             .py(px(6.))
                             .pr(px(6.))
                             .pl(px(10.))
-                            .child(div().min_w_0().flex_1().mono().text_px(11.5).text_color(gpui::rgb(0xb9b9c8)).child(text(cmd.clone())))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .mono()
+                                    .text_px(11.5)
+                                    .text_color(gpui::rgb(0xb9b9c8))
+                                    .child(text(cmd.clone())),
+                            )
                             .child(
                                 Button::new(SharedString::from(format!("{key}-copy")))
                                     .small()
@@ -519,9 +663,12 @@ impl SettingsPage {
                                             p.local.copied = Some(key.clone());
                                             let bg = cx.background_executor().clone();
                                             cx.spawn(async move |this, cx| {
-                                                bg.timer(std::time::Duration::from_millis(1500)).await;
+                                                bg.timer(std::time::Duration::from_millis(1500))
+                                                    .await;
                                                 let _ = this.update(cx, |p, cx| {
-                                                    if p.local.copied.as_deref() == Some(key.as_str()) {
+                                                    if p.local.copied.as_deref()
+                                                        == Some(key.as_str())
+                                                    {
                                                         p.local.copied = None;
                                                     }
                                                     cx.notify();
@@ -552,16 +699,34 @@ impl SettingsPage {
     }
 
     /// A linked host's server (`RemoteServer`): followed by polling its `admin.status` through the hub's relay.
-    pub(super) fn remote_server(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn remote_server(
+        &mut self,
+        host: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let _ = window;
         let watching = self.local.remote_watching.get(host).cloned();
         let downloading = self.local.remote_downloading.contains(host);
-        let every = if watching.is_some() { 2 } else if downloading { 3 } else { 10 };
+        let every = if watching.is_some() {
+            2
+        } else if downloading {
+            3
+        } else {
+            10
+        };
         let read = self.query(
             host,
             "admin.status",
             Value::Null,
-            huntaway_client::query::QueryOptions { refresh: Some(std::time::Duration::from_millis(if watching.is_some() { 1500 } else { every * 1000 })), focus: false },
+            huntaway_client::query::QueryOptions {
+                refresh: Some(std::time::Duration::from_millis(if watching.is_some() {
+                    1500
+                } else {
+                    every * 1000
+                })),
+                focus: false,
+            },
             cx,
         );
         let current = read.value.clone().and_then(Result::ok);
@@ -571,7 +736,8 @@ impl SettingsPage {
         let status = current.or_else(|| self.local.remote_last.get(host).cloned());
         let down = read.value.as_ref().is_some_and(|r| r.is_err());
         let now_downloading = status.as_ref().is_some_and(|s| {
-            s["release"]["download"].is_object() && s["release"]["download"]["phase"].as_str() != Some("failed")
+            s["release"]["download"].is_object()
+                && s["release"]["download"]["phase"].as_str() != Some("failed")
         });
         if now_downloading != downloading {
             if now_downloading {
@@ -581,7 +747,8 @@ impl SettingsPage {
             }
         }
         if let (Some(w), Some(s)) = (&watching, &status)
-            && (s["boot_id"].as_str() != Some(w.as_str()) || s["restart"]["phase"].as_str() == Some("failed"))
+            && (s["boot_id"].as_str() != Some(w.as_str())
+                || s["restart"]["phase"].as_str() == Some("failed"))
         {
             self.local.remote_watching.remove(host);
         }
@@ -589,7 +756,10 @@ impl SettingsPage {
         let (muted, fg) = (theme::muted(), theme::fg());
         let this = cx.entity().downgrade();
         let staged = status.as_ref().and_then(staged_release);
-        let release = status.as_ref().map(|s| s["release"].clone()).filter(|r| r.is_object());
+        let release = status
+            .as_ref()
+            .map(|s| s["release"].clone())
+            .filter(|r| r.is_object());
         let mut buttons: Vec<AnyElement> = vec![];
         if let (Some(v), Some(s)) = (&staged, &status) {
             let (this, host, s) = (this.clone(), host.to_string(), s.clone());
@@ -602,7 +772,9 @@ impl SettingsPage {
                     .label(format!("Update to v{v}"))
                     .on_click(move |_, _, cx| {
                         let (host, s) = (host.clone(), s.clone());
-                        let _ = this.update(cx, |p, cx| p.open_restart(&host, true, s, Kind::Release, cx));
+                        let _ = this.update(cx, |p, cx| {
+                            p.open_restart(&host, true, s, Kind::Release, cx)
+                        });
                     })
                     .into_any_element(),
             );
@@ -614,18 +786,34 @@ impl SettingsPage {
                     .small()
                     .disabled(status.is_none() || busy)
                     .icon(Icon::RotateCw, 13.)
-                    .label(if status.as_ref().is_some_and(|s| !s["source_dir"].is_null()) { "Rebuild & restart" } else { "Restart" })
+                    .label(
+                        if status.as_ref().is_some_and(|s| !s["source_dir"].is_null()) {
+                            "Rebuild & restart"
+                        } else {
+                            "Restart"
+                        },
+                    )
                     .on_click(move |_, _, cx| {
                         let Some(s) = s.clone() else { return };
                         let host = host.clone();
-                        let _ = this.update(cx, |p, cx| p.open_restart(&host, true, s, Kind::Restart, cx));
+                        let _ = this.update(cx, |p, cx| {
+                            p.open_restart(&host, true, s, Kind::Restart, cx)
+                        });
                     })
                     .into_any_element(),
             );
         }
         let mut lines: Vec<AnyElement> = vec![];
         match &status {
-            None => lines.push(div().child(text(if down { "It doesn't answer." } else { "Loading…" })).into_any_element()),
+            None => lines.push(
+                div()
+                    .child(text(if down {
+                        "It doesn't answer."
+                    } else {
+                        "Loading…"
+                    }))
+                    .into_any_element(),
+            ),
             Some(s) => {
                 lines.extend(super::server::running_server(s, None));
                 if let Some(dir) = s["source_dir"].as_str() {
@@ -641,12 +829,22 @@ impl SettingsPage {
                 } else if release.is_none() {
                     lines.push(div().child(text("Not running from a source checkout, so it can restart but not rebuild.")).into_any_element());
                 }
-                lines.push(div().child(text("Agents keep running through a restart.")).into_any_element());
+                lines.push(
+                    div()
+                        .child(text("Agents keep running through a restart."))
+                        .into_any_element(),
+                );
             }
         }
-        let job = status.as_ref().map(|s| s["restart"].clone()).filter(|r| r.is_object());
+        let job = status
+            .as_ref()
+            .map(|s| s["restart"].clone())
+            .filter(|r| r.is_object());
         if busy {
-            let phase = job.as_ref().and_then(|j| j["phase"].as_str()).unwrap_or("starting");
+            let phase = job
+                .as_ref()
+                .and_then(|j| j["phase"].as_str())
+                .unwrap_or("starting");
             lines.push(
                 div()
                     .pt(px(4.))
@@ -655,7 +853,11 @@ impl SettingsPage {
                     .gap(px(8.))
                     .text_color(fg)
                     .child(huntaway_widgets::loading::spinner(14., theme::accent()))
-                    .child(text(if down { "Restarting, waiting for it to come back…".to_string() } else { phase_label(phase) }))
+                    .child(text(if down {
+                        "Restarting, waiting for it to come back…".to_string()
+                    } else {
+                        phase_label(phase)
+                    }))
                     .into_any_element(),
             );
         }
@@ -684,7 +886,16 @@ impl SettingsPage {
                     .child(super::host_page::section_title("Server").mb(px(0.)))
                     .child(div().flex().gap(px(8.)).children(buttons)),
             )
-            .child(card().p(px(16.)).flex().flex_col().gap(px(8.)).text_px(12.5).text_color(muted).children(lines));
+            .child(
+                card()
+                    .p(px(16.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .text_px(12.5)
+                    .text_color(muted)
+                    .children(lines),
+            );
         if let (Some(s), Some(r)) = (&status, &release) {
             out = out.child(self.releases_panel(host, s, true, cx));
             if let Some(n) = self.shell_notice(host, r, true, cx) {

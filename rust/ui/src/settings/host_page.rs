@@ -74,7 +74,9 @@ pub fn section_title(title: &str) -> gpui::Div {
 pub fn section_box() -> gpui::Div {
     div()
         .relative()
-        .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Region)))
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Region,
+        )))
 }
 
 /// The muted paragraph under a section's heading.

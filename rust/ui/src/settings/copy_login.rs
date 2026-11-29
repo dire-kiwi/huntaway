@@ -3,8 +3,8 @@
 //! archive on one host and imports it on the other). Session history and caches stay behind.
 
 use gpui::{
-    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
-    WeakEntity, Window, div, prelude::*, px,
+    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, WeakEntity,
+    Window, div, prelude::*, px,
 };
 use huntaway_client::board::Board;
 use huntaway_editor::{InputStyle, TextInput};
@@ -53,12 +53,17 @@ impl CopyLoginForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let board = client.board().get();
-        let to = targets(&board, &from_host).first().map(|t| t.0.clone()).unwrap_or_default();
+        let to = targets(&board, &from_host)
+            .first()
+            .map(|t| t.0.clone())
+            .unwrap_or_default();
         let dir_text = config_dir(&from);
         let dir = cx.new(|cx| {
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
-            TextInput::new(window, cx).with_style(style).with_text(&dir_text)
+            TextInput::new(window, cx)
+                .with_style(style)
+                .with_text(&dir_text)
         });
         cx.observe(&dir, |_, _, cx| cx.notify()).detach();
         // The folder's field comes once the page has the linked host: it follows the board.
@@ -294,7 +299,13 @@ impl Render for CopyLoginForm {
 
 impl SettingsPage {
     /// Copy login's dialog for `from`, a config on `host`.
-    pub(super) fn open_copy_login(&mut self, host: String, from: AgentConfig, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_copy_login(
+        &mut self,
+        host: String,
+        from: AgentConfig,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (client, page) = (self.client.clone(), cx.entity().downgrade());
         let form = cx.new(|cx| CopyLoginForm::new(client, page, from, host, window, cx));
         self.dialog = Some(super::Dialog::CopyLogin(form));

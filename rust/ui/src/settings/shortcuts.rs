@@ -12,8 +12,8 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw};
 
 use super::SettingsPage;
-use huntaway_a11y::A11yExt as _;
 use super::parts::{card, help_text, panel_heading};
+use huntaway_a11y::A11yExt as _;
 
 /// A shortcut that can change: its id, group, label and default key (`SHORTCUTS`).
 pub struct Shortcut {
@@ -378,7 +378,10 @@ impl SettingsPage {
                                 })
                                 .a11y(
                                     huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                                        .name(format!("{} ({group}): {}. Change", s.label, keys[id]))
+                                        .name(format!(
+                                            "{} ({group}): {}. Change",
+                                            s.label, keys[id]
+                                        ))
                                         .title("Change"),
                                 ),
                         )

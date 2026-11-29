@@ -59,9 +59,11 @@ impl Sidebar {
     /// The Update button's restart dialog, over this board's own server as its status is now.
     fn open_restart(&mut self, kind: crate::restart::Kind, cx: &mut Context<Self>) {
         let app = self.app.read(cx);
-        let (Some(client), Some(status), Some(host)) =
-            (app.client.clone(), app.server_status.clone(), app.board.local_host_id.clone())
-        else {
+        let (Some(client), Some(status), Some(host)) = (
+            app.client.clone(),
+            app.server_status.clone(),
+            app.board.local_host_id.clone(),
+        ) else {
             return;
         };
         let this = cx.entity().downgrade();
@@ -1063,7 +1065,9 @@ impl Render for Sidebar {
 
         // The Update button (settings/Server.tsx's `UpdateButton`): a restart under way, commits the server isn't
         // running, or a newer release downloaded and ready. It opens the restart dialog.
-        let release = status.as_ref().and_then(crate::settings::server_staged_release);
+        let release = status
+            .as_ref()
+            .and_then(crate::settings::server_staged_release);
         let update = {
             let busy = restart.as_ref().filter(|r| r.phase != "failed");
             let count = |k: &str| {
@@ -1093,7 +1097,9 @@ impl Render for Sidebar {
                     }
                     .to_string(),
                 ),
-                None if release.is_some() => Some(format!("v{} · Update", release.clone().unwrap_or_default())),
+                None if release.is_some() => {
+                    Some(format!("v{} · Update", release.clone().unwrap_or_default()))
+                }
                 None if pending > 0 => Some(format!(
                     "{pending} new commit{} · {}",
                     if pending == 1 { "" } else { "s" },

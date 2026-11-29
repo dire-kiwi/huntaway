@@ -232,6 +232,7 @@
       "suggestionsCard.test.mjs",
       "summarizers.test.mjs",
       "summaryBar.test.mjs",
+      "systemPromptPreview.test.mjs",
       "taskCards.test.mjs",
       "taskDetails.test.mjs",
       "taskPanel.test.mjs",
@@ -253,11 +254,57 @@
   "gpui-ts": {
     "ui": "gpui",
     "host": "ts",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "agentTools.test.mjs",
+      "board.test.mjs",
+      "hideProjects.test.mjs",
+      "hostPage.test.mjs",
+      "hostRelease.test.mjs",
+      "hostUpdate.test.mjs",
+      "liveUpdates.test.mjs",
+      "nearbyHosts.test.mjs",
+      "notifications.test.mjs",
+      "planTheme.test.mjs",
+      "plugins.test.mjs",
+      "profileBoard.test.mjs",
+      "projectSettings.test.mjs",
+      "projectSettingsHelp.test.mjs",
+      "proxyConfig.test.mjs",
+      "push.test.mjs",
+      "releaseUpdate.test.mjs",
+      "select.test.mjs",
+      "settingsPanels.test.mjs",
+      "skillSources.test.mjs",
+      "systemPromptPreview.test.mjs",
+      "telemetry.test.mjs"
+    ]
   },
   "gpui-rust": {
     "ui": "gpui",
     "host": "rust",
-    "files": ["board.test.mjs", "hideProjects.test.mjs", "liveUpdates.test.mjs", "planTheme.test.mjs", "profileBoard.test.mjs", "select.test.mjs"]
+    "files": [
+      "agentTools.test.mjs",
+      "board.test.mjs",
+      "hideProjects.test.mjs",
+      "hostPage.test.mjs",
+      "hostRelease.test.mjs",
+      "hostUpdate.test.mjs",
+      "liveUpdates.test.mjs",
+      "nearbyHosts.test.mjs",
+      "notifications.test.mjs",
+      "planTheme.test.mjs",
+      "plugins.test.mjs",
+      "profileBoard.test.mjs",
+      "projectSettings.test.mjs",
+      "projectSettingsHelp.test.mjs",
+      "proxyConfig.test.mjs",
+      "push.test.mjs",
+      "releaseUpdate.test.mjs",
+      "select.test.mjs",
+      "settingsPanels.test.mjs",
+      "skillSources.test.mjs",
+      "systemPromptPreview.test.mjs",
+      "telemetry.test.mjs"
+    ]
   }
 }

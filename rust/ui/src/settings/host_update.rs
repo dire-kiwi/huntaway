@@ -55,8 +55,14 @@ fn short(c: Option<&str>) -> Option<String> {
 pub fn offer_of(host: &Host, local: Option<&Host>, target: Option<&str>) -> Offer {
     let outdated = host.status.as_deref() == Some("needs_update");
     let release = host.updates_from.as_deref() == Some("releases");
-    let release_target = match (release, local.and_then(|l| l.version.as_deref()), host.version.as_deref()) {
-        (true, Some(l), Some(h)) if compare_versions(l, h).is_some_and(|o| o.is_gt()) => Some(l.to_string()),
+    let release_target = match (
+        release,
+        local.and_then(|l| l.version.as_deref()),
+        host.version.as_deref(),
+    ) {
+        (true, Some(l), Some(h)) if compare_versions(l, h).is_some_and(|o| o.is_gt()) => {
+            Some(l.to_string())
+        }
         _ => None,
     };
     let commit = host.commit.as_deref();
@@ -73,14 +79,28 @@ pub fn offer_of(host: &Host, local: Option<&Host>, target: Option<&str>) -> Offe
     Offer {
         can,
         release,
-        to: if release { release_target } else { target.map(String::from) },
+        to: if release {
+            release_target
+        } else {
+            target.map(String::from)
+        },
     }
 }
 
 /// The hosts an Update of `first` updates (`clusterOf`): it, and every other host Update is offered for.
-pub fn cluster_of(first: &Host, hosts: &[Host], local: Option<&Host>, target: Option<&str>) -> Vec<Host> {
+pub fn cluster_of(
+    first: &Host,
+    hosts: &[Host],
+    local: Option<&Host>,
+    target: Option<&str>,
+) -> Vec<Host> {
     std::iter::once(first.clone())
-        .chain(hosts.iter().filter(|h| h.id != first.id && offer_of(h, local, target).can).cloned())
+        .chain(
+            hosts
+                .iter()
+                .filter(|h| h.id != first.id && offer_of(h, local, target).can)
+                .cloned(),
+        )
         .collect()
 }
 
@@ -90,7 +110,13 @@ impl SettingsPage {
     pub fn update_commit(&mut self, board: &Board, cx: &mut Context<Self>) -> Option<String> {
         let local = board.hosts.iter().find(|h| h.local)?;
         let status = self
-            .query(&local.id.clone(), "admin.status", Value::Null, QueryOptions::default(), cx)
+            .query(
+                &local.id.clone(),
+                "admin.status",
+                Value::Null,
+                QueryOptions::default(),
+                cx,
+            )
             .value
             .and_then(Result::ok);
         status
@@ -115,7 +141,12 @@ impl SettingsPage {
         let local: Option<Host> = board.hosts.iter().find(|h| h.local).map(|h| (**h).clone());
         let all: Vec<Host> = board.hosts.iter().map(|h| (**h).clone()).collect();
         let target = self.update_commit(board, cx);
-        let state = self.local.host_updates.get(&host.id).cloned().unwrap_or_default();
+        let state = self
+            .local
+            .host_updates
+            .get(&host.id)
+            .cloned()
+            .unwrap_or_default();
         let behind = !host.local
             && host.commit.is_some()
             && local.as_ref().and_then(|l| l.commit.as_ref()).is_some()
@@ -144,7 +175,11 @@ impl SettingsPage {
         };
         let label = format!(
             "Update to {to}{}",
-            if others > 0 { format!(" · all {} hosts", others + 1) } else { String::new() }
+            if others > 0 {
+                format!(" · all {} hosts", others + 1)
+            } else {
+                String::new()
+            }
         );
         let this = cx.entity().downgrade();
         let (target_c, local_c) = (target.clone(), local.clone());
@@ -166,7 +201,11 @@ impl SettingsPage {
                     if let Some(c) = short(host.commit.as_deref()) {
                         s.push_str(&format!(" · {c}"));
                     }
-                    div().h(px(17.)).mono().child(s.clone()).a11y(Node::new(Role::Text).text(s))
+                    div()
+                        .h(px(17.))
+                        .mono()
+                        .child(s.clone())
+                        .a11y(Node::new(Role::Text).text(s))
                 }))
                 .when(outdated, |d| {
                     d.child(
@@ -181,9 +220,9 @@ impl SettingsPage {
                             .text_color(tw::amber_300())
                             .child("Needs an update")
                             .a11y(
-                                Node::new(Role::Text)
-                                    .text("Needs an update")
-                                    .title("It speaks another protocol than this board. Update it."),
+                                Node::new(Role::Text).text("Needs an update").title(
+                                    "It speaks another protocol than this board. Update it.",
+                                ),
                             ),
                     )
                 })
@@ -192,7 +231,12 @@ impl SettingsPage {
                         "differs from this board ({})",
                         short(local.as_ref().and_then(|l| l.commit.as_deref())).unwrap_or_default()
                     );
-                    d.child(div().text_color(theme::muted()).child(t.clone()).a11y(Node::new(Role::Text).text(t)))
+                    d.child(
+                        div()
+                            .text_color(theme::muted())
+                            .child(t.clone())
+                            .a11y(Node::new(Role::Text).text(t)),
+                    )
                 })
                 .when(offer.can && state.phase.is_none(), |d| {
                     d.child(
@@ -202,8 +246,10 @@ impl SettingsPage {
                             .hover(|s| s.underline())
                             .child(label.clone())
                             .on_click(move |_, _, cx| {
-                                let (cluster, local, target) = (cluster.clone(), local_c.clone(), target_c.clone());
-                                let _ = this.update(cx, |p, cx| p.update_hosts(cluster, local, target, cx));
+                                let (cluster, local, target) =
+                                    (cluster.clone(), local_c.clone(), target_c.clone());
+                                let _ = this
+                                    .update(cx, |p, cx| p.update_hosts(cluster, local, target, cx));
                             })
                             .a11y(Node::new(Role::Button).text(label).title(title)),
                     )
@@ -224,7 +270,10 @@ impl SettingsPage {
                     )
                 })
                 .children(state.error.clone().map(|e| {
-                    div().text_color(tw::red_400()).child(e.clone()).a11y(Node::new(Role::Text).text(e))
+                    div()
+                        .text_color(tw::red_400())
+                        .child(e.clone())
+                        .a11y(Node::new(Role::Text).text(e))
                 }))
                 .into_any_element(),
         )
@@ -244,7 +293,12 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) {
         for host in hosts {
-            if self.local.host_updates.get(&host.id).is_some_and(|s| s.phase.is_some()) {
+            if self
+                .local
+                .host_updates
+                .get(&host.id)
+                .is_some_and(|s| s.phase.is_some())
+            {
                 continue;
             }
             let offer = offer_of(&host, local.as_ref(), target.as_deref());
@@ -278,11 +332,14 @@ impl SettingsPage {
                 } else {
                     None
                 };
-                let sent = client.call_hub("hub.hosts.pushUpdate", json!({"id": host.id})).await;
+                let sent = client
+                    .call_hub("hub.hosts.pushUpdate", json!({"id": host.id}))
+                    .await;
                 client.invalidate(&host.id, &["admin"]);
                 let set = |state: UpdateState, cx: &mut gpui::AsyncApp| {
                     let id = host.id.clone();
-                    this.update(cx, |p, cx| p.set_update(&id, state, cx)).is_ok()
+                    this.update(cx, |p, cx| p.set_update(&id, state, cx))
+                        .is_ok()
                 };
                 match sent {
                     Err(e) => {
@@ -313,7 +370,13 @@ impl SettingsPage {
                 loop {
                     let listed = this
                         .update(cx, |p, _| {
-                            p.client.board().get().hosts.iter().find(|h| h.id == host.id).cloned()
+                            p.client
+                                .board()
+                                .get()
+                                .hosts
+                                .iter()
+                                .find(|h| h.id == host.id)
+                                .cloned()
                         })
                         .ok()
                         .flatten();
@@ -346,7 +409,10 @@ impl SettingsPage {
                                 set(
                                     UpdateState {
                                         error: Some(
-                                            st["restart"]["error"].as_str().unwrap_or("update failed").to_string(),
+                                            st["restart"]["error"]
+                                                .as_str()
+                                                .unwrap_or("update failed")
+                                                .to_string(),
                                         ),
                                         ..Default::default()
                                     },

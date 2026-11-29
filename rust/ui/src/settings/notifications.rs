@@ -251,7 +251,9 @@ fn checkbox_row(
     div()
         .id(SharedString::from(format!("{id}-label")))
         .relative()
-        .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Label)))
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Label,
+        )))
         .flex()
         .items_center()
         .gap(px(10.))
@@ -391,7 +393,9 @@ impl SettingsPage {
                     .id(SharedString::from(format!("notify-{id}")))
                     .role(gpui::Role::RadioButton)
                     .child(huntaway_a11y::open(
-                        huntaway_a11y::Node::new(huntaway_a11y::Role::Radio).checked(on).name(*name),
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Radio)
+                            .checked(on)
+                            .name(*name),
                     ))
                     .rounded(px(6.))
                     .px(px(10.))

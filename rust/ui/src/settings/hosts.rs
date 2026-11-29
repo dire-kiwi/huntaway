@@ -3,16 +3,16 @@
 //! Mesh and uplink switches (`hub.hosts.update`), Configure (its page), Rename and Remove; the hosts found nearby
 //! (`hub.hosts.discover`), and the scratch task host of a board that can't run agents.
 //!
-//! Not ported yet: Add host and Connect from elsewhere (hosts/AddHost.tsx's dialogs), and the version line's Update
-//! (hosts/hostUpdate.ts, which follows a cluster's update to its end).
+//! Add host and Connect from elsewhere are hosts_add.rs' dialogs (hosts/AddHost.tsx), and the version line's Update
+//! host_update.rs' (hosts/hostUpdate.ts, which follows a cluster's update to its end).
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
-use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputEvent, InputStyle};
 use huntaway_protocol::host::Host;
 use huntaway_widgets::Icon;
@@ -80,7 +80,12 @@ pub fn status_of(host: &Host) -> (&'static str, gpui::Hsla) {
 
 impl SettingsPage {
     /// Add host's dialog, by URL with `url` filled in (a nearby host's Link), else over SSH.
-    pub(super) fn open_add_host(&mut self, url: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_add_host(
+        &mut self,
+        url: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (client, page) = (self.client.clone(), cx.entity().downgrade());
         let form = cx.new(|cx| super::hosts_add::AddHostForm::new(client, page, url, window, cx));
         self.dialog = Some(super::Dialog::AddHost(form));
@@ -219,7 +224,10 @@ impl SettingsPage {
                 .text_px(13.)
                 .medium()
                 .child(huntaway_a11y::text(host.name.clone()))
-                .child(dot(6., color).a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text).title(label)))
+                .child(
+                    dot(6., color)
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text).title(label)),
+                )
                 .into_any_element()
         };
         let id = host.id.clone();

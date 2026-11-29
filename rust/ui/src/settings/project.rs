@@ -5,8 +5,8 @@
 //! The sections: General (project/GeneralTab.tsx), Agents (AgentsTab.tsx), Worktrees (WorktreesTab.tsx), Prompts
 //! (PromptsTab.tsx: the prompts, and the system prompt as `projects.systemPrompt` gives it for a task), Review
 //! (ReviewTab.tsx), Pull requests (PullRequestsTab.tsx), Status scripts (StatusScriptsTab.tsx) and Automations
-//! (Automations.tsx: the crate's `automations` module, G5.3). Not ported yet: the project's Skills and MCP
-//! (AgentTools.tsx), the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
+//! (Automations.tsx: the crate's `automations` module, G5.3); Skills and MCP is project_tools.rs' (AgentTools.tsx).
+//! Not ported yet: the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
 //! the system prompt's options, and Remove merged worktrees' list; Workflows are G5.3's. Archive and Delete ask first,
 //! as on the React page.
 
@@ -14,9 +14,9 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
-use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::{Button, Field, Toggle, toggle_field};
 use huntaway_widgets::help::Help;
@@ -434,11 +434,13 @@ impl SettingsPage {
                                     .bottom_0()
                                     .flex()
                                     .items_center()
-                                    .child(super::parts::dot(6., theme::accent()).a11y(
-                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
-                                            .name("Unsaved changes")
-                                            .title("Unsaved changes"),
-                                    )),
+                                    .child(
+                                        super::parts::dot(6., theme::accent()).a11y(
+                                            huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                                .name("Unsaved changes")
+                                                .title("Unsaved changes"),
+                                        ),
+                                    ),
                             )
                         })
                         .into_any_element(),

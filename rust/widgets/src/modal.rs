@@ -180,15 +180,11 @@ impl RenderOnce for Modal {
                     .px(px(16.))
                     .py(px(12.))
                     .child(
-                        div()
-                            .text_px(14.)
-                            .semibold()
-                            .child(self.title)
-                            .a11y(
-                                Node::new(Role::Heading(2))
-                                    .attr("id", title_id.clone())
-                                    .map_text(self.title_text.clone()),
-                            ),
+                        div().text_px(14.).semibold().child(self.title).a11y(
+                            Node::new(Role::Heading(2))
+                                .attr("id", title_id.clone())
+                                .map_text(self.title_text.clone()),
+                        ),
                     )
                     .child(
                         div().when(narrow, |d| d.mr(px(-4.))).child(

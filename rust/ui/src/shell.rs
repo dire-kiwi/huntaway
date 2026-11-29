@@ -788,7 +788,12 @@ impl Render for Shell {
         if board.profiles.is_empty() {
             let Some(client) = self.app.read(cx).client.clone() else {
                 return root
-                    .child(div().p(px(32.)).text_color(theme::muted()).child(huntaway_a11y::text("No profiles yet.")))
+                    .child(
+                        div()
+                            .p(px(32.))
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text("No profiles yet.")),
+                    )
                     .into_any_element();
             };
             if matches!(route, Route::Settings { .. }) {

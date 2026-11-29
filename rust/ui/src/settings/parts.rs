@@ -5,9 +5,9 @@ use gpui::{
     AnyElement, Div, Hsla, IntoElement, ParentElement, SharedString, Styled, StyledText, TextRun,
     div, font, prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::Board;
 use huntaway_protocol::host::Host;
-use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_widgets::help::Help;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw};

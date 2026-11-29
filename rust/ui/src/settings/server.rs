@@ -1,7 +1,6 @@
 //! Settings → Server (Server.tsx, server/parts.tsx): what this board's own server runs and where (`admin.status`, read
-//! every 15 seconds, with `host.info`'s machine and data folder), and its Update and Rebuild & restart buttons. The
-//! restart dialog (server/RestartModal.tsx), the releases list (server/Releases.tsx) and the desktop app's notice
-//! aren't ported yet (docs/plan/rust/04-milestones.md, G5.1's notes).
+//! every 15 seconds, with `host.info`'s machine and data folder), its Update, Rebuild & restart and Roll back (the
+//! restart dialog, `crate::restart`), the release checks and the desktop app's own update (releases.rs).
 
 use std::time::Duration;
 
@@ -147,7 +146,10 @@ pub fn running_server(status: &Value, info: Option<&Value>) -> Vec<AnyElement> {
             div()
                 .child(huntaway_a11y::text(format!(
                     "Started by the desktop app{} ({name})",
-                    shell["version"].as_str().map(|v| format!(" v{v}")).unwrap_or_default()
+                    shell["version"]
+                        .as_str()
+                        .map(|v| format!(" v{v}"))
+                        .unwrap_or_default()
                 )))
                 .into_any_element(),
         );
@@ -216,7 +218,9 @@ impl SettingsPage {
         let open = |kind: crate::restart::Kind| {
             let (this, host, status) = (this.clone(), host.clone(), status.clone());
             move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                let (Some(host), Some(status)) = (host.clone(), status.clone()) else { return };
+                let (Some(host), Some(status)) = (host.clone(), status.clone()) else {
+                    return;
+                };
                 let _ = this.update(cx, |p, cx| p.open_restart(&host, false, status, kind, cx));
             }
         };

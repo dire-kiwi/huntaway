@@ -24,13 +24,13 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
 use serde_json::{Map, Value, json};
 
-use huntaway_a11y::A11yExt as _;
 use super::configs::{agent_badge, agent_suffix, config_dir};
 use super::parts::{
     can_run_agents, card, default_agent_host, group, help_code, help_text, host_name,
     panel_heading, profile_config_label,
 };
 use super::{Dialog, SettingsPage};
+use huntaway_a11y::A11yExt as _;
 
 /// Off: the board leaves Asana out of the profile's tasks.
 pub fn uses_asana(p: &Profile) -> bool {
@@ -334,7 +334,11 @@ impl SettingsPage {
     /// profile another host has).
     /// The welcome page of a board with no profiles (Onboarding.tsx): its first profile's form, on the host new
     /// profiles go on; on a board that can't run agents, its hosts, to connect one that can.
-    pub(super) fn render_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_onboarding(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let board = self.client.board().get();
         let welcome = |w: f32| {
             div()
@@ -351,7 +355,10 @@ impl SettingsPage {
                         .text_px(16.)
                         .semibold()
                         .child("Welcome to Huntaway")
-                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Welcome to Huntaway")),
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1))
+                                .text("Welcome to Huntaway"),
+                        ),
                 )
         };
         let Some(host) = default_agent_host(&board) else {
@@ -1312,25 +1319,36 @@ impl Render for ProfileForm {
                 ))
                 .child(group("Access", None, access_group));
         let inline = self.inline;
-        let footer = modal_footer().children(self.error.clone().map(error_box)).child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap(px(8.))
-                            .when(!inline, |d| d.child(Button::new("profile-cancel").ghost().label("Cancel").on_click(move |_, _, cx| {
-                                let _ = cancel.update(cx, |f, cx| f.close(cx));
-                            })))
-                            .child(
-                                Button::new("profile-save")
-                                    .primary()
-                                    .disabled(!named || self.busy)
-                                    .when(self.busy, |b| b.child(huntaway_widgets::loading::spinner(13., theme::fg())))
-                                    .label(if editing { "Save" } else { "Create profile" })
-                                    .on_click(move |_, _, cx| {
-                                        let _ = save.update(cx, |f, cx| f.submit(cx));
-                                    }),
-                            ),
-                    );
+        let footer = modal_footer()
+            .children(self.error.clone().map(error_box))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.))
+                    .when(!inline, |d| {
+                        d.child(
+                            Button::new("profile-cancel")
+                                .ghost()
+                                .label("Cancel")
+                                .on_click(move |_, _, cx| {
+                                    let _ = cancel.update(cx, |f, cx| f.close(cx));
+                                }),
+                        )
+                    })
+                    .child(
+                        Button::new("profile-save")
+                            .primary()
+                            .disabled(!named || self.busy)
+                            .when(self.busy, |b| {
+                                b.child(huntaway_widgets::loading::spinner(13., theme::fg()))
+                            })
+                            .label(if editing { "Save" } else { "Create profile" })
+                            .on_click(move |_, _, cx| {
+                                let _ = save.update(cx, |f, cx| f.submit(cx));
+                            }),
+                    ),
+            );
         // The welcome page's form (Onboarding.tsx) is on the page, not in a dialog.
         if inline {
             return div()

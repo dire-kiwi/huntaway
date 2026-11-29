@@ -106,13 +106,17 @@ pub struct RestartDialog {
     back: bool,
     following: Option<Task<()>>,
     timer: Option<Task<()>>,
-    on_close: Rc<dyn Fn(&mut App)>,
-    on_started: Option<Rc<dyn Fn(&mut App)>>,
+    on_close: OnApp,
+    on_started: Option<OnApp>,
     _board: Task<()>,
 }
 
+/// What the dialog tells its owner: that it closed, or (a linked host's) that its restart started.
+pub type OnApp = Rc<dyn Fn(&mut App)>;
+
 impl RestartDialog {
     /// The dialog for `host`'s server with its status `status`; `remote`: a linked host's, which closes once started.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         client: Client,
         host: String,
@@ -120,11 +124,13 @@ impl RestartDialog {
         status: Value,
         kind: Kind,
         on_close: impl Fn(&mut App) + 'static,
-        on_started: Option<Rc<dyn Fn(&mut App)>>,
+        on_started: Option<OnApp>,
         cx: &mut Context<Self>,
     ) -> Self {
         let target = (kind == Kind::Update
-            && status["deployed_commits"].as_array().is_some_and(|c| !c.is_empty()))
+            && status["deployed_commits"]
+                .as_array()
+                .is_some_and(|c| !c.is_empty()))
         .then(|| status["deployed"]["commit"].as_str().map(String::from))
         .flatten();
         let version = match kind {
@@ -172,7 +178,11 @@ impl RestartDialog {
     }
 
     fn live(&self) -> Option<Arc<RestartState>> {
-        if self.remote { None } else { self.client.board().get().restart.clone() }
+        if self.remote {
+            None
+        } else {
+            self.client.board().get().restart.clone()
+        }
     }
 
     /// The restart shown: this host's, as its events tell it, or as its status had it when the dialog opened.
@@ -216,7 +226,10 @@ impl RestartDialog {
         self.busy = true;
         self.error = None;
         let (method, payload) = match self.kind {
-            Kind::Release => ("admin.updateRelease", json!({"version": self.version.clone().unwrap_or_default()})),
+            Kind::Release => (
+                "admin.updateRelease",
+                json!({"version": self.version.clone().unwrap_or_default()}),
+            ),
             Kind::Rollback => ("admin.rollback", Value::Null),
             _ => match &self.target {
                 Some(t) => ("admin.update", json!({"commit": t})),
@@ -242,7 +255,9 @@ impl RestartDialog {
                                 f(cx);
                             }
                             d.close_later(cx);
-                        } else if method == "admin.update" && v["up_to_date"].as_bool() == Some(true) {
+                        } else if method == "admin.update"
+                            && v["up_to_date"].as_bool() == Some(true)
+                        {
                             // Already on the deployed commit: nothing to restart for.
                             d.asked = None;
                             d.close_later(cx);
@@ -286,7 +301,9 @@ impl RestartDialog {
             loop {
                 bg.timer(Duration::from_secs(1)).await;
                 let r = client.call(&host, "admin.status", Value::Null).await;
-                let back = r.as_ref().is_ok_and(|s| s["boot_id"].as_str().is_some_and(|b| b != boot));
+                let back = r
+                    .as_ref()
+                    .is_ok_and(|s| s["boot_id"].as_str().is_some_and(|b| b != boot));
                 let ok = this
                     .update(cx, |d, cx| {
                         d.down = r.is_err();
@@ -335,25 +352,58 @@ fn steps(kind: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// A running restart's progress (`RestartProgress`).
-fn progress(kind: &str, job: &RestartState, version: Option<&str>, down: bool, back: bool) -> gpui::AnyElement {
+fn progress(
+    kind: &str,
+    job: &RestartState,
+    version: Option<&str>,
+    down: bool,
+    back: bool,
+) -> gpui::AnyElement {
     let steps = steps(kind);
     let restarting = job.phase == "restarting";
     let key = if restarting {
-        if down || back { "waiting" } else { "restarting" }
+        if down || back {
+            "waiting"
+        } else {
+            "restarting"
+        }
     } else {
         job.phase.as_str()
     };
     let at = steps.iter().position(|(k, _)| *k == key).unwrap_or(0);
     let v = version.map_or("the release".to_string(), |v| format!("v{v}"));
     let (what, detail, share): (String, Option<String>, Option<f64>) = match key {
-        "starting" => (if kind == "update" { "Fetching the update…" } else { "Starting…" }.into(), None, None),
+        "starting" => (
+            if kind == "update" {
+                "Fetching the update…"
+            } else {
+                "Starting…"
+            }
+            .into(),
+            None,
+            None,
+        ),
         "downloading" => (
             format!("Downloading {v}…"),
-            job.download.map(|(b, t)| format!("{}{}", mb(b), t.map(|t| format!(" of {}", mb(t))).unwrap_or_default())),
+            job.download.map(|(b, t)| {
+                format!(
+                    "{}{}",
+                    mb(b),
+                    t.map(|t| format!(" of {}", mb(t))).unwrap_or_default()
+                )
+            }),
             job.download.and_then(|(b, t)| t.map(|t| (b / t).min(1.))),
         ),
-        "verifying" => ("Checking the download…".into(), Some("Its sha256, and what it holds".into()), None),
-        "installing" => (format!("Installing {v}…"), Some("Unpacking it, and checking that it runs".into()), None),
+        "verifying" => (
+            "Checking the download…".into(),
+            Some("Its sha256, and what it holds".into()),
+            None,
+        ),
+        "installing" => (
+            format!("Installing {v}…"),
+            Some("Unpacking it, and checking that it runs".into()),
+            None,
+        ),
         "building_ui" => ("Building the UI…".into(), None, None),
         "building_server" => ("Building the server…".into(), None, None),
         "restarting" => (
@@ -361,9 +411,17 @@ fn progress(kind: &str, job: &RestartState, version: Option<&str>, down: bool, b
             Some("Agents keep running, and the new server picks them back up.".into()),
             None,
         ),
-        _ if back => ("The server is back. Reloading the board…".into(), None, Some(1.)),
+        _ if back => (
+            "The server is back. Reloading the board…".into(),
+            None,
+            Some(1.),
+        ),
         _ => (
-            if kind == "release" { format!("Starting {v}…") } else { "Waiting for the server to come back…".into() },
+            if kind == "release" {
+                format!("Starting {v}…")
+            } else {
+                "Waiting for the server to come back…".into()
+            },
             None,
             None,
         ),
@@ -434,7 +492,7 @@ fn progress(kind: &str, job: &RestartState, version: Option<&str>, down: bool, b
                 .text_color(if i < at {
                     theme::muted()
                 } else if i == at {
-                    theme::fg().into()
+                    theme::fg()
                 } else {
                     theme::faint()
                 })
@@ -455,12 +513,19 @@ pub fn warning(children: impl IntoElement) -> gpui::Div {
         .flex()
         .gap(px(8.))
         .rounded(px(6.))
-        .bg(theme::alpha(theme::status(huntaway_widgets::Status::NeedsAttention), 0.08))
+        .bg(theme::alpha(
+            theme::status(huntaway_widgets::Status::NeedsAttention),
+            0.08,
+        ))
         .px(px(12.))
         .py(px(8.))
         .text_px(12.5)
         .text_color(theme::alpha(tw::amber_200(), 0.9))
-        .child(div().mt(px(2.)).child(huntaway_widgets::icon(Icon::CircleAlert, 14., tw::amber_200())))
+        .child(div().mt(px(2.)).child(huntaway_widgets::icon(
+            Icon::CircleAlert,
+            14.,
+            tw::amber_200(),
+        )))
         .child(div().flex_1().child(children))
 }
 
@@ -473,9 +538,17 @@ fn notes(text: &str) -> gpui::AnyElement {
         if line.trim().is_empty() {
             continue;
         }
-        let (body, heading, item) = if let Some(h) = line.strip_prefix("## ").or(line.strip_prefix("# ")).or(line.strip_prefix("### ")) {
+        let (body, heading, item) = if let Some(h) = line
+            .strip_prefix("## ")
+            .or(line.strip_prefix("# "))
+            .or(line.strip_prefix("### "))
+        {
             (h, true, false)
-        } else if let Some(i) = line.trim_start().strip_prefix("- ").or(line.trim_start().strip_prefix("* ")) {
+        } else if let Some(i) = line
+            .trim_start()
+            .strip_prefix("- ")
+            .or(line.trim_start().strip_prefix("* "))
+        {
             (i, false, true)
         } else {
             (line, false, false)
@@ -488,7 +561,10 @@ fn notes(text: &str) -> gpui::AnyElement {
             }
         }
         let plain: String = runs.iter().map(|(t, _)| t.as_str()).collect();
-        let mut row = div().flex().flex_wrap().when(heading, |d| d.semibold().text_color(theme::fg()));
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .when(heading, |d| d.semibold().text_color(theme::fg()));
         if item {
             row = row.child(div().w(px(16.)).child("•"));
         }
@@ -501,12 +577,24 @@ fn notes(text: &str) -> gpui::AnyElement {
                     .a11y(Node::new(Role::Strong).text(t.clone()))
                     .into_any_element()
             } else {
-                div().child(t.clone()).a11y(Node::new(Role::Text).text(t.clone())).into_any_element()
+                div()
+                    .child(t.clone())
+                    .a11y(Node::new(Role::Text).text(t.clone()))
+                    .into_any_element()
             });
         }
         blocks.push(
-            row.a11y(Node::new(if heading { Role::Heading(2) } else if item { Role::ListItem } else { Role::Paragraph }).key(plain))
-                .into_any_element(),
+            row.a11y(
+                Node::new(if heading {
+                    Role::Heading(2)
+                } else if item {
+                    Role::ListItem
+                } else {
+                    Role::Paragraph
+                })
+                .key(plain),
+            )
+            .into_any_element(),
         );
     }
     div()
@@ -515,7 +603,9 @@ fn notes(text: &str) -> gpui::AnyElement {
         .gap(px(6.))
         .text_px(12.5)
         .relative()
-        .child(huntaway_a11y::open(Node::new(Role::Generic).attr("class", "prose-chat")))
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic).attr("class", "prose-chat"),
+        ))
         .children(blocks)
         .into_any_element()
 }
@@ -534,7 +624,10 @@ impl Render for RestartDialog {
             self.follow(cx);
         }
         let status = &self.status;
-        let running = status["release"]["running"].as_str().unwrap_or_default().to_string();
+        let running = status["release"]["running"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         let rollback_to = match self.version.as_deref() {
             Some("bundled") => "the bundled version".to_string(),
             Some(v) => format!("v{v}"),
@@ -554,7 +647,13 @@ impl Render for RestartDialog {
             _ => "Rebuild & restart server",
         };
         let this = cx.entity().downgrade();
-        let mono = |t: String, color: gpui::Hsla| div().mono().text_color(color).child(t.clone()).a11y(Node::new(Role::Text).text(t));
+        let mono = |t: String, color: gpui::Hsla| {
+            div()
+                .mono()
+                .text_color(color)
+                .child(t.clone())
+                .a11y(Node::new(Role::Text).text(t))
+        };
         let mut body = div().flex().flex_col().gap(px(16.)).text_px(13.);
         if job.is_none() {
             if self.kind == Kind::Release
@@ -571,9 +670,17 @@ impl Render for RestartDialog {
                         .child(mono(format!("v{running}"), theme::muted().into()))
                         .child(mono("→".into(), theme::faint().into()))
                         .child(mono(format!("v{v}"), theme::fg().into()))
-                        .when(latest.is_some_and(|l| l["prerelease"].as_bool() == Some(true)), |d| {
-                            d.child(div().text_px(11.).text_color(tw::amber_300()).child(huntaway_a11y::text("prerelease")))
-                        }),
+                        .when(
+                            latest.is_some_and(|l| l["prerelease"].as_bool() == Some(true)),
+                            |d| {
+                                d.child(
+                                    div()
+                                        .text_px(11.)
+                                        .text_color(tw::amber_300())
+                                        .child(huntaway_a11y::text("prerelease")),
+                                )
+                            },
+                        ),
                 );
                 if let Some(l) = latest {
                     let url = l["url"].as_str().unwrap_or_default().to_string();
@@ -594,7 +701,11 @@ impl Render for RestartDialog {
                                     .text_px(11.)
                                     .semibold()
                                     .text_color(theme::faint())
-                                    .child(div().child("RELEASE NOTES").a11y(Node::new(Role::Text).text("Release notes")))
+                                    .child(
+                                        div()
+                                            .child("RELEASE NOTES")
+                                            .a11y(Node::new(Role::Text).text("Release notes")),
+                                    )
                                     .child(
                                         div()
                                             .id("release-github")
@@ -604,16 +715,28 @@ impl Render for RestartDialog {
                                             .text_color(theme::accent())
                                             .hover(|s| s.underline())
                                             .child("On GitHub")
-                                            .child(huntaway_widgets::icon(Icon::ExternalLink, 11., theme::accent()))
+                                            .child(huntaway_widgets::icon(
+                                                Icon::ExternalLink,
+                                                11.,
+                                                theme::accent(),
+                                            ))
                                             .on_click({
                                                 let url = url.clone();
                                                 move |_, _, cx| cx.open_url(&url)
                                             })
-                                            .a11y(Node::new(Role::Link).text("On GitHub").attr("href", url).attr("target", "_blank")),
+                                            .a11y(
+                                                Node::new(Role::Link)
+                                                    .text("On GitHub")
+                                                    .attr("href", url)
+                                                    .attr("target", "_blank"),
+                                            ),
                                     ),
                             )
                             .child(div().max_h(px(288.)).child(if notes_text.is_empty() {
-                                div().text_color(theme::muted()).child(huntaway_a11y::text("This release has no notes.")).into_any_element()
+                                div()
+                                    .text_color(theme::muted())
+                                    .child(huntaway_a11y::text("This release has no notes."))
+                                    .into_any_element()
                             } else {
                                 notes(&notes_text)
                             })),
@@ -633,19 +756,32 @@ impl Render for RestartDialog {
                     ]),
                 ));
                 if status["release"]["shell"]["outdated"].as_bool() == Some(true) {
-                    body = body.child(div().text_px(12.).text_color(theme::faint()).child(huntaway_a11y::text(format!(
-                        "The desktop app itself has an update too: {} says how to install it.",
-                        if self.remote { "this host's page" } else { "Settings → Server" }
-                    ))));
+                    body = body.child(div().text_px(12.).text_color(theme::faint()).child(
+                        huntaway_a11y::text(format!(
+                            "The desktop app itself has an update too: {} says how to install it.",
+                            if self.remote {
+                                "this host's page"
+                            } else {
+                                "Settings → Server"
+                            }
+                        )),
+                    ));
                 }
             }
             if self.kind == Kind::Rollback {
                 let to = match self.version.as_deref() {
-                    Some("bundled") => vec![(false, "the version that came with the desktop app".to_string())],
-                    Some(v) => vec![(true, format!("v{v}")), (false, ", the version before this one".into())],
+                    Some("bundled") => vec![(
+                        false,
+                        "the version that came with the desktop app".to_string(),
+                    )],
+                    Some(v) => vec![
+                        (true, format!("v{v}")),
+                        (false, ", the version before this one".into()),
+                    ],
                     None => vec![],
                 };
-                let mut parts: Vec<(bool, String)> = vec![(false, "Restarts the server on ".into())];
+                let mut parts: Vec<(bool, String)> =
+                    vec![(false, "Restarts the server on ".into())];
                 parts.extend(to);
                 parts.push((false, ", and doesn't offer ".into()));
                 parts.push((true, format!("v{running}")));
@@ -653,7 +789,11 @@ impl Render for RestartDialog {
                     false,
                     format!(
                         " again. {}",
-                        if self.remote { "This page follows it until it's back." } else { "The board reloads once it's back." }
+                        if self.remote {
+                            "This page follows it until it's back."
+                        } else {
+                            "The board reloads once it's back."
+                        }
                     ),
                 ));
                 let refs: Vec<(bool, &str)> = parts.iter().map(|(c, t)| (*c, t.as_str())).collect();
@@ -664,7 +804,10 @@ impl Render for RestartDialog {
                     ))));
             }
             if matches!(self.kind, Kind::Restart | Kind::Update) {
-                let dir = status["source_dir"].as_str().unwrap_or_default().to_string();
+                let dir = status["source_dir"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
                 let text: Vec<(bool, String)> = if let Some(t) = &self.target {
                     vec![
                         (false, "Fetches ".into()),
@@ -680,16 +823,27 @@ impl Render for RestartDialog {
                         (false, " (installing its dependencies when its lockfile changed), then restarts in place. If either build fails, the current server keeps running.".into()),
                     ]
                 } else {
-                    vec![(false, "Restarts the server process without rebuilding.".into())]
+                    vec![(
+                        false,
+                        "Restarts the server process without rebuilding.".into(),
+                    )]
                 };
                 let refs: Vec<(bool, &str)> = text.iter().map(|(c, t)| (*c, t.as_str())).collect();
-                body = body.child(div().text_color(theme::muted()).child(crate::settings::rich_para(&refs)));
-                let commits: Vec<String> = status[if self.target.is_some() { "deployed_commits" } else { "new_commits" }]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|c| c.as_str().map(String::from))
-                    .collect();
+                body = body.child(
+                    div()
+                        .text_color(theme::muted())
+                        .child(crate::settings::rich_para(&refs)),
+                );
+                let commits: Vec<String> = status[if self.target.is_some() {
+                    "deployed_commits"
+                } else {
+                    "new_commits"
+                }]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c.as_str().map(String::from))
+                .collect();
                 if !commits.is_empty() {
                     body = body.child(
                         div()
@@ -697,14 +851,34 @@ impl Render for RestartDialog {
                             .border_1()
                             .border_color(theme::line())
                             .p(px(12.))
-                            .child(div().mb(px(6.)).text_px(11.).semibold().text_color(theme::faint()).child(huntaway_a11y::text(
-                                if self.target.is_some() {
-                                    format!("Deployed at {}, not on this server", status["update_from"].as_str().unwrap_or_default())
-                                } else {
-                                    format!("New on {} since this server started", status["source_branch"].as_str().unwrap_or("the checkout"))
-                                },
-                            )))
-                            .children(commits.into_iter().map(|c| div().mono().text_px(12.).text_color(theme::muted()).truncate().child(huntaway_a11y::text(c)))),
+                            .child(
+                                div()
+                                    .mb(px(6.))
+                                    .text_px(11.)
+                                    .semibold()
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(if self.target.is_some() {
+                                        format!(
+                                            "Deployed at {}, not on this server",
+                                            status["update_from"].as_str().unwrap_or_default()
+                                        )
+                                    } else {
+                                        format!(
+                                            "New on {} since this server started",
+                                            status["source_branch"]
+                                                .as_str()
+                                                .unwrap_or("the checkout")
+                                        )
+                                    })),
+                            )
+                            .children(commits.into_iter().map(|c| {
+                                div()
+                                    .mono()
+                                    .text_px(12.)
+                                    .text_color(theme::muted())
+                                    .truncate()
+                                    .child(huntaway_a11y::text(c))
+                            })),
                     );
                 }
             }
@@ -723,17 +897,25 @@ impl Render for RestartDialog {
                         "The source checkout has uncommitted changes, and they'll be included in the build."
                     })));
                 }
-                if let Some(b) = status["source_branch"].as_str().filter(|b| *b != "master" && *b != "main") {
-                    body = body.child(warning(huntaway_a11y::text(format!("The source checkout is on {b}, not master."))));
+                if let Some(b) = status["source_branch"]
+                    .as_str()
+                    .filter(|b| *b != "master" && *b != "main")
+                {
+                    body = body.child(warning(huntaway_a11y::text(format!(
+                        "The source checkout is on {b}, not master."
+                    ))));
                 }
                 if !status["source_dir"].is_null() && self.target.is_none() {
                     let this = this.clone();
-                    body = body.child(Toggle::new("restart-rebuild", self.rebuild, "Rebuild before restarting").on_change(move |v, _, cx| {
-                        let _ = this.update(cx, |d, cx| {
-                            d.rebuild = v;
-                            cx.notify();
-                        });
-                    }));
+                    body = body.child(
+                        Toggle::new("restart-rebuild", self.rebuild, "Rebuild before restarting")
+                            .on_change(move |v, _, cx| {
+                                let _ = this.update(cx, |d, cx| {
+                                    d.rebuild = v;
+                                    cx.notify();
+                                });
+                            }),
+                    );
                 }
             }
         }
@@ -752,14 +934,22 @@ impl Render for RestartDialog {
                         .items_center()
                         .gap(px(8.))
                         .text_color(tw::red_400())
-                        .child(huntaway_widgets::icon(Icon::CircleAlert, 15., tw::red_400()))
+                        .child(huntaway_widgets::icon(
+                            Icon::CircleAlert,
+                            15.,
+                            tw::red_400(),
+                        ))
                         .child(huntaway_a11y::text(phase_label("failed"))),
                 )
             } else {
                 col.child(progress(
                     kind,
                     j,
-                    if self.kind == Kind::Release { self.version.as_deref() } else { None },
+                    if self.kind == Kind::Release {
+                        self.version.as_deref()
+                    } else {
+                        None
+                    },
                     self.down || !self.client.board().get().connected,
                     self.back,
                 ))
@@ -796,10 +986,16 @@ impl Render for RestartDialog {
                 );
             }
             if j.phase == "failed" {
-                col = col.child(div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(format!(
-                    "The server is still running {}.",
-                    if matches!(self.kind, Kind::Release | Kind::Rollback) { format!("v{running}") } else { "the previous build".into() }
-                ))));
+                col = col.child(div().text_px(12.).text_color(theme::muted()).child(
+                    huntaway_a11y::text(format!(
+                        "The server is still running {}.",
+                        if matches!(self.kind, Kind::Release | Kind::Rollback) {
+                            format!("v{running}")
+                        } else {
+                            "the previous build".into()
+                        }
+                    )),
+                ));
             }
             body = body.child(col);
         }
@@ -813,7 +1009,8 @@ impl Render for RestartDialog {
         } else {
             action
         };
-        let disabled = self.busy || (matches!(self.kind, Kind::Release | Kind::Rollback) && self.version.is_none());
+        let disabled = self.busy
+            || (matches!(self.kind, Kind::Release | Kind::Rollback) && self.version.is_none());
         body = body.child(
             modal_footer()
                 .gap(px(16.))
@@ -824,7 +1021,12 @@ impl Render for RestartDialog {
                         .justify_end()
                         .gap(px(8.))
                         .when(closable, |d| {
-                            d.child(Button::new("restart-close").ghost().label("Close").on_click(move |_, _, cx| close_a(cx)))
+                            d.child(
+                                Button::new("restart-close")
+                                    .ghost()
+                                    .label("Close")
+                                    .on_click(move |_, _, cx| close_a(cx)),
+                            )
                         })
                         .when(show_action, |d| {
                             let rollback = self.kind == Kind::Rollback && !inherited;
@@ -836,7 +1038,14 @@ impl Render for RestartDialog {
                                         huntaway_widgets::controls::Variant::Primary
                                     })
                                     .disabled(disabled)
-                                    .icon(if self.kind == Kind::Rollback { Icon::Undo2 } else { Icon::RotateCw }, 13.)
+                                    .icon(
+                                        if self.kind == Kind::Rollback {
+                                            Icon::Undo2
+                                        } else {
+                                            Icon::RotateCw
+                                        },
+                                        13.,
+                                    )
                                     .label(label)
                                     .on_click(move |_, _, cx| {
                                         let _ = act.update(cx, |d, cx| {

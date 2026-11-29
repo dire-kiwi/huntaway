@@ -472,7 +472,8 @@ impl ParentElement for Field {
 
 impl RenderOnce for Field {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let width = crate::text::text_width(window, &self.label, theme::SANS, 12., FontWeight::NORMAL);
+        let width =
+            crate::text::text_width(window, &self.label, theme::SANS, 12., FontWeight::NORMAL);
         let label = sized_text(window, self.label, theme::SANS, 12., FontWeight::NORMAL)
             .text_tw_xs()
             .medium()
@@ -636,11 +637,7 @@ impl RenderOnce for Toggle {
             )
             // A `<button>`'s words: they wrap where the row is too narrow for them (a phone), each line centred.
             .child(div().min_w_0().text_center().child(self.label))
-            .a11y(
-                Node::new(Role::Switch)
-                    .checked(checked)
-                    .map_text(self.name),
-            )
+            .a11y(Node::new(Role::Switch).checked(checked).map_text(self.name))
     }
 }
 

@@ -102,7 +102,10 @@ pub fn notification_text(e: Event, t: &Task) -> (String, String) {
             None => "Needs attention".into(),
         },
         Event::Review => {
-            if t.review.as_ref().is_some_and(|r| r.state == ReviewState::Passed) {
+            if t.review
+                .as_ref()
+                .is_some_and(|r| r.state == ReviewState::Passed)
+            {
                 "Ready to review: its review passed".into()
             } else {
                 "Ready to review".into()
@@ -143,11 +146,15 @@ pub fn note_move(store: &Store, host: &str, id: &str, status: &str) {
 
 /// Whether a tab of this browser moved the task to `status` in the last few seconds (`movedHere`).
 fn moved_here(store: &Store, host: &str, id: &str, status: Status) -> bool {
-    let Some(moves) = store.raw(MOVES_KEY).and_then(|r| serde_json::from_str::<Value>(&r).ok()) else {
+    let Some(moves) = store
+        .raw(MOVES_KEY)
+        .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+    else {
         return false;
     };
     let m = &moves[format!("{host}:{id}")];
-    m["status"].as_str() == Some(status.as_str()) && m["at"].as_i64().is_some_and(|at| now_ms() - at < MOVE_MS)
+    m["status"].as_str() == Some(status.as_str())
+        && m["at"].as_i64().is_some_and(|at| now_ms() - at < MOVE_MS)
 }
 
 /// What a notification shown by this tab said, and what closes it.
@@ -177,7 +184,7 @@ pub fn start(app: &Entity<AppState>, client: &huntaway_client::Client, cx: &mut 
     let app_c = app.clone();
     cx.spawn(async move |cx| {
         while let Some(id) = clicked.next().await {
-            let _ = app_c.update(cx, |a, _| a.router.open_task(&id, None, false));
+            app_c.update(cx, |a, _| a.router.open_task(&id, None, false));
         }
     })
     .detach();
@@ -185,7 +192,7 @@ pub fn start(app: &Entity<AppState>, client: &huntaway_client::Client, cx: &mut 
     cx.spawn(async move |cx| {
         while let Some((prev, next)) = rx.next().await {
             let (state, app, clicks) = (state.clone(), app.clone(), clicks.clone());
-            let _ = cx.update(|cx| changed(&app, &state, &clicks, prev.as_deref(), &next, cx));
+            cx.update(|cx| changed(&app, &state, &clicks, prev.as_deref(), &next, cx));
         }
     })
     .detach();
@@ -213,7 +220,9 @@ fn changed(
     if !ready_to_check(next) {
         state.borrow_mut().pending.remove(&next.id);
     }
-    let Some(e) = task_event(prev, next) else { return };
+    let Some(e) = task_event(prev, next) else {
+        return;
+    };
     if e != Event::Review {
         present(app, state, clicks, next, e, cx);
         return;
@@ -232,7 +241,7 @@ fn changed(
     let timer = cx.background_executor().timer(REVIEW_GRACE);
     cx.spawn(async move |cx| {
         timer.await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if state.borrow().pending.get(&id) != Some(&generation) {
                 return;
             }
@@ -275,7 +284,12 @@ fn present(
     if host.focused() && open_task_id(a).as_deref() == Some(t.id.as_str()) {
         return;
     }
-    let host_id = a.board.tasks.get(&t.id).map(|i| i.host_id.to_string()).unwrap_or_default();
+    let host_id = a
+        .board
+        .tasks
+        .get(&t.id)
+        .map(|i| i.host_id.to_string())
+        .unwrap_or_default();
     if moved_here(&a.store, &host_id, &t.id, e.status()) {
         return;
     }
@@ -288,10 +302,17 @@ fn present(
         (s.close)();
     }
     let (clicks, id) = (clicks.clone(), t.id.clone());
-    if let Some(close) = host.show_task_notification(&title, &body, Box::new(move || {
-        let _ = clicks.unbounded_send(id.clone());
-    })) {
-        state.borrow_mut().shown.insert(t.id.clone(), Shown { event: e, close });
+    if let Some(close) = host.show_task_notification(
+        &title,
+        &body,
+        Box::new(move || {
+            let _ = clicks.unbounded_send(id.clone());
+        }),
+    ) {
+        state
+            .borrow_mut()
+            .shown
+            .insert(t.id.clone(), Shown { event: e, close });
     }
 }
 
@@ -330,9 +351,18 @@ mod tests {
         assert_eq!(task_event(&todo, &waiting), Some(Event::Attention));
         let stopped = task("needs_attention", json!({"attention_reason": STOPPED}));
         assert_eq!(task_event(&todo, &stopped), None);
-        assert_eq!(task_event(&todo, &task("in_review", json!({}))), Some(Event::Review));
-        assert_eq!(task_event(&todo, &task("in_review", json!({"running": true}))), None);
-        assert_eq!(task_event(&todo, &task("done", json!({}))), Some(Event::Done));
+        assert_eq!(
+            task_event(&todo, &task("in_review", json!({}))),
+            Some(Event::Review)
+        );
+        assert_eq!(
+            task_event(&todo, &task("in_review", json!({"running": true}))),
+            None
+        );
+        assert_eq!(
+            task_event(&todo, &task("done", json!({}))),
+            Some(Event::Done)
+        );
         assert_eq!(task_event(&waiting, &waiting), None);
         assert_eq!(
             notification_text(Event::Attention, &waiting),

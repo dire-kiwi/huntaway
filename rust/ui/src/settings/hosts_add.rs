@@ -20,7 +20,13 @@ use super::SettingsPage;
 use super::parts::{Rich, error_line};
 
 /// A one-line field in the mono (`font-mono text-[12px]`, which Input's 13px wins over).
-fn mono_field(window: &mut Window, cx: &mut App, text: &str, placeholder: &str, password: bool) -> Entity<TextInput> {
+fn mono_field(
+    window: &mut Window,
+    cx: &mut App,
+    text: &str,
+    placeholder: &str,
+    password: bool,
+) -> Entity<TextInput> {
     cx.new(|cx| {
         let mut style = InputStyle::field();
         style.font_family = theme::MONO.into();
@@ -33,8 +39,18 @@ fn mono_field(window: &mut Window, cx: &mut App, text: &str, placeholder: &str, 
 }
 
 /// A read-only line with Copy (and Reveal for a secret), as `CopyLine`.
-fn copy_line(id: &str, value: String, secret: bool, shown: bool, on_reveal: impl Fn(&mut App) + 'static) -> impl IntoElement {
-    let text = if shown { value.clone() } else { "•".repeat(24) };
+fn copy_line(
+    id: &str,
+    value: String,
+    secret: bool,
+    shown: bool,
+    on_reveal: impl Fn(&mut App) + 'static,
+) -> impl IntoElement {
+    let text = if shown {
+        value.clone()
+    } else {
+        "•".repeat(24)
+    };
     div()
         .flex()
         .items_center()
@@ -108,9 +124,21 @@ impl AddHostForm {
     ) -> Self {
         let target = mono_field(window, cx, "", "user@host", false);
         let ssh_port = mono_field(window, cx, "22", "", false);
-        let bin = mono_field(window, cx, "", "/home/you/huntaway/apps/server/bin/huntaway", false);
+        let bin = mono_field(
+            window,
+            cx,
+            "",
+            "/home/you/huntaway/apps/server/bin/huntaway",
+            false,
+        );
         let port = mono_field(window, cx, "7879", "", false);
-        let url_input = mono_field(window, cx, url.as_deref().unwrap_or("http://"), "http://buildbox:7879", false);
+        let url_input = mono_field(
+            window,
+            cx,
+            url.as_deref().unwrap_or("http://"),
+            "http://buildbox:7879",
+            false,
+        );
         let token = mono_field(window, cx, "", "", true);
         for i in [&target, &ssh_port, &bin, &port, &url_input, &token] {
             cx.observe(i, |_, _, cx| cx.notify()).detach();
@@ -155,7 +183,10 @@ impl AddHostForm {
             return;
         }
         let payload = if self.url_tab {
-            let (url, token) = (self.url.read(cx).text().trim().to_string(), self.token.read(cx).text().trim().to_string());
+            let (url, token) = (
+                self.url.read(cx).text().trim().to_string(),
+                self.token.read(cx).text().trim().to_string(),
+            );
             if token.is_empty() || self.url.read(cx).text().len() < 10 {
                 return;
             }
@@ -165,7 +196,15 @@ impl AddHostForm {
             if !target.contains('@') {
                 return;
             }
-            let num = |i: &Entity<TextInput>, d: u64| i.read(cx).text().trim().parse::<u64>().ok().filter(|n| *n > 0).unwrap_or(d);
+            let num = |i: &Entity<TextInput>, d: u64| {
+                i.read(cx)
+                    .text()
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .unwrap_or(d)
+            };
             (
                 "hub.hosts.addSsh",
                 json!({"target": target, "ssh_port": num(&self.ssh_port, 22), "remote_port": num(&self.port, 7879)}),
@@ -212,7 +251,8 @@ impl Render for AddHostForm {
                     if on {
                         d.bg(theme::raised()).text_color(theme::fg())
                     } else {
-                        d.text_color(theme::muted()).hover(|s| s.text_color(theme::fg()))
+                        d.text_color(theme::muted())
+                            .hover(|s| s.text_color(theme::fg()))
                     }
                 })
                 .child(label)
@@ -290,9 +330,21 @@ impl Render for AddHostForm {
                         ),
                 )
         } else {
-            let p = self.port.read(cx).text().trim().parse::<u64>().ok().filter(|n| *n > 0).unwrap_or(7879);
+            let p = self
+                .port
+                .read(cx)
+                .text()
+                .trim()
+                .parse::<u64>()
+                .ok()
+                .filter(|n| *n > 0)
+                .unwrap_or(7879);
             let bin = self.bin.read(cx).text();
-            let bin = if bin.trim().is_empty() { "/path/to/huntaway".to_string() } else { bin.trim().to_string() };
+            let bin = if bin.trim().is_empty() {
+                "/path/to/huntaway".to_string()
+            } else {
+                bin.trim().to_string()
+            };
             let key = self.key.clone().and_then(Result::ok);
             let key_error = self.key.clone().and_then(Result::err);
             let line = match &key {
@@ -302,7 +354,13 @@ impl Render for AddHostForm {
                 None => "…".into(),
             };
             let ok = self.target.read(cx).text().contains('@');
-            let pair = |a: AnyField, b: AnyField| div().flex().gap(px(12.)).child(div().flex_1().min_w_0().child(a)).child(div().w(px(90.)).child(b));
+            let pair = |a: AnyField, b: AnyField| {
+                div()
+                    .flex()
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().child(a))
+                    .child(div().w(px(90.)).child(b))
+            };
             div()
                 .flex()
                 .flex_col()
@@ -389,7 +447,11 @@ pub struct JoinForm {
 }
 
 impl JoinForm {
-    pub fn new(client: huntaway_client::Client, page: WeakEntity<SettingsPage>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        client: huntaway_client::Client,
+        page: WeakEntity<SettingsPage>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // The hub builds the command from where this page reaches it.
         let url = client.server_url().trim_end_matches('/').to_string();
         cx.spawn(async move |this, cx| {
@@ -414,7 +476,12 @@ impl Render for JoinForm {
         let info = self.info.clone().and_then(Result::ok);
         let err = self.info.clone().and_then(Result::err);
         let this = cx.entity().downgrade();
-        let heading = |t: &'static str| div().medium().text_color(theme::fg()).child(huntaway_a11y::text(t));
+        let heading = |t: &'static str| {
+            div()
+                .medium()
+                .text_color(theme::fg())
+                .child(huntaway_a11y::text(t))
+        };
         Modal::new("join", "Connect hosts and boards", move |_, cx| close(&page, cx))
             .max_width(672.)
             .child(

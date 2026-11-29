@@ -354,10 +354,11 @@ export function make_mirror(pull, request, draw) {
     root.scrollTop = 0
     const inView = (r) => r.x - dx < innerWidth && r.x + r.w - dx > 0 && r.y - dy < innerHeight && r.y + r.h - dy > 0
     let target = null
-    for (const r of recs.values()) if (r.hid && r.el.isConnected && inView(r)) {
-      target = r
-      break
-    }
+    for (const r of recs.values())
+      if (r.hid && r.el.isConnected && inView(r)) {
+        target = r
+        break
+      }
     let box = { x: 0, y: 0, w: innerWidth, h: innerHeight }
     for (let el = target?.el.parentElement; el && el !== root; el = el.parentElement) {
       const r = byEl.get(el)

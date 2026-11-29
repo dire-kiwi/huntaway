@@ -1,6 +1,7 @@
 //! `projects.*` (apps/server/src/rpc/projects.ts): `projects.list` from the board's reads; `projects.get` looks at the
 //! folder again first (`Projects.refreshGit`), as the setup page asks while it isn't ready; the writes are
-//! `huntaway-board`'s (`projects` module). What needs agents, prompts or worktrees answers `Unavailable` with what
+//! `huntaway-board`'s (`projects` module); `projects.systemPrompt` is huntaway-agents' `Prompts::preview`. What needs
+//! agents or worktrees answers `Unavailable` with what
 //! "<method> on the Rust host", which wire-diff.mjs reports as not served yet.
 
 use huntaway_protocol::domain::ProjectsList;

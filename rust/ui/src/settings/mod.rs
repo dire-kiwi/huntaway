@@ -17,12 +17,12 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_client::query::{Query, QueryOptions, QueryState};
 use huntaway_client::route::{Route, Router, href};
 use huntaway_client::storage::Store;
-use huntaway_a11y::A11yExt as _;
 use huntaway_editor::TextInput;
 use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::modal::ConfirmModal;
@@ -450,7 +450,17 @@ impl SettingsPage {
         payload: Value,
         cx: &mut Context<Self>,
     ) {
-        self.ask_then(title, body, action, danger, host, method, payload, |_, _| {}, cx)
+        self.ask_then(
+            title,
+            body,
+            action,
+            danger,
+            host,
+            method,
+            payload,
+            |_, _| {},
+            cx,
+        )
     }
 
     /// As [`SettingsPage::ask`], with `then` once the change has been made (a host's page going back to the hosts).
@@ -664,9 +674,7 @@ impl SettingsPage {
                 .w(px(192.))
                 .child(parts::stack(0., 2., items))
         };
-        let nav = nav.a11y(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::TabList).name("Settings"),
-        );
+        let nav = nav.a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::TabList).name("Settings"));
         page_frame(
             window,
             header(
@@ -745,7 +753,11 @@ pub fn server_staged_release(status: &Value) -> Option<String> {
 pub fn rich_para(parts: &[(bool, &str)]) -> AnyElement {
     let mut r = parts::Rich::new();
     for (code, t) in parts {
-        r = if *code { r.mono(t, theme::fg()) } else { r.sans(t, theme::muted()) };
+        r = if *code {
+            r.mono(t, theme::fg())
+        } else {
+            r.sans(t, theme::muted())
+        };
     }
     r.para(13., 19.5).into_any_element()
 }

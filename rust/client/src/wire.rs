@@ -99,8 +99,13 @@ impl std::fmt::Display for CallError {
             CallError::Failed(e) => match e.get("_tag").and_then(Value::as_str) {
                 Some(tag) => {
                     let text = |k: &str| e.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
-                    let (what, id, field, reason, detail) =
-                        (text("what"), text("id"), text("field"), text("reason"), text("detail"));
+                    let (what, id, field, reason, detail) = (
+                        text("what"),
+                        text("id"),
+                        text("field"),
+                        text("reason"),
+                        text("detail"),
+                    );
                     match tag {
                         "NotFound" => write!(
                             f,
@@ -120,7 +125,10 @@ impl std::fmt::Display for CallError {
                         "Unavailable" => {
                             if let Some(w) = what {
                                 let mut c = w.chars();
-                                let first = c.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+                                let first = c
+                                    .next()
+                                    .map(|c| c.to_uppercase().to_string())
+                                    .unwrap_or_default();
                                 write!(f, "{first}{}: ", c.as_str())?;
                             }
                             f.write_str(reason.unwrap_or("not available"))

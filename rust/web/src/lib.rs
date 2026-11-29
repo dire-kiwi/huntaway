@@ -252,7 +252,9 @@ pub fn start() {
                         && let Ok(p) = write.call1(&c, &text.into())
                         && let Ok(p) = p.dyn_into::<js_sys::Promise>()
                     {
-                        let ignore = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(|_| {});
+                        let ignore = wasm_bindgen::closure::Closure::<
+                            dyn FnMut(wasm_bindgen::JsValue),
+                        >::new(|_| {});
                         let _ = p.catch(&ignore);
                         ignore.forget();
                     }

@@ -1,7 +1,7 @@
 //! Settings → Agent configs (ClaudeConfigs.tsx): every host's Claude Code, Codex and ACP agent configs shown together
 //! by name, each with Show usage and Restart 5h window (`configs.update`), Edit (the config's form, `ConfigForm`) and
 //! Delete; a host's own list for its page (`HostClaudeConfigs`); and the config picker of a profile's form
-//! (`ConfigPicker`). Copy login (hosts/CopyLoginModal.tsx, `hub.hosts.copyConfig`) isn't ported yet.
+//! (`ConfigPicker`). Copy login is copy_login.rs's (hosts/CopyLoginModal.tsx).
 
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
@@ -173,7 +173,10 @@ impl SettingsPage {
                             .text_px(13.)
                             .medium()
                             .child(name.clone())
-                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).text(name.clone())),
+                            .a11y(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                    .text(name.clone()),
+                            ),
                     )
                     .children(rows.iter().map(|c| {
                         let label = host_name(board, &c.host_id);

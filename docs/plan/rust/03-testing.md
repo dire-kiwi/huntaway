@@ -281,6 +281,16 @@ Archive, workflows, settings sections, the docs, guide and learning pages), text
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
+Since then the settings' pass ([02-ui.md](02-ui.md#as-built-the-settings-ui-checks-on-the-gpui-page-he-141)) added 16
+files to both GPUI pairings: agentTools, hostPage, hostRelease, hostUpdate, nearbyHosts, notifications, plugins,
+projectSettings, projectSettingsHelp, proxyConfig, push, releaseUpdate, settingsPanels, skillSources,
+systemPromptPreview and telemetry; and hostPage and systemPromptPreview (`projects.systemPrompt` on the Rust host) to
+React + Rust. Of the settings' files these still fail on the GPUI page: acpConfig's second check (New task's models of
+a Codex or ACP config, `configs.models`, which the GPUI dialog doesn't offer yet), globalAgentToolsHost's second (it
+fills `locator("textarea")`, which finds gpui_web's IME textarea as well as the field's: a strict-mode violation the
+page can't avoid without patching gpui_web), hosts' second (the task view's status buttons, `role=button[name='Needs
+attention']`), and forkedSkills (a forked Skill's subagent rows in a thread, `[data-tool-row]`).
+
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.

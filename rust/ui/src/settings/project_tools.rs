@@ -44,7 +44,11 @@ const KEYS: [&str; 2] = ["disabled_skills", "disabled_mcp_servers"];
 
 fn strings(v: &Value) -> Vec<String> {
     v.as_array()
-        .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -69,19 +73,32 @@ impl SettingsPage {
             QueryOptions::default(),
             cx,
         );
-        let err = self
-            .action("project-tools")
-            .error
-            .or_else(|| read.value.clone().and_then(|r| r.err()).map(|e| e.to_string()));
+        let err = self.action("project-tools").error.or_else(|| {
+            read.value
+                .clone()
+                .and_then(|r| r.err())
+                .map(|e| e.to_string())
+        });
         let Some(mut tools) = read.value.clone().and_then(Result::ok) else {
-            return err.map(error_line).map(|e| e.into_any_element()).into_iter().collect();
+            return err
+                .map(error_line)
+                .map(|e| e.into_any_element())
+                .into_iter()
+                .collect();
         };
         if let Some((skills, servers)) = &self.local.tools_tab.wanted {
             tools["disabled_skills"] = json!(skills);
             tools["disabled_mcp_servers"] = json!(servers);
         }
-        let seen: Vec<&Value> = tools["seen"].as_object().map(|o| o.values().collect()).unwrap_or_default();
-        let last_seen = seen.iter().filter_map(|s| s["at"].as_str()).max().map(String::from);
+        let seen: Vec<&Value> = tools["seen"]
+            .as_object()
+            .map(|o| o.values().collect())
+            .unwrap_or_default();
+        let last_seen = seen
+            .iter()
+            .filter_map(|s| s["at"].as_str())
+            .max()
+            .map(String::from);
         let global_names: Vec<String> = tools["global_skills"]
             .as_array()
             .into_iter()
@@ -103,10 +120,14 @@ impl SettingsPage {
                 if let Some(n) = m["name"].as_str()
                     && !seen_servers.iter().any(|(x, _)| x == n)
                 {
-                    let detail: Vec<&str> =
-                        [m["source"].as_str(), m["status"].as_str()].into_iter().flatten().collect();
-                    seen_servers
-                        .push((n.to_string(), (!detail.is_empty()).then(|| detail.join(" · "))));
+                    let detail: Vec<&str> = [m["source"].as_str(), m["status"].as_str()]
+                        .into_iter()
+                        .flatten()
+                        .collect();
+                    seen_servers.push((
+                        n.to_string(),
+                        (!detail.is_empty()).then(|| detail.join(" · ")),
+                    ));
                 }
             }
         }
@@ -144,13 +165,29 @@ impl SettingsPage {
     }
 
     /// A switch of a skill or server from elsewhere: the whole list saved, one save at a time.
-    fn toggle_other(&mut self, host: &str, project: &str, which: usize, name: &str, on: bool, read: &Value, cx: &mut Context<Self>) {
+    #[allow(clippy::too_many_arguments)]
+    fn toggle_other(
+        &mut self,
+        host: &str,
+        project: &str,
+        which: usize,
+        name: &str,
+        on: bool,
+        read: &Value,
+        cx: &mut Context<Self>,
+    ) {
         let tab = &mut self.local.tools_tab;
-        let (mut skills, mut servers) = tab
-            .wanted
-            .clone()
-            .unwrap_or_else(|| (strings(&read["disabled_skills"]), strings(&read["disabled_mcp_servers"])));
-        let list = if which == 0 { &mut skills } else { &mut servers };
+        let (mut skills, mut servers) = tab.wanted.clone().unwrap_or_else(|| {
+            (
+                strings(&read["disabled_skills"]),
+                strings(&read["disabled_mcp_servers"]),
+            )
+        });
+        let list = if which == 0 {
+            &mut skills
+        } else {
+            &mut servers
+        };
         list.retain(|n| n != name);
         if !on {
             list.push(name.to_string());
@@ -241,7 +278,13 @@ impl SettingsPage {
                     ToolDialog::Server(item.clone())
                 };
                 let _ = this.update(cx, |p, cx| {
-                    p.open_scoped_tool_dialog(host.clone(), Some(project.clone()), which_dialog, window, cx)
+                    p.open_scoped_tool_dialog(
+                        host.clone(),
+                        Some(project.clone()),
+                        which_dialog,
+                        window,
+                        cx,
+                    )
                 });
             }
         };
@@ -353,10 +396,14 @@ impl SettingsPage {
             })
             .collect();
         // The host's global ones, with the project's switch.
-        let globals: Vec<Value> = tools[if which == 0 { "global_skills" } else { "global_mcp_servers" }]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+        let globals: Vec<Value> = tools[if which == 0 {
+            "global_skills"
+        } else {
+            "global_mcp_servers"
+        }]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
         let replaced: Vec<String> = own
             .iter()
             .filter(|o| o["enabled"].as_bool() != Some(false))
@@ -478,16 +525,26 @@ impl SettingsPage {
                 .into_any_element()
         });
         // The ones from elsewhere.
-        let own_names: Vec<String> = own.iter().filter_map(|o| o["name"].as_str().map(String::from)).collect();
+        let own_names: Vec<String> = own
+            .iter()
+            .filter_map(|o| o["name"].as_str().map(String::from))
+            .collect();
         let disabled = strings(&tools[KEYS[which]]);
-        let mut all: Vec<(String, Option<String>)> =
-            seen.iter().filter(|(n, _)| !own_names.contains(n)).cloned().collect();
+        let mut all: Vec<(String, Option<String>)> = seen
+            .iter()
+            .filter(|(n, _)| !own_names.contains(n))
+            .cloned()
+            .collect();
         for d in &disabled {
             if !all.iter().any(|(n, _)| n == d) {
                 all.push((d.clone(), None));
             }
         }
-        all.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()).then(a.0.cmp(&b.0)));
+        all.sort_by(|a, b| {
+            a.0.to_lowercase()
+                .cmp(&b.0.to_lowercase())
+                .then(a.0.cmp(&b.0))
+        });
         let off = all.iter().filter(|(n, _)| disabled.contains(n)).count();
         let is_open = self.local.tools_tab.open[which];
         let counts = if all.is_empty() {
@@ -650,7 +707,8 @@ impl SettingsPage {
             .gap(px(12.))
             .relative()
             .child(huntaway_a11y::open(
-                Node::new(Role::Generic).attr("class", "space-y-3 rounded-xl border border-line p-4"),
+                Node::new(Role::Generic)
+                    .attr("class", "space-y-3 rounded-xl border border-line p-4"),
             ))
             .rounded(px(12.))
             .border_1()
@@ -661,8 +719,16 @@ impl SettingsPage {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().text_px(13.).medium().child(huntaway_a11y::text(title)))
-                    .child(Help::new(SharedString::from(format!("help-tools-{which}")), title).children(help_text(&[help])))
+                    .child(
+                        div()
+                            .text_px(13.)
+                            .medium()
+                            .child(huntaway_a11y::text(title)),
+                    )
+                    .child(
+                        Help::new(SharedString::from(format!("help-tools-{which}")), title)
+                            .children(help_text(&[help])),
+                    )
                     .child(
                         div().ml_auto().child(
                             Button::new(SharedString::from(format!("add-own-{which}")))

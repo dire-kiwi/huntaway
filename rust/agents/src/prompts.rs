@@ -523,16 +523,23 @@ impl Prompts {
             let host_mode: Option<PermissionMode> = settings::host_settings(c)?
                 .default_permission_mode
                 .and_then(|m| recast(&m).ok());
-            Ok((profile.claude_config_ids.clone(), configs, number, host_mode))
+            Ok((
+                profile.claude_config_ids.clone(),
+                configs,
+                number,
+                host_mode,
+            ))
         })?;
-        let use_worktree = !scratch && options.worktree.unwrap_or(project.use_worktrees) && project.is_git;
+        let use_worktree =
+            !scratch && options.worktree.unwrap_or(project.use_worktrees) && project.is_git;
         let name = format!("{number}-task-title");
         let base_branch = if use_worktree {
             set(project.base_branch.as_deref()).or(current_branch)
         } else {
             None
         };
-        let mut row = task_rows::TaskRow::new("<task id>", project.profile_id.clone(), "Task title", "");
+        let mut row =
+            task_rows::TaskRow::new("<task id>", project.profile_id.clone(), "Task title", "");
         row.project_id = Some(project.id.clone());
         row.number = number;
         row.task_type = scratch.then_some(row_json::TaskType::Scratch);
