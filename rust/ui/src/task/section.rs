@@ -167,11 +167,18 @@ pub fn scroll_column(
         .child(
             div()
                 .id(gpui::ElementId::Name(format!("{id}-scroller").into()))
+                // The mirror's scroller: what's scrolled out keeps its box, and a click scrolls it in.
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("class", "overflow-y-auto")
+                        .scroll_handle(&handle),
+                ))
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(&handle)
                 // As wide as the column, whatever the content's own width (a paragraph's on one line).
-                .child(div().w_full().min_w_0().child(content)),
+                .child(div().w_full().min_w_0().child(content))
+                .child(huntaway_a11y::close_scroller()),
         )
         .when_some(thumb, |d, (top, height)| {
             d.child(

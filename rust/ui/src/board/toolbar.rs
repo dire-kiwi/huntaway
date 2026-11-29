@@ -825,6 +825,12 @@ fn search_hits(
     let panel =
         div()
             .id("search-hits")
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("class", "overflow-y-auto")
+                    .scroll_handle(&b.hits_scroll),
+            ))
+            .track_scroll(&b.hits_scroll)
             .occlude()
             .mt(px(4.))
             .w(px(w))
@@ -867,7 +873,8 @@ fn search_hits(
                             found - hits.len()
                         ))),
                 )
-            });
+            })
+            .child(huntaway_a11y::close_scroller());
     float(
         field,
         if anchor_right {
@@ -1069,6 +1076,7 @@ fn filter_menu(
     }
     let panel = div()
         .id("filter-menu")
+        .track_scroll(&b.filter_scroll)
         .occlude()
         .mt(px(4.))
         .w(px(240.))
@@ -1092,7 +1100,12 @@ fn filter_menu(
             }
         }))
         .children(items)
-        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Menu).attr("data-modal", ""));
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Menu)
+                .attr("data-modal", "")
+                .attr("class", "overflow-y-auto")
+                .scroll_handle(&b.filter_scroll),
+        );
     if wide {
         float(
             button,

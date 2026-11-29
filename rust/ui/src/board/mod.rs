@@ -93,6 +93,9 @@ pub struct TaskBoard {
     pub tabs_scroll: gpui::ScrollHandle,
     /// The list view's scroller, and whether it is to go to the archived tasks once drawn (`toggleArchived`'s scroll).
     pub list_scroll: gpui::ScrollHandle,
+    /// The search's hits and the Filter menu, which scroll (the mirror's scrollers).
+    pub hits_scroll: gpui::ScrollHandle,
+    pub filter_scroll: gpui::ScrollHandle,
     pub to_archived: std::cell::Cell<bool>,
     /// The narrow layout's swipe between columns under way: how far the finger has gone across, and down.
     pub swipe: Option<(f32, f32)>,
@@ -167,6 +170,8 @@ impl TaskBoard {
             merge_popover: Measured::default(),
             tabs_scroll: gpui::ScrollHandle::new(),
             list_scroll: gpui::ScrollHandle::new(),
+            hits_scroll: gpui::ScrollHandle::new(),
+            filter_scroll: gpui::ScrollHandle::new(),
             to_archived: std::cell::Cell::new(false),
             swipe: None,
             drop_target: None,

@@ -33,6 +33,8 @@ struct ModalState {
     before: Option<FocusHandle>,
     /// The backdrop was pressed (not a drag out of a field), so a release there is a click on it.
     pressed: bool,
+    /// Its body's scroll, which the accessibility mirror's scroller follows.
+    scroll: gpui::ScrollHandle,
     _open: Open,
 }
 
@@ -139,10 +141,12 @@ impl RenderOnce for Modal {
                 focus,
                 before,
                 pressed: false,
+                scroll: gpui::ScrollHandle::new(),
                 _open: Open::new(),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
+        let scroll = state.read(cx).scroll.clone();
         let narrow = crate::narrow(window);
         let viewport = window.viewport_size();
         // Closing gives the focus back to what had it before the dialog (if it's still there), as it was in the dialog.
@@ -221,14 +225,25 @@ impl RenderOnce for Modal {
             )
             // No taller than the window: what doesn't fit scrolls, under the title.
             .child(
-                div().id("dialog-body").min_h_0().overflow_y_scroll().child(
-                    div()
-                        .p(px(if narrow { 12. } else { 16. }))
-                        .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
-                            d.pb(px((gap - 12.).max(0.)))
-                        })
-                        .children(self.children),
-                ),
+                div()
+                    .id("dialog-body")
+                    .child(crate::a11y::open(
+                        Node::new(Role::Generic)
+                            .attr("class", "overflow-y-auto")
+                            .scroll_handle(&scroll),
+                    ))
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(
+                        div()
+                            .p(px(if narrow { 12. } else { 16. }))
+                            .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
+                                d.pb(px((gap - 12.).max(0.)))
+                            })
+                            .children(self.children),
+                    )
+                    .child(crate::a11y::close_scroller()),
             )
             .children(self.footer.map(|(f, _)| {
                 div()
@@ -294,7 +309,7 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(crate::a11y::text(text))
 }
 
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.

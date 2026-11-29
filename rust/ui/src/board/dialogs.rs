@@ -215,7 +215,7 @@ impl Render for ReminderDialog {
         let disabled = self.busy || self.when(cx).is_none();
         Modal::new(
             "reminder-dialog",
-            format!("Remind me about “{}”", self.task.title),
+            huntaway_a11y::text(format!("Remind me about “{}”", self.task.title)),
             {
                 let close = close.clone();
                 move |w, cx| close(w, cx)
@@ -337,7 +337,7 @@ impl Render for TitleDialog {
         let save: OnClose = Rc::new(move |w, cx| this.update(cx, |d, cx| d.save(w, cx)));
         let close = self.on_close.clone();
         let disabled = self.busy || self.input.read(cx).text().trim().is_empty();
-        Modal::new("title-dialog", "Set title", {
+        Modal::new("title-dialog", huntaway_a11y::text("Set title"), {
             let close = close.clone();
             move |w, cx| close(w, cx)
         })
@@ -671,10 +671,14 @@ impl Render for MoveTaskDialog {
         };
         let has = !choices.is_empty();
         let busy = self.busy;
-        Modal::new("move-task", format!("Move {key} to another project"), {
-            let close = close.clone();
-            move |w, cx| close(w, cx)
-        })
+        Modal::new(
+            "move-task",
+            huntaway_a11y::text(format!("Move {key} to another project")),
+            {
+                let close = close.clone();
+                move |w, cx| close(w, cx)
+            },
+        )
         .max_width(512.)
         .child(
             div()

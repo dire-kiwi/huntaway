@@ -284,6 +284,27 @@ export function make_mirror(pull, request, draw) {
   root.addEventListener("scroll", (e) => scrolled(e, false), true)
   root.addEventListener("scrollend", (e) => scrolled(e, true), true)
 
+  // A context menu closes as the page scrolls, as the React one does (ui/ContextMenu.tsx): not for its own scrolling,
+  // nor for a scroller marked `data-autoscroll` (a thread following its agent) unless what the menu is on is in it.
+  // Escape goes to GPUI, whose menu has the keyboard.
+  let anchor = null
+  doc.addEventListener("contextmenu", (e) => (anchor = e.target instanceof Node && root.contains(e.target) ? e.target : null), true)
+  doc.addEventListener(
+    "scroll",
+    (e) => {
+      const t = e.target
+      if (!(t instanceof Element) || !root.contains(t)) return
+      const menu = root.querySelector("[role=menu]")
+      if (!menu || menu.contains(t)) return
+      if (t.hasAttribute("data-autoscroll") && !(anchor && t.contains(anchor))) return
+      const target = ime()
+      if (!target) return
+      for (const type of ["keydown", "keyup"]) target.dispatchEvent(new KeyboardEvent(type, { key: "Escape", code: "Escape", bubbles: true, cancelable: true }))
+      settle()
+    },
+    true,
+  )
+
   function tick() {
     while (pending.length) {
       if (!request(...pending[0])) break
@@ -303,8 +324,24 @@ export function make_mirror(pull, request, draw) {
     if (!c) return true
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
+  // A scroller the page has just scrolled (Playwright scrolls one to bring what it clicks into view) whose scroll
+  // event hasn't come yet: GPUI is told now, and draws, so a press lands where the page shows it.
+  const flushScrolls = () => {
+    let asked = false
+    for (const r of recs.values()) {
+      if (!r.scroll || r.target) continue
+      const [x, y] = [r.el.scrollLeft, r.el.scrollTop]
+      if (Math.abs(x - r.scroll[0]) <= 1 && Math.abs(y - r.scroll[1]) <= 1) continue
+      if (r.synced && Math.abs(x - r.synced[0]) <= 1 && Math.abs(y - r.synced[1]) <= 1) continue
+      r.synced = [x, y]
+      ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
+      asked = true
+    }
+    if (asked) settle()
+  }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
+      if (type === "pointerdown") flushScrolls()
       send(e)
     })
   root.addEventListener("pointerover", (e) => {
