@@ -223,7 +223,10 @@ A task that ports an area lists the TypeScript test files it covers (`tasks/deci
 with its reason. Tables of cases for pure functions (`decide`, `decideFinish`, `merge/decide`, `workflows/graph`, the
 translators) are written as tables in Rust too. `huntaway-testing` gives what `@huntaway/testing` gives: a `TestBoard`
 of the whole server's services on an in-memory database and a temp folder, builders, a git repository with a bare
-remote, a fake agent for service tests, and the fake GitHub's state.
+remote, a fake agent for service tests, and the fake GitHub's state. As built (R9.5), it has the fakes only
+(`fake-codex`, `fake-acp`, `fake-app-server`, `fake-ssh`, with `HUNTAWAY_FAKES=rust` to choose them,
+[01-crates.md](01-crates.md#as-built-in-r95-the-fakes-huntaway-testing)); the helpers stayed in each crate's
+`tests/common`.
 
 ## The UI checks on the GPUI page
 

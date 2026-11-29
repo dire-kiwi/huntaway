@@ -32,6 +32,7 @@ members = [
   "rust/assistant",
   "rust/hosts",
   "rust/desktop",
+  "rust/testing",
 ]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
@@ -60,6 +61,7 @@ default-members = [
   "rust/flow",
   "rust/assistant",
   "rust/hosts",
+  "rust/testing",
 ]
 resolver = "3"
 
