@@ -462,4 +462,23 @@ async fn answers_the_websocket_session_the_ts_server_did() {
             assert_eq!(normalize(&got), normalize(want.as_str().unwrap()), "{name}");
         }
     }
+
+    // Resuming from this boot's number replays the events after it (none here) instead of a snapshot.
+    let watch = |id: i64, payload: Value| {
+        let line = serde_json::json!({ "_tag": "Request", "id": id, "tag": "board.watch", "payload": payload,
+            "headers": [["authorization", format!("Bearer {TOKEN}")]] });
+        Message::Text(format!("{line}\n").into())
+    };
+    socket.send(watch(20, serde_json::json!({}))).await.unwrap();
+    let first: Value = serde_json::from_str(&recv(&mut socket).await).unwrap();
+    let hello = first["values"][0].clone();
+    assert_eq!(
+        (hello["type"].as_str(), first["values"][1]["type"].as_str()),
+        (Some("hello"), Some("snapshot"))
+    );
+    let since = serde_json::json!({ "since": { "boot": hello["boot"], "seq": hello["seq"] } });
+    socket.send(watch(21, since)).await.unwrap();
+    let resumed: Value = serde_json::from_str(&recv(&mut socket).await).unwrap();
+    assert_eq!(resumed["requestId"], 21);
+    assert_eq!(resumed["values"], serde_json::json!([hello]));
 }
