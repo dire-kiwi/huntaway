@@ -18,6 +18,7 @@ pub mod pen;
 pub mod permission;
 pub mod pr_watch;
 pub mod profile;
+pub mod review;
 pub mod project;
 pub mod run;
 pub mod settings;
