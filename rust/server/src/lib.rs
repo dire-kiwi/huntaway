@@ -22,6 +22,7 @@ pub mod flow_area;
 pub mod git_area;
 pub mod http;
 pub mod lifecycle;
+pub mod plugins_area;
 pub mod profiles;
 pub mod rpc;
 pub mod runs_area;

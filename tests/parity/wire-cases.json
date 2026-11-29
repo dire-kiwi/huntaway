@@ -72,8 +72,42 @@
     },
     {
       "name": "plugins.list",
-      "method": "plugins.list",
-      "known": "the Rust host runs no plugins yet: plugins are TypeScript modules the TS host loads"
+      "method": "plugins.list"
+    },
+    {
+      "name": "plugins.page: the docs plugin's first page (a redirect to the first profile's)",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the docs plugin's documents of a profile",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "$profiles[name=Default].id", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the docs plugin's settings",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "settings", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: a plugin the host hasn't",
+      "method": "plugins.page",
+      "payload": { "plugin": "nope", "slot": "page", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: a slot the plugin hasn't",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "task", "path": "", "query": {}, "task_id": "nope" }
+    },
+    {
+      "name": "plugins.call: a method the plugin hasn't",
+      "method": "plugins.call",
+      "payload": { "plugin": "docs", "method": "toString", "payload": {} }
+    },
+    {
+      "name": "plugins.call: a plugin the host hasn't",
+      "method": "plugins.call",
+      "payload": { "plugin": "nope", "method": "x", "payload": null }
     },
     {
       "name": "projects.list",

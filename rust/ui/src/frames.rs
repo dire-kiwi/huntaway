@@ -35,6 +35,9 @@ pub struct FrameDoc {
     pub referrer_policy: SharedString,
     /// The `color-scheme` the frame is given (`dark`).
     pub color_scheme: SharedString,
+    /// G5.5: the board's own links in it (same origin) go to its view ([`FrameEvent::Board`]) rather than a new tab,
+    /// and what its bridge posts (`iaPlugin`) comes as [`FrameEvent::Plugin`]: a plugin's page.
+    pub board_links: bool,
 }
 
 impl FrameDoc {
@@ -46,6 +49,19 @@ impl FrameDoc {
             sandbox: "allow-scripts allow-forms".into(),
             referrer_policy: "no-referrer".into(),
             color_scheme: "dark".into(),
+            board_links: false,
+        }
+    }
+
+    /// A plugin's page (PluginFrame.tsx): `sandbox="allow-scripts"` and nothing else, its board links the board's.
+    pub fn plugin(srcdoc: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
+        Self {
+            srcdoc: srcdoc.into(),
+            title: title.into(),
+            sandbox: "allow-scripts".into(),
+            referrer_policy: "".into(),
+            color_scheme: "dark".into(),
+            board_links: true,
         }
     }
 }
@@ -63,6 +79,15 @@ pub enum FrameEvent {
     Escape,
     /// The pointer went over the frame (true) or off it: the canvas under it doesn't see it there.
     Hover(bool),
+    /// G5.5: a link to the board's own page (`path`, with its query) in a frame whose board links are the board's, and
+    /// whether the user's own click in the frame asked.
+    Board { path: String, by_user: bool },
+    /// G5.5: what a plugin page's bridge posted (`iaPlugin`: `call`, `navigate`, `openTask`, `height`), and whether
+    /// the page has the user's activation.
+    Plugin {
+        message: serde_json::Value,
+        by_user: bool,
+    },
 }
 
 /// Where a frame is drawn: window pixels.
@@ -94,6 +119,8 @@ pub trait FrameHost {
     fn close(&self, scope: u64);
     /// Saves `text` as a file named `name` of type `mime` (the browser's download).
     fn download(&self, name: &str, mime: &str, text: &str);
+    /// Posts `message` (JSON) to frame `id` of `scope`'s window (a plugin call's answer, the plugin's events).
+    fn post(&self, _scope: u64, _id: &SharedString, _message: &str) {}
 }
 
 /// Saves `text` as a download, where there's a host to (the web build). Whether it could.
@@ -151,6 +178,13 @@ impl FrameScope {
             id: Cell::new(id),
             host,
         })
+    }
+
+    /// Posts `message` to frame `id`'s window, where there's a host.
+    pub fn post(&self, id: &SharedString, message: &serde_json::Value) {
+        if let (Some(host), Some(scope)) = (&self.host, self.id.get()) {
+            host.post(scope, id, &message.to_string());
+        }
     }
 
     /// The scope's element round `child`, everything its frames may be drawn in.

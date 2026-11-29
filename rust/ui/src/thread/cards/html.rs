@@ -485,6 +485,7 @@ impl ThreadView {
             FrameEvent::Escape => return,
             FrameEvent::Hover(over) if !full => p.hovered = over,
             FrameEvent::Hover(_) => return,
+            FrameEvent::Board { .. } | FrameEvent::Plugin { .. } => return,
         }
         cx.notify();
     }

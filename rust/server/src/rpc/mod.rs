@@ -151,6 +151,8 @@ pub struct Server {
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
     /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
+    /// R7.13: the plugins, once the composition root has started them (`set_plugins`); none until then.
+    plugins: std::sync::OnceLock<Arc<huntaway_mcp::plugins::Plugins>>,
     /// The flow area (reviews, summaries, merges, stacks: `huntaway-flow`), once the composition root has built it.
     flow: std::sync::OnceLock<Arc<crate::flow_area::FlowArea>>,
     /// R7.3: the automations, made on first use (`automations()`).
@@ -491,6 +493,7 @@ impl Server {
             events,
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
+            plugins: std::sync::OnceLock::new(),
             flow: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
             assistant: std::sync::OnceLock::new(),
@@ -543,6 +546,19 @@ impl Server {
     /// Gives the server its runs area (once).
     pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
         let _ = self.runs.set(runs);
+    }
+
+    /// R7.13: the plugins this host runs (none before the composition root starts them, and in tests that don't).
+    pub fn plugins(&self) -> Arc<huntaway_mcp::plugins::Plugins> {
+        self.plugins
+            .get()
+            .cloned()
+            .unwrap_or_else(huntaway_mcp::plugins::Plugins::none)
+    }
+
+    /// Gives the server its plugins (once).
+    pub fn set_plugins(&self, plugins: Arc<huntaway_mcp::plugins::Plugins>) {
+        let _ = self.plugins.set(plugins);
     }
 
     /// The flow area, if the composition root built one.
