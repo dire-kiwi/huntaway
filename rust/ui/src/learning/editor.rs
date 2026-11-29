@@ -12,6 +12,7 @@ use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render,
     SharedString, Styled, Subscription, Task, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_editor::code::{
     CodeEditor, CodeEvent, Diagnostic, Features, LineMark, Severity, StyledRun,
@@ -814,7 +815,7 @@ fn frame(
                         .font_family(theme::MONO)
                         .text_px(11.5)
                         .text_color(theme::fg())
-                        .child(spec.title.clone().filter(|_| shown.is_none()).unwrap_or_else(|| name.clone())),
+                        .child(huntaway_a11y::text(spec.title.clone().filter(|_| shown.is_none()).unwrap_or_else(|| name.clone()))),
                 )
                 .when(spec.title.is_some() && shown.is_none(), |d| {
                     d.child(
@@ -844,7 +845,7 @@ fn frame(
                             } else {
                                 "A file its agent wrote for this subject, in the subject's own folder. What you type is kept as your own copy."
                             }))
-                            .child(if repo { "repository" } else { "exercise" }),
+                            .child(huntaway_a11y::text(if repo { "repository" } else { "exercise" })),
                     )
                 })
                 .child(
@@ -940,7 +941,8 @@ impl Render for EditorBlock {
                         });
                     })
                     .child(icon(Icon::ArrowLeft, 11., theme::accent()))
-                    .child(huntaway_a11y::text(format!("Back to {name}")))
+                    .child(format!("Back to {name}"))
+                    .a11y(huntaway_a11y::button(format!("Back to {name}")))
                     .into_any_element(),
             );
         } else if self.edited {
@@ -1035,6 +1037,7 @@ impl Render for EditorBlock {
                 "editor-{}",
                 file_ref_text(&spec.file)
             )))
+            .a11y(Node::new(Role::Generic).attr("data-editor", file_ref_text(&spec.file)))
             .into_any_element()
     }
 }

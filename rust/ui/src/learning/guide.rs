@@ -17,6 +17,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, ImageSource, IntoElement, ParentElement, Pixels,
     Point, Render, SharedString, Styled, Task, Window, div, img, prelude::*, px, relative,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::query::{Query, QueryOptions};
 use huntaway_markdown::parse::{TopBlock, top_blocks};
@@ -354,7 +355,7 @@ impl GuideView {
                             .font_family(theme::MONO)
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child((i + 1).to_string()),
+                            .child(huntaway_a11y::text((i + 1).to_string())),
                     )
                     .child(
                         div()
@@ -371,11 +372,20 @@ impl GuideView {
                                 .rounded_full()
                                 .bg(theme::accent()),
                         )
+                    })
+                    .a11y({
+                        let n = Node::new(Role::Button);
+                        if here {
+                            n.attr("aria-current", "page")
+                        } else {
+                            n
+                        }
                     }),
             );
         }
         let _ = cx;
-        nav.into_any_element()
+        nav.a11y(Node::new(Role::Navigation).name("The guide's pages"))
+            .into_any_element()
     }
 
     /// The answer fence, folded until it's opened.
@@ -438,7 +448,15 @@ impl GuideView {
                         "The answer"
                     } else {
                         "Show the answer"
-                    }),
+                    })
+                    .a11y(
+                        huntaway_a11y::button(if open {
+                            "The answer"
+                        } else {
+                            "Show the answer"
+                        })
+                        .expanded(open),
+                    ),
             )
             .children(md.map(|m| {
                 div()
@@ -881,6 +899,7 @@ impl GuideView {
             .child(col)
             .child(foot)
             .children(pick)
+            .a11y(Node::new(Role::Article).attr("data-testid", "guide-page"))
             .into_any_element()
     }
 }
@@ -1145,6 +1164,7 @@ impl Render for GuideView {
             .child(self.width.measure())
             .children(side)
             .child(main)
+            .a11y(Node::new(Role::Generic).attr("data-testid", "guide"))
             .into_any_element()
     }
 }

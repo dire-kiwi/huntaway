@@ -151,6 +151,72 @@ impl CodeLayout {
     }
 }
 
+/// The editor as Monaco's DOM has it, for the accessibility mirror (where a check reads Monaco's classes): the editor
+/// (`.monaco-editor`), its lines in view (`.view-lines` > `.view-line`, each its text), the owner's marked lines
+/// (`.guide-lines`) and the errors' squiggles (`.squiggly-error`), each at its box.
+fn a11y_lines(
+    lay: &CodeLayout,
+    buffer: &Buffer,
+    marks: &[super::LineMark],
+    diagnostics: &[super::Diagnostic],
+    window: &Window,
+) {
+    use huntaway_a11y::{Node, Role};
+    let class = |c: &'static str| Node::new(Role::Generic).attr("class", c);
+    let b = lay.bounds;
+    let text_left = b.left() + lay.text_left;
+    let row = |line: usize, left: Pixels, width: Pixels| {
+        Bounds::new(
+            point(left, b.top() + lay.line_top(line) - lay.scroll.y),
+            size(width.max(px(1.)), lay.line_height),
+        )
+    };
+    let editor = huntaway_a11y::begin(class("monaco-editor"), b, window);
+    let text_box = Bounds::new(
+        point(text_left, b.top()),
+        size(b.size.width - lay.text_left, b.size.height),
+    );
+    let lines = huntaway_a11y::begin(class("view-lines"), text_box, window);
+    for (line, s, shaped) in &lay.lines {
+        let node = class("view-line").text(s.text.clone());
+        huntaway_a11y::leaf(
+            node,
+            row(*line, text_left - lay.scroll.x, shaped.width),
+            window,
+        );
+    }
+    huntaway_a11y::end(lines);
+    let shown = |line: usize| lay.lines.iter().any(|(l, _, _)| *l == line);
+    for m in marks {
+        for line in (m.first..=m.last).filter(|l| shown(*l)) {
+            huntaway_a11y::leaf(
+                class("guide-lines"),
+                row(line, b.left(), b.size.width),
+                window,
+            );
+        }
+    }
+    for d in diagnostics
+        .iter()
+        .filter(|d| d.severity == super::Severity::Error)
+    {
+        let line = buffer.line_of(d.range.start.min(buffer.len()));
+        if !shown(line) {
+            continue;
+        }
+        let end = d
+            .range
+            .end
+            .max(d.range.start + 1)
+            .min(buffer.line_start(line) + buffer.line(line).len());
+        let x0 = lay.x_for(buffer, d.range.start.min(buffer.len()));
+        let x1 = lay.x_for(buffer, end.max(d.range.start).min(buffer.len()));
+        let left = text_left + x0 - lay.scroll.x;
+        huntaway_a11y::leaf(class("squiggly-error"), row(line, left, x1 - x0), window);
+    }
+    huntaway_a11y::end(editor);
+}
+
 pub(crate) struct CodeElement {
     pub editor: Entity<CodeEditor>,
 }
@@ -404,6 +470,9 @@ impl gpui::Element for CodeElement {
                 None,
             );
             lay.lines.push((line, s, shaped));
+        }
+        if huntaway_a11y::enabled() {
+            a11y_lines(&lay, buffer, editor.marks(), &diagnostics, window);
         }
         Prepainted { layout: Some(lay) }
     }

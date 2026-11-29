@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, Submit, TextArea, TextInput};
 use huntaway_protocol::contracts::{GuideComment, GuideFileRef, GuideMessageBy};
@@ -60,6 +61,7 @@ pub(crate) fn icon_button(
         .tooltip(huntaway_widgets::tooltip::text(title))
         .on_click(on_click)
         .child(icon(i, size, theme::muted()).group_hover(group, |s| s.text_color(theme::fg())))
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(title))
         .into_any_element()
 }
 

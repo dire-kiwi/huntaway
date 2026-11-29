@@ -1577,7 +1577,7 @@ impl CodeEditor {
                             .child(
                                 div()
                                     .text_color(d.severity.color())
-                                    .child(d.message.clone()),
+                                    .child(huntaway_a11y::text(d.message.clone())),
                             )
                             .when(!source.is_empty(), |el| {
                                 el.child(div().text_color(rgb(0x6b6b7b)).child(source))
@@ -1598,7 +1598,11 @@ impl CodeEditor {
                         gpui::Anchor::TopLeft
                     })
                     .snap_to_window_with_margin(px(8.))
-                    .child(body),
+                    .child(huntaway_a11y::A11yExt::a11y(
+                        body,
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .attr("class", "monaco-hover"),
+                    )),
             )
             .with_priority(20),
         )
