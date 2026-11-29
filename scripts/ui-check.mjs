@@ -155,8 +155,17 @@ export const GPUI_ARGS = [
   "--enable-unsafe-swiftshader",
 ]
 
-/** On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). */
-export const mirrored = (page) => page.waitForFunction(() => Number(document.body?.dataset.a11y) > 0, null, { timeout: 30000 })
+/**
+ * On the GPUI page, until its accessibility mirror has a frame (rust/web's a11y.js sets `<body data-a11y="n">`). A page
+ * that isn't the GPUI build (one a check routes in itself, as driver.test.mjs does) has no mirror to wait for: the GPUI
+ * page is the one whose script loads huntaway_web.js (rust/web/index.html).
+ */
+export const mirrored = (page) =>
+  page.waitForFunction(
+    () => Number(document.body?.dataset.a11y) > 0 || ![...document.scripts].some((s) => s.textContent.includes("huntaway_web.js")),
+    null,
+    { timeout: 30000 },
+  )
 
 /**
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
