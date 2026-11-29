@@ -59,7 +59,15 @@
       "name": "learning_set, an id twice",
       "runs": ["learning"],
       "servers": ["huntaway"],
-      "call": { "name": "learning_set", "arguments": { "objectives": [{ "id": "O7", "text": "x" }, { "id": "o7", "text": "y" }] } }
+      "call": {
+        "name": "learning_set",
+        "arguments": {
+          "objectives": [
+            { "id": "O7", "text": "x" },
+            { "id": "o7", "text": "y" }
+          ]
+        }
+      }
     },
     {
       "name": "learning_set, a new one by its id without its text",
@@ -75,7 +83,11 @@
         "name": "learning_set",
         "arguments": {
           "commit": "abc123",
-          "objectives": [{ "id": "O4", "refs": ["guide:index", " src/a.ts "] }, { "text": "Extra", "core": false }, { "id": "O2", "text": "Pick a state", "kinds": ["pick", "explain"], "check": null }]
+          "objectives": [
+            { "id": "O4", "refs": ["guide:index", " src/a.ts "] },
+            { "text": "Extra", "core": false },
+            { "id": "O2", "text": "Pick a state", "kinds": ["pick", "explain"], "check": null }
+          ]
         }
       }
     },
@@ -127,7 +139,13 @@
       "servers": ["huntaway"],
       "call": {
         "name": "quiz_ask",
-        "arguments": { "objectives": ["O3", "O3", "O2"], "kind": "pick", "prompt": "\n Which state comes first? \n\nMore.", "options": [" first ", "last"], "expected": "first" }
+        "arguments": {
+          "objectives": ["O3", "O3", "O2"],
+          "kind": "pick",
+          "prompt": "\n Which state comes first? \n\nMore.",
+          "options": [" first ", "last"],
+          "expected": "first"
+        }
       }
     },
     {
@@ -176,7 +194,15 @@
       "servers": ["huntaway"],
       "call": {
         "name": "quiz_prepare",
-        "arguments": { "objectives": ["O3"], "kind": "write", "prompt": "Write the transition.", "starter": "function go() {}\n", "language": " ts ", "expected": "go = …", "check": "npm test" }
+        "arguments": {
+          "objectives": ["O3"],
+          "kind": "write",
+          "prompt": "Write the transition.",
+          "starter": "function go() {}\n",
+          "language": " ts ",
+          "expected": "go = …",
+          "check": "npm test"
+        }
       }
     },
     {

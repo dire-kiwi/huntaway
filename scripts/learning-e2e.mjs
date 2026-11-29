@@ -2,7 +2,7 @@
 // A learning subject from new to known on the TypeScript host and the Rust host (HE-141, R7.6), with the fake claude's
 // quiz (packages/testing/bin/fake-quiz.ts) as its agent, and what each host recorded compared.
 //
-//   node tests/parity/learning-e2e.mjs [--keep]
+//   node scripts/learning-e2e.mjs [--keep]
 //
 // Each host is a test server (`scripts/test-server.sh --seed --fake-claude`, and `--rust` for the Rust one: the fake
 // claude runs, never a model), its agent config pointed at an empty folder. On each: Learning on, a subject of the
@@ -18,7 +18,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = fileURLToPath(new URL("../..", import.meta.url))
+const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const PATIENCE = 120_000
 const keep = process.argv.includes("--keep")
@@ -85,9 +85,9 @@ async function learn(host) {
   for (let turn = 0; turn < 30; turn++) {
     const d = await until(
       `the subject's next card (turn ${turn})`,
-      async () => ({ d: await detail(), idle: await idle() }),
-      ({ d, idle }) => idle && (d.subject.status === "known" || (d.questions.at(-1)?.mark === null && d.questions.at(-1)?.request_id != null)),
-    ).then((x) => x.d)
+      async () => ({ now: await detail(), done: await idle() }),
+      ({ now, done }) => done && (now.subject.status === "known" || (now.questions.at(-1)?.mark === null && now.questions.at(-1)?.request_id != null)),
+    ).then((x) => x.now)
     if (d.subject.status === "known") break
     // Once, a question on the guide while a card waits: the agent answers it, and opens the card again.
     if (!questionAsked && d.questions.length === 2) {
@@ -97,8 +97,8 @@ async function learn(host) {
       await rpc(host, "learning.ask", { id, question: { page: page.path, quote: "", text: "What is this page about?" } })
       await until(
         "the guide's question answered",
-        async () => ({ g: await rpc(host, "learning.guide", { id }), idle: await idle() }),
-        ({ g, idle }) => idle && g.comments[0]?.messages.length === 2,
+        async () => ({ g: await rpc(host, "learning.guide", { id }), done: await idle() }),
+        ({ g, done }) => done && g.comments[0]?.messages.length === 2,
       )
       continue
     }
@@ -108,11 +108,15 @@ async function learn(host) {
       asked === 1 ? { choices: ["Hint"] } : asked === 3 ? { choices: ["I don't know"] } : open.options ? { choices: [open.options[0]] } : { text: "my answer" }
     await rpc(host, "threads.answerQuestion", { task_id: thread, request_id: open.request_id, ...answer })
     // The card answered: the agent's turn on it, once it has begun.
-    await until("the agent's turn", () => detail(), (x) => JSON.stringify(x) !== JSON.stringify(d))
+    await until(
+      "the agent's turn",
+      () => detail(),
+      (x) => JSON.stringify(x) !== JSON.stringify(d),
+    )
   }
-  const d = await detail()
+  const last = await detail()
   const guide = await rpc(host, "learning.guide", { id })
-  return { d, guide }
+  return { d: last, guide }
 }
 
 /** A record with what differs between hosts (ids, times, request ids) left out. */
@@ -124,13 +128,17 @@ function normalised({ d, guide }) {
   }
   const text = JSON.stringify({ d, guide }, (k, v) => {
     if (typeof v !== "string") return v
-    if (/_at$/.test(k) || k === "at") return "<time>"
+    if (k.endsWith("_at") || k === "at") return "<time>"
     if (k === "request_id") return "<request>"
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)) return name(v)
     return v
   })
   return JSON.parse(text)
 }
+
+/** What a host ended with, in a line. */
+const summary = (x) =>
+  `${x.d.subject.status}, ${x.d.questions.length} questions (${x.d.questions.map((q) => `${q.kind}:${q.mark}${q.hinted ? "+hint" : ""}`).join(" ")}), ${x.guide.pages.length} guide pages, ${x.guide.comments.length} question(s) on it`
 
 async function main() {
   const empty = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "learning-e2e-claude-"))
@@ -145,8 +153,6 @@ async function main() {
     const [a, b] = await Promise.all([learn(ts), learn(rust)])
     const na = normalised(a)
     const nb = normalised(b)
-    const summary = (x) =>
-      `${x.d.subject.status}, ${x.d.questions.length} questions (${x.d.questions.map((q) => `${q.kind}:${q.mark}${q.hinted ? "+hint" : ""}`).join(" ")}), ${x.guide.pages.length} guide pages, ${x.guide.comments.length} question(s) on it`
     console.log(`TypeScript: ${summary(a)}`)
     console.log(`Rust:       ${summary(b)}`)
     if (JSON.stringify(na) === JSON.stringify(nb)) console.log("the records agree")

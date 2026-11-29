@@ -2,7 +2,7 @@
 // The language server relay on the TypeScript host and the Rust host (HE-141, R7.6; docs/plan/16-learning.md,
 // "Language servers"), compared: the same session over `GET /api/lsp/<ticket>` on each, and what came back.
 //
-//   node tests/parity/lsp-relay.mjs [--keep] [--quiet]
+//   node scripts/lsp-relay.mjs [--keep] [--quiet]
 //
 // It starts a TypeScript and a Rust test server (`scripts/test-server.sh --seed --no-agents`, and `--rust`), each on
 // its own seeded repository, switches Learning on, makes a subject of the seeded project, and puts in its repository
@@ -23,7 +23,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-const root = fileURLToPath(new URL("../..", import.meta.url))
+const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const PATIENCE = 60_000
 const keep = process.argv.includes("--keep")
@@ -31,7 +31,7 @@ const quiet = process.argv.includes("--quiet")
 
 const C_FILE = "int add(int a, int b) { return a + b; }\n\nint main(void) { return add(1, 2); }\n"
 const TS_FILE = "export const run = () => {\n  return fake-error\n}\n"
-const RS_FILE = "fn main() {\n    let total = 1 + 2;\n    println!(\"{total}\");\n}\n"
+const RS_FILE = 'fn main() {\n    let total = 1 + 2;\n    println!("{total}");\n}\n'
 
 function readEnv(dir) {
   const vars = {}
@@ -139,7 +139,12 @@ async function againStatus(host, ticket) {
 }
 
 const SERVERS = [
-  { name: "the fake language server", language: "typescript", file: { path: "src/run.ts", language: "typescript", text: TS_FILE }, position: { line: 0, character: 14 } },
+  {
+    name: "the fake language server",
+    language: "typescript",
+    file: { path: "src/run.ts", language: "typescript", text: TS_FILE },
+    position: { line: 0, character: 14 },
+  },
   { name: "clangd", language: "c", file: { path: "hello.c", language: "c", text: C_FILE }, position: { line: 2, character: 26 } },
   { name: "rust-analyzer", language: "rust", file: { path: "src/main.rs", language: "rust", text: RS_FILE }, position: { line: 1, character: 9 } },
 ]

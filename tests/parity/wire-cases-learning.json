@@ -136,7 +136,10 @@
     {
       "name": "learning.update",
       "method": "learning.update",
-      "payload": { "id": "$charts.id", "patch": { "name": " Charts again ", "scope": " more ", "guide": " ", "commit": "abc123", "status": "paused", "build_model": null } },
+      "payload": {
+        "id": "$charts.id",
+        "patch": { "name": " Charts again ", "scope": " more ", "guide": " ", "commit": "abc123", "status": "paused", "build_model": null }
+      },
       "transports": ["http"],
       "events": 2
     },

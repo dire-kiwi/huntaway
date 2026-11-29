@@ -225,6 +225,9 @@ async function rpc(host, tag, payload) {
   if (!text.includes('"_tag":"Success"')) throw new Error(`${tag} on ${host.url}: ${text}`)
 }
 
+/** The cases file's `mask_times`. */
+let maskTimes = false
+
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g
 
 async function send(host, r) {
@@ -246,7 +249,7 @@ async function send(host, r) {
   })
   const type = response.headers.get("content-type")
   const raw = await response.text()
-  const got = r.mask_times ? raw.replace(TIME, "<time>") : raw
+  const got = maskTimes ? raw.replace(TIME, "<time>") : raw
   return {
     status: response.status,
     "content-type": type,
@@ -310,10 +313,8 @@ const short = (v) => {
 async function main() {
   const o = parseArgs(process.argv.slice(2))
   const file = JSON.parse(fs.readFileSync(o.cases, "utf8"))
-  const requests = file.cases
-    .filter((c) => !o.only || o.only.test(c.name))
-    .flatMap(expand)
-    .map((r) => ({ ...r, mask_times: file.mask_times === true }))
+  const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
+  maskTimes = file.mask_times === true
   const started = []
   try {
     const source = startServer(["--demo", "--no-agents"])
