@@ -356,6 +356,13 @@ Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `
 | G5.4 | Analytics and usage | `settings/analytics/`, `Analytics`, `TokenStats`, `DiskUsage`, `Usage`, `Telemetry`, the charts | 4,000 | G2.1 | each chart on the demo data (3 %) | Their files |
 | G5.5 | Spaces, sign-ins, plugin pages | `HostSpaces`, `SiteSignIns`, `TeleportDialog`, `Guide`, `plugins/` (`PluginFrame`, `PluginPage`), `Settings.tsx` | 1,700 | G0.3, G2.1 | the docs plugin's pages, the guide (1 % outside the frame) | Their files |
 
+In HE-141, G5.1 and G5.2 are built in part ([02-ui.md](02-ui.md#as-built-settings-a-hosts-page-and-a-projects-settings-g51-g52)):
+every settings tab (Hosts, Profiles, Archived projects, Agent configs, Skills and MCP, Plugins, Assistant,
+Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experiments), a host's page with its telemetry,
+a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
+forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
+--fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
+
 ## G6: the UI switch
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |

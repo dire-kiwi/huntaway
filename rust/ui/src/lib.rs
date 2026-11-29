@@ -35,6 +35,8 @@ pub mod new_task;
 pub mod parts;
 pub mod pens;
 pub mod sets;
+// G5.1/G5.2: the settings pages.
+pub mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod stacks;

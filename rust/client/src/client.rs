@@ -215,6 +215,11 @@ impl Client {
         self.0.options.borrow().token.clone()
     }
 
+    /// The page's own server's RPC address (`ws(s)://host:port/api/rpc`), as the client was made with.
+    pub fn server_url(&self) -> String {
+        self.0.options.borrow().server_url.clone()
+    }
+
     /// Signs in with another token: every session is made again with it, and every board continues from what it had.
     pub fn set_token(&self, token: Option<String>) {
         if self.0.options.borrow().token == token {
@@ -282,6 +287,11 @@ impl Client {
         self.queries()
             .invalidate(host, &groups_invalidated_by(method));
         r
+    }
+
+    /// Reads the queries of `groups` on `host` again (a "Search again", or after a change made another way).
+    pub fn invalidate(&self, host: &str, groups: &[&str]) {
+        self.queries().invalidate(host, groups);
     }
 
     fn queries(&self) -> Rc<Queries> {

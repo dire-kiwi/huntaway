@@ -882,6 +882,199 @@
       "threshold": 2,
       "outside": 0.4,
       "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
+    },
+    {
+      "name": "settings.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts: the host row (link state, version, what it is for), Nearby hosts. On an unseeded `--demo` server. Measured 0.89%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles: the profiles by name, each host's row. On an unseeded `--demo` server. Measured 0.44%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.archived",
+      "path": "/settings/archived",
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Archived projects, empty. On an unseeded `--demo` server. Measured 0.48%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.plugins",
+      "path": "/settings/plugins",
+      "threshold": 2.2,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.95%, 0.97% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.assistant",
+      "path": "/settings/assistant",
+      "threshold": 1.0,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Assistant: the profile's Google card (assistant.google). On an unseeded `--demo` server. Measured 0.66%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.notifications",
+      "path": "/settings/notifications",
+      "threshold": 1.0,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Notifications: this browser's settings. On an unseeded `--demo` server. Measured 0.65%, 0.10% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.shortcuts",
+      "path": "/settings/shortcuts",
+      "threshold": 1.35,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Keyboard shortcuts. On an unseeded `--demo` server. Measured 0.88%, 0.08% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.voice",
+      "path": "/settings/voice",
+      "threshold": 1.3,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Voice input: the speech models (speech.status). On an unseeded `--demo` server. Measured 0.86%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.server",
+      "path": "/settings/server",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Server (admin.status, host.info). On an unseeded `--demo` server. Measured 0.98%, 0.09% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.network",
+      "path": "/settings/network",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Network access: the board's URL, Phones (hub.devices.list). On an unseeded `--demo` server. Measured 0.45%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.experiments",
+      "path": "/settings/experiments",
+      "threshold": 0.65,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.42%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.7,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: A host's page (Configure, replayed on both pages): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.38%, 0.12% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.general",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, General (the sidebar's project, then Project settings, replayed on both pages). On an unseeded `--demo` server. Measured 0.91%, 0.16% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.agents",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Agents"],
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: A project's settings, Agents. On an unseeded `--demo` server. Measured 0.47%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.worktrees",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Worktrees"],
+      "threshold": 1.35,
+      "outside": 0.5,
+      "why": "G5.1/G5.2: A project's settings, Worktrees. On an unseeded `--demo` server. Measured 0.87%, 0.32% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.prompts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Prompts"],
+      "threshold": 2.9,
+      "outside": 1.9,
+      "why": "G5.1/G5.2: A project's settings, Prompts: the prompts (host.defaultPrompts) and the system prompt (projects.systemPrompt). On an unseeded `--demo` server. Measured 2.59%, 1.25% outside text and icons: over the settings' 1.5% because the prompts' text areas wrap a word sooner than Chromium's textareas (huntaway-editor's wrap), which moves the lines under it. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.review",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Review"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, Review. On an unseeded `--demo` server. Measured 0.92%, 0.15% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.pull-requests",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Pull requests"],
+      "threshold": 1.45,
+      "outside": 0.35,
+      "why": "G5.1/G5.2: A project's settings, Pull requests. On an unseeded `--demo` server. Measured 0.95%, 0.22% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.scripts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Status scripts"],
+      "threshold": 1.5,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: A project's settings, Status scripts. On an unseeded `--demo` server. Measured 1.39%, 1.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.configs",
+      "path": "/settings/configs",
+      "threshold": 0.8,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Agent configs, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.53%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.tools",
+      "path": "/settings/tools",
+      "threshold": 1.05,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Skills and MCP: the built-in skills (agentTools.get). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.70%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.46%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.88%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.8,
+      "outside": 0.85,
+      "why": "G5.1/G5.2: A host's page on a host that runs agents: agent defaults, its configs and profiles. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 2.54%, 0.55% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs, and the agent defaults' paragraph wrapping a word sooner. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profile-form",
+      "path": "/settings/profiles",
+      "replay": ["click Edit"],
+      "threshold": 1.1,
+      "outside": 0.1,
+      "why": "G5.1/G5.2: The Default profile's form (Edit, replayed on both pages), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.72%, 0.05% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.config-form",
+      "path": "/settings/configs",
+      "replay": ["click Edit"],
+      "threshold": 0.9,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: The Default agent config's form (Edit, replayed on both pages). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.59%, 0.03% outside text and icons. B is the GPUI shell at the same path"
     }
   ]
 }
