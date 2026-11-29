@@ -191,7 +191,68 @@ impl Sidebar {
             );
         let id = p.id.clone();
         let menu_p = p.clone();
-        nav_item(
+        // HE-130: its Learn page, while the `learning` experiment is on and its own host has it: shown on hover, while
+        // it's open, and always on a phone.
+        let learning =
+            crate::learning::learning_on(board) && crate::learning::host_learns(board, &p.host_id);
+        let learn_open = matches!(
+            self.app.read(cx).router.route(),
+            Route::Learn { project_id, .. } if project_id == p.id
+        );
+        let group = SharedString::from(format!("project-row-{}-{}", p.host_id, p.id));
+        let learn = learning.then(|| {
+            let id = p.id.clone();
+            let node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .name(format!("Learn {}", p.name))
+                .title(format!("Learn: {}'s subjects", p.name));
+            div()
+                .id(SharedString::from(format!("learn-{}-{}", p.host_id, p.id)))
+                .ml(px(2.))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .h(px(if narrow { 40. } else { 32. }))
+                .w(px(28.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .map(|d| {
+                    if learn_open {
+                        d.bg(theme::raised())
+                    } else if narrow {
+                        d.hover(|s| s.bg(white(0.04)))
+                    } else {
+                        d.opacity(0.)
+                            .group_hover(group.clone(), |s| s.opacity(1.))
+                            .hover(|s| s.bg(white(0.04)))
+                    }
+                })
+                .child(icon(
+                    "graduation-cap",
+                    14.,
+                    if learn_open {
+                        theme::accent()
+                    } else {
+                        theme::faint()
+                    },
+                ))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.go(
+                        Route::Learn {
+                            project_id: id.clone(),
+                            subject: None,
+                            guide: None,
+                        },
+                        cx,
+                    )
+                }))
+                .a11y(if learn_open {
+                    node.attr("aria-current", "true")
+                } else {
+                    node
+                })
+        });
+        let row = nav_item(
             SharedString::from(format!("project-{}-{}", p.host_id, p.id)),
             div()
                 .flex()
@@ -210,7 +271,7 @@ impl Sidebar {
                     p.key.chars().take(3).collect::<String>(),
                 )),
             p.name.clone(),
-            active_project == Some(p.id.as_str()),
+            active_project == Some(p.id.as_str()) && !learn_open,
             false,
             narrow,
             Some(right.into_any_element()),
@@ -231,8 +292,16 @@ impl Sidebar {
             cx.listener(move |s, e: &gpui::MouseDownEvent, window, cx| {
                 s.project_menu(&menu_p, e.position, window, cx)
             }),
-        )
-        .into_any_element()
+        );
+        div()
+            .group(group.clone())
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .child(row)
+            .children(learn)
+            .into_any_element()
     }
 
     /// The starred tasks and those with a reminder (`MarkedTasks`).

@@ -177,6 +177,8 @@ pub struct Select {
     disabled: bool,
     open: bool,
     aria_label: Option<SharedString>,
+    /// `title`: its tooltip, as a check finds it.
+    title: Option<SharedString>,
     style: StyleRefinement,
 }
 
@@ -194,6 +196,7 @@ impl Select {
             disabled: false,
             open: false,
             aria_label: None,
+            title: None,
             style: StyleRefinement::default(),
         }
     }
@@ -207,6 +210,10 @@ impl Select {
     }
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
+        self
+    }
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
         self
     }
     /// Opens with its list open and the focus on it, as a click does (for the gallery).
@@ -367,6 +374,9 @@ impl RenderOnce for Select {
             if active >= 0 {
                 node = node.attr("aria-activedescendant", format!("{list_id}-{active}"));
             }
+        }
+        if let Some(t) = &self.title {
+            node = node.title(t.clone());
         }
         if let Some(l) = &self.aria_label {
             node = node.name(l.clone());

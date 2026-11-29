@@ -9,6 +9,7 @@ use gpui::{
     App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
     Task, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::HostItem;
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
@@ -107,7 +108,9 @@ impl NewSubject {
                 })
         });
         let docs = cx.new(|cx| {
-            TextInput::new(window, cx).with_placeholder("A link to the document, or its slug")
+            TextInput::new(window, cx)
+                .with_placeholder("A link to the document, or its slug")
+                .with_aria_label("The document's link or slug")
         });
         for input in [&name, &scope, &docs] {
             cx.subscribe(input, |this, _, e: &InputEvent, cx| match e {
@@ -289,7 +292,12 @@ impl Render for NewSubject {
                     this.existing = on;
                     cx.notify();
                 }))
-                .child(huntaway_a11y::text(label))
+                .child(label)
+                .a11y(
+                    huntaway_a11y::button(label)
+                        .attr("role", "radio")
+                        .checked(picked),
+                )
         };
         let t1 = this.clone();
         let t2 = this.clone();
@@ -400,7 +408,12 @@ impl Render for NewSubject {
                                     .flex_wrap()
                                     .gap(px(6.))
                                     .child(radio(false, "None", cx))
-                                    .child(radio(true, "A Docs document", cx)),
+                                    .child(radio(true, "A Docs document", cx))
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Group)
+                                            .name("Docs to work from")
+                                            .attr("role", "radiogroup"),
+                                    ),
                             )
                             .when(self.existing, |d| d.child(self.docs.clone())),
                     )
@@ -410,8 +423,9 @@ impl Render for NewSubject {
                             Some(m) => format!("Default model ({m})"),
                             None => "Default model".to_string(),
                         };
-                        let picker = |id: &'static str, value: &str, options, f: SetModel, t: gpui::WeakEntity<Self>| {
+                        let picker = |id: &'static str, title: &'static str, value: &str, options, f: SetModel, t: gpui::WeakEntity<Self>| {
                             Select::new(id, value.to_owned(), options)
+                                .title(title)
                                 .w_full()
                                 .h(px(32.))
                                 .rounded(px(6.))
@@ -437,7 +451,7 @@ impl Render for NewSubject {
                                         .help(Help::new("ns-model", "Thread's model").child(
                                             huntaway_a11y::text("The model you talk with in the subject's thread: it asks the questions, marks your answers and says what was right. A fast one keeps a sitting moving. Change it later beside the thread's message box."),
                                         ))
-                                        .child(picker("ns-thread-model", &self.model, model_options(none), Box::new(|p, v| p.model = v), t1)),
+                                        .child(picker("ns-thread-model", "Thread's model", &self.model, model_options(none), Box::new(|p, v| p.model = v), t1)),
                                 ),
                             )
                             .child(
@@ -446,7 +460,7 @@ impl Render for NewSubject {
                                         .help(Help::new("ns-build-model", "Guide and questions").child(
                                             huntaway_a11y::text("The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only."),
                                         ))
-                                        .child(picker("ns-build", &self.build_model, model_options("Same as the thread".into()), Box::new(|p, v| p.build_model = v), t2)),
+                                        .child(picker("ns-build", "Model for the guide and questions", &self.build_model, model_options("Same as the thread".into()), Box::new(|p, v| p.build_model = v), t2)),
                                 ),
                             )
                     }),
