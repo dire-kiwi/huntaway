@@ -125,20 +125,49 @@ still works).
 clients; each group is a file of its own, named for `apps/server/src/rpc/<group>.ts`, with one `register` function:
 
 ```rust
+use huntaway_protocol::rpc::profiles as p;
+
 pub fn register(r: &mut Registry) {
-    r.void("profiles.list", Some(Scope::Read), |call| async move { answer(call.server.board.profiles_list()) });
-    r.unary("tasks.get", Some(Scope::Read), |call, p: TasksGet| async move { answer(call.server.board.tasks_get(&p.id)) });
+    r.method::<p::ProfilesList, _, _>(|call, ()| async move { answer(call.server.board.profiles_list()) });
+    r.method::<p::ProfilesUpdate, _, _>(|call, payload| async move {
+        answer(Profiles::of(&call.server).update(&payload.id, &payload.patch))
+    });
 }
 ```
 
-Adding a group is its file, its `mod` line and its `register` line in `rpc::registry()`. A handler gets a `Call` (the
-server, the headers, the session let in) and gives a `Reply`: an exit (`answer` for a `Result<_, Fail>`, `success`,
-`fail`, `die`) or a stream (`Reply::Stream`, fed by a task the handler spawns, ended by dropping its sender). The
-registry is keyed by tag only, so R1.3's catalog can give each method's scope and payload type.
+Adding a group is its file, its `mod` line and its `register` line in `rpc::registry()`. `Registry::method::<M>` takes a
+method of the generated contract: its tag, scope and payload type are `M`'s (`r.void` and `r.unary`, which name them by
+hand, are what the first groups used). A handler gets a `Call` (the server, the headers, the session let in) and gives
+a `Reply`: an exit (`answer` for a `Result<_, Fail>`, `success`, `fail`, `die`) or a stream (`Reply::Stream`, fed by a
+task the handler spawns, ended by dropping its sender). A method of the catalog no group registers is answered
+`Unavailable` (`rpc/catalog.rs`, [03-testing.md](03-testing.md#wire)).
+
+#### As built in R1.4, R1.5 and R2.1
+
+- **The areas' services live in `huntaway-server` for now**, one module per TS area (`settings/`, `profiles/`,
+  `lifecycle/`), each a plain struct over the server's `Db` (`Profiles::of(&server)`), its writes in `db.tx` with the
+  TS server's SQL (the rows' functions in `huntaway-store::rows`) and events (`tx.emit`, in the schema's field order).
+  They move to `huntaway-board` with the board's crate, when the areas below them (git, agents) exist to be its
+  dependencies. `profiles::checks` has the checks projects use too (`check_github_account`, `reviewers_value`,
+  `default_clone_dir`, `path_starts_with`); `settings::folders` has `expand_tilde` and `parent_of`;
+  `huntaway_platform::socks` the SOCKS proxy's check.
+- **Board events**: a transaction's events are published as one batch (`Events::emit_all`), and `board.watch` takes
+  everything its subscriber's queue holds, after `Events::sync`, so a commit's events arrive in one chunk as on the TS
+  server; over a websocket the chunks ready when the last was acknowledged go as one.
+- **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
+  listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
+- **What answers `Unavailable` on purpose**, though its method is served: `profiles.update` with an Asana token
+  (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
+  start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
+  http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
+  `tasks.unmerged`, `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
+  `refresh` fetches nothing.
+- **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
+  (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
 
 The board's reads (`board.rs`) decode the wire types from the store's rows serialized as JSON (a row's columns are the
-wire type's fields), adding what the wire adds; they move to `huntaway-board` with R1.4. The boards the server makes
-itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
+wire type's fields), adding what the wire adds; they move to `huntaway-board` with the areas (above). The boards the
+server makes itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
 rows and publish its events, checked against folders the TS server made (`rust/server/tests/seed.rs`); they move to
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
 `settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.

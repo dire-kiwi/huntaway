@@ -38,27 +38,34 @@ call on both, over HTTP (`POST /api/rpc`, one request a body) and over one webso
 chunks), and compares the messages as JSON text, so the order of an object's keys counts, after normalising what may
 differ: a test server's data folder in any string (a copied folder's rows name the folder it was copied from), and the
 values of the `ignore` keys (`boot`, `boot_id`, `started_at`, `fiberId`). Sequence numbers are compared. A difference
-prints the call and each path where the answers part, both values, and fails. Ids either side made are not replaced
-by placeholders yet: no case creates rows on both hosts until the Rust host writes (R2), and the first one that does
-adds the placeholders. A stream is taken over the websocket only: over HTTP both hosts answer only when the stream
-ends.
+prints the call and each path where the answers part, both values, and fails. A stream is taken over the websocket
+only: over HTTP both hosts answer only when the stream ends.
+
+Writes run on both hosts (R2.1 on). What a call made differs between them: a case's `made` (`{"pool": "id"}`, a path
+into its answer as `as` reads it) labels each host's value, and from then on it is `<pool>` wherever it appears, in
+that case's answers and later ones'; a new row's time is left out with the case's `ignore` (`created_at`). A case's
+`events: n` takes the n board events the call published from a `board.watch` with `events_only` the run keeps open on
+each host, and compares them with its answer; an event no case asked for is reported with the next case, or at the
+end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too.
 
 A case can be a `known` difference, with why (`plugins.list`: the Rust host runs no plugins); it is reported apart and
 fails the run once the two agree, so it is dropped then. `--host <env> --save <file>` and `--expect <file>` run the
 cases on one host and save its answers or compare with saved ones (what `folder-swap.sh` does). `--record <file>`
-writes the TypeScript side's messages, one `{case, transport, sent, got}` a line, for fixtures under
+writes the TypeScript side's messages, one `{case, transport, sent, got, events}` a line, for fixtures under
 `rust/protocol/tests/fixtures/` and `rust/server/tests/fixtures/`, which the Rust tests check without Node.
 
 Every RPC group gets at least one case in the task that ports it, covering its errors as well as its answers: an
 `Unauthorized`, a `Forbidden` for a missing scope, a `NotFound`, an `Invalid`.
 
-A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
-answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
-takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the
-contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, should the Rust host answer that
-instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
-so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
-left.
+A method the Rust host does not serve yet is reported as **missing**, apart from the differences. Since R1.5 the Rust
+host answers a method the contract has but it doesn't serve with the contract's `Unavailable` (`what: "<method> on the
+Rust host"`), after decoding its payload and checking its session as for one it serves (`rpc/catalog.rs`): the error
+the TS server gives for a feature a host can't give, which the web app shows as "<What>: <reason>". A method the
+contract doesn't have is still Effect's unknown tag (a `Die`, "Unknown request tag: <method>"), which `wire-diff.mjs`
+takes as missing too. `huntaway-rs methods` lists the catalog: each method's tag, scope, and `served` or
+`unavailable`. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host
+serves, so one that stops answering fails, and a cases file of methods still to come can be run without it to see
+what is left (`tests/parity/wire-cases-later.json`: the reads of R1.4's groups that reach unported areas).
 
 ## Folder
 

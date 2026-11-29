@@ -3,10 +3,10 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::insert_sql;
 use super::json::Agent;
+use super::{insert_sql, update_sql};
 use crate::Result;
-use crate::columns::bit;
+use crate::columns::{bit, to_json};
 
 /// An `agent_configs` row: every column. The keys are secrets: no wire type has them, only whether they are set.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,19 +104,108 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<AgentConfigRow>> {
 }
 
 pub fn insert(conn: &Connection, c: &AgentConfigRow) -> Result<()> {
-    conn.prepare_cached(&insert_sql("agent_configs", COLUMNS))?
-        .execute(params![
-            c.id,
-            c.name,
-            c.config_dir,
-            c.created_at,
-            c.agent,
-            c.show_usage,
-            c.restart_window,
-            c.api_url,
-            c.api_key,
-            c.management_key,
-            c.command,
-        ])?;
+    write(conn, c, &insert_sql("agent_configs", COLUMNS))
+}
+
+/// Writes every column of the config, as `AgentConfigRepo.update` writes those a patch gives.
+pub fn update(conn: &Connection, c: &AgentConfigRow) -> Result<()> {
+    write(conn, c, &update_sql("agent_configs", COLUMNS))
+}
+
+fn count(conn: &Connection, sql: &str, id: &str) -> Result<i64> {
+    Ok(conn.query_row(sql, [id], |r| r.get(0))?)
+}
+
+/// How many threads have a conversation in the config.
+pub fn sessions(conn: &Connection, id: &str) -> Result<i64> {
+    count(
+        conn,
+        "SELECT COUNT(*) FROM tasks WHERE claude_config_id = ?1 AND session_id IS NOT NULL",
+        id,
+    )
+}
+
+/// How many threads run an agent with the config.
+pub fn running(conn: &Connection, id: &str) -> Result<i64> {
+    count(
+        conn,
+        "SELECT COUNT(*) FROM tasks WHERE claude_config_id = ?1 AND running = 1",
+        id,
+    )
+}
+
+/// The oldest Claude Code config on `dir`, if any (`AgentConfigRepo.byDir`, the old `config_for_dir`).
+pub fn by_dir(conn: &Connection, dir: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT id FROM agent_configs WHERE config_dir = ?1 AND agent = 'claude' ORDER BY created_at LIMIT 1",
+            [dir.trim()],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// Deletes the config and takes it off every profile and project (`AgentConfigRepo.delete`): a profile's assistant
+/// or threads pick goes back to its default, and a project's own list left empty goes back to its profile's.
+pub fn delete(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute("DELETE FROM agent_configs WHERE id = ?1", [id])?;
+    let lists = |sql: &str| -> Result<Vec<(String, String)>> {
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    };
+    // A list that doesn't read is the column's fallback, none (`JsonColumn(…, [])`).
+    let parse = |text: &str| serde_json::from_str::<Vec<String>>(text).unwrap_or_default();
+    for (profile, text) in lists("SELECT id, claude_config_ids FROM profiles")? {
+        let list = parse(&text);
+        if list.iter().any(|x| x == id) {
+            let rest: Vec<&String> = list.iter().filter(|x| *x != id).collect();
+            conn.execute(
+                "UPDATE profiles SET claude_config_ids = ?1 WHERE id = ?2",
+                [to_json(&rest), profile],
+            )?;
+        }
+    }
+    conn.execute(
+        "UPDATE profiles SET assistant_config_id = NULL WHERE assistant_config_id = ?1",
+        [id],
+    )?;
+    conn.execute(
+        "UPDATE profiles SET threads_config_id = NULL WHERE threads_config_id = ?1",
+        [id],
+    )?;
+    for (project, text) in
+        lists("SELECT id, claude_config_ids FROM projects WHERE claude_config_ids IS NOT NULL")?
+    {
+        let list = parse(&text);
+        if !list.iter().any(|x| x == id) {
+            continue;
+        }
+        let rest: Vec<&String> = list.iter().filter(|x| *x != id).collect();
+        let value = (!rest.is_empty()).then(|| to_json(&rest));
+        conn.execute(
+            "UPDATE projects SET claude_config_ids = ?1 WHERE id = ?2",
+            rusqlite::params![value, project],
+        )?;
+    }
+    Ok(())
+}
+
+fn write(conn: &Connection, c: &AgentConfigRow, sql: &str) -> Result<()> {
+    conn.prepare_cached(sql)?.execute(params![
+        c.id,
+        c.name,
+        c.config_dir,
+        c.created_at,
+        c.agent,
+        c.show_usage,
+        c.restart_window,
+        c.api_url,
+        c.api_key,
+        c.management_key,
+        c.command,
+    ])?;
     Ok(())
 }

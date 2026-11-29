@@ -66,6 +66,26 @@ types and the catalog are generated from the contracts ([01-crates.md](01-crates
 case of `packages/contracts/test` is ported. The server answering a method the catalog has but it doesn't serve with
 `Unavailable` (`rpc::find`), and `huntaway-rs methods`, are R1.5's and R9.3's: the catalog is there for them.
 
+R1.4, R1.5 and R2.1 were done together in HE-141, in part ([01-crates.md](01-crates.md#as-built-in-r14-r15-and-r21)):
+
+- **R1.4**: every read of the board, tasks, profiles and host groups that stays within the board (`tasks.list` by
+  project, profile or no project and its kinds, `tasks.get` by id, key, former key, `G-`/`S-`/`A-n` and
+  `<profile>:<key>`, `tasks.context`, `profiles.list`, `configs.list`, `host.settings`, `host.usage`, `host.listDirs`,
+  `host.defaultPrompts`), with wire cases. Left for the areas they reach: `tasks.unmerged` and `board.previewStatus`
+  (GitHub), `tasks.skills` and `configs.models` (agents), `projects.systemPrompt` (prompts); `tests/parity/
+  wire-cases-later.json` has them. Pens' and projects' reads, and `attachments.get`, went with R2.2 to R2.4.
+- **R1.5**: `board.watch` with every event the ported writes emit, a commit's events in one chunk, the tail, replay
+  from `since`, resync and `events_only`, its cases in Rust (`rpc::tests`) and on the wire; the catalog's `Unavailable`
+  and `huntaway-rs methods`; the `Reactor` and `Recovery` skeletons. Not done: `ThreadStore`, `ThreadReaders`,
+  `threads.watch`, `threads.page`.
+- **R2.1**: `host.updateSettings` (every key, its checks, `settings_changed`), `profiles.create/update/delete` and
+  `configs.create/update/delete` with the TS server's SQL and events, the cases of `HostSettings.test.ts`,
+  `Folders.test.ts`, `Profiles.test.ts` (but Asana's and `ensure`'s) and `AgentConfigs.test.ts`, and wire cases that
+  write on both hosts and compare answers and events (163 same, none differ). The React app on `huntaway-rs` edits a
+  profile in Settings → Profiles and switches an experiment, and the board follows. Not done: `Usage` (fetching),
+  Asana, the Settings checks of `apps/web/tests/ui` in a React+Rust pairing (they need `projects.create` and an
+  agent-running host: the Rust host says `agents: false`, so Settings won't add a profile on it).
+
 ## R2: a board without agents
 
 | Task | Title | Does | Size | Needs | Read | Done when |

@@ -360,7 +360,7 @@ fn projects_of(c: &Connection, profile_id: &str) -> Result<Vec<Project>, Fail> {
 }
 
 /// Every profile, oldest first (`ProfileRepo.list`).
-fn profiles(c: &Connection) -> Result<Vec<Profile>, Fail> {
+pub(crate) fn profiles(c: &Connection) -> Result<Vec<Profile>, Fail> {
     profile::list(c)?
         .iter()
         .map(|p| {
@@ -373,7 +373,7 @@ fn profiles(c: &Connection) -> Result<Vec<Profile>, Fail> {
 
 /// Every agent config as the wire has it (`AgentConfigs.list`): a command only for an ACP config, the proxy URL only
 /// for Claude Code's, and its folder's settings.json's `ANTHROPIC_BASE_URL`; whether it has keys, not the keys.
-fn wire_configs(
+pub(crate) fn wire_configs(
     configs: &[agent_config::AgentConfigRow],
     home: Option<&Path>,
 ) -> Result<Vec<AgentConfig>, Fail> {
@@ -451,7 +451,7 @@ fn usage(configs: &[agent_config::AgentConfigRow]) -> Vec<Usage> {
 }
 
 /// The host's settings (`HostSettings.get`): stored values read leniently, one that doesn't fit ignored.
-fn host_settings(c: &Connection) -> Result<HostSettings, Fail> {
+pub(crate) fn host_settings(c: &Connection) -> Result<HostSettings, Fail> {
     let s = settings::host_settings(c)?;
     let fields = json!({
         "default_model": s.default_model,
