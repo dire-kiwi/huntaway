@@ -222,6 +222,8 @@ pub struct RunsArea {
     pub user_messages: UserMessages,
     /// The port this server listens on, once it does: the runs' MCP URLs (`Listening.port`).
     pub port: Arc<AtomicU16>,
+    /// What a launch reads (the board tools' `wait` takes the task's temp folder from it, `TaskTmp.ensure`).
+    pub facts: Arc<LaunchFacts>,
 }
 
 impl RunsArea {
@@ -328,7 +330,7 @@ impl RunsArea {
             input: input.clone(),
             follower: follower.clone(),
             threads: server.threads.clone(),
-            facts,
+            facts: facts.clone(),
             requests: requests.clone(),
             background: background.clone(),
             recovery,
@@ -368,6 +370,7 @@ impl RunsArea {
             repo,
             dir,
             port,
+            facts,
         }
     }
 }

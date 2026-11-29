@@ -2894,7 +2894,9 @@ name = "huntaway-git"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "huntaway-board",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-shared",
  "huntaway-store",
@@ -2922,12 +2924,16 @@ dependencies = [
 name = "huntaway-machine"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "futures-util",
  "getrandom 0.3.4",
  "huntaway-git",
+ "huntaway-mcp",
  "huntaway-platform",
  "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-shared",
  "huntaway-speech-worker",
  "huntaway-store",
  "libc",
@@ -2939,6 +2945,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2967,14 +2974,18 @@ dependencies = [
  "chrono",
  "futures-util",
  "huntaway-a2ui",
+ "huntaway-agents",
  "huntaway-board",
  "huntaway-flow",
+ "huntaway-git",
  "huntaway-platform",
  "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-runs",
  "huntaway-shared",
  "huntaway-store",
+ "huntaway-threads",
+ "libc",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3167,6 +3178,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-a2ui",
  "huntaway-client",
  "huntaway-editor",
  "huntaway-markdown",
@@ -3177,6 +3189,7 @@ dependencies = [
  "image",
  "indexmap",
  "log",
+ "regex",
  "serde",
  "serde_json",
  "ttf-parser",

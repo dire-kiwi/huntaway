@@ -10,6 +10,8 @@ huntaway-store = { path = "../store" }
 huntaway-platform = { path = "../platform" }
 huntaway-protocol = { path = "../protocol" }
 huntaway-shared = { path = "../shared" }
+huntaway-board = { path = "../board" }
+huntaway-prompts = { path = "../prompts" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

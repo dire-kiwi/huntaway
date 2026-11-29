@@ -301,6 +301,92 @@
       }
     },
     {
+      "name": "profiles.githubAccounts",
+      "method": "profiles.githubAccounts"
+    },
+    {
+      "name": "profiles.githubRepos",
+      "method": "profiles.githubRepos",
+      "payload": {}
+    },
+    {
+      "name": "profiles.githubRepos, as an account",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "second"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, a search",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "hunt"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, a search in an owner's",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "acme/"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, nothing to search for",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "q": "!!"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, an account gh isn't signed in to",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "nobody"
+      }
+    },
+    {
+      "name": "profiles.githubRepos, not an account",
+      "method": "profiles.githubRepos",
+      "payload": {
+        "account": "not one!"
+      }
+    },
+    {
+      "name": "tasks.unmerged",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-5].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, a task in Done",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      }
+    },
+    {
+      "name": "tasks.unmerged, no such task",
+      "method": "tasks.unmerged",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no pull request",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "tasks.fixChecks, no such task",
+      "method": "tasks.fixChecks",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {
@@ -589,6 +675,75 @@
       "method": "analytics.diskUsage",
       "payload": {
         "profile_id": "nobody"
+      }
+    },
+    {
+      "name": "browser.status, a task with no browser open",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "browser.status, no such task",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "browser.status, no task id",
+      "method": "browser.status",
+      "payload": {}
+    },
+    {
+      "name": "browser.status, no token",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      },
+      "token": "none"
+    },
+    {
+      "name": "browser.open, a viewer's ticket",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 640,
+        "height": 480
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.open, no such task",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "nope",
+        "url": "http://127.0.0.1:9/"
+      }
+    },
+    {
+      "name": "browser.open, a width that isn't an integer",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 1.5
+      },
+      "known": "a payload of the wrong type is worded as serde words it: rpc::word has Effect's words for a missing key only"
+    },
+    {
+      "name": "browser.pane, the desktop pane's ticket",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.pane, no such task",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "nope"
       }
     },
     {

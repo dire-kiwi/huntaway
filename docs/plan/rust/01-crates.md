@@ -160,7 +160,7 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
   (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
   start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
   http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
-  `tasks.unmerged`, `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
+  `tasks.unmerged` (served since R5.3), `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
   `refresh` fetches nothing.
 - **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
   (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
@@ -250,6 +250,50 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   the `terminal.*` cases of `tests/parity/wire-cases.json` (status, open with its ticket ignored, kill, keepalive, and
   their refusals). The React UI's Terminal tab against the Rust host, typed into, is the TS host's screen but for the
   data folder's name in the prompt (`ui-check.mjs`, 0.04 % of the page's pixels differ).
+
+#### As built in R7.7: the browser and HTML pages
+
+`huntaway-machine::browser` (`rust/machine/src/browser`) is `apps/server/src/browser`, `rpc/browser.rs` with
+`GET /api/browser/<ticket>` (`http.rs`) its RPC group and socket, and its tools go on the MCP servers from `main.rs`
+(`browser::tools::register`, `browser::html::register`): machine is below mcp in the dependency order, so
+`huntaway-machine` depends on `huntaway-mcp` and puts its handlers in the stubs' places with `McpServers::add`.
+
+- **The same Chrome**: `chrome` starts the program `install` gives (`HUNTAWAY_CHROME`, else Chrome for Testing's
+  pinned chrome-headless-shell under `<data>/browser/chrome/<version>`, downloaded with reqwest, its size and SHA-256
+  checked, unpacked with `unzip`, a failed try not repeated for five minutes) with the TypeScript's flags, in the same
+  order, and the same profile, `<data>/browser/profile`: a profile one host wrote, the other opens. CDP goes over
+  `--remote-debugging-pipe` as in the TS (fds 3 and 4 dup'd in `pre_exec` from close-on-exec pipes numbered above 9,
+  NUL-ended messages), not a websocket: no port is opened, and no CDP crate is needed (`cdp` is `cdp.ts` by hand, a
+  `Cdp` over two channels, so the desktop pane's socket carries the same connection). Shutdown asks `Browser.close`
+  (the profile written out), then SIGKILLs; `main.rs` does it when the server stops. A server killed outright leaves
+  Chrome to see its pipe close, and exit.
+- **`service::Browsers`** is `Browsers.ts`: a `Tab` per task (its headless page or desktop pane, `info` and `size` as
+  `watch` channels where the TS has `SubscriptionRef`s, `Signal`s for its `Deferred`s), the same two locks in the same
+  order, Chrome's start ids, popups closed and loaded in the opener's page, dialogs accepted and told once, `reap`
+  (every minute, `spawn_reaper`), the SOCKS proxy followed on `settings_changed` (`spawn_proxy_follower`), `scratch`
+  pages, tickets (24 random bytes, a minute, once) and `prepare`/`Serve::run` for the socket's two roles.
+  `viewer::relay_viewer` is `viewer.ts` as one `select!` loop: the same frames (`BrowserServerFrame`,
+  `BrowserClientFrame` from `huntaway-protocol`), one JPEG in flight and the newest waiting, Chrome's ack after the
+  viewer's, a still after 300 ms, the title read every 2 s, `navigate`/`go` beside the input, 1012 when the page goes.
+  The desktop role joins a pane's parts with `huntaway-shared`'s `PaneJoin`.
+- **The tools**: the `browser` server's ten and the board's `html_render` and `html_preview`, with the TS's texts;
+  `html_render` keeps the page with `huntaway_store::datadir::attachments::save`, `html_preview` loads the wrapper
+  (`preview_document`) from `https://preview.huntaway.invalid/` answered through `Fetch`. The `browser` server is served
+  to runs wherever a Chrome can run (`ChromeInstall::can_run`).
+- **Not ported**: nothing of the area's behaviour. The proxy's own case (`fakeSocks`, `hostEcho`) isn't ported to Rust
+  (its following is the same code path as the TS's; no SOCKS server is in the Rust tests yet). A payload of the wrong
+  type (`browser.open`'s `width: 1.5`) is refused in serde's words, not Effect's (`rpc::word` knows missing keys only):
+  a known case in `wire-cases.json`.
+- **Tests**: `chrome.test.ts`, `page.test.ts`, `Browsers.test.ts` and `HtmlRender.test.ts` in
+  `rust/machine/tests/browser.rs` on this machine's Chromium (`browser::system_chrome`, skipped without one): the tools
+  through the dispatcher, viewers over sockets in memory, the desktop pane played by a second Chromium relayed as the
+  app does, the reap racing a Chrome held at its start by FIFOs, a pane's 20 MiB answer in parts; the pure parts
+  (`keys`, `snapshot`, `lastSaid`, the NUL split, the failed install) beside the code. Wire: the `browser.*` cases of
+  `wire-cases.json`. MCP: `mcp-cases.json` serves a `site` on 127.0.0.1 (`<site>` in a call) and drives the `browser`
+  server on both hosts through navigate, snapshot, evaluate, type, click, scroll, back and two screenshots: the same
+  answers, the PNGs byte for byte. The React browser pane against the Rust host shows the stream (`ui-check.mjs`;
+  the pane's pixels are the TS host's, 0 differ). A profile the TS host wrote is the Rust host's: a page's
+  `localStorage` mark made through the TS host's pane is the one the Rust host's pane shows on a copy of its folder.
 
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
@@ -377,6 +421,60 @@ them). `huntaway_board::git` is the little of the system git the projects area a
 - **Not ported**: nothing of the three services. Not the same: a rewind's "stopped part way" text quotes Rust's I/O
   error, not Node's; a grep hit or label cut through a surrogate pair has U+FFFD where JavaScript keeps the lone half.
 
+#### As built in R5.3: gh and pull requests (`huntaway-git::github`)
+
+- **`huntaway_git::github`** is apps/server/src/github, function for function: `gh::Gh` (`run` for the gh tools with
+  the merge gate, `pr_merge`'s resolve and the stacked merge-async; `gh` for the board's own calls; `token`,
+  `shell_env`, `fetch_env`), `commands` (gh/commands.ts), `access::GitHubAccessLive` (the git area's `GitHubAccess`,
+  now what `TaskBase` gets in place of `NoGitHub`), `pr_watch` (`PrWatch` with prWatch/'s `target`, `pr`, `seen`,
+  `failed`, `merged`), `pull_requests::PullRequests` (`find`, `find_later`, `unmerged`, `approval`,
+  `follow_previews`), `merged_watcher::MergedWatcher` (merge/MergedWatcher.ts: its loop, 30 s then every 180 s,
+  started by `main.rs`), `repos::GithubRepos` (the accounts and repository lists of 6.11), `fix_checks` (Fix broken
+  checks up to the message) and `merge_gate` (`MergeGate.blocked`, the gh tools' say, until R5.5 has the gate). The
+  shared rules (accounts, targets, hardening) were `huntaway-shared`'s `gh`/`gh_targets` already. The same arguments,
+  environment (the agents', `GH_FIXED_ENV`, `UNSANDBOXED_GIT`, the account's private config folder made 0700 with
+  `hosts.yml` 0600 and removed after the call, the day-old sweep), timeouts (600 s a tool call, 60 s the board's own,
+  30 s a token or a help read, 5 s and 30 s for `unmerged` and `find`) and texts. gh runs with tokio in a process group
+  of its own, sent SIGTERM (SIGKILL 3 s later) when its time is up or its caller goes, its output kept to 16 MiB a
+  stream. JSON gh prints is read leniently over `serde_json::Value`, as the TypeScript reads it through `Schema.is`;
+  news is built in the TypeScript's key order (`github::js` has `JSON.stringify`).
+- **`huntaway-git` depends on `huntaway-board`** (it sits above it in the order) for `Areas::tasks_change` (a task's
+  `pr_url` and `preview_url` set with the derived columns, its event and the reactor's offer, as `Tasks.change`) and its
+  wire reads (the `task` event a kept read of checks publishes), and on `huntaway-prompts` for the pull requests' texts.
+  The rows are `huntaway_store::rows::pr_watch` (`pr_watches`, `pr_states`, the watchers' queries); a `pr_watches`
+  state is written in the schema's field order, where the TypeScript writes its spreads' order: the same JSON value, and
+  each host reads the other's.
+- **The fake gh** is `rust/git/src/bin/fake-gh.rs` (`env!("CARGO_BIN_EXE_fake-gh")` in rust/git's tests; target/debug
+  elsewhere), the port of packages/testing's fake-gh.ts and fake-gh-repos.ts: the same state file, lock, answers, exit
+  codes and calls log, byte for byte on 291 cases against the TypeScript fake (its SIGTERM is the TypeScript's: the
+  call finishes and writes its state). `test-server.sh --fake-gh` still runs the TypeScript one, on both hosts.
+- **The server**: `GitArea` builds `Gh` (`GhConfig::of(config)`), gives `TaskBase` the live access and
+  `ServerConfig.ssh_config`, and holds `GitHub { gh, prs, pull_requests, merged, repos }`; `main.rs` registers the gh
+  server's 17 tools (`huntaway_mcp::gh::register`, in their stubs' places: each runs `Gh::run` as the run's
+  `mcp-run.json` account, in its folder, arguments given as null left out) and spawns the merged watcher; the reactor
+  (`lifecycle::reactor::handle`) hands `ProjectChanged` with a new preview template to `follow_previews`. RPCs:
+  `tasks.unmerged`, `tasks.fixChecks` (rpc/tasks.rs), `profiles.githubAccounts`, `profiles.githubRepos`
+  (rpc/github_repos.rs).
+- **With the runs area** (after R3.4/R3.5): Fix broken checks sends its message through `Runs::send` from the board
+  (a refusal answered as `tasks.send`'s, its failures counted as told only once sent); the reactor's `RunExited`
+  looks up the run's pull request (`find_later`, which skips tasks with no branch or one already, and review threads);
+  `MergedWatcher` asks `Runs::is_running` (`set_is_running`, from `main.rs`); the git area's notices are the task's
+  thread's. `gh-run` and `gh-hook` are `huntaway-hooks`' (R4.5).
+- **Not yet, each for its task**: the pull request lookup of the set's tasks a lead's run moves to In review (in
+  `RunEnds.releaseFollowers`, which is huntaway-runs'), and the TypeScript's skip of a run superseded by a later one
+  (`find` skips what has a pull request already); the `wait` tool's pull requests and its command's gh
+  (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
+  in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
+  R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
+  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
+  telemetry (R7.11).
+- **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
+  and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
+  `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and
+  logs, `MergedWatcher.test.ts`'s merged and closed, previews, `commands.test.ts`, `repos/model.test.ts` and
+  `approvedByReviews`, on the fake gh (`rust/git/tests/github.rs`); `tests/golden_github.rs` against the TypeScript;
+  `mcp-diff.mjs`, `wire-diff.mjs` and `tests/parity/pr-wire.sh` on the wire and the folder (03-testing.md).
+
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
@@ -423,6 +521,54 @@ server's), `transport/control.test.ts` (but the answer-before-done case, which n
 writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter), in `rust/mcp/tests`; `tools/list` for
 every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
 93 requests answered the same by both hosts, 3 known differences.
+
+#### As built in R4.3 and R4.4: the board's tools, approvals and wait
+
+`huntaway_mcp::board` (`rust/mcp/src/board`) is `mcp/tools/`, `resolve.ts`, `tasks/TaskRefs.ts`, `permissions/
+Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve and TaskRefs, rule for rule),
+`task_json`, `projects`, `tasks`, `pens`, `questions`, `tracking` (with `assistant/trackedList.ts`), `suggestions`
+(with `suggestionText.ts` and `Suggestions.post`, a card through `Threads::card`), `connections`, `review`, `wait`,
+`approvals` and `waits`. `huntaway-mcp` now depends on `huntaway-board`, `huntaway-threads` and `huntaway-agents`.
+
+- **`Board::new(BoardParts)`** is built by `main.rs` over `Server.areas` and `Server.threads` (so the MCP area is
+  built after the RPC server now); `board::register` puts each tool in its stub's place; `Board::hooks(inner)` is the
+  `McpHooks` the dispatcher gets (`Wait.hooks`: `call_made` ends the run's wait, `cancelled` the call's, `ask_rule`
+  is `inner`'s, the permissions' with R4.2).
+- **Results are the TypeScript's bytes**: a tool builds a `serde_json` map in the TypeScript's insertion order
+  (`preserve_order`), wire values serialized from the protocol's types; the dispatcher writes it with `js::pretty`.
+- **`RegisteredTool::with_prepare`**: what `boardTool` does to the arguments before they're decoded (nulls dropped
+  unless `keepNulls`; `request_user_input`'s plain-string options, `update_project`'s nullable reviewers,
+  `submit_review`'s one-string lists).
+- **`Links`** (`board/links.rs`) is what the tools need of the areas above `huntaway-mcp`: `Runs.send`/`isRunning`
+  (`SendFail::Refused` is `SendRefused`), `TaskDeletion.delete`, `Permissions.approve`/`asked`, `Questions.card`/
+  `ask`, `CommandApproval.ask`, `ApprovalRules.decide` for Bash, `Reviews.submit`, `PrWatch.request`,
+  `WorkflowEngine.latestRuns`, `BackgroundWork.sync`, `RunInput.queuedForTurnEnd`, `TaskTmp.ensure`, `Gh.shellEnv`.
+  `NoLinks` answers as a host started with `--no-agents` and no one to ask: `send` is `decideSend` with no agents
+  (an archived project refused, a conversation with nothing to say a no-op, else `no_agents`), an approval is refused
+  as `refuseAsk`, a question or a review "isn't available on the Rust host yet", a wait's command that needs asking
+  is refused as `CommandApproval.layerNone`, a wait's `pull_request` refused, no workflows; the tests use it.
+  **`huntaway_server::board_links::ServerLinks`** is the host's, over `Server`: `Runs::send` with the agent's hops,
+  `is_running`, a deletion stopping the task's runs and its review threads' first (as `tasks.delete`),
+  `Permissions::approve`/`asked`/`ask` (a wait's command a `Bash` prompt), `Questions::card`/`ask`, the approval
+  rules' `decide` for Bash, `PrWatch::request`/`poll`/`watch`/`delivered`/`last`, `Gh::shell_env` for the task's
+  account, `RunInput::queued_for_turn_end` and `LaunchFacts::task_tmp` (`RunsArea.facts`). The runs are reached as
+  `server.runs()`, set after the MCP area is built. Still missing: `Reviews.submit` (R5.4: `submit_review` says it
+  isn't available), the workflows' runs (R7.4), `BackgroundWork.sync` (not ported), and `RunWaits` (a turn's end, a
+  subagent's end, R3.4's line handlers: `Wait::over` ends a wait on another board call meanwhile).
+- **`Wait`** (`board/waits.rs`): a wait per run (a new one of the run supersedes the last, which returns `resumed`),
+  subscribed to the board's events before it reads, checking on every event of its tasks and every 5 s; its clock is
+  tokio's (paused in tests) over the wall time at start. Its command runs under `bash -c LAUNCH` in a process group of
+  its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
+  `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
+  project's approvals) is the permissions' (R4.2).
+- **Not ported**: a new `repo_path` for a project (`Relocation`, R7.14) is refused before asking ("changing a
+  project's repo_path isn't available on the Rust host yet"); `request_connection` checks its caller and reason, then
+  says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
+  R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
+  case-insensitive compare, not ICU's `localeCompare`.
+- **Checked**: `rust/mcp/tests/board_tools.rs` (28 cases of resolve, approvals, tasks, starting, hops, pens,
+  tracking, questions, wait and Wait tests, with a `Links` whose user answers when the test says); the rules' own cases
+  in each module; and mcp-diff's 63 tool cases ([03-testing.md](03-testing.md#mcp)).
 
 #### As built in R3.2: threads and the Claude driver
 

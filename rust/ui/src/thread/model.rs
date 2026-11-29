@@ -115,9 +115,9 @@ pub struct Call {
     pub result: Option<ToolResult>,
 }
 
-/// What a permission prompt's card reads (its request's metadata, or what an older request says); the cards are G3.3's,
-/// so only what the thread itself reads of them is here.
-#[derive(Debug, Clone, PartialEq)]
+/// What a permission prompt's card reads (its request's metadata, or what an older request says): itemModel.ts'
+/// `PromptData`.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PromptData {
     pub request_id: String,
     /// pending, allowed, denied or expired.
@@ -127,6 +127,21 @@ pub struct PromptData {
     /// One of the board's own approvals: `project`, `delete_task`, `automation` or `workflow`.
     pub kind: Option<String>,
     pub input: Value,
+    /// The agent that asks (`codex`, `acp`; Claude when none).
+    pub agent: Option<String>,
+    /// The approval rule that asked first, by its tool.
+    pub rule: Option<String>,
+    /// When a routine run's prompt is denied if nobody answers it.
+    pub expires_at: Option<String>,
+    pub note: Option<String>,
+    /// Answered by the user's message, after its run ended.
+    pub late: bool,
+    /// What a plan sent back was told.
+    pub feedback: Option<String>,
+    /// The mode an approved plan carried on in.
+    pub mode: Option<String>,
+    /// A question prompt's answers, question by question.
+    pub answers: Option<Vec<Vec<String>>>,
 }
 
 /// A turn's end, as Claude's result message has it.
@@ -160,6 +175,8 @@ pub struct ReportData {
 
 /// A row of a conversation (threadModel.ts's `Item`).
 #[derive(Debug, Clone, PartialEq)]
+// A permission prompt's data is the biggest; rows are kept behind `Rc`s.
+#[allow(clippy::large_enum_variant)]
 pub enum Row {
     User {
         key: String,
@@ -503,13 +520,33 @@ fn prompt_data(r: &Value) -> PromptData {
         } else {
             field(md, "input")
         };
+        let s = |k: &str| str_of(md, k).map(str::to_owned);
         return PromptData {
             request_id: str_of(md, "request_id").map_or(id, str::to_owned),
             status: str_of(md, "status").map_or_else(|| status_of(r), str::to_owned),
             tool_name: str_of(md, "tool_name").unwrap_or("").to_owned(),
-            tool_use_id: str_of(md, "tool_use_id").map(str::to_owned),
-            kind: str_of(md, "kind").map(str::to_owned),
+            tool_use_id: s("tool_use_id"),
+            kind: s("kind"),
             input: input.cloned().unwrap_or(Value::Null),
+            agent: s("agent").or_else(|| field(md, "codex").map(|_| "codex".to_owned())),
+            rule: field(md, "rule").map(|r| shown(field(r, "tool"))),
+            expires_at: s("expires_at"),
+            note: s("note"),
+            late: field(md, "late").and_then(Value::as_bool) == Some(true),
+            feedback: s("feedback"),
+            mode: s("mode"),
+            answers: field(md, "answers").and_then(Value::as_array).map(|all| {
+                all.iter()
+                    .map(|a| {
+                        list_of(Some(a))
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .collect()
+            }),
         };
     }
     let base = |tool_name: String, input: Value| PromptData {
@@ -521,6 +558,7 @@ fn prompt_data(r: &Value) -> PromptData {
             .map(str::to_owned),
         kind: None,
         input,
+        ..PromptData::default()
     };
     match kind {
         "permission" => {

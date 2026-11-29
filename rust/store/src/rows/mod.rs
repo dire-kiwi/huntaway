@@ -17,6 +17,7 @@ pub mod json;
 pub mod migration;
 pub mod pen;
 pub mod permission;
+pub mod pr_watch;
 pub mod profile;
 pub mod project;
 pub mod run;

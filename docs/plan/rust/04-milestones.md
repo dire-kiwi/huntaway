@@ -213,6 +213,15 @@ written on the run's input, a late answer's message), `AgentRequests` handing `c
 through `UserMessages`, and so the end to end with a real fake-claude run on the Rust host, which this checks with its
 own harness (the tests hand `on_control` the line, and the assistant line goes through `ClaudeOutput`).
 
+R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
+([01-crates.md](01-crates.md#as-built-in-r43-and-r44-the-boards-tools-approvals-and-wait)): `huntaway_mcp::board`
+has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6),
+which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
+prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
+over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
+(R5.4), the workflows' runs (R7.4), `BackgroundWork.sync` and `RunWaits` (a turn's end and a subagent's ending a wait).
+mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
+
 ## R5: git, GitHub, review, merge
 
 | Task | Title | Does | Size | Needs | Read | Done when |
@@ -225,6 +234,15 @@ own harness (the tests hand `on_control` the line, and the assistant line goes t
 
 **Shows:** a task goes from To do to Done on the Rust host on its own: worktree, agent, pull request, reviewers, a
 round of fixes, merge.
+
+R5.3 was done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r53-gh-and-pull-requests-huntaway-gitgithub)):
+`huntaway-git::github` (`Gh`, the tools' commands, `GitHubAccessLive`, `PrWatch` and prWatch/'s pure parts,
+`PullRequests`, `MergedWatcher`, `GithubRepos`' lists, `MergeGate.blocked`), the `fake-gh` bin, the gh MCP server's 17
+tools, `tasks.unmerged`, `tasks.fixChecks`, `profiles.githubAccounts` and `profiles.githubRepos`, with their cases on the
+fake GitHub, a golden test against the TypeScript (pure parts and gh's calls with their environment) and the wire
+checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run's end looks up its pull request. Not
+done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
+(R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
 ## R6: Codex and ACP
 
@@ -245,7 +263,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
-| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
+| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
 | R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
 | R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
 | R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620 (the prebuilt library, no C++ build: [01-crates.md](01-crates.md#as-built-in-r710-speech)) | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked (with a fake server; a real model only behind `HUNTAWAY_SPEECH_TEST_MODEL`) |
@@ -354,6 +372,11 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
+`rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
+(`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
+under 3 %), and answered the same as on the React page. Left of its row: mail drafts (the drafts experiment), a quiz's
+mark, and what 02-ui.md lists as not done.
 
 ## G4: code
 
@@ -384,6 +407,9 @@ Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experime
 a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
+G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
+half is not.
 
 ## G6: the UI switch
 

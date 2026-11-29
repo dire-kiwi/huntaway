@@ -160,6 +160,9 @@ pub async fn handle(r: &Reactor, change: Change) {
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;
+                // 4.5: the pull request its agent may have opened, looked up in the background (a task with a branch
+                // and none; `PullRequests.find` skips the rest).
+                git.github.pull_requests.find_later(&task);
             }
         }
         Change::TaskChanged {
@@ -202,14 +205,28 @@ pub async fn handle(r: &Reactor, change: Change) {
                 git.base.keep_starts(&after.id).await;
             }
         }
-        // Restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
+        // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).
         Change::RestackAsk { .. }
         | Change::ReviewFinished { .. }
         | Change::ReviewDue { .. }
         | Change::WorkflowWorkDone { .. }
         | Change::WorkflowRunSettled { .. }
-        | Change::PromptStarted { .. }
-        | Change::ProjectChanged { .. } => {}
+        | Change::PromptStarted { .. } => {}
+        // R5.3: a project's preview template changed: its tasks' previews of their pull requests follow it.
+        Change::ProjectChanged { before, after } => {
+            if let Some(git) = &r.git
+                && before.pr_preview_url != after.pr_preview_url
+            {
+                git.github
+                    .pull_requests
+                    .follow_previews(
+                        before.pr_preview_url.as_deref(),
+                        after.pr_preview_url.as_deref(),
+                        &after.id,
+                    )
+                    .await;
+            }
+        }
     }
 }
 

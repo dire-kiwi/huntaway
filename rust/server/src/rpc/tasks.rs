@@ -78,6 +78,17 @@ macro_rules! runs_of {
 }
 
 pub fn register(r: &mut Registry) {
+    // R5.3: whether Done would leave work unmerged (`PullRequests.unmerged`), and Fix broken checks.
+    r.method::<tasks::Unmerged, _, _>(|call, p| async move {
+        let git = call.server.git();
+        match git.base.reads.task(&p.id) {
+            None => fail(RpcError::not_found("task", &p.id)),
+            Some(t) => success(tasks::UnmergedSuccess {
+                unmerged: git.github.pull_requests.unmerged(&t).await,
+            }),
+        }
+    });
+    r.method::<tasks::FixChecks, _, _>(|call, p| async move { fix_checks(&call, &p.id).await });
     r.method::<tasks::Context, _, _>(|call, p| async move {
         answer(call.server.db.read(|c| context(c, &p.id)))
     });
@@ -211,11 +222,6 @@ pub fn register(r: &mut Registry) {
             "summaries come with R4",
         ),
         (
-            tasks::FixChecks::TAG,
-            tasks::FixChecks::SCOPE,
-            "GitHub comes with R5",
-        ),
-        (
             tasks::MergeTarget::TAG,
             tasks::MergeTarget::SCOPE,
             "merges come with R5",
@@ -235,17 +241,51 @@ pub fn register(r: &mut Registry) {
             tasks::StackThread::SCOPE,
             "stacks come with R5",
         ),
-        (
-            tasks::Unmerged::TAG,
-            tasks::Unmerged::SCOPE,
-            "GitHub comes with R5",
-        ),
         (tasks::Skills::TAG, tasks::Skills::SCOPE, agents),
     ];
     for (tag, scope, reason) in later {
         r.unary(tag, scope, move |_call, _p: serde_json::Value| async move {
             unavailable(tag, reason)
         });
+    }
+}
+
+/// `tasks.fixChecks` (`InReview.fixChecks`): the pull request read (its checks kept on the task) and the message
+/// made, then sent through `Runs.send` from the board; a refused message is answered as `tasks.send`'s, its failures
+/// not counted as told.
+async fn fix_checks(call: &Call, id: &str) -> Reply {
+    use huntaway_git::github::fix_checks::{FixRefused, prepare};
+    use huntaway_protocol::errors::ConflictReason;
+    let git = call.server.git();
+    match prepare(&git.github.prs, id).await {
+        Err(FixRefused::NotFound) => fail(RpcError::not_found("task", id)),
+        Err(FixRefused::NoPullRequest(why) | FixRefused::Unreadable(why)) => {
+            fail(RpcError::invalid("pr_url", why))
+        }
+        Err(FixRefused::NotOpen(detail)) => fail(RpcError::Conflict {
+            reason: ConflictReason::PrNotOpen,
+            detail,
+        }),
+        Err(FixRefused::NothingFailed(detail)) => fail(RpcError::Conflict {
+            reason: ConflictReason::NothingFailed,
+            detail,
+        }),
+        // At the user's asking (`send_for_user`, not re-titled): it goes to the agent while it works, or starts its
+        // turn. Once sent, those failures are told.
+        Ok(prepared) => {
+            let runs = runs_of!(call, tasks::FixChecks::TAG);
+            let message = huntaway_runs::queue::Outgoing::new(
+                prepared.text.clone(),
+                huntaway_store::rows::task::MessageSource::Board,
+            );
+            match runs.runs.send(id, message).await {
+                Ok(task) => {
+                    huntaway_git::github::fix_checks::sent(&git.github.prs, id, &prepared);
+                    success(task)
+                }
+                Err(e) => runs_answer::<()>(Err(e)),
+            }
+        }
     }
 }
 
