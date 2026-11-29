@@ -435,6 +435,24 @@ linked host, its relayed socket ended on unpairing) pass. With R8.2, 48 of 50 pa
 too). The 2 that fail are `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` (they test the shell's loop,
 which `HUNTAWAY_IMPL=rust` gives `huntaway-rs` instead; they pass on the TypeScript server).
 
+R9.5's code is built in HE-141; the switch on each machine is the user's ([06-switch.md](06-switch.md): a checkout's
+`HUNTAWAY_IMPL=rust`, a release's `scripts/install-release-host.sh --rust`, and back):
+
+- **The fakes**: `huntaway-testing` (rust/testing, [01-crates.md](01-crates.md#as-built-in-r95-the-fakes-huntaway-testing)):
+  `fake-codex`, `fake-acp`, the codex adapter test's fake app-server and `fake-ssh` in Rust, held to the Node ones
+  line for line; `HUNTAWAY_FAKES=rust` (or no `node`) gives them to `codex_adapter.rs`, `acp_adapter.rs`, `hosts.rs`'s
+  SSH case and `tests/parity/{runs-flow,runs-swap,models-setup}.sh`. fake-claude, fake-gh, fake-docker and
+  fake-cua-driver had Rust twins already (in their areas' crates); `test-server.sh` still gives both hosts the Node
+  ones, the same fake for both.
+- **The verification** ([03-testing.md](03-testing.md#the-switch-r95-and-g63)): every e2e file but `launcher.test.ts`'s
+  two `HUNTAWAY_NODE` cases (48 of 50) with `HUNTAWAY_IMPL=rust`, after fixing a steer written twice; wire-diff (1069
+  same, 0 missing), mcp-diff, folder-swap, hosts-pairs, runs-flow (Claude, Codex, ACP) and runs-swap (every mode) the
+  same; cli-diff 89 same and 3 known; the rehearsal check passing with 5 reads the Rust host doesn't serve on a
+  rehearsal. The React+Rust pairing (`HUNTAWAY_IMPL=rust pnpm test:ui`): 118 of 120 files; the two others need
+  `projects.systemPrompt` and `projects.setupThread`, which the Rust host answers `Unavailable` (its "done when" left).
+- **Not done**: the TypeScript server's removal (one release after the switch: [06-switch.md](06-switch.md#the-last-step-one-release-later)),
+  and publishing the Rust package under the `huntaway-server` name, which moves every release host onto it.
+
 ## G0: the UI's foundation
 
 G0.1 is R0.4, the skeleton. In HE-141, G0.2 is built (`rust/client`, with the GPUI board following a TS server's board
@@ -584,6 +602,17 @@ long press, the drawer from every page's menu button, and the phone layouts of t
 the settings, analytics, the task, the composer, New task, the graph and the guide; 36 phone cases
 ([03-testing.md](03-testing.md#the-phone)), measured 1.16 % to 7.99 % (glyph edges on text-dense phone screens; outside
 text 0 % to 3.55 %). Left: the screens 02-ui.md lists, and a card menu's unbuilt items.
+
+G6.3's switch is built in HE-141 ([06-switch.md](06-switch.md#the-ui-the-gpui-build-at--react-behind-a-cookie)): both
+servers (apps/server's `StaticUi`, rust/server's `ui::serve`) serve the GPUI build (`web/` of a release, `rust/web/dist`,
+`HUNTAWAY_WEB_DIR`) at `/` and the React app to a page whose `huntaway_ui` cookie is `react` (`HUNTAWAY_UI=react` makes
+React the default), each build's files whichever the cookie names, `Vary: Cookie`; the GPUI page takes its own origin
+as its host and its files from the root at any route; Settings → Experiments → *Use the new UI* in both UIs sets the
+cookie and reloads; both release packages ship `web/` (the release workflow's TypeScript job now builds it);
+`test-server.sh --ui react|gpui`; `ui-check.mjs` (so `apps/web/tests/ui`) and `ui-compare.mjs`'s React page set
+`huntaway_ui=react`, and CI's `ui` jobs run with rust-ui's GPUI build in place. **Not met**: its "done when" (the
+GPUI+Rust pairing passes 6 of the 120 files so far, [03-testing.md](03-testing.md#as-built-the-pairings-g03): each
+screen's task adds its files), and the React build's removal, a release after the switch.
 
 ## Order at a glance
 

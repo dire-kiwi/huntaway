@@ -224,6 +224,11 @@ impl RunInput {
     /// Write the task's steers not written yet to their runs' input, in the order sent; the first that can't be
     /// written stops the rest, to keep the order. The task is published if any was. Whether any was.
     pub fn write_steers(&self, task: &str) -> bool {
+        // One writer at a time: a send and a run's start each write what isn't written yet, and two at once both read
+        // a steer as unwritten and wrote it twice (the agent took the message in twice, `runs.test.ts` under
+        // HUNTAWAY_IMPL=rust, now and then).
+        static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
         let mut wrote = false;
         for steer in self.steers(task, None) {
             if steer.written {

@@ -1,4 +1,4 @@
-import { ByteSize, Effect, FileSystem, Layer, Path } from "effect"
+import { ByteSize, Config, Effect, FileSystem, Layer, Path } from "effect"
 import { HttpIncomingMessage, HttpRouter, type HttpServerError, HttpServerRequest, HttpServerResponse, HttpStaticServer } from "effect/http"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { About } from "../settings/About.ts"
@@ -26,35 +26,84 @@ export const ApiNotFound = HttpRouter.use(
 
 /** The built UI of this checkout, beside the server: `apps/web/dist`. */
 const checkoutUi = new URL("../../../web/dist/", import.meta.url)
+/** G6.3: the GPUI web build of this checkout (rust/web/build.sh): `rust/web/dist`. */
+const checkoutWeb = new URL("../../../../rust/web/dist/", import.meta.url)
+
+/**
+ * G6.3 (docs/plan/rust/06-switch.md): the cookie that picks the UI a browser gets, for the one release the React app
+ * is kept as the way back: `react` for the React app, `gpui` for the GPUI one.
+ */
+export const UI_COOKIE = "huntaway_ui"
+
+export type UiBuild = "react" | "gpui"
+
+/** The UI a request's `Cookie` header asks for with `huntaway_ui`, if it does. */
+export const cookieUi = (header: string | undefined): UiBuild | undefined => {
+  for (const part of (header ?? "").split(";")) {
+    const at = part.indexOf("=")
+    if (at === -1 || part.slice(0, at).trim() !== UI_COOKIE) continue
+    const value = part.slice(at + 1).trim()
+    if (value === "react" || value === "gpui") return value
+  }
+  return undefined
+}
 
 /**
  * The built UI for everything not under `/api`, with the single-page fallback (docs/plan/inventory/07-server-root-api.md,
  * 7.4). `/assets/*` is immutable; everything else is `no-cache`. Files never leave the UI folder. With no UI folder,
  * a 404.
+ *
+ * G6.3: two builds, the React app (`--ui-dir`, else apps/web/dist; a release's `ui/`) and the GPUI web build
+ * (`HUNTAWAY_WEB_DIR`, else the `web/` beside a given UI folder, as a release has it, else this checkout's
+ * rust/web/dist). A page gets the React app unless its `huntaway_ui` cookie says `gpui` (`HUNTAWAY_UI=gpui` makes the
+ * GPUI build the default): React stays the default until the GPUI UI passes the UI checks whole (G6.3's "done when");
+ * a build that isn't there gives way to the other. A file the chosen build doesn't have is
+ * looked for in the other, so a page loaded before a switch still gets its own files.
  */
 export const StaticUi = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const root = config.uiDir ?? (yield* path.fromFileUrl(checkoutUi).pipe(Effect.orDie))
-    const hasUi = yield* fs.exists(path.join(root, "index.html")).pipe(Effect.orElseSucceed(() => false))
-    if (!hasUi) {
-      yield* Effect.logWarning(`no built UI in ${root}: run pnpm build, or give --ui-dir`)
+    const webDir = yield* Config.String("HUNTAWAY_WEB_DIR").pipe(Config.withDefault(""))
+    const defaultUi: UiBuild = (yield* Config.String("HUNTAWAY_UI").pipe(Config.withDefault(""))) === "gpui" ? "gpui" : "react"
+    const reactRoot = config.uiDir ?? (yield* path.fromFileUrl(checkoutUi).pipe(Effect.orDie))
+    const webRoot =
+      webDir !== "" ? webDir : config.uiDir !== null ? path.join(path.dirname(config.uiDir), "web") : yield* path.fromFileUrl(checkoutWeb).pipe(Effect.orDie)
+    const built = (root: string) => fs.exists(path.join(root, "index.html")).pipe(Effect.orElseSucceed(() => false))
+    const hasReact = yield* built(reactRoot)
+    const hasWeb = yield* built(webRoot)
+    if (!hasReact && !hasWeb) {
+      yield* Effect.logWarning(`no built UI in ${reactRoot}: run pnpm build, or give --ui-dir`)
       return HttpRouter.use(
         Effect.fn(function* (router) {
           yield* router.add("GET", "/*", HttpServerResponse.text("no UI here: run pnpm build", { status: 404 }))
         }),
       )
     }
+    const builds = [...(hasReact ? ["react"] : []), ...(hasWeb ? ["gpui"] : [])].join(",")
     return HttpRouter.use(
       Effect.fn(function* (router) {
-        const serve = yield* HttpStaticServer.make({ root, spa: true })
+        const react = hasReact ? [yield* HttpStaticServer.make({ root: reactRoot, spa: true })] : []
+        const web = hasWeb ? [yield* HttpStaticServer.make({ root: webRoot, spa: true })] : []
         yield* router.add("GET", "/*", (request) =>
           Effect.gen(function* () {
-            const response = yield* servePrecompressed(serve, request)
+            const wanted = cookieUi(request.headers["cookie"]) ?? defaultUi
+            const [first, ...rest] = wanted === "react" ? [...react, ...web] : [...web, ...react]
+            if (first === undefined) return HttpServerResponse.text("no UI here: run pnpm build", { status: 404 })
+            const response = yield* rest.reduce(
+              (served, other) => served.pipe(Effect.catchIf(isNotFound, () => servePrecompressed(other, request))),
+              servePrecompressed(first, request),
+            )
             const immutable = request.url.startsWith("/assets/") && !request.url.endsWith(".html")
-            return HttpServerResponse.setHeader(response, "cache-control", immutable ? "public, max-age=31536000, immutable" : "no-cache")
+            const vary = response.headers["vary"]
+            return HttpServerResponse.setHeaders(response, {
+              "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+              // Which build answers depends on the cookie.
+              vary: vary === undefined ? "Cookie" : `${vary}, Cookie`,
+              // The builds this server has, for a page's "Use the new UI" switch (apps/web/src/state/uiBuild.ts).
+              "x-huntaway-ui-builds": builds,
+            })
           }).pipe(Effect.catch((e) => Effect.succeed(HttpServerResponse.text(e.message, { status: 404 })))),
         )
       }),

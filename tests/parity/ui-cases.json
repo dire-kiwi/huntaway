@@ -1046,7 +1046,8 @@
       "path": "/settings/experiments",
       "threshold": 0.65,
       "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.42%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+      "mask": ["section div.mt-5 > div:last-child [role=switch] > span"],
+      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.42%, 0.01% outside text and icons. B is the GPUI shell at the same path. G6.3 added *Use the new UI*, on in B and off in A by design (each page is the UI it names), so its switch is masked"
     },
     {
       "name": "settings.host",

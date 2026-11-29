@@ -9,8 +9,8 @@
 // The server is a `scripts/test-server.sh --seed --fake-claude` one (`--rust` too, for the Rust host); for `--agent
 // codex` started with `--codex-bin packages/testing/bin/fake-codex` too, and the seed's config is made a Codex one (its
 // folder `<data dir>/codex-home`); for `--agent acp` the config is made an ACP agent's, its command
-// packages/testing/bin/fake-acp. The steps, on its project "Test" (TES), with automatic reviews off (the reviews area is
-// R5.4's):
+// packages/testing/bin/fake-acp (or $HUNTAWAY_FAKE_ACP, tests/parity/fakes.sh). The steps, on its project "Test"
+// (TES), with automatic reviews off (the reviews area is R5.4's):
 // Titles are given and pinned, so no title is written by a model (`Titles`).
 //   TES-1 created with `start`: its run ends in In review; sent "hello again", which resumes its session; `/new`.
 //   TES-2 created with `start`, its description "fake-until-interrupted" (a turn that goes on until it is stopped):
@@ -112,7 +112,10 @@ if (agent !== "claude") {
   const [config] = rpc("configs.list", {}).filter((c) => c.name === "test")
   const home = join(dataDir, `${agent}-home`)
   mkdirSync(home, { recursive: true })
-  const patch = agent === "codex" ? { agent, config_dir: home } : { agent, config_dir: home, command: join(root, "packages/testing/bin/fake-acp") }
+  const patch =
+    agent === "codex"
+      ? { agent, config_dir: home }
+      : { agent, config_dir: home, command: process.env.HUNTAWAY_FAKE_ACP || join(root, "packages/testing/bin/fake-acp") }
   rpc("configs.update", { id: config.id, patch })
 }
 const project = env.HUNTAWAY_TEST_PROJECT
