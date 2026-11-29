@@ -7,7 +7,7 @@ the same folder, and switches back the same way. No importer runs and nothing is
 either way and outlive the server, so a run that is going on when the servers change is picked up by the other one
 (`tests/parity/runs-swap.sh`, [03-testing.md](03-testing.md#folder)).
 
-The UI is a separate switch: both servers serve the GPUI web build at `/` and the React app behind a cookie (below).
+The UI is a separate switch: both servers serve the React app at `/` and the GPUI web build behind a cookie (below).
 
 ## Before
 
@@ -61,11 +61,12 @@ TypeScript release (it is kept installed), then the printed `install-service` co
 
 ## The desktop app
 
-The Electron app starts its bundled server (a TypeScript release) or connects to a host's URL. Connected to a Rust
-host, it works as a browser does (and gets the GPUI build, below). Its bundled server stays TypeScript until the
-release ships `huntaway-desktop` ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)), the GPUI desktop app, in its
-place: that one starts the `huntaway` beside it (a Rust release's when packaged with `HUNTAWAY_PACKAGE_DESKTOP=1`).
-It has no tray, menu, badge, notifications or deep links yet, so the Electron app stays the one shipped until it has.
+The Electron app starts its bundled server (a TypeScript release) or connects to a host's URL. Connected to a Rust host,
+it works as a browser does (and gets the React app or, with the cookie, the GPUI build: below). Its bundled server stays
+TypeScript until the release ships `huntaway-desktop` ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)), the GPUI
+desktop app, in its place: that one starts the `huntaway` beside it (a Rust release's when packaged with
+`HUNTAWAY_PACKAGE_DESKTOP=1`). It has no tray, menu, badge, notifications or deep links yet, so the Electron app stays
+the one shipped until it has.
 
 ## The UI: React at `/` until the GPUI UI is done, the GPUI build behind a cookie
 
@@ -101,8 +102,8 @@ The React build is kept for one release as the way back, then removed with the T
 - Linked hosts: a hub's Settings → Hosts shows the host up; the phone app's Tasks tab loads (a paired phone stays
   paired: `Devices` is the same table).
 - The server's log (`<data folder>/server.log`, or `journalctl --user -u <unit>`) has no `ERROR` lines after startup.
-- The UI: `/` draws the GPUI board; Settings → Experiments → *Use the new UI* off gives the React app, on gives the
-  GPUI one again.
+- The UI: `/` draws the React board; Settings → Experiments → *Use the new UI* on gives the GPUI one, off the React
+  one again.
 
 ## What is still different
 
