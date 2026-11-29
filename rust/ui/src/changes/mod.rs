@@ -704,12 +704,9 @@ impl ChangesView {
         }
         if let Some(id) = self.focus_draft.take() {
             match self.drafts.get(&id) {
-                Some(input) => {
-                    let input = input.clone();
-                    cx.defer_in(window, move |_, window, cx| {
-                        input.update(cx, |i, cx| i.focus(window, cx))
-                    });
-                }
+                // In the frame that first shows it, as React's `autoFocus` has it: the mirror's field has the
+                // keyboard as the draft is found.
+                Some(input) => input.update(cx, |i, cx| i.focus(window, cx)),
                 None => self.focus_draft = Some(id),
             }
         }
