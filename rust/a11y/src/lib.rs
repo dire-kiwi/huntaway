@@ -725,6 +725,17 @@ impl Element for Semantic {
     }
 }
 
+thread_local! {
+    /// The frames [`root`] has laid out, recorded or not.
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many frames have been laid out (the one being laid out, from inside one): for what a view notes it drew in a
+/// frame (a dialog over the page) to be read between frames.
+pub fn frame_number() -> u64 {
+    FRAMES.with(Cell::get)
+}
+
 /// The element round a window's view that starts each frame's tree: what's laid out after it in the same frame
 /// (deferred popovers) joins the tree at its top.
 pub fn root(child: impl IntoElement) -> Root {
@@ -757,6 +768,7 @@ impl Element for Root {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
+        FRAMES.with(|f| f.set(f.get() + 1));
         let mut child = self.child.take().expect("laid out once");
         (child.request_layout(window, cx), child)
     }

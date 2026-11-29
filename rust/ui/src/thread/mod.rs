@@ -150,6 +150,8 @@ pub struct ThreadView {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// G3.5: the task's turns, for the user messages' rewind marks.
     turns: rewind::ThreadTurns,
+    /// The thread's own focus, which a click on it (not in a field) takes: keys 1-9 pick in its cards then.
+    keys: gpui::FocusHandle,
     _follow: Vec<gpui::Task<()>>,
 }
 
@@ -222,6 +224,7 @@ impl ThreadView {
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
             turns: Default::default(),
+            keys: cx.focus_handle(),
             _follow: vec![follow, frames],
         }
     }
@@ -788,66 +791,83 @@ impl Render for ThreadView {
             .filter(|_| self.scrollbar);
         let scope = self.cards.frames.clone();
         let full = self.render_full_page(window, cx);
-        root.on_key_down(cx.listener(|v, e: &gpui::KeyDownEvent, window, cx| {
-            // Keys 1-9 pick in the latest card that takes them, unless they're typed in a field.
-            let k = &e.keystroke;
-            if k.modifiers.control || k.modifiers.alt || k.modifiers.platform || e.is_held {
-                return;
-            }
-            if let Some(n) = k.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n))
-                && v.digit(n, window, cx)
-            {
-                cx.stop_propagation();
-            }
-        }))
-        .children(full)
-        .child(
-            scope.wrap(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .child(
-                        list(
-                            state.clone(),
-                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
-                        )
+        root.track_focus(&self.keys)
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|v, _, window, cx| {
+                    // A click on the thread (not one a field in it took) takes the keyboard from elsewhere.
+                    if !v.keys.contains_focused(window, cx) {
+                        window.focus(&v.keys, cx);
+                    }
+                }),
+            )
+            .on_key_down(cx.listener(|v, e: &gpui::KeyDownEvent, window, cx| {
+                // Keys 1-9 pick in the latest card that takes them, unless they're typed in a field.
+                let k = &e.keystroke;
+                if k.modifiers.control
+                    || k.modifiers.alt
+                    || k.modifiers.platform
+                    || e.is_held
+                    || !v.keys.is_focused(window)
+                {
+                    return;
+                }
+                if let Some(n) = k.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n))
+                    && v.digit(n, window, cx)
+                {
+                    cx.stop_propagation();
+                }
+            }))
+            .children(full)
+            .child(
+                scope.wrap(
+                    div()
                         .flex_1()
-                        .h_full()
-                        .a11y(
-                            huntaway_a11y::list_scroller(&state, {
-                                let this = cx.entity().downgrade();
-                                move |_, cx| {
-                                    let _ = this.update(cx, |v, cx| v.near_top(cx));
-                                }
-                            })
-                            .key("scroller")
-                            .attr("data-autoscroll", ""),
-                        ),
-                    )
-                    .when_some(thumb, |d, (top, height)| {
-                        d.child(
-                            div()
-                                .relative()
-                                .flex_none()
-                                .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
-                                .h_full()
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .top(px(top + 2.))
-                                        .left(px(2.))
-                                        .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
-                                        .h(px((height - 4.).max(8.)))
-                                        .rounded_full()
-                                        .bg(theme::scrollbar()),
-                                ),
+                        .min_h_0()
+                        .flex()
+                        .child(
+                            list(
+                                state.clone(),
+                                cx.processor(|this, ix, window, cx| {
+                                    this.render_entry(ix, window, cx)
+                                }),
+                            )
+                            .flex_1()
+                            .h_full()
+                            .a11y(
+                                huntaway_a11y::list_scroller(&state, {
+                                    let this = cx.entity().downgrade();
+                                    move |_, cx| {
+                                        let _ = this.update(cx, |v, cx| v.near_top(cx));
+                                    }
+                                })
+                                .key("scroller")
+                                .attr("data-autoscroll", ""),
+                            ),
                         )
-                    }),
-            ),
-        )
-        .a11y(node)
-        .into_any_element()
+                        .when_some(thumb, |d, (top, height)| {
+                            d.child(
+                                div()
+                                    .relative()
+                                    .flex_none()
+                                    .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH))
+                                    .h_full()
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top(px(top + 2.))
+                                            .left(px(2.))
+                                            .w(px(huntaway_widgets::scroll::SCROLLBAR_WIDTH - 4.))
+                                            .h(px((height - 4.).max(8.)))
+                                            .rounded_full()
+                                            .bg(theme::scrollbar()),
+                                    ),
+                            )
+                        }),
+                ),
+            )
+            .a11y(node)
+            .into_any_element()
     }
 }
 

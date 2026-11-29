@@ -4,7 +4,8 @@
 //! I don't know). Each card's data is read from its request as itemModel.ts reads it.
 
 use gpui::{
-    AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, Styled, Window, div, prelude::*,
+    px,
 };
 use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::Button;
@@ -307,13 +308,13 @@ impl ThreadView {
         };
         let head = header(Icon::MessageCircleQuestion, pending)
             .mb(px(6.))
-            .child(if q.merge {
+            .child(huntaway_a11y::text(if q.merge {
                 "Merge approval"
             } else if pending {
                 "The agent asks"
             } else {
                 "The agent asked"
-            })
+            }))
             .children(pill);
         self.line(20.25);
         let question = t(13.5, 20.25)
@@ -355,6 +356,7 @@ impl ThreadView {
                 TextInput::new(w, cx)
                     .with_style(other_style())
                     .with_placeholder(placeholder)
+                    .with_label("Your own answer")
             });
             let k = key.to_owned();
             div()
@@ -392,15 +394,20 @@ impl ThreadView {
             .flatten()
             .map(|text| given(text).mt(px(8.)));
         let hint = pending.then(|| {
-            t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(if q.merge {
+            t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(huntaway_a11y::text(if q.merge {
                 "Pick one (keys 1\u{2013}2). To ask the agent about the merge first, reply below: you're asked again once it answers."
             } else if !options.is_empty() {
                 "Pick an answer (keys 1\u{2013}9), or reply below in your own words."
             } else {
                 "Reply below to answer it."
-            })
+            }))
         });
         frame(pending)
+            .label(if q.merge {
+                "Merge approval"
+            } else {
+                "Question from the agent"
+            })
             .child(head)
             .child(question)
             .children(list)
@@ -485,15 +492,44 @@ impl ThreadView {
         let task = self.task.as_ref().map(|t| t.id.clone()).unwrap_or_default();
         let request_payload = json!({ "task_id": task, "request_id": format!("legacy:{id_}") });
         let spinner = |on: bool| on.then(|| huntaway_widgets::loading::spinner(12., theme::fg()));
+        let profile_id = self.task.as_ref().map(|t| t.profile_id.clone());
+        let setup_open = self
+            .cards
+            .setup
+            .as_ref()
+            .filter(|(k, _)| k == key)
+            .map(|(_, v)| v.clone());
         let buttons = pending.then(|| {
             let (k1, p1) = (key.to_owned(), request_payload.clone());
             let (k2, p2) = (key.to_owned(), request_payload.clone());
+            let k3 = key.to_owned();
             div()
                 .mt(px(10.))
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(8.))
+                .when_some(profile_id.clone(), |d, pid| {
+                    d.child(
+                        Button::new(id(format!("{key}:setup")))
+                            .small()
+                            .primary()
+                            .disabled(doing.is_some())
+                            .icon(Icon::Settings, 13.)
+                            .label(format!("Set up {label}"))
+                            .on_click(cx.listener(move |v, _, _, cx| {
+                                let (client, host) = (v.client.clone(), v.host.clone());
+                                let pid = pid.clone();
+                                let setup = cx.new(|cx| {
+                                    crate::settings::assistant::GoogleSetup::new(
+                                        client, host, pid, cx,
+                                    )
+                                });
+                                v.cards.setup = Some((k3.clone(), setup));
+                                cx.notify();
+                            })),
+                    )
+                })
                 .child(
                     Button::new(id(format!("{key}:check")))
                         .small()
@@ -535,15 +571,15 @@ impl ThreadView {
                         })),
                 )
         });
-        frame(pending)
+        frame(pending).label(format!("Connect {label}"))
             .child(
                 header(Icon::PlugZap, pending)
                     .mb(px(6.))
-                    .child(if pending {
+                    .child(huntaway_a11y::text(if pending {
                         format!("The assistant asks to connect {label}")
                     } else {
                         format!("The assistant asked to connect {label}")
-                    })
+                    }))
                     .children(pill),
             )
             .child(
@@ -570,7 +606,73 @@ impl ThreadView {
                     ))))
             })
             .children(self.cards.errors.get(key).map(|e| div().mt(px(6.)).child(error_line(e))))
+            .children(setup_open.map(|view| self.setup_dialog(key, &label, pending, request_payload.clone(), view)))
             .into_any_element()
+    }
+
+    /// A connection card's Set up: Settings → Assistant's card for it in a dialog; closed, the card looks again.
+    fn setup_dialog(
+        &mut self,
+        key: &str,
+        label: &str,
+        pending: bool,
+        payload: Value,
+        view: Entity<crate::settings::assistant::GoogleSetup>,
+    ) -> AnyElement {
+        let this = self.entity.clone();
+        let k = key.to_owned();
+        let close = move |_: &mut Window, cx: &mut gpui::App| {
+            let (k, payload) = (k.clone(), payload.clone());
+            let _ = this.update(cx, |v, cx| {
+                v.cards.setup = None;
+                // Whatever was done there is looked at straight away.
+                if pending {
+                    let k2 = k.clone();
+                    v.act(
+                        &k,
+                        "check",
+                        "threads.checkConnection",
+                        payload,
+                        cx,
+                        move |v, answer, _| {
+                            v.cards.checked.insert(k2, answer);
+                        },
+                    );
+                }
+                cx.notify();
+            });
+        };
+        let close = std::rc::Rc::new(close);
+        let (c1, c2) = (close.clone(), close.clone());
+        huntaway_widgets::modal::Modal::new(
+            id(format!("{key}:setup-dialog")),
+            huntaway_a11y::text(format!("Settings \u{2192} Assistant \u{2192} {label}")),
+            move |w, cx| c1(w, cx),
+        )
+        .max_width(576.)
+        .child(view)
+        .child(
+            div()
+                .mt(px(16.))
+                .flex()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    Button::new(id(format!("{key}:open-settings")))
+                        .small()
+                        .ghost()
+                        .label("Open Settings \u{2192} Assistant")
+                        .on_click(|_, _, cx| crate::app::navigate("/settings/assistant", cx)),
+                )
+                .child(
+                    Button::new(id(format!("{key}:setup-done")))
+                        .small()
+                        .primary()
+                        .label("Done")
+                        .on_click(move |_, w, cx| c2(w, cx)),
+                ),
+        )
+        .into_any_element()
     }
 
     // ---------- a quiz question ----------
@@ -954,6 +1056,7 @@ impl ThreadView {
                 })
             });
         frame(pending)
+            .label(format!("Question {number}"))
             .child(head)
             .child(div().when(!pending, |d| d.opacity(0.9)).child(prompt_md))
             .when_some(hint_md, |d, h| {

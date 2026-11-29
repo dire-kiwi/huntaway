@@ -207,7 +207,8 @@ impl Render for TaskPanel {
                     .occlude()
                     .on_mouse_down_out(move |_, _, cx| {
                         let me = this.read(cx);
-                        if me.modal.is_none() {
+                        // A click in a dialog over the page (one of the task's, a page full screen) isn't outside it.
+                        if me.modal.is_none() && !huntaway_widgets::modal::overlay_shown() {
                             me.close(false);
                         }
                     })

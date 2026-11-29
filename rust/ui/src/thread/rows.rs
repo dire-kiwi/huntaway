@@ -185,7 +185,7 @@ impl ThreadView {
                     .hover(|s| s.text_color(theme::muted()))
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
                     .child(icon(ico, 13., theme::faint()))
-                    .child(label.to_owned())
+                    .child(huntaway_a11y::text(label.to_owned()))
                     .child(chevron(12., theme::faint(), open)),
             )
             .when_some(body, |d, body| {
@@ -996,7 +996,7 @@ impl ThreadView {
                     .px(px(20.))
                     .pt(px(24.))
                     .text_color(theme::muted())
-                    .child(why.to_owned()),
+                    .child(huntaway_a11y::text(why.to_owned())),
             )
             .child(
                 t(12., 18.)
@@ -1025,11 +1025,11 @@ impl ThreadView {
                     v.older_failed = false;
                     v.load_older(cx);
                 }))
-                .child(if self.older_failed {
+                .child(huntaway_a11y::text(if self.older_failed {
                     "Couldn't load earlier messages. Try again"
                 } else {
                     "Load earlier messages"
-                })
+                }))
                 .into_any_element()
         };
         t(12., 18.)

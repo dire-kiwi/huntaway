@@ -22,6 +22,11 @@ const STYLE = `
 #huntaway-a11y [data-a11y-scroll] { overflow: hidden auto; scrollbar-width: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
+/* The nodes GPUI draws over a frame (a toolbar on an agent's page, data-over-frames), over the frames' layer. */
+#huntaway-a11y-over { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 2; pointer-events: none; }
+#huntaway-a11y-over * { all: unset; position: absolute; display: block; box-sizing: border-box; pointer-events: auto;
+  color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
+  cursor: inherit; caret-color: transparent; outline: none; }
 /* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
    field. It keeps the keyboard at no size. */
 body > textarea { width: 0 !important; height: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -42,6 +47,11 @@ export function make_mirror(pull, request, draw) {
   const root = doc.createElement("div")
   root.id = "huntaway-a11y"
   doc.body.append(root)
+  // A node GPUI draws over a frame (`data-over-frames`), with what's in it, is in a layer over the frames' (rust/web's
+  // frames.rs), so a check's click there finds it rather than the frame; its events go to the canvas as the rest do.
+  const over = doc.createElement("div")
+  over.id = "huntaway-a11y-over"
+  doc.body.append(over)
 
   const canvas = () => doc.querySelector("body > canvas")
   const ime = () => doc.querySelector("body > textarea")
@@ -57,7 +67,7 @@ export function make_mirror(pull, request, draw) {
   doc.addEventListener("pointerdown", () => (owner = null), true)
 
   const recOf = (t) => {
-    for (let el = t; el && el !== root; el = el.parentNode) {
+    for (let el = t; el && el !== root && el !== over; el = el.parentNode) {
       const r = byEl.get(el)
       if (r) return r
     }
@@ -209,6 +219,31 @@ export function make_mirror(pull, request, draw) {
     r.sy = top
   }
 
+  // A node with `data-frame-slot` (a page shown full screen, in its dialog) holds that frame: its box from the frames'
+  // layer (rust/web's frames.rs, which goes on placing it in page pixels) is moved into the node's element, in a box at
+  // the page's corner, so a check finds the frame inside the dialog. It goes back to the layer with the node.
+  function slot(r) {
+    const id = r.attrs.get("data-frame-slot")
+    if (id === undefined) return unslot(r)
+    if (!r.slot) {
+      r.slot = doc.createElement("div")
+      r.el.append(r.slot)
+    }
+    const css = `left:${-r.x}px;top:${-r.y}px;width:0;height:0;overflow:visible;pointer-events:none`
+    if (r.slot.getAttribute("style") !== css) r.slot.setAttribute("style", css)
+    const clip = doc.querySelector(`[data-frame-id="${CSS.escape(id)}"]`)
+    if (clip && clip.parentNode !== r.slot) {
+      r.slotHome = clip.parentNode
+      r.slot.append(clip)
+    }
+  }
+  function unslot(r) {
+    if (!r.slot) return
+    for (const clip of [...r.slot.children]) r.slotHome?.append(clip)
+    r.slot.remove()
+    r.slot = null
+  }
+
   function update(json) {
     const tree = JSON.parse(json)
     frame = tree.frame
@@ -216,6 +251,7 @@ export function make_mirror(pull, request, draw) {
     const seen = new Set()
     const cursor = new Map() // parent element -> the child last put in it
     const top = { el: root, x: 0, y: 0, sy: 0, text: null }
+    const overTop = { el: over, x: 0, y: 0, sy: 0, text: null }
     for (const n of tree.nodes) {
       let path = n.p
       while (seen.has(path)) path += "'"
@@ -230,7 +266,7 @@ export function make_mirror(pull, request, draw) {
         recs.set(path, r)
       }
       seen.add(path)
-      const parent = n.u >= 0 ? placed[n.u] : top
+      const parent = n.a?.some(([k]) => k === "data-over-frames") ? overTop : n.u >= 0 ? placed[n.u] : top
       apply(r, n, parent)
       const prev = cursor.has(parent.el) ? cursor.get(parent.el) : parent.text
       const want = prev ? prev.nextSibling : parent.el.firstChild
@@ -240,9 +276,11 @@ export function make_mirror(pull, request, draw) {
     }
     for (const [path, r] of recs)
       if (!seen.has(path)) {
+        unslot(r)
         r.el.remove()
         recs.delete(path)
       }
+    for (const r of placed) slot(r)
     root.dataset.frame = String(frame)
     doc.body.dataset.a11y = String(frame)
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
@@ -254,7 +292,7 @@ export function make_mirror(pull, request, draw) {
       owner.el.focus({ preventScroll: true })
       refocusing = false
     } else if (!a || a === doc.body) focusIme()
-    else if (root.contains(a)) {
+    else if (root.contains(a) || over.contains(a)) {
       const r = recOf(a)
       if (!r || (r.field && !r.focused && frame > r.asked)) focusIme()
     }
@@ -291,16 +329,21 @@ export function make_mirror(pull, request, draw) {
     if (!c) return true
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
+  // On both layers.
+  const listen = (type, f, options) => {
+    root.addEventListener(type, f, options)
+    over.addEventListener(type, f, options)
+  }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
-    root.addEventListener(type, (e) => {
+    listen(type, (e) => {
       send(e)
     })
-  root.addEventListener("pointerover", (e) => {
-    if (root.contains(e.relatedTarget)) return
+  listen("pointerover", (e) => {
+    if (root.contains(e.relatedTarget) || over.contains(e.relatedTarget)) return
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))
   })
-  root.addEventListener("mousedown", (e) => e.preventDefault())
-  root.addEventListener("click", (e) => {
+  listen("mousedown", (e) => e.preventDefault())
+  listen("click", (e) => {
     const t = e.target
     const toggles = t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")
     if (!toggles) e.preventDefault()
@@ -324,11 +367,11 @@ export function make_mirror(pull, request, draw) {
       canvas()?.dispatchEvent(new PointerEvent("pointerup", { ...at, buttons: 0 }))
     }
   })
-  root.addEventListener("contextmenu", (e) => {
+  listen("contextmenu", (e) => {
     e.preventDefault()
     send(e)
   })
-  root.addEventListener(
+  listen(
     "wheel",
     (e) => {
       e.preventDefault()
@@ -337,7 +380,7 @@ export function make_mirror(pull, request, draw) {
     { passive: false },
   )
   for (const type of ["dragenter", "dragover", "dragleave", "drop"])
-    root.addEventListener(type, (e) => {
+    listen(type, (e) => {
       if (type === "dragover" || type === "drop") e.preventDefault()
       send(e)
     })
@@ -351,6 +394,6 @@ export function make_mirror(pull, request, draw) {
     const handled = !target.dispatchEvent(new KeyboardEvent(e.type, e))
     if (handled || r?.field) e.preventDefault()
   }
-  root.addEventListener("keydown", keys)
-  root.addEventListener("keyup", keys)
+  listen("keydown", keys)
+  listen("keyup", keys)
 }

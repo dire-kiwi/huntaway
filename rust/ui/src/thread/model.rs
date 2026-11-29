@@ -142,6 +142,8 @@ pub struct PromptData {
     pub mode: Option<String>,
     /// A question prompt's answers, question by question.
     pub answers: Option<Vec<Vec<String>>>,
+    /// Allowed as the user edited its input (a draft mail): `input` is what it ran with.
+    pub edited: bool,
 }
 
 /// A turn's end, as Claude's result message has it.
@@ -533,6 +535,7 @@ fn prompt_data(r: &Value) -> PromptData {
             expires_at: s("expires_at"),
             note: s("note"),
             late: field(md, "late").and_then(Value::as_bool) == Some(true),
+            edited: field(md, "edited").and_then(Value::as_bool) == Some(true),
             feedback: s("feedback"),
             mode: s("mode"),
             answers: field(md, "answers").and_then(Value::as_array).map(|all| {

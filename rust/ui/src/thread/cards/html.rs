@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use base64::Engine as _;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
+use huntaway_a11y::A11yExt as _;
 use huntaway_shared::frame_csp::FRAME_CSP;
 use huntaway_shared::html_render::{
     HTML_RENDER_MAX_HEIGHT, HTML_RENDER_MIN_HEIGHT, HTML_RENDER_THEME, html_render_attachment,
@@ -360,7 +361,8 @@ impl ThreadView {
             .rounded(px(6.))
             .bg(alpha(theme::panel(), 0.9))
             .shadow(theme::shadow_xl(0.25))
-            .when(!toolbar, |d| d.invisible())
+            // Not hovered, it's transparent but there, as React's `opacity-0` toolbar is (a check's click finds it).
+            .when(!toolbar, |d| d.opacity(0.))
             .on_hover(cx.listener(move |v, over: &bool, _, cx| {
                 if let Some(p) = v.cards.pages.pages.get_mut(&k3) {
                     p.toolbar_hovered = *over;
@@ -399,7 +401,9 @@ impl ThreadView {
             .relative()
             .children(bar)
             .child(body)
-            .child(tools)
+            .child(tools.a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("data-over-frames", ""),
+            ))
             .into_any_element()
     }
 
@@ -424,7 +428,12 @@ impl ThreadView {
             .py(px(8.))
             .text_color(theme::muted())
             .child(icon(Icon::Globe, 13., theme::faint()))
-            .child(div().flex_1().truncate().child(title.to_owned()))
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .child(huntaway_a11y::text(title.to_owned())),
+            )
             .child(
                 huntaway_widgets::controls::Button::new(id(format!("page-open:{id_}")))
                     .small()
@@ -498,6 +507,7 @@ impl ThreadView {
     ) -> Option<AnyElement> {
         let (page_id, title, zoom) = self.cards.pages.full.clone()?;
         let page = self.cards.pages.pages.get(&page_id)?.clone();
+        huntaway_widgets::modal::note_overlay();
         let Text::Read(doc, _) = &page.text else {
             return None;
         };
@@ -553,7 +563,10 @@ impl ThreadView {
                     .justify_center()
                     .hover(|s| s.text_color(theme::fg()))
                     .on_click(cx.listener(set_zoom(1.)))
-                    .child(huntaway_a11y::text(format!("{}%", (zoom * 100.).round()))),
+                    .child(huntaway_a11y::text(format!("{}%", (zoom * 100.).round())))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Actual size"),
+                    ),
             )
             .child(
                 IconButton::new("full-zoom-in", Icon::Plus, 13.)
@@ -591,7 +604,11 @@ impl ThreadView {
                 frame(full_id(&page_id), doc)
                     .zoom(zoom)
                     .w_full()
-                    .h(px(height * zoom)),
+                    .h(px(height * zoom))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .attr("data-frame-slot", full_id(&page_id)),
+                    ),
             );
         Some(
             gpui::deferred(
@@ -636,6 +653,12 @@ impl ThreadView {
                                         .child(bar)
                                         .children(asked)
                                         .child(body),
+                                )
+                                // HtmlPageFull: a dialog named by the page, which keeps the task panel's clicks off it.
+                                .a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Dialog)
+                                        .name(title.clone())
+                                        .attr("data-modal", ""),
                                 ),
                         ),
                     ),
