@@ -443,6 +443,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
     let _hosts = server.hosts.start(&server.config, &server.identity, port);
     server.telemetry.set_port(port);
+    // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
+    // runs it starts again are served their servers.
+    huntaway_server::plugins_area::start(&server, &mcp.servers, runs.port.clone()).await;
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {
