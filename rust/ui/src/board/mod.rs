@@ -18,7 +18,7 @@ pub mod lasso;
 pub mod list;
 pub mod toolbar;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
@@ -100,6 +100,11 @@ pub struct TaskBoard {
     /// The search's hits and the Filter menu, which scroll (the mirror's scrollers).
     pub hits_scroll: gpui::ScrollHandle,
     pub filter_scroll: gpui::ScrollHandle,
+    /// The kanban board's sideways scroller, and each column's list of cards: the mirror's scrollers follow them.
+    pub kanban_scroll: gpui::ScrollHandle,
+    /// The narrow layout's column whose tab the tabs were last scrolled to (`scrollIntoView` as the column changes).
+    pub tabs_at: std::cell::Cell<Option<Status>>,
+    pub column_scrolls: std::cell::RefCell<HashMap<Status, gpui::ScrollHandle>>,
     pub to_archived: std::cell::Cell<bool>,
     /// The narrow layout's swipe between columns under way: how far the finger has gone across, and down.
     pub swipe: Option<(f32, f32)>,
@@ -177,6 +182,9 @@ impl TaskBoard {
             list_scroll: gpui::ScrollHandle::new(),
             hits_scroll: gpui::ScrollHandle::new(),
             filter_scroll: gpui::ScrollHandle::new(),
+            kanban_scroll: gpui::ScrollHandle::new(),
+            tabs_at: std::cell::Cell::new(None),
+            column_scrolls: Default::default(),
             to_archived: std::cell::Cell::new(false),
             swipe: None,
             drop_target: None,
@@ -192,6 +200,15 @@ impl TaskBoard {
     }
 
     // ---- what it keeps in the browser ------------------------------------------------------------------------------
+
+    /// Column `s`'s list of cards' scroller.
+    pub fn column_scroll(&self, s: Status) -> gpui::ScrollHandle {
+        self.column_scrolls
+            .borrow_mut()
+            .entry(s)
+            .or_default()
+            .clone()
+    }
 
     pub fn view(&self, cx: &App) -> View {
         View::parse(BOARD_VIEW.get(&self.app.read(cx).store).as_deref())
@@ -1238,11 +1255,11 @@ impl TaskBoard {
                         .min_w_0()
                         .truncate()
                         .text_color(theme::faint())
-                        .child(if n == 0 {
+                        .child(huntaway_a11y::text(if n == 0 {
                             format!("{hosts}No projects yet")
                         } else {
                             format!("{hosts}{n} project{}", if n == 1 { "" } else { "s" })
-                        })
+                        }))
                         .into_any_element(),
                 )
             }
@@ -1288,6 +1305,9 @@ impl TaskBoard {
             || matches!(&self.kind, BoardKind::Profile { name, .. }
                 if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some());
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Banner,
+            )))
             .flex()
             .flex_none()
             .items_center()

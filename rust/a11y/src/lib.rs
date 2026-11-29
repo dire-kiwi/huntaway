@@ -607,6 +607,16 @@ impl Element for Marker {
         }
         match self.node.take() {
             Some(node) => {
+                // In a scrolling element the marker (absolute, inset 0) scrolls with the content: the element's own
+                // box is where it would be unscrolled, and nothing of it is masked by its own clip.
+                let bounds = match &node.scroll_handle {
+                    Some(h) => {
+                        let mut b = bounds;
+                        b.origin -= h.offset();
+                        b
+                    }
+                    None => bounds,
+                };
                 let at = push(node, bounds, window);
                 TREE.with(|t| t.borrow_mut().opened.push(at));
             }

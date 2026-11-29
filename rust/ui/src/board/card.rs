@@ -1124,6 +1124,12 @@ fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
     let (view, id) = (env.view.clone(), t.id.clone());
     div()
         .id(SharedString::from(format!("move-{}", t.id)))
+        .child(huntaway_a11y::open(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .name(format!("Move {} to…", t.title))
+                .title("Move to…")
+                .attr("aria-haspopup", "menu"),
+        ))
         .flex()
         .flex_none()
         .items_center()

@@ -46,6 +46,33 @@ pub fn nav_item(
     narrow: bool,
     right: Option<AnyElement>,
 ) -> gpui::Stateful<Div> {
+    nav_item_titled(id, icon, label, active, current, narrow, right, None, None)
+}
+
+/// [`nav_item`] with its `title` (its tooltip, and the mirror's) and, for a row that shows or leaves out the rows under
+/// it, whether it's `expanded`.
+#[allow(clippy::too_many_arguments)]
+pub fn nav_item_titled(
+    id: impl Into<SharedString>,
+    icon: impl IntoElement,
+    label: impl NavLabel,
+    active: bool,
+    current: bool,
+    narrow: bool,
+    right: Option<AnyElement>,
+    title: Option<String>,
+    expanded: Option<bool>,
+) -> gpui::Stateful<Div> {
+    let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button).pressed(active);
+    if current {
+        node = node.attr("aria-current", "true");
+    }
+    if let Some(t) = &title {
+        node = node.title(t.clone());
+    }
+    if let Some(e) = expanded {
+        node = node.expanded(e);
+    }
     div()
         .id(gpui::ElementId::Name(id.into()))
         .relative()
@@ -88,9 +115,8 @@ pub fn nav_item(
                     .bg(theme::accent()),
             )
         })
-        .child(huntaway_a11y::open(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).pressed(active),
-        ))
+        .child(huntaway_a11y::open(node))
+        .when_some(title, |d, t| d.tooltip(huntaway_widgets::tooltip::text(t)))
         .child(div().flex_none().flex().child(icon))
         .child(
             div()
@@ -221,13 +247,14 @@ pub fn profile_avatar(name: &str, muted: bool, size: f32, text_size: f32) -> Div
         .text_size(px(text_size))
         .line_height(px(text_size * 1.5))
         .font_weight(FontWeight::BOLD)
-        .child(
-            name.chars()
-                .next()
-                .unwrap_or('?')
-                .to_uppercase()
-                .to_string(),
-        )
+        .child({
+            // Upper-cased as React's CSS does it: its text is the name's first letter as it is.
+            let first = name.chars().next().unwrap_or('?');
+            huntaway_a11y::A11yExt::a11y(
+                first.to_uppercase().to_string(),
+                huntaway_a11y::text_node(first.to_string()),
+            )
+        })
 }
 
 /// A strip's name written down it, as `writing-mode: vertical-rl` (12.5px on 18.75): an SVG of the turned word

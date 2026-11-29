@@ -312,7 +312,8 @@ pub fn list_view(
                     .attr("id", "archived-tasks"),
             )
     });
-    let to = sections.len();
+    // The list's first child is its mirror node's marker.
+    let to = sections.len() + 1;
     if b.to_archived.take() {
         b.list_scroll.scroll_to_top_of_item(to);
     }
@@ -322,6 +323,11 @@ pub fn list_view(
         .min_h_0()
         .overflow_y_scroll()
         .track_scroll(&b.list_scroll)
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic)
+                .attr("class", "overflow-y-auto")
+                .scroll_handle(&b.list_scroll),
+        ))
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {
@@ -335,4 +341,5 @@ pub fn list_view(
         .p(px(if env.narrow { 12. } else { 24. }))
         .children(sections.into_iter().map(|s| div().flex_none().child(s)))
         .children(archived.map(|a| div().flex_none().child(a)))
+        .child(huntaway_a11y::close_scroller())
 }
