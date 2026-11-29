@@ -2874,6 +2874,7 @@ dependencies = [
  "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
