@@ -819,6 +819,10 @@ impl Render for TaskView {
         // The opening tab is picked when the task opens, or once it's found.
         if self.shown_for != (self.task_id.clone(), true) {
             self.shown_for = (self.task_id.clone(), true);
+            // Another task's header: what was measured of the last one's doesn't count for its controls' fit.
+            self.title_box = Measured::default();
+            self.row_box = Measured::default();
+            self.controls_box = Measured::default();
             self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
             if let Some(tab) = self.open_tab.take() {
                 self.select_tab(tab, cx);
