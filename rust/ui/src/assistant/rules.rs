@@ -120,9 +120,12 @@ pub fn expiry_text(minutes: i64) -> String {
     format!("Prompts from routines are denied after {n} unanswered.")
 }
 
+/// What asks the user to confirm a question.
+type Confirm = Rc<dyn Fn(&str) -> bool>;
+
 thread_local! {
     /// How the platform asks the user to confirm (rust/web: the browser's `confirm`); none goes ahead.
-    static CONFIRM: RefCell<Option<Rc<dyn Fn(&str) -> bool>>> = const { RefCell::new(None) };
+    static CONFIRM: RefCell<Option<Confirm>> = const { RefCell::new(None) };
 }
 
 /// Sets how the board asks to confirm something (`window.confirm` on the web).
