@@ -42,6 +42,8 @@
 // B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
 // scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page); and `steps`, ui-check.mjs's steps
 // (click, type, press…) run on the React page only, after opening its path, and `seed`, the script that made its data.
+// `${NAME}` in a screen's path (or a query value) is the env file's `export NAME=…`: what a seed script made (a subject's
+// id, ui-seed-learning.sh's HUNTAWAY_TEST_SUBJECT).
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
 // replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
@@ -550,13 +552,32 @@ function loadScreens(o) {
     if (names.has(s.name)) throw new Error(`${o.cases}: two screens named ${s.name}`)
     names.add(s.name)
     if (typeof s.threshold !== "number") throw new Error(`${o.cases}: ${s.name} has no threshold`)
-    s.path ??= "/"
+    s.path = withEnv(s.path ?? "/", o.env)
+    if (s.query) s.query = Object.fromEntries(Object.entries(s.query).map(([k, v]) => [k, withEnv(String(v), o.env)]))
     s.size ??= "1600x900"
     s.scale ??= 1
     s.backend ??= o.backend
     s.out = path.join(o.out, s.name)
   }
   return screens.filter((s) => !o.only || o.only.test(s.name))
+}
+
+/**
+ * A screen's path (or query value) with `${NAME}` put in from the env file's `export NAME=…` lines: what a seed script
+ * made has ids of its own (G4.3's subject: `/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}`).
+ */
+function withEnv(text, where) {
+  if (!text.includes("${") || !where) return text
+  const file = fs.statSync(where).isDirectory() ? path.join(where, "env") : where
+  const vars = {}
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    const m = line.match(/^\s*(?:export\s+)?(\w+)=(.*)$/)
+    if (m) vars[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, "$2")
+  }
+  return text.replace(/\$\{(\w+)\}/g, (_, k) => {
+    if (vars[k] === undefined) throw new Error(`${file} has no ${k} (run the screen's seed script on that server)`)
+    return vars[k]
+  })
 }
 
 const fixed = (n) => `${n.toFixed(2)}%`

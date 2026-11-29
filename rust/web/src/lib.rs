@@ -36,6 +36,7 @@
 mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
+mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
 mod push; // R7.11: notifications and Web Push
 mod router;
@@ -198,6 +199,7 @@ pub fn start() {
         .with_assets(Assets)
         .run(move |cx| {
             install_frames(cx);
+            mermaid::install(); // G4.3
             huntaway_ui::push::set_host(cx, push::host(&store)); // R7.11 hook
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);

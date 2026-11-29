@@ -445,6 +445,12 @@ from a card's model badge: it goes with the board's fanout, G2.3's rest) ([02-ui
 Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `--seed --demo` server with
 `tests/parity/ui-seed-code.sh` run on it) measure 0.75 % to 3.38 %, under the 4 % of the row.
 
+In HE-141, G4.3 is built ([02-ui.md](02-ui.md#as-built-learning-and-the-code-editor-g43)): the Learn pages, New
+subject, a subject's page with its column and its guide as a tab, the guide's pages with their questions, answers and
+Mermaid diagrams, and huntaway-editor's `CodeEditor` with its language server client in place of Monaco; a quiz card's
+code box indents with Tab. Its eight screens (`learn.*`, [03-testing.md](03-testing.md#learning-and-the-code-editor))
+measure 0.47 % to 1.83 %, under the 3 % and 4 % of the row. Left of its row: what 02-ui.md lists as not built.
+
 ## G5: settings
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
