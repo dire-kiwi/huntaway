@@ -464,6 +464,7 @@ and on the Rust host (the same to 0.03 %):
 | `rewind.note` (the note over the composer, the rewound mark) | 1.38–1.39 % | 1.8 % | 0.22 % | 0.4 % |
 | `rewind.picker` (`/rewind`'s list) | 1.12 % | 1.5 % | 0.16 % | 0.3 % |
 | `rewind.dialog` (the newest message picked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `rewind.mark` (a user message's mark in the thread, hovered and clicked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
 | `review.context` (the context dialog) | 1.69 % | 2.1 % | 0.03 % | 0.15 % |
 
 The thread's rows behind the summary bar are masked (`[data-autoscroll]`): the GPUI thread keeps room for its scrollbar

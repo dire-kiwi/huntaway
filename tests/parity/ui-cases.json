@@ -1567,6 +1567,39 @@
       "why": "G3.5: the newest message picked from `/rewind`'s list (Enter): Rewind to before turn 2, the conversation's checkbox on. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
     },
     {
+      "name": "rewind.mark",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "move": [950, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "move": [887, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": [887, 478]
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "threshold": 1.7,
+      "outside": 0.2,
+      "why": "G3.5: the rewind mark beside a user message in the thread (shown under the pointer, ItemList.tsx's RewindMark), clicked: the dialog for its turn. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
       "name": "review.context",
       "path": "/profile/test?task=TES-4",
       "seed": "tests/parity/ui-seed-review.sh",

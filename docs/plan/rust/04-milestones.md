@@ -435,7 +435,7 @@ recording by hand). Left of its row: `/rewind` (G3.5), the background banner and
 or ACP config's own models, and the composer's `tests/ui` files.
 G3.5, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-review-rewinding-and-the-context-g35)): `huntaway_ui::review`,
 the Review tab, the summaries over the composer, the context pill, rewinding from the thread and `/rewind` (the documents
-part is R7.2's, above), compared on ten screens on a TS host and the Rust host, all under 2.1 %
+part is R7.2's, above), compared on eleven screens on a TS host and the Rust host, all under 2.1 %
 ([03-testing.md](03-testing.md#the-review-rewinding-and-the-context)); a rewind done on the GPUI page left the same
 checkpoints and thread as one on the React page. Left of its row: the review thread's own view, `ReviewVerdict`, and
 the HTML page's frame and Mermaid in a document (G0.3/G3.3, G4.3).
