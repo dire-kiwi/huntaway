@@ -40,24 +40,44 @@ impl Hubs {
 
     /// The hubs this host is connected to now, which said hello.
     pub fn connected(&self) -> Vec<Hub> {
-        self.hubs.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+        self.hubs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect()
     }
 
     /// Dials every hub in `urls` with `hub_token`, now that the server listens at `local` (`http://host:port`): the
     /// tasks end when the returned handles are dropped.
-    pub fn start(self: &Arc<Self>, local: &str, urls: &[String], hub_token: Option<&str>) -> Vec<Task> {
+    pub fn start(
+        self: &Arc<Self>,
+        local: &str,
+        urls: &[String],
+        hub_token: Option<&str>,
+    ) -> Vec<Task> {
         self.conns.listening(local);
         let Some(token) = hub_token else {
             if !urls.is_empty() {
-                tracing::warn!(module = "hosts", "--hub is given without --hub-token: not dialling in");
+                tracing::warn!(
+                    module = "hosts",
+                    "--hub is given without --hub-token: not dialling in"
+                );
             }
             return vec![];
         };
         urls.iter()
             .map(|url| {
                 let me = self.clone();
-                let (local, url, token) = (local.to_owned(), url.trim_end_matches('/').to_owned(), token.to_owned());
-                Task(tokio::spawn(async move { me.dial_loop(local, url, token).await }).abort_handle())
+                let (local, url, token) = (
+                    local.to_owned(),
+                    url.trim_end_matches('/').to_owned(),
+                    token.to_owned(),
+                );
+                Task(
+                    tokio::spawn(async move { me.dial_loop(local, url, token).await })
+                        .abort_handle(),
+                )
             })
             .collect()
     }
@@ -69,23 +89,36 @@ impl Hubs {
             if let Err(why) = self.attempt(&local, &url, &token).await {
                 tracing::info!(module = "hosts", "hub {url}: {why}");
             }
-            backoff = if started.elapsed() >= LASTED { Duration::from_secs(1) } else { (backoff * 2).min(Duration::from_secs(30)) };
+            backoff = if started.elapsed() >= LASTED {
+                Duration::from_secs(1)
+            } else {
+                (backoff * 2).min(Duration::from_secs(30))
+            };
             tokio::time::sleep(backoff).await;
         }
     }
 
     /// One connection to the hub at `url`, until it ends.
     async fn attempt(&self, local: &str, url: &str, token: &str) -> Result<(), String> {
-        let end = dial(&ws_url(url, "/api/rpc"), &[]).await.map_err(|_| "can't reach it".to_owned())?;
+        let end = dial(&ws_url(url, "/api/rpc"), &[])
+            .await
+            .map_err(|_| "can't reach it".to_owned())?;
         let client = Arc::new(PeerClient::over(end, token));
         let mine = (self.conns.parts.hello)();
-        let theirs = tokio::time::timeout(Duration::from_secs(10), client.call::<_, LinkHello>("link.hello", &mine))
-            .await
-            .map_err(|_| "no answer".to_owned())?;
+        let theirs = tokio::time::timeout(
+            Duration::from_secs(10),
+            client.call::<_, LinkHello>("link.hello", &mine),
+        )
+        .await
+        .map_err(|_| "no answer".to_owned())?;
         let theirs = match theirs {
             Ok(h) => h,
             Err(e) if e.tag() == Some("LinkRefused") => {
-                tracing::warn!(module = "hosts", "hub {url} refused this host: {}", e.reason());
+                tracing::warn!(
+                    module = "hosts",
+                    "hub {url} refused this host: {}",
+                    e.reason()
+                );
                 return Ok(());
             }
             Err(_) => return Err("can't reach it".into()),
@@ -98,9 +131,18 @@ impl Hubs {
                 client: client.clone(),
             },
         );
-        tracing::info!(module = "hosts", "dialled in to hub {} at {url}", theirs.name);
-        let result = self.attached(local, url, token, &theirs, &mine, &client).await;
-        self.hubs.lock().unwrap_or_else(|e| e.into_inner()).remove(url);
+        tracing::info!(
+            module = "hosts",
+            "dialled in to hub {} at {url}",
+            theirs.name
+        );
+        let result = self
+            .attached(local, url, token, &theirs, &mine, &client)
+            .await;
+        self.hubs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(url);
         client.close().await;
         result
     }
@@ -125,7 +167,10 @@ impl Hubs {
             })
         };
         let _via_hub = Task(via_hub.abort_handle());
-        let mut requests = client.stream("link.attach", mine).await.map_err(|e| e.reason())?;
+        let mut requests = client
+            .stream("link.attach", mine)
+            .await
+            .map_err(|e| e.reason())?;
         let mut answers = Vec::new();
         let ended = loop {
             tokio::select! {
@@ -155,16 +200,33 @@ impl Hubs {
 }
 
 /// One socket the hub asked for, piped until either end closes.
-async fn answer(conns: &Connections, local: &str, url: &str, token: &str, hub: &str, request: OpenStream) {
+async fn answer(
+    conns: &Connections,
+    local: &str,
+    url: &str,
+    token: &str,
+    hub: &str,
+    request: OpenStream,
+) {
     if !stream_path(&request.path) {
         return;
     }
     let sealed = seal::seal(&conns.parts.token, &request.session);
-    let Ok(here) = dial(&ws_url(local, &request.path), &[(LINK_HEADER, hub), (SESSION_HEADER, &sealed)]).await else {
+    let Ok(here) = dial(
+        &ws_url(local, &request.path),
+        &[(LINK_HEADER, hub), (SESSION_HEADER, &sealed)],
+    )
+    .await
+    else {
         return;
     };
     let bearer = format!("Bearer {token}");
-    let Ok(there) = dial(&ws_url(url, &format!("/api/link/stream/{}", request.id)), &[("authorization", &bearer)]).await else {
+    let Ok(there) = dial(
+        &ws_url(url, &format!("/api/link/stream/{}", request.id)),
+        &[("authorization", &bearer)],
+    )
+    .await
+    else {
         return;
     };
     let split = speaks_rpc(&request.path).then_some(SPLIT_AT);

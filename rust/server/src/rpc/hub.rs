@@ -6,8 +6,8 @@ use huntaway_hosts::links::Change;
 use huntaway_hosts::relay::RelayedFor;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::hub::{
-    HostsAdd, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay, HostsOpenRelayPayloadAsKind, HostsOpenRelaySuccess,
-    HostsRemove, HostsUpdate, HostsWatch,
+    HostsAdd, HostsDiscover, HostsJoin, HostsList, HostsOpenRelay, HostsOpenRelayPayloadAsKind,
+    HostsOpenRelaySuccess, HostsRemove, HostsUpdate, HostsWatch,
 };
 use huntaway_protocol::session::SessionKind;
 use tokio::sync::mpsc;
@@ -36,8 +36,12 @@ pub fn register(r: &mut Registry) {
             Err(e) => fail(e),
         }
     });
-    r.method::<HostsJoin, _, _>(|call, p| async move { success(call.server.hosts.links.join(&p.url)) });
-    r.method::<HostsDiscover, _, _>(|call, ()| async move { success(call.server.hosts.discovery.discover().await) });
+    r.method::<HostsJoin, _, _>(
+        |call, p| async move { success(call.server.hosts.links.join(&p.url)) },
+    );
+    r.method::<HostsDiscover, _, _>(|call, ()| async move {
+        success(call.server.hosts.discovery.discover().await)
+    });
     r.method::<HostsUpdate, _, _>(|call, p| async move {
         let change = Change {
             name: p.name,
@@ -62,11 +66,20 @@ pub fn register(r: &mut Registry) {
                 HostsOpenRelayPayloadAsKind::Board => SessionKind::Board,
                 HostsOpenRelayPayloadAsKind::Device => SessionKind::Device,
             },
-            scopes: a.scopes.into_iter().map(huntaway_hosts::seal::scope_of).collect(),
+            scopes: a
+                .scopes
+                .into_iter()
+                .map(huntaway_hosts::seal::scope_of)
+                .collect(),
             device_id: a.device_id,
         });
         let path = p.path.as_deref().unwrap_or("/api/rpc");
-        match call.server.hosts.relay.open(session, &p.host_id, path, relayed.as_ref()) {
+        match call
+            .server
+            .hosts
+            .relay
+            .open(session, &p.host_id, path, relayed.as_ref())
+        {
             Ok(ticket) => success(HostsOpenRelaySuccess { ticket }),
             Err(e) => fail(e),
         }

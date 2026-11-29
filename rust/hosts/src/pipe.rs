@@ -154,10 +154,9 @@ pub fn split_frame(frame: Frame, max: usize) -> Vec<Frame> {
             parts.push(Frame::Text(t[start..].to_owned()));
             parts
         }
-        Frame::Binary(b) if b.len() > max => b
-            .chunks(max)
-            .map(|c| Frame::Binary(c.to_vec()))
-            .collect(),
+        Frame::Binary(b) if b.len() > max => {
+            b.chunks(max).map(|c| Frame::Binary(c.to_vec())).collect()
+        }
         other => vec![other],
     }
 }
@@ -171,8 +170,14 @@ pub struct PipeOptions {
 /// Pipes `a` and `b` until either closes (or fails): each side's frames go to the other, in order, a close's code and
 /// reason passed on. Frames into `a` are cut as `options` say.
 pub async fn pipe(a: End, b: End, options: PipeOptions) {
-    let End { tx: mut a_tx, rx: mut a_rx } = a;
-    let End { tx: mut b_tx, rx: mut b_rx } = b;
+    let End {
+        tx: mut a_tx,
+        rx: mut a_rx,
+    } = a;
+    let End {
+        tx: mut b_tx,
+        rx: mut b_rx,
+    } = b;
     let a_to_b = async {
         while let Some(frame) = a_rx.next().await {
             let Ok(frame) = frame else {
@@ -232,10 +237,17 @@ mod tests {
                 Frame::Text("d".into())
             ]
         );
-        assert_eq!(split_frame(Frame::Text("abc".into()), 3), vec![Frame::Text("abc".into())]);
+        assert_eq!(
+            split_frame(Frame::Text("abc".into()), 3),
+            vec![Frame::Text("abc".into())]
+        );
         assert_eq!(
             split_frame(Frame::Binary(vec![1, 2, 3, 4, 5]), 2),
-            vec![Frame::Binary(vec![1, 2]), Frame::Binary(vec![3, 4]), Frame::Binary(vec![5])]
+            vec![
+                Frame::Binary(vec![1, 2]),
+                Frame::Binary(vec![3, 4]),
+                Frame::Binary(vec![5])
+            ]
         );
     }
 

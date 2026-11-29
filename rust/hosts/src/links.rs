@@ -23,7 +23,8 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A link as the directory shows it: its row, and what the live connection says (never its token or SSH details).
 pub fn link_entry(row: &LinkRow, view: Option<&LinkView>) -> Host {
     let hello = view.and_then(|v| v.hello.as_ref());
-    let live = view.is_some_and(|v| matches!(v.status, LinkStatus::Connected | LinkStatus::NeedsUpdate));
+    let live =
+        view.is_some_and(|v| matches!(v.status, LinkStatus::Connected | LinkStatus::NeedsUpdate));
     let via = view.and_then(|v| v.via);
     let mode = match (live, via) {
         (true, Some(Via::DialIn)) => "inbound".to_owned(),
@@ -46,19 +47,51 @@ pub fn link_entry(row: &LinkRow, view: Option<&LinkView>) -> Host {
             Some(ssh) => Some(format!("ssh://{}", ssh.target)),
             None => row.url.clone(),
         },
-        version: if live { hello.map(|h| h.version.clone()) } else { None },
-        protocol: if live { hello.map(|h| h.protocol) } else { None },
-        capabilities: if live { hello.map(|h| h.capabilities.clone()).unwrap_or_default() } else { vec![] },
-        commit: if live { hello.and_then(|h| h.commit.clone()) } else { None },
-        updates_from: if live { hello.and_then(|h| h.updates_from.map(|u| u.as_str().to_owned())) } else { None },
+        version: if live {
+            hello.map(|h| h.version.clone())
+        } else {
+            None
+        },
+        protocol: if live {
+            hello.map(|h| h.protocol)
+        } else {
+            None
+        },
+        capabilities: if live {
+            hello.map(|h| h.capabilities.clone()).unwrap_or_default()
+        } else {
+            vec![]
+        },
+        commit: if live {
+            hello.and_then(|h| h.commit.clone())
+        } else {
+            None
+        },
+        updates_from: if live {
+            hello.and_then(|h| h.updates_from.map(|u| u.as_str().to_owned()))
+        } else {
+            None
+        },
         last_seen: row.last_seen.clone(),
-        last_message_at: if live { view.and_then(|v| v.last_message_at.clone()) } else { None },
+        last_message_at: if live {
+            view.and_then(|v| v.last_message_at.clone())
+        } else {
+            None
+        },
         uplink: row.uplink,
         // The switch is for links whose other end this host lets in: one it dials, or one that dials in.
-        mesh: matches!(row.mode, LinkMode::Outbound | LinkMode::Ssh | LinkMode::Inbound).then_some(row.mesh),
+        mesh: matches!(
+            row.mode,
+            LinkMode::Outbound | LinkMode::Ssh | LinkMode::Inbound
+        )
+        .then_some(row.mesh),
         through: None,
         route: None,
-        role: if live { hello.and_then(|h| h.role.map(|r| r.as_str().to_owned())) } else { None },
+        role: if live {
+            hello.and_then(|h| h.role.map(|r| r.as_str().to_owned()))
+        } else {
+            None
+        },
         status: Some(status.as_str().to_owned()),
         status_reason: Some(view.and_then(|v| v.reason.clone())),
     }
@@ -74,8 +107,14 @@ pub fn hello_of(info: &HostInfo) -> LinkHello {
         capabilities: info.capabilities.clone(),
         commit: info.commit.clone(),
         agents: info.agents,
-        updates_from: info.updates_from.as_deref().and_then(|u| serde_json::from_value(serde_json::Value::String(u.into())).ok()),
-        role: info.role.as_deref().and_then(|r| serde_json::from_value(serde_json::Value::String(r.into())).ok()),
+        updates_from: info
+            .updates_from
+            .as_deref()
+            .and_then(|u| serde_json::from_value(serde_json::Value::String(u.into())).ok()),
+        role: info
+            .role
+            .as_deref()
+            .and_then(|r| serde_json::from_value(serde_json::Value::String(r.into())).ok()),
     }
 }
 
@@ -113,7 +152,12 @@ impl Links {
     pub fn list(&self) -> Vec<Host> {
         let views = self.conns.views();
         let mut out = vec![(self.local)()];
-        out.extend(self.conns.rows().iter().map(|row| link_entry(row, views.get(&row.id))));
+        out.extend(
+            self.conns
+                .rows()
+                .iter()
+                .map(|row| link_entry(row, views.get(&row.id))),
+        );
         out
     }
 
@@ -149,9 +193,18 @@ impl Links {
     pub async fn add(&self, given: &str, token_given: &str) -> Result<Host, RpcError> {
         let url = given.trim().trim_end_matches('/').to_owned();
         let token = token_given.trim();
-        let scheme = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
-        if !scheme.is_some_and(|rest| rest.chars().next().is_some_and(|c| c != '/' && !c.is_whitespace())) {
-            return Err(RpcError::invalid("url", "enter the host's URL, as http(s)://host:port"));
+        let scheme = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"));
+        if !scheme.is_some_and(|rest| {
+            rest.chars()
+                .next()
+                .is_some_and(|c| c != '/' && !c.is_whitespace())
+        }) {
+            return Err(RpcError::invalid(
+                "url",
+                "enter the host's URL, as http(s)://host:port",
+            ));
         }
         if token.is_empty() {
             return Err(RpcError::invalid("token", "enter the host's board token"));
@@ -211,7 +264,10 @@ impl Links {
         }
         if let Some(mesh) = change.mesh
             && mesh != row.mesh
-            && matches!(row.mode, LinkMode::Outbound | LinkMode::Ssh | LinkMode::Inbound)
+            && matches!(
+                row.mode,
+                LinkMode::Outbound | LinkMode::Ssh | LinkMode::Inbound
+            )
         {
             let _ = db.tx(|tx| repo::set_mesh(tx, id, mesh));
             // Taken as the link connects: one this host dials is dialled again, one that dials in is dropped and dials
@@ -287,9 +343,13 @@ pub async fn probe(url: &str, token: &str) -> Result<HostInfo, RpcError> {
             .send()
             .await
             .map_err(|e| unreachable(format!("Transport error (POST {url}/api/rpc): {e}")))?;
-        let text = response.text().await.map_err(|e| unreachable(e.to_string()))?;
+        let text = response
+            .text()
+            .await
+            .map_err(|e| unreachable(e.to_string()))?;
         for l in text.lines().filter(|l| !l.trim().is_empty()) {
-            let Ok(message) = serde_json::from_str::<huntaway_protocol::envelope::FromServer>(l) else {
+            let Ok(message) = serde_json::from_str::<huntaway_protocol::envelope::FromServer>(l)
+            else {
                 continue;
             };
             let huntaway_protocol::envelope::FromServer::Exit { exit, .. } = message else {
@@ -297,15 +357,21 @@ pub async fn probe(url: &str, token: &str) -> Result<HostInfo, RpcError> {
             };
             return match exit {
                 huntaway_protocol::envelope::Exit::Success { value } => {
-                    serde_json::from_value(value.unwrap_or_default()).map_err(|e| unreachable(e.to_string()))
+                    serde_json::from_value(value.unwrap_or_default())
+                        .map_err(|e| unreachable(e.to_string()))
                 }
                 huntaway_protocol::envelope::Exit::Failure { cause } => {
                     let tag = cause.iter().find_map(|c| match c {
-                        huntaway_protocol::envelope::Cause::Fail { error } => error.get("_tag").and_then(|t| t.as_str()).map(str::to_owned),
+                        huntaway_protocol::envelope::Cause::Fail { error } => error
+                            .get("_tag")
+                            .and_then(|t| t.as_str())
+                            .map(str::to_owned),
                         _ => None,
                     });
                     Err(match tag.as_deref() {
-                        Some("Unauthorized") | Some("Forbidden") => RpcError::invalid("token", format!("{url} refused the token")),
+                        Some("Unauthorized") | Some("Forbidden") => {
+                            RpcError::invalid("token", format!("{url} refused the token"))
+                        }
                         _ => unreachable("it failed".into()),
                     })
                 }
@@ -315,7 +381,12 @@ pub async fn probe(url: &str, token: &str) -> Result<HostInfo, RpcError> {
     };
     tokio::time::timeout(PROBE_TIMEOUT, ask)
         .await
-        .unwrap_or_else(|_| Err(RpcError::invalid("url", format!("{url} didn't answer in time"))))
+        .unwrap_or_else(|_| {
+            Err(RpcError::invalid(
+                "url",
+                format!("{url} didn't answer in time"),
+            ))
+        })
 }
 
 #[cfg(test)]

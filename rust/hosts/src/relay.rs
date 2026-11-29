@@ -16,7 +16,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use huntaway_protocol::contracts::{AssertedSession, AssertedSessionKind, ConflictReason, Scope as WireScope};
+use huntaway_protocol::contracts::{
+    AssertedSession, AssertedSessionKind, ConflictReason, Scope as WireScope,
+};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::session::{BOARD_SCOPES, Scope, Session, SessionKind};
 use huntaway_store::rows::link::LinkMode;
@@ -38,8 +40,16 @@ pub fn relayable(path: &str) -> bool {
     let Some(rest) = path.strip_prefix("/api/") else {
         return false;
     };
-    let ticket = |t: &str| !t.is_empty() && t.len() <= 200 && t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-');
-    rest == "rpc" || ["terminal/", "browser/", "lsp/"].iter().any(|p| rest.strip_prefix(p).is_some_and(ticket))
+    let ticket = |t: &str| {
+        !t.is_empty()
+            && t.len() <= 200
+            && t.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    };
+    rest == "rpc"
+        || ["terminal/", "browser/", "lsp/"]
+            .iter()
+            .any(|p| rest.strip_prefix(p).is_some_and(ticket))
 }
 
 #[derive(Clone)]
@@ -84,21 +94,31 @@ pub fn asserted_for(session: &Session, relayed: Option<&RelayedFor>, exp: i64) -
     };
     let who = if session.kind == SessionKind::Device {
         RelayedFor {
-            scopes: relayed.map(|r| r.scopes.clone()).unwrap_or_else(|| own.scopes.clone()),
+            scopes: relayed
+                .map(|r| r.scopes.clone())
+                .unwrap_or_else(|| own.scopes.clone()),
             ..own
         }
     } else {
         relayed.cloned().unwrap_or(own)
     };
     AssertedSession {
-        kind: if who.kind == SessionKind::Link { AssertedSessionKind::Board } else { wire_kind(who.kind) },
+        kind: if who.kind == SessionKind::Link {
+            AssertedSessionKind::Board
+        } else {
+            wire_kind(who.kind)
+        },
         scopes: who
             .scopes
             .iter()
             .filter(|s| **s != Scope::Link && session.has(**s))
             .map(|s| wire_scope(*s))
             .collect(),
-        device_id: if who.kind == SessionKind::Device { who.device_id } else { None },
+        device_id: if who.kind == SessionKind::Device {
+            who.device_id
+        } else {
+            None
+        },
         exp,
     }
 }
@@ -116,9 +136,15 @@ impl Opened {
         match &self.ticket.target {
             Target::Link(host) => {
                 let live = self.conns.live(host)?;
-                self.conns.open(&live, &self.ticket.path, &self.ticket.session).await
+                self.conns
+                    .open(&live, &self.ticket.path, &self.ticket.session)
+                    .await
             }
-            Target::Own { via } => self.conns.self_socket(&self.ticket.path, &self.ticket.session, via).await,
+            Target::Own { via } => {
+                self.conns
+                    .self_socket(&self.ticket.path, &self.ticket.session, via)
+                    .await
+            }
         }
     }
 
@@ -141,7 +167,10 @@ impl Opened {
 
 /// Whether `guard`'s connection is still its link's, and the link still lets it in.
 fn holds(conns: &Connections, guard: &Guard) -> bool {
-    conns.live(&guard.link).is_ok_and(|now| Arc::ptr_eq(&now, &guard.live)) && shared_with(guard.live.via, conns.row(&guard.link).as_ref())
+    conns
+        .live(&guard.link)
+        .is_ok_and(|now| Arc::ptr_eq(&now, &guard.live))
+        && shared_with(guard.live.via, conns.row(&guard.link).as_ref())
 }
 
 pub struct Relay {
@@ -157,7 +186,13 @@ impl Relay {
         }
     }
 
-    fn issue(&self, target: Target, path: &str, session: AssertedSession, guard: Option<Guard>) -> String {
+    fn issue(
+        &self,
+        target: Target,
+        path: &str,
+        session: AssertedSession,
+        guard: Option<Guard>,
+    ) -> String {
         let now = now_ms();
         let ticket = random_hex(32);
         let mut all = self.tickets.lock().unwrap_or_else(|e| e.into_inner());
@@ -184,17 +219,33 @@ impl Relay {
         };
         let live = self.conns.live(via).ok();
         let row = self.conns.row(via);
-        if row.as_ref().is_some_and(|r| r.mode == LinkMode::Inbound) && !live.as_ref().is_some_and(|l| shared_with(l.via, row.as_ref())) {
+        if row.as_ref().is_some_and(|r| r.mode == LinkMode::Inbound)
+            && !live
+                .as_ref()
+                .is_some_and(|l| shared_with(l.via, row.as_ref()))
+        {
             return Err(RpcError::not_found("host", via.clone()));
         }
-        Ok(live.map(|live| Guard { link: via.clone(), live }))
+        Ok(live.map(|live| Guard {
+            link: via.clone(),
+            live,
+        }))
     }
 
     /// `hub.hosts.openRelay`: a ticket to `host`'s `path` for `session` (or, on a neighbour's own connection, for the
     /// client it relays: `as`).
-    pub fn open(&self, session: &Session, host: &str, path: &str, relayed: Option<&RelayedFor>) -> Result<String, RpcError> {
+    pub fn open(
+        &self,
+        session: &Session,
+        host: &str,
+        path: &str,
+        relayed: Option<&RelayedFor>,
+    ) -> Result<String, RpcError> {
         if host == self.conns.parts.host_id {
-            return Err(RpcError::invalid("host_id", "this host is reached directly, not through the relay"));
+            return Err(RpcError::invalid(
+                "host_id",
+                "this host is reached directly, not through the relay",
+            ));
         }
         if !relayable(path) {
             return Err(RpcError::invalid(
@@ -205,7 +256,8 @@ impl Relay {
         if session.kind == SessionKind::Link && relayed.is_none() {
             return Err(RpcError::Conflict {
                 reason: ConflictReason::InUse,
-                detail: "a host's own connection is relayed further only for a client of its own".into(),
+                detail: "a host's own connection is relayed further only for a client of its own"
+                    .into(),
             });
         }
         let asserted = asserted_for(session, relayed, now_ms() + RELAYED.as_millis() as i64);
@@ -219,20 +271,36 @@ impl Relay {
     }
 
     /// `link.ticket`: a ticket to this host's own `path`, for the host that dialled in on RPC connection `over`.
-    pub fn for_dial_in(&self, over: u64, path: &str, session: &AssertedSession) -> Result<String, RpcError> {
+    pub fn for_dial_in(
+        &self,
+        over: u64,
+        path: &str,
+        session: &AssertedSession,
+    ) -> Result<String, RpcError> {
         let name = &self.conns.parts.host_name;
         let refused = |reason: String| RpcError::LinkRefused { reason };
-        let Some(live) = self.conns.dial_in_over(over).filter(|l| l.via == Via::DialIn) else {
+        let Some(live) = self
+            .conns
+            .dial_in_over(over)
+            .filter(|l| l.via == Via::DialIn)
+        else {
             return Err(refused(format!(
                 "{name} gives tickets only to a host that dialled in, on the connection it attached on"
             )));
         };
         let row = self.conns.row(&live.id);
-        if !row.as_ref().is_some_and(|r| r.mode == LinkMode::Inbound && r.mesh) {
-            return Err(refused(format!("{name} doesn't let this host reach it back")));
+        if !row
+            .as_ref()
+            .is_some_and(|r| r.mode == LinkMode::Inbound && r.mesh)
+        {
+            return Err(refused(format!(
+                "{name} doesn't let this host reach it back"
+            )));
         }
         if !stream_path(path) {
-            return Err(refused(format!("{path} isn't something a host is asked for")));
+            return Err(refused(format!(
+                "{path} isn't something a host is asked for"
+            )));
         }
         // What the socket may do is this hub's to say: no more than a board user's scopes, never `link`, and a device's
         // no more than a device's.
@@ -247,23 +315,43 @@ impl Relay {
             .copied()
             .collect::<Vec<WireScope>>();
         let asserted = AssertedSession {
-            kind: if device { AssertedSessionKind::Device } else { AssertedSessionKind::Board },
+            kind: if device {
+                AssertedSessionKind::Device
+            } else {
+                AssertedSessionKind::Board
+            },
             scopes,
-            device_id: if device { session.device_id.clone() } else { None },
+            device_id: if device {
+                session.device_id.clone()
+            } else {
+                None
+            },
             exp: session.exp.min(now_ms() + LINKED.as_millis() as i64),
         };
         let guard = Guard {
             link: live.id.clone(),
             live: live.clone(),
         };
-        Ok(self.issue(Target::Own { via: live.id.clone() }, path, asserted, Some(guard)))
+        Ok(self.issue(
+            Target::Own {
+                via: live.id.clone(),
+            },
+            path,
+            asserted,
+            Some(guard),
+        ))
     }
 
     /// Uses up `ticket`: the socket to open, if the ticket is good (none) and its host still connected
     /// (`HostOffline`).
     pub fn take(&self, ticket: &str) -> Result<Option<Opened>, RpcError> {
         let now = now_ms();
-        let Some(found) = self.tickets.lock().unwrap_or_else(|e| e.into_inner()).remove(ticket) else {
+        let Some(found) = self
+            .tickets
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(ticket)
+        else {
             return Ok(None);
         };
         if found.expires <= now {
@@ -307,7 +395,11 @@ mod tests {
         assert_eq!(a.kind, AssertedSessionKind::Board);
         assert_eq!(a.scopes.len(), 6);
         assert_eq!(a.exp, 5);
-        let link = session(SessionKind::Link, &[Scope::Read, Scope::Operate, Scope::Link], None);
+        let link = session(
+            SessionKind::Link,
+            &[Scope::Read, Scope::Operate, Scope::Link],
+            None,
+        );
         let wider = RelayedFor {
             kind: SessionKind::Board,
             scopes: vec![Scope::Read, Scope::Admin, Scope::Link],
@@ -318,7 +410,13 @@ mod tests {
         assert_eq!(a.scopes, vec![WireScope::Read]);
         // A link's own session with no `as` asserts a board user's, never `link`.
         let a = asserted_for(&link, None, 1);
-        assert_eq!((a.kind, a.scopes.clone()), (AssertedSessionKind::Board, vec![WireScope::Read, WireScope::Operate]));
+        assert_eq!(
+            (a.kind, a.scopes.clone()),
+            (
+                AssertedSessionKind::Board,
+                vec![WireScope::Read, WireScope::Operate]
+            )
+        );
     }
 
     #[test]

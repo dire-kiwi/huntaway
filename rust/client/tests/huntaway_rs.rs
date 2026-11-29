@@ -247,7 +247,11 @@ fn empty_folder(name: &str, token: &str, host_id: &str) -> PathBuf {
     std::fs::create_dir_all(dir.join("ui")).unwrap();
     std::fs::write(dir.join("host_id"), format!("{host_id}\n")).unwrap();
     std::fs::write(dir.join("auth_token"), format!("{token}\n")).unwrap();
-    std::fs::write(dir.join("ui/index.html"), "<!doctype html><title>Huntaway</title>").unwrap();
+    std::fs::write(
+        dir.join("ui/index.html"),
+        "<!doctype html><title>Huntaway</title>",
+    )
+    .unwrap();
     dir
 }
 
@@ -286,18 +290,32 @@ fn follows_a_linked_hosts_board_through_a_huntaway_rs_hubs_relay() {
         },
     );
     let board = c.board().clone();
-    let tasks = until(&mut pool, &board, "the linked host's tasks on the merged board", |b| {
-        (b.loaded && b.hosts.iter().any(|h| h.id == HOST_ID && h.connected) && !b.tasks.is_empty())
+    let tasks = until(
+        &mut pool,
+        &board,
+        "the linked host's tasks on the merged board",
+        |b| {
+            (b.loaded
+                && b.hosts.iter().any(|h| h.id == HOST_ID && h.connected)
+                && !b.tasks.is_empty())
             .then(|| b.tasks.len())
-    });
+        },
+    );
     assert!(tasks > 0);
-    let host_board = c.host_board(HOST_ID).get().expect("the host's board, relayed");
+    let host_board = c
+        .host_board(HOST_ID)
+        .get()
+        .expect("the host's board, relayed");
     assert_eq!(host_board.host_id, HOST_ID);
     // A call to the host goes through the relay, with the session the hub sealed for it.
     let any = host_board.tasks.values().next().unwrap().id.clone();
-    let got = pool.run_until(c.call(HOST_ID, "tasks.get", json!({"id": any}))).unwrap();
+    let got = pool
+        .run_until(c.call(HOST_ID, "tasks.get", json!({"id": any})))
+        .unwrap();
     assert_eq!(got["id"], Value::String(any));
-    let info = pool.run_until(c.call(HOST_ID, "host.info", Value::Null)).unwrap();
+    let info = pool
+        .run_until(c.call(HOST_ID, "host.info", Value::Null))
+        .unwrap();
     assert_eq!(info["host_id"], HOST_ID);
     drop(c);
     drop(hub);

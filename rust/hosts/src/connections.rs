@@ -35,7 +35,7 @@ use huntaway_store::rows::link::{self as repo, LinkMode, LinkRow, NewLink};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 
-use crate::peer::{CallError, Connector, PeerClient, PING};
+use crate::peer::{CallError, Connector, PING, PeerClient};
 use crate::pipe::{self, End, PipeOptions, SPLIT_AT, dial, speaks_rpc, ws_url};
 use crate::seal::{self, now_ms};
 
@@ -80,7 +80,10 @@ enum Opener {
     /// Asked of the host on its attach stream.
     DialIn(Arc<DialIn>),
     /// A ticket of the hub's on the control connection, then its `/api/relay/<ticket>`.
-    ViaHub { url: String, control: Arc<PeerClient> },
+    ViaHub {
+        url: String,
+        control: Arc<PeerClient>,
+    },
 }
 
 /// A host that dialled in (or attached back): its requests for sockets, and why it was dropped.
@@ -144,13 +147,20 @@ pub fn stream_path(path: &str) -> bool {
     let Some(rest) = path.strip_prefix("/api/") else {
         return false;
     };
-    let ticket = |t: &str| !t.is_empty() && t.len() <= 200 && t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-');
+    let ticket = |t: &str| {
+        !t.is_empty()
+            && t.len() <= 200
+            && t.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    };
     rest == "rpc"
         || rest.strip_prefix("terminal/").is_some_and(ticket)
         || rest.strip_prefix("browser/").is_some_and(ticket)
-        || rest
-            .strip_prefix("relay/")
-            .is_some_and(|t| t.len() == 64 && t.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+        || rest.strip_prefix("relay/").is_some_and(|t| {
+            t.len() == 64
+                && t.bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        })
 }
 
 /// `n` random bytes as lower-case hex.
@@ -227,7 +237,10 @@ impl Drop for Registration {
     fn drop(&mut self) {
         if let Some(over) = self.over {
             let mut s = self.conns.state();
-            if s.attached_on.get(&over).is_some_and(|l| Arc::ptr_eq(l, &self.live)) {
+            if s.attached_on
+                .get(&over)
+                .is_some_and(|l| Arc::ptr_eq(l, &self.live))
+            {
                 s.attached_on.remove(&over);
             }
         }
@@ -249,7 +262,9 @@ impl Connections {
     }
 
     fn arc(&self) -> Arc<Connections> {
-        self.me.upgrade().expect("the connections outlive their tasks")
+        self.me
+            .upgrade()
+            .expect("the connections outlive their tasks")
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -265,7 +280,9 @@ impl Connections {
     }
 
     fn name_of(&self, id: &str) -> String {
-        self.row(id).map(|r| r.name).unwrap_or_else(|| id.to_owned())
+        self.row(id)
+            .map(|r| r.name)
+            .unwrap_or_else(|| id.to_owned())
     }
 
     /// `HostOffline` for `id`.
@@ -290,7 +307,11 @@ impl Connections {
     fn set_view(&self, id: &str, change: impl FnOnce(&mut LinkView)) {
         {
             let mut s = self.state();
-            change(s.views.entry(id.to_owned()).or_insert_with(LinkView::initial));
+            change(
+                s.views
+                    .entry(id.to_owned())
+                    .or_insert_with(LinkView::initial),
+            );
         }
         self.bump();
     }
@@ -315,7 +336,10 @@ impl Connections {
     pub fn dial_in_over(&self, over: u64) -> Option<Arc<Live>> {
         let s = self.state();
         let live = s.attached_on.get(&over)?;
-        s.lives.get(&live.id).filter(|l| Arc::ptr_eq(l, live)).cloned()
+        s.lives
+            .get(&live.id)
+            .filter(|l| Arc::ptr_eq(l, live))
+            .cloned()
     }
 
     /// The socket a host opened for request `id`: who is waiting for it, if anyone.
@@ -336,8 +360,13 @@ impl Connections {
         let protocol = hello.protocol;
         self.set_view(id, |v| {
             *v = LinkView {
-                status: if same { LinkStatus::Connected } else { LinkStatus::NeedsUpdate },
-                reason: (!same).then(|| format!("it speaks protocol {protocol}, this hub {PROTOCOL}")),
+                status: if same {
+                    LinkStatus::Connected
+                } else {
+                    LinkStatus::NeedsUpdate
+                },
+                reason: (!same)
+                    .then(|| format!("it speaks protocol {protocol}, this hub {PROTOCOL}")),
                 hello: Some(hello),
                 last_message_at: Some(heard),
                 via: Some(via),
@@ -373,9 +402,16 @@ impl Connections {
         if !was {
             return;
         }
-        let heard = self.state().views.get(&live.id).and_then(|v| v.last_message_at.clone());
+        let heard = self
+            .state()
+            .views
+            .get(&live.id)
+            .and_then(|v| v.last_message_at.clone());
         if let Some(at) = heard {
-            let _ = self.parts.db.tx(|tx| repo::set_last_seen(tx, &live.id, &at));
+            let _ = self
+                .parts
+                .db
+                .tx(|tx| repo::set_last_seen(tx, &live.id, &at));
         }
         self.set_view(&live.id, |v| {
             if v.status != LinkStatus::Refused {
@@ -398,14 +434,23 @@ impl Connections {
     }
 
     /// A socket to `path` on `live`'s host carrying `session` (sealed for the host on the way).
-    pub async fn open(&self, live: &Arc<Live>, path: &str, session: &AssertedSession) -> Result<End, RpcError> {
+    pub async fn open(
+        &self,
+        live: &Arc<Live>,
+        path: &str,
+        session: &AssertedSession,
+    ) -> Result<End, RpcError> {
         match &live.opener {
             Opener::Dialled { url, token } => {
                 let sealed = seal::seal(token, session);
                 let bearer = format!("Bearer {token}");
                 dial(
                     &ws_url(url, path),
-                    &[(LINK_HEADER, &self.parts.host_id), (SESSION_HEADER, &sealed), ("authorization", &bearer)],
+                    &[
+                        (LINK_HEADER, &self.parts.host_id),
+                        (SESSION_HEADER, &sealed),
+                        ("authorization", &bearer),
+                    ],
                 )
                 .await
                 .map_err(|_| self.offline(&live.id))
@@ -437,7 +482,12 @@ impl Connections {
 
     /// A socket to `path` on a host that dialled in: asked for on its attach stream, answered on
     /// `/api/link/stream/<id>`.
-    async fn ask(&self, d: &DialIn, path: &str, session: &AssertedSession) -> Result<End, RpcError> {
+    async fn ask(
+        &self,
+        d: &DialIn,
+        path: &str,
+        session: &AssertedSession,
+    ) -> Result<End, RpcError> {
         if d.dropped.borrow().is_some() {
             return Err(self.offline(&d.id));
         }
@@ -450,7 +500,10 @@ impl Connections {
             session: session.clone(),
         });
         let arrived = match sent {
-            Ok(()) => tokio::time::timeout(STREAM_TIMEOUT, rx).await.ok().and_then(Result::ok),
+            Ok(()) => tokio::time::timeout(STREAM_TIMEOUT, rx)
+                .await
+                .ok()
+                .and_then(Result::ok),
             Err(_) => None,
         };
         self.state().handoffs.remove(&stream_id);
@@ -459,7 +512,12 @@ impl Connections {
 
     /// A socket to this host's own `path` carrying `session`, sealed under its own token, asked for by peer `via`:
     /// what a peer's ticket or request for a socket is answered with. Waits for the listener.
-    pub async fn self_socket(&self, path: &str, session: &AssertedSession, via: &str) -> Result<End, RpcError> {
+    pub async fn self_socket(
+        &self,
+        path: &str,
+        session: &AssertedSession,
+        via: &str,
+    ) -> Result<End, RpcError> {
         let me = self.parts.host_id.clone();
         if !stream_path(path) {
             return Err(self.offline(&me));
@@ -474,15 +532,26 @@ impl Connections {
             return Err(self.offline(&me));
         };
         let sealed = seal::seal(&self.parts.token, session);
-        dial(&ws_url(&at, path), &[(LINK_HEADER, via), (SESSION_HEADER, &sealed)])
-            .await
-            .map_err(|_| self.offline(&me))
+        dial(
+            &ws_url(&at, path),
+            &[(LINK_HEADER, via), (SESSION_HEADER, &sealed)],
+        )
+        .await
+        .map_err(|_| self.offline(&me))
     }
 
     /// Answers a peer's request for a socket: `there` is the peer's end (its `/api/link/stream/<id>`), piped to this
     /// host's own `path` until either closes.
-    pub async fn answer(&self, peer: &str, request: OpenStream, there: impl FnOnce(String) -> Boxed<Result<End, String>>) {
-        let Ok(here) = self.self_socket(&request.path, &request.session, peer).await else {
+    pub async fn answer(
+        &self,
+        peer: &str,
+        request: OpenStream,
+        there: impl FnOnce(String) -> Boxed<Result<End, String>>,
+    ) {
+        let Ok(here) = self
+            .self_socket(&request.path, &request.session, peer)
+            .await
+        else {
             return;
         };
         let Ok(end) = there(format!("/api/link/stream/{}", request.id)).await else {
@@ -551,7 +620,10 @@ impl Connections {
     }
 
     fn assistant_hosts(&self) -> Vec<String> {
-        self.parts.db.read(repo::assistant_hosts).unwrap_or_default()
+        self.parts
+            .db
+            .read(repo::assistant_hosts)
+            .unwrap_or_default()
     }
 
     /// A host that becomes a profile's assistant host is taken only the way it is linked: a dial-in standing in for one
@@ -584,7 +656,11 @@ impl Connections {
                 }
             });
             let came_up = self.attempt(&link).await;
-            backoff = if came_up { Duration::from_secs(1) } else { (backoff * 2).min(Duration::from_secs(30)) };
+            backoff = if came_up {
+                Duration::from_secs(1)
+            } else {
+                (backoff * 2).min(Duration::from_secs(30))
+            };
             tokio::time::sleep(backoff).await;
         }
     }
@@ -613,7 +689,14 @@ impl Connections {
     /// One connection to a host this one dials at `url` with `token`, until it ends: whether it came up.
     async fn dialled(&self, link: &LinkRow, url: &str, token: &str) -> bool {
         let sealed = seal::seal(token, &link_session(now_ms()));
-        let end = dial(&ws_url(url, "/api/rpc"), &[(LINK_HEADER, &self.parts.host_id), (SESSION_HEADER, &sealed)]).await;
+        let end = dial(
+            &ws_url(url, "/api/rpc"),
+            &[
+                (LINK_HEADER, &self.parts.host_id),
+                (SESSION_HEADER, &sealed),
+            ],
+        )
+        .await;
         let client = match end {
             Ok(end) => Arc::new(PeerClient::over(end, token)),
             Err(_) => {
@@ -625,20 +708,29 @@ impl Connections {
             }
         };
         let mine = (self.parts.hello)();
-        let theirs = tokio::time::timeout(HELLO_TIMEOUT, client.call::<_, LinkHello>("link.hello", &mine)).await;
+        let theirs = tokio::time::timeout(
+            HELLO_TIMEOUT,
+            client.call::<_, LinkHello>("link.hello", &mine),
+        )
+        .await;
         let hello = match theirs {
             Ok(Ok(h)) => h,
             failed => {
                 let (refused, reason) = match &failed {
                     Err(_) => (false, "it didn't answer in time".to_owned()),
                     Ok(Err(e)) if e.tag() == Some("LinkRefused") => (true, e.reason()),
-                    Ok(Err(e)) if e.tag() == Some("Unauthorized") => {
-                        (true, "it didn't accept this hub's token for it; link it again".to_owned())
-                    }
+                    Ok(Err(e)) if e.tag() == Some("Unauthorized") => (
+                        true,
+                        "it didn't accept this hub's token for it; link it again".to_owned(),
+                    ),
                     Ok(_) => (false, "can't reach it".to_owned()),
                 };
                 self.set_view(&link.id, |v| {
-                    v.status = if refused { LinkStatus::Refused } else { LinkStatus::Offline };
+                    v.status = if refused {
+                        LinkStatus::Refused
+                    } else {
+                        LinkStatus::Offline
+                    };
                     v.reason = Some(reason);
                 });
                 client.close().await;
@@ -668,16 +760,30 @@ impl Connections {
         // A dialled connection replaces whatever is registered for its host (a dial-in standing in for it).
         let before = self.state().lives.insert(link.id.clone(), live.clone());
         if let Some(before) = before.filter(|b| !Arc::ptr_eq(b, &live)) {
-            Connections::drop_live(&before, &format!("{} dials {} itself again", self.parts.host_name, link.name));
+            Connections::drop_live(
+                &before,
+                &format!("{} dials {} itself again", self.parts.host_name, link.name),
+            );
         }
         let _ticker = self.connected_view(&link.id, &hello, Via::Dialled);
         tracing::info!(module = "hosts", "connected to host {}", link.name);
         // Both ways: the host may ask this one for sockets on this connection (it registers this host as `reverse`).
         let _attach_back = (link.mesh && meshes(&hello)).then(|| {
             let me = self.arc();
-            let (client, mine, url, token, id, name) =
-                (client.clone(), mine.clone(), url.to_owned(), token.to_owned(), link.id.clone(), link.name.clone());
-            Task(tokio::spawn(async move { me.attach_back(client, mine, url, token, id, name).await }).abort_handle())
+            let (client, mine, url, token, id, name) = (
+                client.clone(),
+                mine.clone(),
+                url.to_owned(),
+                token.to_owned(),
+                link.id.clone(),
+                link.name.clone(),
+            );
+            Task(
+                tokio::spawn(
+                    async move { me.attach_back(client, mine, url, token, id, name).await },
+                )
+                .abort_handle(),
+            )
         });
         client.closed().await;
         self.unregister(&live);
@@ -702,7 +808,9 @@ impl Connections {
             match client.stream("link.attach", &mine).await {
                 Ok(mut requests) => {
                     while let Some(Ok(value)) = requests.next().await {
-                        let Ok(request) = serde_json::from_value::<OpenStream>(value) else { continue };
+                        let Ok(request) = serde_json::from_value::<OpenStream>(value) else {
+                            continue;
+                        };
                         let me = self.clone();
                         let (url, token, id) = (url.clone(), token.clone(), id.clone());
                         tokio::spawn(async move {
@@ -716,9 +824,16 @@ impl Connections {
                         });
                     }
                 }
-                Err(e) => tracing::debug!(module = "hosts", "host {name} doesn't reach this host back: {e}"),
+                Err(e) => tracing::debug!(
+                    module = "hosts",
+                    "host {name} doesn't reach this host back: {e}"
+                ),
             }
-            backoff = if started.elapsed() >= LASTED { Duration::from_secs(1) } else { (backoff * 2).min(Duration::from_secs(30)) };
+            backoff = if started.elapsed() >= LASTED {
+                Duration::from_secs(1)
+            } else {
+                (backoff * 2).min(Duration::from_secs(30))
+            };
             tokio::time::sleep(backoff).await;
         }
     }
@@ -726,7 +841,8 @@ impl Connections {
     /// Why a dial-in under `hello`'s id is refused, if it is. One on a dialled connection of that host's own (a session
     /// it sealed with this host's token, naming itself) attaches back (`reverse`).
     fn refusal(&self, hello: &LinkHello, session: &Session) -> Option<String> {
-        let reverse = session.kind == SessionKind::Link && session.via_link.as_deref() == Some(hello.host_id.as_str());
+        let reverse = session.kind == SessionKind::Link
+            && session.via_link.as_deref() == Some(hello.host_id.as_str());
         if session.kind != SessionKind::Link || (session.via_link.is_some() && !reverse) {
             return Some("a host dials in with the hub token".into());
         }
@@ -762,13 +878,22 @@ impl Connections {
     /// A host dialling in (or attaching back), saying `hello`, with `session`: the requests for sockets this host makes of
     /// it, until either end goes. `over` is the RPC connection it came on. Refused as the trust rules say
     /// (`LinkRefused`).
-    pub fn attach(&self, hello: LinkHello, session: &Session, over: Option<u64>) -> Result<Attached, RpcError> {
+    pub fn attach(
+        &self,
+        hello: LinkHello,
+        session: &Session,
+        over: Option<u64>,
+    ) -> Result<Attached, RpcError> {
         let refused = |reason: String| RpcError::LinkRefused { reason };
         if let Some(reason) = self.refusal(&hello, session) {
             return Err(refused(reason));
         }
         let id = hello.host_id.clone();
-        let via = if session.via_link.is_none() { Via::DialIn } else { Via::Reverse };
+        let via = if session.via_link.is_none() {
+            Via::DialIn
+        } else {
+            Via::Reverse
+        };
         let now = now_timestamp();
         let _ = self.parts.db.tx(|tx| {
             repo::upsert(
@@ -776,7 +901,11 @@ impl Connections {
                 &NewLink {
                     id: &id,
                     name: &hello.name,
-                    mode: if via == Via::Reverse { LinkMode::Reverse } else { LinkMode::Inbound },
+                    mode: if via == Via::Reverse {
+                        LinkMode::Reverse
+                    } else {
+                        LinkMode::Inbound
+                    },
                     url: None,
                     token: None,
                     ssh: None,
@@ -799,7 +928,9 @@ impl Connections {
                 let d = d.clone();
                 Box::pin(async move {
                     let me = me.upgrade().ok_or("gone")?;
-                    me.ask(&d, "/api/rpc", &link_session(now_ms())).await.map_err(|e| format!("{e:?}"))
+                    me.ask(&d, "/api/rpc", &link_session(now_ms()))
+                        .await
+                        .map_err(|e| format!("{e:?}"))
                 })
             })
         };
@@ -811,7 +942,8 @@ impl Connections {
             opener: Opener::DialIn(dial_in),
             dropped: watch::channel(None).0,
         });
-        let replaces = |other: Via| via == Via::Reverse && matches!(other, Via::Reverse | Via::DialIn);
+        let replaces =
+            |other: Via| via == Via::Reverse && matches!(other, Via::Reverse | Via::DialIn);
         let old = {
             let mut s = self.state();
             match s.lives.get(&id) {
@@ -824,7 +956,9 @@ impl Connections {
             }
         };
         let Some(old) = old else {
-            return Err(refused(format!("host {id} is already connected to this hub")));
+            return Err(refused(format!(
+                "host {id} is already connected to this hub"
+            )));
         };
         if let Some(old) = old {
             Connections::drop_live(&old, &format!("{} attached back again", hello.name));
@@ -835,7 +969,11 @@ impl Connections {
         self.touch();
         let ticker = self.connected_view(&id, &hello, via);
         if via == Via::Reverse {
-            tracing::info!(module = "hosts", "host {} lets this host reach it back", hello.name);
+            tracing::info!(
+                module = "hosts",
+                "host {} lets this host reach it back",
+                hello.name
+            );
         } else {
             tracing::info!(module = "hosts", "host {} connected in", hello.name);
         }
@@ -853,7 +991,12 @@ impl Connections {
 
     /// The hub at `url` this host dialled in to (`--hub`), which said `hello` and takes `link.ticket`s on `control`:
     /// registered as a `hub` link while the returned guard lasts, if it lets this host reach it back.
-    pub async fn via_hub(&self, url: &str, hello: &LinkHello, control: Arc<PeerClient>) -> Option<Registration> {
+    pub async fn via_hub(
+        &self,
+        url: &str,
+        hello: &LinkHello,
+        control: Arc<PeerClient>,
+    ) -> Option<Registration> {
         let id = hello.host_id.clone();
         if id == self.parts.host_id || !meshes(hello) {
             return None;
@@ -872,7 +1015,13 @@ impl Connections {
         let mut lets = false;
         for _ in 0..21 {
             let asked: Result<serde_json::Value, CallError> = control
-                .call("link.ticket", &Ask { path: "/api/rpc", session: link_session(now_ms()) })
+                .call(
+                    "link.ticket",
+                    &Ask {
+                        path: "/api/rpc",
+                        session: link_session(now_ms()),
+                    },
+                )
                 .await;
             if asked.is_ok() {
                 lets = true;
@@ -881,7 +1030,11 @@ impl Connections {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
         if !lets {
-            tracing::info!(module = "hosts", "hub {} doesn't let this host reach it back", hello.name);
+            tracing::info!(
+                module = "hosts",
+                "hub {} doesn't let this host reach it back",
+                hello.name
+            );
             return None;
         }
         let (dropped, _) = watch::channel(None);
@@ -894,8 +1047,15 @@ impl Connections {
                 let cell = cell.clone();
                 Box::pin(async move {
                     let me = me.upgrade().ok_or("gone")?;
-                    let live = cell.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(Weak::upgrade).ok_or("gone")?;
-                    me.open(&live, "/api/rpc", &link_session(now_ms())).await.map_err(|e| format!("{e:?}"))
+                    let live = cell
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .as_ref()
+                        .and_then(Weak::upgrade)
+                        .ok_or("gone")?;
+                    me.open(&live, "/api/rpc", &link_session(now_ms()))
+                        .await
+                        .map_err(|e| format!("{e:?}"))
                 })
             })
         };
@@ -935,7 +1095,11 @@ impl Connections {
         }
         self.touch();
         let ticker = self.connected_view(&id, hello, Via::Hub);
-        tracing::info!(module = "hosts", "hub {} lets this host reach it back", hello.name);
+        tracing::info!(
+            module = "hosts",
+            "hub {} lets this host reach it back",
+            hello.name
+        );
         Some(Registration {
             conns: self.arc(),
             live,
@@ -985,8 +1149,14 @@ mod tests {
         };
         assert!(shared_with(Via::Dialled, None));
         assert!(shared_with(Via::Reverse, None));
-        assert!(!shared_with(Via::DialIn, Some(&row(LinkMode::Inbound, false))));
-        assert!(shared_with(Via::DialIn, Some(&row(LinkMode::Inbound, true))));
+        assert!(!shared_with(
+            Via::DialIn,
+            Some(&row(LinkMode::Inbound, false))
+        ));
+        assert!(shared_with(
+            Via::DialIn,
+            Some(&row(LinkMode::Inbound, true))
+        ));
         assert!(!shared_with(Via::DialIn, None));
     }
 }

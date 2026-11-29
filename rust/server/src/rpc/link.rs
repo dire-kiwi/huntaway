@@ -21,7 +21,12 @@ pub fn register(r: &mut Registry) {
         let Some(session) = call.session.as_ref() else {
             return fail(RpcError::Unauthorized {});
         };
-        let attached = match call.server.hosts.conns.attach(hello, session, Some(call.connection)) {
+        let attached = match call
+            .server
+            .hosts
+            .conns
+            .attach(hello, session, Some(call.connection))
+        {
             Ok(a) => a,
             Err(e) => return fail(e),
         };
@@ -59,7 +64,8 @@ pub fn register(r: &mut Registry) {
             // The host's registration ends with its stream, before the stream's exit is sent.
             drop(registration);
             if let Some(reason) = reason {
-                let error = serde_json::to_value(RpcError::LinkRefused { reason }).expect("an error encodes");
+                let error = serde_json::to_value(RpcError::LinkRefused { reason })
+                    .expect("an error encodes");
                 let _ = end_tx.send(Exit::Failure {
                     cause: vec![Cause::Fail { error }],
                 });
@@ -69,7 +75,12 @@ pub fn register(r: &mut Registry) {
         Reply::StreamThen(rx, end)
     });
     r.method::<Ticket, _, _>(|call, p| async move {
-        match call.server.hosts.relay.for_dial_in(call.connection, &p.path, &p.session) {
+        match call
+            .server
+            .hosts
+            .relay
+            .for_dial_in(call.connection, &p.path, &p.session)
+        {
             Ok(ticket) => success(TicketSuccess { ticket }),
             Err(e) => fail(e),
         }

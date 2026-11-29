@@ -76,7 +76,10 @@ impl CallError {
                 .map(str::to_owned)
                 .or_else(|| self.tag().map(str::to_owned))
                 .unwrap_or_else(|| e.to_string()),
-            CallError::Died(d) => d.as_str().map(str::to_owned).unwrap_or_else(|| d.to_string()),
+            CallError::Died(d) => d
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| d.to_string()),
             CallError::Interrupted => "interrupted".into(),
             CallError::Disconnected(why) => why.clone(),
             CallError::Decode(why) => why.clone(),
@@ -155,7 +158,12 @@ impl Conn {
             };
             let _ = tx.close().await;
             let _ = closed_tx.send(true);
-            let all: Vec<Waiting> = table.lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, w)| w).collect();
+            let all: Vec<Waiting> = table
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .drain()
+                .map(|(_, w)| w)
+                .collect();
             for w in all {
                 let e = CallError::Disconnected(why.clone());
                 match w {
@@ -168,12 +176,21 @@ impl Conn {
                 }
             }
         });
-        Conn { out, pending, closed, stop }
+        Conn {
+            out,
+            pending,
+            closed,
+            stop,
+        }
     }
 }
 
 /// One message from the server, to whoever waits for it.
-fn take(table: &Mutex<HashMap<i64, Waiting>>, acks: &mpsc::UnboundedSender<String>, message: FromServer) {
+fn take(
+    table: &Mutex<HashMap<i64, Waiting>>,
+    acks: &mpsc::UnboundedSender<String>,
+    message: FromServer,
+) {
     let id_of = |r: &RequestId| match r {
         RequestId::Number(n) => Some(*n),
         RequestId::String(s) => s.parse().ok(),
@@ -191,7 +208,9 @@ fn take(table: &Mutex<HashMap<i64, Waiting>>, acks: &mpsc::UnboundedSender<Strin
         }
         FromServer::Exit { request_id, exit } => {
             let Some(id) = id_of(&request_id) else { return };
-            let Some(w) = table.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { return };
+            let Some(w) = table.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else {
+                return;
+            };
             let result = match exit {
                 Exit::Success { value } => Ok(value.unwrap_or(Value::Null)),
                 Exit::Failure { cause } => Err(CallError::from_cause(&cause)),
@@ -213,7 +232,8 @@ fn take(table: &Mutex<HashMap<i64, Waiting>>, acks: &mpsc::UnboundedSender<Strin
 }
 
 /// Opens a new connection for a [`PeerClient::reopening`].
-pub type Connector = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Result<End, String>> + Send>> + Send + Sync>;
+pub type Connector =
+    Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Result<End, String>> + Send>> + Send + Sync>;
 
 /// A linked host's RPC client.
 pub struct PeerClient {
@@ -242,8 +262,17 @@ impl PeerStream {
 
 impl Drop for PeerStream {
     fn drop(&mut self) {
-        if self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id).is_some() {
-            let _ = self.out.send(format!("{{\"_tag\":\"Interrupt\",\"requestId\":{}}}\n", self.id));
+        if self
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id)
+            .is_some()
+        {
+            let _ = self.out.send(format!(
+                "{{\"_tag\":\"Interrupt\",\"requestId\":{}}}\n",
+                self.id
+            ));
         }
     }
 }
@@ -295,7 +324,15 @@ impl PeerClient {
     }
 
     /// The live connection's sender and table, connecting first if this client reopens.
-    async fn conn(&self) -> Result<(mpsc::UnboundedSender<String>, Arc<Mutex<HashMap<i64, Waiting>>>), CallError> {
+    async fn conn(
+        &self,
+    ) -> Result<
+        (
+            mpsc::UnboundedSender<String>,
+            Arc<Mutex<HashMap<i64, Waiting>>>,
+        ),
+        CallError,
+    > {
         let mut conn = self.conn.lock().await;
         if conn.as_ref().is_some_and(Conn::is_closed) && self.connector.is_some() {
             *conn = None;
@@ -336,32 +373,57 @@ impl PeerClient {
         let (out, pending) = self.conn().await?;
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        pending.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Waiting::Exit(tx));
+        pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Waiting::Exit(tx));
         if out.send(self.line(id, tag, &payload)).is_err() {
-            pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+            pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
             return Err(CallError::Disconnected("the connection went".into()));
         }
-        rx.await.unwrap_or_else(|_| Err(CallError::Disconnected("the connection went".into())))
+        rx.await
+            .unwrap_or_else(|_| Err(CallError::Disconnected("the connection went".into())))
     }
 
     /// Calls `tag` with `payload`, decoding its answer.
-    pub async fn call<P: Serialize, A: DeserializeOwned>(&self, tag: &str, payload: &P) -> Result<A, CallError> {
-        let payload = serde_json::to_value(payload).map_err(|e| CallError::Decode(e.to_string()))?;
+    pub async fn call<P: Serialize, A: DeserializeOwned>(
+        &self,
+        tag: &str,
+        payload: &P,
+    ) -> Result<A, CallError> {
+        let payload =
+            serde_json::to_value(payload).map_err(|e| CallError::Decode(e.to_string()))?;
         let value = self.call_value(tag, payload).await?;
         serde_json::from_value(value).map_err(|e| CallError::Decode(e.to_string()))
     }
 
     /// Opens the stream `tag` with `payload`.
-    pub async fn stream<P: Serialize>(&self, tag: &str, payload: &P) -> Result<PeerStream, CallError> {
-        let payload = serde_json::to_value(payload).map_err(|e| CallError::Decode(e.to_string()))?;
+    pub async fn stream<P: Serialize>(
+        &self,
+        tag: &str,
+        payload: &P,
+    ) -> Result<PeerStream, CallError> {
+        let payload =
+            serde_json::to_value(payload).map_err(|e| CallError::Decode(e.to_string()))?;
         let (out, pending) = self.conn().await?;
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::unbounded_channel();
-        pending.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Waiting::Stream(tx));
+        pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Waiting::Stream(tx));
         if out.send(self.line(id, tag, &payload)).is_err() {
             return Err(CallError::Disconnected("the connection went".into()));
         }
-        Ok(PeerStream { rx, id, out, pending })
+        Ok(PeerStream {
+            rx,
+            id,
+            out,
+            pending,
+        })
     }
 
     /// Ends the connection now (a dialled link's `drop`).

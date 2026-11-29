@@ -48,7 +48,10 @@ impl Neighbours for LinkNeighbours {
 
     fn lists(
         &self,
-    ) -> huntaway_hosts::discovery::udp::Boxed<'_, Vec<(String, Vec<huntaway_protocol::contracts::Host>)>> {
+    ) -> huntaway_hosts::discovery::udp::Boxed<
+        '_,
+        Vec<(String, Vec<huntaway_protocol::contracts::Host>)>,
+    > {
         Box::pin(async move {
             let rows = self.0.rows();
             let lives: Vec<_> = self
@@ -66,10 +69,11 @@ impl Neighbours for LinkNeighbours {
                 async move {
                     let hosts = tokio::time::timeout(
                         MESH_TIMEOUT,
-                        live.client.call::<_, Vec<huntaway_protocol::contracts::Host>>(
-                            "hub.hosts.list",
-                            &serde_json::Value::Null,
-                        ),
+                        live.client
+                            .call::<_, Vec<huntaway_protocol::contracts::Host>>(
+                                "hub.hosts.list",
+                                &serde_json::Value::Null,
+                            ),
                     )
                     .await;
                     (through, hosts.ok().and_then(Result::ok).unwrap_or_default())
@@ -117,14 +121,23 @@ impl HostsArea {
                 tx.emit(
                     "profiles_changed",
                     [
-                        ("profiles".to_owned(), serde_json::to_value(profiles).unwrap_or_default()),
-                        ("configs".to_owned(), serde_json::to_value(configs).unwrap_or_default()),
+                        (
+                            "profiles".to_owned(),
+                            serde_json::to_value(profiles).unwrap_or_default(),
+                        ),
+                        (
+                            "configs".to_owned(),
+                            serde_json::to_value(configs).unwrap_or_default(),
+                        ),
                     ],
                 );
                 Ok(())
             })();
             if emitted.is_err() {
-                tracing::warn!(module = "hosts", "profiles_changed after forgetting a link failed");
+                tracing::warn!(
+                    module = "hosts",
+                    "profiles_changed after forgetting a link failed"
+                );
             }
         });
         let links = Arc::new(Links::new(conns.clone(), local, profiles_changed));
@@ -160,7 +173,10 @@ impl HostsArea {
         };
         let local = format!("http://{host}:{port}");
         let mut tasks = vec![self.conns.start_all()];
-        tasks.extend(self.hubs.start(&local, &self.hub_urls, self.hub_token.as_deref()));
+        tasks.extend(
+            self.hubs
+                .start(&local, &self.hub_urls, self.hub_token.as_deref()),
+        );
         let responder = huntaway_hosts::discovery::spawn_responder(
             Arc::new(huntaway_hosts::discovery::udp::SystemUdp),
             &huntaway_hosts::discovery::ResponderConfig {
