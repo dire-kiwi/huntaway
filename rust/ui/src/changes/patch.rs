@@ -930,7 +930,11 @@ impl ChangesView {
                     .into_any_element()
             }
             Item::File(k) => match self.file_at(*k) {
-                Some(i) => self.file_head(*k, &parsed.files[i], this),
+                // Patches.tsx's `data-file` round a file's header and lines: on its header here.
+                Some(i) => self
+                    .file_head(*k, &parsed.files[i], this)
+                    .a11y(Node::new(Role::Generic).attr("data-file", parsed.files[i].path.clone()))
+                    .into_any_element(),
                 None => div().into_any_element(),
             },
             Item::Pad(_) => div().h(px(2.)).into_any_element(),

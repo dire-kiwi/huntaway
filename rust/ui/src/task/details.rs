@@ -1719,7 +1719,13 @@ impl TaskView {
                             .truncate()
                             .text_color(theme::fg())
                             .when(url.is_some(), |d| d.hover(|s| s.underline()))
-                            .child(huntaway_a11y::text(c.name.clone())),
+                            .child(huntaway_a11y::text(c.name.clone()))
+                            .a11y(match &c.url {
+                                Some(u) => huntaway_a11y::Node::new(huntaway_a11y::Role::Link)
+                                    .attr("href", u.clone())
+                                    .attr("target", "_blank"),
+                                None => huntaway_a11y::Node::new(huntaway_a11y::Role::Text),
+                            }),
                     )
                     .child(
                         div()

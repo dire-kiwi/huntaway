@@ -14,7 +14,7 @@
 //   to GPUI. A click on it goes to the canvas like any other, so a user's typing and IME go through gpui_web's own.
 
 const STYLE = `
-#huntaway-a11y { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 0; pointer-events: none; }
+#huntaway-a11y { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: hidden; z-index: 0; pointer-events: none; }
 #huntaway-a11y * { all: unset; position: absolute; display: block; box-sizing: border-box; pointer-events: auto;
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; -webkit-text-fill-color: transparent; }
@@ -119,9 +119,22 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
+    // Scrolled out of its scroller, it keeps its box (as a page's element does, which a check finds visible and
+    // scrolls into view to act on): `reveal` is where it is and the scroller's box.
+    let { w, h } = n
+    r.reveal = null
+    if (n.b && n.m && (!w || !h)) {
+      const [bx, by, bw, bh] = n.b
+      const [mx, my, mw, mh] = n.m
+      if (bw > 0 && bh > 0 && mw >= 24 && mh >= 24) {
+        w = bw
+        h = bh
+        r.reveal = { x: bx, y: by, w: bw, h: bh, mask: { x: mx, y: my, w: mw, h: mh } }
+      }
+    }
     // A node's own `style` (a highlighted run's colour, which a check reads) after where it is.
     const own = n.a?.find(([k]) => k === "style")?.[1]
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px${own ? `;${own}` : ""}`
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${w}px;height:${h}px${own ? `;${own}` : ""}`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -258,10 +271,93 @@ export function make_mirror(pull, request, draw) {
     if (!c) return true
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
+  const wheel = (m, deltaX, deltaY) =>
+    canvas()?.dispatchEvent(
+      new WheelEvent("wheel", { clientX: m.x + m.w / 2, clientY: m.y + m.h / 2, deltaX, deltaY, deltaMode: 0, bubbles: true, cancelable: true }),
+    )
+  // A press on an element scrolled out of its scroller scrolls it in (the wheel over the scroller, which GPUI
+  // draws at once, as `settle` has it) and lands where it is then; the rest of the gesture is moved as far.
+  let shift = null
+  const moved = (e) => new e.constructor(e.type, { ...pointerInit(e), clientX: e.clientX + shift.dx, clientY: e.clientY + shift.dy })
+  const pointerInit = (e) => ({
+    bubbles: true,
+    cancelable: true,
+    pointerId: e.pointerId,
+    pointerType: e.pointerType,
+    isPrimary: e.isPrimary,
+    button: e.button,
+    buttons: e.buttons,
+    detail: e.detail,
+    shiftKey: e.shiftKey,
+    ctrlKey: e.ctrlKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+  })
+  function reveal(r, e) {
+    const b = r.reveal
+    const m = b.mask
+    const pad = Math.min(24, m.h / 4)
+    const dy = b.y + b.h > m.y + m.h ? b.y + b.h - (m.y + m.h) + pad : b.y < m.y ? b.y - m.y - pad : 0
+    const padX = Math.min(24, m.w / 4)
+    const dx = b.x + b.w > m.x + m.w ? b.x + b.w - (m.x + m.w) + padX : b.x < m.x ? b.x - m.x - padX : 0
+    if (!dx && !dy) return false
+    wheel(m, dx, dy)
+    const box = r.el.getBoundingClientRect()
+    shift = { dx: box.left + box.width / 2 - e.clientX, dy: box.top + box.height / 2 - e.clientY }
+    canvas()?.dispatchEvent(moved(e))
+    return true
+  }
+  for (const type of ["pointermove", "pointerup", "pointercancel"])
+    doc.addEventListener(
+      type,
+      (e) => {
+        if (!shift || !e.isTrusted) return
+        e.stopImmediatePropagation()
+        canvas()?.dispatchEvent(moved(e))
+        if (type !== "pointermove") shift = null
+      },
+      true,
+    )
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     root.addEventListener(type, (e) => {
+      if (type === "pointerdown") {
+        shift = null
+        const r = recOf(e.target)
+        // GPUI may have drawn since the mirror took its frame in (an answer came, rows moved): the press goes where
+        // the element pressed is now.
+        const was = r?.el.getBoundingClientRect()
+        settle()
+        if (r && was && r.el.isConnected) {
+          const now = r.el.getBoundingClientRect()
+          if (now.width && (now.left !== was.left || now.top !== was.top)) shift = { dx: now.left - was.left, dy: now.top - was.top }
+        }
+        if (r?.reveal && reveal(r, e)) return
+        if (shift) {
+          canvas()?.dispatchEvent(moved(e))
+          return
+        }
+      }
       send(e)
     })
+  // An element out of the window's view is scrolled into it by its page (a check's click): the mirror's layer is what
+  // scrolls, which is put back as the scroller most of the elements now in view are in scrolls as far.
+  root.addEventListener("scroll", () => {
+    const dy = root.scrollTop
+    const dx = root.scrollLeft
+    if (!dx && !dy) return
+    root.scrollTop = 0
+    root.scrollLeft = 0
+    const by = new Map()
+    for (const r of recs.values()) {
+      const v = r.reveal
+      if (!v || v.y + v.h < dy || v.y > dy + innerHeight) continue
+      const k = `${v.mask.x},${v.mask.y},${v.mask.w},${v.mask.h}`
+      by.set(k, { n: (by.get(k)?.n ?? 0) + 1, m: v.mask })
+    }
+    let best = null
+    for (const v of by.values()) if (!best || v.n > best.n) best = v
+    if (best) wheel(best.m, dx, dy)
+  })
   root.addEventListener("pointerover", (e) => {
     if (root.contains(e.relatedTarget)) return
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))

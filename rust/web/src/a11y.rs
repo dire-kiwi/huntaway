@@ -124,6 +124,20 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
+            // Where it is when its scroller has it out of view (or partly), and the scroller's box: the mirror puts
+            // it there, as a page's scrolled-out element still has its box, and scrolls it into view to act on it.
+            if placed.clip != placed.bounds {
+                let r = |b: gpui::Bounds<gpui::Pixels>| {
+                    json!([
+                        f32::from(b.origin.x),
+                        f32::from(b.origin.y),
+                        f32::from(b.size.width),
+                        f32::from(b.size.height)
+                    ])
+                };
+                set("b", r(placed.bounds));
+                set("m", r(placed.mask));
+            }
             if !n.attrs.is_empty() {
                 set(
                     "a",

@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::time::Duration;
 
+use huntaway_a11y::A11yExt as _;
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
     ParentElement, Render, SharedString, Styled, StyledText, TextRun, Window, div, font,
@@ -840,7 +841,20 @@ impl Render for CompareView {
                                 .border_color(theme::line())
                                 .child(summary(t, false, window)),
                         )
-                        .child(div().min_h_0().flex_1().child(v.clone()))
+                        .child(
+                            div()
+                                .min_h_0()
+                                .flex_1()
+                                .child(v.clone())
+                                .a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                        .attr("data-sibling", t.id.clone()),
+                                ),
+                        )
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Region)
+                                .name(t.key.clone()),
+                        )
                         .into_any_element()
                 })
                 .collect();
@@ -871,6 +885,16 @@ impl Render for CompareView {
                     let (_, adds, dels) = stat(d.map_or(&[][..], |d| &d.files));
                     let w = this.clone();
                     let id = t.id.clone();
+                    let title_node = format!(
+                        "{} · {}{}",
+                        t.key,
+                        label_of(t),
+                        if i < 9 {
+                            format!(" ({})", i + 1)
+                        } else {
+                            String::new()
+                        }
+                    );
                     let title = format!(
                         "{} · {}{}",
                         t.key,
@@ -903,7 +927,7 @@ impl Render for CompareView {
                                     .hover(|s| s.text_color(theme::fg()))
                             }
                         })
-                        .tooltip(huntaway_widgets::tooltip::text(title))
+                        .tooltip(huntaway_widgets::tooltip::text(title.clone()))
                         .on_click(move |_, _, cx| {
                             let id = id.clone();
                             w.update(cx, |v, cx| {
@@ -930,6 +954,11 @@ impl Render for CompareView {
                         .when(d.is_some_and(|d| d.available), |d| {
                             d.child(runs_line(window, &adds_dels(adds, dels), theme::SANS, 11.))
                         })
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab)
+                                .selected(on)
+                                .title(title_node),
+                        )
                         .into_any_element()
                 })
                 .collect();
@@ -951,7 +980,12 @@ impl Render for CompareView {
                             .border_color(theme::line())
                             .px(px(12.))
                             .py(px(8.))
+                            .child(huntaway_a11y::open(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::TabList)
+                                    .name("Tasks"),
+                            ))
                             .children(tabs)
+                            .child(huntaway_a11y::close())
                             .when(!narrow, |d| {
                                 d.child(
                                     div()
@@ -986,14 +1020,29 @@ impl Render for CompareView {
                                     })
                                     .child(summary(&shown, true, window)),
                             )
-                            .child(div().min_h_0().min_w_0().flex_1().child(diff)),
+                            .child(
+                                div()
+                                    .min_h_0()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .child(diff)
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                                            .attr("data-sibling", shown.id.clone()),
+                                    ),
+                            ),
                     ),
             );
         }
         if let Some(p) = &self.picking {
             out = out.child(pick_dialog(&this, p, &tasks, &label_of, &host, window));
         }
-        out.into_any_element()
+        out.a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                .attr("data-modal", "")
+                .attr("data-compare", ""),
+        )
+        .into_any_element()
     }
 }
 
@@ -1083,8 +1132,10 @@ fn mode_toggle(
                         12.,
                         FontWeight::NORMAL,
                     ))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).pressed(on))
             }),
         )
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("How to show them"))
 }
 
 /// Unified or side-by-side diffs (`LayoutToggle`), in the header's `font-mono text-[11.5px]`.
@@ -1185,7 +1236,8 @@ fn files_overview(
         .child(huntaway_a11y::text(format!(
             "{} changed between them",
             plural(paths.len() as i64, "file")
-        )));
+        )))
+        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button));
     let mut el = div()
         .flex_none()
         .border_b_1()
@@ -1288,7 +1340,11 @@ fn files_overview(
                                         })
                                         .ok();
                                     })
-                                    .child(runs_line(window, &adds_dels(a, d), theme::MONO, 11.5)),
+                                    .child(runs_line(window, &adds_dels(a, d), theme::MONO, 11.5))
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .title(format!("{}: go to its diff of {p}", t.key)),
+                                    ),
                             )
                             .into_any_element()
                         }
@@ -1316,7 +1372,7 @@ fn files_overview(
 }
 
 /// A paragraph of runs in the sans: `(text, colour)`.
-fn runs_text(parts: &[(String, Hsla)]) -> StyledText {
+fn runs_text(parts: &[(String, Hsla)]) -> huntaway_a11y::Semantic {
     let text: String = parts.iter().map(|(t, _)| t.as_str()).collect();
     let runs: Vec<TextRun> = parts
         .iter()
@@ -1330,7 +1386,7 @@ fn runs_text(parts: &[(String, Hsla)]) -> StyledText {
             strikethrough: None,
         })
         .collect();
-    StyledText::new(text).with_runs(runs)
+    huntaway_a11y::styled(StyledText::new(text).with_runs(runs))
 }
 
 /// A fact's name and value in the summary's grid (`Fact`).
@@ -1748,7 +1804,7 @@ fn check(
     id: &'static str,
     checked: bool,
     label: &str,
-    text: impl IntoElement,
+    text: String,
     on: impl Fn(&mut Picking, bool) + 'static,
     this: &gpui::WeakEntity<CompareView>,
 ) -> impl IntoElement {
@@ -1784,8 +1840,8 @@ fn check(
                 .flex_1()
                 .flex()
                 .flex_col()
-                .child(div().text_color(theme::fg()).child(label.to_owned()))
-                .child(div().text_px(12.).text_color(theme::muted()).child(text)),
+                .child(div().text_color(theme::fg()).child(huntaway_a11y::text(label.to_owned())))
+                .child(div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(text))),
         )
 }
 

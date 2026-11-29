@@ -193,6 +193,12 @@ impl RenderOnce for Button {
             Some(t) => node.title(t.clone()),
             None => node,
         };
+        // The label is the button's own text, as a `<button>Done</button>`'s is (a check's `button:text-is('Done')`
+        // matches the element whose own text it is, not one round a `<span>` of it).
+        let node = match &self.label {
+            Some(l) => node.text(l.clone()),
+            None => node,
+        };
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))
             .when_some(self.icon, |d, (i, size)| {
                 d.child(
@@ -203,13 +209,14 @@ impl RenderOnce for Button {
             .children(self.children)
             .when_some(self.label, |d, label| {
                 let size = if self.size == Size::Sm { 12. } else { 13. };
-                d.child(sized_text(
-                    window,
-                    label,
-                    theme::SANS,
-                    size,
-                    FontWeight::NORMAL,
-                ))
+                let w = crate::text::text_width(window, &label, theme::SANS, size, FontWeight::NORMAL);
+                d.child(
+                    div()
+                        .flex_none()
+                        .w(w + px(0.001))
+                        .whitespace_nowrap()
+                        .child(label),
+                )
             })
             .a11y(node)
     }
