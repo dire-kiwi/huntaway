@@ -12,6 +12,9 @@ path = "src/lib.rs"
 [dependencies]
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
 ropey = "1.6"
+# The language server client (lsp.rs): its frames on channels, its JSON.
+futures = { version = "0.3", default-features = false, features = ["std", "async-await", "executor"] }
+serde_json = "1"
 unicode-segmentation = "1"
 
 [dev-dependencies]

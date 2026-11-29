@@ -1,10 +1,11 @@
 //! `profiles.githubAccounts` and `profiles.githubRepos` (apps/server/src/rpc/githubRepos.ts; 6.11, R5.3): the accounts
 //! gh is signed in to and the repositories an account can clone, gh's failures the lists' `error`. `projects.clone`
-//! and `projects.createOnGithub` (cloning and creating, with their folder locks and rollbacks) are R7.14's: the
-//! catalog answers them `Unavailable` until then.
+//! and `projects.createOnGithub` (R7.14): cloning and creating, with their folder locks and rollbacks
+//! (`huntaway_git::github::clone`).
 
 use huntaway_protocol::rpc::github_repos as g;
 
+use super::pens::board_fail;
 use super::{Registry, answer, success};
 use crate::profiles::checks::check_github_account;
 
@@ -26,5 +27,13 @@ pub fn register(r: &mut Registry) {
                 .list(account.as_deref(), q.as_deref())
                 .await,
         )
+    });
+    r.method::<g::ProjectsClone, _, _>(|call, p| async move {
+        let repos = call.server.git().github.repos.clone();
+        answer(repos.clone_project(&p.clone).await.map_err(board_fail))
+    });
+    r.method::<g::ProjectsCreateOnGithub, _, _>(|call, p| async move {
+        let repos = call.server.git().github.repos.clone();
+        answer(repos.create_project(&p.project).await.map_err(board_fail))
     });
 }

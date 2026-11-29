@@ -51,6 +51,8 @@ pub struct Local {
     pub system_prompt_shown: Option<serde_json::Value>,
     /// A project's settings: what its forms hold before they're saved.
     pub project: super::project::Draft,
+    /// Notifications: this browser's permission and push subscription as last read, and the push panel's state.
+    pub push: super::notifications::PushState,
 }
 
 /// The options a project's system prompt is shown for (`SystemPromptOptions`): its type, labels, and the worktree,

@@ -2,7 +2,8 @@
 //! `review_stats` for each `submit_review`, for the task reviewed, with how many serious and minor issues it listed and
 //! the effort the work reviewed was done at, so issues can be told by model and effort. A task's `review` only has its
 //! latest round. Each row has its round's start, which every reviewer's submission in it shares; a reviewer that
-//! submits twice in a run is kept once, with what it submitted last. Telemetry's `review` event (6.9) comes with R7.11.
+//! submits twice in a run is kept once, with what it submitted last. Telemetry's `review` event (6.9) is sent by
+//! `reviews.rs` once the submission's transaction commits.
 
 use rusqlite::Connection;
 

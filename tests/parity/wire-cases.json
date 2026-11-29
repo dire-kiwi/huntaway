@@ -72,8 +72,42 @@
     },
     {
       "name": "plugins.list",
-      "method": "plugins.list",
-      "known": "the Rust host runs no plugins yet: plugins are TypeScript modules the TS host loads"
+      "method": "plugins.list"
+    },
+    {
+      "name": "plugins.page: the docs plugin's first page (a redirect to the first profile's)",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the docs plugin's documents of a profile",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "page", "path": "$profiles[name=Default].id", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: the docs plugin's settings",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "settings", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: a plugin the host hasn't",
+      "method": "plugins.page",
+      "payload": { "plugin": "nope", "slot": "page", "path": "", "query": {}, "task_id": null }
+    },
+    {
+      "name": "plugins.page: a slot the plugin hasn't",
+      "method": "plugins.page",
+      "payload": { "plugin": "docs", "slot": "task", "path": "", "query": {}, "task_id": "nope" }
+    },
+    {
+      "name": "plugins.call: a method the plugin hasn't",
+      "method": "plugins.call",
+      "payload": { "plugin": "docs", "method": "toString", "payload": {} }
+    },
+    {
+      "name": "plugins.call: a plugin the host hasn't",
+      "method": "plugins.call",
+      "payload": { "plugin": "nope", "method": "x", "payload": null }
     },
     {
       "name": "projects.list",
@@ -239,6 +273,45 @@
       "name": "hub.hosts.watch",
       "method": "hub.hosts.watch",
       "stream": 1
+    },
+    { "name": "hub.hosts.join", "method": "hub.hosts.join", "payload": { "url": "http://hub.example:7879/" } },
+    { "name": "hub.hosts.copyConfig, one host twice", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "a", "config": "work" } },
+    { "name": "hub.hosts.copyConfig, no config", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b" } },
+    { "name": "hub.hosts.copyConfig, a profile", "method": "hub.hosts.copyConfig", "payload": { "from_host": "a", "to_host": "b", "profile": "work" } },
+    {
+      "name": "hub.hosts.copyConfig, a host it doesn't link",
+      "method": "hub.hosts.copyConfig",
+      "payload": { "from_host": "nope", "to_host": "b", "config": "work" }
+    },
+    { "name": "hub.hosts.discover, no discovery on a test server", "method": "hub.hosts.discover" },
+    { "name": "hub.hosts.add, not a URL", "method": "hub.hosts.add", "payload": { "url": "hub.example", "token": "t" } },
+    { "name": "hub.hosts.add, no token", "method": "hub.hosts.add", "payload": { "url": "http://127.0.0.1:1", "token": "  " } },
+    { "name": "hub.hosts.update, a link it doesn't have", "method": "hub.hosts.update", "payload": { "id": "nope", "name": "x" } },
+    { "name": "hub.hosts.remove, a link it doesn't have", "method": "hub.hosts.remove", "payload": { "id": "nope" } },
+    { "name": "hub.hosts.openRelay, a host it doesn't link", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope" } },
+    { "name": "hub.hosts.openRelay, a path it doesn't relay", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope", "path": "/api/hooks/x" } },
+    { "name": "hub.hosts.openRelay, no token", "method": "hub.hosts.openRelay", "payload": { "host_id": "nope" }, "token": "none" },
+    {
+      "name": "link.hello, the board token has no link",
+      "method": "link.hello",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null }
+    },
+    {
+      "name": "link.hello, no token",
+      "method": "link.hello",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "token": "none"
+    },
+    {
+      "name": "link.ticket, the board token has no link",
+      "method": "link.ticket",
+      "payload": { "path": "/api/rpc", "session": { "kind": "board", "scopes": ["read"], "device_id": null, "exp": 1 } }
+    },
+    {
+      "name": "link.attach, the board token has no link",
+      "method": "link.attach",
+      "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
+      "transports": ["http"]
     },
     {
       "name": "board.watch, the snapshot",
@@ -4801,6 +4874,103 @@
         "id": "$autobrief.id"
       }
     },
+    { "name": "hub.push.info, none", "method": "hub.push.info", "ignore": ["public_key"] },
+    {
+      "name": "hub.push.subscribe",
+      "method": "hub.push.subscribe",
+      "payload": {
+        "endpoint": "http://127.0.0.1:9/push/phone",
+        "keys": { "p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw==" },
+        "name": "  Chrome on Android  ",
+        "events": { "merge": true, "prompts": "all" }
+      },
+      "transports": ["http"],
+      "as": "phone",
+      "made": { "phone": "id" },
+      "ignore": ["created_at"]
+    },
+    {
+      "name": "hub.push.subscribe, the same endpoint again",
+      "method": "hub.push.subscribe",
+      "payload": {
+        "endpoint": "http://127.0.0.1:9/push/phone",
+        "keys": { "p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw" },
+        "name": "Pixel"
+      },
+      "ignore": ["created_at"]
+    },
+    {
+      "name": "hub.push.subscribe, not https",
+      "method": "hub.push.subscribe",
+      "payload": {
+        "endpoint": "http://push.example.com/x",
+        "keys": { "p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw" }
+      }
+    },
+    { "name": "hub.push.subscribe, not a URL", "method": "hub.push.subscribe", "payload": { "endpoint": "not a url", "keys": { "p256dh": "x", "auth": "y" } } },
+    {
+      "name": "hub.push.subscribe, keys that aren't",
+      "method": "hub.push.subscribe",
+      "payload": {
+        "endpoint": "https://push.example.com/x",
+        "keys": { "p256dh": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBA", "auth": "AQEBAQEBAQEBAQEBAQEBAQ" }
+      }
+    },
+    {
+      "name": "hub.push.subscribe, a short auth secret",
+      "method": "hub.push.subscribe",
+      "payload": {
+        "endpoint": "https://push.example.com/x",
+        "keys": { "p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "AQEBAQEBAQE" }
+      }
+    },
+    {
+      "name": "hub.push.update",
+      "method": "hub.push.update",
+      "payload": { "id": "$phone.id", "name": " Phone ", "events": { "replies": true, "attention": false } },
+      "ignore": ["created_at"]
+    },
+    { "name": "hub.push.update, nothing", "method": "hub.push.update", "payload": { "id": "$phone.id" }, "ignore": ["created_at"] },
+    { "name": "hub.push.update, not there", "method": "hub.push.update", "payload": { "id": "nope", "name": "x" } },
+    { "name": "hub.push.info, a device", "method": "hub.push.info", "ignore": ["public_key", "created_at"] },
+    { "name": "hub.push.test, not there", "method": "hub.push.test", "payload": { "id": "nope" } },
+    { "name": "hub.push.test, no push service", "method": "hub.push.test", "payload": { "id": "$phone.id" }, "transports": ["http"] },
+    { "name": "hub.push.info, its last error", "method": "hub.push.info", "ignore": ["public_key", "created_at"] },
+    { "name": "hub.push.unsubscribe", "method": "hub.push.unsubscribe", "payload": { "id": "$phone.id" }, "transports": ["http"] },
+    { "name": "hub.push.unsubscribe, again", "method": "hub.push.unsubscribe", "payload": { "id": "$phone.id" } },
+    { "name": "hub.push.update, bad payload", "method": "hub.push.update", "payload": { "name": "x" } },
+    { "name": "admin.telemetry, off", "method": "admin.telemetry" },
+    { "name": "admin.testTelemetry, nothing set", "method": "admin.testTelemetry", "payload": { "patch": {} } },
+    { "name": "admin.testTelemetry, not http", "method": "admin.testTelemetry", "payload": { "patch": { "url": "ftp://x" } } },
+    { "name": "admin.testTelemetry, nobody there", "method": "admin.testTelemetry", "payload": { "patch": { "url": "http://127.0.0.1:9" } } },
+    { "name": "admin.updateTelemetry, a login in the URL", "method": "admin.updateTelemetry", "payload": { "patch": { "url": "http://u:p@127.0.0.1:9" } } },
+    { "name": "admin.updateTelemetry, a database in the URL", "method": "admin.updateTelemetry", "payload": { "patch": { "url": "http://127.0.0.1:9/db" } } },
+    { "name": "admin.updateTelemetry, a bad database", "method": "admin.updateTelemetry", "payload": { "patch": { "database": "no-dashes" } } },
+    { "name": "admin.updateTelemetry, not a URL", "method": "admin.updateTelemetry", "payload": { "patch": { "url": "nope" } } },
+    {
+      "name": "admin.updateTelemetry",
+      "method": "admin.updateTelemetry",
+      "payload": {
+        "patch": { "url": " http://127.0.0.1:9/ ", "database": " hosts ", "user": " huntaway_h ", "password": " pw ", "logs": "info", "agents": false }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "admin.updateTelemetry, back to the defaults",
+      "method": "admin.updateTelemetry",
+      "payload": { "patch": { "database": null, "user": null, "password": null, "logs": "warn", "agents": true } },
+      "transports": ["http"],
+      "ignore": ["state", "last_error", "last_error_at", "next_attempt_at"]
+    },
+    {
+      "name": "admin.updateTelemetry, off",
+      "method": "admin.updateTelemetry",
+      "payload": { "patch": { "url": null } },
+      "ignore": ["last_error", "last_error_at"]
+    },
+    { "name": "admin.telemetry, off again", "method": "admin.telemetry", "ignore": ["last_error", "last_error_at"] },
+    { "name": "admin.eventLoop", "method": "admin.eventLoop", "payload": {}, "ignore": ["since", "delay_ms", "stalls"] },
+    { "name": "admin.eventLoop, reset", "method": "admin.eventLoop", "payload": { "reset": true }, "ignore": ["since", "delay_ms", "stalls"] },
     {
       "name": "assistant: profiles.list",
       "method": "profiles.list",

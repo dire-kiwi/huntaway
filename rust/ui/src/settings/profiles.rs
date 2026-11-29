@@ -4,7 +4,7 @@
 //!
 //! The form has every field but these, which it keeps as they are: the reviewers and summarizers (task/Reviewers.tsx,
 //! G3.5's), the Asana account (task/ExternalLinks.tsx), and picking a tint (the browser's colour picker; Reset to stock
-//! theme works). Site sign-ins (SiteSignIns.tsx) are G5.5's.
+//! theme works). Site sign-ins (SiteSignIns.tsx) are G5.5's `crate::spaces::sign_ins`.
 
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
@@ -85,6 +85,8 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let names = huntaway_client::page::profile_names(board);
+        // G5.5: no tooltip under a dialog (GPUI keeps one shown under its backdrop).
+        let covered = self.dialog.is_some() || self.confirm.is_some();
         let online: Vec<_> = board
             .hosts
             .iter()
@@ -116,6 +118,12 @@ impl SettingsPage {
                         let (edit, del) = (this.clone(), this.clone());
                         let (edit_p, edit_host) = ((*p.item).clone(), host.clone());
                         let (del_name, del_host, del_id, del_hname) = (p.name.clone(), host.clone(), p.id.clone(), hname.clone());
+                        let (sign_ins, sign_ins_p) = (this.clone(), crate::spaces::sign_ins::ProfileRef {
+                            host_id: host.clone(),
+                            id: p.id.clone(),
+                            name: p.name.clone(),
+                        });
+                        let sign_ins_host = hname.clone();
                         div()
                             .flex()
                             .items_center()
@@ -128,9 +136,14 @@ impl SettingsPage {
                                 Button::new(SharedString::from(format!("signins-{id}")))
                                     .small()
                                     .ghost()
-                                    .title("Usernames and passwords the board types into sites in a Space")
+                                    .when(!covered, |b| b.title("Usernames and passwords the board types into sites in a Space"))
                                     .icon(Icon::KeyRound, 12.)
-                                    .label("Site sign-ins"),
+                                    .label("Site sign-ins")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = sign_ins.update(cx, |pg, cx| {
+                                            pg.open_site_sign_ins(sign_ins_p.clone(), sign_ins_host.clone(), cx)
+                                        });
+                                    }),
                             )
                             .child(Button::new(SharedString::from(format!("edit-{id}"))).small().ghost().label("Edit").on_click(
                                 move |_, window, cx| {

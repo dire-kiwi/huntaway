@@ -109,9 +109,42 @@ pub struct Prepared {
     pub writes_documents: bool,
     /// The conversation rollback a rewind asked for that the run makes (`Checkpoints::rewound` once its agent starts).
     pub rewind: Option<Rewind>,
+    /// 6.9: what telemetry's `run_start` says of it: its agent, model, effort and mode, and whether it resumes a
+    /// session (`runStart`).
+    pub run_start: Option<RunStart>,
     /// 6.7: what's done once its agent has started (its conversation was told its memory, and has read its routines'
     /// reports).
     pub started: Vec<Box<dyn FnOnce() + Send>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunStart {
+    pub runtime: String,
+    pub model: String,
+    pub effort: String,
+    pub permission_mode: String,
+    pub resume: bool,
+}
+
+impl RunStart {
+    fn of(
+        runtime: &str,
+        model: Option<&str>,
+        effort: Option<&str>,
+        mode: PermissionMode,
+        task: &Task,
+    ) -> RunStart {
+        RunStart {
+            runtime: runtime.into(),
+            model: model.unwrap_or_default().into(),
+            effort: effort.unwrap_or_default().into(),
+            permission_mode: serde_json::to_value(mode)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default(),
+            resume: task.session_id.is_some(),
+        }
+    }
 }
 
 /// What a launch takes from the server's configuration and identity.
@@ -199,6 +232,8 @@ pub struct LaunchFacts {
     codex_queries: Option<Arc<CodexQueries>>,
     /// R7.2: the project's skills and servers a run gets (`AgentTools.forRun`); none until given.
     agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
+    /// R7.14: a launch waits while its project's folder moves (`Relocation.settled`); none until given.
+    relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
     assistant: std::sync::RwLock<Option<Arc<dyn AssistantLauncher>>>,
 }
 
@@ -240,6 +275,11 @@ impl LaunchFacts {
         let _ = self.agent_tools.set(tools);
     }
 
+    /// R7.14: gives the launches what they wait on while a project's folder moves (once).
+    pub fn set_relocation(&self, relocation: Arc<huntaway_git::relocation::Relocation>) {
+        let _ = self.relocation.set(relocation);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: Arc<Db>,
@@ -267,6 +307,7 @@ impl LaunchFacts {
             before_work: std::sync::RwLock::new(None),
             codex_queries: None,
             agent_tools: std::sync::OnceLock::new(),
+            relocation: std::sync::OnceLock::new(),
             assistant: std::sync::RwLock::new(None),
         }
     }
@@ -1002,9 +1043,21 @@ impl LaunchFacts {
             review_filesystem: review_fs,
             session_board_tools,
             revert_before_turn: rewind.as_ref().and_then(|r| r.before_turn.clone()),
-            config_overrides: vec![],
+            // 6.9: the overrides that send its app-server's own events here, when its profile sends.
+            config_overrides: self
+                .db
+                .telemetry()
+                .map(|t| t.codex_overrides(&task.id, &run.id, config_dir.as_deref()))
+                .unwrap_or_default(),
             mcp: self.board_mcp(run, &task)?,
         };
+        let run_start = RunStart::of(
+            "codex",
+            input.model.as_deref(),
+            effort.as_deref(),
+            permission_mode,
+            &task,
+        );
         let launched = codex_launch(&input).map_err(|e| LaunchFailed(e.0))?;
         self.db
             .tx(|tx| {
@@ -1029,6 +1082,7 @@ impl LaunchFacts {
             spec: launched.spec,
             writes_documents: docs.is_some(),
             rewind,
+            run_start: Some(run_start),
             started: Self::started(workspace, reports),
         })
     }
@@ -1127,6 +1181,13 @@ impl LaunchFacts {
             prompt_id: huntaway_board::new_id(),
             mcp: self.board_mcp(run, &task)?,
         };
+        let run_start = RunStart::of(
+            "acp",
+            input.model.as_deref(),
+            input.effort.as_deref(),
+            permission_mode,
+            &task,
+        );
         let spec = acp_launch(&input).map_err(|e| LaunchFailed(e.0))?;
         self.db
             .tx(|tx| {
@@ -1146,6 +1207,7 @@ impl LaunchFacts {
             spec,
             writes_documents: docs.is_some(),
             rewind: None,
+            run_start: Some(run_start),
             started: Self::started(workspace, reports),
         })
     }
@@ -1171,6 +1233,10 @@ impl LaunchFacts {
 
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let mut task = self.load(&run.task_id)?;
+        // 6.11: not while its project's folder moves, so what's read of the project says where it is now.
+        if let (Some(r), Some(p)) = (self.relocation.get(), &task.project_id) {
+            r.settled(p).await;
+        }
         let (project, profile, host) = self
             .db
             .read(|c| -> huntaway_store::Result<_> {
@@ -1339,7 +1405,12 @@ impl LaunchFacts {
             home: self.config.home.display().to_string(),
             config_dir: config_dir.clone(),
             api_env: Self::api_env(cfg.as_ref()),
-            telemetry_env: vec![],
+            // 6.9: the variables that send its agent's own events here, when its profile sends.
+            telemetry_env: self
+                .db
+                .telemetry()
+                .map(|t| t.claude_env(&task.id, &run.id, config_dir.as_deref()))
+                .unwrap_or_default(),
             tmp,
             resume_at: rewind.as_ref().and_then(|r| r.resume_at.clone()),
             model: model.clone(),
@@ -1396,6 +1467,13 @@ impl LaunchFacts {
             spec,
             writes_documents: docs.is_some(),
             rewind,
+            run_start: Some(RunStart::of(
+                "claude",
+                model.as_deref(),
+                effort.as_deref(),
+                permission_mode,
+                &task,
+            )),
             started,
         })
     }

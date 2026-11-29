@@ -6,7 +6,9 @@
 //! `tools.json` for its listing and what the dispatcher reads of it, `src/fixtures/params.json` for its parameters), so
 //! `tools/list` is the TypeScript's byte for byte and its arguments are checked as Effect checks them.
 //!
-//! Not here: the plugins' servers (`define`, HE-34), which the Rust host doesn't run (R7.13).
+//! HE-34, R7.13: a server that isn't one of the board's own is a plugin's, defined with [`McpServers::define`]
+//! ([`DefinedServer`]: what it says of itself and offers each run) before its tools are added; [`McpServers::answer_for`]
+//! answers for a run, with a defined server's instructions and tools for it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -133,12 +135,28 @@ impl RegisteredTool {
 /// Whether a run is served a server now (the desktop's: computer use is on and there is a driver).
 pub type Gate = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
 
+/// HE-34: a server that isn't one of the board's own (a plugin's): what it says of itself, and what it offers each run.
+pub trait DefinedServer: Send + Sync {
+    /// `serverInfo.name` in `initialize`.
+    fn title(&self) -> &str;
+    /// `initialize`'s instructions for run `run`.
+    fn instructions(&self, run: &str) -> BoxFuture<'static, Option<String>>;
+    /// Whether run `run` is offered `tool` (`tools/list`, and a call of it).
+    fn offers(&self, run: &str, tool: &str) -> BoxFuture<'static, bool>;
+    /// Its tools are called without asking.
+    fn pre_approved(&self) -> bool;
+    /// The largest request it takes, in bytes.
+    fn max_request_bytes(&self) -> usize;
+}
+
 /// The board's servers and their tools.
 pub struct McpServers {
     /// The version `initialize` says the server is.
     version: String,
     registry: RwLock<HashMap<String, Vec<RegisteredTool>>>,
     gates: RwLock<HashMap<String, Gate>>,
+    /// The defined servers, in the order they were defined.
+    definitions: RwLock<Vec<(String, Arc<dyn DefinedServer>)>>,
 }
 
 impl McpServers {
@@ -152,12 +170,49 @@ impl McpServers {
                     .collect(),
             ),
             gates: RwLock::new(HashMap::new()),
+            definitions: RwLock::new(Vec::new()),
         }
     }
 
-    /// Whether the board serves `server`: one of its own.
+    /// HE-34: a server of a plugin's, before its tools are added. A name already defined is replaced.
+    pub fn define(&self, server: &str, definition: Arc<dyn DefinedServer>) {
+        let mut all = self.definitions.write().unwrap_or_else(|e| e.into_inner());
+        match all.iter_mut().find(|(name, _)| name == server) {
+            Some(there) => there.1 = definition,
+            None => all.push((server.to_owned(), definition)),
+        }
+    }
+
+    fn definition(&self, server: &str) -> Option<Arc<dyn DefinedServer>> {
+        self.definitions
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(name, _)| name == server)
+            .map(|(_, d)| d.clone())
+    }
+
+    /// The defined servers that have tools, in the order they were defined, with whether they're pre-approved: what
+    /// launches add to runs.
+    pub fn defined(&self) -> Vec<(String, bool)> {
+        let registry = self.registry.read().unwrap_or_else(|e| e.into_inner());
+        self.definitions
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(name, _)| registry.get(name).is_some_and(|t| !t.is_empty()))
+            .map(|(name, d)| (name.clone(), d.pre_approved()))
+            .collect()
+    }
+
+    /// Whether the board serves `server`: one of its own, or one defined.
     pub fn known(&self, server: &str) -> bool {
-        is_built_in(server)
+        is_built_in(server) || self.definition(server).is_some()
+    }
+
+    /// A defined server's largest request, in bytes (None for the board's own: the transport's own limit).
+    pub fn max_request_bytes(&self, server: &str) -> Option<usize> {
+        self.definition(server).map(|d| d.max_request_bytes())
     }
 
     /// Adds tools to a server, after the ones it has (the order `tools/list` shows them in). A name already there is
@@ -260,6 +315,51 @@ impl McpServers {
             result["instructions"] = Value::String(text);
         }
         result
+    }
+
+    /// [`McpServers::answer`] for run `run`: a defined server's `initialize` gives its title and its instructions for
+    /// the run, its `tools/list` the tools it offers the run, and it answers `resources/list` and `prompts/list` with
+    /// none (as the hosted docs server does); the board's own answer those -32601.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn answer_for(
+        &self,
+        server: &str,
+        audience: Audience,
+        id: &RpcId,
+        method: &str,
+        params: &Value,
+        account: Option<&str>,
+        run: &str,
+    ) -> Value {
+        let Some(definition) = self.definition(server) else {
+            return self.answer(server, audience, id, method, params, account);
+        };
+        match method {
+            "initialize" => {
+                let mut result = json!({
+                    "protocolVersion": asked_protocol(params),
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": definition.title(), "version": self.version },
+                });
+                if let Some(text) = definition.instructions(run).await {
+                    result["instructions"] = Value::String(text);
+                }
+                rpc_result(id, result)
+            }
+            "tools/list" => {
+                let mut offered = Vec::new();
+                for tool in self.tools(server, audience) {
+                    let name = tool["name"].as_str().unwrap_or("").to_owned();
+                    if definition.offers(run, &name).await {
+                        offered.push(tool);
+                    }
+                }
+                rpc_result(id, json!({ "tools": offered }))
+            }
+            "resources/list" => rpc_result(id, json!({ "resources": [] })),
+            "prompts/list" => rpc_result(id, json!({ "prompts": [] })),
+            _ => self.answer(server, audience, id, method, params, account),
+        }
     }
 
     /// The answer to a request that calls nothing: `initialize`, `ping`, `tools/list`; anything else but `tools/call`

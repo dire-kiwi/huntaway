@@ -33,8 +33,9 @@
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
 //   as          save the answer's value under this name for later cases' payloads: a string "$name.path[0].id" or
 //               "$name[key=value].id" in a payload is replaced by what it names (each host's own answer). A stream's
-//               is the values of the chunks it took, in one list ("$watch[0].seq" is its first value's `seq`)
-//   stream      a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
+//               is the values of the chunks it took, in one list ("$watch[0].seq" is its first value's `seq`); a "/"
+//               after the reference starts the rest of a path ("$profiles[name=test].id/d/notes/", a plugin page's)
+//   stream     a streaming method: take this many chunks over the websocket, then interrupt it (streams aren't
 //               taken over HTTP, where both hosts answer only when the stream ends)
 //   transports  ["http"], ["ws"] or both
 //   ignore      more keys whose values are not compared, as the file's `ignore`; "<uuid>" among them has every
@@ -339,6 +340,9 @@ function lookup(ref, saved) {
 }
 
 function fill(value, saved, dataDir) {
+  // "$profiles[name=test].id/d/notes/": what the reference names, then the rest of the path (a plugin page's).
+  const slash = typeof value === "string" && value.startsWith("$") ? value.indexOf("/") : -1
+  if (slash > 0) return `${lookup(value.slice(0, slash), saved)}${value.slice(slash)}`
   if (typeof value === "string" && value.startsWith("$")) return lookup(value, saved)
   if (typeof value === "string" && value.startsWith("<data-dir>") && dataDir) return dataDir + value.slice("<data-dir>".length)
   if (Array.isArray(value)) return value.map((v) => fill(v, saved, dataDir))

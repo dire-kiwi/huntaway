@@ -27,7 +27,7 @@ rust/
   flow/          huntaway-flow           review, merge, workflows, automations
   assistant/     huntaway-assistant      docs (task documents), assistant, lsp, learning
   mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins
-  hosts/         huntaway-hosts          push, hosts
+  hosts/         huntaway-hosts          push (R7.11), hosts
   machine/       huntaway-machine        terminal, desktop, spaces, browser, speech
   update/        huntaway-update         update, analytics
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
@@ -111,7 +111,7 @@ the run folder; tasks belong to the service that started them; time, processes a
   group of its own, killed with its children when its time is up or its future is dropped; output capped at 16 MiB a
   stream), **`Secrets`**, **`Identity`**, the **import guard**, **`logging`** (the `server.log` line, from `tracing`
   events: `tracing::info!(module = "tasks", "…")`), **`progress`** (`HUNTAWAY_PROGRESS`) and **`Lag`**.
-- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
+- Not ported with it: telemetry (`Telemetry.ts`, `telemetry/`: R7.11, below), `socks.ts`, `ReadOnly.ts` (R9.4), `slug.ts`; each comes
   with the first task that needs it.
 
 **A panic does not unwind in a debug build.** Cranelift (the dev profile's code generator) doesn't support unwinding:
@@ -157,20 +157,21 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
 - **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
   listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
 - **What answers `Unavailable` on purpose**, though its method is served: `profiles.update` with an Asana token
-  (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
+  (until R7.14, which checks it with Asana), `profiles.delete` of a profile whose tasks have worktrees or
   start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
   http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
   `tasks.unmerged` (served since R5.3), `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
   `refresh` fetches nothing.
 - **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
-  (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
+  (scratch folders of profiles settings sync made or removed), `Usage` (R3.6) and `ConfigArchives` (R7.14).
 
 The board's reads (`board.rs`) decode the wire types from the store's rows serialized as JSON (a row's columns are the
 wire type's fields), adding what the wire adds; they move to `huntaway-board` with the areas (above). The boards the
 server makes itself (`seed/`: `--demo`, `--profile`, `huntaway-rs seed` for `test-server.sh --rust --seed`) write the TS server's
 rows and publish its events, checked against folders the TS server made (`rust/server/tests/seed.rs`); they move to
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
-`settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
+`settings_sync_since` (the TS server writes them when it next starts on the folder). The docs plugin's database is the
+plugin host's to make (R7.13).
 
 #### As built in R7.10: speech
 
@@ -641,9 +642,9 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   (`find` skips what has a pull request already); the `wait` tool's pull requests and its command's gh
   (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
   in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
-  R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
-  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
-  telemetry (R7.11).
+  R5.5); `projects.clone` and `projects.createOnGithub` (done in R7.14: `github::clone`);
+  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy). The merged watcher's
+  telemetry is sent (R7.11).
 - **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
   and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
   `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and
@@ -847,8 +848,8 @@ Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve an
   its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
   `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
   project's approvals) is the permissions' (R4.2).
-- **Not ported**: a new `repo_path` for a project (`Relocation`, R7.14) is refused before asking ("changing a
-  project's repo_path isn't available on the Rust host yet"); `request_connection` checks its caller and reason, then
+- **Not ported**: (a new `repo_path` for a project is `Relocation.check`ed before asking and `Relocation.update`d
+  once approved since R7.14); `request_connection` checks its caller and reason, then
   says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
   R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
   case-insensitive compare, not ICU's `localeCompare`.
@@ -1131,6 +1132,55 @@ array, where Effect wants an object.
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).
 
+#### As built in R7.11 (push and telemetry): `huntaway-hosts::push`, `huntaway-platform::telemetry`
+
+- **`huntaway-hosts`** (`rust/hosts`, new; the hosts area comes with R8) has `push`: `crypto` (push/crypto.ts on
+  RustCrypto's `p256`, `hkdf`, `aes-gcm`, `sha2`: RFC 8291's `aes128gcm` checked against the RFC's example, RFC 8292's
+  token; `decrypt` is packages/testing's `decryptPush`), `rules` (rules.ts, over a task's wire JSON), `web_push`
+  (WebPush.ts: the `vapid_key` secret, the same JWK `{d,x,y}` the TypeScript keeps, so either host's subscriptions keep
+  working on the other; one delivery over reqwest, 30 s) and `Push` (Push.ts: subscriptions, the watcher over `Events`
+  with its baseline, prompts, the review's grace, replies, reports, `note_move`). Rows are
+  `huntaway_store::rows::push` (`push_subscriptions`). Push's clock is its own (`Push::with_test_clock`, `advance`):
+  tokio's paused clock would also time out the HTTP to the fake push service. A transport failure says Effect's words
+  (`Transport error (POST <url>)`), so a device's `last_error` reads the same from both hosts.
+- **`huntaway-platform::telemetry`**: `Telemetry` (Telemetry.ts and TelemetryRepo.ts: the outbox, batches and their
+  tokens, the in-flight batch, backoff and setup errors, limits, `telemetry_dropped`, the minute's metrics, the agents'
+  variables, `status`/`update`/`test`), `clickhouse` (the HTTP client, `split_url`, the error classes, gzip from 1 KiB),
+  `schema` (`schema.sql` is the TypeScript's `SCHEMA` byte for byte), `otlp` (the variables, the OTLP/JSON mapping and
+  its `KEEP` list) and `backfill` (`collect`). Rows are `huntaway_store::rows::telemetry`. The logs tee is
+  `logging::TeeLayer` beside the line writer, handing lines to `Telemetry::queue_log` (`install_tee`). A row is JSON in
+  the TypeScript's spread order (the task's columns, the row's, then `ts`, `host_id`, `host_name`, `version`), so the
+  outbox and what reaches ClickHouse are the same text on both hosts.
+- **How an area sends**: every area holds the `Db`, so the `Db` carries the host's telemetry (`db.telemetry()`, set by
+  `rpc::Server::new`; none in tests that don't set it). Rows are written in transactions of their own: inside a
+  `Db::tx` an area uses `tx.after_commit` (a row sent inside one is dropped with a warning, not deadlocked). Sent so
+  far: `task_status` (the reactor), `run_start` (Claude's, Codex's and ACP agents' launches, `Prepared::run_start`),
+  a Claude run's OTEL variables and a Codex app-server's `-c` overrides, `permission` (`ApprovalRules::record_in` after commit, and `settle` with its wait), `merge`
+  merged (`MergedWatcher`), `board_tool` (`ToolCalls`, only for a call that began once the host sent), `server_start`
+  and `telemetry_dropped`, `run_usage`/`run_end` (`huntaway-agents`' `Tokens`, once a run is counted: its models in
+  their names' order, the TypeScript's in its output's), `side_call` (`SideCalls`) and `review` (`submit_review`'s
+  submission, after its transaction). **Not yet, each with its area**: `merge` requested (`Merges`),
+  `automation_run`.
+- **The server**: `Server.push`, `Server.lag` (made by `Server::new` now; `main.rs` runs its ticker) and
+  `Server.telemetry`; `main.rs` spawns the push watcher and telemetry's exporter (`spawn_exporter`: the loop, the
+  minute's metrics, `server_start`) and gives telemetry the port. RPCs: `hub.push.*` (rpc/push.rs), `admin.telemetry`,
+  `updateTelemetry`, `testTelemetry`, `eventLoop` (rpc/telemetry.rs). `POST /api/otlp/<run>/v1/<signal>` is in
+  `http.rs`. `tasks.update` notes a move it makes (`Push::note_move`). `huntaway-rs telemetry init|test|backfill`
+  (`telemetry_cli.rs`, the same flags, words and exit codes as `huntaway telemetry`).
+- **Not ported**: `hub.devices.*` (pairing, `hosts/Devices.ts`, is R8's), Expo push and answer tokens (as in the
+  TypeScript, for the phone app); `heap_used_bytes` is the process's anonymous resident memory (`RssAnon`), as there is
+  no VM heap, and `server_start` has no `node` attribute.
+- **Checked**: `crypto.test.ts`, `rules.test.ts` and `Push.test.ts`'s cases against a push service on 127.0.0.1
+  (`rust/hosts/tests/push.rs`); `Telemetry.test.ts`'s, `backfill.test.ts`'s and the ClickHouse cases against a fake
+  ClickHouse (`rust/platform/tests/telemetry.rs`), `otlp.test.ts`'s mapping and its receiver case
+  (`rust/server/tests/otlp.rs`); on the wire, 31 cases in `wire-cases.json` (`hub.push.*`, `admin.telemetry*`,
+  `admin.eventLoop`), the same bytes over both transports; `scripts/push-wire.mjs`: both hosts' test push and a
+  fake agent's run's "Ready to review", sent to one recording endpoint, decrypted with each device's keys, the same
+  headers, VAPID token, RFC 8188 header, record length and message; the outbox rows of a move, a run's start and its
+  move to In review, the same text on both hosts (ids aside); `telemetry backfill --dry-run` and `telemetry test` give
+  the same output on one folder. The UI's screens (`settings.push`, `settings.host.telemetry`) with both pages on the
+  Rust host after the seeds: 1.99 % (0.48 % outside text) and 2.30 % (0.28 %).
+
 #### As built in R7.3: automations (`huntaway-flow::automations`)
 
 - **`huntaway-flow`** (`rust/flow`) is made with `automations` (review, merge and workflows join it, below it in the
@@ -1328,6 +1378,178 @@ reads, not one transaction. **Danger**: the title, stack title and window models
 creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the
 scripts give titles and pin them).
 
+#### As built in R8.3: settings sync (`huntaway-hosts::settings_sync`)
+
+- **`huntaway-hosts::settings_sync`**: `merge` is `settingsSync/merge.ts` as plain functions (`canon` writes JSON as
+  `JSON.stringify` does with sorted keys, an integral float without `.0`; `merge_entry` answers `None` where the TS
+  answers `local` itself; `entries_problem` counts lengths in UTF-16 code units). `SettingsSync` is `SettingsSync.ts`
+  (`observe`, `entries`, `status`, `merge`, `resolve`, with `bump`, `before_sync`, `observe_in` and `apply`), each pass
+  in one `db.tx`, over a [`Fields`] trait: a `Field` is its name, a `read` and a `write` over the pass's connection
+  (`WriteError::Refused` for a value this host can't take), its `FieldEvent` and `absent_unknown`; `announce` emits in
+  the transaction. Its clock is injectable (`with_clock`). `exchange` is `SettingsSyncExchange.ts`'s pure part:
+  `SyncPeer` (`get` answers the peer's `settingsSync.get` as JSON, `merge`), `exchange_with`, `takes_part`, `synced`,
+  `coalesced` (a channel of one, drained after the 200 ms wait) and `Exchange::new(sync, peers, DELAY)` with
+  `schedule`, `exchange` and `follow(events)` (this host's own changes). Which links are peers, and each one's
+  `board.watch` (`events_only`) that schedules an exchange, are the links' side (R8.1).
+- **`huntaway-store::rows::setting_version`** (`setting_versions` as text columns), and `profile::formerly`/`holds`.
+- **The server's fields** (`rust/server/src/settings_sync/`): fields.ts's `GLOBAL` (with an experiment's switch each),
+  `PROFILE` and `approval_rules`; agentTools.ts's skills, servers and skill sources (`tools.rs`, on the agent tools'
+  rows and checks); boardFields.ts's whole list (`board_fields.rs`: a profile's existence, rename and removal with
+  `profile_former_names` and `holds`, `asana_enabled`, `telemetry`, `telemetry_titles`, `tint`, reviewers and
+  summarizers by config name, the assistant's and threads' config, `tool_switches` with the built-in skills, its configs
+  by name, a config's `show_usage` and `restart_window`). Writes are row writes inside the pass, as the TS's repositories
+  are; `Profiles.folders` is the announce's `after_commit` (a profile sync made gets its scratch folder, one it removed
+  loses its folder). `rpc/settings_sync.rs` serves `settingsSync.get`, `merge` and `resolve` (`Server::settings_sync()`,
+  made on first use); `main.rs` spawns the observer (`settings_sync::spawn_observer`: a look at the start and after
+  each `settings_changed`, `profiles_changed`, `approval_rules`, `agent_tools_changed`).
+- **Checked**: merge.test.ts's cases and properties (every history pair for idempotence, commutativity and settling;
+  20,000 seeded triples of changes made apart for associativity), SettingsSyncExchange.test.ts's schedule (tokio's
+  paused clock), and SettingsSync.test.ts's cases between three boards in memory (`rust/server/tests/settings_sync.rs`,
+  16: all of "a hub and two hosts", skills and servers, a profile's configs, reviewers and options by name; the skill
+  source's clone and the pen are left to the agent tools' and pens' writes). Wire: `tests/parity/wire-cases-sync.json`,
+  37 the same on both hosts, 2 known (a payload error's path, `rpc::decode`'s).
+- **The exchange over the links** (`huntaway-hosts::sync_links`): the peers are the connected links that take part
+  and that this host shares with (`shared_with`: a host that dialled in once its Mesh switch is on); a link that
+  connects (or connects again) schedules an exchange and has its `board.watch` (`events_only`) followed, opened again a
+  second after it ends; `main.rs` spawns it beside the observer.
+- **Not ported as tests**: the skill-source case's clone and `catchUp`, and the "pen" removal case (the fields are).
+
+#### As built in R8.1: links and the relay (`huntaway-hosts`)
+
+- **`seal`** is `SessionSeal.ts`: `<base64url(JSON)>.<base64url(HMAC-SHA256)>`, unpadded, the session in the schema's
+  order, so a seal made on either server opens on the other (checked against node:crypto's, and in every pairing).
+  `huntaway_protocol::session::Session` is now the TS's `SessionShape` (kind, scopes in order, `device_id`,
+  `via_link`; `Session::board()`/`hub()` where it had constants), and `rpc::Server::authorize` takes a sealed session
+  from the upgrade's headers alone, as `AuthLive` does (a request header of the same name spoils it).
+- **`peer`** is an Effect RPC client over a websocket (tokio-tungstenite, `wss://` over rustls): requests with the
+  token in their headers (none when there is no token), chunks acknowledged as they come, `Interrupt` when a stream is
+  dropped, a `Ping` every 20 s and a connection silent for 60 s dead. `PeerClient::over(end, token)` lasts as long as
+  its connection; `PeerClient::reopening(connector, token)` opens a new one whenever a call finds none (a dial-in
+  host's, a `hub` link's).
+- **`pipe`**: `End` (a sink and a stream of `Frame`s), `dial`, `pipe(a, b, { split })` and `split_frame` (UTF-16
+  units, never inside a character). Back-pressure comes with tokio's sinks: each frame is written before the next is
+  read. Neither tungstenite nor axum offers permessage-deflate, so nothing piped is compressed (HE-71).
+- **`connections`** is `LinkConnections.ts` without Effect: the views, the lives, the handoffs of `/api/link/stream`
+  and the dial-in hosts by the RPC connection they attached on (`Call::connection`, a number per websocket or HTTP
+  request) behind one mutex; a `watch` channel is `changes`. Dialled links' loops (back-off 1 s doubling to 30 s), the
+  attach back on a dialled connection (`reverse`), `attach` with the trust rules in their order (`refusal`), `via_hub`
+  (a `hub` link while the hub lets this host reach it back), `self_socket`, `answer`, the profiles watch that drops a
+  dial-in standing in for an assistant host. `stop` writes `last_seen` as the TS's dropped stream does.
+- **`relay`** (tickets, `assertedFor`, `link.ticket`'s `for_dial_in`, the `Guard` and `revoked`), **`hubs`** (`--hub`:
+  hello, the attach stream, each `OpenStream` piped, back-off reset after a minute) and **`links`** (the directory,
+  `link_entry`, `watch` sending only a list that differs, `add` with `host.info` asked over HTTP, `update`, `remove`,
+  `join`, `hello`).
+- **The server**: `crate::hosts_area::HostsArea` (built in `rpc::Server::new`, started in `main.rs` once the server
+  listens: the links it dials, the hubs, the mDNS responder); `rpc/hub.rs` (`hub.hosts.*`), `rpc/link.rs` (`link.hello`,
+  `link.attach`, `link.ticket`), `hosts_routes.rs` (`/api/relay/<ticket>`, `/api/link/stream/<id>`), and
+  `copy_config.rs` (`hub.hosts.copyConfig` through each host's RPCs: this host's by its own registry). A stream that may
+  end in a failure is `Reply::StreamThen(chunks, end)` (`link.attach` ends with `LinkRefused` when the host is dropped).
+- **Checked**: `scripts/hosts-pairs.mjs` runs one scenario in each pairing (ts-ts, ts-rs, rs-ts, rs-rs, hub first):
+  linking by URL and token (a wrong token first), the reverse link, the relay (`host.info`, `profiles.list`, a relayed
+  `link.hello` refused, a used ticket, the refusals), settings sync both ways (`global/default_model` and its entries),
+  rename and uplink, `join`, forgetting, a third server dialling in (`inbound`, the relay to it, its Mesh switch turned
+  on and the hub registered as its `hub` link), and the `links` rows of each server: 32 steps the same in all four
+  pairings once ids, ports, tokens and times are normalised. `rust/server/tests/hosts.rs` has hosts.test.ts's three
+  cases on whole Rust servers in process; `rust/client/tests/huntaway_rs.rs` follows a linked host's board through a
+  huntaway-rs hub's relay with huntaway-client; `tests/parity/wire-cases.json` has 17 `hub.hosts.*`/`link.*` cases, the
+  same on both hosts.
+- **Not yet (R8.2)**: `addSsh`, `sshKey` and SSH links (an `ssh` row is shown offline, "SSH links aren't available on the
+  Rust host yet"), `link.upcalls`/`upcallResult` (`Uplink`, `HostTools`), the mesh's directory (`Mesh`: no `mesh`
+  entries, and `openRelay` to a host only a neighbour links is `NotFound`), paired devices (`hub.devices.*`, a device's
+  session and its relays ending when it is unpaired). `hub.hosts.pushUpdate` is R9.1's. `copyConfig` to or from a Rust
+  host fails with its `configs.exportArchive`/`importArchive`'s `Unavailable` until config archives are ported.
+
+#### As built in R7.13: the plugin host
+
+The open question's proposal ([05](05-risks-and-open.md#open-questions), 5) is what is built: the Rust host runs the
+TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-kiwi/docs-huntaway`) and the example
+`notes` plugin run unchanged, at the cost of Node (and `pnpm install`) on the host.
+
+- **The plugin host** is `apps/plugin-host` (`huntaway-plugin-host`), a workspace package because it needs the
+  plugins and Effect installed beside it: the docs plugin at the same tarball URL as `apps/server`'s, `@huntaway/plugin`,
+  `effect`, `@effect/platform-node` and `@effect/sql-sqlite-node` (its `installed.ts` is `apps/server/src/plugins/
+  installed.ts`'s list, with `notes` on a demo board as `InstalledLive` has it: a plugin added there is added here).
+  `src/main.ts` is an entry point (vite.config.ts' entry list, and `runtime.test.ts`'s); `src/start.ts` is the TS
+  server's `start.ts` and `host.ts` where they touch the plugin's folder and database (`<data>/plugins/<id>/` 0700,
+  `plugin.db` 0600 in WAL, its migrations recorded in its own `migrations` table, `huntaway_secrets`, `files/`), so a
+  folder moves between the two hosts; `src/Plugins.ts` starts them in order (a bad id, a failed migration or `make`
+  listed with its error, as `Plugins.ts`), and runs pages, calls, tools (with their `offer`), instructions and routes
+  (an Effect `HttpRouter.toWebHandler` of every plugin's routes); `src/wire.ts` is the line.
+- **The line**: NDJSON on the child's stdin and stdout, its log on stderr (logged by the server as `plugins`). Either
+  side asks `{id, method, params}` and is answered `{id, ok}` or `{id, err: {reason, message, defect?}}`. The server
+  asks `start` (the data folder, host id and name: the answer is each plugin's `plugins.list` entry, whether it has
+  pages, its MCP server's listed tools, which have an `offer`, `preApproved` and `maxRequestBytes`, its calls' scopes
+  and its routes), `page`, `call`, `tool`, `instructions`, `offer` and `route`. The plugins ask for `PluginHost`'s
+  services: `boardUrl`, `profiles`, `profile`, `task` (`TaskRefs.resolve`), `project`, `sendToTask` (the runs area,
+  `source: "board"`), `emit` (a `plugin` board event), and `importable`/`importRows` for `PluginImport` (the board's
+  `IMPORTABLE` tables read by the Rust host, a BLOB as `{"$blob": <base64>}`).
+- **`huntaway-mcp::plugins`** is `Plugins.ts`: `peer` (the line, over any reader and writer), `services` (the board's
+  services, `run_context`/`caller_context`: what a plugin is told of a run, `IMPORTABLE`), and `Plugins` (`start`
+  spawns `node apps/plugin-host/src/main.ts [--demo]` from the checkout: `HUNTAWAY_NODE`, `HUNTAWAY_PLUGIN_HOST` name
+  others; `list`, `page`, `call` with the call's scope checked here, `route_for` and `route`). Each plugin's MCP server
+  is defined on `McpServers` (`define`, `DefinedServer`: its title, instructions and offers per run, `preApproved`,
+  its body limit; `defined()` is what launches serve runs, `known` includes them, `answer_for` answers
+  `initialize`/`tools/list` for the run and `resources/list`/`prompts/list` with none) and its tools added as
+  `RegisteredTool`s that run on the plugin host for an agent of this host (`ownThread`), through the dispatcher.
+- **The server**: `plugins_area.rs` starts it once the port is bound (`boardUrl` is the Public URL setting, else
+  `http://127.0.0.1:<bound port>`) and before recovery; `rpc/plugins.rs`; `http.rs` answers `/plugins/<id><path>` for a
+  running plugin's route (the board token unless the route is `public`), else the UI as before; `runs_area.rs` serves
+  runs the plugins' servers. A plugin that dies (not a `PluginError`) answers a defect: `plugins.page`/`call` a `Die`,
+  a tool a defect.
+- **Not ported**: restarting a plugin host that stopped (the host then runs no plugins until it restarts, and says
+  so in its log), and a host without Node or without `pnpm install` runs none. A plugin page's defect over the
+  websocket: the TS server answers an RPC `Defect` message there and its socket answers nothing more for that request
+  (seen in folder-swap with a malformed document); the Rust host answers an `Exit` with a `Die`.
+- **Checked**: `rust/mcp/tests/plugins.rs`, the cases of `Plugins.test.ts` (each plugin's database and migrations,
+  the server through the dispatcher with its event and refusals, instructions and offers per run, pages per slot,
+  calls' scopes, plugins that can't start, secrets, `PluginImport`), a route, and a plugin that dies, on the real plugin
+  host with `apps/plugin-host/tests/plugins.ts`'s plugins (skipped, saying so, where Node or `pnpm install` isn't: CI's
+  plain `cargo test`); the line in `plugins/tests.rs`. On the wire, `plugins.list` (its known difference gone) and
+  `plugins.page`/`plugins.call` (the docs plugin's pages, settings, a plugin or slot or call it hasn't) in
+  `wire-cases.json`; mcp-diff's docs server (its known difference gone: `tools/list`, `initialize` with the run's
+  instructions for three kinds of run, `resources/list`, `prompts/list`, calls and their refusals); folder-swap with a
+  board's legacy documents copied by the Rust host's plugin host and read by the TS host.
+
+#### As built in R7.14: repos, archives, Asana, fan-outs, relocation
+
+- **`huntaway-board::asana`** is `profiles/Asana.ts` (`me`, `task`, `search`, `task_gid`, `asana_label`, the 15 s
+  timeout) over usage's `Http` trait (`usage::http::Network` gained `with_timeout`). `asana::fake` is
+  packages/testing's fake (one token, two workspaces) as a function, an `Http` for tests (`FakeAsana`) and the
+  `fake-asana` binary (std only: prints its URL, serves until killed). `Server.asana` is built from
+  `config.asana_url`. `Profiles::update_checked` checks a token with Asana before the transaction (the old `update`,
+  which can't reach Asana, refuses one as `Unavailable`), `Profiles::asana_tasks` is `profiles.asanaTasks`
+  (`rpc/asana.rs`). Profiles stay in `huntaway-server` (R1.4) for now.
+- **`huntaway-board::claude_login`** is `claudeLogin.ts` (keychain items by the folder's sha256, `security -i`, read
+  back to check) and **`archives`** `ConfigArchives.ts` (the entry lists, strict base64, `MAX_ARCHIVE`, tar through
+  tokio with its output capped, the staged login in a 0700 temp folder, `~/.claude.json`'s account keys).
+  `Server.archives` serves `configs.exportArchive`/`importArchive` (`rpc/config_archives.rs`); usage reads a login
+  through the same `ClaudeLogins` (`Usages::set_logins`), so a Mac's usage is the keychain's. `~/.claude.json` is
+  written with serde_json, not `JSON.stringify` (the same for what it holds: strings, booleans, integers).
+- **`huntaway-git::github::clone`** is `GithubRepos.ts`' `clone`, `create`, `cloneProject`, `createProject`, as `impl
+  GithubRepos` (`GithubRepos::with_projects(gh, git, areas, home)`; `new(gh)` is the lists only): `folder` (each part
+  resolved as it would be once made), the `LockKey::Folder` lock held in a task of its own (`tokio::spawn`, so the work
+  carries on without its caller and a second request waits and finds the project), the rollbacks, `check_repo` and
+  `check_name`. `rpc/github_repos.rs` serves both methods.
+- **`huntaway-git::fanout`** is `review/Fanout.ts` (in the git crate, not `huntaway-flow`: what it runs is git, gh and
+  the worktrees; the runs it stops are behind `FanoutRuns`, which `rpc/fanout.rs` makes of `server.runs()` and
+  `Permissions`, `NoRuns` without a runs area). `StopWait` is `FanoutStopWait` (tests shorten it). Its rows are
+  `huntaway-store::rows::fanout`. `GitArea.fanout`.
+- **`huntaway-git::relocation`** is `git/Relocation.ts`: `check`, `update` (the move and the write recording it in a
+  task of their own), `hold` (a `Hold` guard, the git `Board::hold_project` of `ServerBoard`), `settled` and
+  `is_moving` (a `watch` channel per move), `worktree_list`, the relinks (git's links, submodules, linked folders) and
+  the conversations' copies. `huntaway-board::projects` gained `Relocated`, `is_history`, `projects_relocate` (the
+  rest of the patch previewed, the move, the write; the paths stored alone if the write fails),
+  `projects_fingerprint`, `projects_repo_root` and `projects_record_fingerprint(s)`; `projects_update` refuses a new
+  folder as `Invalid`, as `Projects.update` does. Its rows are `huntaway-store::rows::relocation`. `GitArea.relocation`
+  serves `projects.update`; `Board::record_fingerprint` is now async (`Worktrees.setup` awaits it); the Claude launch
+  waits on `settled` (`LaunchFacts::set_relocation`); the agents' `update_project` checks and relocates
+  (`huntaway_mcp::board::Board.relocation`); `main.rs` records fingerprints at start and hourly. Not here: Codex's and
+  ACP's launches' wait (R6), and `Projects.gitSweeper`.
+- **Checked**: the cases of `Asana.test.ts` (and the profile's), `ConfigArchives.test.ts` (with the fake `security`),
+  `GithubRepos.test.ts`' clone and create cases (the lists were R5.3's), `Fanout.test.ts` and `Relocation.test.ts`, on
+  the fake gh and real repositories (`rust/board/tests/archives.rs`, `rust/git/tests/{github_clone,fanout,
+  relocation}.rs`, `rust/git/tests/common/fake_gh.rs`); on the wire, `tests/parity/r714-wire.sh` (03-testing.md).
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -1398,7 +1620,7 @@ from the TypeScript server unless said.
 | `lsp/` | 380 | `huntaway-assistant::lsp` | The language servers it finds; `Content-Length` framing by hand, as `framing.ts` |
 | `learning/` | 2,515 | `huntaway-assistant::learning` | — |
 | `mcp/` | 6,644 | `huntaway-mcp` (`tool_calls`, `transport`, `tools`, `wait`) | Hand-written JSON-RPC, as now; tool input schemas written out as JSON and checked against the TypeScript server's `tools/list` (not `rmcp`, for the reasons Effect's `McpServer` was not used: [14-dropped-and-open.md](../14-dropped-and-open.md#decisions-taken-in-this-plan)) |
-| `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process (open question, [02-ui.md](02-ui.md#plugin-pages) and [05](05-risks-and-open.md#open-questions)) |
+| `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process, `apps/plugin-host` ([as built in R7.13](#as-built-in-r713-the-plugin-host)) |
 | `push/` | 1,028 | `huntaway-hosts::push` | `p256` (ECDH, ECDSA for VAPID), `hkdf`, `aes-gcm`, `sha2`: RFC 8291 and 8292 as `push/crypto.ts` |
 | `hosts/` | 5,258 | `huntaway-hosts::hosts` | `tokio-tungstenite` for dialled links, `ssh` (the CLI), `socket2` for mDNS's multicast interface, `if-addrs`; DNS messages by hand as `discovery/dns.ts` |
 | `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); libc's `openpty`, which **replaces the Python helper** (`python3` stops being needed; as built in R7.1, above) |
@@ -1510,5 +1732,5 @@ frame with `\n`.
 | --- | ---: | --- |
 | `import-legacy` (`cli/importLegacy/`) | 4,402 | It imports a `huntaway-legacy` board once, on the switch to the Effect server. A machine still on the legacy board switches with the TypeScript server first. `huntaway-rs import-legacy` says so |
 | The read-only server for a rehearsal (`ReadOnlyMain.ts`) | 451 | Ported late (R9.4), because a rehearsal folder is one of the formats a host must honour. Until then the Rust host refuses a folder whose `import.json` says `rehearsal`, naming the TypeScript server |
-| Running plugins in the server's process | — | A plugin is TypeScript on the server's `effect`. The Rust host runs them in a Node process of their own (R7.13), or the docs plugin is ported (open question) |
+| Running plugins in the server's process | — | A plugin is TypeScript on the server's `effect`. The Rust host runs them in a Node process of their own, the plugin host ([R7.13](#as-built-in-r713-the-plugin-host)) |
 | `codex-run`'s and `acp-run`'s TypeScript | (in `agents/`) | Ported: they become subcommands of `huntaway-rs`, started under the shim as now |

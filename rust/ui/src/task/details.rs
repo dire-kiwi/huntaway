@@ -2297,7 +2297,7 @@ impl TaskView {
 }
 
 /// The agent's todo list in full, with how far through it is (`TodosSection`); nothing without one.
-fn todos_section(task: &Task) -> Option<AnyElement> {
+pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
     if task.todos.is_empty() {
         return None;
     }

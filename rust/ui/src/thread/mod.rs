@@ -342,8 +342,10 @@ impl ThreadView {
         if self.more() {
             out.push(Entry::Older);
         }
-        let turns: Vec<Rc<FoldedTurn>> = if self.fold_turns {
-            model::finished_turns(&self.model.items, false)
+        // G4.3: a learning thread's finished turns are always folded (ItemList.tsx's `learning`), its thinking with them.
+        let learning = self.learning();
+        let turns: Vec<Rc<FoldedTurn>> = if self.fold_turns || learning {
+            model::finished_turns(&self.model.items, learning)
                 .into_iter()
                 .map(Rc::new)
                 .collect()
@@ -473,11 +475,18 @@ impl ThreadView {
         if !self.open.remove(&what) {
             self.open.insert(what);
         }
-        if self.fold_turns {
+        if self.fold_turns || self.learning() {
             let entries = self.entries_now();
             self.set_entries(entries, cx);
         }
         cx.notify();
+    }
+
+    /// A learning subject's thread (G4.3).
+    fn learning(&self) -> bool {
+        self.task
+            .as_ref()
+            .is_some_and(|t| crate::model::is_learning_thread(t))
     }
 
     /// Opens `what` (for a page that shows a row opened: `tool:<call id>`, `group:<key>`, `sub:<id>`, `think:<key>`…).

@@ -11,6 +11,7 @@
 //! - [`stacks::GhStacks`] (R5.5): GitHub's stacked pull requests, linked, waited for, retargeted; [`stacks::GitHubAccessStacked`].
 
 pub mod access;
+pub mod clone;
 pub mod commands;
 pub mod fix_checks;
 pub mod gh;

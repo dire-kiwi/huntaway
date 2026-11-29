@@ -16,7 +16,6 @@ use huntaway_platform::config::{ServeFlags, ServerConfig, VERSION};
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_platform::identity::Identity;
-use huntaway_platform::lag::Lag;
 use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
 use huntaway_server::board::Board;
 use huntaway_server::seed::Seeder;
@@ -58,6 +57,12 @@ enum Command {
         /// The board's MCP server: `<internal url>/api/mcp/<run id>/<server>`
         url: Option<String>,
     },
+    /// Set up and check the ClickHouse telemetry goes to (a password left out of --url is read from
+    /// HUNTAWAY_TELEMETRY_PASSWORD)
+    Telemetry {
+        #[command(subcommand)]
+        command: TelemetryCommand,
+    },
     /// Make the test board of `scripts/test-server.sh --seed` in a data folder no server runs on: an agent config
     /// "test", a "test" profile on it and a project "Test" (key TES) on REPO. Prints the profile and project as the
     /// script's HUNTAWAY_TEST_* lines.
@@ -74,6 +79,35 @@ enum Command {
         /// The profile's default model
         #[arg(long, default_value = "haiku")]
         model: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum TelemetryCommand {
+    /// Create the database (default huntaway) and its tables, or bring them up to date: give it a login that can, such
+    /// as an admin's
+    Init {
+        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
+        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
+        url: Option<String>,
+    },
+    /// Check that a login can insert into the tables, as a host's writer must
+    Test {
+        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
+        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
+        url: Option<String>,
+    },
+    /// Send this host's history from before telemetry was turned on, for the profiles that send
+    Backfill {
+        /// The board's data folder (default $HUNTAWAY_DATA_DIR, else ~/.local/share/huntaway-effect)
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        /// ClickHouse: http://USER[:PASSWORD]@HOST:8123[/DATABASE] (default $HUNTAWAY_TELEMETRY_URL)
+        #[arg(long, env = "HUNTAWAY_TELEMETRY_URL")]
+        url: Option<String>,
+        /// Count what would be sent, and send nothing
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -122,6 +156,21 @@ fn main() {
             let url = url.unwrap_or_default();
             let code = rt.block_on(huntaway_mcp::stdio::run(&url, headers));
             // Its stdin ended: what's still going stops with it.
+            std::process::exit(code)
+        }),
+        Some(Command::Telemetry { command }) => runtime().map(|rt| {
+            use huntaway_server::telemetry_cli as t;
+            let code = rt.block_on(async {
+                match command {
+                    TelemetryCommand::Init { url } => t::init(url.as_deref()).await,
+                    TelemetryCommand::Test { url } => t::test(url.as_deref()).await,
+                    TelemetryCommand::Backfill {
+                        data_dir,
+                        url,
+                        dry_run,
+                    } => t::backfill(data_dir, url.as_deref(), dry_run).await,
+                }
+            });
             std::process::exit(code)
         }),
         Some(Command::Seed {
@@ -229,8 +278,6 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             ui.display()
         );
     }
-    let lag = Arc::new(Lag::new(config.lag_log_ms));
-    let _ticker = lag.spawn_ticker();
     // 4. The areas, and the reactor over their changes. 5. Recovery.
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
@@ -243,6 +290,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         board,
         events,
     ));
+    let _ticker = server.lag.spawn_ticker();
+    // R7.11: the logs tee, beside server.log's lines.
+    server.telemetry.install_tee();
     // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; an
     // approval rule's ask goes to the user through the permission prompts (R4.2), and the assistant's board calls are
     // held to its profile's rules (R4.5). The board's tools (R4.3, R4.4) are over the areas, and their links to the
@@ -353,6 +403,19 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // R7.14: an agent's approved `update_project` with a new folder relocates it; projects' fingerprints are
+    // recorded at start and hourly (`Projects.recorder`).
+    let _ = tools.relocation.set(server.git().relocation.clone());
+    let _recorder = tokio::spawn({
+        let areas = server.areas.clone();
+        async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+            loop {
+                every.tick().await;
+                areas.projects_record_fingerprints().await;
+            }
+        }
+    });
     // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
     server.git().restack.set_is_running(Arc::new({
         let runs = runs.runs.clone();
@@ -390,6 +453,12 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .map_err(|e| StartupError(e.to_string()))?
         .port();
     runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // R8.1: the links this host dials, the hubs it dials in to (`--hub`) and the mDNS responder, once it listens.
+    let _hosts = server.hosts.start(&server.config, &server.identity, port);
+    server.telemetry.set_port(port);
+    // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
+    // runs it starts again are served their servers.
+    huntaway_server::plugins_area::start(&server, &mcp.servers, runs.port.clone()).await;
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {
@@ -409,6 +478,10 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         flow: Some(flow.clone()),
         automations: Some(server.automations().clone()),
     });
+    // R7.11: the push watcher, over the board's events from here on; telemetry's exporter, its minute's metrics and
+    // `server_start`.
+    let _push = server.push.spawn();
+    let _exporter = server.telemetry.spawn_exporter(&server.events.boot);
     // R7.3: the automations' scheduler (`Scheduler.loop`): runs a stop interrupted marked so, then a pass every 5 s,
     // and old runs and routine threads pruned now and hourly.
     let _automations = server.automations().spawn_loops();
@@ -422,6 +495,16 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
     // task's documents and skills folders, and a deleted project's tasks' documents, removed.
     let _sources = server.agent_tools.spawn_catching_up();
+    let _settings_sync = huntaway_server::settings_sync::spawn_observer(
+        server.settings_sync().clone(),
+        &server.events,
+    );
+    // R8.3: settings sync's exchange over the live links (and on this host's own synced changes).
+    let _sync_exchange = huntaway_hosts::sync_links::spawn(
+        server.hosts.conns.clone(),
+        server.settings_sync().clone(),
+        &server.events,
+    );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();

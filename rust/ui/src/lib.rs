@@ -36,6 +36,7 @@ pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).
 pub mod frames;
 pub mod graph;
+pub mod learning;
 pub mod live;
 pub mod model;
 pub mod new_task;
@@ -43,6 +44,8 @@ pub mod parts;
 pub mod pens;
 // G3.5: a task's review, summaries, rewinding and context.
 pub mod review;
+pub mod plugins;
+pub mod push;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;
@@ -50,6 +53,7 @@ pub mod automations;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod spaces;
 pub mod stacks;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;
@@ -104,6 +108,7 @@ pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
 pub fn init(cx: &mut App) {
     huntaway_widgets::init(cx);
     huntaway_editor::bind_keys(cx);
+    huntaway_editor::code::bind_code_keys(cx);
 }
 
 /// The page's state for a board drawn from `fixture` (no server), on a history of its own.

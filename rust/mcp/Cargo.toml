@@ -31,6 +31,8 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 axum = "0.8"
 futures-util = "0.3"
+# R7.13: a plugin route's body and the board's BLOBs a plugin copies, to the plugin host.
+base64 = "0.22"
 # The mcp-stdio bridge's client: plain HTTP to the board's own internal URL, its event streams read as they come.
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }
 

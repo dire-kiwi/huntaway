@@ -10,8 +10,8 @@
 //! or ends without issues to send back; with issues, its agent works on them there.
 //!
 //! **Decided** (as 4.6): one review start per task at a time (`LockKey::Review`), the later-run check and the recording
-//! one transaction under the task's lock. The context meter's clear (R3.6) and telemetry's `review` event (R7.11) aren't
-//! here.
+//! one transaction under the task's lock. The context meter's clear (R3.6) isn't here; telemetry's `review` event (R7.11)
+//! is sent once the submission's transaction commits.
 
 use std::sync::Arc;
 
@@ -779,21 +779,30 @@ impl Reviews {
             }
             let s = submission(args);
             let at = now();
-            stats::record(
-                tx,
-                Submission {
-                    task_id: task.id.clone(),
-                    thread_id: thread.id.clone(),
-                    round: r.started_at.clone().unwrap_or_else(|| r.updated_at.clone()),
-                    run_id: run.to_owned(),
-                    verdict: s.verdict.to_owned(),
-                    serious: s.issues.len() as i64,
-                    minor: Some(s.minor.as_ref().map(|m| m.len() as i64).unwrap_or(0)),
-                    summary: s.summary.clone(),
-                    label: Some(part.label.clone()),
-                },
-                &at,
-            )?;
+            let submitted_now = Submission {
+                task_id: task.id.clone(),
+                thread_id: thread.id.clone(),
+                round: r.started_at.clone().unwrap_or_else(|| r.updated_at.clone()),
+                run_id: run.to_owned(),
+                verdict: s.verdict.to_owned(),
+                serious: s.issues.len() as i64,
+                minor: Some(s.minor.as_ref().map(|m| m.len() as i64).unwrap_or(0)),
+                summary: s.summary.clone(),
+                label: Some(part.label.clone()),
+            };
+            let effort = stats::record(tx, submitted_now.clone(), &at)?;
+            // 6.9: telemetry's `review`, once the submission is kept.
+            if let Some(t) = self.areas.db.telemetry().cloned() {
+                let x = submitted_now;
+                let row = huntaway_platform::telemetry::row(serde_json::json!({
+                    "ts": at, "event": "review", "run_id": x.run_id, "status": x.verdict,
+                    "effort": effort.unwrap_or_default(),
+                    "attrs": {"round": x.round, "serious": x.serious, "minor": x.minor.map(serde_json::Value::from)
+                        .unwrap_or_else(|| "".into()), "reviewer": x.label.unwrap_or_default(), "thread_id": x.thread_id},
+                }));
+                let task_id = x.task_id;
+                tx.after_commit(move || t.task_event(&task_id, row));
+            }
             Ok(Some(TaskColumns {
                 review: Some(Some(submitted(r, &thread.id, &s, &at))),
                 ..Default::default()

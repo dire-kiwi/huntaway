@@ -448,6 +448,21 @@ impl Runs {
             .repo
             .set_phase(&run.id, RunPhase::Running)
             .map_err(|e| LaunchEnd::Failed(e.to_string()))?;
+        // 6.9: telemetry's `run_start`.
+        if let (Some(info), Some(t)) = (&prepared.run_start, self.p.repo.db().telemetry()) {
+            t.task_event(
+                &run.task_id,
+                huntaway_platform::telemetry::row(serde_json::json!({
+                    "event": "run_start",
+                    "run_id": run.id,
+                    "kind": run.kind.as_str(),
+                    "runtime": info.runtime,
+                    "model": info.model,
+                    "effort": info.effort,
+                    "attrs": {"permission_mode": info.permission_mode, "resume": info.resume},
+                })),
+            );
+        }
         // 4.3: the conversation rollback a rewind asked for is done with (made, or for another session).
         if let Some(c) = self.p.facts.checkpoints() {
             c.rewound(&run.task_id, prepared.rewind.as_ref());

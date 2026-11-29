@@ -967,9 +967,31 @@
     {
       "name": "settings.plugins",
       "path": "/settings/plugins",
-      "threshold": 2.2,
-      "outside": 1.5,
-      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.95%, 0.97% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is the GPUI shell at the same path"
+      "threshold": 1.9,
+      "outside": 0.9,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes, each with its own section of settings in a frame as tall as its page (G5.5). On an unseeded `--demo` server. Measured 1.65%, 0.63% outside text and icons (1.95% and 0.97% before G5.5 drew the frames): text edges, and the cards' bottom edges a pixel apart as each frame's height rounds. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "plugin.docs",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "mask": ["iframe"],
+      "threshold": 1.0,
+      "why": "G5.5: the docs plugin's first page (a redirect to the Default profile's documents) under its header, the frame left out (`mask`): what's outside the frame. On an unseeded `--demo` server. Measured 0.76% of what's left, 0.02% outside text and icons: text edges and the sidebar's status bar"
+    },
+    {
+      "name": "plugin.docs.frame",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "threshold": 0.5,
+      "why": "G5.5: the same page with the frame: the plugin's HTML in the frames layer, drawn by Chromium in both. Measured 0.15%, 0.00% outside text and icons"
+    },
+    {
+      "name": "plugin.notes",
+      "path": "/notes",
+      "steps": ["wait css=iframe", "sleep 1500"],
+      "threshold": 0.5,
+      "why": "G5.5: the example notes plugin's page, with its frame (the board's theme in the frame's :root). Measured 0.15%, 0.00% outside text and icons"
     },
     {
       "name": "settings.assistant",
@@ -1027,6 +1049,28 @@
       "threshold": 2.7,
       "outside": 0.2,
       "why": "G5.1/G5.2: A host's page (Configure, replayed on both pages): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.38%, 0.12% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.push",
+      "path": "/settings/notifications",
+      "size": "1600x1100",
+      "storage": {
+        "ia.notifications": "{\"mode\":\"notify\",\"events\":{\"attention\":true,\"review\":true,\"merge\":false,\"done\":false},\"count\":true}"
+      },
+      "seed": "tests/parity/push-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (the test server hands out an open token, so both pages say it's a preview), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). Measured 2.01%, 0.48% outside text and icons: the rest is a pixel the permission's note puts under it (Chromium's box starts on a half pixel). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.host.telemetry",
+      "path": "/settings/hosts",
+      "size": "1600x1500",
+      "replay": ["click Configure"],
+      "seed": "tests/parity/telemetry-seed.sh",
+      "threshold": 2.6,
+      "outside": 0.3,
+      "why": "R7.11: a host's page with its telemetry set (telemetry-seed.sh: a ClickHouse on a closed port, a user and a saved password, warnings, no agents' events): Sending, 0 waiting while nothing is queued, then Retrying with its error once the minute's metrics are. On a `--demo` server of its own (with push-seed.sh's, which this screen doesn't show), tall enough for the Telemetry section. Measured 1.95%, 0.13% outside text and icons (Sending); 2.16%, 0.21% (Retrying). B is the GPUI shell at the same path"
     },
     {
       "name": "project.general",
@@ -1535,6 +1579,182 @@
       "threshold": 2.1,
       "outside": 0.15,
       "why": "G3.5: the header's context pill clicked: Context usage with the total (the fake agent reports a token and no window, so no bar). Measured 1.69%, 0.03% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "compare.side",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "threshold": 2.4,
+      "outside": 0.1,
+      "why": "R7.14: the fanout compare view (changes/Compare.tsx), side by side: the files overview, each task's summary and its diff (a bare ChangesView), opened on the React page from TES-1's model badge and on the GPUI page by the route (`&compare`). On a server started with --seed --demo --no-agents and tests/parity/ui-seed-compare.sh run on it (`--only '^compare\\.'`). Measured 2.06%, 0.01% outside: glyph edges"
+    },
+    {
+      "name": "compare.one",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "click One at a time", "sleep 1500"],
+      "storage": {
+        "ia.compare.mode": "one"
+      },
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "threshold": 0.9,
+      "outside": 0.1,
+      "why": "R7.14: the compare view one at a time (the tabs, the overview with the shown task's column lit, the 340px summary and the diff). The React page gets there by a click, the GPUI page by `ia.compare.mode`. Measured 0.66%, 0.00% outside"
+    },
+    {
+      "name": "compare.pick",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "click One at a time", "sleep 1500"],
+      "storage": {
+        "ia.compare.mode": "one"
+      },
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "replay": ["click Pick this one"],
+      "threshold": 2.2,
+      "outside": 0.5,
+      "why": "R7.14: Pick this one's dialog (replayed on both pages): what happens to the others, the tick boxes, the buttons. Measured 1.89%, 0.30% outside: the GPUI button's tooltip under the pointer (the React one is the browser's, not in the shot) and glyph edges"
+    },
+    {
+      "name": "learn.project",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn",
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: a project's Learn page: its subject, with its levels, last sitting, guide, status and Continue. Measured 0.47%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.profile",
+      "path": "/profile/test/learn",
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: the profile's Learn page, its project's subject named under it. Measured 0.46%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.subject",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}",
+      "mask": ["main"],
+      "threshold": 2.5,
+      "outside": 0.4,
+      "why": "G4.3: a subject's page: its thread's task view with the subject beside it (levels, build model, objectives, Remove). The thread and its composer (`main`) are G3.2's and G3.4's, compared on their screens, and masked here. Measured 1.64%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide",
+      "actions": [{ "wait": 2000 }],
+      "threshold": 2.7,
+      "outside": 1.3,
+      "why": "G4.3: the guide's first page: its pages beside it, a folded answer, and the exercise's code editor (huntaway-editor's CodeEditor, Monaco on the React page). Measured 1.81%, 0.87% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.editor",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [{ "wait": 2000 }],
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.3: a code editor on a repository file (src/add.c) at its lines, with clangd's status. Monaco underlines `<stdio.h>` (clangd's document link), which the GPUI editor doesn't. Measured 0.84%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.hover",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [{ "wait": 3000 }, { "move": [700, 381] }, { "wait": 3000 }],
+      "threshold": 2.0,
+      "outside": 0.4,
+      "why": "G4.3: clangd's hover on `add` open over the editor, the same text in both. Needs clangd on the machine. Measured 1.07%, 0.13% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.diagram",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/diagram",
+      "actions": [{ "wait": 3000 }],
+      "threshold": 2.0,
+      "outside": 0.6,
+      "why": "G4.3: a guide page's Mermaid diagram, drawn by the page's mermaid.js as an image on both. Measured 1.18%, 0.39% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new",
+      "path": "/profile/test/learn",
+      "replay": ["click New subject"],
+      "threshold": 1.0,
+      "outside": 0.2,
+      "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers). Measured 0.50%, 0.08% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "spaces.section",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000"],
+      "mask": [".max-w-2xl.space-y-8 > section:not(:last-child)"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.25,
+      "why": "G5.5: a host's Spaces section (HostSpaces.tsx) at the foot of its page: a running Space's row, New Space, the agents' switch. The page's other sections are masked (`mask`): theirs are settings.host's. The `wheel 0` steps give spaces.status time to answer before the page is scrolled. Measured 1.01%, 0.16% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.viewer",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Open\""],
+      "mask": ["iframe"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.45,
+      "outside": 0.05,
+      "why": "G5.5: a Space's viewer (SpaceViewer): New window, and spacesd's viewer through the host's relay in a frame, masked (the fake spacesd has no viewer page; the GPUI page's frame loads the same address). Measured 0.96%, 0.02% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-ins",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.4,
+      "outside": 0.15,
+      "why": "G5.5: Settings → Profiles' Site sign-ins for the Default profile (SiteSignInsModal). Measured 0.90%, 0.07% outside: a line of its paragraph wraps a word sooner (Chromium's line is 538.5px of 542). On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-in-form",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins", "click Add sign-in"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 0.5,
+      "outside": 0.1,
+      "why": "G5.5: Add a site sign-in (SignInForm) over the list. Measured 0.20%, 0.04% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.new",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click New Space"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.2,
+      "why": "G5.5: New Space (NewSpaceModal), the host's Default config picked. Measured 1.25%, 0.10% outside, the page behind the dialog blurred on the React page (backdrop-blur), which GPUI can't. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.space-sign-in",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Sign in\"", "wheel 0", "wheel 0"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.5: a Space's Sign in (SpaceSignInModal) with the host's saved sign-in picked. Measured 1.36%, 0.06% outside, the page behind it blurred on the React page. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.teleport",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click Bring sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 2.0,
+      "outside": 0.1,
+      "why": "G5.5: Bring sign-ins (BringSignInsModal) with the fake Chromium profile: its sites (github.com ticked as signed in, google.com an identity provider), the wipe-after, Brought in. Measured 1.58%, 0.06% outside: over the dialogs' 1.5% because the React page blurs the host page behind it (backdrop-blur), which GPUI can't; the dialog's own share is 0.58%. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
     }
   ]
 }
