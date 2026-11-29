@@ -12,12 +12,18 @@
 //! - [`github_access::GitHubAccess`]: what the git area needs of GitHub (the github area implements it).
 //! - [`board`]: what it reads of the board (the store's rows) and asks of the areas around it ([`board::Board`]).
 //! - [`wire`]: the values that go on the wire (`DiffResult`, `MergeWork`, `Branch`, `MergedWorktreeResult`).
+//! - [`changes_tab::ChangesTab`] (R5.2): the Changes tab's status, diffs and what is done from there;
+//!   [`files_tab::FilesTab`] the Code tab's files, reads and symbols; [`changes`] what they share.
+//! - [`checkpoints::Checkpoints`] (R5.2): checkpoints of a task's worktree, its turns' diffs, rewinding.
 //!
-//! Not here: `ChangesTab`, `FilesTab`, `Checkpoints` (R5.2), `Restack` and GitHub's stacks (R5.5), `Relocation`
-//! (R7.14); they hook in through [`board::Board`].
+//! Not here: `Restack` and GitHub's stacks (R5.5), `Relocation` (R7.14); they hook in through [`board::Board`].
 
 pub mod board;
 pub mod branch_names;
+pub mod changes;
+pub mod changes_tab;
+pub mod checkpoints;
+pub mod files_tab;
 pub mod git;
 pub mod github_access;
 pub mod paths;

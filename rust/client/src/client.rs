@@ -215,6 +215,11 @@ impl Client {
         self.0.options.borrow().token.clone()
     }
 
+    /// The page's own server's RPC address (`ws(s)://host:port/api/rpc`), as the client was made with.
+    pub fn server_url(&self) -> String {
+        self.0.options.borrow().server_url.clone()
+    }
+
     /// Signs in with another token: every session is made again with it, and every board continues from what it had.
     pub fn set_token(&self, token: Option<String>) {
         if self.0.options.borrow().token == token {

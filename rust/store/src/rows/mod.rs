@@ -9,6 +9,7 @@
 //! TypeScript reads as open JSON (`Schema.Unknown`) are [`serde_json::Value`].
 
 pub mod agent_config;
+pub mod checkpoint;
 pub mod document;
 pub mod json;
 pub mod migration;
@@ -19,6 +20,7 @@ pub mod project;
 pub mod run;
 pub mod settings;
 pub mod task;
+pub mod thread;
 
 /// A TEXT column or JSON string holding one of a fixed set of values, by the TypeScript's `Schema.Literals`.
 macro_rules! text_enum {

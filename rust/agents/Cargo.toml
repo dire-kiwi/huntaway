@@ -1,0 +1,17 @@
+[package]
+name = "huntaway-agents"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's agent drivers (apps/server/src/agents): Claude Code's launch, its stream-json lines and their translation into thread events"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-shared = { path = "../shared" }
+huntaway-prompts = { path = "../prompts" }
+huntaway-store = { path = "../store" }
+huntaway-threads = { path = "../threads" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = { version = "2", features = ["serde"] }
+regex = "1"

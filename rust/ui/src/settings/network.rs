@@ -47,8 +47,8 @@ impl SettingsPage {
                 .value
                 .and_then(Result::ok)
         });
-        let port = self
-            .server_url
+        // The port the page reaches its server on (`window.location.port` on the React page).
+        let port = Some(self.client.server_url())
             .as_deref()
             .and_then(|u| {
                 let rest = u.split("://").nth(1)?;

@@ -1,0 +1,4 @@
+{"type":"control_response","response":{"subtype":"success","request_id":"huntaway-init-10351d3d-171b-4211-89a4-dc424f4599d1","response":{"commands":[]}}}
+{"type":"system","subtype":"init","session_id":"1af93c99-8fc9-49dd-aa6d-f2d5e6fe051f","model":"haiku","cwd":"/tmp/ha-6920198a/8d5dc0aa61df/huntaway-test-CDyq8p/repo","tools":[]}
+{"type":"assistant","session_id":"1af93c99-8fc9-49dd-aa6d-f2d5e6fe051f","uuid":"2419c3bf-8c59-449f-bca6-8110ac1bf7d6","parent_tool_use_id":null,"message":{"id":"msg_b8f4bf8c231448cebc533e9e852490c8","role":"assistant","model":"haiku","content":[{"type":"tool_use","id":"toolu_7997adda46e8","name":"Bash","input":{"command":"echo fake","description":"Say fake"}}]}}
+{"type":"control_request","request_id":"e29c2b2a-d178-4e33-bad5-00f1855dba89","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo fake","description":"Say fake"},"tool_use_id":"toolu_7997adda46e8","permission_suggestions":[]}}

@@ -7,8 +7,8 @@ use huntaway_protocol::domain::ProjectsList;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::Method;
 use huntaway_protocol::rpc::projects::{
-    self, BranchesPayload, CreatePayload, DeletePayload, GetPayload, RemoveMergedWorktreesPayload,
-    SetupThreadPayload, SystemPromptPayload, UpdatePayload,
+    self, CreatePayload, DeletePayload, GetPayload, SetupThreadPayload, SystemPromptPayload,
+    UpdatePayload,
 };
 
 use super::{Registry, Reply, answer, fail};
@@ -76,23 +76,7 @@ pub fn register(r: &mut Registry) {
             )
         },
     );
-    r.unary(
-        projects::Branches::TAG,
-        projects::Branches::SCOPE,
-        |call, p: BranchesPayload| async move {
-            answer(board(call.server.areas.projects_branches(&p.id).await))
-        },
-    );
-    r.unary(
-        projects::RemoveMergedWorktrees::TAG,
-        projects::RemoveMergedWorktrees::SCOPE,
-        |_call, _p: RemoveMergedWorktreesPayload| async move {
-            unavailable(
-                "projects.removeMergedWorktrees",
-                "worktrees come with huntaway-git (R5)",
-            )
-        },
-    );
+    // projects.branches and projects.removeMergedWorktrees are served by the git area (rpc/git.rs).
     r.unary(
         projects::SetupThread::TAG,
         projects::SetupThread::SCOPE,

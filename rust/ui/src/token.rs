@@ -5,8 +5,8 @@ use gpui::{
     Context, Entity, EventEmitter, Focusable, IntoElement, Render, SharedString, Window, div,
     prelude::*, px,
 };
+use huntaway_editor::{InputEvent, TextInput};
 use huntaway_widgets::controls::Button;
-use huntaway_widgets::input::{Submitted, TextInput};
 use huntaway_widgets::text::{TextStyles, page, with_code};
 use huntaway_widgets::{Icon, icon, theme};
 
@@ -23,12 +23,20 @@ impl EventEmitter<SignIn> for TokenScreen {}
 
 impl TokenScreen {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| TextInput::new("token", cx).masked());
+        let input = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .with_placeholder("token")
+                .with_password(true)
+        });
         // `autoFocus`.
         let focus = input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
-        cx.subscribe(&input, |this, _, _: &Submitted, cx| this.submit(cx))
-            .detach();
+        cx.subscribe(&input, |this, _, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Submit(_)) {
+                this.submit(cx)
+            }
+        })
+        .detach();
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
         Self {
             input,
@@ -41,7 +49,7 @@ impl TokenScreen {
     }
 
     fn token(&self, cx: &gpui::App) -> String {
-        self.input.read(cx).value().trim().to_string()
+        self.input.read(cx).text().trim().to_string()
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {

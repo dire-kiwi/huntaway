@@ -1,0 +1,155 @@
+//! The git area as the composition root builds it (`Main.ts`'s `Git`, `TaskBase`, `Worktrees`, `ChangesTab`,
+//! `FilesTab` and `Checkpoints` layers): `huntaway-git`'s services over the server's database, and [`ServerBoard`], the
+//! [`huntaway_git::board::Board`] they write through.
+//!
+//! The board is minimal where the areas it stands for aren't ported yet:
+//!
+//! - `change` writes the task's columns and publishes its `task` event, as `Tasks.change` does, without `Tasks`'
+//!   checks, derived columns or the reactor's offer (TODO R2.3: `Tasks.change` in `huntaway-board`).
+//! - `notice` only logs: a thread's notices are `Threads`' to write (TODO R1.5/R3.4: `Threads.notice`).
+//! - `delete_project`, `delete_profile` refuse (TODO R2.1, R2.2: `Profiles.delete`, `Projects.delete`).
+//! - `stop_leftovers`, `hold_project`, `record_fingerprint` do nothing, as `huntaway-git`'s defaults (TODO R2.3's
+//!   `Leftovers`, R7.14's `Relocation`, R2.2's `Projects`); `forget_checkpoints` is the checkpoints'.
+//! - GitHub is `NoGitHub` (TODO R5.3: `GithubRemote`), and the worktree lock is the area's own `KeyedLock` until the
+//!   server has one for every area.
+
+use std::sync::{Arc, OnceLock, Weak};
+
+use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskNotFound};
+use huntaway_git::changes_tab::ChangesTab;
+use huntaway_git::checkpoints::Checkpoints;
+use huntaway_git::files_tab::FilesTab;
+use huntaway_git::github_access::{BoxFut, NoGitHub};
+use huntaway_git::{Git, TaskBase, Worktrees};
+use huntaway_platform::config::ServerConfig;
+use huntaway_platform::db::Db;
+use huntaway_platform::keyed_lock::KeyedLock;
+use huntaway_store::columns::now_timestamp;
+use huntaway_store::rows::task::{self, TaskRow};
+
+/// The board the git area writes through. See the module's documentation.
+pub struct ServerBoard {
+    db: Arc<Db>,
+    reads: crate::board::Board,
+    checkpoints: OnceLock<Weak<Checkpoints>>,
+}
+
+impl ServerBoard {
+    pub fn new(db: Arc<Db>, home: std::path::PathBuf) -> ServerBoard {
+        ServerBoard {
+            reads: crate::board::Board::new(db.clone(), Some(home)),
+            db,
+            checkpoints: OnceLock::new(),
+        }
+    }
+}
+
+impl Board for ServerBoard {
+    fn change(&self, id: &str, columns: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
+        let not_found = || TaskNotFound { id: id.to_owned() };
+        let row = self
+            .db
+            .tx(|tx| -> huntaway_store::Result<Option<TaskRow>> {
+                let Some(mut row) = task::get(tx, id)? else {
+                    return Ok(None);
+                };
+                columns.apply(&mut row);
+                row.updated_at = now_timestamp();
+                task::update(tx, &row)?;
+                Ok(Some(row))
+            })
+            .map_err(|e| {
+                tracing::error!(module = "tasks", "task={id} writing its columns: {e}");
+                not_found()
+            })?
+            .ok_or_else(not_found)?;
+        match self.reads.tasks_get(id) {
+            Ok(wire) => match serde_json::to_value(wire) {
+                Ok(v) => self.db.events().emit("task", [("task".to_owned(), v)]),
+                Err(e) => tracing::error!(module = "tasks", "task={id} encoding its event: {e}"),
+            },
+            Err(e) => tracing::error!(
+                module = "tasks",
+                "task={id} reading it for its event: {e:?}"
+            ),
+        }
+        Ok(row)
+    }
+
+    fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>) {
+        // TODO R1.5/R3.4: `Threads.notice`, a notice in the task's thread.
+        tracing::info!(
+            module = "threads",
+            "task={task} notice ({}): {text}{}",
+            level.as_str(),
+            detail.map(|d| format!(" — {d}")).unwrap_or_default()
+        );
+    }
+
+    fn forget_checkpoints<'a>(&'a self, task: &'a str, repo: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async move {
+            if let Some(c) = self.checkpoints.get().and_then(Weak::upgrade) {
+                c.forget(task, repo).await;
+            }
+        })
+    }
+
+    fn delete_project(&self, id: &str) -> Result<(), DeleteRefused> {
+        // TODO R2.2: `Projects.delete`.
+        Err(DeleteRefused::Conflict {
+            reason: "in_use".into(),
+            detail: format!("deleting project {id} isn't on the Rust host yet"),
+        })
+    }
+
+    fn delete_profile(&self, id: &str) -> Result<(), DeleteRefused> {
+        // TODO R2.1: `Profiles.delete`.
+        Err(DeleteRefused::Conflict {
+            reason: "in_use".into(),
+            detail: format!("deleting profile {id} isn't on the Rust host yet"),
+        })
+    }
+}
+
+/// The git area's services.
+pub struct GitArea {
+    pub board: Arc<ServerBoard>,
+    pub base: Arc<TaskBase>,
+    pub worktrees: Arc<Worktrees>,
+    pub changes: ChangesTab,
+    pub files: FilesTab,
+    pub checkpoints: Arc<Checkpoints>,
+}
+
+impl GitArea {
+    pub fn new(config: &ServerConfig, db: Arc<Db>) -> GitArea {
+        let home = config.home.to_string_lossy().into_owned();
+        let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone()));
+        let git = Git::new(config.agent_env());
+        let base = Arc::new(TaskBase::new(
+            git.clone(),
+            Arc::new(NoGitHub),
+            Reads::new(db.clone()),
+            board.clone(),
+            home.clone(),
+            None,
+        ));
+        let worktrees = Worktrees::new(base.clone(), KeyedLock::new());
+        let checkpoints = Checkpoints::new(
+            git,
+            db,
+            board.clone(),
+            home,
+            config.data_dir.to_string_lossy().into_owned(),
+        );
+        let _ = board.checkpoints.set(Arc::downgrade(&checkpoints));
+        GitArea {
+            changes: ChangesTab::new(base.clone()),
+            files: FilesTab::new(base.clone()),
+            board,
+            base,
+            worktrees,
+            checkpoints,
+        }
+    }
+}

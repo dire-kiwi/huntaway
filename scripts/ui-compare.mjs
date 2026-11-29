@@ -29,8 +29,17 @@
 // table of them (also <out>/table.md) and exits 1 when a screen's mismatch is over its threshold (or a page fails). The
 // file is {"screens": [screen...]}; a screen is {name, path (A's page, default /), query (more of B's query string, as
 // an object: now, backend…), size (default 1600x900), scale (default 1), threshold (the most mismatch, in percent),
-// outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at)}.
+// outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at),
+// storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), actions
+// (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
+// {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
+// A screen can also have `clip`, a CSS selector on A: only that element of A is compared, and B's page is sized to it (a
+// part of a page drawn on its own, e.g. the thread at `?page=thread`); `replay`, done on both pages before the shot:
+// "click <text>" clicks the middle of the first element of A whose text has <text> (or whose label or title is it), and
+// B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
+// scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page); and `steps`, ui-check.mjs's steps
+// (click, type, press…) run on the React page only, after opening its path, and `seed`, the script that made its data.
 //
 // Chromium runs headless with WebGPU on SwiftShader's Vulkan, so no GPU is needed; $UI_COMPARE_ARGS (space-separated)
 // replaces its flags. Its fontconfig (<out>/fonts.conf, over $FONTCONFIG_FILE or the system's) resolves the React page's
@@ -148,7 +157,13 @@ async function serveStatic(dir) {
   if (!fs.existsSync(path.join(dir, "index.html"))) throw new Error(`${dir} has no index.html: run rust/web/build.sh first`)
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html"
-    const file = path.resolve(dir, rel)
+    let file = path.resolve(dir, rel)
+    // The board's routes are the page's (a screen's `path`): a path that's no file is the page, and a file asked for
+    // relative to such a path (`/p/x/huntaway_web.js`) is the build's.
+    if (!fs.existsSync(file)) {
+      const own = path.resolve(dir, path.basename(rel))
+      file = path.extname(rel) && fs.existsSync(own) ? own : path.resolve(dir, "index.html")
+    }
     if (!file.startsWith(path.resolve(dir)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end()
       return
@@ -160,13 +175,40 @@ async function serveStatic(dir) {
   return { url: `http://127.0.0.1:${server.address().port}/`, stop: () => new Promise((r) => server.close(r)) }
 }
 
+/**
+ * Runs a screen's actions on a page: the same on both, by position, as the GPUI page has no DOM to find things in. One
+ * is {move: [x, y]}, {click: [x, y]}, {rclick: [x, y]}, {drag: [x1, y1, x2, y2]} (a press, a move in steps and a
+ * release), {type: "text"}, {press: "Key"} or {wait: ms}; each is given a moment to be drawn.
+ */
+async function runActions(page, steps = []) {
+  for (const s of steps) {
+    if (s.move) await page.mouse.move(...s.move)
+    else if (s.click) await page.mouse.click(...s.click)
+    else if (s.rclick) await page.mouse.click(...s.rclick, { button: "right" })
+    else if (s.drag) {
+      const [x1, y1, x2, y2] = s.drag
+      await page.mouse.move(x1, y1)
+      await page.mouse.down()
+      await page.mouse.move(x1 + 8, y1 + 8, { steps: 4 })
+      await page.mouse.move(x2, y2, { steps: 20 })
+      await page.waitForTimeout(200)
+      await page.mouse.up()
+    } else if (s.type !== undefined) await page.keyboard.type(s.type)
+    else if (s.press) await page.keyboard.press(s.press)
+    else if (s.wait) await page.waitForTimeout(s.wait)
+    else throw new Error(`a step it doesn't know: ${JSON.stringify(s)}`)
+    await page.waitForTimeout(150)
+  }
+}
+
 /** Screenshots until two in a row are the same (the page has settled: fonts, data, the canvas's first frames). */
-async function settledShot(page, file, timeout, ready) {
+async function settledShot(page, file, timeout, ready, clip = () => null) {
   const deadline = Date.now() + timeout
   await ready(deadline)
   let last = null
   for (;;) {
-    const shot = await page.screenshot({ animations: "disabled" })
+    const box = clip()
+    const shot = await page.screenshot({ animations: "disabled", ...(box ? { clip: box } : {}) })
     if (last && shot.equals(last)) {
       fs.writeFileSync(file, shot)
       return
@@ -179,6 +221,50 @@ async function settledShot(page, file, timeout, ready) {
     last = shot
     await page.waitForTimeout(300)
   }
+}
+
+/** Two animation frames: what a step changed has been drawn. */
+const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+/**
+ * Does a screen's step (see --help) on A, answering it as B does it: at a point relative to `box` (A's clip, or the
+ * page).
+ */
+async function stepOnA(page, step, box, timeout) {
+  const [verb, ...rest] = step.split(" ")
+  const arg = rest.join(" ")
+  if (verb === "click") {
+    // Its text, else its label or title (an icon's button).
+    const el = page
+      .getByText(arg)
+      .or(page.getByLabel(arg, { exact: true }))
+      .or(page.getByTitle(arg, { exact: true }))
+      .first()
+    await el.waitFor({ timeout })
+    const r = await el.boundingBox()
+    const at = [r.x + r.width / 2 - box.x, r.y + r.height / 2 - box.y]
+    await page.mouse.click(at[0] + box.x, at[1] + box.y)
+    await frames(page)
+    return { click: at }
+  }
+  if (verb === "wheel") {
+    const at = [box.width / 2, box.height / 2]
+    await page.mouse.move(at[0] + box.x, at[1] + box.y)
+    await page.mouse.wheel(0, Number(arg))
+    await frames(page)
+    return { wheel: Number(arg), at }
+  }
+  throw new Error(`unknown step ${step}`)
+}
+
+/** Does on B what `stepOnA` answered. */
+async function stepOnB(page, done) {
+  if (done.click) await page.mouse.click(...done.click)
+  else {
+    await page.mouse.move(...done.at)
+    await page.mouse.wheel(0, done.wheel)
+  }
+  await frames(page)
 }
 
 /** Resizes `page`'s window until its viewport is `width` x `height` CSS pixels (for a page with no emulated viewport). */
@@ -287,7 +373,9 @@ async function compareScreen(o, env, served, screen) {
   }
   if (screen.backend) query.set("backend", screen.backend)
   const aUrl = o.a ?? env.url.replace(/\/+$/, "") + screen.path
-  const bUrl = o.b ?? `${served.url}${query.size ? `?${query}` : ""}`
+  // B is at the same path (the static server answers any path with the page), so the GPUI page takes its route from it.
+  const bPath = screen.path.replace(/^\/+/, "")
+  const bUrl = o.b ?? `${served.url}${bPath}${query.size ? `${bPath.includes("?") ? "&" : "?"}${query}` : ""}`
 
   // WebGPU in headless Chromium on Linux, on SwiftShader's Vulkan (no GPU needed; with --disable-vulkan-surface the
   // canvas screenshots blank). $UI_COMPARE_ARGS (space-separated) replaces these flags.
@@ -316,6 +404,21 @@ async function compareScreen(o, env, served, screen) {
         },
         [env.token, new URL(env.url).origin],
       )
+    // A screen's own `storage` (localStorage) and `session` (sessionStorage) keys, on both pages, before they load: the
+    // preferences both apps keep under the same keys (the view, the sort, the board's filters, folded sections).
+    if (screen.storage || screen.session)
+      await context.addInitScript(
+        ([local, session]) => {
+          if (window !== window.top) return
+          try {
+            for (const [k, v] of Object.entries(local ?? {})) localStorage.setItem(k, v)
+            for (const [k, v] of Object.entries(session ?? {})) sessionStorage.setItem(k, v)
+          } catch {
+            /* no storage */
+          }
+        },
+        [screen.storage, screen.session],
+      )
 
     // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
     const ui = screen.steps?.length && env ? await open({ url: env.url, token: env.token, size: screen.size, browser, log: () => {} }) : null
@@ -323,12 +426,30 @@ async function compareScreen(o, env, served, screen) {
     watchErrors(a, "A")
     console.log(`A: ${aUrl}`)
     if (screen.scale !== 1) await fitWindow(a, width, height)
+    if (screen.clip && screen.scale !== 1) throw new Error(`${screen.name}: a clip is compared at scale 1 only`)
     if (ui) await ui.run([`goto ${screen.path}`, ...screen.steps])
     else await a.goto(aUrl)
-    await settledShot(a, path.join(screen.out, "a.png"), o.timeout, async () => {
-      await a.waitForLoadState("networkidle").catch(() => {})
-      await a.evaluate(() => document.fonts.ready)
-    }).catch((e) => failed.push(`A: ${e.message}`))
+    // A's clip (CSS pixels), and the `replay` steps as B does them.
+    let box = { x: 0, y: 0, width, height }
+    const done = []
+    await settledShot(
+      a,
+      path.join(screen.out, "a.png"),
+      o.timeout,
+      async () => {
+        await a.waitForLoadState("networkidle").catch(() => {})
+        await a.evaluate(() => document.fonts.ready)
+        await runActions(a, screen.actions)
+        if (screen.clip) {
+          const el = a.locator(screen.clip).first()
+          await el.waitFor({ timeout: o.timeout })
+          const r = await el.boundingBox()
+          box = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+        }
+        for (const step of screen.replay ?? []) done.push(await stepOnA(a, step, box, o.timeout))
+      },
+      () => (screen.clip ? box : null),
+    ).catch((e) => failed.push(`A: ${e.message}`))
     // Where A draws text and icons: their pixels differ with any two rasterizers, so the mismatch is also given without
     // them (what's left is layout, boxes and colours).
     const glyphs = await a
@@ -349,17 +470,21 @@ async function compareScreen(o, env, served, screen) {
         }
         return rects.filter(([, , w, h]) => w > 0 && h > 0)
       })
+      .then((rects) => rects.map(([x, y, w, h]) => [x - box.x, y - box.y, w, h]))
       .catch(() => [])
 
     const b = await context.newPage()
     watchErrors(b, "B")
     console.log(`B: ${bUrl.replace(/token=[^&]+/, "token=…")}`)
     if (screen.scale !== 1) await fitWindow(b, width, height)
+    if (screen.clip) await b.setViewportSize({ width: box.width, height: box.height })
     await b.goto(bUrl)
     await settledShot(b, path.join(screen.out, "b.png"), o.timeout, async (deadline) => {
       // The GPUI board marks the body once it has drawn its data (rust/web); then two frames for it to be presented.
       await b.waitForFunction(() => document.body.dataset.drawn === "1", null, { timeout: Math.max(1, deadline - Date.now()) })
-      await b.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      await frames(b)
+      await runActions(b, screen.actions)
+      for (const step of done) await stepOnB(b, step)
     }).catch((e) => failed.push(`B: ${e.message}`))
     if (failed.length) throw new Error(failed.join("\n"))
 

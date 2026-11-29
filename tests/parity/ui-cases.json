@@ -6,7 +6,7 @@
       "size": "1600x900",
       "threshold": 2,
       "outside": 0.5,
-      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again"
+      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again. G2.2's board: 1.57%, 0.27%"
     },
     {
       "name": "board.wide",
@@ -14,7 +14,7 @@
       "size": "1900x1000",
       "threshold": 2,
       "outside": 0.45,
-      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside"
+      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside; G2.2's board 1.37%, 0.29%"
     },
     {
       "name": "board.x2",
@@ -23,7 +23,7 @@
       "scale": 2,
       "threshold": 1.9,
       "outside": 0.21,
-      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside"
+      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside; G2.2's board 1.16%, 0.10%"
     },
     {
       "name": "stack.board",
@@ -122,9 +122,9 @@
         "text": "See @DEMO-1"
       },
       "seed": "tests/parity/ui-seed.sh",
-      "threshold": 3.1,
-      "outside": 0.7,
-      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside: its rows are 27px where Chromium's are 26.75 (huntaway-editor's list). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside, when its rows were 27px where Chromium's are 26.75; G3.4 put them on Chromium's pixels and the codes at Chromium's widths: 1.67%, 0.17% outside (on the plain demo board). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
     },
     {
       "name": "new-task.phone",
@@ -235,310 +235,475 @@
       "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
     },
     {
-      "name": "settings.hosts",
-      "path": "/settings/hosts",
-      "query": {
-        "page": "settings",
-        "tab": "hosts"
-      },
-      "threshold": 1.4,
-      "outside": 0.45,
-      "why": "G5.1/G5.2: Settings → Hosts: the host row (link state, version, what it is for), Nearby hosts. On an unseeded `--demo` server. Measured 0.92%, 0.30% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "name": "board.1280",
+      "path": "/",
+      "size": "1280x800",
+      "threshold": 2,
+      "outside": 0.36,
+      "why": "Too narrow for the search, Filter and Sort in the header: they wrap into the row below it (BoardControls' FilterBar). Measured 1.64%, 0.24% outside (G2.2)"
     },
     {
-      "name": "settings.profiles",
-      "path": "/settings/profiles",
-      "query": {
-        "page": "settings",
-        "tab": "profiles"
-      },
-      "threshold": 0.75,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Profiles: the profiles by name, each host's row. On an unseeded `--demo` server. Measured 0.47%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "name": "board.phone",
+      "path": "/",
+      "size": "390x844",
+      "threshold": 1.8,
+      "outside": 0.3,
+      "why": "The narrow layout: the sidebar a drawer, one column at a time with its tabs, the cards' move buttons. Measured 1.20%, 0.20% outside (G2.2)"
     },
     {
-      "name": "settings.archived",
-      "path": "/settings/archived",
-      "query": {
-        "page": "settings",
-        "tab": "archived"
-      },
-      "threshold": 0.75,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Archived projects, empty. On an unseeded `--demo` server. Measured 0.50%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "name": "board.phone.menu",
+      "path": "/",
+      "size": "390x844",
+      "threshold": 1.75,
+      "outside": 0.36,
+      "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2)",
+      "actions": [
+        {
+          "click": [24, 24]
+        },
+        {
+          "move": [370, 820]
+        },
+        {
+          "wait": 400
+        }
+      ]
     },
     {
-      "name": "settings.plugins",
-      "path": "/settings/plugins",
-      "query": {
-        "page": "settings",
-        "tab": "plugins"
+      "name": "board.filtered",
+      "path": "/",
+      "size": "1600x900",
+      "session": {
+        "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}"
       },
+      "threshold": 1.75,
+      "outside": 0.78,
+      "why": "Filtered to To do and In review (the board's filters as the tab keeps them): two columns, the filter bar and its chips. Measured 1.16%, 0.52% outside (G2.2)"
+    },
+    {
+      "name": "board.filter.menu",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "click": [1231, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.searched",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 3,
+      "outside": 0.55,
+      "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)",
+      "actions": [
+        {
+          "click": [1100, 23]
+        },
+        {
+          "type": "demo"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.list",
+      "path": "/",
+      "size": "1600x900",
+      "storage": {
+        "ia.boardView": "list"
+      },
+      "threshold": 1.8,
+      "outside": 0.65,
+      "why": "The list view. Measured 1.21%, 0.43% outside (G2.2)"
+    },
+    {
+      "name": "board.hovered",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)",
+      "actions": [
+        {
+          "move": [430, 200]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.merge-queue",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [925, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.reminders",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [826, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.backlog",
+      "path": "/",
+      "size": "1600x900",
+      "storage": {
+        "ia.board.backlog": "open"
+      },
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"
+    },
+    {
+      "name": "thread.tools",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3.3,
+      "outside": 1.0,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Thinking, a reply, a tool group, Markdown, an automatic message: scrolled to the end. Measured 3.14%, 0.89% outside: the Markdown reply's blocks are a 64th of a pixel lower each in Chromium's thread than in the Markdown crate (and on the crate's own dev page), 0.11px over the reply, which puts the end of the thread a pixel lower and everything over it with it (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.tools.open",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The group's earlier calls shown, the todo list and the failed command opened, at the top. Measured 2.16%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000", "click Show 3 earlier tool calls", "click 4 items", "click pnpm vitest run apps/web/src/components/board"]
+    },
+    {
+      "name": "thread.subagent",
+      "path": "/t/TES-2",
+      "query": {
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
       "threshold": 2.2,
-      "outside": 1.5,
-      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.98%, 0.99% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A subagent's row opened: its prompt, calls and reply. Measured 1.82%, 0.20% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Read the release notes"]
     },
     {
-      "name": "settings.assistant",
-      "path": "/settings/assistant",
+      "name": "thread.subagent.own",
+      "path": "/t/TES-2",
       "query": {
-        "page": "settings",
-        "tab": "assistant"
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0"
       },
-      "threshold": 1.05,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Assistant: the profile's Google card (assistant.google). On an unseeded `--demo` server. Measured 0.69%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "clip": "[data-thread]",
+      "threshold": 2.0,
+      "outside": 0.7,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The subagent's own thread in place of the main one, with its bar (the whole [data-thread] less the composer: B has none, so its bottom is the page's). Measured 1.54%, 0.54% outside (the bar's text) (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Open subagent thread"]
     },
     {
-      "name": "settings.notifications",
-      "path": "/settings/notifications",
+      "name": "thread.running",
+      "path": "/t/TES-3",
       "query": {
-        "page": "settings",
-        "tab": "notifications"
+        "page": "thread",
+        "task": "TES-3",
+        "still": "1",
+        "scrollbars": "0"
       },
-      "threshold": 1.05,
-      "outside": 0.2,
-      "why": "G5.1/G5.2: Settings → Notifications: this browser's settings. On an unseeded `--demo` server. Measured 0.68%, 0.11% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "settings.shortcuts",
-      "path": "/settings/shortcuts",
-      "query": {
-        "page": "settings",
-        "tab": "shortcuts"
-      },
-      "threshold": 1.4,
-      "outside": 0.15,
-      "why": "G5.1/G5.2: Settings → Keyboard shortcuts. On an unseeded `--demo` server. Measured 0.91%, 0.10% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "settings.voice",
-      "path": "/settings/voice",
-      "query": {
-        "page": "settings",
-        "tab": "voice"
-      },
-      "threshold": 1.35,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Voice input: the speech models (speech.status). On an unseeded `--demo` server. Measured 0.89%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "settings.server",
-      "path": "/settings/server",
-      "query": {
-        "page": "settings",
-        "tab": "server"
-      },
+      "clip": "[data-autoscroll]",
       "threshold": 1.5,
-      "outside": 0.2,
-      "why": "G5.1/G5.2: Settings → Server (admin.status, host.info). On an unseeded `--demo` server. Measured 1.01%, 0.11% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A turn still going: a call running, Working…. Measured 1.02%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
     },
     {
-      "name": "settings.network",
-      "path": "/settings/network",
+      "name": "thread.streaming",
+      "path": "/t/TES-5",
       "query": {
-        "page": "settings",
-        "tab": "network"
+        "page": "thread",
+        "task": "TES-5",
+        "still": "1",
+        "scrollbars": "0"
       },
-      "threshold": 0.75,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Network access: the board's URL, Phones (hub.devices.list). On an unseeded `--demo` server. Measured 0.48%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "clip": "[data-autoscroll]",
+      "threshold": 2.0,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A reply being written (streamed text, a paragraph each) under the turn's calls. Measured 1.47%, 0.02% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
     },
     {
-      "name": "settings.experiments",
-      "path": "/settings/experiments",
+      "name": "thread.long",
+      "path": "/t/TES-4",
       "query": {
-        "page": "settings",
-        "tab": "experiments"
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
       },
-      "threshold": 0.7,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.44%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Over 300 items (a window, older ones paged): scrolled to the end. Measured 2.08%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
     },
     {
-      "name": "settings.host",
-      "path": "/settings/hosts",
-      "steps": ["click Configure", "wait Terminal tools"],
+      "name": "thread.long.middle",
+      "path": "/t/TES-4",
       "query": {
-        "page": "settings",
-        "host": "local"
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same, 3000px up from the end. Measured 2.24%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000"]
+    },
+    {
+      "name": "thread.long.top",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same scrolled to the top: the page before the window loaded in front of it. Measured 2.52%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -30000", "wheel -30000"]
+    },
+    {
+      "name": "changes.unified",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes"
+      },
+      "threshold": 2.1,
+      "outside": 0.3,
+      "why": "G4.1: the Changes tab, every file's diff unified and highlighted, on a server started with --seed --demo --no-agents and tests/parity/ui-seed-code.sh run on it (these screens need the seeded project, so they run on a server of their own: --only 'changes|code'). The board behind the dialog is the Default profile's on the GPUI page and test's on the React one. Measured 1.68%, 0.13% outside"
+    },
+    {
+      "name": "changes.split",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "click text=split", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "layout": "split"
       },
       "threshold": 2.7,
-      "outside": 0.2,
-      "why": "G5.1/G5.2: A host's page (Configure on the React page, host=local on the GPUI one): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.41%, 0.13% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.general",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "general"
-      },
-      "threshold": 1.45,
-      "outside": 0.3,
-      "why": "G5.1/G5.2: A project's settings, General (the sidebar's project, then Project settings; project=first on the GPUI page). On an unseeded `--demo` server. Measured 0.96%, 0.18% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.agents",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Agents/]", "wait Permission mode"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "agents"
-      },
-      "threshold": 0.85,
-      "outside": 0.1,
-      "why": "G5.1/G5.2: A project's settings, Agents. On an unseeded `--demo` server. Measured 0.54%, 0.05% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.worktrees",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Worktrees/]", "wait Teardown script"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "worktrees"
-      },
-      "threshold": 1.4,
-      "outside": 0.55,
-      "why": "G5.1/G5.2: A project's settings, Worktrees. On an unseeded `--demo` server. Measured 0.92%, 0.34% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.prompts",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Prompts/]", "wait Merge prompt"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "prompts"
-      },
-      "threshold": 3.0,
-      "outside": 1.95,
-      "why": "G5.1/G5.2: A project's settings, Prompts: the prompts (host.defaultPrompts) and the system prompt (projects.systemPrompt). On an unseeded `--demo` server. Measured 2.65%, 1.27% outside text and icons: over the settings' 1.5% because the prompts' text areas wrap a word sooner than Chromium's textareas (huntaway-editor's wrap), which moves the lines under it. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.review",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Review/]", "wait Fix rounds"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "review"
-      },
-      "threshold": 1.5,
-      "outside": 0.3,
-      "why": "G5.1/G5.2: A project's settings, Review. On an unseeded `--demo` server. Measured 0.97%, 0.17% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "project.pull-requests",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Pull requests/]", "wait Approve merges"],
-      "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "pull-requests"
-      },
-      "threshold": 1.5,
       "outside": 0.4,
-      "why": "G5.1/G5.2: A project's settings, Pull requests. On an unseeded `--demo` server. Measured 1.00%, 0.24% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "why": "G4.1: the same, side by side. Measured 2.29%, 0.17% outside"
     },
     {
-      "name": "project.scripts",
-      "path": "/",
-      "steps": ["click Demo", "click Project settings", "wait Danger zone", "click role=tab[name=/Status scripts/]", "wait Any column"],
+      "name": "changes.comment",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait src/util.ts",
+        "click text=util.ts",
+        "wait css=[data-diff=\"src/util.ts\"]",
+        "sleep 800",
+        "click css=[data-diff=\"src/util.ts\"] [data-i=\"4\"] span >> nth=0",
+        "press n",
+        "type Why lower case?",
+        "press Enter",
+        "wait text=not sent yet",
+        "sleep 1500"
+      ],
       "query": {
-        "page": "settings",
-        "project": "first",
-        "tab": "scripts"
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "file": "src/util.ts",
+        "comment": "src/util.ts:3:Why lower case?"
+      },
+      "threshold": 3.1,
+      "outside": 1.2,
+      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Measured 2.69%, 1.24% outside before the composer showed the comment as a chip over its field (G3.4, which moves the review bar up 63px as React's does); since, 2.19%, 0.81% outside"
+    },
+    {
+      "name": "changes.large",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait big.ts",
+        "sleep 1500",
+        "eval document.querySelector('[data-testid=changes-view] .overflow-auto.bg-bg').scrollTop = 2000",
+        "sleep 1000"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-2",
+        "tab": "changes",
+        "scroll": "2000"
+      },
+      "threshold": 3.8,
+      "outside": 0.3,
+      "why": "G4.1: a diff of 1,200 added lines (a virtual list on the GPUI page) scrolled 2,000px down, the file's header kept at the top. All but glyph edges: measured 3.38%, 0.13% outside"
+    },
+    {
+      "name": "code.tree",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code"
+      },
+      "threshold": 1.2,
+      "outside": 0.3,
+      "why": "G4.2: the Code tab on its tree, the README's preview shown until a file is picked. Measured 0.75%, 0.17% outside"
+    },
+    {
+      "name": "code.file",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "click text=src", "click text=util.ts", "wait text=toLowerCase", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code",
+        "open": "src/util.ts"
       },
       "threshold": 1.5,
-      "outside": 1.55,
-      "why": "G5.1/G5.2: A project's settings, Status scripts. On an unseeded `--demo` server. Measured 1.44%, 1.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "outside": 0.3,
+      "why": "G4.2: a file, highlighted, its folder opened in the tree. Measured 1.08%, 0.17% outside"
     },
     {
-      "name": "agents.configs",
-      "path": "/settings/configs",
+      "name": "composer.draft",
+      "path": "/profile/Default?task=DEMO-3",
       "query": {
-        "page": "settings",
-        "tab": "configs"
+        "page": "task",
+        "task": "DEMO-3"
       },
-      "threshold": 0.85,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Agent configs, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.56%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "actions": [
+        { "click": [640, 800] },
+        { "type": "Fix the login page so it remembers the last user" },
+        { "press": "Shift+Enter" },
+        { "type": "and add a test for it" }
+      ],
+      "threshold": 1.5,
+      "outside": 0.42,
+      "why": "G3.4: the composer of a task in progress (its Thread tab), focused, two lines typed (clicked and typed on both pages: GPUI has a real text field). Measured 1.25%, 0.28% outside; the page around it (task.thread) is 1.19% of that"
     },
     {
-      "name": "agents.tools",
-      "path": "/settings/tools",
+      "name": "composer.mode",
+      "path": "/profile/Default?task=DEMO-3",
       "query": {
-        "page": "settings",
-        "tab": "tools"
+        "page": "task",
+        "task": "DEMO-3"
       },
-      "threshold": 1.1,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Skills and MCP: the built-in skills (agentTools.get). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.73%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "actions": [{ "click": [300, 828] }],
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
     },
     {
-      "name": "agents.profiles",
-      "path": "/settings/profiles",
+      "name": "composer.completion",
+      "path": "/profile/Default?task=DEMO-3",
       "query": {
-        "page": "settings",
-        "tab": "profiles"
+        "page": "task",
+        "task": "DEMO-3"
       },
-      "threshold": 0.75,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: Settings → Profiles, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.49%, 0.02% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "actions": [{ "click": [640, 800] }, { "type": "See @DEMO" }],
+      "threshold": 2.3,
+      "outside": 0.3,
+      "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
     },
     {
-      "name": "agents.hosts",
-      "path": "/settings/hosts",
+      "name": "composer.skills",
+      "path": "/profile/Default?task=DEMO-3",
       "query": {
-        "page": "settings",
-        "tab": "hosts"
+        "page": "task",
+        "task": "DEMO-3"
       },
-      "threshold": 1.4,
-      "outside": 0.45,
-      "why": "G5.1/G5.2: Settings → Hosts, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.91%, 0.30% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
-    },
-    {
-      "name": "agents.host",
-      "path": "/settings/hosts",
-      "steps": ["click Configure", "wait Terminal tools"],
-      "query": {
-        "page": "settings",
-        "host": "local"
-      },
+      "actions": [{ "click": [640, 800] }, { "type": "/" }, { "wait": 1000 }],
       "threshold": 2.9,
-      "outside": 0.85,
-      "why": "G5.1/G5.2: A host's page on a host that runs agents: agent defaults, its configs and profiles. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 2.57%, 0.56% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs, and the agent defaults' paragraph wrapping a word sooner. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "outside": 0.3,
+      "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
     },
     {
-      "name": "agents.profile-form",
-      "path": "/settings/profiles",
-      "steps": ["click Edit", "wait Theme tint"],
+      "name": "composer.attachment",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "wait Something being worked on",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[placeholder^=\"Add extra\"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
       "query": {
-        "page": "settings",
-        "tab": "profiles",
-        "open": "profile"
+        "page": "task",
+        "task": "DEMO-3",
+        "attach": "notes.txt"
       },
-      "threshold": 1.1,
-      "outside": 0.1,
-      "why": "G5.1/G5.2: The Default profile's form (Edit; open=profile on the GPUI page), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.73%, 0.05% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "threshold": 1.5,
+      "outside": 0.33,
+      "why": "G3.4: a file attached in the composer (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 1.20%, 0.22% outside"
     },
     {
-      "name": "agents.config-form",
-      "path": "/settings/configs",
-      "steps": ["click Edit", "wait Config directory"],
+      "name": "composer.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "size": "390x844",
       "query": {
-        "page": "settings",
-        "tab": "configs",
-        "open": "config"
+        "page": "task",
+        "task": "DEMO-3"
       },
-      "threshold": 0.9,
-      "outside": 0.05,
-      "why": "G5.1/G5.2: The Default agent config's form (Edit; open=config on the GPUI page). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.60%, 0.03% outside text and icons. B is rust/web's ?page=settings beside the board's sidebar, its profile and Settings rows drawn as the settings page has them until the shell's sidebar does"
+      "threshold": 3.5,
+      "outside": 1.1,
+      "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; the composer itself is within a pixel, the rest is the thread and the header above it (task.phone)"
     }
   ]
 }

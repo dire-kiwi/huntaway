@@ -12,6 +12,9 @@ path = "src/bin/fake-claude.rs"
 [dependencies]
 huntaway-store = { path = "../store" }
 huntaway-platform = { path = "../platform" }
+huntaway-protocol = { path = "../protocol" }
+huntaway-threads = { path = "../threads" }
+huntaway-agents = { path = "../agents" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

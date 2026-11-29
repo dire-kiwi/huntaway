@@ -16,11 +16,12 @@
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
 //! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
-//!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
-//! - `page=settings[&tab=<tab>]`, `page=settings&host=<id>`, `page=settings&project=<id>[&tab=<tab>]` (with
-//!   `server`): the settings page, a host's page or a project's settings beside the board's sidebar (huntaway-ui's
-//!   `settings::page`, G5.1/G5.2), until the shell opens them from its routes; `&open=profile|config` opens the
-//!   first profile's or agent config's form over it.
+//!   `task::page`, G3.1), until the board's shell opens tasks from its cards. `&tab=changes|code` opens it on that
+//!   tab; the Changes tab takes `&layout=split`, `&file=<path>` (the file picked), `&scroll=<px>` and
+//!   `&comment=<path>:<line>:<note>` (a comment added on the line), the Code tab `&open=<path>` (G4.1, G4.2).
+//! - `page=thread&task=<id or key>[&still=1][&scrollbars=0]`: a task's thread on `server` (huntaway-ui's `ThreadView`),
+//!   the page `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2); `scrollbars=0` as headless
+//!   Chromium draws the React page, without them.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -32,6 +33,7 @@
 
 #![cfg(target_family = "wasm")]
 
+mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod page;
 mod router;
@@ -99,6 +101,25 @@ pub fn start() {
         // task view until the board's shell opens tasks from its cards.
         Some("task") => {
             let Some(url) = server else { return };
+            let attach = param("attach"); // G3.4 hook
+            // G4.1/G4.2 hook (HE-141): `&tab=changes|code`, the tab the task opens on; the Changes tab's
+            // `&layout`, `&file`, `&scroll` and `&comment`, the Code tab's `&open`.
+            huntaway_ui::task::slots::ask_tab(param("tab"));
+            let comment = param("comment").and_then(|c| {
+                let mut parts = c.splitn(3, ':');
+                let path = parts.next()?.to_string();
+                let line = parts.next()?.parse().ok()?;
+                Some((path, line, parts.next().unwrap_or("").to_string()))
+            });
+            huntaway_ui::changes::ask(huntaway_ui::changes::Asked {
+                split: param("layout").map(|l| l == "split"),
+                scroll: param("scroll").and_then(|s| s.parse().ok()),
+                comment,
+                file: param("file"),
+            });
+            if let Some(path) = param("open") {
+                huntaway_ui::code::ask_open(path);
+            }
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {
@@ -107,43 +128,19 @@ pub fn start() {
                     }
                     let client = huntaway_ui::live::connect(cx, url, token);
                     auth::start(&client, &store);
-                    huntaway_ui::task::page::open(cx, client, route, Some(store), mark_drawn);
+                    composer::start(&store, cx); // G3.4 hook
+                    let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
+                    huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
                 });
             return;
         }
-        // G5.1/G5.2 hook (HE-141): `?page=settings[&tab=<tab>|&host=<id>|&project=<id>[&tab=<tab>]]`, the settings
-        // page beside the board's sidebar, to compare with the React one until the shell opens it from its routes.
-        Some("settings") => {
-            let Some(url) = server else { return };
-            let http = param("server");
-            let dialog = param("open");
-            let view = match (param("host"), param("project")) {
-                (Some(host_id), _) => huntaway_ui::settings::View::Host { host_id },
-                (None, Some(project_id)) => huntaway_ui::settings::View::Project {
-                    project_id,
-                    tab: param("tab"),
-                },
-                _ => huntaway_ui::settings::View::Settings { tab: param("tab") },
-            };
+        Some("thread") => {
+            let task = param("task").unwrap_or_default();
+            let still = param("still").is_some();
+            let scrollbar = param("scrollbars").as_deref() != Some("0");
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
-                .run(move |cx| {
-                    if now_ms.is_some() {
-                        huntaway_widgets::set_reduced_motion(true);
-                    }
-                    let client = huntaway_ui::live::connect(cx, url, token);
-                    auth::start(&client, &store);
-                    huntaway_ui::settings::open(
-                        cx,
-                        client,
-                        route,
-                        Some(store),
-                        view,
-                        http,
-                        dialog,
-                        mark_drawn,
-                    );
-                });
+                .run(move |cx| thread_page(cx, server, token, store, task, still, scrollbar));
             return;
         }
         Some("token") => {
@@ -187,19 +184,26 @@ pub fn start() {
         return;
     }
 
+    let session = Store::new(Rc::new(storage::SessionStorage));
     gpui_platform::application_with_web_backend(backend)
         .with_assets(Assets)
         .run(move |cx| {
-            let root = huntaway_ui::open_window(cx, |_, cx| {
-                Root::new(cx.new(|_| huntaway_ui::BoardView::new(None, now_ms)))
+            let mut state =
+                huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
+            if server.is_none() {
+                state.board = fixture.board;
+                state.plugins = fixture.plugins;
+            }
+            let root = huntaway_ui::open_window(cx, |window, cx| {
+                let app = cx.new(|_| state);
+                Root::new(cx.new(|cx| {
+                    let mut shell = huntaway_ui::Shell::new(app, window, cx);
+                    shell.on_drawn(mark_drawn);
+                    shell
+                }))
             });
             let view = root.read(cx).board.clone();
-            view.update(cx, |view, cx| {
-                view.on_drawn(mark_drawn);
-                if server.is_none() {
-                    view.set_fixture(fixture, cx);
-                }
-            });
+            let app = view.read(cx).app.clone();
             let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
             let Some(url) = server else {
                 let demo: Option<serde_json::Value> =
@@ -216,6 +220,7 @@ pub fn start() {
                 return;
             };
             let client = huntaway_ui::live::connect(cx, url, token);
+            composer::start(&store, cx); // G3.4 hook
             extras::start(
                 &view,
                 Some(client.clone()),
@@ -253,7 +258,7 @@ pub fn start() {
             let async_cx = cx.to_async();
             huntaway_ui::live::follow(
                 client,
-                view,
+                app,
                 move |board| {
                     // The token screen while the host refuses the token, else the board.
                     let refused = board.authed == Some(false);
@@ -324,6 +329,38 @@ fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
         });
 }
 
+/// `?page=thread&task=<id or key>`: a task's thread (huntaway-ui's `ThreadView`) filling the page, on the server of
+/// `?server=`, to compare with the thread pane of the React task page (`/t/<key>`, its `[data-autoscroll]`). `still`:
+/// the spinner and the running dot stand still, as the React page's animations do in a screenshot; `scrollbar`: the
+/// thin scrollbar drawn (headless Chromium hides the React page's).
+fn thread_page(
+    cx: &mut gpui::App,
+    server: Option<String>,
+    token: Option<String>,
+    store: Store,
+    task: String,
+    still: bool,
+    scrollbar: bool,
+) {
+    if let Err(e) = huntaway_markdown::load_fonts(cx) {
+        log::error!("failed to load the fonts: {e:#}");
+    }
+    huntaway_markdown::init(cx);
+    huntaway_widgets::set_reduced_motion(still);
+    let Some(url) = server else {
+        web_sys::console::error_1(&"?page=thread needs ?server=".into());
+        return;
+    };
+    let client = huntaway_ui::live::connect(cx, url, token);
+    auth::start(&client, &store);
+    huntaway_ui::open_window(cx, move |_, cx| {
+        let mut view = huntaway_ui::ThreadView::new(client, &task, cx);
+        view.on_drawn(mark_drawn);
+        view.scrollbar = scrollbar;
+        view
+    });
+}
+
 fn body() -> Option<web_sys::HtmlElement> {
     web_sys::window()?.document()?.body()
 }
@@ -347,13 +384,13 @@ type SignInFn = Box<dyn Fn(&str)>;
 
 /// The page's root: the board, or the token screen over it while the host refuses the token.
 struct Root {
-    board: gpui::Entity<huntaway_ui::BoardView>,
+    board: gpui::Entity<huntaway_ui::Shell>,
     token: Option<gpui::Entity<huntaway_ui::TokenScreen>>,
     on_sign_in: Option<SignInFn>,
 }
 
 impl Root {
-    fn new(board: gpui::Entity<huntaway_ui::BoardView>) -> Self {
+    fn new(board: gpui::Entity<huntaway_ui::Shell>) -> Self {
         Self {
             board,
             token: None,

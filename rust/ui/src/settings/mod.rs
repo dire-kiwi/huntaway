@@ -7,16 +7,14 @@
 //! a panel shows them, [`SettingsPage::query`]), and changes through `client.mutate`, whose events put the change on
 //! the board. Each panel is a module with an `impl SettingsPage` block of its own; what they share is in [`parts`].
 //!
-//! The shell opens it for the routes [`View::of`] takes (`/settings[/<tab>]`, `/hosts/<id>`, `/p/<id>/settings[/<tab>]`)
-//! with [`SettingsPage::new`]; rust/web's `?page=settings&tab=<tab>` draws it beside the board's sidebar ([`page`]) until
-//! the shell does.
+//! The shell (shell.rs) opens it for the routes [`View::of`] takes (`/settings[/<tab>]`, `/hosts/<id>`,
+//! `/p/<id>/settings[/<tab>]`) with [`SettingsPage::new`], beside its sidebar.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use futures::StreamExt;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
+    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     SharedString, Styled, Task, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
@@ -40,7 +38,6 @@ mod host_page;
 mod hosts;
 mod network;
 mod notifications;
-pub mod page;
 pub mod parts;
 mod plugins;
 mod profiles;
@@ -50,8 +47,6 @@ mod shortcuts;
 mod telemetry;
 mod tools;
 mod voice;
-
-pub use page::open;
 
 /// What the page shows: the board's settings at a tab, a host's page, or a project's settings at a tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,8 +212,6 @@ pub struct SettingsPage {
     pub router: Option<Router>,
     pub store: Option<Store>,
     pub view: View,
-    /// The server's address as the page reaches it (`http(s)://host:port`), for the board's URL in Network access.
-    pub server_url: Option<String>,
     queries: HashMap<String, Held>,
     frame: u64,
     /// Reads asked for in this frame that have no answer yet.
@@ -232,9 +225,6 @@ pub struct SettingsPage {
     pub local: parts::Local,
     /// The page's own focus: a shortcut's new key is pressed with it.
     pub focus: gpui::FocusHandle,
-    /// A dialog to open once the board has loaded (rust/web's `open=profile|config`, for screenshots): the first
-    /// profile's or agent config's form.
-    pub open_on_load: Option<String>,
     _follow: Task<()>,
 }
 
@@ -273,7 +263,6 @@ impl SettingsPage {
             router,
             store,
             view,
-            server_url: None,
             queries: HashMap::new(),
             frame: 0,
             pending: 0,
@@ -284,7 +273,6 @@ impl SettingsPage {
             on_drawn: None,
             local: parts::Local::default(),
             focus: cx.focus_handle(),
-            open_on_load: None,
             _follow: follow,
         }
     }
@@ -692,62 +680,6 @@ impl Render for SettingsPage {
         self.frame += 1;
         self.pending = 0;
         let board = self.client.board().get();
-        // rust/web's `host=local` and `project=first` (ids differ between servers): this board's own host, and its first
-        // profile's first project.
-        if board.loaded {
-            match &mut self.view {
-                View::Host { host_id } if host_id == "local" => {
-                    if let Some(id) = board.local_host_id.clone() {
-                        *host_id = id;
-                        cx.notify();
-                    }
-                }
-                View::Project { project_id, .. } if project_id == "first" => {
-                    let profile = board
-                        .profiles
-                        .first()
-                        .map(|p| (p.host_id.clone(), p.id.clone()));
-                    if let Some(p) = board.projects.iter().find(|p| {
-                        profile
-                            .as_ref()
-                            .is_some_and(|(h, id)| *h == p.host_id && *id == p.profile_id)
-                    }) {
-                        *project_id = p.id.clone();
-                        cx.notify();
-                    }
-                }
-                _ => {}
-            }
-        }
-        if board.loaded
-            && let Some(what) = self.open_on_load.take()
-        {
-            match what.as_str() {
-                "profile" => {
-                    if let Some(p) = board.profiles.first() {
-                        self.open_profile_form(
-                            p.host_id.to_string(),
-                            Some((*p.item).clone()),
-                            None,
-                            window,
-                            cx,
-                        );
-                    }
-                }
-                "config" => {
-                    if let Some(c) = board.claude_configs.first() {
-                        self.open_config_form(
-                            c.host_id.to_string(),
-                            Some((*c.item).clone()),
-                            None,
-                            window,
-                            cx,
-                        );
-                    }
-                }
-                _ => {}
-            }
-        }
         let body = self.render_view(window, cx);
         // The reads no panel asked for in this frame are let go.
         let frame = self.frame;
@@ -773,17 +705,3 @@ impl Render for SettingsPage {
             .children(self.confirm.clone())
     }
 }
-
-/// Opens a settings page in `cx`'s window as an entity (for a shell).
-pub fn new_page(
-    client: Client,
-    router: Option<Router>,
-    store: Option<Store>,
-    view: View,
-    cx: &mut App,
-) -> Entity<SettingsPage> {
-    cx.new(|cx| SettingsPage::new(client, router, store, view, cx))
-}
-
-/// Keeps `Rc` in use for the panels' callbacks.
-pub type Shared<T> = Rc<T>;

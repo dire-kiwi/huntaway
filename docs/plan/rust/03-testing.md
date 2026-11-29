@@ -9,6 +9,7 @@ answers, files and pixels with the reference directly.
 | Tier | Where | Runs | Checks |
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
+| MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
@@ -46,9 +47,13 @@ into its answer as `as` reads it) labels each host's value, and from then on it 
 that case's answers and later ones'; a new row's time is left out with the case's `ignore` (`created_at`). A case's
 `events: n` takes the n board events the call published from a `board.watch` with `events_only` the run keeps open on
 each host, and compares them with its answer; an event no case asked for is reported with the next case, or at the
-end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too.
-Cases that write (R2.2 to R2.4: the cases named `projects writes: …`, `pens writes: …` and `tasks writes: …`, after
-the reads in `wire-cases.json`, so their rows don't change what the reads see) make rows on each host, so: a payload
+end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too. Every
+case that publishes events says how many, so none is left to land on a later case as a stray, which would depend on
+when it arrived; the watch waits for events as long as its socket is open (a quiet stretch of reads doesn't end it).
+
+`wire-cases.json` runs the reads first, then the settings', profiles' and configs' writes (R2.1), then the cases named
+`projects writes: …`, `pens writes: …` and `tasks writes: …` (R2.2 to R2.4), each area's after its own `hello`. These
+make rows on each host, so: a payload
 string starting with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers
 normalise back; each write case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
 `updated_at`, `last_activity_at`, `done_at`, `archived_at`, a pen's `thread_id`, an attachment's `path`, `seq`), and
@@ -77,6 +82,45 @@ takes as missing too. `huntaway-rs methods` lists the catalog: each method's tag
 `unavailable`. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host
 serves, so one that stops answering fails, and a cases file of methods still to come can be run without it to see
 what is left (`tests/parity/wire-cases-later.json`: the reads of R1.4's groups that reach unported areas).
+**A real repository** (R5.2): the demo board's projects are folders the copies don't have, so `wire-cases.json` sees
+only the git methods' refusals. `tests/parity/git-wire.sh` makes a fixture on a TypeScript test server (`--seed --demo
+--fake-claude`, no reviews or summaries): a task's worktree in the seeded project's repository, two turns of the fake
+agent that change files while they run (each with its checkpoint), then a stash and staged, unstaged, untracked and
+ignored files; it stops the server by PID once its runs have ended, keeping its folder (the repository and worktree are
+in it), and keeps a copy to restore it from. Then three checks, each failing the script on a difference: the reads of
+`tests/parity/wire-cases-git.json` on a TypeScript and a Rust server on copies of the fixture (both read its one
+worktree, so these cases leave it as it was); the writes of `tests/parity/wire-cases-git-writes.json` (stage by patch,
+stash and pop, discard, two rewinds, a commit refused), each host on its own fresh fixture, `--save` on the TypeScript
+one and `--expect` on the Rust one, a stash's time and commit ignored; and the folder, where the Rust host rewinds and
+a TypeScript host on a copy of the folder it ran on reads the same turns and diffs (its checkpoint row and ref).
+
+A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
+answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
+takes as a host that needs an update (rpc.rs; [05-protocol.md](../05-protocol.md)). `wire-diff.mjs` also takes the
+contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, should the Rust host answer that
+instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
+so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
+left.
+
+## MCP
+
+The agents' side of the wire (R4.1 on): `scripts/mcp-diff.mjs` runs the requests of `tests/parity/mcp-cases.json`
+against a TypeScript and a Rust test server on copies of one demo board, to which it adds the same runs (a task of each
+kind, a live run of it, its folder's `mcp-run.json`) once both have started, so the runs' ids and secrets are the same
+on both. A case is a request (`body`, `raw` text, or a `tools/call`'s `call`; a method, an `accept`, a
+`Last-Event-ID`) to each of its `servers` for each of its `runs` and `auths`; what is compared is the status, the
+content type, `allow` and the body as JSON text (an event stream as its events, keepalives and progress left out, the
+call's id in an event id as `<call>`). The cases cover `initialize` and `tools/list` for every server and every kind of
+caller (a thread, a review, a learning thread, plan mode, a run with the machine's servers and a GitHub account), the
+transport's refusals (secrets, servers, runs, methods, batches, bodies) and `tools/call`'s errors (unknown tools, every
+kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host it doesn't link, on an event stream
+too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
+the docs plugin's server (no plugins on the Rust host, R7.13), an assistant's board call (the approval rules, R4.5),
+and a board tool's real answer (R4.3). As R4.3 and later port tools, their calls join the cases and leave `known`.
+
+Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own messages for thousands of arguments
+`rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
+the recorded listings, without Node.
 
 ## Folder
 
@@ -191,16 +235,19 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
 of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
-(not built yet, nor `test-server.sh --ui`/`--ui-alt`); it shows only the board, so a screen is a path for the React
-page and a query for the GPUI one, with no steps, and there is no layout check (it needs the mirror, G0.3). A page is
+(not built yet, nor `test-server.sh --ui`/`--ui-alt`). The static server answers any path with the page, so both pages
+open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
+position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
+`session` set keys both apps keep alike before they load (the view, the backlog, a board's filters); there is no
+layout check (it needs the mirror, G0.3). A page is
 taken once two screenshots in a row are the same. **Mismatch** is the share of pixels more than 24 apart in some
 channel (not `pixelmatch`), with glyph edges counted; beside it, the mismatch **outside text and icons** (the React
 page's text runs, SVGs and images, a pixel around each, left out), which is layout, boxes and colours, and is the
 sharper check. The browser's fontconfig resolves the React page's sans-serif fallbacks (it asks for Inter, which it
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
 does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
-`--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`,
-`threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+`--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
+`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
 over either threshold.
 
 Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
@@ -212,9 +259,87 @@ Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in
 | `board.wide` | 1900×1000 | 1.40–1.42 % | 2 % | 0.29 % | 0.45 % |
 | `board.x2` | 1600×900 at scale 2 | 1.24–1.28 % | 1.9 % | 0.14 % | 0.21 % |
 
-Each is the measure and half again, capped at the board's 2 %. At 1280×800 the board measures 4.09 % (2.02 % outside
-text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one does not. That is
-`BoardControls`' to close (G2.2), and the screen joins the cases then.
+Each is the measure and half again, capped at the board's 2 %. At 1280×800 the board measured 4.09 % (2.02 % outside
+text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one did not.
+
+G2.1 and G2.2 (HE-141) closed that and added the board's states, each threshold the measure and half again capped at
+2 % (the search's list, rows of text, at a text screen's 3 %); every `why` in the file has its measure:
+
+| Screen | What | Measured | Outside text |
+| --- | --- | ---: | ---: |
+| `board`, `board.wide`, `board.x2` | as above, on the G2 board | 1.57 %, 1.37 %, 1.16 % | 0.27 %, 0.29 %, 0.10 % |
+| `board.1280` | 1280×800: the controls in the row under the header | 1.64 % | 0.24 % |
+| `board.phone`, `board.phone.menu` | 390×844: one column with its tabs; the sidebar's drawer open | 1.20 %, 1.17 % | 0.20 %, 0.24 % |
+| `board.filtered`, `board.filter.menu` | two statuses filtered (the filter bar's chips); Filter's menu open | 1.16 %, 1.84 % | 0.52 %, 0.32 % |
+| `board.searched` | "demo" in the search, its hits listed | 2.47 % | 0.37 % |
+| `board.list` | the list view | 1.21 % | 0.43 % |
+| `board.hovered`, `board.merge-queue`, `board.reminders`, `board.backlog` | a card hovered; the two bins' popovers; the Backlog open | 1.56 %, 1.61 %, 1.65 %, 1.34 % | 0.27 %, 0.32 %, 0.32 %, 0.27 % |
+
+The cards' other states need rows the demo board hasn't: on a `--demo` server given a star, reminders (one due, one
+to come), a pull request, a preview, a dependency, an external link and an unread review with `huntaway rpc
+tasks.update`, the board measured 1.94 % (1.66 % wide), the list 1.60 %, the sidebar's Starred folded 1.76 % and the
+Reminders bin open 1.92 %. Those aren't in the cases file, whose screens are the plain demo board's (running agents,
+costs, branches and attention reasons need runs, and a screen that changes the board changes the next one's).
+
+### The thread
+
+G3.2 added two things to a screen: `clip`, a CSS selector on the React page (its element is the screenshot, and the GPUI
+page's viewport is its size), so a part of a page drawn on its own is compared (the thread's scroller,
+`[data-autoscroll]`, against rust/web's `?page=thread`); and `steps`, done on both pages before the shot: `click
+<text>` clicks the React element with that text (or label, or title) and the GPUI page at the same point of the clip,
+so a click lands where the GPUI layout should have the thing; `wheel <dy>` scrolls both. Headless Chromium hides
+scrollbars, so the GPUI page is given `scrollbars=0`, and `still=1` stops its spinner and running dot as the React
+page's animations are stopped for the shot.
+
+The threads are made by `scripts/thread-seed.sh` (`> $TMPDIR/thread-env`, then `--env $TMPDIR/thread-env --only
+'^thread'`): a TS test server with `--seed` whose `claude` is `scripts/thread-claude.mjs`, Claude Code's stream-json in
+the shapes of the recorded sessions, so the TS server's translator makes the items it makes of a real run, and five
+tasks TES-1 to TES-5: tools (thinking, a group of nine calls, a Markdown reply, the board's follow-up about the todo
+list), a subagent, a turn still running, sixty steps (308 items: the window is 300, so the page before loads when
+scrolled up) and a reply being written. Measured on SwiftShader's WebGPU:
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `thread.tools` (scrolled to the end) | 3.14 % | 3.3 % | 0.89 % | 1 % |
+| `thread.tools.open` (the earlier calls shown, a failed command and the todo list opened) | 2.16–2.32 % | 2.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.subagent` (its row opened) | 1.82–1.96 % | 2.2 % | 0.20–0.22 % | 0.3 % |
+| `thread.subagent.own` (its own thread, with the bar) | 1.54 % | 2 % | 0.54 % | 0.7 % |
+| `thread.running` | 1.02–1.15 % | 1.5 % | 0.00–0.02 % | 0.1 % |
+| `thread.streaming` | 1.47 % | 2 % | 0.02 % | 0.1 % |
+| `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
+| `thread.long.middle` (3000px up) | 2.24 % | 2.6 % | 0.00 % | 0.1 % |
+| `thread.long.top` (the page before loaded) | 2.52–2.67 % | 2.9 % | 0.00–0.02 % | 0.1 % |
+
+What's left is text drawn by two rasterizers, but for `thread.tools`, over the plan's 3 %: in Chromium's thread each of
+the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
+crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
+half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
+composer too, which the GPUI page doesn't draw.
+
+### The composer
+
+G3.4's screens are a task in progress on the plain demo board (`/profile/Default?task=DEMO-3`), reached on both pages
+by `actions` (a click in the field and typing: the GPUI field is a real one), but the file, which the React page pastes
+(`steps`) and the GPUI page attaches with `&attach=`. Each sits on the page around it, which alone is `task.thread`'s
+1.19 %:
+
+| Screen | Measured | Threshold | Outside text | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `composer.draft` (two lines typed) | 1.25 % | 1.5 % | 0.28 % | 0.42 % |
+| `composer.mode` (the permission mode's menu) | 1.49 % | 1.6 % | 0.20 % | 0.3 % |
+| `composer.completion` (the `@` list) | 1.81 % | 2.3 % | 0.18 % | 0.3 % |
+| `composer.skills` (the `/` menu) | 2.23 % | 2.9 % | 0.18 % | 0.3 % |
+| `composer.attachment` | 1.20 % | 1.5 % | 0.22 % | 0.33 % |
+| `composer.phone` (390×844) | 2.86 % | 3.5 % | 0.76 % | 1.1 % |
+
+The three over 1.5 % are rows of text over the 1.19 % page (and the phone's thread and header, `task.phone`'s);
+outside text they are under 0.2 % but the phone's. **Recording** isn't in the cases file: the React page shows the
+microphone only when the host has a speech model, and records only from a microphone, which CI's plain `--demo` server
+and browser haven't. By hand, with an empty file at `<data dir>/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf` (it
+reads as installed) and `UI_COMPARE_ARGS` with ui-compare's flags and `--use-fake-ui-for-media-stream
+--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<a silent wav>`, a screen of the actions
+`[{"click": [640, 800]}, {"click": [928, 828]}, {"wait": 300}, {"move": [640, 600]}]` (the field, then the microphone)
+measured 1.19 %, 0.22 % outside: the pill with the clock, the level, cancel and finish.
 
 ## Tools for agents
 

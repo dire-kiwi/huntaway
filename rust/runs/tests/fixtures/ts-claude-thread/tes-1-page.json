@@ -1,0 +1,137 @@
+{
+  "thread_id": "4c5783d2-5b99-4d32-9c2a-03dd892a5f43",
+  "items": [
+    {
+      "id": "legacy:1",
+      "created_at": "2026-11-29T12:59:24.713Z",
+      "type": "user_message",
+      "text": "Go on: fake-subagent"
+    },
+    {
+      "id": "toolu_f7faffd57566",
+      "created_at": "2026-11-29T12:59:24.959Z",
+      "metadata": {
+        "description": "Look around"
+      },
+      "type": "tool_call",
+      "name": "Task",
+      "kind": "subagent",
+      "input": {
+        "description": "Look around",
+        "prompt": "Read the README",
+        "subagent_type": "general-purpose"
+      },
+      "status": "completed",
+      "result": {
+        "content": "It has a README."
+      },
+      "title": "Look around",
+      "subagent": {
+        "status": "completed",
+        "ended_at": "2026-11-29T12:59:24.965Z"
+      }
+    },
+    {
+      "id": "toolu_630b8877cdea",
+      "parent_id": "toolu_f7faffd57566",
+      "created_at": "2026-11-29T12:59:24.964Z",
+      "type": "tool_call",
+      "name": "Read",
+      "kind": "read",
+      "input": {
+        "file_path": "README.md"
+      },
+      "status": "completed",
+      "result": {
+        "content": "# Readme"
+      },
+      "path": "README.md"
+    },
+    {
+      "id": "legacy:9:0",
+      "created_at": "2026-11-29T12:59:25.170Z",
+      "type": "assistant_message",
+      "text": "Fake reply to: # TES-1: Subagent\n\nfake-subagent please\n\n---\n\nStart working on this task.\n\nGo on: fake-subagent"
+    },
+    {
+      "id": "legacy:10",
+      "created_at": "2026-11-29T12:59:25.171Z",
+      "metadata": {
+        "subtype": "success",
+        "num_turns": 1,
+        "total_cost_usd": 0
+      },
+      "type": "turn_result",
+      "ok": true,
+      "duration_ms": 1
+    },
+    {
+      "id": "legacy:13",
+      "created_at": "2026-11-29T12:59:43.705Z",
+      "type": "user_message",
+      "text": "Again — fake-subagent ✨ 😀"
+    },
+    {
+      "id": "toolu_9d0908959415",
+      "created_at": "2026-11-29T12:59:43.931Z",
+      "metadata": {
+        "description": "Look around"
+      },
+      "type": "tool_call",
+      "name": "Task",
+      "kind": "subagent",
+      "input": {
+        "description": "Look around",
+        "prompt": "Read the README",
+        "subagent_type": "general-purpose"
+      },
+      "status": "completed",
+      "result": {
+        "content": "It has a README."
+      },
+      "title": "Look around",
+      "subagent": {
+        "status": "completed",
+        "ended_at": "2026-11-29T12:59:43.934Z"
+      }
+    },
+    {
+      "id": "toolu_d83c826031f1",
+      "parent_id": "toolu_9d0908959415",
+      "created_at": "2026-11-29T12:59:43.933Z",
+      "type": "tool_call",
+      "name": "Read",
+      "kind": "read",
+      "input": {
+        "file_path": "README.md"
+      },
+      "status": "completed",
+      "result": {
+        "content": "# Readme"
+      },
+      "path": "README.md"
+    },
+    {
+      "id": "legacy:20:0",
+      "created_at": "2026-11-29T12:59:43.935Z",
+      "type": "assistant_message",
+      "text": "Fake reply to: Again — fake-subagent ✨ 😀"
+    },
+    {
+      "id": "legacy:21",
+      "created_at": "2026-11-29T12:59:43.936Z",
+      "metadata": {
+        "subtype": "success",
+        "num_turns": 1,
+        "total_cost_usd": 0
+      },
+      "type": "turn_result",
+      "ok": true,
+      "duration_ms": 1
+    }
+  ],
+  "requests": [],
+  "start": 0,
+  "context": [],
+  "seq": 18
+}

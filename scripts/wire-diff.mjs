@@ -190,11 +190,12 @@ async function openSocket(host) {
       socket.send(`${line}\n`)
       return line
     },
-    next: () => {
+    // The next message, waiting at most `patience` ms (null: as long as the socket is open, as the board's watch does).
+    next: (patience = PATIENCE) => {
       if (queue.length) return Promise.resolve(queue.shift())
       if (closed) return Promise.reject(closed)
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`no answer from ${host.url} in ${PATIENCE / 1000}s`)), PATIENCE)
+        const timer = patience === null ? undefined : setTimeout(() => reject(new Error(`no answer from ${host.url} in ${patience / 1000}s`)), patience)
         waiting.push({
           resolve: (m) => (clearTimeout(timer), resolve(m)),
           reject: (e) => (clearTimeout(timer), reject(e)),
@@ -226,7 +227,8 @@ async function openWatch(host) {
       for (;;) {
         let m
         try {
-          m = parse(await socket.next())
+          // A quiet board sends nothing for a while: the watch waits as long as its socket is open.
+          m = parse(await socket.next(null))
         } catch {
           state.closed = true
           wake()
