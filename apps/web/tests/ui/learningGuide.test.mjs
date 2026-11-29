@@ -230,6 +230,53 @@ test("a guide read on the subject's page: its pages, an editor with its language
     await other.getByText("your copy").waitFor()
     await eventually(() => assert.equal(readFileSync(join(folder, "edits/repo/src/other.ts"), "utf8"), "export const other = 7 // mine\n"))
     assert.ok(!existsSync(join(folder, "edits/repo/src/run.ts")))
+
+    // The guide published again with the page open and the same file's editor at other lines (and an editor on that
+    // file on the first page too): the editor is the one that was there, with what was typed in it, not the file as it
+    // was read when the page opened; its copy is as it was, and what is typed next is added to it.
+    const otherCopy = join(folder, "edits/repo/src/other.ts")
+    const idle = () =>
+      eventually(async () => {
+        const thread = await server.rpc("tasks.get", { id: subject.task_id })
+        assert.ok(!thread.running)
+      }, TURN)
+    await idle()
+    await server.rpc("tasks.send", { id: subject.task_id, text: "fake-guide-again repo:src/other.ts repo-lines=1-1 repo-on-index" })
+    await eventually(async () => {
+      const published = await server.rpc("learning.guide", { id: subject.id })
+      assert.match(published.pages[1].content, /editor repo:src\/other\.ts lines=1-1/)
+    }, TURN)
+    // (Its lines are marked once the page has the guide as published.)
+    await other.locator(".guide-lines").first().waitFor({ timeout: TURN })
+    assert.match(await shown(other), /export const other = 7 \/\/ mine/)
+    await other.getByText("your copy").waitFor()
+    assert.equal(readFileSync(otherCopy, "utf8"), "export const other = 7 // mine\n")
+    await other.locator(".view-line").first().click()
+    await page.keyboard.press("End")
+    await page.keyboard.type("!")
+    await eventually(() => assert.equal(readFileSync(otherCopy, "utf8"), "export const other = 7 // mine!\n"))
+    assert.match(await shown(other), /export const other = 7 \/\/ mine!/)
+
+    // The same file's editor on two pages, and the file changed on disk between them: going straight from one page to
+    // the other, the editor made there reads the file itself, and has it as it is now.
+    await other.getByRole("button", { name: /^Reset/ }).click()
+    await eventually(() => assert.ok(!existsSync(otherCopy)))
+    await eventually(async () => assert.doesNotMatch(await shown(other), /\/\/ mine/))
+    writeFileSync(join(repo, "src/other.ts"), "export const other = 8\n")
+    await pages.getByRole("button", { name: "The fake subject" }).click()
+    await page.waitForURL(/\/guide\/index$/)
+    await other.locator(".monaco-editor").first().waitFor()
+    await eventually(async () => assert.match(await shown(other), /export const other = 8/))
+    assert.equal(await other.getByText("your copy").count(), 0)
+    // And back the same way: the file as it is now there too, and what is typed a copy of that.
+    await pages.getByRole("button", { name: "How it runs" }).click()
+    await page.waitForURL(/\/guide\/how-it-runs$/)
+    await other.locator(".monaco-editor").first().waitFor()
+    await eventually(async () => assert.match(await shown(other), /export const other = 8/))
+    await other.locator(".view-line").first().click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" // eight")
+    await eventually(() => assert.equal(readFileSync(otherCopy, "utf8"), "export const other = 8 // eight\n"))
   })
 })
 

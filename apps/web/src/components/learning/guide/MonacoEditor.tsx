@@ -14,7 +14,7 @@ import { IconButton } from "../../ui"
 import { useGuide } from "./context"
 import { EditorFrame, LINE, PADDING, rowsOf } from "./EditorBlock"
 import { enter, serverOf, type LspStatus } from "./lsp"
-import { applyTheme, editor, lineOf, modelRead, onOpen, putBack, wasKept, wasTyped } from "./monaco"
+import { applyTheme, editor, lineOf, modelFor, modelRead, onOpen, putBack, wasKept, wasTyped } from "./monaco"
 
 const FONT = '"JetBrains Mono Variable", "Symbols Nerd Font Mono", monospace'
 /** How long after the last key what was typed is kept. */
@@ -62,10 +62,18 @@ function ServerStatus({ server }: { server: Server | null }) {
   )
 }
 
-export default function MonacoEditor({ spec, file, block, onSaved }: { spec: EditorSpec; file: GuideFile; block: number | null; onSaved: () => void }) {
+/** An editor as it's made: Monaco's, and its file's model. */
+interface Made {
+  readonly instance: editor.IStandaloneCodeEditor
+  readonly own: editor.ITextModel
+}
+
+export default function MonacoEditor({ spec, file, block }: { spec: EditorSpec; file: GuideFile; block: number | null }) {
   const { at, canAsk, setDraft } = useGuide()
   const box = useRef<HTMLDivElement>(null)
-  const view = useRef<{ readonly instance: editor.IStandaloneCodeEditor; readonly own: editor.ITextModel } | null>(null)
+  const view = useRef<Made | null>(null)
+  // The same, as state: what follows the editor being made (its lines' marks, whether it can be typed in).
+  const [made, setMade] = useState<Made | null>(null)
   const [server, setServer] = useState<Server | null>(null)
   const [edited, setEdited] = useState(file.edited)
   /** Another file shown for now (where a definition led), by its path on the host. */
@@ -80,23 +88,28 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
   const { root, path } = spec.file
   const first = spec.lines?.start ?? null
   const last = spec.lines?.end ?? null
-  // The file as read when this editor was made, for its model's text; and the caller's `onSaved` as it is now.
-  const read = useRef(file.content)
-  const saved = useRef(onSaved)
+  // The file as read when this editor was made. Its model is given that text once, when the editor is first made, and
+  // never after: the effect below can run again with the editor still there, long after the user typed over it.
+  const read = useRef({ content: file.content, taken: false })
+  // Whether it can be typed in, as it is now, for the editor's own listeners.
+  const types = useRef(typing)
   useEffect(() => {
-    saved.current = onSaved
-  }, [onSaved])
+    types.current = typing
+  }, [typing])
 
   useEffect(() => {
     const el = box.current
     if (el === null) return undefined
     enter({ host, subject })
     applyTheme()
-    // Its file's model, with the file as just read; what was typed in it before and isn't kept yet stays (`waits`).
-    const { model: own, waits } = modelRead({ uri, language, content: read.current })
+    // Its file's model, with the file as just read, the first time; what was typed in it before (on a page left a
+    // moment ago) and isn't kept yet stays (`waits`). Made again later, the model is as the user has it.
+    const text = { uri, language, content: read.current.content }
+    const { model: own, waits } = read.current.taken ? { model: modelFor(text), waits: false } : modelRead(text)
+    read.current.taken = true
     const instance = editor.create(el, {
       model: own,
-      readOnly: !typing,
+      readOnly: !types.current,
       automaticLayout: true,
       fontFamily: FONT,
       fontSize: 12.5,
@@ -115,13 +128,8 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
       padding: { top: PADDING, bottom: PADDING },
     })
     view.current = { instance, own }
+    setMade({ instance, own })
     setLines(own.getLineCount())
-    if (first !== null && last !== null) {
-      instance.createDecorationsCollection([
-        { range: { startLineNumber: first, startColumn: 1, endLineNumber: last, endColumn: 1 }, options: { isWholeLine: true, className: "guide-lines" } },
-      ])
-      instance.revealLineNearTop(Math.max(1, first - 1), editor.ScrollType.Immediate)
-    }
     const used = serverOf({ host, subject }, language)
     setServer(used?.session ?? null)
     const offOpen = onOpen(instance, (target, where) => {
@@ -149,20 +157,19 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
           wasKept(own, version)
           setEdited(exit.value.edited)
           setError(null)
-          saved.current()
         } else setError(exitError(exit) ?? "Your copy wasn't kept")
       })
     }
     const typed = own.onDidChangeContent(() => {
       setLines(own.getLineCount())
       // The file's text put in it (read again, or reset) isn't the user's to keep.
-      if (!typing || !wasTyped(own)) return
+      if (!types.current || !wasTyped(own)) return
       pending.cancel?.()
       pending.cancel = after(SAVE_AFTER, save)
     })
     // What was typed before this editor was there (on a page left a moment ago) isn't known to be kept: kept now, which
     // also says whether it's a copy.
-    if (waits && typing) save()
+    if (waits && types.current) save()
     return () => {
       // What waits to be kept is kept now.
       if (pending.cancel !== null) {
@@ -174,14 +181,32 @@ export default function MonacoEditor({ spec, file, block, onSaved }: { spec: Edi
       used?.release()
       instance.dispose()
       view.current = null
+      setMade(null)
     }
-  }, [host, subject, uri, language, root, path, first, last, typing])
+    // Not its lines, nor whether it can be typed in: those change with the guide (published again with other lines, or
+    // read-only) while the editor, and what the user typed in it, stay.
+  }, [host, subject, uri, language, root, path])
+
+  // Whether it can be typed in: not while it shows another file, where a definition led.
+  useEffect(() => {
+    made?.instance.updateOptions({ readOnly: !typing || elsewhere !== null })
+  }, [made, typing, elsewhere])
+
+  // The lines the guide is about, marked, and the editor opened on them (again when it comes back from another file).
+  const home = elsewhere === null
+  useEffect(() => {
+    if (made === null || !home || first === null || last === null) return undefined
+    const marks = made.instance.createDecorationsCollection([
+      { range: { startLineNumber: first, startColumn: 1, endLineNumber: last, endColumn: 1 }, options: { isWholeLine: true, className: "guide-lines" } },
+    ])
+    made.instance.revealLineNearTop(Math.max(1, first - 1), editor.ScrollType.Immediate)
+    return () => marks.clear()
+  }, [made, home, first, last])
 
   const back = () => {
     const now = view.current
     if (now === null) return
     now.instance.setModel(now.own)
-    now.instance.updateOptions({ readOnly: !typing })
     setElsewhere(null)
   }
   const reset = () => {

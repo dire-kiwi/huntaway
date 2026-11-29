@@ -19,7 +19,8 @@
 // `guide_publish`; its second page has an editor on `repo:<path>` when the prompt names one so. A question asked on
 // the guide ("A question on the guide, C3, …") is answered with `guide_answer` ("fake answer for C3"), and nothing else
 // is done that turn. A prompt containing "fake-guide-again" writes the guide again and publishes it (its second page's
-// editor on the `repo:<path>` the prompt names), and does nothing else that turn.
+// editor on the `repo:<path>` the prompt names, at the lines of its `repo-lines=<a>-<b>`, and with `repo-on-index` an
+// editor on the same file on its first page too), and does nothing else that turn.
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -43,8 +44,21 @@ export const isFakeQuiz = (text: string): boolean =>
 /** A question asked on the guide, as the board sends it. */
 const GUIDE_QUESTION = /^(?:A question on|More on) the guide, (C\d+)/
 
-/** The fake guide, written in `dir` (the thread's folder): two pages and an exercise's starter. */
-const writeGuide = (dir: string, repoFile: string | null): void => {
+/** The repository's file a prompt asks an editor on (`repo:<path>`), as the fence's words: with `repo-lines=`, its lines. */
+const repoEditor = (text: string): string | null => {
+  const file = /repo:([^\s`"]+)/.exec(text)?.[1]
+  if (file === undefined) return null
+  const lines = /repo-lines=(\d+-\d+)/.exec(text)?.[1]
+  return `repo:${file}${lines === undefined ? "" : ` lines=${lines}`}`
+}
+
+/**
+ * The fake guide, written in `dir` (the thread's folder): two pages and an exercise's starter. Its second page has an
+ * editor on the repository's file `text` names, and its first one too when it says `repo-on-index`.
+ */
+const writeGuide = (dir: string, text: string): void => {
+  const repo = repoEditor(text)
+  const onIndex = repo !== null && text.includes("repo-on-index")
   mkdirSync(join(dir, "guide"), { recursive: true })
   mkdirSync(join(dir, "exercises"), { recursive: true })
   writeFileSync(join(dir, "exercises", "first.ts"), "// fake-guide: make this return 42\nexport const answer = (): number => {\n  return 0\n}\n")
@@ -52,12 +66,13 @@ const writeGuide = (dir: string, repoFile: string | null): void => {
     join(dir, "guide", "index.md"),
     "# The fake subject\n\nA chart runs from its first state to its last. This page says what the subject is.\n\n" +
       "## Check yourself\n\nWhich state does a chart start in?\n\n```answer\nIts **first** state.\n```\n\n" +
-      '## An exercise\n\nMake `answer` return 42.\n\n```editor work:exercises/first.ts lines=2-4 title="The exercise"\n```\n',
+      '## An exercise\n\nMake `answer` return 42.\n\n```editor work:exercises/first.ts lines=2-4 title="The exercise"\n```\n' +
+      (onIndex ? `\nThe real file, here too:\n\n\`\`\`editor ${repo}\n\`\`\`\n` : ""),
   )
   writeFileSync(
     join(dir, "guide", "how-it-runs.md"),
     "# How it runs\n\nEvents move a chart from state to state.\n\n```ts\nconst next = step(state, event)\n```\n" +
-      (repoFile === null ? "" : `\nThe real file:\n\n\`\`\`editor repo:${repoFile}\n\`\`\`\n`),
+      (repo === null ? "" : `\nThe real file:\n\n\`\`\`editor ${repo}\n\`\`\`\n`),
   )
 }
 
@@ -108,14 +123,14 @@ export const fakeQuiz = async (text: string, call: CallTool): Promise<string> =>
     return answered.error ? `fake-quiz: not answered: ${answered.text}` : `fake-quiz: answered ${asked}`
   }
   if (text.includes("fake-guide-again")) {
-    writeGuide(process.cwd(), /repo:([^\s`"]+)/.exec(text)?.[1] ?? null)
+    writeGuide(process.cwd(), text)
     const again = await call("guide_publish", { pages: ["index", "how-it-runs"] })
     return again.error ? `fake-quiz: the guide wasn't published again: ${again.text}` : "fake-quiz: published again"
   }
   let b = await brief(call)
   if (b === null) return "fake-quiz: no learning subject here"
   if (text.includes("fake-guide") && text.includes("Start the subject")) {
-    writeGuide(process.cwd(), /repo:([^\s`"]+)/.exec(text)?.[1] ?? null)
+    writeGuide(process.cwd(), text)
     const published = await call("guide_publish", { pages: ["index", "how-it-runs"] })
     if (published.error) return `fake-quiz: the guide wasn't published: ${published.text}`
   }

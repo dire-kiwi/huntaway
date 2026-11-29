@@ -442,7 +442,7 @@ HE-137: a scope that says `fake-guide` has it write a guide first (`guide/index.
 editor on `work:exercises/first.ts`, which it writes too; `guide/how-it-runs.md`, with an editor on `repo:<path>` when
 the scope names one so) and publish it; a question on the guide is answered with `guide_answer` ("fake answer for
 C<n>…"); a message with `fake-guide-again` publishes it again, its second page's editor on the `repo:<path>` it
-names. `packages/testing/bin/fake-lsp` is a stand-in language server (hovers, definitions, with `fakeDep`'s in a
+names (at the lines of its `repo-lines=<a>-<b>`, and with `repo-on-index` on its first page too). `packages/testing/bin/fake-lsp` is a stand-in language server (hovers, definitions, with `fakeDep`'s in a
 dependency whose path it escapes, completions, an error on each line with `fake-error`), put by a test where the
 board looks for the project's own.
 
@@ -719,8 +719,9 @@ column of objectives isn't beside it). A subject whose thread was deleted shows 
   the lines selected in it, and **Check my work** once the file is edited. **Ask about this page** is at its end.
 - **A question's thread** (`CommentThread`): the passage, what was asked, "The subject's agent is answering…" until
   the answer is there (Markdown, its code highlighted), Reply, Resolve (it folds to a line) and Delete.
-- **`EditorBlock`** reads the file (`learning.file`, read anew for each editor: `packages/client` doesn't keep it once
-  nothing shows it, as a file changes on disk with no event) and shows it plain while Monaco loads; **`MonacoEditor`** (a
+- **`EditorBlock`** reads the file (`learning.file`, with a call of its own for each editor when it's made, not a
+  query shared with another editor on the same file: a file changes on disk with no event, and the page being left
+  may have that file's editor with what it said before) and shows it plain while Monaco loads; **`MonacoEditor`** (a
   chunk of its own, with `monaco.ts` and `lsp.ts`) is the editor: the file's model, named by its `file://` address;
   the lines the guide is about marked, and the editor as tall as them (3 to 18 lines, 40 when made taller); what is
   typed kept after 700 ms (`learning.saveFile`), with "your copy" and **Reset** on its toolbar; read-only when its
@@ -731,7 +732,11 @@ column of objectives isn't beside it). A subject whose thread was deleted shows 
   pages and the tabs come and go), so an editor made on a model that is there gives it the file as just read
   (`modelRead`), unless something typed in it still waits to be kept (`wasTyped`, `wasKept`: a page left before the
   700 ms were up), which the editor then keeps at once. Text put in a model from a read, or by Reset, isn't typing,
-  and isn't kept as a copy.
+  and isn't kept as a copy. The read is put in the model once for an editor, when it's first made: from then on the
+  model is the user's, and nothing puts the read back over what they typed. Its lines' marks and whether it can be
+  typed in are effects of their own on the editor that is there (`updateOptions`, a decorations collection), so a
+  guide published again with other `lines=` or `readonly` for the same file changes those and leaves the editor and
+  its text.
 - **`monaco.ts`** imports the editor, every feature and every language's colours (`monaco-editor/editor`,
   `features/register.all`, `languages/definitions/register.all`), and not Monaco's own language services, whose
   TypeScript one would answer beside the host's from the open file alone. Its colours are the board's as they are now
@@ -884,4 +889,6 @@ board tools use it.
   resolved; a repository file's editor; the waiting card open again in the thread; back to the page being read; a
   definition in a dependency whose path the server escapes; a file changed on disk while its editor isn't shown, read
   as it is now on coming back; what was typed kept when its page is left at once; the guide published again with the
-  page open, another file's editor in the place of the one shown; a subject with no guide).
+  page open, another file's editor in the place of the one shown; published again with other lines for the file
+  shown, what was typed still there and its copy as it was; the same file's editor on two pages, the file changed on
+  disk, read as it is now going straight from one to the other; a subject with no guide).

@@ -2,10 +2,11 @@
 // project's repository, or of the subject's thread's folder. The file is read here; the editor itself (Monaco, with
 // the host's language server) is a chunk of its own, loaded when the first editor is shown, and the file shows plain
 // until it has.
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { query } from "@huntaway/client"
+import { useAtomValue } from "@effect/atom-react"
+import { callRpc } from "@huntaway/client"
 import { EDITOR_LINES, fileRefText, parseEditorFence, type EditorBlock as EditorSpec, type GuideFile } from "@huntaway/contracts"
 import { Result } from "effect"
+import { Atom } from "effect/reactivity"
 import { FileCode2 } from "lucide-react"
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
 import { resultError, resultValue } from "../../ui"
@@ -99,17 +100,14 @@ function Plain({ spec, file }: { spec: EditorSpec; file: GuideFile }) {
 
 function Loaded({ spec, block }: { spec: EditorSpec; block: number | null }) {
   const { at } = useGuide()
-  const fileAtom = query("learning.file", at.host, { id: at.subject, file: spec.file })
+  // Its own read of the file, made when this editor is, and once: not the read of another editor on the same file (the
+  // page being left may have one, with what the file said when it was opened), as a file changes on disk with no event,
+  // and an editor made on what it said before would show that and keep it as the user's copy once they typed. The
+  // editor keeps its own text from then on.
+  const [fileAtom] = useState(() => Atom.make(callRpc(at.host, "learning.file", { id: at.subject, file: spec.file })))
   const result = useAtomValue(fileAtom)
-  const refresh = useAtomRefresh(fileAtom)
-  const read = resultValue(result)
+  const file = resultValue(result) ?? null
   const failed = resultError(result)
-  // The file as read when this editor was made (a new read each time: `learning.file` isn't kept once nothing shows it,
-  // so an editor never starts from what a file said before). The editor keeps its own text from then on, and a later
-  // read (after a save) doesn't swap it.
-  const [first, setFirst] = useState<GuideFile | null>(null)
-  if (first === null && read !== undefined && read !== null) setFirst(read)
-  const file = first ?? read ?? null
   if (file === null)
     return (
       <EditorFrame spec={spec} block={block}>
@@ -123,7 +121,7 @@ function Loaded({ spec, block }: { spec: EditorSpec; block: number | null }) {
   )
   return (
     <Suspense fallback={plain}>
-      <MonacoEditor spec={spec} file={file} block={block} onSaved={refresh} />
+      <MonacoEditor spec={spec} file={file} block={block} />
     </Suspense>
   )
 }
