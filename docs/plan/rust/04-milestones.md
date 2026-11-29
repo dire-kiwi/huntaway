@@ -213,6 +213,15 @@ written on the run's input, a late answer's message), `AgentRequests` handing `c
 through `UserMessages`, and so the end to end with a real fake-claude run on the Rust host, which this checks with its
 own harness (the tests hand `on_control` the line, and the assistant line goes through `ClaudeOutput`).
 
+R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
+([01-crates.md](01-crates.md#as-built-in-r43-and-r44-the-boards-tools-approvals-and-wait)): `huntaway_mcp::board`
+has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6),
+which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
+prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
+over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
+(R5.4), the workflows' runs (R7.4), `BackgroundWork.sync` and `RunWaits` (a turn's end and a subagent's ending a wait).
+mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
+
 ## R5: git, GitHub, review, merge
 
 | Task | Title | Does | Size | Needs | Read | Done when |

@@ -522,6 +522,54 @@ writes), `mcp-stdio.test.ts` (but the ACP agent's, which comes with the adapter)
 every server and audience against the recorded listings, byte for byte; and `scripts/mcp-diff.mjs` (03-testing.md):
 93 requests answered the same by both hosts, 3 known differences.
 
+#### As built in R4.3 and R4.4: the board's tools, approvals and wait
+
+`huntaway_mcp::board` (`rust/mcp/src/board`) is `mcp/tools/`, `resolve.ts`, `tasks/TaskRefs.ts`, `permissions/
+Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve and TaskRefs, rule for rule),
+`task_json`, `projects`, `tasks`, `pens`, `questions`, `tracking` (with `assistant/trackedList.ts`), `suggestions`
+(with `suggestionText.ts` and `Suggestions.post`, a card through `Threads::card`), `connections`, `review`, `wait`,
+`approvals` and `waits`. `huntaway-mcp` now depends on `huntaway-board`, `huntaway-threads` and `huntaway-agents`.
+
+- **`Board::new(BoardParts)`** is built by `main.rs` over `Server.areas` and `Server.threads` (so the MCP area is
+  built after the RPC server now); `board::register` puts each tool in its stub's place; `Board::hooks(inner)` is the
+  `McpHooks` the dispatcher gets (`Wait.hooks`: `call_made` ends the run's wait, `cancelled` the call's, `ask_rule`
+  is `inner`'s, the permissions' with R4.2).
+- **Results are the TypeScript's bytes**: a tool builds a `serde_json` map in the TypeScript's insertion order
+  (`preserve_order`), wire values serialized from the protocol's types; the dispatcher writes it with `js::pretty`.
+- **`RegisteredTool::with_prepare`**: what `boardTool` does to the arguments before they're decoded (nulls dropped
+  unless `keepNulls`; `request_user_input`'s plain-string options, `update_project`'s nullable reviewers,
+  `submit_review`'s one-string lists).
+- **`Links`** (`board/links.rs`) is what the tools need of the areas above `huntaway-mcp`: `Runs.send`/`isRunning`
+  (`SendFail::Refused` is `SendRefused`), `TaskDeletion.delete`, `Permissions.approve`/`asked`, `Questions.card`/
+  `ask`, `CommandApproval.ask`, `ApprovalRules.decide` for Bash, `Reviews.submit`, `PrWatch.request`,
+  `WorkflowEngine.latestRuns`, `BackgroundWork.sync`, `RunInput.queuedForTurnEnd`, `TaskTmp.ensure`, `Gh.shellEnv`.
+  `NoLinks` answers as a host started with `--no-agents` and no one to ask: `send` is `decideSend` with no agents
+  (an archived project refused, a conversation with nothing to say a no-op, else `no_agents`), an approval is refused
+  as `refuseAsk`, a question or a review "isn't available on the Rust host yet", a wait's command that needs asking
+  is refused as `CommandApproval.layerNone`, a wait's `pull_request` refused, no workflows; the tests use it.
+  **`huntaway_server::board_links::ServerLinks`** is the host's, over `Server`: `Runs::send` with the agent's hops,
+  `is_running`, a deletion stopping the task's runs and its review threads' first (as `tasks.delete`),
+  `Permissions::approve`/`asked`/`ask` (a wait's command a `Bash` prompt), `Questions::card`/`ask`, the approval
+  rules' `decide` for Bash, `PrWatch::request`/`poll`/`watch`/`delivered`/`last`, `Gh::shell_env` for the task's
+  account, `RunInput::queued_for_turn_end` and `LaunchFacts::task_tmp` (`RunsArea.facts`). The runs are reached as
+  `server.runs()`, set after the MCP area is built. Still missing: `Reviews.submit` (R5.4: `submit_review` says it
+  isn't available), the workflows' runs (R7.4), `BackgroundWork.sync` (not ported), and `RunWaits` (a turn's end, a
+  subagent's end, R3.4's line handlers: `Wait::over` ends a wait on another board call meanwhile).
+- **`Wait`** (`board/waits.rs`): a wait per run (a new one of the run supersedes the last, which returns `resumed`),
+  subscribed to the board's events before it reads, checking on every event of its tasks and every 5 s; its clock is
+  tokio's (paused in tests) over the wall time at start. Its command runs under `bash -c LAUNCH` in a process group of
+  its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
+  `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
+  project's approvals) is the permissions' (R4.2).
+- **Not ported**: a new `repo_path` for a project (`Relocation`, R7.14) is refused before asking ("changing a
+  project's repo_path isn't available on the Rust host yet"); `request_connection` checks its caller and reason, then
+  says it isn't available (Google's OAuth, the assistant area); tasks and tracked items on other hosts (`acrossHosts`,
+  R8.2); `PrWatch.delivered` and a pull request's news note (R5.3). `status_scripts`' keys are sorted by a
+  case-insensitive compare, not ICU's `localeCompare`.
+- **Checked**: `rust/mcp/tests/board_tools.rs` (28 cases of resolve, approvals, tasks, starting, hops, pens,
+  tracking, questions, wait and Wait tests, with a `Links` whose user answers when the test says); the rules' own cases
+  in each module; and mcp-diff's 63 tool cases ([03-testing.md](03-testing.md#mcp)).
+
 #### As built in R3.2: threads and the Claude driver
 
 **`huntaway-threads`** (`rust/threads`) is `threads/`: `huntaway-board` isn't made yet, so the threads are a crate of

@@ -19,13 +19,16 @@
 //   --only <regex>    only the cases whose name matches
 //   --keep            leave the servers running
 //   --quiet           print only what differs, and the totals
+//   --show <regex>    print what the Rust host answered the cases whose name matches
 //
 // A case is a request to each of its `servers` for each of its `runs` (and each of its `auths`: "run", the default,
 // the run's own secret; "none"; "board", the board token; "other", another run's secret): `method` (default POST),
 // `body` (JSON) or `raw` (text), or `call` (a `tools/call`'s params, sent with id 7), `accept` (default
 // application/json), `lastEventId`. What is compared is the status, the content type, the `allow` header and the body:
 // JSON as its text (so key order counts), an event stream as its events, keepalives and progress left out and a call's
-// id in an event id as "<call>". A `known` difference is reported apart, with why; it fails the run once the two agree.
+// id in an event id as "<call>", a tool's JSON text value by value. A case's `ignore` replaces in both answers "<uuid>"
+// (ids the hosts made), "<data-dir>" (each host's data folder), "<id8>" (8-hex ids) or a regular expression, as the
+// cases run in order on both boards (reads, then changes). A `known` difference is reported apart, with why; it fails the run once the two agree.
 //
 // The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
 // `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
@@ -61,6 +64,7 @@ function parseArgs(argv) {
     else if (a === "--only") o.only = new RegExp(next())
     else if (a === "--keep") o.keep = true
     else if (a === "--quiet") o.quiet = true
+    else if (a === "--show") o.show = new RegExp(next())
     else if (a === "-h" || a === "--help") {
       const lines = fs
         .readFileSync(fileURLToPath(import.meta.url), "utf8")
@@ -226,13 +230,30 @@ async function send(host, r) {
     signal: AbortSignal.timeout(PATIENCE),
   })
   const type = response.headers.get("content-type")
-  const got = await response.text()
+  const got = ignored(await response.text(), r.ignore ?? [], host)
   return {
     status: response.status,
     "content-type": type,
     ...(response.headers.get("allow") ? { allow: response.headers.get("allow") } : {}),
     body: type?.includes("text/event-stream") ? events(got) : json(got),
   }
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/**
+ * A response's text with what a case `ignore`s replaced: "<uuid>" every uuid (ids the hosts made), "<data-dir>" the
+ * host's data folder, "<id8>" an 8-character hex id (a tracked item's), any other entry a regular expression, as "…".
+ */
+function ignored(text, ignore, host) {
+  let out = text
+  for (const i of ignore) {
+    if (i === "<uuid>") out = out.replace(UUID, "<uuid>")
+    else if (i === "<data-dir>") out = out.split(host.dataDir).join("<data-dir>")
+    else if (i === "<id8>") out = out.replace(/\b[0-9a-f]{8}\b/g, "<id8>")
+    else out = out.replace(new RegExp(i, "g"), "…")
+  }
+  return out
 }
 
 function json(text) {
@@ -270,6 +291,15 @@ function events(text) {
 /** The paths where `a` and `b` part, with each side's value. */
 function differences(a, b, at = "") {
   if (JSON.stringify(a) === JSON.stringify(b)) return []
+  // A tool's result is JSON in a text: where its values part, rather than the whole text.
+  if (typeof a === "string" && typeof b === "string" && /^[[{]/.test(a) && /^[[{]/.test(b)) {
+    try {
+      const inner = differences(JSON.parse(a), JSON.parse(b), `${at}(json)`)
+      if (inner.length > 0) return inner
+    } catch {
+      // Not JSON: compared as text.
+    }
+  }
   if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
     const ka = Object.keys(a)
     const kb = Object.keys(b)
@@ -317,6 +347,10 @@ async function main() {
       const a = await send(ts, r)
       const b = await send(rust, r)
       const diff = differences(a, b)
+      if (o.show?.test(r.name)) {
+        const text = b.body?.result?.content?.[0]?.text
+        console.log(`--- ${r.label}${b.body?.result?.isError ? " (error)" : ""}\n${text ?? JSON.stringify(b.body)}`)
+      }
       if (r.known !== undefined) {
         if (diff.length === 0) {
           t.fixed++

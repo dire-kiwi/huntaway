@@ -14,6 +14,11 @@ huntaway-prompts = { path = "../prompts" }
 huntaway-a2ui = { path = "../a2ui" }
 huntaway-shared = { path = "../shared" }
 huntaway-protocol = { path = "../protocol" }
+# R4.3: the board's tools write through its areas and read its threads.
+huntaway-board = { path = "../board" }
+huntaway-threads = { path = "../threads" }
+huntaway-agents = { path = "../agents" }
+libc = "0.2"
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
