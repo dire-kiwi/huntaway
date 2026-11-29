@@ -207,7 +207,10 @@ async fn bake(html: String) -> Result<String, String> {
         .query_selector_all("ia-diagram > pre")
         .map_err(js_err)?;
     for i in 0..pres.length() {
-        let Some(pre) = pres.get(i).and_then(|n| n.dyn_into::<web_sys::Element>().ok()) else {
+        let Some(pre) = pres
+            .get(i)
+            .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+        else {
             continue;
         };
         let Some(host) = pre.parent_element() else {

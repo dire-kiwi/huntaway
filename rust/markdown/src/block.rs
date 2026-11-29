@@ -79,6 +79,9 @@ pub enum TextRole {
     Code(Option<String>),
 }
 
+/// [`Document::on_select`].
+pub type OnA11ySelect = Rc<dyn Fn(usize, Range<usize>, &mut Window, &mut App)>;
+
 /// The attributes each link's element has on the React page (`href`, `target`…), by the link's index.
 pub type LinkAttrs = Rc<Vec<Vec<(gpui::SharedString, gpui::SharedString)>>>;
 
@@ -499,17 +502,33 @@ fn paint_marker(m: &Marker, origin: Point<f32>, baseline: f32, window: &mut Wind
 /// Each paragraph and table cell as a node of the accessibility tree, at its box: a paragraph, heading or code block
 /// with its text, or with its links (`<a>` at their boxes, with `links`' attributes) and the text between them as
 /// spans.
-fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, links: &LinkAttrs, window: &Window) {
+fn a11y_text(
+    node: &Node,
+    laid: &Laid,
+    origin: Point<f32>,
+    links: &LinkAttrs,
+    on_select: Option<&OnA11ySelect>,
+    window: &Window,
+) {
     match (node, &laid.kind) {
-        (Node::Text { para, role, .. }, LaidKind::Text(l)) => a11y_para(
-            para,
-            Some(l),
-            role,
-            origin,
-            (laid.width, laid.height),
-            links,
-            window,
-        ),
+        (
+            Node::Text {
+                para, role, index, ..
+            },
+            LaidKind::Text(l),
+        ) => {
+            let select = on_select.map(|f| (f.clone(), *index));
+            a11y_para(
+                para,
+                Some(l),
+                role,
+                origin,
+                (laid.width, laid.height),
+                links,
+                select,
+                window,
+            )
+        }
         (
             Node::Box {
                 children: nodes, ..
@@ -522,6 +541,7 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, links: &LinkAttrs, wi
                     child,
                     point(origin.x + at.x, origin.y + at.y),
                     links,
+                    on_select,
                     window,
                 );
             }
@@ -533,7 +553,7 @@ fn a11y_text(node: &Node, laid: &Laid, origin: Point<f32>, links: &LinkAttrs, wi
                         let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
                         let size = (laid_cell.width, laid_row.height);
                         let l = laid_cell.text.as_deref();
-                        a11y_para(para, l, &TextRole::Paragraph, at, size, links, window);
+                        a11y_para(para, l, &TextRole::Paragraph, at, size, links, None, window);
                     }
                 }
             }
@@ -550,9 +570,10 @@ fn a11y_para(
     at: Point<f32>,
     (w, h): (f32, f32),
     links: &LinkAttrs,
+    select: Option<(OnA11ySelect, usize)>,
     window: &Window,
 ) {
-    use huntaway_a11y::{Node as A, Role};
+    use huntaway_a11y::{Node as A, Request, Role};
     let whole = Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h)));
     let node = match role {
         TextRole::Paragraph => A::new(Role::Paragraph),
@@ -582,7 +603,17 @@ fn a11y_para(
     }
     let segments = para.segments();
     if segments.iter().all(|(link, _)| link.is_none()) {
-        huntaway_a11y::leaf(node.text(para.text.clone()), whole, window);
+        let mut node = node.text(para.text.clone());
+        if let Some((f, block)) = select {
+            let text = para.text.clone();
+            node = node.handler(move |request, window, cx| {
+                if let Request::Select { selection } = request {
+                    let at = |u: usize| byte_of_utf16(&text, u);
+                    f(block, at(selection.start)..at(selection.end), window, cx);
+                }
+            });
+        }
+        huntaway_a11y::leaf(node, whole, window);
         return;
     }
     let boxes = layout.map(inline::link_boxes).unwrap_or_default();
@@ -608,6 +639,18 @@ fn a11y_para(
         huntaway_a11y::leaf(a, b, window);
     }
     huntaway_a11y::end(open);
+}
+
+/// The byte offset in `text` of UTF-16 offset `u` (as the DOM counts).
+fn byte_of_utf16(text: &str, u: usize) -> usize {
+    let mut n = 0;
+    for (i, c) in text.char_indices() {
+        if n >= u {
+            return i;
+        }
+        n += c.len_utf16();
+    }
+    text.len()
 }
 
 /// The links' boxes in a laid-out node, at `origin`.
@@ -664,6 +707,8 @@ pub struct Document {
     pub selection_color: Hsla,
     /// Its links' attributes on the React page, for the accessibility tree.
     pub links: LinkAttrs,
+    /// What a paragraph's text selected in the accessibility tree's mirror selects: `(block, UTF-16 range)`.
+    pub on_select: Option<OnA11ySelect>,
 }
 
 pub struct Prepainted {
@@ -735,7 +780,14 @@ impl Element for Document {
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         link_boxes(&self.root, &laid, o, &mut boxes);
         if huntaway_a11y::enabled() {
-            a11y_text(&self.root, &laid, o, &self.links, window);
+            a11y_text(
+                &self.root,
+                &laid,
+                o,
+                &self.links,
+                self.on_select.as_ref(),
+                window,
+            );
         }
         let links = boxes
             .into_iter()

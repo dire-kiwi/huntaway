@@ -139,6 +139,8 @@ pub struct Markdown {
     geometry: Geometry,
     on_link: Option<OnLink>,
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// Called once text is selected from the accessibility mirror (the page's own selection).
+    on_select: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 }
 
 impl Markdown {
@@ -156,6 +158,7 @@ impl Markdown {
             geometry: Geometry::default(),
             on_link: None,
             on_drawn: None,
+            on_select: None,
         }
     }
 
@@ -177,6 +180,12 @@ impl Markdown {
 
     pub fn on_link(&mut self, f: impl Fn(&LinkTarget, &mut Window, &mut App) + 'static) {
         self.on_link = Some(Rc::new(f));
+    }
+
+    /// Called after text is selected from the accessibility mirror (a selection the page made), as a mouse's
+    /// release after selecting is.
+    pub fn on_select(&mut self, f: impl Fn(&mut Window, &mut App) + 'static) {
+        self.on_select = Some(Rc::new(f));
     }
 
     /// Called once the document has been drawn (for screenshots).
@@ -497,6 +506,33 @@ impl Render for Markdown {
             selections: Rc::new(self.selections()),
             selection_color: style::selection(),
             links,
+            on_select: Some({
+                let me = cx.entity().downgrade();
+                Rc::new(
+                    move |block, range: Range<usize>, window: &mut Window, cx: &mut App| {
+                        let then = me
+                            .update(cx, |md, cx| {
+                                md.select(
+                                    Pos {
+                                        block,
+                                        offset: range.start,
+                                    },
+                                    Pos {
+                                        block,
+                                        offset: range.end,
+                                    },
+                                    cx,
+                                );
+                                md.on_select.clone()
+                            })
+                            .ok()
+                            .flatten();
+                        if let Some(f) = then {
+                            f(window, cx);
+                        }
+                    },
+                )
+            }),
         };
         if let Some(drawn) = self.on_drawn.take() {
             drawn();

@@ -406,6 +406,16 @@ export function make_mirror(pull, request, draw) {
     canvas()?.dispatchEvent(new PointerEvent("pointerenter", e))
   })
   root.addEventListener("mousedown", (e) => e.preventDefault())
+  // Text the page selected in a node's own text (a check's Range, then a mouseup) is selected in GPUI's too.
+  root.addEventListener("mouseup", () => {
+    const sel = doc.getSelection()
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return
+    const range = sel.getRangeAt(0)
+    const r = recOf(range.startContainer)
+    if (!r || range.startContainer !== r.text || range.endContainer !== r.text) return
+    ask(r, "select", "", range.startOffset, range.endOffset)
+    settle()
+  })
   root.addEventListener("click", (e) => {
     const t = e.target
     const toggles = t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")

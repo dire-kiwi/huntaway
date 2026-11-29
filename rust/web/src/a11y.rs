@@ -193,6 +193,9 @@ pub fn install(cx: &mut App) {
             }
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                "select" => Request::Select {
+                    selection: start as usize..end as usize,
+                },
                 _ => Request::SetValue {
                     text,
                     selection: start as usize..end as usize,

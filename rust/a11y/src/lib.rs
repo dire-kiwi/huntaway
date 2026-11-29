@@ -165,6 +165,8 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// Part of its text is selected (UTF-16 offsets): the page selected it in its mirror (a check's `Range`).
+    Select { selection: Range<usize> },
 }
 
 /// What an element does with a [`Request`].

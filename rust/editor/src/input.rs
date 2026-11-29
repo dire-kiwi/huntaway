@@ -1568,6 +1568,7 @@ impl TextInput {
         .handler(move |request, window, cx| {
             let _ = this.update(cx, |input, cx| match request {
                 Request::Focus => input.focus(window, cx),
+                Request::Select { .. } => {}
                 Request::SetValue { text, selection } => {
                     if input.editable() {
                         if input.buffer.text() != *text {

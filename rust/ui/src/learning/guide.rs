@@ -129,6 +129,8 @@ pub struct GuideView {
     draft: Option<Draft>,
     active: Option<String>,
     pick: Option<Pick>,
+    /// The open page's top-level blocks, as last drawn (for a selection made from the accessibility mirror).
+    blocks: Vec<Block>,
     /// The Markdown views of the page's runs, by page and source.
     mds: HashMap<String, Entity<Markdown>>,
     editors: HashMap<String, Entity<EditorBlock>>,
@@ -180,6 +182,7 @@ impl GuideView {
             draft: None,
             active: None,
             pick: None,
+            blocks: Vec::new(),
             mds: HashMap::new(),
             editors: HashMap::new(),
             threads: HashMap::new(),
@@ -237,6 +240,7 @@ impl GuideView {
             return m.clone();
         }
         let src = SharedString::from(source.to_owned());
+        let guide = cx.entity().downgrade();
         let md = cx.new(|cx| {
             let mut m = Markdown::new(
                 src,
@@ -251,6 +255,23 @@ impl GuideView {
                 if let huntaway_markdown::LinkTarget::Url(u) = target {
                     cx.open_url(u)
                 }
+            });
+            // Text selected from the accessibility mirror offers to ask about it, as a mouse's selection does, under
+            // the paragraph it's in.
+            let (me, guide) = (cx.entity().downgrade(), guide.clone());
+            m.on_select(move |_, cx| {
+                let at = me
+                    .upgrade()
+                    .and_then(|m| {
+                        let m = m.read(cx);
+                        let (a, _) = m.selection_range()?;
+                        m.block(a.block).map(|(b, _)| b.bottom_left())
+                    })
+                    .unwrap_or_default();
+                let _ = guide.update(cx, |g, cx| {
+                    let blocks = g.blocks.clone();
+                    g.read_selection(at, &blocks, cx);
+                });
             });
             m
         });
@@ -804,6 +825,7 @@ impl GuideView {
             }
         }
         let tops_blocks = blocks.clone();
+        self.blocks = blocks.clone();
         let now = self.app.read(cx).now();
         let written = crate::model::parse_time(&page.updated_at)
             .map(|t| huntaway_widgets::time::time_ago(t, now))
@@ -885,7 +907,8 @@ impl GuideView {
                     }
                 }))
                 .child(icon(Icon::MessageCircleQuestion, 13., theme::accent()))
-                .child(huntaway_a11y::text("Ask about this"))
+                .child("Ask about this")
+                .a11y(huntaway_a11y::button("Ask about this"))
         });
         div()
             .relative()
