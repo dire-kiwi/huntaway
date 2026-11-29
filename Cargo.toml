@@ -1,16 +1,29 @@
 # The Rust beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server runs agents
 # under; and the Rust port (HE-141, docs/plan/rust): huntaway-store (rust/store), the database and data folder in the
-# TS server's formats; huntaway-protocol (rust/protocol), the wire the TS clients speak; huntaway-server (rust/server),
+# TS server's formats; huntaway-platform (rust/platform), the rest of the server's platform services (config, events,
+# locks, processes, logging); huntaway-protocol (rust/protocol), the wire the TS clients speak; huntaway-server (rust/server),
 # the `huntaway-rs` binary that serves it; huntaway-ui (rust/ui), the GPUI board; and huntaway-web (rust/web), its web
 # build. The earlier Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
 # HA-339; see apps/server/PORTING.md.
 [workspace]
-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web"]
+members = ["rust/shim", "rust/store", "rust/platform", "rust/protocol", "rust/server", "rust/ui", "rust/web"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
-default-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server"]
+default-members = ["rust/shim", "rust/store", "rust/platform", "rust/protocol", "rust/server"]
 resolver = "3"
+
+# Versions the server's crates share.
+[workspace.dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "signal", "fs", "io-util", "time", "process"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+thiserror = "2"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
 
 # GPUI comes from Zed's repository, whose own [patch.crates-io] doesn't reach a crate that depends on it: these are the
 # forks it builds against (Zed's Cargo.toml at the rev in rust/ui/Cargo.toml).
