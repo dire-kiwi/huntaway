@@ -498,6 +498,75 @@
       }
     },
     {
+      "name": "browser.status, a task with no browser open",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "browser.status, no such task",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
+      "name": "browser.status, no task id",
+      "method": "browser.status",
+      "payload": {}
+    },
+    {
+      "name": "browser.status, no token",
+      "method": "browser.status",
+      "payload": {
+        "task_id": "nope"
+      },
+      "token": "none"
+    },
+    {
+      "name": "browser.open, a viewer's ticket",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 640,
+        "height": 480
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.open, no such task",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "nope",
+        "url": "http://127.0.0.1:9/"
+      }
+    },
+    {
+      "name": "browser.open, a width that isn't an integer",
+      "method": "browser.open",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "width": 1.5
+      },
+      "known": "a payload of the wrong type is worded as serde words it: rpc::word has Effect's words for a missing key only"
+    },
+    {
+      "name": "browser.pane, the desktop pane's ticket",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id"
+      },
+      "ignore": ["ticket"]
+    },
+    {
+      "name": "browser.pane, no such task",
+      "method": "browser.pane",
+      "payload": {
+        "task_id": "nope"
+      }
+    },
+    {
       "name": "host.updateSettings",
       "method": "host.updateSettings",
       "payload": {

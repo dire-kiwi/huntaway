@@ -139,6 +139,52 @@
     { "name": "a gh tool's guessed argument", "runs": ["thread"], "servers": ["gh"], "call": { "name": "pr_view", "arguments": { "number": 5 } } },
     { "name": "a desktop tool's wrong argument", "runs": ["machine"], "servers": ["desktop"], "call": { "name": "read", "arguments": { "pid": "x" } } },
     {
+      "name": "the browser's navigate to a file",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "url": "file:///etc/passwd" } }
+    },
+    { "name": "the browser's navigate to nothing", "runs": ["machine"], "servers": ["browser"], "call": { "name": "navigate", "arguments": {} } },
+    {
+      "name": "the browser's navigate somewhere it doesn't go",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "navigate", "arguments": { "go": "sideways" } }
+    },
+    { "name": "the browser's click at nothing", "runs": ["machine"], "servers": ["browser"], "call": { "name": "click", "arguments": { "x": 5 } } },
+    {
+      "name": "the browser's click of the wrong type",
+      "runs": ["machine"],
+      "servers": ["browser"],
+      "call": { "name": "click", "arguments": { "ref": "e1", "double": "yes" } }
+    },
+    { "name": "the browser's close with none open", "runs": ["machine"], "servers": ["browser"], "call": { "name": "close", "arguments": {} } },
+    {
+      "name": "html_render of a page sized to the viewport",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_render", "arguments": { "title": "Tall", "html": "<style>main{height:100vh}</style><main>x</main>" } }
+    },
+    {
+      "name": "html_render of a page whose images aren't there",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_render", "arguments": { "title": "Gone", "html": "<img src=\"/nonexistent/shot.png\">" } }
+    },
+    { "name": "html_render without a title", "runs": ["thread"], "servers": ["huntaway"], "call": { "name": "html_render", "arguments": { "html": "<p>x</p>" } } },
+    {
+      "name": "html_preview of a page sized to the viewport",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_preview", "arguments": { "html": "<div style='height:50svh'></div>", "width": 400 } }
+    },
+    {
+      "name": "html_preview of a width that isn't an integer",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": { "name": "html_preview", "arguments": { "html": "<p>x</p>", "width": 1.5 } }
+    },
+    {
       "name": "a reviewer's change",
       "runs": ["review"],
       "servers": ["huntaway"],
