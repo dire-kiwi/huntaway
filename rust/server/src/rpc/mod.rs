@@ -376,7 +376,9 @@ impl Server {
         let learning = Arc::new(huntaway_assistant::learning::Learning::new(
             areas.clone(),
             threads.clone(),
-            Arc::new(huntaway_assistant::lsp::LanguageServers::new(config.agent_env())),
+            Arc::new(huntaway_assistant::lsp::LanguageServers::new(
+                config.agent_env(),
+            )),
         ));
         Server {
             learning,

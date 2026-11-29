@@ -3,16 +3,18 @@
 //! `learning.remove`.
 
 use huntaway_board::tasks::columns::TaskColumns;
-use huntaway_board::tasks::facts::{NumberFamily, NewRow};
+use huntaway_board::tasks::facts::{NewRow, NumberFamily};
 use huntaway_board::tasks::repo as task_repo;
 use huntaway_board::{Fail, new_id, now};
 use huntaway_platform::changes::Actor;
 use huntaway_protocol::contracts::{
-    ConflictReason, LearningSubject, LearningSubjectDetail, NewSubject, Status, SubjectPatch, SubjectStatus, Task,
-    TaskType,
+    ConflictReason, LearningSubject, LearningSubjectDetail, NewSubject, Status, SubjectPatch,
+    SubjectStatus, Task, TaskType,
 };
 use huntaway_protocol::errors::RpcError;
-use huntaway_store::rows::learning::{self as rows, NewSubjectRow, SubjectColumns, SubjectRow, SubjectsOf};
+use huntaway_store::rows::learning::{
+    self as rows, NewSubjectRow, SubjectColumns, SubjectRow, SubjectsOf,
+};
 use serde_json::json;
 
 use super::text::{StartFacts, start_message};
@@ -29,7 +31,11 @@ fn check_name(name: &str) -> Result<String, Fail> {
         return Err(RpcError::invalid("name", "a subject needs a name").into());
     }
     if js::len(trimmed) > NAME_MAX {
-        return Err(RpcError::invalid("name", format!("a subject's name is {NAME_MAX} characters at most")).into());
+        return Err(RpcError::invalid(
+            "name",
+            format!("a subject's name is {NAME_MAX} characters at most"),
+        )
+        .into());
     }
     Ok(trimmed.to_owned())
 }
@@ -58,7 +64,13 @@ pub enum Of<'a> {
 }
 
 fn emit_task(tx: &mut huntaway_platform::db::Tx<'_>, task: &Task) {
-    tx.emit("task", [("task".to_owned(), serde_json::to_value(task).unwrap_or_default())]);
+    tx.emit(
+        "task",
+        [(
+            "task".to_owned(),
+            serde_json::to_value(task).unwrap_or_default(),
+        )],
+    );
 }
 
 impl Learning {
@@ -77,20 +89,24 @@ impl Learning {
     /// A project's subjects, or a profile's (every project's, and those of no project), oldest first.
     pub fn subjects(&self, of: Of<'_>) -> Result<Vec<LearningSubject>, Fail> {
         self.on()?;
-        let found = self.db.read(|c| {
-            match of {
-                Of::Project(p) => {
-                    if task_repo::project(c, p)?.is_none() {
-                        return Err(Fail::Error(RpcError::not_found("project", p)));
-                    }
-                    Ok(rows::subjects(c, SubjectsOf::Project(p))?)
+        let found = self.db.read(|c| match of {
+            Of::Project(p) => {
+                if task_repo::project(c, p)?.is_none() {
+                    return Err(Fail::Error(RpcError::not_found("project", p)));
                 }
-                Of::Profile(p) => {
-                    if task_repo::profile(c, p)?.is_none() {
-                        return Err(Fail::Error(RpcError::not_found("profile", p)));
-                    }
-                    Ok(rows::subjects(c, SubjectsOf::Profile { id: p, alone: false })?)
+                Ok(rows::subjects(c, SubjectsOf::Project(p))?)
+            }
+            Of::Profile(p) => {
+                if task_repo::profile(c, p)?.is_none() {
+                    return Err(Fail::Error(RpcError::not_found("profile", p)));
                 }
+                Ok(rows::subjects(
+                    c,
+                    SubjectsOf::Profile {
+                        id: p,
+                        alone: false,
+                    },
+                )?)
             }
         })?;
         Ok(self.views(found)?.iter().map(Judged::view).collect())
@@ -112,7 +128,10 @@ impl Learning {
     /// The subject whose thread `task` is, if it's one.
     pub fn of_thread(&self, task: &str) -> Result<Option<LearningSubject>, Fail> {
         self.on()?;
-        match self.db.read(|c| rows::of_thread(c, task).map_err(Fail::from))? {
+        match self
+            .db
+            .read(|c| rows::of_thread(c, task).map_err(Fail::from))?
+        {
             Some(s) => Ok(Some(self.judge(s)?.view())),
             None => Ok(None),
         }
@@ -134,24 +153,39 @@ impl Learning {
         };
         if let Some(p) = &project {
             if p.archived {
-                return Err(RpcError::invalid("project_id", format!("the project \"{}\" is archived", p.name)).into());
+                return Err(RpcError::invalid(
+                    "project_id",
+                    format!("the project \"{}\" is archived", p.name),
+                )
+                .into());
             }
             if let Some(given) = &input.profile_id
                 && *given != p.profile_id
             {
-                return Err(
-                    RpcError::invalid("profile_id", format!("the project \"{}\" is another profile's", p.name)).into(),
-                );
+                return Err(RpcError::invalid(
+                    "profile_id",
+                    format!("the project \"{}\" is another profile's", p.name),
+                )
+                .into());
             }
         }
         let profile_id = match (&project, &input.profile_id) {
             (Some(p), _) => p.profile_id.clone(),
             (None, Some(p)) => p.clone(),
             (None, None) => {
-                return Err(RpcError::invalid("profile_id", "a subject of no project needs its profile").into());
+                return Err(RpcError::invalid(
+                    "profile_id",
+                    "a subject of no project needs its profile",
+                )
+                .into());
             }
         };
-        if project.is_none() && self.db.read(|c| task_repo::profile(c, &profile_id))?.is_none() {
+        if project.is_none()
+            && self
+                .db
+                .read(|c| task_repo::profile(c, &profile_id))?
+                .is_none()
+        {
             return Err(RpcError::not_found("profile", &profile_id).into());
         }
         let id = new_id();
@@ -235,7 +269,8 @@ impl Learning {
         };
         let at = now();
         let (before, after) = self.db.tx(|tx| {
-            let was = rows::subject(tx, id)?.ok_or_else(|| Fail::Error(RpcError::not_found("subject", id)))?;
+            let was = rows::subject(tx, id)?
+                .ok_or_else(|| Fail::Error(RpcError::not_found("subject", id)))?;
             if let Some(n) = &name
                 && n.to_lowercase() != was.name.to_lowercase()
                 && rows::by_name(tx, &was.profile_id, was.project_id.as_deref(), n)?.is_some()
@@ -247,7 +282,10 @@ impl Learning {
                 scope: patch.scope.as_deref().map(|s| js::trim(s).to_owned()),
                 guide: patch.guide.as_ref().map(|g| none_if_blank(g.as_deref())),
                 commit: patch.commit.as_ref().map(|c| none_if_blank(c.as_deref())),
-                build_model: patch.build_model.as_ref().map(|m| none_if_blank(m.as_deref())),
+                build_model: patch
+                    .build_model
+                    .as_ref()
+                    .map(|m| none_if_blank(m.as_deref())),
                 ..Default::default()
             };
             if let Some(status) = patch.status
@@ -256,21 +294,33 @@ impl Learning {
                 // Known is the rule's to say, not anyone's choice.
                 if status == SubjectStatus::Known {
                     let ids = [was.id.clone()];
-                    let j = Judged::new(was.clone(), rows::objectives(tx, &ids)?, rows::questions(tx, &ids)?);
+                    let j = Judged::new(
+                        was.clone(),
+                        rows::objectives(tx, &ids)?,
+                        rows::questions(tx, &ids)?,
+                    );
                     if !j.decision.known {
                         let what = if j.decision.missing.is_empty() {
                             "the final task isn't passed".to_owned()
                         } else {
-                            format!("{} core objective(s) aren't solid", j.decision.missing.len())
+                            format!(
+                                "{} core objective(s) aren't solid",
+                                j.decision.missing.len()
+                            )
                         };
-                        return Err(RpcError::invalid("status", format!("the subject isn't known yet: {what}")).into());
+                        return Err(RpcError::invalid(
+                            "status",
+                            format!("the subject isn't known yet: {what}"),
+                        )
+                        .into());
                     }
                     columns.known_at = Some(Some(at.clone()));
                 }
                 columns.status = Some(status.as_str().to_owned());
             }
             rows::update_subject(tx, id, &columns, &at)?;
-            let is = rows::subject(tx, id)?.ok_or_else(|| Fail::Defect("the subject is gone".into()))?;
+            let is =
+                rows::subject(tx, id)?.ok_or_else(|| Fail::Defect("the subject is gone".into()))?;
             changed(tx, &is, false);
             Ok::<_, Fail>((was, is))
         })?;
@@ -303,7 +353,8 @@ impl Learning {
                 let _ = runs.abort(thread).await;
             }
             match self.areas.tasks_delete(thread, false, by).await {
-                Ok(()) | Err(Fail::Error(RpcError::NotFound { .. } | RpcError::Conflict { .. })) => {}
+                Ok(())
+                | Err(Fail::Error(RpcError::NotFound { .. } | RpcError::Conflict { .. })) => {}
                 Err(e) => return Err(e),
             }
         }

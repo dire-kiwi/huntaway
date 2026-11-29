@@ -13,6 +13,7 @@ huntaway-prompts = { path = "../prompts" }
 huntaway-a2ui = { path = "../a2ui" }
 huntaway-shared = { path = "../shared" }
 huntaway-protocol = { path = "../protocol" }
+huntaway-assistant = { path = "../assistant" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

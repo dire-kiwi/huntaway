@@ -335,38 +335,49 @@ async fn lsp_socket(
     let Some(ticket) = server.learning.servers.redeem(&ticket) else {
         return json(
             StatusCode::FORBIDDEN,
-            serde_json::json!({ "error": "no such language server ticket, or it expired" }).to_string(),
+            serde_json::json!({ "error": "no such language server ticket, or it expired" })
+                .to_string(),
         );
     };
     let (mut parts, _) = request.into_parts();
     match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-        Ok(upgrade) => upgrade.max_message_size(MAX_BODY).on_upgrade(move |socket| async move {
-            use huntaway_assistant::lsp::{FromClient, ToClient};
-            let (sink, stream) = socket.split();
-            let incoming = Box::pin(
-                stream
-                    .take_while(|m| {
-                        futures_util::future::ready(matches!(m, Ok(msg) if !matches!(msg, Message::Close(_))))
-                    })
-                    .filter_map(|m| {
-                        futures_util::future::ready(match m {
-                            Ok(Message::Text(t)) => Some(FromClient::Text(t.as_str().to_owned())),
-                            Ok(Message::Binary(b)) => Some(FromClient::Binary(b.to_vec())),
-                            _ => None,
+        Ok(upgrade) => upgrade
+            .max_message_size(MAX_BODY)
+            .on_upgrade(move |socket| async move {
+                use huntaway_assistant::lsp::{FromClient, ToClient};
+                let (sink, stream) = socket.split();
+                let incoming = Box::pin(
+                    stream
+                        .take_while(|m| {
+                            futures_util::future::ready(
+                                matches!(m, Ok(msg) if !matches!(msg, Message::Close(_))),
+                            )
                         })
-                    }),
-            );
-            let outgoing = Box::pin(sink.with(|out: ToClient| {
-                futures_util::future::ready(Ok::<_, axum::Error>(match out {
-                    ToClient::Text(t) => Message::Text(t.into()),
-                    ToClient::Close(code, reason) => Message::Close(Some(CloseFrame {
-                        code,
-                        reason: reason.into(),
-                    })),
-                }))
-            }));
-            server.learning.servers.serve(ticket, incoming, outgoing).await;
-        }),
+                        .filter_map(|m| {
+                            futures_util::future::ready(match m {
+                                Ok(Message::Text(t)) => {
+                                    Some(FromClient::Text(t.as_str().to_owned()))
+                                }
+                                Ok(Message::Binary(b)) => Some(FromClient::Binary(b.to_vec())),
+                                _ => None,
+                            })
+                        }),
+                );
+                let outgoing = Box::pin(sink.with(|out: ToClient| {
+                    futures_util::future::ready(Ok::<_, axum::Error>(match out {
+                        ToClient::Text(t) => Message::Text(t.into()),
+                        ToClient::Close(code, reason) => Message::Close(Some(CloseFrame {
+                            code,
+                            reason: reason.into(),
+                        })),
+                    }))
+                }));
+                server
+                    .learning
+                    .servers
+                    .serve(ticket, incoming, outgoing)
+                    .await;
+            }),
         Err(rejection) => rejection.into_response(),
     }
 }

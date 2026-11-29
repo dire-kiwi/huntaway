@@ -111,12 +111,16 @@ fn solid_set(candidates: &[Candidate], want_applied: bool, rule: &Rule) -> Optio
     ) -> bool {
         if chosen.len() == rule.correct {
             let kinds: HashSet<QuestionKind> = chosen.iter().map(|c| c.kind).collect();
-            return kinds.len() >= rule.kinds && (!want_applied || chosen.iter().any(|c| is_applied(c.kind)));
+            return kinds.len() >= rule.kinds
+                && (!want_applied || chosen.iter().any(|c| is_applied(c.kind)));
         }
         for i in from..candidates.len() {
             let c = &candidates[i];
             // `Math.abs(d.at - c.at) - 1 < rule.apart`.
-            if chosen.iter().any(|d| (d.at.abs_diff(c.at) as i64) - 1 < rule.apart as i64) {
+            if chosen
+                .iter()
+                .any(|d| (d.at.abs_diff(c.at) as i64) - 1 < rule.apart as i64)
+            {
                 continue;
             }
             chosen.push(c.clone());
@@ -135,7 +139,11 @@ fn solid_set(candidates: &[Candidate], want_applied: bool, rule: &Rule) -> Optio
 }
 
 /// One objective's level from the subject's questions (in order), as the rule has it.
-fn decide_objective(objective: &RuleObjective, questions: &[&RuleQuestion], rule: &Rule) -> ObjectiveDecision {
+fn decide_objective(
+    objective: &RuleObjective,
+    questions: &[&RuleQuestion],
+    rule: &Rule,
+) -> ObjectiveDecision {
     let want_applied = rule.applied && objective.kinds.iter().any(|k| is_applied(*k));
     let mut asked = false;
     // Its correct answers without a hint since its last wrong one: a wrong answer ("I don't know" too) starts it again.
@@ -179,7 +187,11 @@ fn decide_objective(objective: &RuleObjective, questions: &[&RuleQuestion], rule
     .max()
     .unwrap_or(1);
     let other_than = if have.len() < rule.kinds {
-        QuestionKind::ALL.iter().copied().filter(|k| have.contains(k)).collect()
+        QuestionKind::ALL
+            .iter()
+            .copied()
+            .filter(|k| have.contains(k))
+            .collect()
     } else {
         vec![]
     };
@@ -231,7 +243,11 @@ fn levels_of(objectives: &[RuleObjective], questions: &[&RuleQuestion], rule: &R
 /// - A question counts for every objective it was prepared to test.
 /// - **Known**: every core objective that isn't retired is solid (and there is one), and a final task was passed
 ///   (right, without a hint) that was asked once they all were (unless `final` is off).
-pub fn decide(objectives: &[RuleObjective], questions: &[RuleQuestion], rule: &Rule) -> SubjectDecision {
+pub fn decide(
+    objectives: &[RuleObjective],
+    questions: &[RuleQuestion],
+    rule: &Rule,
+) -> SubjectDecision {
     let mut ordered: Vec<&RuleQuestion> = questions.iter().collect();
     ordered.sort_by_key(|q| q.number);
     let Levels {
@@ -390,7 +406,11 @@ mod tests {
             }
         );
         assert_eq!(
-            one(&questions(&[a(K::Read, None), a(K::Pick, Some(Mark::Unanswered))])).level,
+            one(&questions(&[
+                a(K::Read, None),
+                a(K::Pick, Some(Mark::Unanswered))
+            ]))
+            .level,
             Level::New
         );
         assert_eq!(one(&questions(&[other()])).level, Level::New);
@@ -432,18 +452,34 @@ mod tests {
     #[test]
     fn not_solid_with_two_of_one_kind() {
         let d = one(&questions(&[a(K::Predict, C), other(), a(K::Predict, C)]));
-        assert_eq!((d.level, d.needs), (Level::Shaky, needs(1, &[K::Predict], false)));
+        assert_eq!(
+            (d.level, d.needs),
+            (Level::Shaky, needs(1, &[K::Predict], false))
+        );
     }
 
     #[test]
     fn not_solid_one_straight_after_the_other() {
-        assert_eq!(one(&questions(&[a(K::Read, C), a(K::Predict, C)])).level, Level::Shaky);
         assert_eq!(
-            one(&questions(&[a(K::Read, C), on(a(K::Pick, P), &["O2"]), a(K::Predict, C)])).level,
+            one(&questions(&[a(K::Read, C), a(K::Predict, C)])).level,
+            Level::Shaky
+        );
+        assert_eq!(
+            one(&questions(&[
+                a(K::Read, C),
+                on(a(K::Pick, P), &["O2"]),
+                a(K::Predict, C)
+            ]))
+            .level,
             Level::Solid
         );
         assert_eq!(
-            one(&questions(&[a(K::Read, C), a(K::Predict, C), a(K::Predict, C)])).counting,
+            one(&questions(&[
+                a(K::Read, C),
+                a(K::Predict, C),
+                a(K::Predict, C)
+            ]))
+            .counting,
             ids(&["Q1", "Q3"])
         );
     }
@@ -455,21 +491,33 @@ mod tests {
         let mut unapplied = objective("O1");
         unapplied.kinds = vec![K::Read, K::Pick, K::Explain];
         assert_eq!(
-            one_with(&questions(&[a(K::Read, C), other(), a(K::Pick, C)]), unapplied).level,
+            one_with(
+                &questions(&[a(K::Read, C), other(), a(K::Pick, C)]),
+                unapplied
+            )
+            .level,
             Level::Solid
         );
     }
 
     #[test]
     fn no_count_for_a_hinted_answer() {
-        let d = one(&questions(&[a(K::Read, C), other(), hinted(a(K::Predict, C))]));
+        let d = one(&questions(&[
+            a(K::Read, C),
+            other(),
+            hinted(a(K::Predict, C)),
+        ]));
         assert_eq!((d.level, d.counting), (Level::Shaky, ids(&["Q1"])));
     }
 
     #[test]
     fn partly_moves_nothing() {
         assert_eq!(
-            one(&questions(&[a(K::Read, C), a(K::Predict, P), a(K::Predict, C)])),
+            one(&questions(&[
+                a(K::Read, C),
+                a(K::Predict, P),
+                a(K::Predict, C)
+            ])),
             ObjectiveDecision {
                 level: Level::Solid,
                 counting: ids(&["Q1", "Q3"]),
@@ -490,14 +538,24 @@ mod tests {
         let d = one(&questions(&again));
         assert_eq!((d.level, d.counting), (Level::Solid, ids(&["Q5", "Q7"])));
         assert_eq!(
-            one(&questions(&[a(K::Read, C), a(K::Read, W), other(), a(K::Predict, C)])).counting,
+            one(&questions(&[
+                a(K::Read, C),
+                a(K::Read, W),
+                other(),
+                a(K::Predict, C)
+            ]))
+            .counting,
             ids(&["Q4"])
         );
     }
 
     #[test]
     fn counts_for_every_objective_listed() {
-        let qs = questions(&[on(a(K::Read, C), &["O1", "O2"]), other(), on(a(K::Predict, C), &["O1", "O2"])]);
+        let qs = questions(&[
+            on(a(K::Read, C), &["O1", "O2"]),
+            other(),
+            on(a(K::Predict, C), &["O1", "O2"]),
+        ]);
         let d = decide(&[objective("O1"), objective("O2")], &qs, &RULE);
         assert_eq!(
             (d.objectives["O1"].level, d.objectives["O2"].level),
@@ -519,9 +577,21 @@ mod tests {
             kinds: 3,
             ..RULE
         };
-        let qs = questions(&[a(K::Read, C), other(), a(K::Predict, C), other(), a(K::Pick, C)]);
-        assert_eq!(decide(&[objective("O1")], &qs[..3], &rule).objectives["O1"].level, Level::Shaky);
-        assert_eq!(decide(&[objective("O1")], &qs, &rule).objectives["O1"].level, Level::Solid);
+        let qs = questions(&[
+            a(K::Read, C),
+            other(),
+            a(K::Predict, C),
+            other(),
+            a(K::Pick, C),
+        ]);
+        assert_eq!(
+            decide(&[objective("O1")], &qs[..3], &rule).objectives["O1"].level,
+            Level::Shaky
+        );
+        assert_eq!(
+            decide(&[objective("O1")], &qs, &rule).objectives["O1"].level,
+            Level::Solid
+        );
     }
 
     fn final_task(mark: Option<Mark>, hint: bool) -> Asked {
@@ -556,7 +626,11 @@ mod tests {
 
     #[test]
     fn known_when_every_core_is_solid_and_the_final_passed_after() {
-        let d = decide(&subject_objectives(), &questions(&with(solid(), &[final_task(C, false)])), &RULE);
+        let d = decide(
+            &subject_objectives(),
+            &questions(&with(solid(), &[final_task(C, false)])),
+            &RULE,
+        );
         assert_eq!(
             (d.known, d.r#final.as_deref(), d.missing.len(), d.counts),
             (
@@ -576,14 +650,34 @@ mod tests {
     fn not_known_before_the_final_nor_with_it_failed_or_hinted() {
         let d = decide(&subject_objectives(), &questions(&solid()), &RULE);
         assert_eq!((d.known, d.r#final), (false, None));
-        assert!(!decide(&subject_objectives(), &questions(&with(solid(), &[final_task(P, false)])), &RULE).known);
-        assert!(!decide(&subject_objectives(), &questions(&with(solid(), &[final_task(C, true)])), &RULE).known);
+        assert!(
+            !decide(
+                &subject_objectives(),
+                &questions(&with(solid(), &[final_task(P, false)])),
+                &RULE
+            )
+            .known
+        );
+        assert!(
+            !decide(
+                &subject_objectives(),
+                &questions(&with(solid(), &[final_task(C, true)])),
+                &RULE
+            )
+            .known
+        );
     }
 
     #[test]
     fn a_final_passed_before_every_core_was_solid_doesnt_count() {
         let s = solid();
-        let early = questions(&[s[0].clone(), s[1].clone(), final_task(C, false), s[2].clone(), s[3].clone()]);
+        let early = questions(&[
+            s[0].clone(),
+            s[1].clone(),
+            final_task(C, false),
+            s[2].clone(),
+            s[3].clone(),
+        ]);
         let d = decide(&subject_objectives(), &early, &RULE);
         assert_eq!((d.known, d.r#final, d.missing.len()), (false, None, 0));
     }
@@ -605,10 +699,16 @@ mod tests {
     fn not_known_once_a_core_goes_back_to_shaky_after_the_final() {
         let d = decide(
             &subject_objectives(),
-            &questions(&with(solid(), &[final_task(C, false), on(a(K::Read, W), &["O2"])])),
+            &questions(&with(
+                solid(),
+                &[final_task(C, false), on(a(K::Read, W), &["O2"])],
+            )),
             &RULE,
         );
-        assert_eq!((d.known, d.r#final.as_deref(), d.missing), (false, Some("Q5"), ids(&["O2"])));
+        assert_eq!(
+            (d.known, d.r#final.as_deref(), d.missing),
+            (false, Some("Q5"), ids(&["O2"]))
+        );
     }
 
     #[test]
@@ -617,7 +717,11 @@ mod tests {
         let mut o4 = objective("O4");
         o4.retired = true;
         retired.push(o4);
-        let d = decide(&retired, &questions(&with(solid(), &[final_task(C, false)])), &RULE);
+        let d = decide(
+            &retired,
+            &questions(&with(solid(), &[final_task(C, false)])),
+            &RULE,
+        );
         assert_eq!(
             (d.known, d.counts),
             (
@@ -639,7 +743,12 @@ mod tests {
         assert!(
             !decide(
                 &[extra],
-                &questions(&[a(K::Read, C), other(), a(K::Predict, C), final_task(C, false)]),
+                &questions(&[
+                    a(K::Read, C),
+                    other(),
+                    a(K::Predict, C),
+                    final_task(C, false)
+                ]),
                 &RULE
             )
             .known

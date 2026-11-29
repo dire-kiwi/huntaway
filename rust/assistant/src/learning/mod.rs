@@ -21,7 +21,8 @@ use std::sync::{Arc, OnceLock};
 use huntaway_board::{Areas, Fail};
 use huntaway_platform::db::{Db, Tx};
 use huntaway_protocol::contracts::{
-    LearningObjective, LearningSubject, Level, LevelCounts, Mark, QuestionKind, QuizQuestion, SubjectStatus,
+    LearningObjective, LearningSubject, Level, LevelCounts, Mark, QuestionKind, QuizQuestion,
+    SubjectStatus,
 };
 use huntaway_protocol::errors::RpcError;
 use huntaway_runs::service::Runs;
@@ -106,7 +107,11 @@ pub struct Learning {
 }
 
 impl Learning {
-    pub fn new(areas: Arc<Areas>, threads: Arc<Threads>, servers: Arc<LanguageServers>) -> Learning {
+    pub fn new(
+        areas: Arc<Areas>,
+        threads: Arc<Threads>,
+        servers: Arc<LanguageServers>,
+    ) -> Learning {
         let db = areas.db.clone();
         Learning {
             readers: ThreadReaders::new(db.clone()),
@@ -132,14 +137,23 @@ impl Learning {
     /// Sends `task`'s agent `text` as the user's; refused (no agents here, say), the thread waits for the user.
     pub(crate) async fn send(&self, task: &str, text: &str) {
         let Some(runs) = self.runs.get() else { return };
-        if let Err(e) = runs.send(task, huntaway_runs::queue::Outgoing::user(text)).await {
-            tracing::info!(module = "learning", "task={task} not sent: {}", e.first_line());
+        if let Err(e) = runs
+            .send(task, huntaway_runs::queue::Outgoing::user(text))
+            .await
+        {
+            tracing::info!(
+                module = "learning",
+                "task={task} not sent: {}",
+                e.first_line()
+            );
         }
     }
 
     /// Refuses while the `learning` experiment is off.
     pub(crate) fn on(&self) -> Result<(), Fail> {
-        let s = self.db.read(|c| huntaway_store::rows::settings::host_settings(c).map_err(Fail::from))?;
+        let s = self
+            .db
+            .read(|c| huntaway_store::rows::settings::host_settings(c).map_err(Fail::from))?;
         if s.experiments.iter().any(|e| e == "learning") {
             Ok(())
         } else {
@@ -159,15 +173,16 @@ impl Learning {
         if !caller.learning {
             return Ok(None);
         }
-        self.db.read(|c| rows::of_thread(c, &caller.id).map_err(Fail::from))
+        self.db
+            .read(|c| rows::of_thread(c, &caller.id).map_err(Fail::from))
     }
 
     /// A subject's objectives and questions with the rule's decision.
     pub(crate) fn judge(&self, subject: SubjectRow) -> Result<Judged, Fail> {
         let ids = [subject.id.clone()];
-        let (objectives, questions) = self.db.read(|c| {
-            Ok::<_, Fail>((rows::objectives(c, &ids)?, rows::questions(c, &ids)?))
-        })?;
+        let (objectives, questions) = self
+            .db
+            .read(|c| Ok::<_, Fail>((rows::objectives(c, &ids)?, rows::questions(c, &ids)?)))?;
         Ok(Judged::new(subject, objectives, questions))
     }
 }
@@ -211,9 +226,19 @@ pub(crate) struct Judged {
 }
 
 impl Judged {
-    pub fn new(subject: SubjectRow, objectives: Vec<ObjectiveRow>, questions: Vec<QuestionRow>) -> Judged {
-        let mine: Vec<ObjectiveRow> = objectives.into_iter().filter(|o| o.subject_id == subject.id).collect();
-        let asked: Vec<QuestionRow> = questions.into_iter().filter(|q| q.subject_id == subject.id).collect();
+    pub fn new(
+        subject: SubjectRow,
+        objectives: Vec<ObjectiveRow>,
+        questions: Vec<QuestionRow>,
+    ) -> Judged {
+        let mine: Vec<ObjectiveRow> = objectives
+            .into_iter()
+            .filter(|o| o.subject_id == subject.id)
+            .collect();
+        let asked: Vec<QuestionRow> = questions
+            .into_iter()
+            .filter(|q| q.subject_id == subject.id)
+            .collect();
         let rule_objectives: Vec<RuleObjective> = mine
             .iter()
             .map(|o| RuleObjective {
@@ -246,15 +271,18 @@ impl Judged {
 
     /// The subject as a client gets it, with its levels and when it was last asked.
     pub fn view(&self) -> LearningSubject {
-        let last = self
-            .questions
-            .iter()
-            .map(|q| q.asked_at.as_str())
-            .fold(None::<&str>, |at, q| match at {
+        let last = self.questions.iter().map(|q| q.asked_at.as_str()).fold(
+            None::<&str>,
+            |at, q| match at {
                 Some(a) if q <= a => Some(a),
                 _ => Some(q),
-            });
-        subject_wire(&self.subject, self.decision.counts.clone(), last.map(str::to_owned))
+            },
+        );
+        subject_wire(
+            &self.subject,
+            self.decision.counts.clone(),
+            last.map(str::to_owned),
+        )
     }
 
     pub fn objective_wire(&self, o: &ObjectiveRow) -> LearningObjective {
@@ -296,7 +324,11 @@ pub(crate) fn qid(number: i64) -> String {
     format!("Q{number}")
 }
 
-pub(crate) fn subject_wire(s: &SubjectRow, levels: LevelCounts, last_asked_at: Option<String>) -> LearningSubject {
+pub(crate) fn subject_wire(
+    s: &SubjectRow,
+    levels: LevelCounts,
+    last_asked_at: Option<String>,
+) -> LearningSubject {
     LearningSubject {
         id: s.id.clone(),
         profile_id: s.profile_id.clone(),

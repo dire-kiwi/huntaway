@@ -18,11 +18,18 @@ pub fn register(r: &mut Registry) {
         match (&p.project_id, &p.profile_id) {
             (Some(project), None) => board(call.server.learning.subjects(Of::Project(project))),
             (None, Some(profile)) => board(call.server.learning.subjects(Of::Profile(profile))),
-            _ => fail(RpcError::invalid("project_id", "give a project or a profile, not both")),
+            _ => fail(RpcError::invalid(
+                "project_id",
+                "give a project or a profile, not both",
+            )),
         }
     });
-    r.method::<l::Subject, _, _>(|call, p| async move { board(call.server.learning.subject(&p.id)) });
-    r.method::<l::Create, _, _>(|call, p| async move { board(call.server.learning.create(&p.subject).await) });
+    r.method::<l::Subject, _, _>(
+        |call, p| async move { board(call.server.learning.subject(&p.id)) },
+    );
+    r.method::<l::Create, _, _>(|call, p| async move {
+        board(call.server.learning.create(&p.subject).await)
+    });
     r.method::<l::Update, _, _>(|call, p| async move {
         board(call.server.learning.update(&p.id, &p.patch).await)
     });

@@ -251,6 +251,11 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         host_id: server.identity.host_id.clone(),
         host_name: server.identity.host_name.clone(),
     });
+    // R7.6: the learning tools, in their stubs' places.
+    mcp.servers.add(
+        huntaway_mcp::tool::BOARD_SERVER,
+        huntaway_mcp::tools::learning::tools(server.learning.clone(), db.clone()),
+    );
     let mcp_routes = mcp.router(&server.identity.token);
     // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
     // its `RunLink` with the permission prompts and the questions.

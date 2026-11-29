@@ -67,7 +67,11 @@ mod tests {
     #[test]
     fn is_given_the_hosts_folders_and_options() {
         let sent = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{"x":1}}}"#;
-        let got: Value = serde_json::from_str(&rooted(sent, &roots(Some(json!({"cargo":{"targetDir":"/w/t"}}))))).unwrap();
+        let got: Value = serde_json::from_str(&rooted(
+            sent,
+            &roots(Some(json!({"cargo":{"targetDir":"/w/t"}}))),
+        ))
+        .unwrap();
         assert_eq!(
             got,
             json!({

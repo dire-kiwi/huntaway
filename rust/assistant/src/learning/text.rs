@@ -2,8 +2,8 @@
 //! its question cards (HE-128), and the questions asked on its guide (HE-137); and how the cards are closed.
 
 use huntaway_protocol::contracts::{GuideAnchor, GuideFileRef};
-use huntaway_protocol::thread::{RequestResolution, RequestResolutionOutcome};
 use huntaway_protocol::domain::learning_guide::file_ref_text;
+use huntaway_protocol::thread::{RequestResolution, RequestResolutionOutcome};
 
 /// What the start message says of a subject.
 pub struct StartFacts<'a> {
@@ -42,7 +42,10 @@ pub fn cid(number: i64) -> String {
 
 /// A passage as it's quoted to the agent: each line after `> `.
 fn quoted(text: &str) -> String {
-    text.split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")
+    text.split('\n')
+        .map(|l| format!("> {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Where a question is, in words: the page, and the file and lines of an editor's selection.
@@ -56,7 +59,10 @@ fn where_of(page: &str, anchor: &GuideAnchor) -> String {
         (Some(s), Some(e)) if e == s => format!(", line {s}"),
         (Some(s), Some(e)) => format!(", lines {s} to {e}"),
     };
-    format!("in the editor on `{}`{lines}, on the page `{page}`", file_ref_text(file))
+    format!(
+        "in the editor on `{}`{lines}, on the page `{page}`",
+        file_ref_text(file)
+    )
 }
 
 /// Where the user's own copy of a file is, in the thread's folder (`edits/repo/<path>`).
@@ -172,7 +178,9 @@ mod tests {
                 guide: None,
                 project: false
             })
-            .contains("What it should cover, and what for: the pump\n\nIt isn't a part of a project")
+            .contains(
+                "What it should cover, and what for: the pump\n\nIt isn't a part of a project"
+            )
         );
     }
 
@@ -201,8 +209,14 @@ mod tests {
 
     #[test]
     fn a_cards_answers() {
-        assert_eq!(answered_text(3, &CardAnswer::Answer("B")), "Q3, my answer: B");
-        assert_eq!(answered_text(3, &CardAnswer::Answer("a\nb")), "Q3, my answer:\n\na\nb");
+        assert_eq!(
+            answered_text(3, &CardAnswer::Answer("B")),
+            "Q3, my answer: B"
+        );
+        assert_eq!(
+            answered_text(3, &CardAnswer::Answer("a\nb")),
+            "Q3, my answer:\n\na\nb"
+        );
         assert_eq!(answered_text(3, &CardAnswer::DontKnow), "Q3: I don't know.");
         assert_eq!(answered_text(3, &CardAnswer::Hint), "Q3: a hint, please.");
     }

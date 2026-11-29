@@ -24,6 +24,7 @@ pub mod repo;
 pub mod servers;
 pub mod stdio;
 pub mod tool;
+pub mod tools;
 pub mod transport;
 
 use std::sync::Arc;

@@ -43,7 +43,10 @@ pub fn clean_path(r: &GuideFileRef) -> Option<String> {
         return None;
     }
     let parts: Vec<&str> = r.path.split('/').collect();
-    if parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || *p == "." || *p == "..")
+    {
         return None;
     }
     if r.root == GuideRoot::Repo && parts.iter().any(|p| p.to_lowercase() == ".git") {
@@ -66,7 +69,11 @@ fn text_of(at: &Path, r: &GuideFileRef) -> Result<String, Fail> {
         return Err(invalid(format!("{} isn't a file", name(r))));
     }
     if info.len() > GUIDE_FILE_MAX as u64 {
-        return Err(invalid(format!("{} is too long for an editor ({} bytes)", name(r), info.len())));
+        return Err(invalid(format!(
+            "{} is too long for an editor ({} bytes)",
+            name(r),
+            info.len()
+        )));
     }
     let bytes = std::fs::read(at).map_err(|_| gone(r))?;
     let content = String::from_utf8_lossy(&bytes).into_owned();
@@ -79,7 +86,11 @@ fn text_of(at: &Path, r: &GuideFileRef) -> Result<String, Fail> {
 /// Where a file is, once it's known to be inside its root (symbolic links followed).
 fn locate(given: &GuideRoots, r: &GuideFileRef) -> Result<(PathBuf, String), Fail> {
     let Some(clean) = clean_path(r) else {
-        return Err(invalid(format!("\"{}\" isn't a path inside {}", r.path, root_name(r.root))));
+        return Err(invalid(format!(
+            "\"{}\" isn't a path inside {}",
+            r.path,
+            root_name(r.root)
+        )));
     };
     let root = match r.root {
         GuideRoot::Repo => given.repo.as_deref(),
@@ -98,7 +109,11 @@ fn locate(given: &GuideRoots, r: &GuideFileRef) -> Result<(PathBuf, String), Fai
     let real_root = std::fs::canonicalize(root).map_err(|_| gone(r))?;
     let real = std::fs::canonicalize(&at).map_err(|_| gone(r))?;
     if !real.starts_with(&real_root) {
-        return Err(invalid(format!("{} leads outside {}", name(r), root_name(r.root))));
+        return Err(invalid(format!(
+            "{} leads outside {}",
+            name(r),
+            root_name(r.root)
+        )));
     }
     Ok((at, clean))
 }
@@ -134,7 +149,9 @@ impl Learning {
         let Some(project) = &subject.project_id else {
             return Ok(GuideRoots { repo: None, work });
         };
-        let found = self.db.read(|c| huntaway_store::rows::project::get(c, project).map_err(Fail::from))?;
+        let found = self
+            .db
+            .read(|c| huntaway_store::rows::project::get(c, project).map_err(Fail::from))?;
         let Some(p) = found else {
             return Err(Fail::Error(RpcError::not_found("project", project)));
         };
@@ -170,16 +187,25 @@ impl Learning {
     }
 
     /// Keeps `content` as the user's copy of a file (none, when it's the file as it is).
-    pub fn save_file_copy(&self, subject: &SubjectRow, r: &GuideFileRef, content: &str) -> Result<GuideFile, Fail> {
+    pub fn save_file_copy(
+        &self,
+        subject: &SubjectRow,
+        r: &GuideFileRef,
+        content: &str,
+    ) -> Result<GuideFile, Fail> {
         let given = self.roots(subject)?;
         let (at, clean) = locate(&given, r)?;
         let own = text_of(&at, r)?;
         let Some(copy) = copy_of(&given, r.root, &clean) else {
-            return Err(invalid("the subject's thread is gone, so there is nowhere to keep your copy"));
+            return Err(invalid(
+                "the subject's thread is gone, so there is nowhere to keep your copy",
+            ));
         };
         let length = js::len(content);
         if length > GUIDE_FILE_MAX as usize {
-            return Err(invalid(format!("that's too long to keep ({length} characters)")));
+            return Err(invalid(format!(
+                "that's too long to keep ({length} characters)"
+            )));
         }
         let failed = |e: std::io::Error| invalid(format!("your copy couldn't be kept: {e}"));
         // The file as it is needs no copy.
@@ -199,7 +225,11 @@ impl Learning {
     }
 
     /// Drops the user's copy of a file.
-    pub fn reset_file_copy(&self, subject: &SubjectRow, r: &GuideFileRef) -> Result<GuideFile, Fail> {
+    pub fn reset_file_copy(
+        &self,
+        subject: &SubjectRow,
+        r: &GuideFileRef,
+    ) -> Result<GuideFile, Fail> {
         let given = self.roots(subject)?;
         let (at, clean) = locate(&given, r)?;
         if let Some(copy) = copy_of(&given, r.root, &clean) {
@@ -227,8 +257,19 @@ mod tests {
 
     #[test]
     fn a_path_only_inside_its_root() {
-        assert_eq!(clean_path(&r(GuideRoot::Repo, "src/a.ts")).as_deref(), Some("src/a.ts"));
-        for bad in ["../x", "a//b", "./a", "a\\b", "/etc/passwd", ".git/config", "sub/.GIT/x"] {
+        assert_eq!(
+            clean_path(&r(GuideRoot::Repo, "src/a.ts")).as_deref(),
+            Some("src/a.ts")
+        );
+        for bad in [
+            "../x",
+            "a//b",
+            "./a",
+            "a\\b",
+            "/etc/passwd",
+            ".git/config",
+            "sub/.GIT/x",
+        ] {
             assert_eq!(clean_path(&r(GuideRoot::Repo, bad)), None, "{bad}");
         }
         // Only the repository's `.git` is kept out.
@@ -260,7 +301,9 @@ mod tests {
         ));
         std::fs::write(repo.join("bin"), b"a\0b").unwrap();
         match text_of(&repo.join("bin"), &r(GuideRoot::Repo, "bin")) {
-            Err(Fail::Error(RpcError::Invalid { reason, .. })) => assert_eq!(reason, "repo:bin isn't a text file"),
+            Err(Fail::Error(RpcError::Invalid { reason, .. })) => {
+                assert_eq!(reason, "repo:bin isn't a text file")
+            }
             other => panic!("{other:?}"),
         }
     }

@@ -9,15 +9,21 @@ use std::path::Path;
 
 use huntaway_board::{Fail, new_id, now};
 use huntaway_protocol::contracts::{
-    GUIDE_BEFORE_MAX, GUIDE_QUESTION_MAX, GUIDE_QUOTE_MAX, GuideAnchor, GuideComment, GuideFile, GuideFileRef,
-    GuideMessage, GuideMessageBy, GuidePage, LanguageServerTicket, LearningGuide, NewGuideQuestion,
+    GUIDE_BEFORE_MAX, GUIDE_QUESTION_MAX, GUIDE_QUOTE_MAX, GuideAnchor, GuideComment, GuideFile,
+    GuideFileRef, GuideMessage, GuideMessageBy, GuidePage, LanguageServerTicket, LearningGuide,
+    NewGuideQuestion,
 };
 use huntaway_protocol::domain::learning_guide::{awaits_answer, file_ref_text};
 use huntaway_protocol::errors::RpcError;
-use huntaway_store::rows::learning::{self as rows, CommentRow, NewComment, NewPage, SubjectColumns, SubjectRow};
+use huntaway_store::rows::learning::{
+    self as rows, CommentRow, NewComment, NewPage, SubjectColumns, SubjectRow,
+};
 use serde_json::{Value, json};
 
-use super::guide_text::{GUIDE_DIR, MAX_PAGES, PageText, check_page, home_of, order_pages, page_path_of, title_of, words_in};
+use super::guide_text::{
+    GUIDE_DIR, MAX_PAGES, PageText, check_page, home_of, order_pages, page_path_of, title_of,
+    words_in,
+};
 use super::quiz::number_of;
 use super::text::{GuideQuestion, cid, guide_question_text};
 use super::{Caller, Learning, ToolFail, changed, not_a_learning_thread, refuse};
@@ -79,7 +85,12 @@ fn comment_view(c: &GuideComment) -> Value {
     m.insert("quote".into(), json!(c.quote));
     m.insert(
         "said".into(),
-        Value::Array(c.messages.iter().map(|x| json!({ "by": x.by, "text": x.text })).collect()),
+        Value::Array(
+            c.messages
+                .iter()
+                .map(|x| json!({ "by": x.by, "text": x.text }))
+                .collect(),
+        ),
     );
     Value::Object(m)
 }
@@ -91,7 +102,11 @@ fn said(text: &str) -> Result<String, Fail> {
         return Err(RpcError::invalid("text", "write your question").into());
     }
     if js::len(t) > GUIDE_QUESTION_MAX as usize {
-        return Err(RpcError::invalid("text", format!("a question is {GUIDE_QUESTION_MAX} characters at most")).into());
+        return Err(RpcError::invalid(
+            "text",
+            format!("a question is {GUIDE_QUESTION_MAX} characters at most"),
+        )
+        .into());
     }
     Ok(t.to_owned())
 }
@@ -100,7 +115,8 @@ fn said(text: &str) -> Result<String, Fail> {
 /// the folders after in the order found), as paths from it with `/` between their parts; none when it isn't there.
 fn listed(dir: &Path) -> Vec<String> {
     let mut out = vec![];
-    let mut queue: VecDeque<(std::path::PathBuf, String)> = VecDeque::from([(dir.to_path_buf(), String::new())]);
+    let mut queue: VecDeque<(std::path::PathBuf, String)> =
+        VecDeque::from([(dir.to_path_buf(), String::new())]);
     while let Some((at, rel)) = queue.pop_front() {
         let Ok(entries) = std::fs::read_dir(&at) else {
             continue;
@@ -111,7 +127,11 @@ fn listed(dir: &Path) -> Vec<String> {
             .collect();
         names.sort();
         for n in names {
-            let path = if rel.is_empty() { n.clone() } else { format!("{rel}/{n}") };
+            let path = if rel.is_empty() {
+                n.clone()
+            } else {
+                format!("{rel}/{n}")
+            };
             let full = at.join(&n);
             out.push(path.clone());
             if std::fs::metadata(&full).is_ok_and(|m| m.is_dir()) {
@@ -126,7 +146,10 @@ impl Learning {
     fn load_comment(&self, id: &str) -> Result<(CommentRow, SubjectRow), Fail> {
         self.on()?;
         let not_found = || Fail::Error(RpcError::not_found("question", id));
-        let comment = self.db.read(|c| rows::comment(c, id).map_err(Fail::from))?.ok_or_else(not_found)?;
+        let comment = self
+            .db
+            .read(|c| rows::comment(c, id).map_err(Fail::from))?
+            .ok_or_else(not_found)?;
         let subject = self
             .db
             .read(|c| rows::subject(c, &comment.subject_id).map_err(Fail::from))?
@@ -158,7 +181,9 @@ impl Learning {
         let Some(task) = &subject.task_id else { return };
         let edited = match &comment.anchor.file {
             None => false,
-            Some(f) => self.roots(subject).is_ok_and(|roots| self.edited(&roots, f)),
+            Some(f) => self
+                .roots(subject)
+                .is_ok_and(|roots| self.edited(&roots, f)),
         };
         let q = GuideQuestion {
             number: comment.number,
@@ -166,11 +191,16 @@ impl Learning {
             quote: &comment.quote,
             anchor: &comment.anchor,
         };
-        self.send(task, &guide_question_text(&q, text, again, edited)).await;
+        self.send(task, &guide_question_text(&q, text, again, edited))
+            .await;
     }
 
     /// Asks about a passage of a page: kept under it, and sent to the subject's agent to answer.
-    pub async fn ask_guide(&self, id: &str, question: &NewGuideQuestion) -> Result<GuideComment, Fail> {
+    pub async fn ask_guide(
+        &self,
+        id: &str,
+        question: &NewGuideQuestion,
+    ) -> Result<GuideComment, Fail> {
         let subject = self.load_on(id)?;
         if subject.task_id.is_none() {
             return Err(no_thread());
@@ -178,11 +208,21 @@ impl Learning {
         let text = said(&question.text)?;
         let quote = js::trim(question.quote.as_deref().unwrap_or("")).to_owned();
         if js::len(&quote) > GUIDE_QUOTE_MAX as usize {
-            return Err(RpcError::invalid("quote", "that's a long passage to ask about: select less of it").into());
+            return Err(RpcError::invalid(
+                "quote",
+                "that's a long passage to ask about: select less of it",
+            )
+            .into());
         }
-        let pages = self.db.read(|c| rows::pages(c, &subject.id).map_err(Fail::from))?;
+        let pages = self
+            .db
+            .read(|c| rows::pages(c, &subject.id).map_err(Fail::from))?;
         if !pages.iter().any(|p| p.path == question.page) {
-            return Err(RpcError::invalid("page", format!("the guide has no page \"{}\"", question.page)).into());
+            return Err(RpcError::invalid(
+                "page",
+                format!("the guide has no page \"{}\"", question.page),
+            )
+            .into());
         }
         let given = question.anchor.clone().unwrap_or(GuideAnchor {
             before: None,
@@ -191,7 +231,9 @@ impl Learning {
             end: None,
         });
         let anchor = GuideAnchor {
-            before: given.before.map(|b| js::suffix(&b, GUIDE_BEFORE_MAX as usize).to_owned()),
+            before: given
+                .before
+                .map(|b| js::suffix(&b, GUIDE_BEFORE_MAX as usize).to_owned()),
             ..given
         };
         let at = now();
@@ -289,7 +331,11 @@ impl Learning {
     }
 
     /// A ticket for a language server's socket, for `language` in the subject's repository and folder.
-    pub async fn language_server(&self, id: &str, language: &str) -> Result<LanguageServerTicket, Fail> {
+    pub async fn language_server(
+        &self,
+        id: &str,
+        language: &str,
+    ) -> Result<LanguageServerTicket, Fail> {
         let s = self.load_on(id)?;
         let roots = self.roots(&s)?;
         let Some(work) = roots.work else {
@@ -300,7 +346,10 @@ impl Learning {
             repo: roots.repo.unwrap_or_else(|| work.clone()),
             work,
         };
-        self.servers.open(language, &dirs).await.map_err(Fail::Error)
+        self.servers
+            .open(language, &dirs)
+            .await
+            .map_err(Fail::Error)
     }
 
     /// `guide_publish`: the pages in the thread's `guide/` folder, checked, made the subject's guide.
@@ -310,7 +359,10 @@ impl Learning {
             return refuse(not_a_learning_thread("guide_publish"));
         };
         let dir = self.data.documents(&caller.id).join(GUIDE_DIR);
-        let found: Vec<String> = listed(&dir).into_iter().filter(|f| f.ends_with(".md")).collect();
+        let found: Vec<String> = listed(&dir)
+            .into_iter()
+            .filter(|f| f.ends_with(".md"))
+            .collect();
         let paths: Vec<String> = found.iter().filter_map(|f| page_path_of(f)).collect();
         if paths.is_empty() {
             return refuse(format!(
@@ -320,7 +372,11 @@ impl Learning {
         let mut warnings: Vec<String> = found
             .iter()
             .filter(|f| page_path_of(f).is_none())
-            .map(|f| format!("{GUIDE_DIR}/{f} isn't published: a page's name is letters, digits, - and _"))
+            .map(|f| {
+                format!(
+                    "{GUIDE_DIR}/{f} isn't published: a page's name is letters, digits, - and _"
+                )
+            })
             .collect();
         let ordered = match order_pages(&paths, given) {
             Ok(o) => o,
@@ -339,7 +395,9 @@ impl Learning {
         }
         let roots = match self.roots(&subject) {
             Ok(r) => r,
-            Err(Fail::Error(RpcError::NotFound { .. })) => return refuse("The subject's project is gone"),
+            Err(Fail::Error(RpcError::NotFound { .. })) => {
+                return refuse("The subject's project is gone");
+            }
             Err(e) => return Err(e.into()),
         };
         let mut errors: Vec<String> = vec![];
@@ -361,8 +419,12 @@ impl Learning {
                 let at = format!("{page}.md:{}", e.line);
                 let name = file_ref_text(&e.block.file);
                 match self.original(&roots, &e.block.file) {
-                    Err(Fail::Error(RpcError::NotFound { .. })) => errors.push(format!("{at}: {name} isn't there")),
-                    Err(Fail::Error(RpcError::Invalid { reason, .. })) => errors.push(format!("{at}: {reason}")),
+                    Err(Fail::Error(RpcError::NotFound { .. })) => {
+                        errors.push(format!("{at}: {name} isn't there"))
+                    }
+                    Err(Fail::Error(RpcError::Invalid { reason, .. })) => {
+                        errors.push(format!("{at}: {reason}"))
+                    }
                     Err(e) => return Err(e.into()),
                     Ok(text) => {
                         let count = text.split('\n').count() as i64;
@@ -383,7 +445,11 @@ impl Learning {
                 editors: check.editors.len(),
                 text: PageText {
                     path: page.clone(),
-                    files: check.editors.iter().map(|e| file_ref_text(&e.block.file)).collect(),
+                    files: check
+                        .editors
+                        .iter()
+                        .map(|e| file_ref_text(&e.block.file))
+                        .collect(),
                     content,
                 },
             });
@@ -446,7 +512,13 @@ impl Learning {
         if !ordered.left.is_empty() {
             out.insert(
                 "not_published".into(),
-                json!(ordered.left.iter().map(|p| format!("{GUIDE_DIR}/{p}.md (not in pages)")).collect::<Vec<_>>()),
+                json!(
+                    ordered
+                        .left
+                        .iter()
+                        .map(|p| format!("{GUIDE_DIR}/{p}.md (not in pages)"))
+                        .collect::<Vec<_>>()
+                ),
             );
         }
         if !moved.is_empty() {
@@ -478,7 +550,9 @@ impl Learning {
             return refuse(not_a_learning_thread("guide_answer"));
         };
         let found = match number_of('C', comment) {
-            Some(n) => self.db.read(|c| rows::comment_numbered(c, &subject.id, n))?,
+            Some(n) => self
+                .db
+                .read(|c| rows::comment_numbered(c, &subject.id, n))?,
             None => None,
         };
         let Some(found) = found else {
@@ -492,7 +566,9 @@ impl Learning {
         };
         let text = js::trim(answer);
         if text.is_empty() {
-            return refuse("guide_answer needs the answer, as the user reads it under the passage (Markdown)");
+            return refuse(
+                "guide_answer needs the answer, as the user reads it under the passage (Markdown)",
+            );
         }
         let mut messages = comment_wire(&found).messages;
         messages.push(GuideMessage {
@@ -515,9 +591,12 @@ impl Learning {
         let Some(subject) = self.of_thread_row(caller)? else {
             return Ok(serde_json::Map::new());
         };
-        let (pages, comments) = self
-            .db
-            .read(|c| Ok::<_, Fail>((rows::pages(c, &subject.id)?, rows::comments(c, &subject.id)?)))?;
+        let (pages, comments) = self.db.read(|c| {
+            Ok::<_, Fail>((
+                rows::pages(c, &subject.id)?,
+                rows::comments(c, &subject.id)?,
+            ))
+        })?;
         let waiting: Vec<Value> = comments
             .iter()
             .map(comment_wire)

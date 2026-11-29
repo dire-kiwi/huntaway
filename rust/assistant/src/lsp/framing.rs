@@ -75,7 +75,10 @@ mod tests {
 
     #[test]
     fn gives_a_message_its_length_in_bytes() {
-        assert_eq!(frame(r#"{"a":"é"}"#), "Content-Length: 10\r\n\r\n{\"a\":\"é\"}".as_bytes());
+        assert_eq!(
+            frame(r#"{"a":"é"}"#),
+            "Content-Length: 10\r\n\r\n{\"a\":\"é\"}".as_bytes()
+        );
     }
 
     #[test]
@@ -89,7 +92,11 @@ mod tests {
             for chunk in stream.chunks(size) {
                 got.extend(state.push(chunk));
             }
-            assert_eq!(got, [r#"{"id":1}"#, r#"{"m":"é"}"#, "true"], "in chunks of {size}");
+            assert_eq!(
+                got,
+                [r#"{"id":1}"#, r#"{"m":"é"}"#, "true"],
+                "in chunks of {size}"
+            );
             assert!(state.rest.is_empty());
         }
     }

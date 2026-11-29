@@ -65,7 +65,11 @@ impl SubjectRow {
     }
 }
 
-fn subjects_where(c: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<SubjectRow>> {
+fn subjects_where(
+    c: &Connection,
+    filter: &str,
+    args: &[&dyn rusqlite::ToSql],
+) -> Result<Vec<SubjectRow>> {
     let mut s = c.prepare_cached(&format!("{SELECT_SUBJECT} {filter}"))?;
     let rows = s.query_map(args, SubjectRow::from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -80,21 +84,30 @@ fn first<A>(v: Vec<A>) -> Option<A> {
 pub enum SubjectsOf<'a> {
     Project(&'a str),
     /// A profile's: its projects' and those of no project; with `alone`, only those of no project.
-    Profile { id: &'a str, alone: bool },
+    Profile {
+        id: &'a str,
+        alone: bool,
+    },
 }
 
 /// A project's subjects, a profile's, or only a profile's of no project, oldest first.
 pub fn subjects(c: &Connection, of: SubjectsOf<'_>) -> Result<Vec<SubjectRow>> {
     match of {
-        SubjectsOf::Project(p) => subjects_where(c, "WHERE s.project_id = ?1 ORDER BY s.created_at, s.rowid", &[&p]),
+        SubjectsOf::Project(p) => subjects_where(
+            c,
+            "WHERE s.project_id = ?1 ORDER BY s.created_at, s.rowid",
+            &[&p],
+        ),
         SubjectsOf::Profile { id, alone: true } => subjects_where(
             c,
             "WHERE s.profile_id = ?1 AND s.project_id IS NULL ORDER BY s.created_at, s.rowid",
             &[&id],
         ),
-        SubjectsOf::Profile { id, alone: false } => {
-            subjects_where(c, "WHERE s.profile_id = ?1 ORDER BY s.created_at, s.rowid", &[&id])
-        }
+        SubjectsOf::Profile { id, alone: false } => subjects_where(
+            c,
+            "WHERE s.profile_id = ?1 ORDER BY s.created_at, s.rowid",
+            &[&id],
+        ),
     }
 }
 
@@ -104,7 +117,12 @@ pub fn subject(c: &Connection, id: &str) -> Result<Option<SubjectRow>> {
 
 /// A profile's subject of a project by its name, in any case; with no project, its subject of none by that name.
 /// `name` is trimmed (by JavaScript's `trim`, which the caller has done).
-pub fn by_name(c: &Connection, profile: &str, project: Option<&str>, name: &str) -> Result<Option<SubjectRow>> {
+pub fn by_name(
+    c: &Connection,
+    profile: &str,
+    project: Option<&str>,
+    name: &str,
+) -> Result<Option<SubjectRow>> {
     Ok(first(subjects_where(
         c,
         "WHERE s.profile_id = ?1 AND s.project_id IS ?2 AND s.name = ?3 COLLATE NOCASE",
@@ -120,11 +138,12 @@ pub fn of_thread(c: &Connection, task: &str) -> Result<Option<SubjectRow>> {
 /// HE-134: the model a learning thread's subject builds its guide and questions on (`TaskRepo.learningBuildModel`):
 /// `learning_subjects.build_model` by the subject's `task_id`; None for none, or a task that isn't a subject's thread.
 pub fn build_model_of_thread(c: &Connection, task: &str) -> Result<Option<String>> {
-    Ok(c
-        .prepare_cached("SELECT build_model FROM learning_subjects WHERE task_id = ?1")?
-        .query_row([task], |r| r.get::<_, Option<String>>(0))
-        .optional()?
-        .flatten())
+    Ok(
+        c.prepare_cached("SELECT build_model FROM learning_subjects WHERE task_id = ?1")?
+            .query_row([task], |r| r.get::<_, Option<String>>(0))
+            .optional()?
+            .flatten(),
+    )
 }
 
 /// A new subject's row.
@@ -190,7 +209,10 @@ fn update(c: &Connection, table: &str, id: &str, set: Vec<(&str, Sql)>) -> Resul
         .collect();
     let mut bound = vec![Sql::Text(id.to_owned())];
     bound.extend(set.into_iter().map(|(_, v)| v));
-    c.execute(&format!("UPDATE {table} SET {} WHERE id = ?1", sets.join(", ")), params_from_iter(bound))?;
+    c.execute(
+        &format!("UPDATE {table} SET {} WHERE id = ?1", sets.join(", ")),
+        params_from_iter(bound),
+    )?;
     Ok(())
 }
 
@@ -230,7 +252,10 @@ pub fn update_subject(c: &Connection, id: &str, columns: &SubjectColumns, now: &
 
 /// Deletes a subject with its objectives, questions and guide (the rows cascade); its thread no longer names it.
 pub fn delete_subject(c: &Connection, id: &str) -> Result<()> {
-    c.execute("UPDATE tasks SET learning_subject_id = NULL WHERE learning_subject_id = ?1", [id])?;
+    c.execute(
+        "UPDATE tasks SET learning_subject_id = NULL WHERE learning_subject_id = ?1",
+        [id],
+    )?;
     c.execute("DELETE FROM learning_subjects WHERE id = ?1", [id])?;
     Ok(())
 }
@@ -286,16 +311,20 @@ pub fn objectives(c: &Connection, subjects: &[String]) -> Result<Vec<ObjectiveRo
     if subjects.is_empty() {
         return Ok(vec![]);
     }
-    let mut s = c.prepare(&format!("{SELECT_OBJECTIVE} WHERE {} ORDER BY subject_id, number", in_subjects(subjects)))?;
+    let mut s = c.prepare(&format!(
+        "{SELECT_OBJECTIVE} WHERE {} ORDER BY subject_id, number",
+        in_subjects(subjects)
+    ))?;
     let rows = s.query_map(params_from_iter(subjects), ObjectiveRow::from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn objective(c: &Connection, id: &str) -> Result<Option<ObjectiveRow>> {
-    Ok(c
-        .prepare_cached(&format!("{SELECT_OBJECTIVE} WHERE id = ?1"))?
-        .query_row([id], ObjectiveRow::from_row)
-        .optional()?)
+    Ok(
+        c.prepare_cached(&format!("{SELECT_OBJECTIVE} WHERE id = ?1"))?
+            .query_row([id], ObjectiveRow::from_row)
+            .optional()?,
+    )
 }
 
 /// A new objective: numbered after the subject's others (`O<n>`, never reused), or with the free `number` given.
@@ -358,7 +387,12 @@ pub struct ObjectiveColumns {
 }
 
 /// Writes `columns`, and `updated_at`.
-pub fn update_objective(c: &Connection, id: &str, columns: &ObjectiveColumns, now: &str) -> Result<()> {
+pub fn update_objective(
+    c: &Connection,
+    id: &str,
+    columns: &ObjectiveColumns,
+    now: &str,
+) -> Result<()> {
     let mut set: Vec<(&str, Sql)> = vec![];
     if let Some(v) = &columns.text {
         set.push(("text", Sql::Text(v.clone())));
@@ -447,17 +481,21 @@ pub fn questions(c: &Connection, subjects: &[String]) -> Result<Vec<QuestionRow>
     if subjects.is_empty() {
         return Ok(vec![]);
     }
-    let mut s = c.prepare(&format!("{SELECT_QUESTION} WHERE {} ORDER BY subject_id, number", in_subjects(subjects)))?;
+    let mut s = c.prepare(&format!(
+        "{SELECT_QUESTION} WHERE {} ORDER BY subject_id, number",
+        in_subjects(subjects)
+    ))?;
     let rows = s.query_map(params_from_iter(subjects), QuestionRow::from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// A question, with its answer key.
 pub fn question(c: &Connection, id: &str) -> Result<Option<QuestionRow>> {
-    Ok(c
-        .prepare_cached(&format!("{SELECT_QUESTION} WHERE id = ?1"))?
-        .query_row([id], QuestionRow::from_row)
-        .optional()?)
+    Ok(
+        c.prepare_cached(&format!("{SELECT_QUESTION} WHERE id = ?1"))?
+            .query_row([id], QuestionRow::from_row)
+            .optional()?,
+    )
 }
 
 /// What a question is asked with (and a prepared one prepared with).
@@ -596,13 +634,21 @@ impl PreparedRow {
 
 /// A subject's prepared questions, in the order prepared, those asked too.
 pub fn prepared(c: &Connection, subject: &str) -> Result<Vec<PreparedRow>> {
-    let mut s = c.prepare_cached(&format!("{SELECT_PREPARED} WHERE subject_id = ?1 ORDER BY number"))?;
+    let mut s = c.prepare_cached(&format!(
+        "{SELECT_PREPARED} WHERE subject_id = ?1 ORDER BY number"
+    ))?;
     let rows = s.query_map([subject], PreparedRow::from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Adds a prepared question, numbered after the subject's others (asked ones too); in the caller's transaction.
-pub fn insert_prepared(c: &Connection, id: &str, subject: &str, q: &QuestionFields, now: &str) -> Result<PreparedRow> {
+pub fn insert_prepared(
+    c: &Connection,
+    id: &str,
+    subject: &str,
+    q: &QuestionFields,
+    now: &str,
+) -> Result<PreparedRow> {
     let number = next_number(c, "learning_prepared", subject)?;
     c.prepare_cached(
         "INSERT INTO learning_prepared (id, subject_id, objectives, kind, final, prompt, options, starter, language, expected,
@@ -633,7 +679,10 @@ pub fn insert_prepared(c: &Connection, id: &str, subject: &str, q: &QuestionFiel
 
 /// A prepared question was asked, as `question`.
 pub fn asked_prepared(c: &Connection, id: &str, question: &str) -> Result<()> {
-    c.execute("UPDATE learning_prepared SET question_id = ?2 WHERE id = ?1", [id, question])?;
+    c.execute(
+        "UPDATE learning_prepared SET question_id = ?2 WHERE id = ?1",
+        [id, question],
+    )?;
     Ok(())
 }
 
@@ -676,7 +725,10 @@ pub struct NewPage {
 /// written with `now`, one that's the same keeps its time, and the pages not among them go. In the caller's transaction.
 pub fn replace_pages(c: &Connection, subject: &str, given: &[NewPage], now: &str) -> Result<()> {
     let before = pages(c, subject)?;
-    c.execute("DELETE FROM learning_guide_pages WHERE subject_id = ?1", [subject])?;
+    c.execute(
+        "DELETE FROM learning_guide_pages WHERE subject_id = ?1",
+        [subject],
+    )?;
     for (position, page) in given.iter().enumerate() {
         let same = before
             .iter()
@@ -707,8 +759,7 @@ pub struct CommentRow {
     pub updated_at: String,
 }
 
-const SELECT_COMMENT: &str =
-    "SELECT id, subject_id, number, page, quote, anchor, messages, resolved, created_at, updated_at FROM learning_guide_comments";
+const SELECT_COMMENT: &str = "SELECT id, subject_id, number, page, quote, anchor, messages, resolved, created_at, updated_at FROM learning_guide_comments";
 
 impl CommentRow {
     fn from_row(r: &Row) -> rusqlite::Result<CommentRow> {
@@ -720,8 +771,12 @@ impl CommentRow {
             number: r.get("number")?,
             page: r.get("page")?,
             quote: r.get("quote")?,
-            anchor: anchor.filter(Value::is_object).unwrap_or_else(|| Value::Object(Default::default())),
-            messages: messages.filter(Value::is_array).unwrap_or_else(|| Value::Array(vec![])),
+            anchor: anchor
+                .filter(Value::is_object)
+                .unwrap_or_else(|| Value::Object(Default::default())),
+            messages: messages
+                .filter(Value::is_array)
+                .unwrap_or_else(|| Value::Array(vec![])),
             resolved: bit(r, "resolved")?,
             created_at: r.get("created_at")?,
             updated_at: r.get("updated_at")?,
@@ -729,7 +784,11 @@ impl CommentRow {
     }
 }
 
-fn comments_where(c: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<CommentRow>> {
+fn comments_where(
+    c: &Connection,
+    filter: &str,
+    args: &[&dyn rusqlite::ToSql],
+) -> Result<Vec<CommentRow>> {
     let mut s = c.prepare_cached(&format!("{SELECT_COMMENT} {filter}"))?;
     let rows = s.query_map(args, CommentRow::from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -819,6 +878,9 @@ pub fn delete_comment(c: &Connection, id: &str) -> Result<()> {
 
 /// Puts a question on another page (its own was taken out of the guide). What was said under it, and when, stays.
 pub fn move_comment(c: &Connection, id: &str, page: &str) -> Result<()> {
-    c.execute("UPDATE learning_guide_comments SET page = ?2 WHERE id = ?1", [id, page])?;
+    c.execute(
+        "UPDATE learning_guide_comments SET page = ?2 WHERE id = ?1",
+        [id, page],
+    )?;
     Ok(())
 }

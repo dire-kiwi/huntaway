@@ -333,7 +333,9 @@ impl Prompts {
                 }
                 _ => None,
             };
-            Ok((project, profile, parent, target, group, profiles, a2ui, pen, builder))
+            Ok((
+                project, profile, parent, target, group, profiles, a2ui, pen, builder,
+            ))
         })?;
         let (project, profile, parent, target, group, profiles, a2ui, pen, builder) = facts;
         let github = match (&task.kind, &project, &task.branch, &self.base) {

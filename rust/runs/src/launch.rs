@@ -494,7 +494,11 @@ impl LaunchFacts {
     }
 
     /// HE-134: a learning thread's builder (`TaskRepo.learningBuildModel`): its subject's `build_model`, if it has one.
-    fn builder_of(&self, task: &Task, in_project: bool) -> Option<huntaway_agents::claude::launch::Builder> {
+    fn builder_of(
+        &self,
+        task: &Task,
+        in_project: bool,
+    ) -> Option<huntaway_agents::claude::launch::Builder> {
         let learning = task.task_type == Some(TaskType::Learning)
             && task.learning_subject_id.clone().flatten().is_some();
         if !learning {

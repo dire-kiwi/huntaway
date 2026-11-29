@@ -23,12 +23,18 @@ pub fn register(r: &mut Registry) {
     r.method::<g::Ask, _, _>(|call, p| async move {
         board(call.server.learning.ask_guide(&p.id, &p.question).await)
     });
-    r.method::<g::Reply, _, _>(|call, p| async move { board(call.server.learning.reply(&p.id, &p.text).await) });
+    r.method::<g::Reply, _, _>(|call, p| async move {
+        board(call.server.learning.reply(&p.id, &p.text).await)
+    });
     r.method::<g::Resolve, _, _>(|call, p| async move {
         board(call.server.learning.resolve(&p.id, p.resolved))
     });
-    r.method::<g::RemoveComment, _, _>(|call, p| async move { void(call.server.learning.remove_comment(&p.id)) });
-    r.method::<g::File, _, _>(|call, p| async move { board(call.server.learning.file(&p.id, &p.file)) });
+    r.method::<g::RemoveComment, _, _>(|call, p| async move {
+        void(call.server.learning.remove_comment(&p.id))
+    });
+    r.method::<g::File, _, _>(
+        |call, p| async move { board(call.server.learning.file(&p.id, &p.file)) },
+    );
     r.method::<g::SaveFile, _, _>(|call, p| async move {
         board(call.server.learning.save_file(&p.id, &p.file, &p.content))
     });
@@ -36,6 +42,11 @@ pub fn register(r: &mut Registry) {
         board(call.server.learning.reset_file(&p.id, &p.file))
     });
     r.method::<g::LanguageServer, _, _>(|call, p| async move {
-        board(call.server.learning.language_server(&p.id, &p.language).await)
+        board(
+            call.server
+                .learning
+                .language_server(&p.id, &p.language)
+                .await,
+        )
     });
 }

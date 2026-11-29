@@ -16,8 +16,8 @@ use huntaway_protocol::thread::{
     Question, QuestionOption, QuestionRequest, RequestResolution, ThreadMetadata, ThreadRequest,
 };
 use huntaway_store::rows::learning::{
-    self as rows, NewObjectiveRow, ObjectiveColumns, ObjectiveRow, QuestionColumns, QuestionFields, QuestionRow,
-    SubjectColumns, SubjectRow, SubjectsOf,
+    self as rows, NewObjectiveRow, ObjectiveColumns, ObjectiveRow, QuestionColumns, QuestionFields,
+    QuestionRow, SubjectColumns, SubjectRow, SubjectsOf,
 };
 use huntaway_threads::model::legacy_id;
 use huntaway_threads::store as thread_store;
@@ -26,8 +26,13 @@ use serde_json::{Value, json};
 
 use super::decide::RULE;
 use super::service::levels_json;
-use super::text::{CardAnswer, answered_text, hinted_card, marked_card, reasked_card, unanswered_card};
-use super::{Caller, Judged, Learning, ToolFail, changed, kind_of, mark_of, not_a_learning_thread, oid, qid, refuse};
+use super::text::{
+    CardAnswer, answered_text, hinted_card, marked_card, reasked_card, unanswered_card,
+};
+use super::{
+    Caller, Judged, Learning, ToolFail, changed, kind_of, mark_of, not_a_learning_thread, oid, qid,
+    refuse,
+};
 use crate::js;
 
 /// How many of the last questions `learning_get` gives.
@@ -129,7 +134,10 @@ fn blank(s: Option<&str>) -> Option<String> {
 
 /// A prompt's first line, cut short: what a card's run needs attention for, and how a prepared question is listed.
 fn first_line(prompt: &str) -> String {
-    let line = prompt.split('\n').find(|l| !js::trim(l).is_empty()).unwrap_or(prompt);
+    let line = prompt
+        .split('\n')
+        .find(|l| !js::trim(l).is_empty())
+        .unwrap_or(prompt);
     if js::len(line) > 120 {
         format!("{}…", js::prefix(line, 119))
     } else {
@@ -139,7 +147,11 @@ fn first_line(prompt: &str) -> String {
 
 /// What a run that leaves a question's card waiting needs attention for: `Q3 · predict: <its first line>`.
 fn attention_of(q: &QuestionRow) -> String {
-    let what = if q.r#final { "Final task" } else { q.kind.as_str() };
+    let what = if q.r#final {
+        "Final task"
+    } else {
+        q.kind.as_str()
+    };
     format!("{} · {what}: {}", qid(q.number), first_line(&q.prompt))
 }
 
@@ -303,7 +315,10 @@ impl Learning {
             .collect();
         let mut metadata = ThreadMetadata::new();
         metadata.insert("call_id".into(), json!(call_id));
-        metadata.insert(QUIZ_METADATA.into(), serde_json::to_value(&card).unwrap_or_default());
+        metadata.insert(
+            QUIZ_METADATA.into(),
+            serde_json::to_value(&card).unwrap_or_default(),
+        );
         let request = ThreadRequest::Question(QuestionRequest {
             id: String::new(),
             tool_call_id: None,
@@ -334,7 +349,11 @@ impl Learning {
         let (Some(thread), Some(request)) = (thread, q.request_id.as_deref()) else {
             return;
         };
-        let stored = self.db.read(|c| thread_store::request(c, thread, request)).ok().flatten();
+        let stored = self
+            .db
+            .read(|c| thread_store::request(c, thread, request))
+            .ok()
+            .flatten();
         if stored.is_none_or(|s| s.request.resolution().is_some()) {
             return;
         }
@@ -345,7 +364,12 @@ impl Learning {
         q.objectives.iter().filter_map(|id| j.oid_of(id)).collect()
     }
 
-    fn update_question(&self, subject: &SubjectRow, id: &str, columns: &QuestionColumns) -> Result<(), ToolFail> {
+    fn update_question(
+        &self,
+        subject: &SubjectRow,
+        id: &str,
+        columns: &QuestionColumns,
+    ) -> Result<(), ToolFail> {
         self.db.tx(|tx| {
             rows::update_question(tx, id, columns)?;
             changed(tx, subject, false);
@@ -361,14 +385,23 @@ impl Learning {
             return refuse("No question is open to give a hint for: ask one with quiz_ask");
         };
         if open.answer.is_some() {
-            return refuse(format!("{} is answered already: mark it with quiz_mark", qid(open.number)));
+            return refuse(format!(
+                "{} is answered already: mark it with quiz_mark",
+                qid(open.number)
+            ));
         }
         let Some(hint) = blank(Some(hint)) else {
             return refuse("quiz_hint needs the hint: one that doesn't give the answer away");
         };
         // The card the user asked on is settled already; one still open (a hint the agent offered) is replaced.
         self.close_card(subject.task_id.as_deref(), &open, hinted_card());
-        let request = self.open_card(&caller.id, call_id, &open, Self::objective_names(&j, &open), Some(hint))?;
+        let request = self.open_card(
+            &caller.id,
+            call_id,
+            &open,
+            Self::objective_names(&j, &open),
+            Some(hint),
+        )?;
         self.update_question(
             &subject,
             &open.id,
@@ -405,7 +438,10 @@ impl Learning {
         let answerable = match &stored {
             Some(s) if s.request.resolution().is_none() => match s.write_no {
                 None => true,
-                Some(n) => !self.readers.moved_on(&caller.id, n).map_err(|e| ToolFail::Defect(e.to_string()))?,
+                Some(n) => !self
+                    .readers
+                    .moved_on(&caller.id, n)
+                    .map_err(|e| ToolFail::Defect(e.to_string()))?,
             },
             _ => false,
         };
@@ -421,7 +457,13 @@ impl Learning {
             _ => None,
         });
         self.close_card(subject.task_id.as_deref(), &open, reasked_card());
-        let request = self.open_card(&caller.id, call_id, &open, Self::objective_names(&j, &open), hint)?;
+        let request = self.open_card(
+            &caller.id,
+            call_id,
+            &open,
+            Self::objective_names(&j, &open),
+            hint,
+        )?;
         self.update_question(
             &subject,
             &open.id,
@@ -460,7 +502,11 @@ impl Learning {
         let resting: Vec<String> = resting_ids.iter().filter_map(|id| j.oid_of(id)).collect();
         let last = &j.questions[j.questions.len().saturating_sub(LAST_QUESTIONS)..];
         let final_passed = j.decision.r#final.as_ref().map(|f| {
-            qid(j.questions.iter().find(|q| &q.id == f).map_or(0, |q| q.number))
+            qid(j
+                .questions
+                .iter()
+                .find(|q| &q.id == f)
+                .map_or(0, |q| q.number))
         });
         let placement = if marked as i64 >= RULE.placement.min {
             "done".to_owned()
@@ -560,7 +606,11 @@ impl Learning {
         };
         refuse(format!(
             "{head}{has}. Subjects are made from {} Learn page (New subject), which starts the subject's own thread: its agent registers them there.",
-            if project.is_none() { "the profile's" } else { "the project's" }
+            if project.is_none() {
+                "the profile's"
+            } else {
+                "the project's"
+            }
         ))
     }
 
@@ -573,10 +623,11 @@ impl Learning {
         let (added, updated) = self.db.tx(|tx| {
             // Only the objectives there before the call are changed; the call's new ones with their ids are added
             // first, then those without, numbered after every id taken.
-            let before: HashMap<i64, ObjectiveRow> = rows::objectives(tx, std::slice::from_ref(&subject.id))?
-                .into_iter()
-                .map(|o| (o.number, o))
-                .collect();
+            let before: HashMap<i64, ObjectiveRow> =
+                rows::objectives(tx, std::slice::from_ref(&subject.id))?
+                    .into_iter()
+                    .map(|o| (o.number, o))
+                    .collect();
             let mut seen: Vec<i64> = vec![];
             let mut with_ids: Vec<(&ObjectiveInput, i64)> = vec![];
             let mut unnamed: Vec<&ObjectiveInput> = vec![];
@@ -596,32 +647,33 @@ impl Learning {
             }
             let mut added: Vec<ObjectiveRow> = vec![];
             let mut updated: Vec<String> = vec![];
-            let mut add = |tx: &huntaway_platform::db::Tx<'_>, o: &ObjectiveInput, n: Option<i64>| {
-                let Some(text) = blank(o.text.as_deref()) else {
-                    return refuse(match n {
-                        None => "A new objective needs its text".to_owned(),
-                        Some(n) => format!("O{n}, a new objective, needs its text"),
-                    });
+            let mut add =
+                |tx: &huntaway_platform::db::Tx<'_>, o: &ObjectiveInput, n: Option<i64>| {
+                    let Some(text) = blank(o.text.as_deref()) else {
+                        return refuse(match n {
+                            None => "A new objective needs its text".to_owned(),
+                            Some(n) => format!("O{n}, a new objective, needs its text"),
+                        });
+                    };
+                    let c = columns_of(o);
+                    let row = rows::insert_objective(
+                        tx,
+                        &NewObjectiveRow {
+                            id: new_id(),
+                            subject_id: subject.id.clone(),
+                            number: n,
+                            text,
+                            core: c.core.unwrap_or(true),
+                            refs: c.refs.unwrap_or_default(),
+                            kinds: c.kinds.unwrap_or_default(),
+                            check: c.check.flatten(),
+                            retired: c.retired.unwrap_or(false),
+                        },
+                        &at,
+                    )?;
+                    added.push(row);
+                    Ok(())
                 };
-                let c = columns_of(o);
-                let row = rows::insert_objective(
-                    tx,
-                    &NewObjectiveRow {
-                        id: new_id(),
-                        subject_id: subject.id.clone(),
-                        number: n,
-                        text,
-                        core: c.core.unwrap_or(true),
-                        refs: c.refs.unwrap_or_default(),
-                        kinds: c.kinds.unwrap_or_default(),
-                        check: c.check.flatten(),
-                        retired: c.retired.unwrap_or(false),
-                    },
-                    &at,
-                )?;
-                added.push(row);
-                Ok(())
-            };
             for (o, n) in with_ids {
                 match before.get(&n) {
                     None => add(tx, o, Some(n))?,
@@ -664,15 +716,24 @@ impl Learning {
     }
 
     /// The objectives a question is on, by `O<n>`, checked: none retired or unknown.
-    fn objectives_for(j: &Judged, refs: &[String], r#final: bool, tool: &str) -> Result<Vec<ObjectiveRow>, ToolFail> {
+    fn objectives_for(
+        j: &Judged,
+        refs: &[String],
+        r#final: bool,
+        tool: &str,
+    ) -> Result<Vec<ObjectiveRow>, ToolFail> {
         let live: Vec<&ObjectiveRow> = j.objectives.iter().filter(|o| !o.retired).collect();
         if refs.is_empty() {
             if !r#final {
-                return refuse(format!("{tool} needs the objectives the question tests (O1, O2…)"));
+                return refuse(format!(
+                    "{tool} needs the objectives the question tests (O1, O2…)"
+                ));
             }
             let core: Vec<ObjectiveRow> = live.into_iter().filter(|o| o.core).cloned().collect();
             if core.is_empty() {
-                return refuse("The subject has no core objectives for a final task: register them with learning_set");
+                return refuse(
+                    "The subject has no core objectives for a final task: register them with learning_set",
+                );
             }
             return Ok(core);
         }
@@ -701,7 +762,8 @@ impl Learning {
     /// A question given whole (to `quiz_ask` or `quiz_prepare`), checked against its kind and the subject.
     fn checked(j: &Judged, input: &AskInput, tool: &str) -> Result<Checked, ToolFail> {
         let r#final = input.r#final.unwrap_or(false);
-        let objectives = Self::objectives_for(j, input.objectives.as_deref().unwrap_or(&[]), r#final, tool)?;
+        let objectives =
+            Self::objectives_for(j, input.objectives.as_deref().unwrap_or(&[]), r#final, tool)?;
         let Some(kind) = input.kind else {
             return refuse(format!("{tool} needs the question's kind"));
         };
@@ -724,7 +786,9 @@ impl Learning {
                 return refuse("A Pick question needs its options (two at least)");
             }
             if options.len() > MAX_PICK_OPTIONS {
-                return refuse(format!("A Pick question has {MAX_PICK_OPTIONS} options at most"));
+                return refuse(format!(
+                    "A Pick question has {MAX_PICK_OPTIONS} options at most"
+                ));
             }
             if options.iter().any(String::is_empty) {
                 return refuse("Each of a Pick question's options needs its text");
@@ -735,7 +799,10 @@ impl Learning {
             if distinct.len() != options.len() {
                 return refuse("A Pick question's options must all be different");
             }
-            if options.iter().any(|o| o == QUIZ_HINT || o == QUIZ_DONT_KNOW) {
+            if options
+                .iter()
+                .any(|o| o == QUIZ_HINT || o == QUIZ_DONT_KNOW)
+            {
                 return refuse(format!(
                     "\"{QUIZ_HINT}\" and \"{QUIZ_DONT_KNOW}\" are the card's own: a Pick option can't be either"
                 ));
@@ -744,7 +811,9 @@ impl Learning {
                 return refuse("A Pick question has options, not starter code");
             }
         } else if !options.is_empty() {
-            return refuse(format!("Only a Pick question has options (this one is {kind})"));
+            return refuse(format!(
+                "Only a Pick question has options (this one is {kind})"
+            ));
         }
         let starter = input.starter.clone().filter(|s| !js::trim(s).is_empty());
         let language = if starter.is_none() {
@@ -771,7 +840,12 @@ impl Learning {
     }
 
     /// HE-134: the prepared question `quiz_ask` names, as it's recorded.
-    fn prepared_for(&self, j: &Judged, reference: &str, input: &AskInput) -> Result<Checked, ToolFail> {
+    fn prepared_for(
+        &self,
+        j: &Judged,
+        reference: &str,
+        input: &AskInput,
+    ) -> Result<Checked, ToolFail> {
         let all = self.db.read(|c| rows::prepared(c, &j.subject.id))?;
         let p = number_of('P', reference).and_then(|n| all.iter().find(|x| x.number == n));
         let Some(p) = p else {
@@ -785,7 +859,9 @@ impl Learning {
             } else {
                 format!(" (not asked yet: {})", waiting.join(", "))
             };
-            return refuse(format!("The subject has no prepared question {reference}{tail}"));
+            return refuse(format!(
+                "The subject has no prepared question {reference}{tail}"
+            ));
         };
         if let Some(asked) = &p.question_id {
             let was = j.questions.iter().find(|q| &q.id == asked);
@@ -804,7 +880,9 @@ impl Learning {
             || input.check.is_some()
             || input.objectives.is_some();
         if given {
-            return refuse("With prepared, quiz_ask takes nothing else: the question is asked as it was prepared");
+            return refuse(
+                "With prepared, quiz_ask takes nothing else: the question is asked as it was prepared",
+            );
         }
         let objectives: Vec<ObjectiveRow> = p
             .fields
@@ -895,13 +973,18 @@ impl Learning {
         let checked = Self::checked(&self.judge(subject.clone())?, input, "quiz_prepare")?;
         let at = now();
         let made = self.db.tx(|tx| {
-            rows::insert_prepared(tx, &new_id(), &subject.id, &checked.fields, &at).map_err(ToolFail::from)
+            rows::insert_prepared(tx, &new_id(), &subject.id, &checked.fields, &at)
+                .map_err(ToolFail::from)
         })?;
         Ok(pid(made.number))
     }
 
     /// The question `quiz_mark` marks: the one named, else the open one.
-    fn marked_one(j: &Judged, reference: Option<String>, contested: bool) -> Result<QuestionRow, ToolFail> {
+    fn marked_one(
+        j: &Judged,
+        reference: Option<String>,
+        contested: bool,
+    ) -> Result<QuestionRow, ToolFail> {
         let Some(r) = reference else {
             return match j.open() {
                 Some(q) => Ok(q.clone()),
@@ -934,7 +1017,9 @@ impl Learning {
         let answer = blank(input.answer.as_deref());
         let expected = blank(input.expected.as_deref());
         if expected.is_some() && !contested {
-            return refuse("expected is corrected only for a mark the user contested (contested: true)");
+            return refuse(
+                "expected is corrected only for a mark the user contested (contested: true)",
+            );
         }
         let fresh_answer = answer.filter(|_| q.answer.is_none());
         self.update_question(
@@ -989,7 +1074,12 @@ impl Learning {
         let at = now();
         let status = if input.paused == Some(true) {
             // The sitting ends: an open question counts for nothing, and its card closes.
-            let open: Vec<QuestionRow> = j.questions.iter().filter(|q| q.mark.is_none()).cloned().collect();
+            let open: Vec<QuestionRow> = j
+                .questions
+                .iter()
+                .filter(|q| q.mark.is_none())
+                .cloned()
+                .collect();
             self.db.tx(|tx| {
                 for q in &open {
                     rows::update_question(
@@ -1052,12 +1142,24 @@ impl Learning {
     }
 
     /// An answer on a question's card: what the agent is told, and what's recorded once it's sent.
-    pub fn answered(&self, request: &QuestionRequest, choices: &[String], text: Option<&str>) -> (String, Option<Recorded>) {
+    pub fn answered(
+        &self,
+        request: &QuestionRequest,
+        choices: &[String],
+        text: Option<&str>,
+    ) -> (String, Option<Recorded>) {
         let card = quiz_card_of(request.metadata.as_ref());
-        let q = card
+        let q = card.as_ref().and_then(|c| {
+            self.db
+                .read(|conn| rows::question(conn, &c.question_id))
+                .ok()
+                .flatten()
+        });
+        let number = card
             .as_ref()
-            .and_then(|c| self.db.read(|conn| rows::question(conn, &c.question_id)).ok().flatten());
-        let number = card.as_ref().map(|c| c.number).or(q.as_ref().map(|q| q.number)).unwrap_or(0);
+            .map(|c| c.number)
+            .or(q.as_ref().map(|q| q.number))
+            .unwrap_or(0);
         let hint = choices.iter().any(|c| c == QUIZ_HINT);
         let dont_know = choices.iter().any(|c| c == QUIZ_DONT_KNOW);
         let answer = if dont_know {
@@ -1110,7 +1212,11 @@ impl Learning {
             Ok::<_, ToolFail>(())
         });
         if let Err(e) = done {
-            tracing::error!(module = "learning", "question={} recording its answer: {e:?}", r.question);
+            tracing::error!(
+                module = "learning",
+                "question={} recording its answer: {e:?}",
+                r.question
+            );
         }
     }
 }

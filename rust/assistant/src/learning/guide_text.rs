@@ -31,14 +31,16 @@ pub struct Fence {
 }
 
 // JavaScript's `.` is anything but a line terminator (\n, \r, U+2028, U+2029).
-static OPEN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)\s*([^\n\r\u{2028}\u{2029}]*)$").unwrap());
+static OPEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)\s*([^\n\r\u{2028}\u{2029}]*)$").unwrap()
+});
 static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})\s*$").unwrap());
 static TITLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?mR)^ {0,3}#[ \t]+([^\n\r\u{2028}\u{2029}]+?)[ \t]*#*[ \t]*$").unwrap()
 });
 static WORDY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]").unwrap());
-static SEGMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").unwrap());
+static SEGMENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").unwrap());
 static DOCS_TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"</?(Details|Callout|Tabs|Tab|Steps|Approval)\b").unwrap());
 static BARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\s*_`~]+").unwrap());
@@ -98,7 +100,11 @@ pub fn fences_of(markdown: &str) -> Vec<Fence> {
 fn prose_of(markdown: &str) -> String {
     let mut in_fence = HashSet::new();
     for f in fences_of(markdown) {
-        let length = if f.body.is_empty() { 0 } else { f.body.split('\n').count() };
+        let length = if f.body.is_empty() {
+            0
+        } else {
+            f.body.split('\n').count()
+        };
         for n in f.line..=f.line + length + 1 {
             in_fence.insert(n);
         }
@@ -186,14 +192,21 @@ pub fn order_pages(found: &[String], given: Option<&[String]>) -> Result<Ordered
             pages.push("index".to_owned());
         }
         pages.extend(rest);
-        return Ok(Ordered { pages, left: vec![] });
+        return Ok(Ordered {
+            pages,
+            left: vec![],
+        });
     }
     let mut pages: Vec<String> = vec![];
     for raw in given {
         let trimmed = js::trim(raw);
         let path = trimmed.strip_suffix(".md").unwrap_or(trimmed).to_owned();
         if !found.contains(&path) {
-            let has = if found.is_empty() { "no pages".to_owned() } else { found.join(", ") };
+            let has = if found.is_empty() {
+                "no pages".to_owned()
+            } else {
+                found.join(", ")
+            };
             return Err(format!(
                 "pages lists \"{raw}\", and {GUIDE_DIR}/{path}.md isn't there (it has {has})"
             ));
@@ -203,7 +216,11 @@ pub fn order_pages(found: &[String], given: Option<&[String]>) -> Result<Ordered
         }
         pages.push(path);
     }
-    let left = found.iter().filter(|p| !pages.contains(p)).cloned().collect();
+    let left = found
+        .iter()
+        .filter(|p| !pages.contains(p))
+        .cloned()
+        .collect();
     Ok(Ordered { pages, left })
 }
 
@@ -253,8 +270,10 @@ pub fn check_page(path: &str, markdown: &str) -> PageCheck {
                 }
             }
         } else if fence.lang == ANSWER_FENCE && js::trim(&fence.body).is_empty() {
-            out.warnings
-                .push(format!("{}: an answer fence with nothing in it", at(fence.line)));
+            out.warnings.push(format!(
+                "{}: an answer fence with nothing in it",
+                at(fence.line)
+            ));
         }
     }
     let prose = prose_of(markdown);
@@ -346,8 +365,18 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                ("ts".into(), "".into(), 5, "# not a title\nconst a = 1".into()),
-                ("editor".into(), "repo:src/run.ts lines=3-9 title=\"The loop\"".into(), 10, "".into()),
+                (
+                    "ts".into(),
+                    "".into(),
+                    5,
+                    "# not a title\nconst a = 1".into()
+                ),
+                (
+                    "editor".into(),
+                    "repo:src/run.ts lines=3-9 title=\"The loop\"".into(),
+                    10,
+                    "".into()
+                ),
                 ("answer".into(), "".into(), 13, "The **first** one.".into()),
             ]
         );
@@ -357,7 +386,10 @@ mod tests {
             .collect();
         assert_eq!(
             got,
-            vec![("md".into(), "```ts\nx\n```".into()), ("js".into(), "open".into())]
+            vec![
+                ("md".into(), "```ts\nx\n```".into()),
+                ("js".into(), "open".into())
+            ]
         );
     }
 
@@ -365,14 +397,20 @@ mod tests {
     fn title_and_words() {
         assert_eq!(title_of(PAGE).as_deref(), Some("How a chart runs"));
         assert_eq!(title_of("```md\n# In a fence\n```\n\nNo heading."), None);
-        assert_eq!(title_of("Intro\n\n#   Spaced   ##\n").as_deref(), Some("Spaced"));
+        assert_eq!(
+            title_of("Intro\n\n#   Spaced   ##\n").as_deref(),
+            Some("Spaced")
+        );
         assert_eq!(words_in("One two, three — 4."), 4);
     }
 
     #[test]
     fn named_for_its_file() {
         assert_eq!(page_path_of("index.md").as_deref(), Some("index"));
-        assert_eq!(page_path_of("ideas/how-it-runs.md").as_deref(), Some("ideas/how-it-runs"));
+        assert_eq!(
+            page_path_of("ideas/how-it-runs.md").as_deref(),
+            Some("ideas/how-it-runs")
+        );
         assert_eq!(page_path_of("notes.txt"), None);
         assert_eq!(page_path_of("a page.md"), None);
         assert_eq!(page_path_of("../escape.md"), None);
@@ -413,7 +451,10 @@ mod tests {
     #[test]
     fn checked() {
         let good = check_page("run", PAGE);
-        assert!(good.errors.is_empty() && good.warnings.is_empty(), "{good:?}");
+        assert!(
+            good.errors.is_empty() && good.warnings.is_empty(),
+            "{good:?}"
+        );
         assert_eq!(good.editors.len(), 1);
         let e = &good.editors[0];
         assert_eq!(e.line, 10);
@@ -433,10 +474,18 @@ mod tests {
         assert_eq!(bad.errors.len(), 2, "{bad:?}");
         assert!(bad.errors[0].contains("x.md:3: an editor names its file first"));
         assert!(bad.errors[1].contains("x.md:6: lines is one line"));
-        let heads: Vec<String> = bad.warnings.iter().map(|w| w.chars().take(24).collect()).collect();
+        let heads: Vec<String> = bad
+            .warnings
+            .iter()
+            .map(|w| w.chars().take(24).collect())
+            .collect();
         assert_eq!(
             heads,
-            s(&["x.md:11: an editor shows", "x.md has no \"# Title\" he", "x.md has <Details>, a Do"])
+            s(&[
+                "x.md:11: an editor shows",
+                "x.md has no \"# Title\" he",
+                "x.md has <Details>, a Do"
+            ])
         );
         assert_eq!(check_page("e", "  \n").errors, s(&["e.md is empty"]));
     }
@@ -476,28 +525,53 @@ mod tests {
     #[test]
     fn a_question_goes_where_its_passage_is() {
         let p = pages();
-        assert_eq!(home_of("from state to state", &anchor(None, None), &p).as_deref(), Some("running"));
-        assert_eq!(home_of("its last state", &anchor(None, None), &p).as_deref(), Some("ending"));
+        assert_eq!(
+            home_of("from state to state", &anchor(None, None), &p).as_deref(),
+            Some("running")
+        );
+        assert_eq!(
+            home_of("its last state", &anchor(None, None), &p).as_deref(),
+            Some("ending")
+        );
         assert_eq!(
             home_of("state", &anchor(Some("ends in its last "), None), &p).as_deref(),
             Some("ending")
         );
-        assert_eq!(home_of("state", &anchor(None, None), &p).as_deref(), Some("index"));
+        assert_eq!(
+            home_of("state", &anchor(None, None), &p).as_deref(),
+            Some("index")
+        );
     }
 
     #[test]
     fn a_question_goes_to_its_editors_page_or_the_first() {
         let p = pages();
         assert_eq!(
-            home_of("x", &anchor(None, Some((GuideRoot::Work, "exercises/end.ts"))), &p).as_deref(),
+            home_of(
+                "x",
+                &anchor(None, Some((GuideRoot::Work, "exercises/end.ts"))),
+                &p
+            )
+            .as_deref(),
             Some("ending")
         );
         assert_eq!(
-            home_of("x", &anchor(None, Some((GuideRoot::Repo, "src/gone.ts"))), &p).as_deref(),
+            home_of(
+                "x",
+                &anchor(None, Some((GuideRoot::Repo, "src/gone.ts"))),
+                &p
+            )
+            .as_deref(),
             Some("index")
         );
-        assert_eq!(home_of("words that were rewritten", &anchor(None, None), &p).as_deref(), Some("index"));
-        assert_eq!(home_of("", &anchor(None, None), &p).as_deref(), Some("index"));
+        assert_eq!(
+            home_of("words that were rewritten", &anchor(None, None), &p).as_deref(),
+            Some("index")
+        );
+        assert_eq!(
+            home_of("", &anchor(None, None), &p).as_deref(),
+            Some("index")
+        );
         assert_eq!(home_of("x", &anchor(None, None), &[]), None);
     }
 }

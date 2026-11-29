@@ -113,12 +113,18 @@ impl LanguageServers {
 
     /// Where a candidate's program is: the repository's own, else on the host's PATH; None when it's nowhere.
     async fn locate(&self, c: &Candidate, repo: &str) -> Option<String> {
-        let bin = Path::new(repo).join("node_modules").join(".bin").join(c.command);
+        let bin = Path::new(repo)
+            .join("node_modules")
+            .join(".bin")
+            .join(c.command);
         if c.typescript7 {
-            let pkg = tokio::fs::read_to_string(Path::new(repo).join("node_modules/typescript/package.json"))
-                .await
-                .unwrap_or_default();
-            let found = major_of(&pkg).unwrap_or(0) >= 7 && tokio::fs::try_exists(&bin).await.unwrap_or(false);
+            let pkg = tokio::fs::read_to_string(
+                Path::new(repo).join("node_modules/typescript/package.json"),
+            )
+            .await
+            .unwrap_or_default();
+            let found = major_of(&pkg).unwrap_or(0) >= 7
+                && tokio::fs::try_exists(&bin).await.unwrap_or(false);
             return found.then(|| bin.display().to_string());
         }
         if c.local && tokio::fs::try_exists(&bin).await.unwrap_or(false) {
@@ -130,7 +136,10 @@ impl LanguageServers {
             .stderr(Stdio::null())
             .kill_on_drop(true);
         with_env(&mut cmd, &self.env);
-        let out = tokio::time::timeout(Duration::from_secs(10), cmd.output()).await.ok()?.ok()?;
+        let out = tokio::time::timeout(Duration::from_secs(10), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
         let at = text.trim().split('\n').next().unwrap_or("");
         (out.status.success() && at.starts_with('/')).then(|| at.to_owned())
@@ -147,9 +156,15 @@ impl LanguageServers {
 
     /// A ticket for the socket of the language server for `language` in `dirs` (single use, for a minute).
     /// `Unavailable` (`what: "language server"`) when the board knows none for the language or the host has none.
-    pub async fn open(&self, language: &str, dirs: &LspDirs) -> Result<LanguageServerTicket, RpcError> {
+    pub async fn open(
+        &self,
+        language: &str,
+        dirs: &LspDirs,
+    ) -> Result<LanguageServerTicket, RpcError> {
         let Some(spec) = server_for(language) else {
-            return Err(none(format!("The board knows no language server for {language}")));
+            return Err(none(format!(
+                "The board knows no language server for {language}"
+            )));
         };
         let Some((command, args)) = self.find(&spec, &dirs.repo).await else {
             return Err(none(format!(
@@ -222,14 +237,18 @@ impl LanguageServers {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!(module = "lsp", "language server {}: {e}", t.name);
-                let _ = outgoing.send(close(1011, format!("{} couldn't start: {e}", t.name))).await;
+                let _ = outgoing
+                    .send(close(1011, format!("{} couldn't start: {e}", t.name)))
+                    .await;
                 return;
             }
         };
         let (Some(mut stdin), Some(mut stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
-            let _ = outgoing.send(close(1011, "the language server failed".into())).await;
+            let _ = outgoing
+                .send(close(1011, "the language server failed".into()))
+                .await;
             return;
         };
         // What it says of itself goes nowhere but the reason it stopped.
@@ -293,7 +312,9 @@ impl LanguageServers {
         drop(stdin);
         match end {
             End::Silent => {
-                let _ = outgoing.send(close(1001, "The board stopped answering".into())).await;
+                let _ = outgoing
+                    .send(close(1001, "The board stopped answering".into()))
+                    .await;
             }
             End::Exited => {
                 // Its last words, once it has said them.
@@ -332,11 +353,17 @@ mod tests {
             work: "/w".into(),
         };
         let t = servers.open("typescript", &dirs).await.unwrap();
-        assert_eq!((t.id.as_str(), t.name.as_str()), ("typescript", "TypeScript"));
+        assert_eq!(
+            (t.id.as_str(), t.name.as_str()),
+            ("typescript", "TypeScript")
+        );
         assert_eq!(t.repo_uri, format!("file://{repo}"));
         assert_eq!(t.ticket.len(), 48);
         let got = servers.redeem(&t.ticket).unwrap();
-        assert!(got.command.ends_with("node_modules/.bin/typescript-language-server"));
+        assert!(
+            got.command
+                .ends_with("node_modules/.bin/typescript-language-server")
+        );
         assert_eq!(got.args, ["--stdio"]);
         assert!(servers.redeem(&t.ticket).is_none());
         let refused = servers.open("markdown", &dirs).await.unwrap_err();
