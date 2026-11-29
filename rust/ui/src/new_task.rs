@@ -1738,13 +1738,16 @@ impl Render for NewTask {
                                         huntaway_widgets::text::sized_text(window, label, theme::SANS, 13., FontWeight::NORMAL)
                                             .when(busy || !has_content, |d| d.text_color(gpui::white().opacity(0.5))),
                                     )
-                                    .child(
-                                        div()
-                                            .text_px(11.)
-                                            .line_height(px(16.5))
-                                            .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
-                                            .child(submit_keys()),
-                                    )
+                                    // The keys, but on a touch screen (`touch:hidden`).
+                                    .when(!huntaway_widgets::touch(), |b| {
+                                        b.child(
+                                            div()
+                                                .text_px(11.)
+                                                .line_height(px(16.5))
+                                                .text_color(gpui::white().opacity(if busy || !has_content { 0.3 } else { 0.6 }))
+                                                .child(submit_keys()),
+                                        )
+                                    })
                                     .on_click(move |_, w, cx| submit_click(w, cx)),
                             ),
                     ),

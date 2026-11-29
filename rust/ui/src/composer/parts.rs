@@ -588,8 +588,10 @@ pub fn draft_attachments(c: &Composer, d: &Draft, cx: &App) -> impl IntoElement 
                                 .border_1()
                                 .border_color(theme::line_strong())
                                 .bg(theme::panel_2())
-                                .invisible()
-                                .group_hover(group, |s| s.visible())
+                                // Shown on hover; always on a touch screen (`touch:opacity-100`).
+                                .when(!huntaway_widgets::touch(), |d| {
+                                    d.invisible().group_hover(group, |s| s.visible())
+                                })
                                 .tooltip(tooltip::text(format!("Remove {name}")))
                                 .child(icon(Icon::X, 10., theme::muted()))
                                 .on_click(move |_, _, cx| {

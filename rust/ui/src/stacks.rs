@@ -780,7 +780,7 @@ fn header_button(
 pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -> AnyElement {
     let e = this.read(cx);
     let all: HashMap<String, &T> = e.board.tasks.iter().map(|(k, v)| (k.clone(), v)).collect();
-    let narrow = huntaway_widgets::narrow(window);
+    let narrow = huntaway_widgets::narrow(window) || huntaway_widgets::touch();
     let thread = e.board.tasks.values().find(|t| {
         t.kind == TaskKind::Task
             && t.task_type == Some(TaskType::Stack)

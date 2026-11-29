@@ -477,7 +477,8 @@ pub fn overlays(
     if b.filter_open
         && let Some(at) = b.filter_button.get()
     {
-        out.push(filter_menu(b, tasks, at, wide, cx).into_any_element());
+        let viewport = window.viewport_size();
+        out.push(filter_menu(b, tasks, at, wide, viewport, cx).into_any_element());
     }
     if b.reminders_bin != BinShown::Closed
         && let Some(at) = b.reminders_button.get()
@@ -909,6 +910,7 @@ fn filter_menu(
     tasks: &BoardTasks,
     button: gpui::Bounds<gpui::Pixels>,
     wide: bool,
+    viewport: gpui::Size<gpui::Pixels>,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let q = b.query.clone();
@@ -1011,7 +1013,8 @@ fn filter_menu(
         .occlude()
         .mt(px(4.))
         .w(px(240.))
-        .max_h(px(560.))
+        // `max-h-[70vh]`.
+        .max_h(viewport.height * 0.7)
         .overflow_y_scroll()
         .rounded(px(8.))
         .border_1()
@@ -1030,23 +1033,36 @@ fn filter_menu(
             }
         }))
         .children(items);
-    float(
-        button,
-        if wide {
-            gpui::Anchor::BottomRight
-        } else {
-            gpui::Anchor::BottomLeft
-        },
-        if wide {
-            gpui::Anchor::TopRight
-        } else {
-            gpui::Anchor::TopLeft
-        },
-        (0., 0.),
-        8.,
-        4,
-        panel,
-    )
+    if wide {
+        float(
+            button,
+            gpui::Anchor::BottomRight,
+            gpui::Anchor::TopRight,
+            (0., 0.),
+            8.,
+            4,
+            panel,
+        )
+        .into_any_element()
+    } else {
+        // `left-0`: under the button, running off the window's right edge where it's narrower than that (a phone),
+        // as the React menu does.
+        gpui::deferred(
+            gpui::anchored()
+                .attach(button, gpui::Anchor::BottomLeft)
+                .anchor(gpui::Anchor::TopLeft)
+                .snap_to_window_with_margin(gpui::Edges {
+                    top: px(8.),
+                    bottom: px(8.),
+                    left: px(8.),
+                    // GPUI moves it back by its overflow and this margin: by nothing.
+                    right: -(button.left() + px(240.) - viewport.width).max(px(0.)),
+                })
+                .child(panel),
+        )
+        .priority(4)
+        .into_any_element()
+    }
 }
 
 /// A filter in the filter bar, to take off (`chip`).

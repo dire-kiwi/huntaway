@@ -32,6 +32,8 @@ pub struct CardEnv {
     /// The card has room for its badges' words (`Wide`: a content box of 254px or more).
     pub wide: bool,
     pub narrow: bool,
+    /// A touch screen (`useTouch`): cards get their move button, as on a phone.
+    pub touch: bool,
     /// The task open in the panel.
     pub open: Option<String>,
     pub picked: BTreeSet<String>,
@@ -613,8 +615,16 @@ fn interactive(
         width: 0.,
         from_reminders,
     };
+    let pressed = {
+        let (id, view) = (id.clone(), view.clone());
+        Places::long_press(move |at, window, cx| {
+            view.update(cx, |b, cx| b.open_card_menu(&id, at, window, cx));
+        })
+    };
     el.on_click(open)
         .on_mouse_down(MouseButton::Right, menu)
+        // A long press on a touch screen opens the menu as a right click does (its `contextmenu`).
+        .child(pressed)
         .on_drag(drag, move |d, _, _, cx| {
             let mut d = d.clone();
             d.width = places
@@ -728,7 +738,9 @@ pub fn task_card(
                         .children(task_marks(t, env, true)),
                 )
                 .child(card_state(t, env))
-                .when(env.narrow, |d| d.child(move_button(t, env))),
+                .when(env.narrow || env.touch, |d| {
+                    d.child(move_button(t, env, 10., 8.))
+                }),
         )
         .child(
             text(13., 17.875)
@@ -824,7 +836,8 @@ fn ring(color: Hsla, width: f32) -> Div {
 }
 
 /// On a phone, the button that opens a card's menu to move it (`MoveButton`).
-fn move_button(t: &HTask, env: &CardEnv) -> impl IntoElement {
+/// The button that moves a card on a phone or a touch screen (`MoveButton`), `h-8 w-8` with `-my-<my> -mr-<mr>`.
+fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
     let (view, id) = (env.view.clone(), t.id.clone());
     div()
         .id(SharedString::from(format!("move-{}", t.id)))
@@ -833,8 +846,8 @@ fn move_button(t: &HTask, env: &CardEnv) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(32.))
-        .my(px(-10.))
-        .mr(px(-8.))
+        .my(px(-my))
+        .mr(px(-mr))
         .rounded(px(6.))
         .hover(|s| s.bg(theme::white(0.05)))
         .child(icon("ellipsis", 16., theme::faint()))
@@ -866,15 +879,125 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
             Run::Working
         }
     });
+    let narrow = env.narrow;
+    let status_el = div()
+        .relative()
+        .pt(px(2.))
+        .child(status_icon(ws(t.status), 14))
+        .when(unread, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top(px(-2.))
+                    .right(px(-4.))
+                    .size(px(8.))
+                    .rounded_full()
+                    .bg(theme::status(huntaway_widgets::Status::InReview)),
+            )
+        });
+    let key_el = div()
+        .when(!narrow, |d| d.w(px(56.)))
+        .flex_none()
+        .pt(px(1.))
+        .font_family(theme::MONO)
+        .text_size(px(11.5))
+        .line_height(px(17.25))
+        .text_color(theme::faint())
+        .child(key.clone());
+    // On a phone the title is on a line of its own under the rest (`narrow:order-last narrow:basis-full`), in two
+    // lines at most.
+    let title_el = div()
+        .flex_1()
+        .min_w_0()
+        .when(narrow, |d| d.w_full().pl(px(22.)))
+        .child(
+            div()
+                .map(|d| {
+                    if narrow {
+                        d.line_clamp(2)
+                    } else {
+                        d.truncate()
+                    }
+                })
+                .text_size(px(13.))
+                .line_height(px(19.5))
+                .text_color(theme::fg())
+                .child(t.title.clone()),
+        )
+        .when_some(
+            t.attention_reason
+                .as_ref()
+                .filter(|_| t.status == Status::NeedsAttention),
+            |d, r| {
+                d.child(
+                    div()
+                        .mt(px(2.))
+                        .line_clamp(2)
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(alpha(tw::amber_200(), 0.8))
+                        .child(r.clone()),
+                )
+            },
+        )
+        .when_some(wait_reason(t), |d, w| {
+            d.child(
+                div()
+                    .mt(px(2.))
+                    .truncate()
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .text_color(theme::muted())
+                    .child(w),
+            )
+        });
+    let meta_el = div()
+        .flex()
+        .items_center()
+        .map(|d| {
+            if narrow {
+                d.flex_1().min_w_0().gap(px(8.)).overflow_hidden()
+            } else {
+                d.flex_none().gap(px(12.))
+            }
+        })
+        .pt(px(1.))
+        .text_size(px(11.5))
+        .line_height(px(17.25))
+        .text_color(theme::faint())
+        .children(task_marks(t, env, false))
+        .children(task_badges(t, env, false))
+        .children(run.map(|r| run_state(window, r, 11.5)))
+        .children(resolution.map(|r| {
+            let (i, c, label) = resolution_style(r);
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .text_color(c)
+                .child(icon(i, 11., c))
+                .child(label)
+        }))
+        .children(links_row(t, env, true))
+        .child(agent_mark(agent, 12., theme::muted()))
+        .child(
+            div()
+                .map(|d| {
+                    if narrow {
+                        d.ml_auto().flex_none()
+                    } else {
+                        d.w(px(56.))
+                    }
+                })
+                .flex()
+                .justify_end()
+                .child(activity_time(t, env.now)),
+        );
     let row = div()
         .id(SharedString::from(format!("row-{}", t.id)))
         .relative()
         .flex_1()
-        .flex()
-        .items_start()
-        .gap(px(12.))
-        .px(px(16.))
-        .py(px(10.))
         .cursor_pointer()
         .bg(if open {
             Hsla::from(theme::raised())
@@ -885,108 +1008,38 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
         })
         .hover(|s| s.bg(theme::raised()))
         .child(env.places.measure(format!("card:{}", t.id)))
-        .child(
-            div()
-                .relative()
-                .pt(px(2.))
-                .child(status_icon(ws(t.status), 14))
-                .when(unread, |d| {
-                    d.child(
+        .map(|d| {
+            if narrow {
+                // `narrow:flex-wrap narrow:gap-x-2 narrow:px-3`: the icon, key, marks and time, then the title.
+                d.flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .child(
                         div()
-                            .absolute()
-                            .top(px(-2.))
-                            .right(px(-4.))
-                            .size(px(8.))
-                            .rounded_full()
-                            .bg(theme::status(huntaway_widgets::Status::InReview)),
+                            .flex()
+                            .items_start()
+                            .gap(px(8.))
+                            .child(status_el)
+                            .child(key_el)
+                            .child(meta_el)
+                            .child(move_button(t, env, 6., 6.)),
                     )
-                }),
-        )
-        .child(
-            div()
-                .w(px(56.))
-                .flex_none()
-                .pt(px(1.))
-                .font_family(theme::MONO)
-                .text_size(px(11.5))
-                .line_height(px(17.25))
-                .text_color(theme::faint())
-                .child(key.clone()),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(19.5))
-                        .text_color(theme::fg())
-                        .child(t.title.clone()),
-                )
-                .when_some(
-                    t.attention_reason
-                        .as_ref()
-                        .filter(|_| t.status == Status::NeedsAttention),
-                    |d, r| {
-                        d.child(
-                            div()
-                                .mt(px(2.))
-                                .line_clamp(2)
-                                .text_size(px(12.))
-                                .line_height(px(18.))
-                                .text_color(alpha(tw::amber_200(), 0.8))
-                                .child(r.clone()),
-                        )
-                    },
-                )
-                .when_some(wait_reason(t), |d, w| {
-                    d.child(
-                        div()
-                            .mt(px(2.))
-                            .truncate()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
-                            .text_color(theme::muted())
-                            .child(w),
-                    )
-                }),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(12.))
-                .pt(px(1.))
-                .text_size(px(11.5))
-                .line_height(px(17.25))
-                .text_color(theme::faint())
-                .children(task_marks(t, env, false))
-                .children(task_badges(t, env, false))
-                .children(run.map(|r| run_state(window, r, 11.5)))
-                .children(resolution.map(|r| {
-                    let (i, c, label) = resolution_style(r);
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .gap(px(4.))
-                        .text_color(c)
-                        .child(icon(i, 11., c))
-                        .child(label)
-                }))
-                .children(links_row(t, env, true))
-                .child(agent_mark(agent, 12., theme::muted()))
-                .child(
-                    div()
-                        .w(px(56.))
-                        .flex()
-                        .justify_end()
-                        .child(activity_time(t, env.now)),
-                ),
-        )
+                    .child(title_el)
+            } else {
+                d.flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .px(px(16.))
+                    .py(px(10.))
+                    .child(status_el)
+                    .child(key_el)
+                    .child(title_el)
+                    .child(meta_el)
+                    .when(env.touch, |d| d.child(move_button(t, env, 6., 6.)))
+            }
+        })
         .when(open, |d| {
             d.child(
                 div()
@@ -1006,8 +1059,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                     .border_2()
                     .border_color(theme::accent()),
             )
-        })
-        .when(env.narrow, |d| d.child(move_button(t, env)));
+        });
     interactive(row, t, env, &key, false)
 }
 

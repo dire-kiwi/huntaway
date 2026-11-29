@@ -36,6 +36,7 @@ pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).
 pub mod frames;
 pub mod graph;
+pub mod guide;
 pub mod learning;
 pub mod live;
 pub mod model;
@@ -100,6 +101,22 @@ impl AssetSource for Assets {
 /// look the same.
 pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
     huntaway_widgets::load_fonts(cx)
+}
+
+thread_local! {
+    static MARKDOWN_READY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets Markdown up once for the page (its copy keys, its italic faces): the shell's pages draw it (the guide, the
+/// thread, a subject's guide), not only the task page.
+pub fn markdown_ready(cx: &mut App) {
+    if MARKDOWN_READY.with(|r| r.replace(true)) {
+        return;
+    }
+    huntaway_markdown::init(cx);
+    if let Err(e) = huntaway_markdown::load_fonts(cx) {
+        log::error!("failed to load Markdown's fonts: {e:#}");
+    }
 }
 
 /// Sets up what the views need: the widgets (fonts, focus keys) and the text input's keys.

@@ -736,19 +736,21 @@ impl Analytics {
                     });
                 }),
         ));
-        let mut right = div().ml_auto().flex().items_center().gap(px(8.));
+        let mut right = div().ml_auto().min_w_0().flex().items_center().gap(px(8.));
         if !matches!(self.tab, Tab::Context | Tab::Tokens) {
             let rule =
                 |id: &'static str, label: &'static str, value: f64, choices: &[f64], idle: bool| {
                     let t = this.clone();
+                    // On a phone the label wraps rather than the row running off the page (a `<label>`'s text).
                     div()
+                        .min_w_0()
                         .flex()
                         .items_center()
                         .gap(px(6.))
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(theme::faint())
-                        .child(label)
+                        .child(div().min_w_0().child(label))
                         .child(select_box(
                             Select::new(
                                 id,

@@ -6,11 +6,12 @@
 //! replace [`kanban`] in a pen view.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
+use huntaway_widgets::text::sized_text;
 use huntaway_widgets::theme::{self, alpha};
 
 use super::card::{self, CardEnv, DraggedTask};
@@ -408,7 +409,22 @@ pub fn narrow_columns(
     let ids: Vec<String> = tasks.shown(shown).iter().map(|t| t.id.clone()).collect();
     let mut env = env.clone();
     env.wide = true;
+    let statuses = tasks.shown_statuses.clone();
+    let width = f32::from(window.viewport_size().width);
+    // While a swipe is under way, the column follows the finger across (not past the first or the last).
+    let swiped = b
+        .swipe
+        .filter(|(x, y)| x.abs() > y.abs())
+        .map_or(0., |(x, _)| {
+            let first = at == 0 && x > 0.;
+            let last = at + 1 == statuses.len() && x < 0.;
+            if first || last { x / 3. } else { x }
+        });
     div()
+        .id("narrow-columns")
+        .on_scroll(cx.listener(move |b, e: &gpui::ScrollEvent, _, cx| {
+            b.swipe_columns(e, &statuses, shown, width, cx)
+        }))
         .flex()
         .flex_col()
         .flex_1()
@@ -450,11 +466,22 @@ pub fn narrow_columns(
                             }
                         })
                         .child(status_icon(ws(s), 13))
-                        .child(model::status_label(s))
+                        .child(sized_text(
+                            window,
+                            model::status_label(s),
+                            theme::SANS,
+                            12.5,
+                            FontWeight::NORMAL,
+                        ))
                         .child(
-                            div()
-                                .text_color(theme::faint())
-                                .child(tasks.shown(s).len().to_string()),
+                            sized_text(
+                                window,
+                                tasks.shown(s).len().to_string(),
+                                theme::SANS,
+                                12.5,
+                                FontWeight::NORMAL,
+                            )
+                            .text_color(theme::faint()),
                         )
                         .on_click(cx.listener(move |b, _, _, cx| b.pick_column(s, cx)))
                 })),
@@ -479,6 +506,8 @@ pub fn narrow_columns(
                     }),
                 )
                 .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)))
+                .relative()
+                .left(px(swiped))
                 .children(cards(b, tasks, &env, shown, window, cx))
                 .when(can_add_tasks && model::can_add(shown), |d| {
                     // HOOK(G2.4): New task's dialog in this column.

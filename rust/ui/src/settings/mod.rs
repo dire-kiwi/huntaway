@@ -527,12 +527,22 @@ impl SettingsPage {
             for &t in group {
                 let active = t == current;
                 let this = this.clone();
+                // Along the top (narrow), a tab is as wide as its words: `px-2.5`, the icon and `gap-2`.
+                let width = px(42.)
+                    + huntaway_widgets::text::text_width(
+                        window,
+                        t.label(),
+                        theme::SANS,
+                        13.,
+                        FontWeight::NORMAL,
+                    );
                 let row = div()
                     .id(SharedString::from(format!("settings-tab-{}", t.id())))
                     .role(gpui::Role::Tab)
                     .aria_selected(active)
                     .relative()
-                    .size_full()
+                    .h_full()
+                    .map(|d| if narrow { d.w(width) } else { d.w_full() })
                     .rounded(px(6.))
                     .text_px(13.)
                     .line_height(px(19.))
@@ -673,7 +683,9 @@ pub fn header(window: &Window, title: impl IntoElement) -> gpui::Div {
         .border_b_1()
         .border_color(theme::line())
         .px(px(if narrow { 12. } else { 20. }))
-        .when(narrow, |d| d.child(MenuButton::new(|_, _, _| {})))
+        .when(narrow, |d| {
+            d.child(MenuButton::new(|_, _, cx| crate::app::open_drawer(cx)))
+        })
         .child(title)
 }
 

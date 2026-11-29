@@ -42,6 +42,8 @@ pub struct Shell {
     learn: Option<LearnView>,
     /// G5.5: a plugin's page, kept while the route stays on one.
     plugin_page: Option<Entity<crate::plugins::PluginPage>>,
+    /// G5.5: the guide, kept while the route stays on it.
+    guide: Option<Entity<crate::guide::GuidePage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -66,6 +68,8 @@ impl Focusable for Shell {
 
 impl Shell {
     pub fn new(app: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::app::set_page(&app, cx);
+        crate::markdown_ready(cx);
         let sidebar = cx.new(|cx| Sidebar::new(app.clone(), false, cx));
         let drawer = cx.new(|cx| Sidebar::new(app.clone(), true, cx));
         let focus = cx.focus_handle();
@@ -93,6 +97,7 @@ impl Shell {
             settings: None,
             learn: None,
             plugin_page: None,
+            guide: None,
             task_panel: None,
             compare: None,
             any_page_panel: false,
@@ -385,6 +390,21 @@ impl Shell {
                 };
                 page.into_any_element()
             }
+            // G5.5: the guide (docs/guide).
+            Route::Guide { page } => {
+                self.board = None;
+                let guide = match &self.guide {
+                    Some(g) => g.clone(),
+                    None => {
+                        let app = self.app.clone();
+                        let g = cx.new(|cx| crate::guide::GuidePage::new(app, page.clone(), cx));
+                        self.guide = Some(g.clone());
+                        g
+                    }
+                };
+                guide.update(cx, |g, cx| g.set_page(page.clone(), cx));
+                guide.into_any_element()
+            }
             other => {
                 self.board = None;
                 self.analytics = None;
@@ -546,7 +566,7 @@ enum LearnView {
     Subject(Entity<crate::learning::subject::SubjectPage>),
 }
 
-/// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
+/// A page later tasks port (settings, plugins' pages, a task's own page… on a fixture's board): its name.
 fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoElement {
     let (title, task): (String, &str) = match route {
         // A fixture's board, with no client to read the settings with.
@@ -558,7 +578,6 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
             "G5",
         ),
         Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
-        Route::Guide { .. } => ("Guide".into(), "G5.5"),
         Route::Host { .. } => ("Host".into(), "G5.1"),
         Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
         Route::Assistant { profile } => (format!("{profile}'s assistant"), "G3"),
@@ -738,6 +757,9 @@ impl Render for Shell {
         }
         if !learn_route {
             self.learn = None;
+        }
+        if !matches!(route, Route::Guide { .. }) {
+            self.guide = None;
         }
         if crate::settings::View::of(&route).is_none() {
             self.settings = None;

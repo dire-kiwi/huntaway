@@ -90,6 +90,8 @@ pub struct TaskBoard {
     pub reminders_popover: Measured,
     pub merge_popover: Measured,
     pub tabs_scroll: gpui::ScrollHandle,
+    /// The narrow layout's swipe between columns under way: how far the finger has gone across, and down.
+    pub swipe: Option<(f32, f32)>,
     pub drop_target: Option<DropTarget>,
     /// The task being dragged.
     pub dragging: Option<String>,
@@ -158,6 +160,7 @@ impl TaskBoard {
             reminders_popover: Measured::default(),
             merge_popover: Measured::default(),
             tabs_scroll: gpui::ScrollHandle::new(),
+            swipe: None,
             drop_target: None,
             dragging: None,
             drop_err: None,
@@ -273,6 +276,57 @@ impl TaskBoard {
                 .copied()
                 .unwrap_or(Status::Todo)
         })
+    }
+
+    /// A touch pan over the narrow layout's column (`NarrowColumns`' scroll snapping): across, it follows the finger,
+    /// and let go a quarter of the way or more (or 60px), the column beside it is picked, as a swipe scrolls the React
+    /// board's columns to the next one. Down, it's the column's own scroll.
+    pub fn swipe_columns(
+        &mut self,
+        e: &gpui::ScrollEvent,
+        statuses: &[Status],
+        shown: Status,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        // A pan over the column's tabs scrolls them (its position is where it started, every step).
+        if e.source != gpui::ScrollSource::Touch || self.tabs_scroll.bounds().contains(&e.position)
+        {
+            return;
+        }
+        let d = e.delta.pixel_delta(px(16.));
+        match e.touch_phase {
+            gpui::TouchPhase::Started => self.swipe = Some((f32::from(d.x), f32::from(d.y))),
+            gpui::TouchPhase::Moved => {
+                // Momentum after the finger lifts isn't a swipe.
+                let Some((x, y)) = self.swipe.as_mut() else {
+                    return;
+                };
+                *x += f32::from(d.x);
+                *y += f32::from(d.y);
+            }
+            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                let Some((x, y)) = self.swipe.take() else {
+                    return;
+                };
+                let (x, y) = (x + f32::from(d.x), y + f32::from(d.y));
+                let at = statuses.iter().position(|s| *s == shown).unwrap_or(0);
+                if e.touch_phase == gpui::TouchPhase::Ended
+                    && x.abs() > y.abs()
+                    && x.abs() >= (width / 4.).min(60.)
+                {
+                    let to = if x < 0. { at + 1 } else { at.wrapping_sub(1) };
+                    if let Some(&s) = statuses.get(to) {
+                        self.pick_column(s, cx);
+                    }
+                }
+                cx.notify();
+                return;
+            }
+        }
+        if self.swipe.is_some_and(|(x, y)| x.abs() > y.abs()) {
+            cx.notify();
+        }
     }
 
     pub fn pick_column(&mut self, s: Status, cx: &mut Context<Self>) {
@@ -817,6 +871,7 @@ impl TaskBoard {
             .map(|&(s, label)| {
                 let (view, task) = (view.clone(), task.clone());
                 MenuItem::new(label)
+                    .status(model::ws(s))
                     .checked(task.status == s && !archived)
                     .on_select(move |_, cx| {
                         if task.status != s || archived {
@@ -836,6 +891,7 @@ impl TaskBoard {
         {
             let (view, id) = (view.clone(), task.id.clone());
             let item = MenuItem::new(label)
+                .status(huntaway_widgets::Status::Done)
                 .checked(task.status == Status::Done && task.resolution == Some(r) && !archived)
                 .on_select(move |_, cx| view.update(cx, |b, cx| b.complete(&id, r, cx)));
             moves.push(if i == 0 { item.divider() } else { item });
@@ -1272,6 +1328,7 @@ impl Render for TaskBoard {
             now: app.now(),
             wide: false,
             narrow,
+            touch: huntaway_widgets::touch(),
             open: route_panel,
             picked: app.picked.clone(),
             progress: model::created_progress(&app.board),
