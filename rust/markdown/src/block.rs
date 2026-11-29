@@ -4,14 +4,14 @@
 //! the whole document at fractional positions, as the browser does: GPUI's own layout rounds every length and
 //! measured size to device pixels, which drifts a long document by pixels from the page it copies.
 
-use std::cell::RefCell;
+use std::cell::{self, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ContentMask, Corners, CursorStyle, Edges, Element, ElementId, GlobalElementId,
-    Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Point, Style, Window, fill,
-    point, px, size,
+    App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Edges, Element, ElementId,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Point,
+    ScrollEvent, Style, Window, fill, point, px, size,
 };
 
 use crate::inline::{self, Geometry, Paragraph, Placed};
@@ -39,8 +39,10 @@ pub struct BoxStyle {
     pub border_color: Option<Hsla>,
     pub radius: f32,
     pub background: Option<Hsla>,
-    /// Content that doesn't fit is cut off at the padding's edge (code too wide for its box).
+    /// Content that doesn't fit is cut off at the padding's edge, and scrolls sideways (`overflow-x: auto`: code too
+    /// wide for its box) by this much.
     pub clip: bool,
+    pub scroll_x: Rc<cell::Cell<f32>>,
 }
 
 #[derive(Debug, Clone)]
@@ -348,12 +350,13 @@ fn paint_node(
             if let Some((m, baseline)) = marker {
                 paint_marker(m, origin, *baseline, window, cx);
             }
+            let scrolled = if style.clip { style.scroll_x.get() } else { 0. };
             let paint_children = |window: &mut Window, cx: &mut App| {
                 for (node, (at, child)) in nodes.iter().zip(children) {
                     paint_node(
                         node,
                         child,
-                        point(origin.x + at.x, origin.y + at.y),
+                        point(origin.x + at.x - scrolled, origin.y + at.y),
                         p,
                         window,
                         cx,
@@ -366,6 +369,33 @@ fn paint_node(
                     point(origin.x + bl, origin.y + bt),
                     size(laid.width - bl - br, laid.height - bt - bb),
                 );
+                // How far it scrolls: its content and the padding after it, less the box.
+                let content = children
+                    .iter()
+                    .map(|(at, c)| at.x - bl + c.width + style.padding[1])
+                    .fold(0f32, f32::max);
+                let max = (content - inner.size.width).max(0.);
+                if max > 0. {
+                    let scroll = style.scroll_x.clone();
+                    let area = snap(inner);
+                    window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Bubble || !area.contains(&e.position) {
+                            return;
+                        }
+                        let d = e.delta.pixel_delta(px(20.));
+                        let dx = if d.x != px(0.) || !e.modifiers.shift {
+                            d.x
+                        } else {
+                            d.y
+                        };
+                        let next = (scroll.get() - dx.as_f32()).clamp(0., max);
+                        if next != scroll.get() {
+                            scroll.set(next);
+                            window.refresh();
+                            cx.stop_propagation();
+                        }
+                    });
+                }
                 window.with_content_mask(
                     Some(ContentMask {
                         bounds: snap(inner),

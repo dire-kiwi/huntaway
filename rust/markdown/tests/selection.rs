@@ -179,3 +179,33 @@ fn a_click_on_a_link_opens_it() {
     send(&mut cx, window, up(p + point(px(40.), px(0.)), 1));
     assert_eq!(opened.borrow().len(), 1);
 }
+
+#[test]
+fn code_wider_than_its_box_scrolls_sideways() {
+    let (mut cx, window, md) = open();
+    let long = format!("```\n{}\n```", "x".repeat(200));
+    cx.update(|cx| md.update(cx, |md, cx| md.set_source(long, cx)));
+    draw(&mut cx, window);
+    let left =
+        |cx: &mut HeadlessAppContext| cx.update(|cx| md.read(cx).block(0).unwrap().0.origin.x);
+    let before = left(&mut cx);
+    let over = at(&mut cx, &md, 0, 20.);
+    let scroll = |dx: f32| {
+        PlatformInput::Scroll(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(point(px(dx), px(0.))),
+            ..Default::default()
+        })
+    };
+    send(&mut cx, window, scroll(-100.));
+    assert_eq!(left(&mut cx), before - px(100.));
+    // Not past its end, nor back past its start.
+    send(&mut cx, window, scroll(-10_000.));
+    let end = left(&mut cx);
+    assert!(
+        end > before - px(1500.) && end < before - px(100.),
+        "{end:?}"
+    );
+    send(&mut cx, window, scroll(10_000.));
+    assert_eq!(left(&mut cx), before);
+}

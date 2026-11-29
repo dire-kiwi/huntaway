@@ -1053,6 +1053,7 @@ impl Build<'_> {
                 radius: 8.,
                 background: Some(bg),
                 clip: true,
+                ..BoxStyle::default()
             },
             marker: None,
             children: vec![text],

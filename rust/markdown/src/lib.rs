@@ -20,9 +20,10 @@
 //! copying and clicking links by mouse events (tests/selection.rs).
 //!
 //! Not done: a selection that runs on from one document into another (a thread's rows: [`Markdown::pos_at`],
-//! [`Markdown::block`] and [`Markdown::select`] are what it needs); scrolling a code block wider than its box sideways
-//! (it is cut off); a task key's title on hover; Mermaid and GuideMarkdown's other fences, which the thread's Markdown
-//! doesn't draw either.
+//! [`Markdown::block`] and [`Markdown::select`] are what it needs); the scrollbar of a code block wider than its box (it
+//! scrolls sideways by wheel or trackpad, but draws no bar, and Chromium's thin bar makes the React one 11px or so
+//! taller); a task key's title on hover; Mermaid and GuideMarkdown's other fences, which the thread's Markdown doesn't
+//! draw either.
 
 use std::borrow::Cow;
 
