@@ -29,6 +29,9 @@
 //
 // The file's `site` ({path: html}) is served on a free port of 127.0.0.1 while the cases run, and "<site>" in a case's
 // `call` or `body` is its address, so the browser's tools can load a page and their screenshots be compared (R7.7).
+// The file's `fake_desktop: true` runs both hosts with test-server.sh's --fake-desktop (the fake Cua Driver, an
+// unlocked screen, a driver release on an unreachable port), and its `setup` ([[method, payload]…]) is called on both
+// hosts (`huntaway rpc`) before the cases, in order: `desktop.setEnabled`, say, so runs get the `desktop` server (R7.8).
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
 
 import { execFileSync } from "node:child_process"
@@ -95,6 +98,15 @@ function startServer(args, env = process.env) {
   const dir = out.match(/^export HUNTAWAY_TEST_DATA_DIR=(.*)$/m)?.[1]
   if (!dir) throw new Error(`test-server.sh ${args.join(" ")} printed no data folder:\n${out}`)
   return readEnv(dir)
+}
+
+/** One RPC on a test server, through `huntaway rpc`. */
+function rpc(host, method, payload) {
+  execFileSync(path.join(root, "apps/server/bin/huntaway"), ["rpc", "--env", host.env, method, JSON.stringify(payload ?? null)], {
+    cwd: root,
+    stdio: ["ignore", "ignore", "inherit"],
+    timeout: PATIENCE,
+  })
 }
 
 function stopServer(host) {
@@ -300,9 +312,12 @@ async function main() {
     try {
       // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
       const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
-      ts = startServer(["--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+      const desktop = file.fake_desktop === true ? ["--fake-desktop"] : []
+      if (file.fake_desktop === true)
+        gh.HUNTAWAY_CUA_DRIVER_RELEASE = JSON.stringify({ version: "0.0.0-none", url: "http://127.0.0.1:1/no-downloads", bytes: 1, sha256: "0".repeat(64) })
+      ts = startServer(["--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(ts)
-      rust = startServer(["--rust", "--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+      rust = startServer(["--rust", "--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(rust)
     } finally {
       stopServer(source)
@@ -310,6 +325,7 @@ async function main() {
     // Once they run: a run a starting server finds with no agent behind it, it ends.
     addRuns(ts.dataDir, file.runs)
     addRuns(rust.dataDir, file.runs)
+    for (const [method, payload] of file.setup ?? []) for (const h of [ts, rust]) rpc(h, method, payload)
     ts.site = rust.site = site?.url ?? null
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }

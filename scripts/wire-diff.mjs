@@ -17,6 +17,8 @@
 //   --only <regex>       only the cases whose name matches
 //   --transport <t>      http, ws or both (default both); a case may name its own (`transports`)
 //   --seed               start the TypeScript server with --seed as well as --demo
+//   --fake-desktop       run both hosts with test-server.sh's --fake-desktop (the fake Cua Driver, an unlocked screen),
+//                        and a Cua Driver release on an unreachable port (HUNTAWAY_CUA_DRIVER_RELEASE), never a real one
 //   --fail-missing       a method the Rust host doesn't answer yet fails the run too (CI's cases are all answered)
 //   --record <file>      also write the TypeScript side's messages, NDJSON, one {case, transport, sent, got, events} a line
 //   --keep               leave the servers this started running
@@ -63,6 +65,8 @@ import { isDeepStrictEqual } from "node:util"
 const root = fileURLToPath(new URL("..", import.meta.url))
 const testServer = path.join(root, "scripts/test-server.sh")
 const PATIENCE = 30_000
+/** The Cua Driver release `--fake-desktop` gives both hosts: nothing answers on port 1. */
+const FAKE_CUA_RELEASE = JSON.stringify({ version: "0.0.0-none", url: "http://127.0.0.1:1/no-downloads", bytes: 1, sha256: "0".repeat(64) })
 
 function usage(message) {
   console.error(`${message} (see --help)`)
@@ -87,6 +91,7 @@ function parseArgs(argv) {
     else if (a === "--transport") o.transport = next()
     else if (a === "--record") o.record = next()
     else if (a === "--seed") o.seed = true
+    else if (a === "--fake-desktop") o.fakeDesktop = true
     else if (a === "--fail-missing") o.failMissing = true
     else if (a === "--keep") o.keep = true
     else if (a === "--quiet") o.quiet = true
@@ -575,9 +580,11 @@ async function main() {
       try {
         // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
         const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
-        ts = startServer(["--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+        if (o.fakeDesktop) gh.HUNTAWAY_CUA_DRIVER_RELEASE = FAKE_CUA_RELEASE
+        const desktop = o.fakeDesktop ? ["--fake-desktop"] : []
+        ts = startServer(["--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
         started.push(ts)
-        rust = startServer(["--rust", "--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
+        rust = startServer(["--rust", "--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
         started.push(rust)
       } finally {
         stopServer(source)

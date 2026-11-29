@@ -295,6 +295,47 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   the pane's pixels are the TS host's, 0 differ). A profile the TS host wrote is the Rust host's: a page's
   `localStorage` mark made through the TS host's pane is the one the Rust host's pane shows on a copy of its folder.
 
+#### As built in R7.8: computer use
+
+`huntaway-machine::desktop` (`rust/machine/src/desktop`) is `apps/server/src/desktop`, `rpc/desktop.rs` its RPC group
+(`Server.desktop`, built in `Server::new` from `HUNTAWAY_CUA_DRIVER`, `HUNTAWAY_CUA_DRIVER_RELEASE`,
+`HUNTAWAY_DESKTOP_LOCKED` and `PATH`), and its tools go on the MCP servers from `main.rs` (`desktop::tools::register`,
+with the gate `serve_when("desktop", …)`: computer use on and a driver found), as the browser's do.
+
+- **The same driver, the same files**: `driver::CuaDriver` finds `HUNTAWAY_CUA_DRIVER`, else the newest
+  `<data>/cua-driver/<version>/cua-driver` (the TS host's installs are the Rust host's), else `cua-driver` on PATH, and
+  runs `<path> mcp` (`process::DriverProcess`: NDJSON JSON-RPC over its stdio, a writer task, the last 4,000
+  characters of stderr, the TS's exit words `exited (N)`, `stopped (SIGKILL)`, `couldn't start (spawn <path> ENOENT)`).
+  One start at a time (a tokio mutex); the idle stop is a task restarted by each call (10 minutes; `DesktopParts.idle`
+  in tests); a stop closes stdin and SIGKILLs after 5 s; `Desktop::shutdown` does that when the server stops. The
+  session's variables (systemd's, a `wayland-N` socket) and the lock (logind, `pgrep` of the lockers, kept 2 s) are
+  asked only where `HUNTAWAY_DESKTOP_LOCKED` isn't given, as the TS does.
+- **The journal** is `desktop_ops`, through `huntaway_store::rows::desktop_op` (`start` finds an `op_id` the task has
+  in the insert's transaction); `boot` is `Events.boot`, so a `running` row of another boot reads `interrupted`.
+  `claims::DesktopClaims` takes a `Clock` (milliseconds; tests give one at 0, as Effect's `TestClock`).
+- **`install::CuaInstall`**: reqwest, the size refused as it passes, SHA-256 over the whole archive, `tar -t` checked
+  for absolute and `..` paths before `tar -x --no-same-owner` into `.install-<v>-<pid>-<ms>/files`, renamed into place,
+  older versions removed, the driver stopped; `settled` waits on a `watch`.
+- **The tools**: the 11 of the `desktop` server with the TS's texts and argument shaping (`pick`, the task's session
+  `huntaway-<key>` where the driver's tool takes `session`, `read`'s `include_screenshot: false` first, `act`'s
+  `observe: {}`, `clipboard`'s `include_text`), the TS's order of checks (off, plan mode and reviewers, a recorded
+  `op_id`, the lock, the claim), results as `forAgent` makes them (`cua::for_agent`, the structured fields as a line of
+  `JSON.stringify`). `cua` has the pure parts of `cua.ts`.
+- **`fake-cua-driver`** is a binary of `huntaway-machine` (packages/testing/bin/fake-cua-driver.ts ported: the same
+  tools, answers, PNGs and knobs), so `cargo test` needs no node. `scripts/test-server.sh --fake-desktop` still runs
+  the TypeScript fake for both hosts, so a wire or MCP diff compares the hosts over one fake.
+- **Not ported**: nothing of the area's behaviour. The idle stop's case runs on a 300 ms idle time and waits for the
+  stop, where the TS case moves a test clock ten minutes (a paused tokio clock would fire the driver's start timeouts
+  while it waits for its pipes); `LaunchFacts`' case (a run launched while computer use is on gets the server and the
+  desktop note) is the runs area's, not here. A failed download's words are reqwest's, not `fetch`'s.
+- **Tests**: `cua.test.ts`'s and the pinned releases beside the code; `desktop.test.ts`'s and `CuaInstall.test.ts`'s
+  in `rust/machine/tests/desktop.rs` (the tools through the dispatcher on the fake driver; an archive made with `tar`
+  and served on 127.0.0.1). Wire: `tests/parity/wire-cases-desktop.json` with `wire-diff.mjs --fake-desktop` (both
+  hosts on the fake, and a driver release on an unreachable port: never GitHub's), status, on and off, check, frames,
+  ops, stop, uninstall and install: 36 same, 0 differ. MCP: `tests/parity/mcp-cases-desktop.json` (`fake_desktop` and
+  a `setup` of `desktop.setEnabled`, both new in `mcp-diff.mjs`): `tools/list`, every tool on the fake, `op_id` run
+  once, plan mode and a reviewer refused, another task holding the desktop: 23 same, 0 differ.
+
 #### As built in R3.1: the run folder and the shim (`huntaway-runs`)
 
 `rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
