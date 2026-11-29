@@ -41,7 +41,7 @@ export const EXPERIMENTS = [
     id: "learning",
     name: "Learning",
     description:
-      "Learn a subject from an agent, a part of a project or anything else: it writes a guide, then quizzes you one question at a time, checking each answer against the code or its sources, until you know the subject. Each subject has its own thread and record of what you were asked and how well you know each objective, so you can stop and carry on later.",
+      "Learn a subject from an agent, a part of a project or anything else: it writes a guide you read on the board, with the real code in editors you can explore and change and your questions about it answered in place, then quizzes you one question at a time, checking each answer against the code or its sources, until you know the subject. Each subject has its own thread and record of what you were asked and how well you know each objective, so you can stop and carry on later.",
   },
 ] as const
 

@@ -22,6 +22,7 @@ import {
   SpacesRpcs,
   SpeechRpcs,
   LearningRpcs,
+  GuideRpcs,
   FanoutRpcs,
   GithubRepoRpcs,
   GitRpcs,
@@ -161,6 +162,7 @@ import { GithubRepoHandlers } from "./rpc/githubRepos.ts"
 import { HostHandlers } from "./rpc/host.ts"
 import { PenHandlers } from "./rpc/pens.ts"
 import { LearningHandlers } from "./rpc/learning.ts"
+import { ReadOnlyGuideHandlers } from "./rpc/learningGuide.ts"
 import { Learning } from "./learning/Learning.ts"
 import { LearningRepo } from "./learning/LearningRepo.ts"
 import { PermissionHandlers } from "./rpc/permissions.ts"
@@ -381,6 +383,8 @@ export const ReadOnlyServed = PublicRpcs.merge(
   SpeechRpcs,
   // HE-127
   LearningRpcs,
+  // HE-137: its guide's reads are unavailable, as the subjects' are.
+  GuideRpcs,
 )
 
 /**
@@ -418,6 +422,7 @@ export const ReadOnlyRpcHandlers = Layer.mergeAll(
   WorkflowHandlers,
   ReadOnlySpeechHandlers,
   LearningHandlers,
+  ReadOnlyGuideHandlers,
   refuseChanges(ReadOnlyServed),
 )
 

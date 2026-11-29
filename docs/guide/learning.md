@@ -1,155 +1,17 @@
 # Learning a project, or anything else
 
 Agents write most of the code in a project, and reading their summaries tells you what changed, not whether you
-understand it. Learning is two skills that fix that, one subject at a time. A subject needn't be a part of a project
-either: "Rocket engines: the turbopump" is learnt the same way, from sources the agent finds and reads
-([A subject that isn't a part of a project](#a-subject-that-isnt-a-part-of-a-project), below).
-
-- **`learning-guide`** has an agent write you a guide to one subject of a project: what it does, how it works, real
-  code, a walkthrough, exercises, and a list of **objectives** (things you can do when you know it). The guide is a
-  Docs document, labelled `learning`.
-- **`learning-quiz`** has an agent question you on that subject, one question at a time, until you know it. It makes
-  each question from the repository as it is, writes the answer down before it asks, and runs the code you write. It
-  keeps a **record**, so you can stop and carry on another day.
+understand it. Learning fixes that, one subject at a time: an agent writes you a **guide** to a subject of a project,
+which you read on the board with the real code in front of you, then **quizzes** you on it until you know it.
 
 A **subject** is sized to be learnt in a few sittings: "Roadbook: the language", "Roadbook: how a chart runs", not
-"Roadbook". A project can have as many subjects as you like, each learnt on its own. Both skills work for Claude Code
-and Codex agents. They are in this repository, in [`skills/`](../../skills/).
+"Roadbook". A project can have as many subjects as you like, each learnt on its own. A subject needn't be a part of a
+project either: "Rocket engines: the turbopump" is learnt the same way, from sources the agent finds and reads
+([A subject that isn't a part of a project](#a-subject-that-isnt-a-part-of-a-project), below).
 
-## The skills on the board
+Learning is an experiment: switch it on in Settings → Experiments (**Learning**).
 
-The board ships both skills: they are **built in** (HE-129), packaged with the server, so there is nothing to add.
-Settings → Skills and MCP lists them under _Built into the board_. They can't be edited there.
-
-- **A subject's learning thread** has both, whatever is switched on.
-- **Other tasks** have them only where they're switched on, as any global skill: the profile's chip under each one in
-  Settings → Skills and MCP turns it on for the profile's projects, and a project can override that in its own
-  settings (_Profile default_, _On_ or _Off_). They are off until you switch them on. To write a guide or be quizzed in
-  a scratch task (below), switch them on for its profile.
-- **A skill of yours with the same name** takes the place of a built-in one: add a global skill (or a skill source)
-  named `learning-quiz` to try a changed version, or a project's own skill of that name for one project.
-
-A board from before HE-129 doesn't have them built in. There, add them from git: Settings → Skills and MCP → Add from
-git, the repository `dire-kiwi/huntaway` (or a local path to a checkout of it on the host), branch `main`, **Subfolder**
-`skills`, then switch them on for the profile with the source's chip. On a board with built-in skills, that source
-isn't needed any more: remove it, or keep it to try the repository's newer versions first (its skills take the
-built-in ones' place).
-
-Both skills use the `docs` server (they publish and read Docs documents), so the profile needs it on too.
-
-Two experiments make the quiz better in a scratch task (Settings → Experiments; a learning thread, below, needs
-neither):
-
-- **Fold finished turns**: keeps the agent's steps closed once a turn has finished. Its steps include writing down
-  the answer before it asks you, so without this you can see the answer by opening them.
-- **Interactive replies (A2UI)**: questions with options come as a choice you click, instead of letters you type.
-
-## Writing a guide
-
-1. **Make a scratch task in the project**: _New task_, pick **Scratch**, and pick the project (or type `in:` and its
-   key). Its agent works in a folder of its own and reads the repository without changing it.
-2. **Ask for the guide**: `/learning-guide Roadbook: the language`, with anything that helps ("I want to review what
-   agents write in it"). On Codex, ask for the skill by name: "use the learning-guide skill on …".
-3. **Answer its one question**: what the guide is for, what you know already, and how deep. Each has a default, so
-   "defaults" is an answer.
-4. **Correct its proposal.** It reads the code, the project's documentation, its tests and the board's tasks that built
-   the subject, then shows you an outline and five to nine objectives. Change them now: what to leave out, what is
-   missing, which objectives matter most. A subject that needs more than nine objectives is split, and it says how.
-5. **Read the guide.** It publishes it in Docs, in the project's folder, and gives you the link. The guide names the
-   commit it was written against. Select text and comment on it in Docs for anything wrong or unclear: the agent
-   publishes a new version of the same document.
-
-The guide's pages: `index` (the subject in a paragraph, a diagram of its parts, the objectives), one page for each
-idea (why it exists, how it works, real code, a worked example, what trips people up, questions to check yourself),
-`walkthrough` (one thing followed end to end), `exercises` (each with the command that says whether it worked) and
-`objectives` (the list the quiz works from, and the final task).
-
-## Being quizzed
-
-1. **Start it** in the same scratch task, or in a new scratch task of the project:
-   `/learning-quiz Roadbook: the language`. It finds the guide, reads its `objectives` page and the record so far, and
-   says where you are. With no guide, it works out objectives from the code and shows them to you first.
-2. **Placement** (the first sitting only): four or five quick questions, to find what you know already.
-3. **The questions.** One at a time, on the objective you are weakest on, each a step harder than the last you got
-   right. The kinds: **Pick** (choose an option), **Find** (where something is, or where a change goes), **Read** (what
-   some code does), **Explain** (why it is so), **Predict** (what happens for given inputs), **Fix** (what is wrong with
-   broken code, and the correction) and **Write** (code that does what is asked). Predict, Fix and Write are the
-   **applied** kinds: the agent checks them by running something.
-4. **Answer** in the message field. Code goes in a fenced block (` ``` `), or in a file in the task's folder if the
-   question names one. After each answer you get the mark (right, partly or wrong), what was missing, and where it is
-   in the code and in the guide.
-
-What you can say instead of an answer:
-
-| You say                            | It                                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **stop**                           | Saves the record and says where you are. Carry on another day with `/learning-quiz` and the subject |
-| **hint**                           | Gives one hint. The answer then counts as hinted, which doesn't make an objective solid             |
-| **I don't know**                   | Counts as wrong, and explains the answer. The question comes back later in another form             |
-| "I think that was right, because…" | Reads the code again, and changes the mark or shows you the line that decides it                    |
-
-## When you know it
-
-Each objective is **new** (not asked yet), **shaky** (asked, not solid) or **solid**: two right answers without a
-hint, of two different kinds, not one straight after the other, and one of them applied if the objective can be. A
-wrong answer makes a solid objective shaky again. When every core objective is solid, the agent gives one larger
-**final task** across them; when that passes, you know the subject, and it sums up what you know and what to learn
-next.
-
-The agent marks each answer, and the rule makes its decisions visible: it says after each answer what an objective
-still needs. The rule's numbers are in one table in the `learning-quiz` skill
-([`skills/learning-quiz/SKILL.md`](../../skills/learning-quiz/SKILL.md), "The rule for knowing a subject"), to be
-tuned as it is used.
-
-## The record
-
-For now the record is the guide's **`record` page** in Docs: the status, each objective with its level and the answers
-that count for it, and every question with what was expected, what you answered, the mark and whether you had a hint.
-The agent reads it at the start of a sitting and publishes it again at the end (and after every five questions). You
-can read it at any time.
-
-The answers the agent wrote down before asking are files in the task's folder (`quiz/`), never in the repository.
-
-## A subject that isn't a part of a project
-
-Anything you'd like to learn that has no repository on the board: rocket engines, a spoken language, a piece of
-maths, how a protocol works. Both skills have a section for it, and the rule, the kinds of question and the record
-are the same. What changes:
-
-- **Sources take the repository's place.** The agent searches for and reads sources in the sitting (textbooks and
-  lecture notes, standards, papers, the documentation of whoever makes the thing), keeps a numbered list of them, and
-  cites the source beside each statement. The guide's first page lists them, with the date they were read, where a
-  project's guide names its commit. It doesn't write from memory: if it can't read the web and you gave it no
-  documents, it says so and asks for sources.
-- **Each answer is established before it's asked**, from a source the agent reads again in that turn, or by working
-  it out: a calculation is run as a small script, not done in its head. A question it can establish neither way isn't
-  asked.
-- **The kinds mean what they can**: Read is a passage, a diagram, a table or some figures; Find is the part or the
-  step where something happens; Predict is what happens, or what the value is, for given inputs; Fix is a faulty
-  statement, calculation or piece of code; Write is a calculation, a derivation, a short design or code. An objective
-  has an applied kind (Predict, Fix, Write) only where an answer can be checked by working it out or running it.
-- **Feedback points to the guide's page and the source**, in the place of a file and a line, and a mark you contest
-  is decided by reading the source again.
-- The guide's document is `learning-<subject>`, in the Docs folder **Learning**.
-
-Where to start one:
-
-- **On the Learn page** (below, with the `learning` experiment): the profile's Learn page, **New subject**, with
-  **No project** chosen. This is the better way: the board keeps the record, and the thread has both skills without
-  switching anything on.
-- **In a scratch task in no project**: _New task_, **Scratch**, no project, then `/learning-guide Rocket engines: the
-  turbopump` and later `/learning-quiz …`, as above. A scratch task in no project is given none of the board's
-  skills, so this works only where the two skills are your agent's own, in its configuration folder.
-
-## On the Learn page
-
-Behind the `learning` experiment (Settings → Experiments), the board runs learning itself: each **subject** (of a
-project, or of no project) has a **learning thread**, off the board's columns, where its agent teaches you and questions you, and the
-board keeps the record (the objectives, every question and answer, and the levels) in its own tables rather than in a
-`record` page. The thread's agent loads that record first in every sitting, has both skills whatever is switched on,
-and the board, not the agent, says when the rule is met.
-
-### The Learn page
+## The Learn page
 
 With the experiment on, each project's row in the sidebar has a **Learn** button (the mortarboard, shown as you point
 at the row, and always on a phone), and the sidebar has **Learn** under the profile's pages, which lists the subjects of
@@ -158,7 +20,7 @@ page lists its subjects, each with:
 
 - its status: **Learning**, **Paused** (you stopped, and the record kept your place) or **Known**;
 - how many of its objectives are **solid**, **shaky** and **new**, as a bar and in words;
-- when you last sat it, and its **Guide** (the Docs document) once it has one;
+- when you last sat it, its **Guide** once it has one, and **Docs** if it refers to a Docs document;
 - **Continue** (or **Open**, once it's known), which opens the subject's page. "A question is waiting" means its
   agent has asked and it's your turn.
 
@@ -170,50 +32,120 @@ page lists its subjects, each with:
 - a **name**: one part of the project, small enough for a few sittings ("Roadbook: the language"), or one subject of
   that size ("Rocket engines: the turbopump", not "Rocket engines");
 - **what it should cover, and what for**, in your own words: what's in, what's out, what you want to be able to do;
-- the **guide**: _Write one first_ (the agent proposes an outline and objectives, you correct them, and it writes and
-  publishes the guide), or _Use an existing guide_, with a link to the Docs document (or its slug);
+- **Docs to work from**: _None_, or _A Docs document_, with a link to a document that already covers the subject (or
+  its slug). The agent reads it first; the guide it writes is still the board's own;
 - two **models** (below): the **thread's model**, which talks with you, and the one for the **guide and questions**.
 
-**Start learning** makes the subject and its thread, starts the thread, and opens the subject's page. A project can
-have as many subjects as you like, and so can a profile of subjects of no project, each learnt on its own: starting,
-pausing or removing one leaves the others as they are.
-
-A subject of no project has its thread in no project (its key is `S-<n>`, numbered with the profile's scratch tasks),
-and it isn't on the profile's board: the profile's Learn page is where it is. Its agent has the two skills, the
-board's `docs` server as every thread has it, and whatever skills and MCP servers **the profile switches on** in
-Settings → Skills and MCP (a search server, say). For the reading, it uses its agent's own web search and fetch, which
-ask you first unless the thread's mode allows them.
+**Start learning** makes the subject and its thread, starts the thread, and opens the subject's page. Starting,
+pausing or removing one subject leaves the others as they are.
 
 ### Two models
 
 A subject can use two models, one for each kind of work:
 
-- The **thread's model** talks with you: it asks the questions, marks your answers and says what was right. A fast
-  model keeps a sitting moving. Left at _Default model_, it is the project's, then the profile's, then the host's, as
-  for any task.
-- The **guide and questions** model reads the code, writes the guide and prepares each question with its answer. The
-  thread hands it that work as a subagent (`learning-builder`) and waits for what it returns, so you see its steps in
-  the thread's folded working and beside the subject, with the agent's other subagents. It gives each question's
-  answer to the board, not to the thread, so what it returns doesn't hold the answers. Left at _Same as the thread_,
-  the thread does all of it itself, as before.
+- The **thread's model** talks with you: it asks the questions, marks your answers, answers what you ask on the guide
+  and says what was right. A fast model keeps a sitting moving. Left at _Default model_, it is the project's, then the
+  profile's, then the host's, as for any task.
+- The **guide and questions** model reads the code, writes and publishes the guide and prepares each question with
+  its answer. The thread hands it that work as a subagent (`learning-builder`) and waits for what it returns, so you
+  see its steps in the thread's folded working and beside the subject, with the agent's other subagents. It gives each
+  question's answer to the board, not to the thread, so what it returns doesn't hold the answers. Left at _Same as the
+  thread_, the thread does all of it itself.
 
 Pick both in **New subject**. Afterwards, the thread's model is beside its message box, as in any thread, and the
 guide and questions model is in the subject's column, under its levels (**Guide and questions**). A change applies
 from the thread's next turn. The second model needs a thread on Claude Code: a subject whose thread runs on Codex or
 an ACP agent isn't offered it, and its thread builds for itself.
 
-### A subject's page
+## A subject's page
 
-The subject's thread, with its **objectives** beside it (on a phone, the thread's **Objectives** tab). Each objective
-shows its level; click it for where it is in the code (for a subject of no project, in the guide and its sources: a
-link opens), what the rule still wants of it ("1 more right answer without a hint, of a kind other than Pick"), and
-every question asked on it, with your answer, the mark and the feedback. The
-final task is listed on its own. **Remove subject** (at the bottom, after asking) deletes the subject, its thread and
-its record; its guide stays in Docs.
+Three things: the **Guide**, the **Thread** where its agent talks to you and quizzes you, and the subject's
+**objectives** beside the thread.
 
-The agent's working (what it reads and runs to prepare a question and to mark your answer) is **folded** in a
-learning thread, always, the turn still running included, so the answer isn't on the page before you give yours. Click
-a "Worked · 4 steps" row to open it.
+When a subject starts, its agent asks what the guide is for and what you know already (each has a default, so
+"defaults" is an answer), reads the code, the project's documentation, its tests and the board's tasks that built the
+subject, then shows you an outline and five to nine objectives in the thread. Change them there: what to leave out,
+what is missing, which matter most. Then it writes the guide and publishes it to the Guide tab.
+
+## The guide
+
+The **Guide** tab is the guide: its pages listed on the left, the one you're reading beside them. A guide usually has
+an `index` (the subject in a paragraph, a diagram of its parts, the objectives), a page for each idea (why it exists,
+how it works, the code, a worked example, what trips people up, questions to check yourself), a walkthrough of one
+thing followed end to end, and exercises.
+
+### The code is in editors
+
+Where a page is about some code, the code is there in an **editor on the real file**: one of the project's repository
+(marked _repository_), or one the agent wrote for an exercise (_exercise_). The lines the page is about are marked.
+
+- **Point at a name** to see what it is. **Ctrl+click** it (or F12) to go to where it's defined: another file opens in
+  the same editor, with **Back** to return. This comes from the language's own **language server**, running on the
+  host in the project, so it knows the whole project, not just the file. The editor's toolbar says which is running.
+- **Change the code** to try something. What the language server makes of it shows as you type (a red underline, with
+  the reason when you point at it). Your change is **your own copy**, kept for the subject: the project's file is
+  never touched. **Reset** drops your copy and shows the file as it is.
+- **Check my work** (the list button, once you have changed a file) asks the agent to run what you wrote and say what
+  it found, under the editor.
+- The corner button makes an editor taller.
+
+The host needs the language server for the file's language. TypeScript and JavaScript work in a project that has
+TypeScript 7 or later installed (or with `typescript-language-server` on the host); Rust needs `rust-analyzer`, Go
+`gopls`, Python `pyright` (or `basedpyright`, or `pylsp`), C and C++ `clangd`. Without one, the editor still shows and
+edits the file, and says "no language server" (point at it for what to install).
+
+### Ask about anything
+
+**Select some text** of a page and choose **Ask about this**: write what you want explained, and send it (Ctrl+Enter).
+Your question goes under that paragraph, with the passage marked, and the subject's agent answers there, from the code.
+You can **Reply** to ask more, **Resolve** a question to fold it away, or delete it. In an editor, the question button
+asks about the lines you selected. **Ask about this page**, at its end, asks about the page as a whole.
+
+The agent that answers is the one that wrote the guide and is quizzing you. If your question shows that the guide was
+unclear or wrong, it changes the page too.
+
+Under a "Check yourself" question, **Show the answer** opens the answer when you have thought about it.
+
+## A subject that isn't a part of a project
+
+Anything you'd like to learn that has no repository on the board: rocket engines, a spoken language, a piece of
+maths, how a protocol works. Make it on the profile's Learn page: **New subject**, with **No project** chosen. Both
+skills have a section for it, and the guide, the rule, the kinds of question and the record are the same. What
+changes:
+
+- **Sources take the repository's place.** The agent searches for and reads sources in the sitting (textbooks and
+  lecture notes, standards, papers, the documentation of whoever makes the thing), keeps a numbered list of them, and
+  cites the source beside each statement. The guide's first page lists them, with the date they were read, where a
+  project's guide names its commit. It doesn't write from memory: if it can't read the web and you gave it no
+  documents, it says so and asks for sources.
+- **The guide's editors are on files the agent wrote**: a script that works an example's numbers out, an exercise's
+  starter. There is no repository's file to show. A page without code has none.
+- **Each answer is established before it's asked**, from a source the agent reads again in that turn, or by working
+  it out: a calculation is run as a small script, not done in its head. A question it can establish neither way isn't
+  asked.
+- **The kinds mean what they can**: Read is a passage, a diagram, a table or some figures; Find is the part or the
+  step where something happens; Predict is what happens, or what the value is, for given inputs; Fix is a faulty
+  statement, calculation or piece of code; Write is a calculation, a derivation, a short design or code. An objective
+  has an applied kind (Predict, Fix, Write) only where an answer can be checked by working it out or running it.
+- **Feedback points to the guide's page and the source**, in the place of a file and a line, and a mark you contest
+  is decided by reading the source again.
+
+Its thread is in no project (its key is `S-<n>`, numbered with the profile's scratch tasks), and it isn't on the
+profile's board: the profile's Learn page is where it is. Its agent has the two skills, and whatever skills and MCP
+servers **the profile switches on** in Settings → Skills and MCP (a search server, say). For the reading, it uses its
+agent's own web search and fetch, which ask you first unless the thread's mode allows them.
+
+## The quiz
+
+The **Thread** tab. The agent questions you one at a time, on the objective you are weakest on, each a step harder
+than the last you got right. It makes each question from the repository as it is, establishes the answer before it
+asks, and runs the code you write.
+
+The kinds: **Pick** (choose an option), **Find** (where something is, or where a change goes), **Read** (what some
+code does), **Explain** (why it is so), **Predict** (what happens for given inputs), **Fix** (what is wrong with broken
+code, and the correction) and **Write** (code that does what is asked). Predict, Fix and Write are the **applied**
+kinds: the agent checks them by running something. The first sitting starts with four or five quick questions, to find
+what you know already.
 
 ### The question card
 
@@ -232,10 +164,51 @@ marks what you wrote, and the card shows "answered in the thread". A card the co
 answered.
 
 Once marked, the card shows the mark (correct, partly right, wrong), the feedback, and under **The answer it
-expected** the answer the agent wrote down before asking, which the page is never sent before the mark.
+expected** the answer the agent established before asking, which the page is never sent before the mark.
 
-Stopping is saying so in the thread ("stop"): the agent pauses the subject, and Continue on the Learn page carries on
-where you were. `/new` in the thread starts a fresh conversation on the same subject, and loses nothing.
+Asking about the guide while a question waits doesn't answer it: the agent answers on the guide, and the question's
+card opens again in the thread.
+
+What you can say in the thread instead of an answer:
+
+| You say                            | It                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| **stop**                           | Pauses the subject and says where you are. Continue on the Learn page carries on |
+| "I think that was right, because…" | Reads the code again, and changes the mark or shows you the line that decides it |
+
+`/new` in the thread starts a fresh conversation on the same subject, and loses nothing: the board keeps the record.
+
+The agent's working (what it reads and runs to prepare a question and to mark your answer) is **folded** in a
+learning thread, always, the turn still running included, so the answer isn't on the page before you give yours. Click
+a "Worked · 4 steps" row to open it.
+
+## The objectives, and knowing a subject
+
+Beside the thread (on a phone, the thread's **Objectives** tab): each objective with its level. Click one for where it
+is in the code (for a subject of no project, in the guide and its sources: a link opens), what the rule still wants of it ("1 more right answer without a hint, of a kind other than Pick"), and
+every question asked on it, with your answer, the mark and the feedback. The final task is listed on its own.
+
+Each objective is **new** (not asked yet), **shaky** (asked, not solid) or **solid**: two right answers without a
+hint, of two different kinds, not one straight after the other, and one of them applied if the objective can be. A
+wrong answer makes a solid objective shaky again. When every core objective is solid, the agent gives one larger
+**final task** across them; when that passes, you know the subject, and it sums up what you know and what to learn
+next.
+
+The agent marks each answer, and the board, not the agent, says when the rule is met.
+
+**Remove subject** (at the bottom of the objectives, after asking) deletes the subject, its thread, its guide and its
+record.
+
+## The skills
+
+The agent works by two skills the board ships, **`learning-guide`** and **`learning-quiz`** (they are in this
+repository, in [`skills/`](../../skills/)). They are **built in**: Settings → Skills and MCP lists them under _Built
+into the board_, and a subject's learning thread has both whatever is switched on. A skill of yours with the same
+name takes the place of a built-in one: add a global skill (or a skill source) named `learning-quiz` to try a changed
+version, or a project's own skill of that name for one project.
+
+Both work only in a subject's thread, where the board keeps the guide and the record: in another task they say to
+start the subject on the Learn page.
 
 On the phone app a question shows as its text in the thread, with Hint and I don't know as choices and a box for your
-answer: the card itself comes to the phone later.
+answer; the guide isn't on the phone yet.

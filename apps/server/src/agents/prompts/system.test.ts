@@ -5,7 +5,7 @@ import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { SetBrief, SetMember } from "../../prompts/setNote.ts"
 import { githubNote } from "../../prompts/github.ts"
 import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
-import { LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, QuizPrepare } from "../../mcp/tools/learning.ts"
+import { GuideAnswer, GuidePublish, LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, QuizPrepare } from "../../mcp/tools/learning.ts"
 import type { PromptContext, PromptProject, PromptTask } from "./context.ts"
 import { systemPromptGoldens } from "./fixtures/systemPrompts.ts"
 import { basePrompt, systemPrompt } from "./system.ts"
@@ -453,8 +453,13 @@ describe("systemPrompt", () => {
     const own = base(learning)
     assert.isTrue(own.includes('learning thread, WEB-12 (id t1). The subject is "Roadbook: the language" of project Web (key WEB, id pr'), own)
     assert.isTrue(own.includes("start every sitting by calling `learning_get`, before anything else"), own)
-    assert.isTrue(own.includes("`learning-guide`") && own.includes("`learning-quiz`") && own.includes("board mode"), own)
-    for (const tool of [LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, LearningFinish]) assert.include(own, `- \`${tool.name}\`:`)
+    assert.isTrue(own.includes("`learning-guide`") && own.includes("`learning-quiz`") && own.includes("The board keeps the guide and the record"), own)
+    for (const tool of [LearningGet, LearningSet, GuidePublish, GuideAnswer, QuizAsk, QuizHint, QuizMark, LearningFinish]) {
+      assert.include(own, `- \`${tool.name}\`:`)
+    }
+    // HE-137: its guide is the board's, written in its folder and published; a question on it is answered under its passage.
+    assert.isTrue(own.includes("`guide/` in your folder") && own.includes("Don't publish a guide as a Docs document"), own)
+    assert.include(own, "A question on the guide comes as the user's message too")
     assert.include(own, "You don't change the project")
     assert.include(own, "create it with `create_task`")
     assert.notInclude(own, "In review")
@@ -505,7 +510,10 @@ describe("systemPrompt", () => {
     const builder = learningBuilder("claude-opus-5-5")
     assert.strictEqual(builder.model, "claude-opus-5-5")
     for (const tool of BUILDER_KEPT_FROM) assert.include(builder.prompt, `\`${tool}\``)
-    assert.deepStrictEqual(BUILDER_KEPT_FROM, [QuizAsk.name, QuizHint.name, QuizMark.name, LearningFinish.name, "request_user_input"])
+    assert.deepStrictEqual(BUILDER_KEPT_FROM, [QuizAsk.name, QuizHint.name, QuizMark.name, LearningFinish.name, GuideAnswer.name, "request_user_input"])
+    // HE-137: it writes and publishes the guide on the board; answering a question on it is the thread's.
+    assert.include(builder.prompt, `publish them with \`${GuidePublish.name}\``)
+    assert.include(own, `answer it yourself, with \`${GuideAnswer.name}\``)
     assert.include(builder.prompt, `\`${LearningSet.name}\``)
     // It hands each question to the board, and is told its answers aren't to be in what it returns.
     assert.include(builder.prompt, `hand each question to the board with \`${QuizPrepare.name}\``)

@@ -11,13 +11,13 @@ import { experimentsAtom, hostHasExperiment, query, type HostProject as Project 
 import { ProfileId, ProjectId, type LearningSubject } from "@huntaway/contracts"
 import { Atom } from "effect/reactivity"
 import { clsx } from "clsx"
-import { BookOpen, GraduationCap, Loader2, Plus } from "lucide-react"
+import { BookOpen, FileText, GraduationCap, Loader2, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useBoard } from "../../state/board"
 import { navigate } from "../../state/route"
 import { useProfileName, useProject } from "../boardHelpers"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, RunningDot } from "../ui"
-import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID } from "./learning"
+import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID, subjectRoute } from "./learning"
 import { NewSubjectModal } from "./NewSubject"
 
 /** `/p/<project>/learn`: the project's subjects. */
@@ -231,18 +231,17 @@ function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; 
   const thread = useBoard((s) => (subject.task_id ? s.tasks[subject.task_id] : undefined))
   const profile = useProfileName({ host_id: host, profile_id: subject.profile_id })
   const status = STATUS_SAID[subject.status]
-  // Its page: its project's, or (HE-135) its profile's for a subject of no project.
-  const open = () =>
-    subject.project_id !== null
-      ? navigate({ name: "learn", projectId: subject.project_id, subject: subject.id })
-      : profile !== undefined && navigate({ name: "profileLearn", profile, subject: subject.id })
+  // Its page: its project's, or (HE-135) its profile's for a subject of no project; with `guide`, on its guide (HE-137).
+  const open = (guide?: string) => {
+    if (subject.project_id !== null || profile !== undefined) navigate(subjectRoute({ projectId: subject.project_id ?? undefined, profile }, subject.id, guide))
+  }
   const asks = thread?.status === "needs_attention"
   return (
     <li className="rounded-xl border border-line bg-panel/60 p-4 narrow:p-3" aria-label={subject.name}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <button className="min-w-0 truncate text-left text-[14px] font-semibold text-fg hover:underline" onClick={open}>
+            <button className="min-w-0 truncate text-left text-[14px] font-semibold text-fg hover:underline" onClick={() => open()}>
               {subject.name}
             </button>
             <span className={clsx("rounded px-1.5 py-0.5 text-[11px]", status.className)}>{status.text}</span>
@@ -252,7 +251,7 @@ function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; 
           {withProject && <div className="mt-0.5 text-[12px] text-faint">{subject.project_id === null ? "No project" : project?.name}</div>}
           {subject.scope && <div className="mt-1 line-clamp-2 text-[12.5px] text-muted">{subject.scope}</div>}
         </div>
-        <Button size="sm" variant={asks ? "primary" : "secondary"} onClick={open}>
+        <Button size="sm" variant={asks ? "primary" : "secondary"} onClick={() => open()}>
           {subject.status === "known" ? "Open" : "Continue"}
         </Button>
       </div>
@@ -268,14 +267,23 @@ function SubjectRow({ subject, host, withProject }: { subject: LearningSubject; 
             "Not sat yet"
           )}
         </span>
-        {subject.guide ? (
-          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}>
+        {subject.guide_at ? (
+          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => open("")}>
             <BookOpen size={12} /> Guide
           </button>
         ) : (
           <span className="flex items-center gap-1 text-faint">
             <BookOpen size={12} /> No guide yet
           </span>
+        )}
+        {subject.guide && (
+          <button
+            className="flex items-center gap-1 text-faint hover:text-accent hover:underline"
+            title="The Docs document it refers to"
+            onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}
+          >
+            <FileText size={12} /> Docs
+          </button>
         )}
       </div>
     </li>

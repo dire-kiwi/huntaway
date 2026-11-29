@@ -1,8 +1,9 @@
-// HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and either an
-// existing guide (a Docs document) or "write one first". `learning.create` makes the subject and its thread and starts
-// it; the subject's page opens on it. HE-135: from a profile's Learn page it can be of no project ("rocket engines"),
-// which is what the page offers first: a project's own subjects are made from its page more often. HE-134: and its two
-// models, the thread's own and the one its guide and questions are built on.
+// HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and what its
+// agent writes its guide from: the code (or its sources) alone, or a Docs document too (HE-137: the guide itself is the
+// board's). `learning.create` makes the subject and its thread and starts it; the subject's page opens on it. HE-135:
+// from a profile's Learn page it can be of no project ("rocket engines"), which is what the page offers first: a
+// project's own subjects are made from its page more often. HE-134: and its two models, the thread's own and the one
+// its guide and questions are built on.
 import type { HostProfile as Profile, HostProject as Project } from "@huntaway/client"
 import { ProfileId, ProjectId } from "@huntaway/contracts"
 import { clsx } from "clsx"
@@ -145,17 +146,17 @@ export function NewSubjectModal({
         </Field>
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-muted">Guide</span>
-            <Help label="Guide">
-              The documentation the quiz points you to when you miss something: what it does, how it works, real code (for a project&apos;s subject) or worked
-              examples from its sources, and the objectives. Without one, the agent writes it first and publishes it in Docs. With one, give its link or its
-              slug.
+            <span className="text-xs font-medium text-muted">Docs to work from</span>
+            <Help label="Docs to work from">
+              The agent writes the subject&apos;s guide and publishes it on the subject&apos;s page: what it does, how it works, the real files in editors (for
+              a project&apos;s subject) or worked examples from its sources, and the objectives. If a Docs document already covers the subject, give its link or
+              its slug: the agent reads it first and works from it.
             </Help>
           </div>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Guide">
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Docs to work from">
             {[
-              { on: false, label: "Write one first" },
-              { on: true, label: "Use an existing guide" },
+              { on: false, label: "None" },
+              { on: true, label: "A Docs document" },
             ].map((o) => (
               <button
                 key={o.label}
@@ -174,7 +175,7 @@ export function NewSubjectModal({
           </div>
           {existing && (
             <Input
-              aria-label="The guide's link or slug"
+              aria-label="The document's link or slug"
               value={guide}
               onChange={(e) => setGuide(e.target.value)}
               placeholder="A link to the document, or its slug"

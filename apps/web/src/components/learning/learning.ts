@@ -4,8 +4,23 @@ import type { Level, LevelCounts, ObjectiveNeeds, SubjectStatus } from "@huntawa
 import type { Route } from "../../router"
 import { KIND_LABEL } from "../task/thread/QuizCard"
 
-/** A subject's guide, a document of the docs plugin's: its page on the board. */
+/** A Docs document a subject refers to (the docs plugin's): its page on the board. */
 export const guideRoute = (profileId: string, slug: string): Route => ({ name: "plugin", plugin: "docs", path: `${profileId}/d/${slug}` })
+
+/**
+ * A subject's page: its project's, or (HE-135) its profile's for a subject of no project. HE-137: with `guide`, on its
+ * Guide tab at that page of the guide ("" for its first).
+ */
+export const subjectRoute = (
+  at: { readonly projectId?: string | undefined; readonly profile?: string | undefined },
+  subject: string,
+  guide?: string,
+): Route => {
+  const on = guide === undefined ? {} : { guide }
+  return at.projectId !== undefined
+    ? { name: "learn", projectId: at.projectId, subject, ...on }
+    : { name: "profileLearn", profile: at.profile ?? "", subject, ...on }
+}
 
 /** A Docs document's slug: as given, or out of a link to one of its pages (`…/docs/<profile>/d/<slug>/…`). */
 export function guideSlug(text: string): string {

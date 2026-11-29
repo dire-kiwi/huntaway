@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { brotliCompress, constants, gzip } from "node:zlib"
 import tailwindcss from "@tailwindcss/vite"
@@ -52,9 +53,14 @@ async function writeVariants(file: string): Promise<void> {
   if (gzipped.length <= raw.length * 0.9 && gzipped.length !== br.length) await writeFile(`${file}.gz`, gzipped)
 }
 
+// HE-137: Monaco's own client for language servers. The package exports it only from its whole-editor entry (every
+// language and its workers with it), so the guide's editors import the module itself, by this name.
+const monacoLspClient = fileURLToPath(new URL("./node_modules/monaco-editor/esm/external/monaco-lsp-client/out/index.js", import.meta.url))
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), precompress()],
   base: "/",
+  resolve: { alias: { "monaco-lsp-client": monacoLspClient } },
   worker: { format: "es" },
   server: {
     proxy: {

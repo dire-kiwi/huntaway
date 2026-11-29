@@ -28,6 +28,9 @@ export * from "./ids.ts"
 export * from "./link.ts"
 // HE-127: learning subjects.
 export * from "./learning.ts"
+// HE-137: a subject's guide on the board: its pages, the files its editors show, the questions asked on it.
+export * from "./learningGuide.ts"
+export * from "./rpc/learningGuide.ts"
 export * from "./rpc/learning.ts"
 export * from "./pen.ts"
 // HE-34: plugins.

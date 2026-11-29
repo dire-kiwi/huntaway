@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect"
 import { Tool } from "effect/ai"
 import { Mark, QuestionKind } from "@huntaway/contracts"
+import { Guide } from "../../learning/Guide.ts"
+import { GUIDE_DIR } from "../../learning/guideText.ts"
 import { MAX_PICK_OPTIONS, Quiz, quizMessage } from "../../learning/Quiz.ts"
 import { RunRepo } from "../../runs/RunRepo.ts"
 import { ForPlanning, LearningOnly, Rerunnable, ToolError } from "../tool.ts"
@@ -10,8 +12,9 @@ import { threadTool } from "./common.ts"
 // `quiz_hint`, `quiz_mark`, `learning_finish` and HE-134's `quiz_prepare` (the builder's, for a question the thread then
 // asks by its id), offered only to learning threads (`LearningOnly`) and acting on that thread's
 // subject; and `learning_set`, which any task of a subject's project may call (or, for a subject of no project, any of
-// its profile's tasks in none: HE-135), naming the subject, so a guide written in an ordinary task registers its
-// objectives. What each does is `learning/Quiz.ts`'s.
+// its profile's tasks in none: HE-135), naming the subject, so a task that isn't the subject's thread registers its
+// objectives. What each does is `learning/Quiz.ts`'s. HE-137: `guide_publish` and `guide_answer`, for the subject's
+// guide on the board (`learning/Guide.ts`), a learning thread's too.
 
 const ObjectiveRef = Schema.String.annotate({ description: "An objective's id: O1, O2…" })
 
@@ -40,8 +43,9 @@ const Objective = Schema.Struct({
 export const LearningGet = Tool.make("learning_get", {
   description:
     "For a learning subject's thread: the subject, its objectives with their levels (new, shaky, solid) and what each still needs, the last " +
-    "questions with what you expected and the marks, the open question if one is, and what the rule still wants before the subject is known. " +
-    "Call it at the start of a sitting.",
+    "questions with what you expected and the marks, the open question if one is, what the rule still wants before the subject is known, " +
+    "its guide's pages, and the questions the user asked on the guide that still wait for your answer (guide_questions: answer each with " +
+    "guide_answer). Call it at the start of a sitting.",
   success: Schema.Unknown,
 })
   .annotate(Rerunnable, true)
@@ -50,14 +54,18 @@ export const LearningGet = Tool.make("learning_get", {
 
 export const LearningSet = Tool.make("learning_set", {
   description:
-    "Register or change a learning subject's objectives, its guide (a Docs document's slug) and the commit they were read at. In the " +
+    "Register or change a learning subject's objectives, a Docs document it refers to (its slug) and the commit they were read at. In the " +
     "subject's own thread it's that subject; from any other task of the project, name it (as on the project's Learn page), and from a " +
     "task in no project, a subject of no project (as on the profile's Learn page). An objective " +
     "given with an id that exists is changed (only the fields given); one without, or with a new id, is added. Objectives aren't deleted: " +
     "retire one. Only while the learning experiment is on.",
   parameters: Schema.Struct({
     subject: Schema.optionalKey(Schema.String.annotate({ description: "The subject's name; defaults to the thread's own subject" })),
-    guide: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The guide's Docs document (its slug)" })),
+    guide: Schema.optionalKey(
+      Schema.NullOr(Schema.String).annotate({
+        description: "A Docs document the subject refers to (its slug). Its guide itself is published with guide_publish",
+      }),
+    ),
     commit: Schema.optionalKey(Schema.NullOr(Schema.String).annotate({ description: "The commit the objectives were read at (a subject of a project's)" })),
     objectives: Schema.optionalKey(Schema.Array(Objective).annotate({ description: "Objectives to add or change" })),
   }),
@@ -165,6 +173,49 @@ export const LearningFinish = Tool.make("learning_finish", {
   .annotate(ForPlanning, true)
   .annotate(LearningOnly, true)
 
+export const GuidePublish = Tool.make("guide_publish", {
+  description:
+    `For a learning subject's thread: publish the subject's guide to the board, where the user reads it on the subject's page. Write each ` +
+    `page as a Markdown file in ${GUIDE_DIR}/ in your folder first (${GUIDE_DIR}/index.md, ${GUIDE_DIR}/how-it-runs.md…: its title is its first ` +
+    "# heading), then call this. It reads the folder, checks every page, and makes them the guide: every page is replaced, so " +
+    "call it again after any change. A page is ordinary Markdown (GFM, Mermaid in ```mermaid fences), plus two fences of the board's: " +
+    "```editor repo:<path> lines=12-30 is a code editor on a file of the project's repository (or work:<path>, a file in your folder, " +
+    "such as an exercise's starter), with the language server's hovers and definitions, which the user may edit (their copy is kept " +
+    'apart: the file isn\'t changed); it also takes height=<lines>, title="…" and readonly. ```answer holds an answer kept folded ' +
+    "until the user opens it. It refuses, saying what to fix, when a page can't be read, an editor's file isn't there or its lines " +
+    "aren't in it; warnings are published all the same. A question the user asked on a page that is no longer in the guide is " +
+    "moved to the page that has its passage now, else to the first page (questions_moved says which).",
+  parameters: Schema.Struct({
+    pages: Schema.optionalKey(
+      Schema.Array(Schema.String).annotate({
+        description: `The pages in reading order, by their files' names without .md (index, how-it-runs…). Left out: every page in ${GUIDE_DIR}/, index first, then by name`,
+      }),
+    ),
+  }),
+  success: Schema.Unknown,
+})
+  .annotate(ForPlanning, true)
+  .annotate(LearningOnly, true)
+
+export const GuideAnswer = Tool.make("guide_answer", {
+  description:
+    "For a learning subject's thread: answer a question the user asked on a passage of the guide ('A question on the guide, C3, …'). " +
+    "Your answer shows under that passage, so write it for someone reading the guide there: explain the passage from the code " +
+    "(read it first), with path:line where it helps. Don't answer in a message instead. If a quiz question was waiting for an answer, " +
+    "its card is opened again: end your turn without its answer.",
+  parameters: Schema.Struct({
+    comment: Schema.String.annotate({ description: "The question's id: C3" }),
+    answer: Schema.String.annotate({ description: "The answer, as the user reads it under the passage (Markdown)" }),
+  }),
+  success: Schema.Unknown,
+})
+  .annotate(ForPlanning, true)
+  .annotate(LearningOnly, true)
+
+/** What `guide_answer` tells the agent when a quiz question's card was opened again. */
+export const QUIZ_REOPENED = (question: string) =>
+  `${question} was waiting for the user's answer: its card is open again under this. End your turn now, without its answer or a hint to it.`
+
 /** What `quiz_hint` tells the agent. */
 export const QUIZ_HINTED =
   "The user is shown the question's card again, with your hint. End your turn now, without the answer; their answer comes as their next message."
@@ -182,9 +233,24 @@ const told = <A, R>(self: Effect.Effect<A, Parameters<typeof quizMessage>[0], R>
 /** The learning tools' handlers. */
 export const learningTools = Effect.gen(function* () {
   const quiz = yield* Quiz
+  const guide = yield* Guide
   const runs = yield* RunRepo
 
-  const learningGet = threadTool(LearningGet, (_params, caller) => told(quiz.brief(caller.task)))
+  const learningGet = threadTool(LearningGet, (_params, caller) =>
+    told(Effect.all([quiz.brief(caller.task), guide.brief(caller.task)], { concurrency: 1 })).pipe(Effect.map(([record, pages]) => ({ ...record, ...pages }))),
+  )
+  const guidePublish = threadTool(GuidePublish, (params, caller) => told(guide.publish(caller.task, params)))
+  const guideAnswer = threadTool(GuideAnswer, (params, caller) =>
+    Effect.gen(function* () {
+      const answered = yield* told(guide.answer(caller.task, params))
+      // The message that asked moved the conversation past an open question's card: it's opened again, and the run
+      // ends waiting on it, as after quiz_ask.
+      const again = yield* told(quiz.reopen(caller.task, caller.call_id))
+      if (again === null) return answered
+      yield* runs.update(caller.run.id, { attention: again.attention })
+      return { ...answered, quiz: QUIZ_REOPENED(again.id) }
+    }),
+  )
   const learningSet = threadTool(LearningSet, (params, caller) => told(quiz.set(caller.task, params)))
   const quizAsk = threadTool(QuizAsk, (params, caller) =>
     Effect.gen(function* () {
@@ -208,5 +274,5 @@ export const learningTools = Effect.gen(function* () {
   const quizMark = threadTool(QuizMark, (params, caller) => told(quiz.mark(caller.task, params)))
   const learningFinish = threadTool(LearningFinish, (params, caller) => told(quiz.finish(caller.task, params)))
 
-  return { learningGet, learningSet, quizAsk, quizPrepare, quizHint, quizMark, learningFinish }
+  return { learningGet, learningSet, quizAsk, quizPrepare, quizHint, quizMark, learningFinish, guidePublish, guideAnswer }
 })

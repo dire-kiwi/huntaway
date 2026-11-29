@@ -8,6 +8,7 @@ import { nowTimestamp } from "../platform/columns.ts"
 import { MAX_OPTIONS, QUESTION_ID, Questions } from "../permissions/Questions.ts"
 import { HostSettings } from "../settings/HostSettings.ts"
 import { legacyId } from "../threads/model.ts"
+import { ThreadReaders } from "../threads/ThreadReaders.ts"
 import { Threads } from "../threads/Threads.ts"
 import { ThreadStore } from "../threads/ThreadStore.ts"
 import { decide, RULE } from "./decide.ts"
@@ -15,7 +16,7 @@ import type { SubjectDecision } from "./decide.ts"
 import { LEARNING_OFF } from "./Learning.ts"
 import { LearningRepo } from "./LearningRepo.ts"
 import type { ObjectiveColumns, PreparedQuestion, StoredObjective, StoredSubject } from "./LearningRepo.ts"
-import { answeredText, HINTED_CARD, MARKED_CARD, unansweredCard } from "./text.ts"
+import { answeredText, HINTED_CARD, MARKED_CARD, REASKED_CARD, unansweredCard } from "./text.ts"
 
 // What the board's learning tools do (HE-128, docs/plan/16-learning.md, "The board tools"): `learning_get` (`brief`),
 // `learning_set` (`set`), `quiz_ask` (`ask`), `quiz_mark` (`mark`), `learning_finish` (`finish`) and HE-134's
@@ -32,7 +33,7 @@ const refuse = (message: string) => Effect.fail(new QuizRefused({ message }))
 /** What the quiz tools tell an agent that isn't in a learning thread. */
 export const NOT_A_LEARNING_THREAD = (tool: string) =>
   `${tool} is for a learning subject's own thread (made from a Learn page), and this task isn't one. ` +
-  "To register a guide's objectives from another task, use learning_set with the subject's name."
+  "To register a subject's objectives from another task, use learning_set with the subject's name."
 
 /** How many of the last questions `learning_get` gives. */
 export const LAST_QUESTIONS = 10
@@ -40,8 +41,8 @@ export const LAST_QUESTIONS = 10
 /** The most options a Pick question can have: the card's question has the hint and "I don't know" after them. */
 export const MAX_PICK_OPTIONS = MAX_OPTIONS - 2
 
-/** `O3` (or `o3`, `3`) as its number; null for anything else. So `Q3`, and a prepared question's `P3`. */
-export const numberOf = (letter: "O" | "Q" | "P", ref: string): number | null => {
+/** `O3` (or `o3`, `3`) as its number; null for anything else. So `Q3`, a prepared question's `P3`, and `C3`, a question on the guide (HE-137). */
+export const numberOf = (letter: "O" | "Q" | "P" | "C", ref: string): number | null => {
   const m = new RegExp(`^${letter}?(\\d+)$`, "i").exec(ref.trim())
   const n = m?.[1] === undefined ? Number.NaN : Number.parseInt(m[1], 10)
   return Number.isSafeInteger(n) && n > 0 ? n : null
@@ -247,6 +248,13 @@ export interface QuizShape {
     callId: string,
     input: HintInput,
   ) => Effect.Effect<{ readonly id: string; readonly attention: string }, QuizRefused | Unavailable>
+  /**
+   * HE-137: after the agent's turn took in a message that was no answer (a question on the guide, answered with
+   * `guide_answer`), the open question's card can't be answered any more (the conversation moved on): it's opened
+   * again, as it was (its hint with it). Its `Q<n>` and the card's text for the run's attention; null when no question
+   * waits for an answer.
+   */
+  readonly reopen: (thread: Task, callId: string) => Effect.Effect<{ readonly id: string; readonly attention: string } | null, Unavailable>
   /** `quiz_mark`: marks the open question (or the one named, contested); the levels now. */
   readonly mark: (thread: Task, input: MarkInput) => Effect.Effect<Readonly<Record<string, unknown>>, QuizRefused | Unavailable>
   /** `learning_finish`: the subject known (refused while the rule says it isn't), or, `paused`, the sitting ended. */
@@ -263,6 +271,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
       const settings = yield* HostSettings
       const threads = yield* Threads
       const store = yield* ThreadStore
+      const readers = yield* ThreadReaders
       const questions = yield* Questions
       const random = yield* SecureRandom.SecureRandom
       const uuid = random.uuidV4().pipe(Effect.orDie)
@@ -346,6 +355,33 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
         return { id: qid(open), attention: attentionOf(open) }
       })
 
+      const reopen = Effect.fn("Quiz.reopen")(function* (thread: Task, callId: string) {
+        yield* on
+        const subject = thread.task_type === "learning" ? yield* repo.ofThread(thread.id) : null
+        if (subject === null) return null
+        const j = yield* judge(subject)
+        const open = j.questions.find(isOpen)
+        if (open === undefined || open.answer !== null) return null
+        const stored = open.request_id === null ? null : yield* store.request(thread.id, open.request_id)
+        const answerable =
+          stored !== null && stored.request.resolution === undefined && (stored.write_no === null || !(yield* readers.movedOn(thread.id, stored.write_no)))
+        if (answerable) return { id: qid(open), attention: attentionOf(open) }
+        const hint = stored === null ? undefined : quizCardOf(stored.request)?.hint
+        yield* closeCard(subject.task_id, open, REASKED_CARD)
+        const objectives = open.objectives.flatMap((id) => {
+          const o = j.objectives.find((x) => x.id === id)
+          return o === undefined ? [] : [oid(o)]
+        })
+        const requestId = yield* openCard(thread.id, callId, open, objectives, hint)
+        yield* db.tx(
+          Effect.gen(function* () {
+            yield* repo.updateQuestion(open.id, { request_id: requestId })
+            yield* changed(subject)
+          }),
+        )
+        return { id: qid(open), attention: attentionOf(open) }
+      })
+
       const brief = Effect.fn("Quiz.brief")(function* (thread: Task) {
         const j = yield* judge(yield* subjectOf(thread, "learning_get"))
         const s = j.subject
@@ -413,7 +449,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
           return yield* refuse(
             (project === null ? `The profile has no subject of no project named "${name}"` : `The project has no subject named "${name}"`) +
               (all.length === 0 ? "" : ` (it has ${all.join(", ")})`) +
-              `. Subjects are made from ${project === null ? "the profile's" : "the project's"} Learn page (New subject); leave the objectives on the guide's objectives page, and the subject's thread registers them.`,
+              `. Subjects are made from ${project === null ? "the profile's" : "the project's"} Learn page (New subject), which starts the subject's own thread: its agent registers them there.`,
           )
         }
         return found
@@ -723,7 +759,7 @@ export class Quiz extends Context.Service<Quiz, QuizShape>()("huntaway-server/le
 
       yield* questions.onQuizAnswer(answered)
 
-      return Quiz.of({ brief, set, ask, prepare, hint: hintFor, mark, finish })
+      return Quiz.of({ brief, set, ask, prepare, hint: hintFor, reopen, mark, finish })
     }),
   )
 }

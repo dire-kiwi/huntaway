@@ -226,6 +226,9 @@ const readPayloads = (f: ImportedFolder): Readonly<Record<string, unknown>> => {
     // HE-127: off on a rehearsal (the experiment's switch), so refused as unavailable, not as a change.
     "learning.subjects": { project_id: f.project },
     "learning.subject": { id: "none" },
+    // HE-137: its guide and the files of its editors, off with it.
+    "learning.guide": { id: "none" },
+    "learning.file": { id: "none", file: { root: "repo", path: "README.md" } },
     "analytics.report": day,
     "analytics.contextStats": day,
     "analytics.tokenStats": day,

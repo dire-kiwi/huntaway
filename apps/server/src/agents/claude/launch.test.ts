@@ -163,6 +163,7 @@ describe("claudeLaunch", () => {
             "mcp__huntaway__quiz_hint",
             "mcp__huntaway__quiz_mark",
             "mcp__huntaway__learning_finish",
+            "mcp__huntaway__guide_answer",
             "mcp__huntaway__request_user_input",
           ],
         ],

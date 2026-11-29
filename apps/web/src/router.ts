@@ -7,13 +7,16 @@ export type Route =
   /** The profile's assistant, full width. */
   | { name: "assistant"; profile: string }
   | { name: "board"; projectId: string }
-  /** HE-130: a project's Learn page, its subjects (the `learning` experiment's), or one subject's page. */
-  | { name: "learn"; projectId: string; subject?: string }
+  /**
+   * HE-130: a project's Learn page, its subjects (the `learning` experiment's), or one subject's page. HE-137: `guide` is
+   * the page of the subject's guide being read ("" for its first), and missing on the subject's thread.
+   */
+  | { name: "learn"; projectId: string; subject?: string; guide?: string }
   /**
    * HE-130: a profile's Learn page, every one of its projects' subjects and (HE-135) its subjects of no project, or the
-   * page of one of those.
+   * page of one of those (HE-137: with `guide`, as a project's subject's).
    */
-  | { name: "profileLearn"; profile: string; subject?: string }
+  | { name: "profileLearn"; profile: string; subject?: string; guide?: string }
   | { name: "group"; hostId: string; group: string }
   /** `tab` is the section of the settings open, the first one when it's missing. */
   | { name: "projectSettings"; projectId: string; tab?: string }
@@ -43,12 +46,25 @@ function decode(segment: string): string {
 /** What a plugin's id is (`@huntaway/plugin`'s rule; the board's own first segments are matched before it). */
 const PLUGIN_ID = /^[a-z][a-z0-9_]{0,31}$/
 
+/**
+ * HE-137: the page of a subject's guide a path is at: `…/learn/<subject>/guide/<page…>` (a page's path may have folders
+ * in it; "" is the guide's first page). Nothing when the path isn't on a subject's guide.
+ */
+const guideOf = (parts: ReadonlyArray<string>, subject: string | undefined): { guide?: string } =>
+  subject && parts[4] === "guide" ? { guide: parts.slice(5).map(decode).join("/") } : {}
+
+/** The end of a subject's page's path when it's on its guide. */
+const guideHref = (r: { subject?: string; guide?: string }): string =>
+  r.subject && r.guide !== undefined ? `/guide${r.guide === "" ? "" : `/${r.guide.split("/").map(encodeURIComponent).join("/")}`}` : ""
+
 export function parse(path: string): Route {
   const parts = path.split("/").filter(Boolean)
   const [first, second, third, fourth] = parts
   switch (first) {
     case "profile":
-      if (second && third === "learn") return { name: "profileLearn", profile: decode(second), ...(fourth && { subject: decode(fourth) }) }
+      if (second && third === "learn") {
+        return { name: "profileLearn", profile: decode(second), ...(fourth && { subject: decode(fourth) }), ...guideOf(parts, fourth) }
+      }
       if (second) return { name: "profile", profile: decode(second) }
       break
     case "assistant":
@@ -73,7 +89,7 @@ export function parse(path: string): Route {
     case "p":
       if (!second) break
       if (third === "settings") return { name: "projectSettings", projectId: second, ...(fourth && { tab: decode(fourth) }) }
-      if (third === "learn") return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }) }
+      if (third === "learn") return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }), ...guideOf(parts, fourth) }
       return { name: "board", projectId: second }
     case undefined:
       break
@@ -91,9 +107,9 @@ export function href(r: Route): string {
     case "profile":
       return `/profile/${encodeURIComponent(r.profile)}`
     case "profileLearn":
-      return `/profile/${encodeURIComponent(r.profile)}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}`
+      return `/profile/${encodeURIComponent(r.profile)}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}${guideHref(r)}`
     case "learn":
-      return `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}`
+      return `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}${guideHref(r)}`
     case "assistant":
       return `/assistant/${encodeURIComponent(r.profile)}`
     case "settings":

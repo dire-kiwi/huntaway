@@ -25,6 +25,7 @@ const SubjectRow = Schema.Struct({
   name: Schema.String,
   scope: Schema.String,
   guide: Text,
+  guide_at: Time,
   /** Its thread, while that is there. */
   task_id: Schema.NullOr(TaskId),
   commit: Text,
@@ -104,7 +105,7 @@ const questionRows = rowsOf(QuestionRow)
 const preparedRows = rowsOf(PreparedRow)
 
 // The columns whose names differ from the wire's: `commit` and `check` are SQL keywords.
-const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, t.id AS task_id, s.commit_sha AS "commit",
+const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, s.guide_at, t.id AS task_id, s.commit_sha AS "commit",
   s.status, s.known_at, s.summary, s.build_model, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id`
 const SELECT_OBJECTIVE = `SELECT id, subject_id, number, text, core, refs, kinds, check_command AS "check", retired, created_at, updated_at
@@ -135,6 +136,8 @@ export interface SubjectColumns {
   readonly name?: string | undefined
   readonly scope?: string | undefined
   readonly guide?: string | null | undefined
+  /** HE-137: when its guide was last published to the board. */
+  readonly guide_at?: Timestamp | null | undefined
   readonly commit?: string | null | undefined
   readonly status?: LearningSubject["status"] | undefined
   readonly known_at?: Timestamp | null | undefined

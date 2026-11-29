@@ -165,13 +165,13 @@ export function App() {
                   (route.subject === undefined ? (
                     <ProjectLearnPage key={route.projectId} projectId={route.projectId} />
                   ) : (
-                    <SubjectPage key={route.subject} projectId={route.projectId} subjectId={route.subject} />
+                    <SubjectPage key={route.subject} projectId={route.projectId} subjectId={route.subject} guide={route.guide} />
                   ))}
                 {route.name === "profileLearn" &&
                   (route.subject === undefined ? (
                     <ProfileLearnPage key={route.profile} profile={route.profile} />
                   ) : (
-                    <SubjectPage key={route.subject} profile={route.profile} subjectId={route.subject} />
+                    <SubjectPage key={route.subject} profile={route.profile} subjectId={route.subject} guide={route.guide} />
                   ))}
               </Suspense>
             </ChunkBoundary>

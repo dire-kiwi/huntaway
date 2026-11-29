@@ -1,8 +1,3 @@
----
-title: Walkthrough
-order: <n>
----
-
 # Walkthrough: <the one thing followed>
 
 <One sentence: what we follow, from where to where. Choose a real example from the repository (a test case, an
@@ -17,17 +12,15 @@ sequenceDiagram
 
 ## 1. <First step: where it starts>
 
-`<path>:<lines>` at `<short sha>`
+```editor repo:<path> lines=<first>-<last>
 
-```<language>
-<excerpt>
 ```
 
 <What happens here, and what it passes on to the next step.>
 
 ## 2. <Next step>
 
-<…one section for each file or function it passes through, in order…>
+<…one section for each file or function it passes through, in order, each with an editor on its lines…>
 
 ## What you have seen
 

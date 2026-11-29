@@ -7,7 +7,7 @@ import { SubjectId, type LearningObjective, type LearningSubjectDetail, type Qui
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { BookOpen, ChevronRight, Trash2 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 import { failureOf, isTagged, useAction, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
 import { useBoard } from "../../state/board"
@@ -18,11 +18,27 @@ import { HighlightedCode } from "../task/thread/HighlightedCode"
 import { Markdown } from "../task/thread/Markdown"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, useConfirm } from "../ui"
 import { LevelBar } from "./LearnPage"
-import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID } from "./learning"
+import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID, subjectRoute } from "./learning"
 import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./Models"
 
-/** `/p/<project>/learn/<subject>`, or (HE-135) `/profile/<name>/learn/<subject>` for a subject of no project. */
-export function SubjectPage({ projectId, profile, subjectId }: { projectId?: string | undefined; profile?: string | undefined; subjectId: string }) {
+// HE-137: the subject's guide, a chunk of its own (its Markdown renderer with it), loaded when its tab is first shown.
+const GuideView = lazy(() => import("./guide/GuideView").then((m) => ({ default: m.GuideView })))
+
+/**
+ * `/p/<project>/learn/<subject>`, or (HE-135) `/profile/<name>/learn/<subject>` for a subject of no project; and
+ * `…/guide/<page>` for its guide (HE-137): `guide` is the page being read, missing on its thread.
+ */
+export function SubjectPage({
+  projectId,
+  profile,
+  subjectId,
+  guide,
+}: {
+  projectId?: string | undefined
+  profile?: string | undefined
+  subjectId: string
+  guide?: string | undefined
+}) {
   const project = useProject(projectId)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
   // A subject of no project is on the host its thread is on; with its thread gone, on the first host its profile is on
@@ -39,8 +55,31 @@ export function SubjectPage({ projectId, profile, subjectId }: { projectId?: str
   const failed = resultError(result)
   const gone = isTagged(failureOf(result), "NotFound")
   const back = () => navigate(projectId !== undefined ? { name: "learn", projectId } : { name: "profileLearn", profile: profile ?? "" })
-  if (on && host && detail && !gone && detail.subject.task_id)
-    return <TaskView key={detail.subject.task_id} taskId={detail.subject.task_id} aside={<SubjectAside detail={detail} host={host} />} />
+  /** This page: on its thread, or on its guide at a page of it. */
+  const here = (page?: string) => subjectRoute({ projectId, profile }, subjectId, page)
+  // The page of the guide last read, to come back to from the thread.
+  const [lastPage, setLastPage] = useState(guide ?? "")
+  if (guide !== undefined && guide !== lastPage) setLastPage(guide)
+  if (on && host && detail && !gone && detail.subject.task_id) {
+    const subject = detail.subject
+    return (
+      <TaskView
+        key={subject.task_id}
+        taskId={detail.subject.task_id}
+        aside={<SubjectAside detail={detail} host={host} />}
+        extra={{
+          id: "guide",
+          shown: guide !== undefined,
+          onPick: (own) => navigate(here(own ? lastPage : undefined)),
+          content: (
+            <Suspense fallback={null}>
+              <GuideView host={host} subject={subject} page={guide} onPage={(page) => navigate(here(page))} />
+            </Suspense>
+          ),
+        }}
+      />
+    )
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-5 narrow:px-3">
@@ -50,30 +89,44 @@ export function SubjectPage({ projectId, profile, subjectId }: { projectId?: str
         </button>
         <span className="text-faint">/</span>
         <h1 className="truncate text-[14px] font-semibold">{detail?.subject.name ?? "Subject"}</h1>
+        {on && detail && !gone && guide !== undefined && (
+          <button className="no-drag ml-auto text-[12.5px] text-accent hover:underline" onClick={() => navigate(here())}>
+            What was asked
+          </button>
+        )}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-xl p-6 text-[13px] text-muted narrow:p-3">
-          {!on ? (
-            "Learning is an experiment: switch it on in Settings → Experiments."
-          ) : gone ? (
-            <>
-              This subject isn&apos;t there any more.{" "}
-              <button className="text-accent hover:underline" onClick={back}>
-                Back to the Learn page
-              </button>
-            </>
-          ) : failed !== null ? (
-            <ErrorBox>{failed}</ErrorBox>
-          ) : !detail || !host ? (
-            "Loading the subject…"
-          ) : (
-            <>
-              <p className="mb-4">Its thread was deleted: what was asked and answered is kept here.</p>
-              <SubjectAside detail={detail} host={host} />
-            </>
-          )}
+      {/* Its thread is gone, and its guide is asked for: the guide alone, to read (there is no agent to ask). */}
+      {on && host && detail && !gone && guide !== undefined ? (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={null}>
+            <GuideView host={host} subject={detail.subject} page={guide} onPage={(page) => navigate(here(page))} />
+          </Suspense>
         </div>
-      </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-xl p-6 text-[13px] text-muted narrow:p-3">
+            {!on ? (
+              "Learning is an experiment: switch it on in Settings → Experiments."
+            ) : gone ? (
+              <>
+                This subject isn&apos;t there any more.{" "}
+                <button className="text-accent hover:underline" onClick={back}>
+                  Back to the Learn page
+                </button>
+              </>
+            ) : failed !== null ? (
+              <ErrorBox>{failed}</ErrorBox>
+            ) : !detail || !host ? (
+              "Loading the subject…"
+            ) : (
+              <>
+                <p className="mb-4">Its thread was deleted: what was asked and answered is kept here.</p>
+                <SubjectAside detail={detail} host={host} />
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -94,7 +147,7 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
       body: (
         <>
           <p>Its thread, its objectives and every question asked on it are deleted. The other subjects are left as they are.</p>
-          {subject.guide && <p>Its guide stays in Docs.</p>}
+          {subject.guide_at != null && <p>Its guide, and what you asked on it, go with it.</p>}
         </>
       ),
       action: "Remove",
@@ -131,12 +184,21 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
               "Not sat yet"
             )}
           </span>
-          {subject.guide && (
+          {subject.guide_at != null && (
             <button
               className="flex items-center gap-1 text-accent hover:underline"
-              onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}
+              onClick={() => navigate(subjectRoute({ projectId: subject.project_id ?? undefined, profile: profileName }, subject.id, ""))}
             >
               <BookOpen size={12} /> Guide
+            </button>
+          )}
+          {subject.guide && (
+            <button
+              className="flex items-center gap-1 text-faint hover:text-accent hover:underline"
+              title="The Docs document it refers to"
+              onClick={() => navigate(guideRoute(subject.profile_id, subject.guide ?? ""))}
+            >
+              <BookOpen size={12} /> Docs
             </button>
           )}
         </div>

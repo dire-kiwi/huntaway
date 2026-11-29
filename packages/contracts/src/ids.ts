@@ -45,3 +45,6 @@ export const ObjectiveId = Schema.String.pipe(Schema.brand("ObjectiveId"))
 export type ObjectiveId = typeof ObjectiveId.Type
 export const QuestionId = Schema.String.pipe(Schema.brand("QuestionId"))
 export type QuestionId = typeof QuestionId.Type
+/** HE-137: a question asked on a subject's guide, with its answers. */
+export const GuideCommentId = Schema.String.pipe(Schema.brand("GuideCommentId"))
+export type GuideCommentId = typeof GuideCommentId.Type
