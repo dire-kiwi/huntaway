@@ -1,0 +1,442 @@
+{
+  "ignore": [
+    "boot",
+    "boot_id",
+    "started_at",
+    "fiberId",
+    "updated_at",
+    "last_activity_at",
+    "created_at",
+    "done_at",
+    "since",
+    "seq"
+  ],
+  "cases": [
+    {
+      "name": "profiles.asanaTasks, not connected",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": "fix"
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "profiles.update, a token Asana turns down",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$PROFILE",
+        "patch": {
+          "asana_token": "nope"
+        }
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "profiles.update, a token Asana takes",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$PROFILE",
+        "patch": {
+          "asana_token": " good-token "
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "profiles.asanaTasks, a search",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": " fix "
+      }
+    },
+    {
+      "name": "profiles.asanaTasks, every workspace's first",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": ""
+      }
+    },
+    {
+      "name": "profiles.asanaTasks, a task's URL",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": "https://app.asana.com/0/1/1002/f"
+      }
+    },
+    {
+      "name": "profiles.asanaTasks, a URL the token can't see",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": "https://app.asana.com/0/1/7777"
+      }
+    },
+    {
+      "name": "profiles.asanaTasks, no such profile",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "nope",
+        "q": "x"
+      }
+    },
+    {
+      "name": "profiles.update, Asana off",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$PROFILE",
+        "patch": {
+          "asana_enabled": false
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "profiles.asanaTasks, off",
+      "method": "profiles.asanaTasks",
+      "payload": {
+        "profile_id": "$PROFILE",
+        "q": "fix"
+      }
+    },
+    {
+      "name": "profiles.update, Asana on",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$PROFILE",
+        "patch": {
+          "asana_enabled": true
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "configs.exportArchive",
+      "method": "configs.exportArchive",
+      "payload": {
+        "id": "$CFG_A"
+      },
+      "as": "exported",
+      "ignore": ["archive", "bytes"],
+      "transports": ["http"]
+    },
+    {
+      "name": "configs.exportArchive, nothing to copy",
+      "method": "configs.exportArchive",
+      "payload": {
+        "id": "$CFG_EMPTY"
+      }
+    },
+    {
+      "name": "configs.exportArchive, no such config",
+      "method": "configs.exportArchive",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "configs.importArchive",
+      "method": "configs.importArchive",
+      "payload": {
+        "id": "$CFG_B",
+        "archive": "$exported.archive"
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "configs.importArchive, a login there already",
+      "method": "configs.importArchive",
+      "payload": {
+        "id": "$CFG_B",
+        "archive": "$exported.archive"
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "configs.importArchive, overwritten",
+      "method": "configs.importArchive",
+      "payload": {
+        "id": "$CFG_B",
+        "archive": "$exported.archive",
+        "overwrite": true
+      },
+      "transports": ["http"]
+    },
+    {
+      "name": "configs.importArchive, not base64",
+      "method": "configs.importArchive",
+      "payload": {
+        "id": "$CFG_B",
+        "archive": "not base64!",
+        "overwrite": true
+      }
+    },
+    {
+      "name": "configs.importArchive, not a tar",
+      "method": "configs.importArchive",
+      "payload": {
+        "id": "$CFG_B",
+        "archive": "aGVsbG8=",
+        "overwrite": true
+      },
+      "ignore": ["reason"]
+    },
+    {
+      "name": "tasks.fanout",
+      "method": "tasks.fanout",
+      "payload": {
+        "id": "$TWO"
+      }
+    },
+    {
+      "name": "tasks.fanout, a task made alone",
+      "method": "tasks.fanout",
+      "payload": {
+        "id": "$ALONE"
+      }
+    },
+    {
+      "name": "tasks.fanout, no such task",
+      "method": "tasks.fanout",
+      "payload": {
+        "id": "nope"
+      }
+    },
+    {
+      "name": "tasks.pickFanout, one alone",
+      "method": "tasks.pickFanout",
+      "payload": {
+        "id": "$ALONE",
+        "pick": {}
+      }
+    },
+    {
+      "name": "tasks.pickFanout",
+      "method": "tasks.pickFanout",
+      "payload": {
+        "id": "$ONE",
+        "pick": {
+          "delete_branches": true
+        }
+      },
+      "transports": ["http"],
+      "events": 5
+    },
+    {
+      "name": "tasks.fanout, after the pick",
+      "method": "tasks.fanout",
+      "payload": {
+        "id": "$ONE"
+      }
+    },
+    {
+      "name": "tasks.pickFanout, one completed as not done",
+      "method": "tasks.pickFanout",
+      "payload": {
+        "id": "$TWO",
+        "pick": {}
+      }
+    },
+    {
+      "name": "profiles.githubAccounts",
+      "method": "profiles.githubAccounts"
+    },
+    {
+      "name": "projects.clone",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "o/r",
+          "repo_path": "<data-dir>/clones/r",
+          "key": "RR"
+        }
+      },
+      "made": {
+        "clone": "id"
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "projects.clone, the project already",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "o/r",
+          "repo_path": "<data-dir>/clones/r"
+        }
+      }
+    },
+    {
+      "name": "projects.clone, its key taken",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "o/r",
+          "repo_path": "<data-dir>/clones/r2",
+          "key": "RR"
+        }
+      }
+    },
+    {
+      "name": "projects.clone, not OWNER/REPO",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "nope"
+        }
+      }
+    },
+    {
+      "name": "projects.clone, a relative folder",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "o/r",
+          "repo_path": "here"
+        }
+      }
+    },
+    {
+      "name": "projects.clone, gh can't",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "$PROFILE",
+          "repo": "o/missing",
+          "repo_path": "<data-dir>/clones/missing"
+        }
+      },
+      "ignore": ["reason"]
+    },
+    {
+      "name": "projects.clone, no such profile",
+      "method": "projects.clone",
+      "payload": {
+        "clone": {
+          "profile_id": "nope",
+          "repo": "o/r"
+        }
+      }
+    },
+    {
+      "name": "projects.createOnGithub",
+      "method": "projects.createOnGithub",
+      "payload": {
+        "project": {
+          "profile_id": "$PROFILE",
+          "repo_path": "<data-dir>/made",
+          "owner": "o",
+          "visibility": "private",
+          "key": "MD"
+        }
+      },
+      "made": {
+        "created": "project.id"
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "projects.createOnGithub, a bad name",
+      "method": "projects.createOnGithub",
+      "payload": {
+        "project": {
+          "profile_id": "$PROFILE",
+          "repo_path": "<data-dir>/made2",
+          "repo_name": "a b",
+          "visibility": "public"
+        }
+      }
+    },
+    {
+      "name": "projects.createOnGithub, the project already",
+      "method": "projects.createOnGithub",
+      "payload": {
+        "project": {
+          "profile_id": "$PROFILE",
+          "repo_path": "<data-dir>/made",
+          "visibility": "public"
+        }
+      }
+    },
+    {
+      "name": "projects.update, move_repo without a folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$MOVEME",
+        "patch": {
+          "move_repo": true
+        }
+      }
+    },
+    {
+      "name": "projects.update, a relative folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$MOVEME",
+        "patch": {
+          "repo_path": "relative/path"
+        }
+      }
+    },
+    {
+      "name": "projects.update, moved over a folder",
+      "method": "projects.update",
+      "payload": {
+        "id": "$MOVEME",
+        "patch": {
+          "repo_path": "$EXT/taken",
+          "move_repo": true
+        }
+      }
+    },
+    {
+      "name": "projects.update, another repository",
+      "method": "projects.update",
+      "payload": {
+        "id": "$FOLLOW",
+        "patch": {
+          "repo_path": "$EXT/moveme"
+        }
+      }
+    },
+    {
+      "name": "projects.update, moved by the board",
+      "method": "projects.update",
+      "payload": {
+        "id": "$MOVEME",
+        "patch": {
+          "repo_path": "$EXT/moved",
+          "move_repo": true,
+          "name": "Moved"
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "projects.update, followed where it went",
+      "method": "projects.update",
+      "payload": {
+        "id": "$FOLLOW",
+        "patch": {
+          "repo_path": "$EXT/follow-new"
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    }
+  ]
+}
