@@ -66,7 +66,7 @@ function withoutUndefined(v) {
   }
   return v
 }
-const LONE_SURROGATE =/\\ud[89a-f][0-9a-f]{2}/i
+const LONE_SURROGATE = /\\ud[89a-f][0-9a-f]{2}/i
 const MAX_LINE = 6000
 
 const byModule = new Map()

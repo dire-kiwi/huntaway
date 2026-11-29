@@ -79,7 +79,24 @@ const rustIdent = (s) => {
   return n
 }
 // Names a generated type may not take: they would shadow what the generated code itself names.
-const RESERVED = new Set(["Option", "Result", "String", "Vec", "Box", "Value", "Map", "IndexMap", "Default", "Serialize", "Deserialize", "Some", "None", "Ok", "Err", "Self"])
+const RESERVED = new Set([
+  "Option",
+  "Result",
+  "String",
+  "Vec",
+  "Box",
+  "Value",
+  "Map",
+  "IndexMap",
+  "Default",
+  "Serialize",
+  "Deserialize",
+  "Some",
+  "None",
+  "Ok",
+  "Err",
+  "Self",
+])
 const typeName = (s) => (RESERVED.has(s) ? s + "Type" : s)
 
 // A module of the contracts: its TS file, its Rust path, and what it defines in order.
@@ -220,7 +237,14 @@ const litNames = new Set()
 function literalType(value) {
   const key = typeof value + ":" + String(value)
   if (lits.has(key)) return `lit::${lits.get(key)}`
-  let base = typeof value === "string" ? pascal(value) : typeof value === "boolean" ? (value ? "True" : "False") : "N" + String(value).replace("-", "Minus").replace(".", "_")
+  let base =
+    typeof value === "string"
+      ? pascal(value)
+      : typeof value === "boolean"
+        ? value
+          ? "True"
+          : "False"
+        : "N" + String(value).replace("-", "Minus").replace(".", "_")
   let name = base
   let i = 2
   while (litNames.has(name)) name = base + i++
@@ -397,7 +421,9 @@ function fieldLines(ast, mod, owner, indent, pub) {
   for (const ix of ast.indexSignatures) {
     const ty = rty(ix.type, mod, owner + "Rest")
     let ident = used.has("rest") ? "extra" : "rest"
-    lines.push(`${indent}/// The keys the schema doesn't name, kept in their order.\n${indent}#[serde(flatten)]\n${indent}${pub}${ident}: IndexMap<String, ${ty}>,`)
+    lines.push(
+      `${indent}/// The keys the schema doesn't name, kept in their order.\n${indent}#[serde(flatten)]\n${indent}${pub}${ident}: IndexMap<String, ${ty}>,`,
+    )
   }
   return lines
 }
@@ -421,7 +447,8 @@ function emitStruct(ast, mod, name, doc) {
     // Named fields and rest keys: JavaScript writes an object's integer keys ("0", "1"…) before its others, whatever
     // order they were set in, so a rest key "0" comes before the named fields. Serde's derive (as `Self::serialize`)
     // writes the fields and the rest; the Serialize impl puts the keys in JavaScript's order.
-    mod.items[slot] = `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n#[serde(remote = "Self")]\npub struct ${name} {\n${lines.join("\n")}\n}\n
+    mod.items[slot] =
+      `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n#[serde(remote = "Self")]\npub struct ${name} {\n${lines.join("\n")}\n}\n
 impl Serialize for ${name} {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let value = ${name}::serialize(self, serde_json::value::Serializer).map_err(serde::ser::Error::custom)?;
@@ -462,7 +489,9 @@ function discriminator(ms) {
   if (!objs.every((o) => o._tag === "Objects" || o._tag === "Union")) return null
   const tagsOf = (o, field) => {
     if (o._tag === "Union") {
-      const all = members(o).map(objectOf).map((m) => tagsOf(m, field))
+      const all = members(o)
+        .map(objectOf)
+        .map((m) => tagsOf(m, field))
       return all.every(Boolean) ? all.flat() : null
     }
     if (o._tag !== "Objects") return null
@@ -504,7 +533,8 @@ function defineUnion(ast, mod, name, doc) {
       const rename = vname !== tag ? `    #[serde(rename = "${tag}")]\n` : ""
       return lines.length ? `${rename}    ${vname} {\n${lines.join("\n")}\n    },` : `${rename}    ${vname},`
     })
-    mod.items[slot] = `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n#[serde(tag = "${d.field}")]\npub enum ${name} {\n${variants.join("\n")}\n}\n`
+    mod.items[slot] =
+      `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n#[serde(tag = "${d.field}")]\npub enum ${name} {\n${variants.join("\n")}\n}\n`
     return
   }
   const variantNames = new Set()
@@ -531,7 +561,9 @@ function defineUnion(ast, mod, name, doc) {
     else if (named.has(identity(m))) want = named.get(identity(m)).name
     else if (lastLiterals[i] !== undefined) want = pascal(lastLiterals[i])
     else if (typeof literalOf(m) !== "undefined") want = pascal(String(literalOf(m)))
-    else want = { String: "String", Number: isInt(m) ? "Int" : "Number", Boolean: "Bool", Arrays: "List", Objects: "Object", Unknown: "Unknown" }[m._tag] ?? "V" + i
+    else
+      want =
+        { String: "String", Number: isInt(m) ? "Int" : "Number", Boolean: "Bool", Arrays: "List", Objects: "Object", Unknown: "Unknown" }[m._tag] ?? "V" + i
     const v = vname(want)
     const ty = rty(m, mod, name + v)
     const w = numberWith(ty)
@@ -542,7 +574,9 @@ function defineUnion(ast, mod, name, doc) {
     // Told apart by a boolean literal (`ok: true` against `ok: false`).
     const arms = variants.map(({ v, tags }) => `            Some(${tags[0]}) => serde_json::from_value(value).map(${name}::${v}),`).join("\n")
     const both = new Set(variants.map((x) => x.tags[0])).size === 2
-    const other = both ? "" : `            Some(other) => return Err(serde::de::Error::invalid_value(serde::de::Unexpected::Bool(other), &"${variants[0].tags[0]}")),\n`
+    const other = both
+      ? ""
+      : `            Some(other) => return Err(serde::de::Error::invalid_value(serde::de::Unexpected::Bool(other), &"${variants[0].tags[0]}")),\n`
     mod.items[slot] = `${rustDoc(doc)}#[derive(Debug, Clone, PartialEq, Serialize)]\n#[serde(untagged)]\npub enum ${name} {\n${body}\n}\n
 impl<'de> Deserialize<'de> for ${name} {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -569,7 +603,10 @@ impl<'de> Deserialize<'de> for ${name} {
         let tag = value.get(${JSON.stringify(d.field)}).and_then(Value::as_str).map(str::to_owned);
         match tag.as_deref() {
 ${arms}
-            Some(other) => return Err(serde::de::Error::unknown_variant(other, &[${variants.flatMap((x) => x.tags).map((t) => JSON.stringify(t)).join(", ")}])),
+            Some(other) => return Err(serde::de::Error::unknown_variant(other, &[${variants
+              .flatMap((x) => x.tags)
+              .map((t) => JSON.stringify(t))
+              .join(", ")}])),
             None => return Err(serde::de::Error::missing_field(${JSON.stringify(d.field)})),
         }
         .map_err(serde::de::Error::custom)
@@ -634,7 +671,8 @@ function constant(mod, name, value) {
     return `${rustDoc(doc)}pub const ${cname}: f64 = ${value};\n`
   }
   const list = value instanceof Set ? [...value] : Array.isArray(value) ? value : null
-  if (list && list.every((v) => typeof v === "string")) return `${rustDoc(doc)}pub const ${cname}: &[&str] = &[${list.map((v) => JSON.stringify(v)).join(", ")}];\n`
+  if (list && list.every((v) => typeof v === "string"))
+    return `${rustDoc(doc)}pub const ${cname}: &[&str] = &[${list.map((v) => JSON.stringify(v)).join(", ")}];\n`
   return null
 }
 
@@ -769,7 +807,16 @@ const rustfmt = (text, path) => {
 const write = (path, text) => outputs.set(join(root, path), path.endsWith(".rs") ? rustfmt(text, path) : text)
 
 function moduleText(mod, extra = "") {
-  const uses = ["#![allow(clippy::all, unused_imports)]", "", `//! ${mod.isRpc ? "The RPC group" : "The contract types"} of packages/contracts/src/${mod.rel}.ts.`, "", "use indexmap::IndexMap;", "use serde::{Deserialize, Serialize};", "use serde_json::Value;", ""]
+  const uses = [
+    "#![allow(clippy::all, unused_imports)]",
+    "",
+    `//! ${mod.isRpc ? "The RPC group" : "The contract types"} of packages/contracts/src/${mod.rel}.ts.`,
+    "",
+    "use indexmap::IndexMap;",
+    "use serde::{Deserialize, Serialize};",
+    "use serde_json::Value;",
+    "",
+  ]
   uses.push(mod.isRpc ? "use crate::contracts::lit;" : "use crate::contracts::*;")
   if (mod.isRpc) uses.push("use crate::rpc::{Method, MethodInfo};", "use crate::session::Scope;")
   return HEADER + uses.join("\n") + "\n\n" + mod.items.filter(Boolean).join("\n") + extra
@@ -882,14 +929,23 @@ write(
     registry.map((r) => `        ${JSON.stringify(r.name)} => rt::<${r.rust.replace(/crate::/g, "huntaway_protocol::")}>(json),`).join("\n") +
     `\n        _ => return None,\n    })\n}\n\nfn rt<T: serde::Serialize + serde::de::DeserializeOwned>(json: &str) -> Result<String, String> {\n    let value: T = serde_json::from_str(json).map_err(|e| format!("decode: {e}"))?;\n    serde_json::to_string(&value).map_err(|e| format!("encode: {e}"))\n}\n\n/// Every name the registry knows.\npub const NAMES: &[&str] = &[\n${registry.map((r) => `    ${JSON.stringify(r.name)},`).join("\n")}\n];\n`,
 )
-write("rust/protocol/tests/fixtures/types.json", JSON.stringify(registry.map(({ name, rust, module, export: e, rpc, side }) => ({ name, module, export: e, rpc, side, void: rust === "()" || undefined })), null, 1) + "\n")
+write(
+  "rust/protocol/tests/fixtures/types.json",
+  JSON.stringify(
+    registry.map(({ name, rust, module, export: e, rpc, side }) => ({ name, module, export: e, rpc, side, void: rust === "()" || undefined })),
+    null,
+    1,
+  ) + "\n",
+)
 write("rust/protocol/tests/fixtures/methods.json", JSON.stringify(methods, null, 1) + "\n")
 
 // Write, or with --check say what differs; a generated file the contracts no longer make is removed.
 let stale = []
 const { unlinkSync } = await import("node:fs")
 const generatedFiles = (dir) =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? generatedFiles(join(dir, e.name)) : e.name.endsWith(".rs") ? [join(dir, e.name)] : []))
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? generatedFiles(join(dir, e.name)) : e.name.endsWith(".rs") ? [join(dir, e.name)] : [],
+  )
 for (const dir of ["rust/protocol/src/contracts", "rust/protocol/src/rpc", "rust/protocol/tests/registry"]) {
   let files = []
   try {

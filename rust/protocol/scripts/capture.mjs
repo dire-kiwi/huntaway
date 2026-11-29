@@ -50,7 +50,8 @@ for (const file of tsFiles(join(contracts, "rpc"))) {
   const ns = await import(pathToFileURL(file).href)
   for (const [name, v] of Object.entries(ns)) {
     if (!(v && v.requests instanceof Map) || !new RegExp(`(class|const) ${name}\\b`).test(readFileSync(file, "utf8"))) continue
-    for (const [tag, rpc] of v.requests) if (!methods.has(tag) || methods.get(tag).group.requests.size > v.requests.size) methods.set(tag, { rpc, file: rel, group: v })
+    for (const [tag, rpc] of v.requests)
+      if (!methods.has(tag) || methods.get(tag).group.requests.size > v.requests.size) methods.set(tag, { rpc, file: rel, group: v })
   }
 }
 
@@ -112,13 +113,7 @@ const out = new Map() // file → lines
 // The home folder and the server's token, which an answer may name, as stand-ins of the same JSON shape.
 const { homedir, userInfo } = await import("node:os")
 const scrub = (text) =>
-  text
-    .split(JSON.stringify(homedir()).slice(1, -1))
-    .join("/home/user")
-    .split(token)
-    .join("0".repeat(token.length))
-    .split(userInfo().username)
-    .join("user")
+  text.split(JSON.stringify(homedir()).slice(1, -1)).join("/home/user").split(token).join("0".repeat(token.length)).split(userInfo().username).join("user")
 const record = (file, name, value) => {
   if (!out.has(file)) out.set(file, [])
   const line = `${name}\t${scrub(JSON.stringify(value))}`
@@ -174,7 +169,9 @@ const extra = {
     ...ids.project.map((project_id) => ({ filter: { _tag: "ByProject", project_id } })),
     ...ids.project.map((project_id) => ({ filter: { _tag: "ByProject", project_id, kind: "review" } })),
     ...ids.profile.map((profile_id) => ({ filter: { _tag: "ByProfile", profile_id, include_assistant: true } })),
-    ...ids.profile.map((profile_id) => ({ filter: { _tag: "Projectless", profile_id, include_assistant: true, include_pens: true, include_pen_threads: true } })),
+    ...ids.profile.map((profile_id) => ({
+      filter: { _tag: "Projectless", profile_id, include_assistant: true, include_pens: true, include_pen_threads: true },
+    })),
   ],
   "projects.list": ids.profile.flatMap((profile_id) => [{ profile_id }, { profile_id, archived: true }]),
   "threads.page": pick.map((task_id) => ({ task_id, before: 1000000, limit: 50 })),
@@ -207,7 +204,8 @@ for (const [tag, { rpc }] of methods) {
       const required = ast.propertySignatures.filter((p) => !p.type.context?.isOptional).map((p) => String(p.name))
       if (required.length === 0) candidates = [{}]
       else if (required.length === 1 && pools[required[0]]) candidates = pools[required[0]].map((v) => ({ [required[0]]: v }))
-      else if (required.every((r) => pools[r])) candidates = pools[required[0]].map((v) => Object.fromEntries(required.map((r) => [r, r === required[0] ? v : pools[r][0]])))
+      else if (required.every((r) => pools[r]))
+        candidates = pools[required[0]].map((v) => Object.fromEntries(required.map((r) => [r, r === required[0] ? v : pools[r][0]])))
     }
   }
   let ok = 0
