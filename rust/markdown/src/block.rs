@@ -540,17 +540,16 @@ fn a11y_text(
                 .filter(|m| m.block == *index)
                 .map(|m| format!("{}:{}-{}", m.name, utf16(m.range.start), utf16(m.range.end)))
                 .collect();
-            a11y_para(
-                para,
-                Some(l),
-                role,
-                origin,
-                (laid.width, laid.height),
+            let extras = ParaA11y {
                 links,
                 select,
-                (!hl.is_empty()).then(|| hl.join(";")),
-                window,
-            )
+                highlights: (!hl.is_empty()).then(|| hl.join(";")),
+            };
+            let whole = Bounds::new(
+                point(px(origin.x), px(origin.y)),
+                size(px(laid.width), px(laid.height)),
+            );
+            a11y_para(para, Some(l), role, whole, extras, window)
         }
         (
             Node::Box {
@@ -577,17 +576,16 @@ fn a11y_text(
                         let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
                         let size = (laid_cell.width, laid_row.height);
                         let l = laid_cell.text.as_deref();
-                        a11y_para(
-                            para,
-                            l,
-                            &TextRole::Paragraph,
-                            at,
-                            size,
-                            links,
-                            None,
-                            None,
-                            window,
+                        let whole = Bounds::new(
+                            point(px(at.x), px(at.y)),
+                            gpui::size(px(size.0), px(size.1)),
                         );
+                        let extras = ParaA11y {
+                            links,
+                            select: None,
+                            highlights: None,
+                        };
+                        a11y_para(para, l, &TextRole::Paragraph, whole, extras, window);
                     }
                 }
             }
@@ -597,19 +595,29 @@ fn a11y_text(
 }
 
 /// [`a11y_text`]'s node for one paragraph, laid out as `layout` at `at`.
+/// What a paragraph's node has besides its text: its links' attributes, what a selection in it does (with its block),
+/// and its marked passages (`data-highlight`).
+struct ParaA11y<'a> {
+    links: &'a LinkAttrs,
+    select: Option<(OnA11ySelect, usize)>,
+    highlights: Option<String>,
+}
+
 fn a11y_para(
     para: &Paragraph,
     layout: Option<&inline::Layout>,
     role: &TextRole,
-    at: Point<f32>,
-    (w, h): (f32, f32),
-    links: &LinkAttrs,
-    select: Option<(OnA11ySelect, usize)>,
-    highlights: Option<String>,
+    whole: Bounds<Pixels>,
+    extras: ParaA11y,
     window: &Window,
 ) {
     use huntaway_a11y::{Node as A, Request, Role};
-    let whole = Bounds::new(point(px(at.x), px(at.y)), size(px(w), px(h)));
+    let ParaA11y {
+        links,
+        select,
+        highlights,
+    } = extras;
+    let at = point(f32::from(whole.origin.x), f32::from(whole.origin.y));
     let node = match role {
         TextRole::Paragraph => A::new(Role::Paragraph),
         TextRole::Heading(level) => A::new(Role::Heading(*level)),

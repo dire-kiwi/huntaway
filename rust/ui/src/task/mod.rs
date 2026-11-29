@@ -622,18 +622,6 @@ impl TaskView {
             r::href(&Route::Profile { profile: p.clone() })
         } else if let (true, Some(p)) = (model::is_routine(task), &profile) {
             r::href(&Route::Assistant { profile: p.clone() })
-        } else if let (true, Some(p)) = (fx.learning_thread, project) {
-            r::href(&Route::Learn {
-                project_id: p.id.clone(),
-                subject: None,
-                guide: None,
-            })
-        } else if let (true, Some(p)) = (fx.learning_thread, &profile) {
-            r::href(&Route::ProfileLearn {
-                profile: p.clone(),
-                subject: None,
-                guide: None,
-            })
         } else if let Some(p) = project {
             with_task(Route::Board {
                 project_id: p.id.clone(),

@@ -53,6 +53,9 @@ pub enum LinkTarget {
     FootnoteBack(usize, usize),
 }
 
+/// [`Markdown::on_select`].
+pub type OnSelect = Rc<dyn Fn(&mut Window, &mut App)>;
+
 pub type ResolveTask = Rc<dyn Fn(&str, &str) -> Option<TaskLink>>;
 pub type OnLink = Rc<dyn Fn(&LinkTarget, &mut Window, &mut App)>;
 
@@ -140,7 +143,7 @@ pub struct Markdown {
     on_link: Option<OnLink>,
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// Called once text is selected from the accessibility mirror (the page's own selection).
-    on_select: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_select: Option<OnSelect>,
     /// The passages marked in the text.
     marks: Rc<Vec<crate::block::PassageMark>>,
 }
