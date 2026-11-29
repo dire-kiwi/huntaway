@@ -11,6 +11,9 @@ use irosashi::{CodeToTokensOptions, Highlighter};
 /// The grammars, by name (`typescript.json.deflate`…), and the ones each embeds: JSON, raw-deflated.
 static GRAMMARS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/grammars.rs"));
 const THEME: &[u8] = include_bytes!("../grammars/theme.json");
+/// Monaco's colours (its `vs-dark` theme's token colours, under monaco.ts's editor colours) on shiki's scopes: what a
+/// guide's code editor draws with (G4.3), as Monaco's own tokenizers colour the same code.
+const MONACO_THEME: &[u8] = include_bytes!("../grammars/monaco-theme.json");
 const NAMES: &str = include_str!("../grammars/names.json");
 const LIST: &str = include_str!("../grammars/list.json");
 
@@ -125,7 +128,10 @@ fn highlighter() -> Option<&'static Highlighter> {
                 }
             };
         }
-        let built = b.theme("huntaway", THEME).and_then(|b| b.build());
+        let built = b
+            .theme("huntaway", THEME)
+            .and_then(|b| b.theme("monaco", MONACO_THEME))
+            .and_then(|b| b.build());
         built
             .inspect_err(|e| log::error!("the highlighter didn't build: {e}"))
             .ok()
@@ -135,20 +141,87 @@ fn highlighter() -> Option<&'static Highlighter> {
 
 type Cache = HashMap<(String, String), Option<Vec<Vec<Run>>>>;
 
+/// The colour of code no rule of the Monaco theme colours (monaco.ts's `editor.foreground`, the board's `fg`).
+pub const MONACO_FG: u32 = 0xe6e6ec;
+const MONACO_COMMENT: u32 = 0x608b4e;
+const MONACO_STRING: u32 = 0xce9178;
+const MONACO_REGEXP: u32 = 0xb46695;
+/// Monaco's bracket pair colours by depth (`editorBracketHighlight.foreground1..3`), and an unmatched closer's.
+const BRACKETS: [u32; 3] = [0xffd700, 0xda70d6, 0x179fff];
+const UNEXPECTED: u32 = 0xff1212;
+
+/// `text` in `lang` as Monaco colours it in a guide's editor: shiki's grammar under [`MONACO_THEME`], then its bracket
+/// pairs coloured by depth (Monaco's `bracketPairColorization`), outside strings and comments. `None` as [`highlight`].
+pub fn monaco(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
+    let lines = cached(lang, text, "monaco")?;
+    let mut depth = 0usize;
+    Some(
+        text.split('\n')
+            .zip(lines)
+            .map(|(line, runs)| {
+                let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+                let mut at = 0;
+                for r in runs {
+                    let piece = &line[at.min(line.len())..(at + r.len).min(line.len())];
+                    at += r.len;
+                    if matches!(r.color, MONACO_COMMENT | MONACO_STRING | MONACO_REGEXP)
+                        || !piece.contains(['(', ')', '[', ']', '{', '}'])
+                    {
+                        out.push(r);
+                        continue;
+                    }
+                    let mut plain = 0;
+                    for (i, c) in piece.char_indices() {
+                        let color = match c {
+                            '(' | '[' | '{' => {
+                                let c = BRACKETS[depth % 3];
+                                depth += 1;
+                                c
+                            }
+                            ')' | ']' | '}' => {
+                                if depth == 0 {
+                                    UNEXPECTED
+                                } else {
+                                    depth -= 1;
+                                    BRACKETS[depth % 3]
+                                }
+                            }
+                            _ => continue,
+                        };
+                        if i > plain {
+                            out.push(Run { len: i - plain, ..r });
+                        }
+                        out.push(Run { len: 1, color, ..r });
+                        plain = i + 1;
+                    }
+                    if piece.len() > plain {
+                        out.push(Run { len: piece.len() - plain, ..r });
+                    }
+                }
+                out
+            })
+            .collect(),
+    )
+}
+
 /// `text`'s lines in `lang` (a name [`fence_lang`] gives) as runs, or `None` for a language it has no grammar for, or
 /// code too long to highlight. Each line's runs cover it, so a line with none is plain. Remembered for the last few
 /// hundred texts, as highlight.ts's cache.
 pub fn highlight(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
+    cached(lang, text, "huntaway")
+}
+
+fn cached(lang: &str, text: &str, theme: &str) -> Option<Vec<Vec<Run>>> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     if !names().langs.iter().any(|l| l == lang) || text.split('\n').count() > MAX_LINES {
         return None;
     }
     let cache = CACHE.get_or_init(Default::default);
-    let key = (lang.to_string(), text.to_string());
+    let key = (format!("{theme}:{lang}"), text.to_string());
     if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
         return hit;
     }
-    let runs = tokenize(lang, text);
+    let runs = tokenize(lang, text, theme);
     if let Ok(mut c) = cache.lock() {
         if c.len() >= 600 {
             c.clear();
@@ -158,10 +231,10 @@ pub fn highlight(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
     runs
 }
 
-fn tokenize(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
+fn tokenize(lang: &str, text: &str, theme: &str) -> Option<Vec<Vec<Run>>> {
     let h = highlighter()?;
     let tokens = h
-        .code_to_tokens(text, &CodeToTokensOptions::new(lang, "huntaway"))
+        .code_to_tokens(text, &CodeToTokensOptions::new(lang, theme))
         .inspect_err(|e| log::warn!("couldn't highlight {lang}: {e}"))
         .ok()?;
     let lines = tokens
@@ -174,7 +247,7 @@ fn tokenize(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
                     .style
                     .color
                     .and_then(|c| parse_hex(tokens.color(c)))
-                    .unwrap_or(DEFAULT_FG);
+                    .unwrap_or(if theme == "monaco" { MONACO_FG } else { DEFAULT_FG });
                 let run = Run {
                     len: t.end - t.start,
                     color,
@@ -227,6 +300,39 @@ mod tests {
         assert_eq!(lang_for_path("Dockerfile").as_deref(), Some("docker"));
         assert_eq!(lang_for_path(".env.local").as_deref(), Some("dotenv"));
         assert_eq!(lang_for_path("README"), None);
+    }
+
+    /// Monaco's colours for C, as it draws the guide's editor on the fake guide's `src/add.c` (sampled from its
+    /// screenshot): keywords, comments, strings, numbers, and brackets by depth.
+    #[test]
+    fn monaco_colours() {
+        let text = "#include <stdio.h>\n/* Adds. */\nint add(int a) {\n    return f(a[1]);\n}";
+        let lines = monaco("c", text).unwrap();
+        let colour_of = |line: usize, piece: &str| {
+            let l = text.split('\n').nth(line).unwrap();
+            let at = l.find(piece).unwrap();
+            let mut x = 0;
+            lines[line]
+                .iter()
+                .find(|r| {
+                    x += r.len;
+                    x > at
+                })
+                .unwrap()
+                .color
+        };
+        assert_eq!(colour_of(0, "#include"), 0x569cd6);
+        assert_eq!(colour_of(0, "stdio"), 0xce9178);
+        assert_eq!(colour_of(1, "Adds"), 0x608b4e);
+        assert_eq!(colour_of(2, "int"), 0x569cd6);
+        assert_eq!(colour_of(2, "add"), MONACO_FG);
+        assert_eq!(colour_of(2, "("), 0xffd700);
+        assert_eq!(colour_of(2, "{"), 0xffd700);
+        assert_eq!(colour_of(3, "return"), 0x569cd6);
+        assert_eq!(colour_of(3, "("), 0xda70d6);
+        assert_eq!(colour_of(3, "["), 0x179fff);
+        assert_eq!(colour_of(3, "1"), 0xb5cea8);
+        assert_eq!(colour_of(4, "}"), 0xffd700);
     }
 
     /// The fixtures' code, as shiki tokenized it with the worker's theme and engine (tools/tokens.mjs): the same text in
