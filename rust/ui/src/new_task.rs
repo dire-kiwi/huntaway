@@ -1698,10 +1698,26 @@ impl Render for NewTask {
         let where_ = if facts.no_project {
             facts.scratch_profile.clone().unwrap_or_default()
         } else {
-            facts
-                .project
-                .as_ref()
-                .map_or(String::new(), |p| p.name.clone())
+            // With its host's name where the projects offered are on several hosts.
+            let hosts = self
+                .extras
+                .upgrade()
+                .map_or(0, |e| e.read(cx).board.hosts.len());
+            facts.project.as_ref().map_or(String::new(), |p| {
+                let elsewhere = facts.projects.iter().any(|q| q.host_id != p.host_id);
+                let host = self.extras.upgrade().and_then(|e| {
+                    e.read(cx)
+                        .board
+                        .hosts
+                        .iter()
+                        .find(|h| *h.id == *p.host_id)
+                        .map(|h| h.name.clone())
+                });
+                match host {
+                    Some(h) if hosts > 1 && elsewhere => format!("{} ({h})", p.name),
+                    _ => p.name.clone(),
+                }
+            })
         };
         let head = format!("New {}", facts.noun);
         let title_text = format!("{head} in {where_}");
@@ -2226,7 +2242,23 @@ impl Render for NewTask {
                             .gap(px(4.))
                             .when(facts.linking, |d| d.child(ghost("link-asana", Icon::X, "Link Asana task")))
                             .child(ghost("dictate", Icon::Mic, "").w(px(28.)).px(px(0.)))
-                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click)),
+                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click))
+                            // The form's `<input type="file">` (hidden in React's, nothing here): files given to it
+                            // in the page are attached as picked ones are.
+                            .child(div().size_0().a11y({
+                                let this = this.clone();
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::FileInput).handler(
+                                    move |request, _, cx| {
+                                        if let huntaway_a11y::Request::File { name, data } = request {
+                                            let file = PickedFile {
+                                                name: name.clone(),
+                                                data: data.clone(),
+                                            };
+                                            let _ = this.update(cx, |d, cx| d.attach(vec![file], cx));
+                                        }
+                                    },
+                                )
+                            })),
                     ),
             )
             .child(

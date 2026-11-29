@@ -1642,7 +1642,7 @@ impl TextInput {
                         input.select(Selection { anchor, head }, cx);
                     }
                 }
-                Request::Scroll { .. } => {}
+                Request::Scroll { .. } | Request::File { .. } => {}
             });
         });
         if !self.placeholder.is_empty() {

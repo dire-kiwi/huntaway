@@ -38,6 +38,8 @@ pub enum Role {
     TextBox,
     /// A text area.
     TextArea,
+    /// `<input type="file">`: files given to it are handed to its handler ([`Request::File`]).
+    FileInput,
     Checkbox,
     Switch,
     Radio,
@@ -116,6 +118,7 @@ impl Role {
             Link => ("a", None),
             TextBox => ("input", None),
             TextArea => ("textarea", None),
+            FileInput => ("input", None),
             Checkbox => ("input", None),
             Radio => ("input", None),
             Switch => ("button", Some("switch")),
@@ -179,6 +182,8 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// A file input's mirror was given a file (a script's `setInputFiles`, a file dropped on it): its name and bytes.
+    File { name: String, data: Vec<u8> },
     /// Scroll it so that `top` pixels of its content are above its box: its mirror was scrolled (a script's
     /// `scrollTop`, Playwright scrolling an element into view).
     Scroll { top: f32 },

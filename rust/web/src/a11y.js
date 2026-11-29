@@ -126,6 +126,19 @@ export function make_mirror(pull, request, draw) {
       spacer: null,
     }
     if (n.ty) el.type = n.ty
+    // A file input given files (Playwright's setInputFiles): each goes to GPUI, its bytes as chars 0-255.
+    if (n.ty === "file") {
+      el.multiple = true
+      el.addEventListener("change", async () => {
+        for (const f of [...(el.files ?? [])]) {
+          const bytes = new Uint8Array(await f.arrayBuffer())
+          let data = ""
+          for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192))
+          ask(r, "file", `${f.name}\0${data}`)
+        }
+        el.value = ""
+      })
+    }
     if (n.t === "button") el.type = "button"
     if (r.field) {
       el.addEventListener("focus", () => {
