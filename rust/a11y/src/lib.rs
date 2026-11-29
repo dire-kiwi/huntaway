@@ -222,6 +222,13 @@ impl Node {
         self.text = Some(text.into());
         self
     }
+    /// Its text, where it has some.
+    pub fn map_text(mut self, text: Option<SharedString>) -> Self {
+        if text.is_some() {
+            self.text = text;
+        }
+        self
+    }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self

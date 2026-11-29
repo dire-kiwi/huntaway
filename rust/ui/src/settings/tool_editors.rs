@@ -19,11 +19,11 @@ use super::SettingsPage;
 /// A field's hint with `<code>` in it, all in the hint's faint colour.
 fn hint_code(parts: &[(bool, &str)]) -> gpui::AnyElement {
     div()
-        .child(huntaway_widgets::text::with_code(
+        .child(huntaway_a11y::styled(huntaway_widgets::text::with_code(
             parts,
             theme::faint(),
             theme::faint(),
-        ))
+        )))
         .into_any_element()
 }
 

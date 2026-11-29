@@ -22,6 +22,7 @@ use huntaway_client::board::Board;
 use huntaway_client::query::{Query, QueryOptions, QueryState};
 use huntaway_client::route::{Route, Router, href};
 use huntaway_client::storage::Store;
+use huntaway_a11y::A11yExt as _;
 use huntaway_editor::TextInput;
 use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::modal::ConfirmModal;
@@ -62,6 +63,8 @@ pub enum View {
         project_id: String,
         tab: Option<String>,
     },
+    /// A board with no profiles yet (Onboarding.tsx): the welcome page, at any route but the settings'.
+    Onboarding,
 }
 
 impl View {
@@ -90,6 +93,7 @@ impl View {
                 project_id: project_id.clone(),
                 tab: tab.clone(),
             },
+            View::Onboarding => Route::Settings { tab: None },
         }
     }
 }
@@ -233,6 +237,8 @@ pub struct SettingsPage {
     pub focus: gpui::FocusHandle,
     /// G5.5: the plugins' sections of Settings → Plugins, each a page of the plugin's in a frame.
     pub plugin_frames: crate::plugins::PluginFrames,
+    /// The welcome page's profile form, on the host it makes the profile on.
+    pub onboarding: Option<(String, Entity<profiles::ProfileForm>)>,
     _follow: Task<()>,
 }
 
@@ -287,6 +293,7 @@ impl SettingsPage {
             confirm: None,
             on_drawn: None,
             local: parts::Local::default(),
+            onboarding: None,
             focus: cx.focus_handle(),
             _follow: follow,
         }
@@ -468,6 +475,7 @@ impl SettingsPage {
             View::Project { project_id, tab } => {
                 self.render_project_settings(&project_id, tab.as_deref(), window, cx)
             }
+            View::Onboarding => self.render_onboarding(window, cx),
         }
     }
 
@@ -514,12 +522,14 @@ impl SettingsPage {
                             .w(px(1.))
                             .h_full()
                             .bg(theme::line())
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                             .into_any_element()
                     } else {
                         div()
                             .pt(px(8.))
                             .px(px(10.))
                             .child(div().h(px(1.)).bg(theme::line()))
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                             .into_any_element()
                     },
                 ));
@@ -541,7 +551,9 @@ impl SettingsPage {
                     .role(gpui::Role::Tab)
                     .aria_selected(active)
                     .child(huntaway_a11y::open(
-                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab)
+                            .selected(active)
+                            .attr("id", format!("settings-tab-{}", t.id())),
                     ))
                     .relative()
                     .h_full()
@@ -615,6 +627,9 @@ impl SettingsPage {
                 .w(px(192.))
                 .child(parts::stack(0., 2., items))
         };
+        let nav = nav.a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::TabList).name("Settings"),
+        );
         page_frame(
             window,
             header(
@@ -646,9 +661,10 @@ impl SettingsPage {
                             div()
                                 .id("settings-tab-panel")
                                 .role(gpui::Role::TabPanel)
-                                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-                                    huntaway_a11y::Role::TabPanel,
-                                )))
+                                .child(huntaway_a11y::open(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)
+                                        .attr("id", "settings-tab-panel"),
+                                ))
                                 .min_w_0()
                                 .flex_1()
                                 .child(panel),

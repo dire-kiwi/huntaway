@@ -9,6 +9,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
+use crate::a11y::A11yExt as _;
 use crate::popover::{Measured, float};
 use crate::text::TextStyles;
 use crate::theme;
@@ -23,9 +24,10 @@ pub enum Shown {
     Pinned,
 }
 
-#[derive(Default)]
 pub struct HelpState {
     pub shown: Shown,
+    /// Its ?'s focus, which a click gives it, so Escape reaches it.
+    focus: gpui::FocusHandle,
     on_button: bool,
     on_help: bool,
     button: Measured,
@@ -107,17 +109,22 @@ pub fn code(text: impl Into<SharedString>) -> gpui::Div {
 impl RenderOnce for Help {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pinned = self.pinned;
-        let state = window.use_keyed_state(self.id.clone(), cx, move |_, _| HelpState {
+        let state = window.use_keyed_state(self.id.clone(), cx, move |_, cx| HelpState {
             shown: if pinned { Shown::Pinned } else { Shown::No },
-            ..Default::default()
+            focus: cx.focus_handle(),
+            on_button: false,
+            on_help: false,
+            button: Measured::default(),
         });
         let s = state.read(cx);
         let open = s.shown != Shown::No;
         let button = s.button.clone();
         let target = s.button.get();
+        let focus = s.focus.clone();
         let label = self.label.clone();
         div()
             .id(self.id.clone())
+            .track_focus(&focus)
             .relative()
             .flex()
             .flex_none()
@@ -153,7 +160,9 @@ impl RenderOnce for Help {
             })
             .on_click({
                 let state = state.clone();
-                move |_, _, cx| {
+                move |_, window, cx| {
+                    let f = state.read(cx).focus.clone();
+                    window.focus(&f, cx);
                     state.update(cx, |s, cx| {
                         s.shown = if s.shown == Shown::Pinned {
                             Shown::No
@@ -213,5 +222,10 @@ impl RenderOnce for Help {
                         .child(help_panel(self.children)),
                 ))
             })
+            .a11y(
+                crate::a11y::Node::new(crate::a11y::Role::Button)
+                    .name(SharedString::from(format!("Help: {label}")))
+                    .expanded(open),
+            )
     }
 }

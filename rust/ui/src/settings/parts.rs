@@ -7,6 +7,7 @@ use gpui::{
 };
 use huntaway_client::board::Board;
 use huntaway_protocol::host::Host;
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_widgets::help::Help;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw};
@@ -165,7 +166,8 @@ pub fn panel_heading(
                                 .text_px(size)
                                 .line_height(px(size * 1.5))
                                 .semibold()
-                                .child(huntaway_a11y::text(SharedString::from(title.to_string()))),
+                                .child(SharedString::from(title.to_string()))
+                                .a11y(Node::new(Role::Heading(2)).text(title.to_string())),
                         )
                         .children(help.map(|h| {
                             Help::new(
@@ -205,17 +207,19 @@ pub fn help_text(paragraphs: &[&str]) -> Vec<AnyElement> {
 /// A help paragraph with `<code>` in it: `(is_code, text)` parts.
 pub fn help_code(parts: &[(bool, &str)]) -> AnyElement {
     div()
-        .child(huntaway_widgets::text::with_code(
+        .child(huntaway_a11y::styled(huntaway_widgets::text::with_code(
             parts,
             theme::muted(),
             theme::fg(),
-        ))
+        )))
         .into_any_element()
 }
 
 /// Settings of a tab that belong together (`Group`): a heading with its help, a line above it.
 pub fn group(title: &str, help: Option<Vec<AnyElement>>, children: Vec<AnyElement>) -> Div {
     div()
+        .relative()
+        .child(huntaway_a11y::open(Node::new(Role::Region)))
         .flex()
         .flex_col()
         .gap(px(20.))
@@ -232,7 +236,8 @@ pub fn group(title: &str, help: Option<Vec<AnyElement>>, children: Vec<AnyElemen
                         .text_px(13.)
                         .semibold()
                         .text_color(theme::fg())
-                        .child(huntaway_a11y::text(SharedString::from(title.to_string()))),
+                        .child(SharedString::from(title.to_string()))
+                        .a11y(Node::new(Role::Heading(3)).text(title.to_string())),
                 )
                 .children(help.map(|h| {
                     Help::new(
@@ -248,6 +253,10 @@ pub fn group(title: &str, help: Option<Vec<AnyElement>>, children: Vec<AnyElemen
 /// A bordered box with round corners (`rounded-xl border border-line`).
 pub fn card() -> Div {
     div()
+        .relative()
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic).attr("class", "rounded-xl border border-line"),
+        ))
         .rounded(px(12.))
         .border_1()
         .border_color(theme::line())
@@ -256,9 +265,13 @@ pub fn card() -> Div {
 /// A line of red text for an error (`text-xs text-red-400`).
 pub fn error_line(text: impl Into<SharedString>) -> Div {
     div()
+        .relative()
+        .child(huntaway_a11y::open(
+            Node::new(Role::Generic).attr("class", "text-xs text-red-400"),
+        ))
         .text_tw_xs()
         .text_color(tw::red_400())
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// Text in runs of its own font and colour, wrapping as one paragraph: "Running ", `v0.1.0` in the mono…
@@ -491,6 +504,11 @@ impl gpui::Element for Para {
         window: &mut gpui::Window,
         _: &mut gpui::App,
     ) -> Self::PrepaintState {
+        huntaway_a11y::leaf(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(self.text.clone()),
+            bounds,
+            window,
+        );
         wrap(
             window,
             (&self.text, &self.runs, self.size),

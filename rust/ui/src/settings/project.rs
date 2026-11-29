@@ -16,6 +16,7 @@ use gpui::{
 };
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
+use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::{Button, Field, Toggle, toggle_field};
 use huntaway_widgets::help::Help;
@@ -354,6 +355,7 @@ impl SettingsPage {
                         .pt(px(8.))
                         .px(px(10.))
                         .child(div().h(px(1.)).bg(theme::line()))
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Text))
                         .into_any_element(),
                 ));
             }
@@ -368,7 +370,10 @@ impl SettingsPage {
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
                         .child(huntaway_a11y::open(
-                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(active),
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Tab)
+                                .selected(active)
+                                .attr("id", format!("project-tab-{}", s.id))
+                                .attr("aria-controls", "project-tab-panel"),
                         ))
                         .relative()
                         .size_full()
@@ -429,7 +434,11 @@ impl SettingsPage {
                                     .bottom_0()
                                     .flex()
                                     .items_center()
-                                    .child(super::parts::dot(6., theme::accent())),
+                                    .child(super::parts::dot(6., theme::accent()).a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                            .name("Unsaved changes")
+                                            .title("Unsaved changes"),
+                                    )),
                             )
                         })
                         .into_any_element(),
@@ -440,7 +449,12 @@ impl SettingsPage {
             .id("project-tabs")
             .flex_none()
             .w(px(192.))
-            .child(super::parts::stack(0., 2., items));
+            .child(super::parts::stack(0., 2., items))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::TabList)
+                    .name("Project settings")
+                    .attr("aria-orientation", "vertical"),
+            );
 
         let body: Vec<AnyElement> = match current.id {
             "general" => self.project_general(&board, &item, &project, &form, window, cx),
@@ -489,9 +503,10 @@ impl SettingsPage {
         let panel = div()
             .id("project-tab-panel")
             .role(gpui::Role::TabPanel)
-            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-                huntaway_a11y::Role::TabPanel,
-            )))
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::TabPanel)
+                    .attr("id", "project-tab-panel"),
+            ))
             .min_w_0()
             .flex_1()
             .flex()

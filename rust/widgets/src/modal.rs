@@ -40,6 +40,8 @@ struct ModalState {
 pub struct Modal {
     id: ElementId,
     title: AnyElement,
+    /// The title's words, when it's text: the heading's text in the accessibility mirror.
+    title_text: Option<SharedString>,
     on_close: Handler,
     on_submit: Option<Handler>,
     max_width: f32,
@@ -51,12 +53,14 @@ pub struct Modal {
 impl Modal {
     pub fn new(
         id: impl Into<ElementId>,
-        title: impl IntoElement,
+        title: impl crate::controls::IntoLabel,
         on_close: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
+        let (title, title_text) = title.into_label();
         Self {
             id: id.into(),
-            title: title.into_any_element(),
+            title,
+            title_text,
             on_close: Rc::new(on_close),
             on_submit: None,
             max_width: 512.,
@@ -180,7 +184,11 @@ impl RenderOnce for Modal {
                             .text_px(14.)
                             .semibold()
                             .child(self.title)
-                            .a11y(Node::new(Role::Heading(2)).attr("id", title_id.clone())),
+                            .a11y(
+                                Node::new(Role::Heading(2))
+                                    .attr("id", title_id.clone())
+                                    .map_text(self.title_text.clone()),
+                            ),
                     )
                     .child(
                         div().when(narrow, |d| d.mr(px(-4.))).child(
@@ -265,7 +273,7 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(crate::a11y::text(text.into()))
 }
 
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.

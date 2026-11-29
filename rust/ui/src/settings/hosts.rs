@@ -160,10 +160,10 @@ impl SettingsPage {
                 Some("The machines whose projects and agents this board shows.".into()),
                 Some(vec![
                     div()
-                        .child(
+                        .child(huntaway_a11y::text(
                             "Each host keeps its own projects, tasks and agent threads. Any other board linked to a \
                              host sees the same data.",
-                        )
+                        ))
                         .into_any_element(),
                     div()
                         .child(

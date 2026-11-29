@@ -24,6 +24,7 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
 use serde_json::{Map, Value, json};
 
+use huntaway_a11y::A11yExt as _;
 use super::configs::{agent_badge, agent_suffix, config_dir};
 use super::parts::{
     can_run_agents, card, default_agent_host, group, help_code, help_text, host_name,
@@ -109,7 +110,8 @@ impl SettingsPage {
                             .py(px(10.))
                             .text_px(13.)
                             .medium()
-                            .child(huntaway_a11y::text(name.clone())),
+                            .child(name.clone())
+                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).text(name.clone())),
                     )
                     .children(rows.iter().map(|p| {
                         let host = p.host_id.to_string();
@@ -222,6 +224,7 @@ impl SettingsPage {
                 });
             });
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Region)))
             .child(panel_heading(
                 "Profiles",
                 Some(
@@ -329,6 +332,103 @@ impl SettingsPage {
 
     /// Opens a profile's form over the page: `profile` to edit, else a new one on `host` (named `name`, to set up a
     /// profile another host has).
+    /// The welcome page of a board with no profiles (Onboarding.tsx): its first profile's form, on the host new
+    /// profiles go on; on a board that can't run agents, its hosts, to connect one that can.
+    pub(super) fn render_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let board = self.client.board().get();
+        let welcome = |w: f32| {
+            div()
+                .w_full()
+                .max_w(px(w))
+                .rounded(px(16.))
+                .border_1()
+                .border_color(theme::line())
+                .bg(theme::panel())
+                .p(px(24.))
+                .child(
+                    div()
+                        .mb(px(4.))
+                        .text_px(16.)
+                        .semibold()
+                        .child("Welcome to Huntaway")
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Welcome to Huntaway")),
+                )
+        };
+        let Some(host) = default_agent_host(&board) else {
+            self.onboarding = None;
+            let hosts = self.render_hosts(&board, window, cx);
+            return div()
+                .id("onboarding")
+                .size_full()
+                .flex()
+                .flex_col()
+                .overflow_y_scroll()
+                .p(px(24.))
+                .child(
+                    welcome(672.)
+                        .flex_none()
+                        .m_auto()
+                        .child(
+                            div().mb(px(20.)).child(
+                                super::parts::Para::new(
+                                    "This board doesn't run agents itself. Connect a machine that can, for example your \
+                                     workstation over SSH, then create a profile on it.",
+                                    theme::muted(),
+                                    13.,
+                                    19.5,
+                                ),
+                            ),
+                        )
+                        .child(hosts),
+                )
+                .into_any_element();
+        };
+        let form = match &self.onboarding {
+            Some((h, f)) if *h == host => f.clone(),
+            _ => {
+                let (client, page) = (self.client.clone(), cx.entity().downgrade());
+                let h = host.clone();
+                let f = cx.new(|cx| {
+                    let mut f = ProfileForm::new(&board, client, page, h, None, None, window, cx);
+                    f.inline = true;
+                    f
+                });
+                self.onboarding = Some((host, f.clone()));
+                f
+            }
+        };
+        div()
+            .id("onboarding")
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .p(px(24.))
+            .child(
+                // Centred while it fits; taller than the window, from the top (an auto margin doesn't go below 0).
+                welcome(448.)
+                    .flex_none()
+                    .m_auto()
+                    .child(
+                        div().mb(px(20.)).text_px(13.).text_color(theme::muted()).child(
+                            super::parts::Rich::new()
+                                .sans("Create a profile to get started. Its agents use a Claude config directory, e.g. ", theme::muted())
+                                .mono("~/.claude-work", theme::muted())
+                                .sans(" or ", theme::muted())
+                                .mono("~/.claude-personal", theme::muted())
+                                .sans(
+                                    "; more (including Codex and ACP agent ones, such as Google's Antigravity) can be added \
+                                     under Settings → Agent configs.",
+                                    theme::muted(),
+                                )
+                                .build(),
+                        ),
+                    )
+                    .child(form),
+            )
+            .into_any_element()
+    }
+
     pub fn open_profile_form(
         &mut self,
         host: String,
@@ -349,6 +449,8 @@ impl SettingsPage {
 
 /// A profile's form in its dialog.
 pub struct ProfileForm {
+    /// On the welcome page rather than in a dialog (no Cancel).
+    pub inline: bool,
     client: Client,
     page: WeakEntity<SettingsPage>,
     host: String,
@@ -440,6 +542,7 @@ impl ProfileForm {
             .detach();
         }
         Self {
+            inline: false,
             name: name_input,
             dir: input(window, cx, "~/.claude", "", true),
             model: input(
@@ -1191,14 +1294,7 @@ impl Render for ProfileForm {
         let named = !name_text.trim().is_empty();
         let (close, submit, cancel, save) =
             (this.clone(), this.clone(), this.clone(), this.clone());
-        Modal::new("profile-form", title, move |_, cx| {
-            let _ = close.update(cx, |f, cx| f.close(cx));
-        })
-        .on_submit(move |_, cx| {
-            let _ = submit.update(cx, |f, cx| f.submit(cx));
-        })
-        .child(
-            div()
+        let body = div()
                 .flex()
                 .flex_col()
                 .gap(px(20.))
@@ -1214,17 +1310,16 @@ impl Render for ProfileForm {
                     ])),
                     review_group,
                 ))
-                .child(group("Access", None, access_group)),
-        )
-        .footer(
-                    modal_footer().children(self.error.clone().map(error_box)).child(
+                .child(group("Access", None, access_group));
+        let inline = self.inline;
+        let footer = modal_footer().children(self.error.clone().map(error_box)).child(
                         div()
                             .flex()
                             .justify_end()
                             .gap(px(8.))
-                            .child(Button::new("profile-cancel").ghost().label("Cancel").on_click(move |_, _, cx| {
+                            .when(!inline, |d| d.child(Button::new("profile-cancel").ghost().label("Cancel").on_click(move |_, _, cx| {
                                 let _ = cancel.update(cx, |f, cx| f.close(cx));
-                            }))
+                            })))
                             .child(
                                 Button::new("profile-save")
                                     .primary()
@@ -1235,9 +1330,26 @@ impl Render for ProfileForm {
                                         let _ = save.update(cx, |f, cx| f.submit(cx));
                                     }),
                             ),
-                    ),
-            20.,
-        )
+                    );
+        // The welcome page's form (Onboarding.tsx) is on the page, not in a dialog.
+        if inline {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .child(body)
+                .child(footer)
+                .into_any_element();
+        }
+        Modal::new("profile-form", title, move |_, cx| {
+            let _ = close.update(cx, |f, cx| f.close(cx));
+        })
+        .on_submit(move |_, cx| {
+            let _ = submit.update(cx, |f, cx| f.submit(cx));
+        })
+        .child(body)
+        .footer(footer, 20.)
+        .into_any_element()
     }
 }
 
