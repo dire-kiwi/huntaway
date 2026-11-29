@@ -24,7 +24,7 @@
 #                  its call log; nothing runs), every Space's spacesd on $HUNTAWAY_FAKE_SPACESD_PORT if set (else port 1:
 #                  none). Without it a test server has no Docker at all (HE-141): Spaces never reach this machine's
 #                  Docker
-#   --fake-ssh     run ssh as tests/parity/fake-ssh.mjs (SSH links to another test server on this machine: no sshd, no
+#   --fake-ssh     run ssh as scripts/fake-ssh.mjs (SSH links to another test server on this machine: no sshd, no
 #                  key installed anywhere), reading its far end from <data-dir>/fake-ssh/env (FAKE_SSH_HOST, _PORT,
 #                  _DATA_DIR lines, written by the test) and logging its calls to <data-dir>/fake-ssh/log. Without it a
 #                  test server's SSH links run the machine's ssh
@@ -304,7 +304,7 @@ start() {
     mkdir -p "$dir/fake-ssh"
     touch "$dir/fake-ssh/env"
     printf '#!/bin/sh\nFAKE_SSH_ENV=%q FAKE_SSH_LOG=%q exec %q %q "$@"\n' "$dir/fake-ssh/env" "$dir/fake-ssh/log" \
-      "${HUNTAWAY_NODE:-$(command -v node)}" "$root/tests/parity/fake-ssh.mjs" > "$dir/fake-ssh/ssh"
+      "${HUNTAWAY_NODE:-$(command -v node)}" "$root/scripts/fake-ssh.mjs" > "$dir/fake-ssh/ssh"
     chmod +x "$dir/fake-ssh/ssh"
     ssh_env=(HUNTAWAY_SSH_BIN="$dir/fake-ssh/ssh")
   fi

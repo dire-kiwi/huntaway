@@ -1501,7 +1501,7 @@ scripts give titles and pin them).
   token), and from a host that dialled in (up on its own connection, a task made on the hub once); paired devices
   (pairing off, a wrong PIN, the phone's scopes on the hub and through the relay, unpairing ending its token and its
   relayed socket, a device unpairing itself); the mesh (a further server the host links, shown and relayed to through
-  the host, and showing the hub); an SSH link over `tests/parity/fake-ssh.mjs` (`scripts/test-server.sh --fake-ssh`)
+  the host, and showing the hub); an SSH link over `scripts/fake-ssh.mjs` (`scripts/test-server.sh --fake-ssh`)
   running the host's own `ssh-host`, and with `--real-sshd` over this machine's ssh and an sshd of the script's own
   on a free port (as this user, its keys and config in a temp folder; nothing under `~/.ssh`). Ported cases:
   `Mesh.test.ts`, `Ssh.test.ts`, `Uplink.test.ts` (unit tests),

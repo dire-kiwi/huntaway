@@ -24,7 +24,7 @@
 //   7. the mesh (R8.2): the host links a further server by URL, which the hub shows through the host and reaches
 //      through the relay hop by hop, and which shows the hub through the host;
 //   8. the link is forgotten; the hub links the host again over SSH (`hub.hosts.sshKey`, `addSsh`, a target that is an
-//      option refused) with tests/parity/fake-ssh.mjs running the host's own `ssh-host`, and reaches it through the
+//      option refused) with scripts/fake-ssh.mjs running the host's own `ssh-host`, and reaches it through the
 //      tunnel;
 //   9. a third server dials in to the hub (`--hub <url> --hub-token <its hub token>`): it shows as `inbound`, the relay
 //      reaches it, and with the link's Mesh switch turned on it registers the hub as a `hub` link; its agent passes its
@@ -523,7 +523,10 @@ async function scenario(hubKind, hostKind) {
     record("startPairing", pairing)
     const wrongPin = pairing.value.pin === "000000" ? "111111" : "000000"
     record("pair with a wrong PIN", await call({ ...hub, token: "" }, "public.pair", { pin: wrongPin, name: "Phone" }))
-    const paired = await call({ ...hub, token: "" }, "public.pair", { pin: `${pairing.value.pin.slice(0, 3)} ${pairing.value.pin.slice(3)}`, name: "  Pixel 8 " })
+    const paired = await call({ ...hub, token: "" }, "public.pair", {
+      pin: `${pairing.value.pin.slice(0, 3)} ${pairing.value.pin.slice(3)}`,
+      name: "  Pixel 8 ",
+    })
     record("pair", paired)
     const phoneToken = paired.value.token
     names.push([paired.value.device.id, "<device-1>"])
@@ -616,15 +619,13 @@ async function scenario(hubKind, hostKind) {
       .split("\n")
       .map((l) => asStandIn(JSON.parse(l).map((a) => a.replace(hub.dataDir, "<hub-data>"))))
     record("ssh's arguments", { first: sshCalls[0], tunnel: sshCalls.find((c) => c.includes("-N")) })
-    record("tables, over SSH", {
-      hub: linkRows(hub).map(({ ssh, ...r }) => ({
-        ...r,
-        ssh: ssh
-          ?.replace(/"remote_port":\d+/, '"remote_port":<port>')
-          .replace(JSON.stringify(reach.target), '"me@there"')
-          .replace(`"ssh_port":${reach.port}`, '"ssh_port":2222'),
-      })),
-    })
+    const overSshRows = linkRows(hub)
+    for (const row of overSshRows)
+      row.ssh = row.ssh
+        ?.replace(/"remote_port":\d+/, '"remote_port":<port>')
+        .replace(JSON.stringify(reach.target), '"me@there"')
+        .replace(`"ssh_port":${reach.port}`, '"ssh_port":2222')
+    record("tables, over SSH", { hub: overSshRows })
     record("remove the SSH link", await call(hub, "hub.hosts.remove", { id: hostInfo.host_id }))
     stop(host)
 
@@ -673,7 +674,7 @@ async function scenario(hubKind, hostKind) {
     const made = told(await diallerAgent("create_task", { project_id: "HUB", title: "From the dialler", start: false }))
     record("the dialler's agent creates a task on the hub", { error: made.error, title: made.value?.title ?? made.text })
     const hubTasks = told(await diallerAgent("list_tasks", { project_id: "HUB" }))
-    record("the dialler's agent lists the hub's tasks", { error: hubTasks.error, titles: hubTasks.value?.map?.((t) => t.title)?.toSorted() ?? hubTasks })
+    record("the dialler's agent lists the hub's tasks", { error: hubTasks.error, titles: hubTasks.value?.map?.((task) => task.title)?.toSorted() ?? hubTasks })
     record("the hub's agent finds the dialler's task", told(await hubAgent("get_task", { task_id: "DIA-1" })))
     if (!o.keep) stop(dialler)
   } catch (e) {

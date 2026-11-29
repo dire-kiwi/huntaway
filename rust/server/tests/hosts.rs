@@ -810,7 +810,7 @@ async fn the_hub_sends_a_profiles_assistant_to_its_host() {
     );
 }
 
-/// Node, for tests/parity/fake-ssh.mjs: `HUNTAWAY_NODE`, else `node` on PATH; None (the test is skipped, saying so)
+/// Node, for scripts/fake-ssh.mjs: `HUNTAWAY_NODE`, else `node` on PATH; None (the test is skipped, saying so)
 /// where there's none.
 fn node() -> Option<String> {
     let node = std::env::var("HUNTAWAY_NODE").unwrap_or_else(|_| "node".into());
@@ -833,11 +833,11 @@ fn free_port() -> u16 {
 
 // hosts.test.ts's SSH case: a hub links a host over SSH, the forced command (this build's `ssh-host`) gives its token,
 // and the hub follows it through a tunnel; ssh runs as the specification says. The stand-in ssh is
-// tests/parity/fake-ssh.mjs: no sshd, no key installed anywhere.
+// scripts/fake-ssh.mjs: no sshd, no key installed anywhere.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
     let Some(node) = node() else {
-        eprintln!("skipped: no node for tests/parity/fake-ssh.mjs");
+        eprintln!("skipped: no node for scripts/fake-ssh.mjs");
         return;
     };
     let root = tempfile::tempdir().unwrap();
@@ -856,7 +856,7 @@ async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
             "#!/bin/sh\nFAKE_SSH_ENV={} FAKE_SSH_LOG={} exec {node} {} \"$@\"\n",
             env.display(),
             log.display(),
-            checkout.join("tests/parity/fake-ssh.mjs").display()
+            checkout.join("scripts/fake-ssh.mjs").display()
         ),
     )
     .unwrap();

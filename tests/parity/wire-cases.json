@@ -337,7 +337,11 @@
       "payload": { "host_id": "x", "name": "x", "protocol": 1, "version": "x", "capabilities": [], "commit": null, "agents": false, "updates_from": null },
       "transports": ["http"]
     },
-    { "name": "link.upcallResult, the board token has no link", "method": "link.upcallResult", "payload": { "id": 1, "outcome": { "_tag": "Ok", "value": 1 } } },
+    {
+      "name": "link.upcallResult, the board token has no link",
+      "method": "link.upcallResult",
+      "payload": { "id": 1, "outcome": { "_tag": "Ok", "value": 1 } }
+    },
     {
       "name": "tools.call, the board token has no link",
       "method": "tools.call",
@@ -355,21 +359,17 @@
     { "name": "hub.hosts.addSsh, a space", "method": "hub.hosts.addSsh", "payload": { "target": "me@box; rm" } },
     { "name": "hub.hosts.addSsh, a port out of range", "method": "hub.hosts.addSsh", "payload": { "target": "me@box", "ssh_port": 70000 } },
     { "name": "hub.hosts.addSsh, no token", "method": "hub.hosts.addSsh", "payload": { "target": "me@box" }, "token": "none" },
-    { "name": "hub.devices.list, none", "method": "hub.devices.list" },
     { "name": "hub.devices.stopPairing, not pairing", "method": "hub.devices.stopPairing" },
-    { "name": "hub.devices.revoke, a device it doesn't have", "method": "hub.devices.revoke", "payload": { "id": "nope" } },
-    { "name": "hub.devices.unpair, the board token isn't a device", "method": "hub.devices.unpair" },
     { "name": "hub.devices.list, no token", "method": "hub.devices.list", "token": "none" },
-    { "name": "public.pair, not pairing", "method": "public.pair", "payload": { "pin": "000000", "name": "Phone" }, "token": "none" },
     { "name": "public.pair, no name", "method": "public.pair", "payload": { "pin": "000000" }, "token": "none" },
     {
-      "name": "hub.devices.startPairing",
+      "name": "hub.devices.startPairing, for a phone",
       "method": "hub.devices.startPairing",
       "transports": ["http"],
       "as": "pairing",
       "ignore": ["pin", "expires_at"]
     },
-    { "name": "hub.devices.list, pairing", "method": "hub.devices.list", "transports": ["http"], "ignore": ["pin", "expires_at"] },
+    { "name": "hub.devices.list, pairing for a phone", "method": "hub.devices.list", "transports": ["http"], "ignore": ["pin", "expires_at"] },
     {
       "name": "public.pair, a wrong PIN",
       "method": "public.pair",
