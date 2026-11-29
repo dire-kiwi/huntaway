@@ -163,6 +163,28 @@ where
     <Option<T> as serde::Deserialize>::deserialize(d)
 }
 
+/// `Schema.NonEmptyArray(…)`: a list that has at least one element.
+pub fn non_empty<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    let list = <Vec<T> as serde::Deserialize>::deserialize(d)?;
+    if list.is_empty() {
+        return Err(serde::de::Error::invalid_length(0, &"at least one element"));
+    }
+    Ok(list)
+}
+
+/// An optional `Schema.NonEmptyArray(…)`.
+pub fn non_empty_option<'de, D, T>(d: D) -> Result<Option<Vec<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    non_empty(d).map(Some)
+}
+
 /// `Schema.optional(Schema.NullOr(…))`: an absent key is `None`, `null` is `Some(None)`. Use with
 /// `#[serde(default, deserialize_with = "nullable::deserialize", skip_serializing_if = "Option::is_none")]`.
 pub mod nullable {

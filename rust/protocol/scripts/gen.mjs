@@ -388,6 +388,9 @@ function fieldLines(ast, mod, owner, indent, pub) {
     if (w) attrs.push(`with = "${w}"`)
     // A required NullOr: the key must be there, as Effect has it (serde would read a missing Option as None).
     else if (!optional && nullable) attrs.push(`deserialize_with = "crate::json::required"`)
+    // Schema.NonEmptyArray: an empty list doesn't read.
+    else if (t._tag === "Arrays" && t.elements.length === 1 && t.rest.length === 1)
+      attrs.push(`deserialize_with = "crate::json::${optional ? "non_empty_option" : "non_empty"}"`)
     const doc = fieldDoc(mod, owner, tsName)
     lines.push(`${doc ? rustDoc(doc, indent) : ""}${attrs.length ? `${indent}#[serde(${attrs.join(", ")})]\n` : ""}${indent}${pub}${ident}: ${ty},`)
   }

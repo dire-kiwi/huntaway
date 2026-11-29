@@ -142,6 +142,7 @@ pub struct QuestionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<ThreadMetadata>,
     pub r#type: lit::Question,
+    #[serde(deserialize_with = "crate::json::non_empty")]
     pub questions: Vec<Question>,
 }
 

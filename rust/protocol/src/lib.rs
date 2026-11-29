@@ -13,3 +13,4 @@ pub mod json;
 pub mod ndjson;
 pub mod rpc;
 pub mod session;
+pub mod thread;
