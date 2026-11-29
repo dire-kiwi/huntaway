@@ -1752,7 +1752,12 @@ impl SettingsPage {
                             .py(px(8.))
                             .text_px(12.5)
                             .text_color(if text.is_some() { theme::fg() } else { theme::faint() })
-                            .child(text.unwrap_or_else(|| "Loading…".into()))
+                            .child({
+                                let shown: SharedString = text.unwrap_or_else(|| "Loading…".into()).into();
+                                div()
+                                    .child(shown.clone())
+                                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Pre).name("System prompt").text(shown))
+                            })
                             .into_any_element(),
                     },
                 ],

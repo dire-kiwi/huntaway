@@ -165,6 +165,38 @@
       }
     },
     {
+      "name": "projects.systemPrompt",
+      "method": "projects.systemPrompt",
+      "payload": {
+        "id": "$projects[key=DEMO].id",
+        "options": {}
+      }
+    },
+    {
+      "name": "projects.systemPrompt, a scratch task on Codex in plan mode",
+      "method": "projects.systemPrompt",
+      "payload": {
+        "id": "$projects[key=DEMO].id",
+        "options": { "type": "scratch", "runtime": "codex", "permission_mode": "plan" }
+      }
+    },
+    {
+      "name": "projects.systemPrompt, no worktree, with a plan and a diagram, on an ACP agent",
+      "method": "projects.systemPrompt",
+      "payload": {
+        "id": "$projects[key=DEMO].id",
+        "options": { "worktree": false, "labels": ["diagram", "plan"], "runtime": "acp" }
+      }
+    },
+    {
+      "name": "projects.systemPrompt, no such project",
+      "method": "projects.systemPrompt",
+      "payload": {
+        "id": "nope",
+        "options": {}
+      }
+    },
+    {
       "name": "tasks.list, by project",
       "method": "tasks.list",
       "payload": {
