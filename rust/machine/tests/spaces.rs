@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
 use huntaway_machine::spaces::sign_ins::{SignInTab, SignIns};
+use huntaway_machine::spaces::teleport::crypto::{V10_PASSWORD, derive_key};
+use huntaway_machine::spaces::teleport::{Keyring, Teleport};
 use huntaway_machine::spaces::tools::{self, SpacesTools};
 use huntaway_machine::spaces::{Spaces, SpacesParts, containers::NAME_PREFIX};
 use huntaway_mcp::Run;
@@ -32,10 +34,20 @@ use support::spacesd::FakeSpacesd;
 
 const AT: &str = "2026-11-12T00:00:00.000Z";
 
-/// The user's answers, in order, to the tools that ask; and what they were asked.
+/// No keyring: a test never asks this machine's.
+struct NoKeyring;
+
+impl Keyring for NoKeyring {
+    fn lookup<'a>(&'a self, _application: &'a str) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+}
+
+/// The user's answers, in order, to the tools that ask (None denies; Some allows, with the input as asked when null,
+/// else with this input); and what they were asked.
 #[derive(Default)]
 struct Asked {
-    answers: Mutex<VecDeque<bool>>,
+    answers: Mutex<VecDeque<Option<Value>>>,
     asked: Mutex<Vec<(String, Value)>>,
 }
 
@@ -57,7 +69,8 @@ impl McpHooks for Asked {
                 .unwrap()
                 .push((name.to_owned(), input.clone()));
             match self.answers.lock().unwrap().pop_front() {
-                Some(true) => Ok(input.clone()),
+                Some(Some(Value::Null)) => Ok(input.clone()),
+                Some(Some(edited)) => Ok(edited),
                 _ => Err(ToolError::other("The user denied it.")),
             }
         })
@@ -77,6 +90,7 @@ struct Board {
     calls: Arc<ToolCalls>,
     spaces: Arc<Spaces>,
     sign_ins: Arc<SignIns>,
+    teleport: Arc<Teleport>,
     asked: Arc<Asked>,
     docker: FakeDocker,
     spacesd: FakeSpacesd,
@@ -112,16 +126,21 @@ async fn with_spaces() -> Board {
         home: tmp.path().join("home"),
     });
     let sign_ins = Arc::new(SignIns::new(db.clone(), spaces.clone()));
+    let home = tmp.path().join("home");
+    let teleport = Arc::new(
+        Teleport::new(spaces.clone(), db.clone(), &home, &home.join(".config"))
+            .with_keyring(Arc::new(NoKeyring)),
+    );
     let asked = Arc::new(Asked::default());
     tools::register(
         &servers,
         Arc::new(SpacesTools {
             spaces: spaces.clone(),
             sign_ins: sign_ins.clone(),
+            teleport: teleport.clone(),
             hooks: asked.clone(),
             host_name: "test".into(),
             board_url: Arc::new(|| "http://127.0.0.1:4321/".into()),
-            requests: None,
         }),
     );
     let calls = Arc::new(ToolCalls::new(Parts {
@@ -143,6 +162,7 @@ async fn with_spaces() -> Board {
         calls,
         spaces,
         sign_ins,
+        teleport,
         asked,
         docker,
         spacesd,
@@ -664,7 +684,7 @@ async fn delete_space_asks_the_user_first_whatever_the_mode() {
             .await
             .text,
     );
-    b.asked.answers.lock().unwrap().extend([false, true]);
+    b.asked.answers.lock().unwrap().extend([None, Some(Value::Null)]);
     let refused = b
         .call(&agent, "delete_space", json!({"space": "Doomed"}))
         .await;
@@ -776,7 +796,7 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
     let listed = serde_json::to_string(&b.sign_ins.list(Some("p")).unwrap()).unwrap();
     assert!(!listed.contains("s3cret"));
 
-    b.asked.answers.lock().unwrap().extend([false, true]);
+    b.asked.answers.lock().unwrap().extend([None, Some(Value::Null)]);
     let refused = b
         .call(&agent, "space_sign_in", json!({"space": "Web", "url": url}))
         .await;
@@ -861,4 +881,129 @@ async fn space_sign_in_asks_the_user_then_types_the_saved_sign_in_and_the_agent_
         .call(&reviewer, "space_sign_in", json!({"space": id, "url": url}))
         .await;
     assert!(review.error && review.text.contains("reviewers"), "{}", review.text);
+}
+
+// RequestSignIns.test.ts
+
+/// A cookie value as Linux Chrome encrypts it: `v10`, its host_key's SHA-256 before the value (Cookies version 24).
+fn v10(host_key: &str, value: &str) -> Vec<u8> {
+    use aes::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    use sha2::Digest;
+    let key = derive_key(V10_PASSWORD);
+    let mut plain = sha2::Sha256::digest(host_key.as_bytes()).to_vec();
+    plain.extend_from_slice(value.as_bytes());
+    let body = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &[0x20u8; 16].into())
+        .encrypt_padded_vec_mut::<Pkcs7>(&plain);
+    [b"v10".to_vec(), body].concat()
+}
+
+/// A Google Chrome profile (`Default`, "Me") in `home` with these cookies: host, name, value, top frame site.
+fn chrome_profile(home: &std::path::Path, cookies: &[(&str, &str, &str, &str)]) {
+    let root = home.join(".config/google-chrome");
+    std::fs::create_dir_all(root.join("Default")).unwrap();
+    std::fs::write(
+        root.join("Local State"),
+        r#"{"profile":{"info_cache":{"Default":{"name":"Me"}}}}"#,
+    )
+    .unwrap();
+    let conn = rusqlite::Connection::open(root.join("Default/Cookies")).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+         INSERT INTO meta VALUES ('version', '24');
+         CREATE TABLE cookies (host_key TEXT, top_frame_site_key TEXT NOT NULL DEFAULT '', name TEXT, value TEXT,
+           encrypted_value BLOB, path TEXT, expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER);",
+    )
+    .unwrap();
+    for (host, name, value, top) in cookies {
+        conn.execute(
+            "INSERT INTO cookies VALUES (?1, ?2, ?3, '', ?4, '/', 13453171036399180, 1, 1, 1)",
+            rusqlite::params![host, top, name, v10(host, value)],
+        )
+        .unwrap();
+    }
+}
+
+fn b64(s: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(s)
+}
+
+#[tokio::test]
+async fn space_request_sign_ins_asks_the_user_itself_offers_what_the_profile_holds_and_sends_only_whats_left_ticked()
+ {
+    let b = with_spaces().await;
+    chrome_profile(
+        &b.tmp.path().join("home"),
+        &[
+            (".github.com", "user_session", "gh-secret", ""),
+            // A partitioned (CHIPS) twin, set inside another site's page: never sent as the first-party cookie.
+            (".github.com", "user_session", "gh-partitioned", "https://other.example"),
+            ("accounts.google.com", "SID", "g-secret", ""),
+            (".other.com", "pref", "o-value", ""),
+        ],
+    );
+    let agent = b.fake_agent();
+    b.exec(
+        "UPDATE tasks SET permission_mode = 'bypassPermissions' WHERE id = ?1",
+        &[&agent.task_id],
+    );
+    assert!(
+        !b.call(&agent, "create_space", json!({"name": "Signed"}))
+            .await
+            .error
+    );
+    let args = json!({"space": "Signed", "sites": ["github.com", "google.com", "com", "nothere.com"]});
+
+    // Asked whatever the mode; the card offers github.com ticked and google.com unticked.
+    b.asked.answers.lock().unwrap().push_back(None);
+    let no = b.call(&agent, "space_request_sign_ins", args.clone()).await;
+    assert!(no.error && no.text.contains("No sign-ins were brought"), "{}", no.text);
+    let (name, input) = b.asked.asked.lock().unwrap()[0].clone();
+    assert_eq!(name, "mcp__spaces__space_request_sign_ins");
+    assert_eq!(input["sites"], json!(["github.com"]));
+    let offered: Vec<(String, bool)> = input["offered"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| {
+            (
+                o["site"].as_str().unwrap().to_owned(),
+                o["identity_provider"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        offered,
+        [("github.com".to_owned(), false), ("google.com".to_owned(), true)]
+    );
+    assert_eq!(input["not_found"], json!(["nothere.com"]));
+    assert_eq!(input["profile_label"], "Me");
+    assert!(b.spacesd.teleports().is_empty());
+
+    // Allowed with google.com ticked back and a site that wasn't offered added: the latter is dropped.
+    let mut edited = input.clone();
+    edited["sites"] = json!(["github.com", "google.com", "other.com"]);
+    b.asked.answers.lock().unwrap().push_back(Some(edited));
+    let yes = b.call(&agent, "space_request_sign_ins", args).await;
+    assert!(!yes.error, "{}", yes.text);
+    assert!(yes.text.contains("github.com, google.com"), "{}", yes.text);
+    let teleports = b.spacesd.teleports();
+    assert_eq!(teleports.len(), 1);
+    let bundle = String::from_utf8_lossy(&teleports[0].bundle).into_owned();
+    assert!(bundle.starts_with("manifest.json"));
+    assert!(bundle.contains(&b64("gh-secret")));
+    assert!(bundle.contains(&b64("g-secret")));
+    assert!(!bundle.contains(&b64("o-value")));
+    assert!(!bundle.contains(&b64("gh-partitioned")));
+    // The Space's browser was closed by exact process names first.
+    assert!(b.docker.calls().iter().any(|c| c[0] == "exec"
+        && c.last().is_some_and(|l| l.contains("pkill -TERM -x"))));
+
+    // Removing it wipes it in the Space.
+    let space = b.spaces.find("Signed").await.unwrap().id;
+    let made = b.teleport.imports(&space).unwrap();
+    assert_eq!(made.len(), 1);
+    b.teleport.remove(&made[0].import_id).await.unwrap();
+    assert_eq!(b.spacesd.wiped(), [made[0].import_id.clone()]);
+    assert!(b.teleport.imports(&space).unwrap().is_empty());
 }

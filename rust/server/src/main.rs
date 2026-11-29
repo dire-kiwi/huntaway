@@ -301,7 +301,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             }),
             host_name: server.identity.host_name.clone(),
             board_url,
-            requests: None,
+            teleport: server.teleport.clone(),
         }),
     );
     // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.

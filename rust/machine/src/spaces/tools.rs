@@ -15,12 +15,11 @@
 
 use std::sync::Arc;
 
-use futures_util::future::BoxFuture;
 use huntaway_mcp::hooks::McpHooks;
 use huntaway_mcp::js;
 use huntaway_mcp::servers::{McpServers, RegisteredTool, ToolDef};
 use huntaway_mcp::tool::{Caller, ToolError, own_thread};
-use huntaway_protocol::contracts::{Space, SpaceState};
+use huntaway_protocol::contracts::{BringSignIns, Space, SpaceState};
 use huntaway_protocol::errors::RpcError;
 use huntaway_store::rows::json::TaskKind;
 use huntaway_store::rows::task::TaskRow;
@@ -30,6 +29,10 @@ use super::driver_mcp::{DriverAnswer, DriverTool, driver_tools, hidden, read_onl
 use super::fill::{mask_username, origin_of};
 use super::service::Spaces;
 use super::sign_ins::{SignInTab, SignIns};
+use super::teleport::{
+    Candidate, CheckedSites, Fail, REQUEST_TOOL, Teleport, approved_sites, ask_input, check_sites,
+    pick_profile,
+};
 use crate::desktop::cua::{CuaResult, for_agent, text};
 
 pub const SPACES_SERVER: &str = "spaces";
@@ -125,26 +128,16 @@ fn str_arg<'a>(a: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     a.get(key).and_then(Value::as_str)
 }
 
-/// What a teleport request needs of `Teleport` (HE-49): set by [`register`]'s caller once teleport is built.
-pub trait SignInRequests: Send + Sync {
-    /// `space_request_sign_ins` for a Space found running: the agent's answer.
-    fn request<'a>(
-        &'a self,
-        caller: &'a Caller,
-        space: &'a Space,
-        sites: Vec<String>,
-    ) -> BoxFuture<'a, Result<Value, RpcError>>;
-}
-
 /// What the tools are made of.
 pub struct SpacesTools {
     pub spaces: Arc<Spaces>,
     pub sign_ins: Arc<SignIns>,
+    /// HE-49: the host's browsers' sign-ins, for `space_request_sign_ins`.
+    pub teleport: Arc<Teleport>,
     pub hooks: Arc<dyn McpHooks>,
     pub host_name: String,
     /// The board's address as a link names it: `public_url`, else this server on 127.0.0.1.
     pub board_url: Arc<dyn Fn() -> String + Send + Sync>,
-    pub requests: Option<Arc<dyn SignInRequests>>,
 }
 
 impl SpacesTools {
@@ -443,23 +436,128 @@ impl SpacesTools {
         ))
     }
 
-    async fn request_sign_ins(&self, caller: &Caller, a: &Map<String, Value>) -> Result<Value, RpcError> {
+    /// Bring the user's own sign-ins for `sites` from the host's browser into the Space (HE-49). It asks the user
+    /// itself, whatever the thread's mode (`ask_rule` with no rule; `USER_ONLY`: Bypass doesn't allow it, and it can't
+    /// be always allowed), with a card that names the Space, the browser profile and the sites, which the user can
+    /// trim. Only registrable domains the profile holds are offered, identity providers unticked; only what the user
+    /// leaves ticked goes. A teleport's defect is the call's.
+    async fn request_sign_ins(
+        &self,
+        caller: &Caller,
+        a: &Map<String, Value>,
+    ) -> Result<Result<Value, ToolError>, RpcError> {
         let s = self.spaces.find(str_arg(a, "space").unwrap_or("")).await?;
         if s.state != SpaceState::Running {
-            return Ok(text(
+            return Ok(Ok(text(
                 &format!("{} isn't running: start it with start_space first.", s.name),
                 true,
-            ));
+            )));
         }
         let sites: Vec<String> = a
             .get("sites")
             .and_then(Value::as_array)
             .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect())
             .unwrap_or_default();
-        match &self.requests {
-            Some(r) => r.request(caller, &s, sites).await,
-            None => Ok(text("space_request_sign_ins isn't available on the Rust host yet.", true)),
+        let CheckedSites { valid, invalid } = check_sites(&sites);
+        if valid.is_empty() {
+            return Ok(Ok(text(
+                &format!(
+                    "Give sites as registrable domains, like github.com or bbc.co.uk{}.",
+                    if invalid.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" (not: {})", invalid.join(", "))
+                    }
+                ),
+                true,
+            )));
         }
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for src in self.teleport.sources().await {
+            for p in &src.profiles {
+                if let Ok(listed) = self.teleport.sites(&src.key, &p.id).await {
+                    candidates.push(Candidate {
+                        browser: src.key.clone(),
+                        browser_label: src.label.clone(),
+                        profile: p.id.clone(),
+                        profile_label: p.label.clone(),
+                        sites: listed.sites,
+                    });
+                }
+            }
+        }
+        let Some(picked) = pick_profile(&candidates, &valid) else {
+            return Ok(Ok(text(
+                &format!(
+                    "No browser profile on {} holds sign-ins for {}.",
+                    self.host_name,
+                    valid.join(", ")
+                ),
+                true,
+            )));
+        };
+        let input = ask_input(&s.id, &s.name, picked, &valid);
+        let offered: Vec<String> = input.offered.iter().map(|o| o.site.clone()).collect();
+        let input = serde_json::to_value(&input).unwrap_or(Value::Null);
+        let asked = match self.hooks.ask_rule(caller, REQUEST_TOOL, &input, None).await {
+            Ok(v) => v,
+            Err(e) => {
+                return Ok(Ok(text(
+                    &format!("No sign-ins were brought into {}: {}", s.name, e.message),
+                    true,
+                )));
+            }
+        };
+        let chosen = approved_sites(&asked, &offered);
+        if chosen.is_empty() {
+            return Ok(Ok(text(
+                &format!(
+                    "The user left no sites ticked, so nothing was brought into {}.",
+                    s.name
+                ),
+                true,
+            )));
+        }
+        let bring = BringSignIns {
+            id: s.id.clone(),
+            browser: picked.browser.clone(),
+            profile: picked.profile.clone(),
+            sites: chosen.clone(),
+            wipe_after: None,
+        };
+        let r = match self.teleport.bring(&bring).await {
+            Ok(r) => r,
+            Err(Fail::Error(e)) => return Err(e),
+            Err(Fail::Defect(d)) => return Ok(Err(ToolError::defect(d))),
+        };
+        let mut out = vec![format!(
+            "Brought sign-ins for {} into {} from {} ({}).",
+            chosen.join(", "),
+            s.name,
+            picked.browser_label,
+            picked.profile_label
+        )];
+        let left: Vec<&String> = valid.iter().filter(|v| !chosen.contains(v)).collect();
+        if !left.is_empty() {
+            out.push(format!(
+                "Not brought: {}.",
+                left.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if !invalid.is_empty() {
+            out.push(format!(
+                "Not sites (a subdomain, or a public suffix such as com), so not offered: {}.",
+                invalid.join(", ")
+            ));
+        }
+        if !r.skipped.is_empty() {
+            out.push(format!("Skipped: {}.", r.skipped.join("; ")));
+        }
+        out.push(
+            "The Space's browser starts out signed in to those sites the next time it opens."
+                .into(),
+        );
+        Ok(Ok(text(&out.join("\n"), false)))
     }
 
     /// A tool's call: refused while Spaces are off for agents, with the Spaces' failures told as error results.
@@ -520,7 +618,10 @@ impl SpacesTools {
             }
             "space_view" => self.view(task, mode, &space).await,
             "space_sign_in" => self.sign_in(caller, task, &a).await,
-            "space_request_sign_ins" => self.request_sign_ins(caller, &a).await,
+            "space_request_sign_ins" => match self.request_sign_ins(caller, &a).await {
+                Ok(told) => return told,
+                Err(e) => Err(e),
+            },
             other => return Err(ToolError::other(format!("no tool {other}"))),
         };
         Ok(answer.unwrap_or_else(|e| self.said(e)))
