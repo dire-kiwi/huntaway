@@ -24,6 +24,7 @@ uuid = { workspace = true }
 tracing = { workspace = true }
 futures-util = "0.3"
 httpdate = "1"
+url = "2"
 
 [dev-dependencies]
 tokio-tungstenite = "0.27"

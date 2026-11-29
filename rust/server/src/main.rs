@@ -20,7 +20,7 @@ use huntaway_platform::lag::Lag;
 use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
 use huntaway_server::board::Board;
 use huntaway_server::seed::Seeder;
-use huntaway_server::{http, rpc};
+use huntaway_server::{http, lifecycle, rpc};
 
 #[derive(Parser)]
 #[command(
@@ -49,7 +49,7 @@ enum Command {
         #[arg(long)]
         hub: bool,
     },
-    /// Print the RPC methods this server answers
+    /// Print the contract's RPC methods: tag, scope, and whether this server serves it or answers Unavailable
     Methods,
     /// Make the test board of `scripts/test-server.sh --seed` in a data folder no server runs on: an agent config
     /// "test", a "test" profile on it and a project "Test" (key TES) on REPO. Prints the profile and project as the
@@ -81,7 +81,14 @@ fn main() {
         Some(Command::Serve(flags)) => serve(*flags),
         Some(Command::Token { data_dir, hub }) => token(data_dir, hub),
         Some(Command::Methods) => {
-            rpc::method_names().iter().for_each(|m| println!("{m}"));
+            // The contract's methods in its order: the tag, the scope it needs (`public` for none), and whether this
+            // server serves it or answers `Unavailable`.
+            let registry = rpc::registry();
+            for (m, served) in rpc::catalog::listing(&registry) {
+                let scope = m.scope.map(|s| s.as_str()).unwrap_or("public");
+                let how = if served { "served" } else { "unavailable" };
+                println!("{}\t{scope}\t{how}", m.tag);
+            }
             Ok(())
         }
         Some(Command::Seed {
@@ -191,8 +198,14 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     }
     let lag = Arc::new(Lag::new(config.lag_log_ms));
     let _ticker = lag.spawn_ticker();
-    // 4. Listening.
+    // 4. The areas, and the reactor over their changes. 5. Recovery.
     let address = format!("{}:{}", config.host, config.port);
+    let supervisor = config.supervisor.as_ref().map(|s| s.pid);
+    let board = Board::new(db.clone(), Some(config.home.clone()));
+    let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    let _reactor = lifecycle::Reactor::start(server.changes.clone());
+    lifecycle::recover(&server).await;
+    // 6. Listening.
     let listener = tokio::net::TcpListener::bind(&address)
         .await
         .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
@@ -200,9 +213,6 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .local_addr()
         .map_err(|e| StartupError(e.to_string()))?
         .port();
-    let supervisor = config.supervisor.as_ref().map(|s| s.pid);
-    let board = Board::new(db.clone(), Some(config.home.clone()));
-    let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

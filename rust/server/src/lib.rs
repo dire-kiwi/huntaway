@@ -11,6 +11,9 @@
 pub mod about;
 pub mod board;
 pub mod http;
+pub mod lifecycle;
+pub mod profiles;
 pub mod rpc;
 pub mod seed;
+pub mod settings;
 pub mod ui;

@@ -27,15 +27,21 @@
 //! keyed by tag alone, so the full catalog of methods (R1.3) can supply each method's scope and payload type and this
 //! file keep only the handlers.
 //!
-//! A request goes as Effect's server takes it: an unknown method is a `Die` ("Unknown request tag: …"), then the
-//! payload is decoded (a `Die` with why, if it doesn't), then the `Auth` middleware runs (`Unauthorized`,
-//! `Forbidden`), then the handler. A method of the TS server's this one doesn't have yet is unknown here, which a
-//! client takes as a host that needs an update (docs/plan/05-protocol.md, Versions).
+//! [`Registry::method`] takes a method of the generated contract (`huntaway_protocol::rpc::<group>::<Method>`): its tag,
+//! scope and payload type come from the contract, so a handler can't name them wrong.
+//!
+//! A request goes as Effect's server takes it: a method the contract doesn't have is a `Die` ("Unknown request tag:
+//! …"), then the payload is decoded (a `Die` with why, if it doesn't), then the `Auth` middleware runs
+//! (`Unauthorized`, `Forbidden`), then the handler. A method the contract has but this server doesn't serve yet goes
+//! the same way and then fails with `Unavailable { what: "<method> on the Rust host" }` ([`catalog`]): what the TS
+//! server answers for a feature this host can't give (`Unavailable` is "something this host cannot do now", which the
+//! web client shows as "<What>: <reason>"), and what `scripts/wire-diff.mjs` counts as missing.
 //!
 //! Over a websocket a stream waits for the client's `Ack` of each chunk before it sends the next; over HTTP it doesn't.
 
 pub mod admin;
 pub mod board;
+pub mod catalog;
 pub mod host;
 pub mod hub;
 pub mod plugins;
@@ -51,6 +57,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures_util::FutureExt;
+use huntaway_platform::changes::{Change, Changes};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
@@ -92,6 +99,8 @@ pub struct Server {
     pub db: Arc<Db>,
     pub board: Board,
     pub events: Arc<Events>,
+    /// What a service tells the reactor after its commit (`lifecycle::Reactor` takes them).
+    pub changes: Arc<Changes<Change>>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -143,16 +152,31 @@ pub fn decode<A: DeserializeOwned>(payload: &Value) -> Result<A, String> {
     if !payload.is_object() {
         return Err("Expected object".into());
     }
-    serde_json::from_value(payload.clone()).map_err(|e| {
-        let text = e.to_string();
-        match text
-            .strip_prefix("missing field `")
-            .and_then(|r| r.split('`').next())
-        {
-            Some(key) => format!("Missing key\n  at [\"{key}\"]"),
-            None => text,
-        }
-    })
+    decode_any(payload)
+}
+
+/// A payload of any of the contract's types, refused as Effect's schema decoding words it ([`word`]).
+pub fn decode_any<A: DeserializeOwned>(payload: &Value) -> Result<A, String> {
+    serde_json::from_value::<A>(payload.clone()).map_err(|e| word(&e, payload))
+}
+
+/// A payload's refusal as Effect's schema decoding words the common ones: "Expected null" for a method that takes
+/// none, "Expected object" for one that takes an object, a missing key by name.
+pub fn word(e: &serde_json::Error, payload: &Value) -> String {
+    let text = e.to_string();
+    if text.contains("expected unit") {
+        return "Expected null".into();
+    }
+    if !payload.is_object() {
+        return "Expected object".into();
+    }
+    match text
+        .strip_prefix("missing field `")
+        .and_then(|r| r.split('`').next())
+    {
+        Some(key) => format!("Missing key\n  at [\"{key}\"]"),
+        None => text,
+    }
 }
 
 /// What a handler is given besides its payload.
@@ -224,6 +248,27 @@ impl Registry {
         );
     }
 
+    /// A method of the contract, `M` (`huntaway_protocol::rpc::host::UpdateSettings`): its tag and scope are the
+    /// contract's, and its payload is decoded into `M::Payload` before the middleware runs (`()` for none).
+    pub fn method<M, F, Fut>(&mut self, handler: F)
+    where
+        M: huntaway_protocol::rpc::Method,
+        M::Payload: Send + 'static,
+        F: Fn(Call, M::Payload) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Reply> + Send + 'static,
+    {
+        let handler = Arc::new(handler);
+        self.add(
+            M::TAG,
+            M::SCOPE,
+            Box::new(move |payload| {
+                let p: M::Payload = decode_any(payload)?;
+                let handler = handler.clone();
+                Ok(Box::new(move |call| Box::pin(handler(call, p)) as Handling))
+            }),
+        );
+    }
+
     /// A method whose payload is an object, decoded into `P` before the middleware runs.
     pub fn unary<P, F, Fut>(&mut self, tag: &'static str, scope: Option<Scope>, handler: F)
     where
@@ -274,6 +319,7 @@ impl Server {
             db,
             board,
             events,
+            changes: Arc::new(Changes::new()),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -285,7 +331,11 @@ impl Server {
 
     /// The `Auth` middleware (apps/server/src/rpc/AuthLive.ts): the board token gives every scope but `link`, the hub
     /// token `link` alone. (Paired devices and a hub's sealed sessions come later.)
-    fn authorize(&self, headers: &[(String, String)], scope: Scope) -> Result<Session, RpcError> {
+    pub(crate) fn authorize(
+        &self,
+        headers: &[(String, String)],
+        scope: Scope,
+    ) -> Result<Session, RpcError> {
         if header(headers, "x-huntaway-link").is_some()
             || header(headers, "x-huntaway-session").is_some()
         {
@@ -314,7 +364,10 @@ impl Server {
         headers: Vec<(String, String)>,
     ) -> Reply {
         let Some(method) = self.methods.get(&request.tag) else {
-            return die(format!("Unknown request tag: {}", request.tag));
+            return match huntaway_protocol::rpc::find(&request.tag) {
+                Some(info) => catalog::unavailable(self, info, &request.payload, &headers),
+                None => die(format!("Unknown request tag: {}", request.tag)),
+            };
         };
         // The payload is decoded before the middleware runs.
         let prepared = match (method.prepare)(&request.payload) {
@@ -538,31 +591,102 @@ mod tests {
     }
 
     #[test]
-    fn every_group_registers_its_methods_once() {
-        let names = method_names();
-        assert_eq!(
-            names,
-            [
-                "public.health",
-                "public.openToken",
-                "host.info",
-                "host.settings",
-                "host.usage",
-                "board.watch",
-                "tasks.list",
-                "tasks.get",
-                "profiles.list",
-                "configs.list",
-                "projects.list",
-                "projects.get",
-                "plugins.list",
-                "hub.hosts.watch",
-                "hub.hosts.list",
-                "admin.status",
-            ]
-        );
+    fn every_method_served_is_the_contracts_with_its_scope() {
+        // `registry` panics on a method registered twice.
         let r = registry();
+        for tag in r.tags() {
+            let info = huntaway_protocol::rpc::find(tag)
+                .unwrap_or_else(|| panic!("{tag} isn't a method of the contract"));
+            assert_eq!(r.get(tag).unwrap().scope, info.scope, "{tag}");
+        }
         assert_eq!(r.get("admin.status").unwrap().scope, Some(Scope::Admin));
         assert_eq!(r.get("public.health").unwrap().scope, None);
+    }
+
+    #[test]
+    fn the_catalog_lists_every_method_and_whether_it_is_served() {
+        let r = registry();
+        let listing = catalog::listing(&r);
+        assert_eq!(listing.len(), huntaway_protocol::rpc::all().count());
+        let served: Vec<&str> = listing
+            .iter()
+            .filter(|(_, s)| *s)
+            .map(|(m, _)| m.tag)
+            .collect();
+        assert_eq!(served.len(), r.tags().count());
+        assert!(listing.iter().any(|(m, s)| m.tag == "configs.models" && !s));
+    }
+
+    fn server() -> Arc<Server> {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let config = ServerConfig::test(&dir);
+        let data = huntaway_platform::DataDir::at(&dir);
+        let identity = Identity::load(&data, &config).unwrap();
+        let events = Arc::new(Events::new());
+        let db = Arc::new(Db::memory(events.clone()));
+        let board = Board::new(db.clone(), None);
+        Arc::new(Server::new(config, identity, db, board, events))
+    }
+
+    fn request(tag: &str, payload: Value) -> Request {
+        serde_json::from_value(serde_json::json!({
+            "_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": []
+        }))
+        .unwrap()
+    }
+
+    fn exit_json(reply: Reply) -> Value {
+        match reply {
+            Reply::Exit(exit) => serde_json::to_value(exit).unwrap(),
+            Reply::Stream(_) => panic!("a stream"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_method_not_served_is_unavailable_after_its_payload_and_session_are_checked() {
+        let s = server();
+        let board = vec![(
+            "authorization".to_owned(),
+            format!("Bearer {}", s.identity.token),
+        )];
+        // configs.models: a read method of the contract this server doesn't serve.
+        let reply = s
+            .dispatch(
+                &request("configs.models", serde_json::json!({ "id": "c" })),
+                board.clone(),
+            )
+            .await;
+        assert!(catalog::is_unavailable(&reply, "configs.models"));
+        assert_eq!(
+            exit_json(reply)["cause"][0]["error"],
+            serde_json::json!({
+                "_tag": "Unavailable",
+                "what": "configs.models on the Rust host",
+                "reason": catalog::NOT_PORTED,
+            })
+        );
+        // Its payload is decoded first, then its session checked, as for one served.
+        let bad = s
+            .dispatch(&request("configs.models", serde_json::json!({})), board)
+            .await;
+        assert_eq!(
+            exit_json(bad)["cause"][0]["defect"],
+            "Missing key\n  at [\"id\"]"
+        );
+        let none = s
+            .dispatch(
+                &request("configs.models", serde_json::json!({ "id": "c" })),
+                vec![],
+            )
+            .await;
+        assert_eq!(exit_json(none)["cause"][0]["error"]["_tag"], "Unauthorized");
+        // One the contract doesn't have is a defect, as Effect's server answers it.
+        let unknown = s
+            .dispatch(&request("nope.nothing", Value::Null), vec![])
+            .await;
+        assert_eq!(
+            exit_json(unknown)["cause"][0]["defect"],
+            "Unknown request tag: nope.nothing"
+        );
     }
 }

@@ -12,9 +12,11 @@
 //! - [`logging`]: `server.log`'s line format. [`progress`]: the `HUNTAWAY_PROGRESS` lines. [`lag`]: how late the
 //!   runtime is.
 //!
-//! Not ported here: telemetry (`Telemetry.ts`, `telemetry/`: ClickHouse and OTLP, with the update area), `socks.ts` (the
-//! SOCKS check, with the host settings' writes), `ReadOnly.ts` (the read-only server, R9.4), `slug.ts` (with the tasks
-//! that use it).
+//! [`socks`]: what the host's SOCKS proxy setting may be (`socks.ts`; its client comes with the preview checks).
+//!
+//! Not ported here: telemetry (`Telemetry.ts`, `telemetry/`: ClickHouse and OTLP, with the update area), the SOCKS
+//! client of `socks.ts` (with the preview checks), `ReadOnly.ts` (the read-only server, R9.4), `slug.ts` (with the
+//! tasks that use it).
 
 pub mod changes;
 pub mod config;
@@ -28,6 +30,7 @@ pub mod logging;
 pub mod proc;
 pub mod progress;
 pub mod secrets;
+pub mod socks;
 
 pub use huntaway_store::datadir::DataDir;
 
