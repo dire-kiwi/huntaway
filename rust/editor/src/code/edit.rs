@@ -422,16 +422,14 @@ pub fn enter(text: &str, sel: (usize, usize), lang: &str, indent: Indent) -> Edi
             };
         }
         // Inside one: ` * ` again.
-        if t.starts_with("* ") || t == "*" {
-            if !t.contains("*/") {
-                let lead = format!("\n{ws}* ");
-                let caret = a + lead.len();
-                return Edit {
-                    range: a..b,
-                    text: lead,
-                    selection: (caret, caret),
-                };
-            }
+        if (t.starts_with("* ") || t == "*") && !t.contains("*/") {
+            let lead = format!("\n{ws}* ");
+            let caret = a + lead.len();
+            return Edit {
+                range: a..b,
+                text: lead,
+                selection: (caret, caret),
+            };
         }
     }
     let opens = last.is_some_and(|c| closer_of(c).is_some())
@@ -526,8 +524,13 @@ pub fn toggle_comment(text: &str, sel: (usize, usize), prefix: &str) -> Option<E
     let head = (sel.1 as isize + if sel.1 >= sel.0 { delta } else { 0 }).max(first as isize);
     let anchor = (sel.0 as isize + if sel.0 > sel.1 { delta } else { 0 }).max(first as isize);
     let (anchor, head) = if sel.0 == sel.1 {
-        let p = (sel.0 as isize + if all { -(prefix.len() as isize + 1) } else { prefix.len() as isize + 1 })
-            .clamp(first as isize, (first + out.len()) as isize) as usize;
+        let p = (sel.0 as isize
+            + if all {
+                -(prefix.len() as isize + 1)
+            } else {
+                prefix.len() as isize + 1
+            })
+        .clamp(first as isize, (first + out.len()) as isize) as usize;
         (p, p)
     } else {
         (anchor as usize, head as usize)
@@ -542,7 +545,10 @@ pub fn toggle_comment(text: &str, sel: (usize, usize), prefix: &str) -> Option<E
 /// The bracket matching the one at or just before `at`, as the pair's two offsets: Monaco's bracket match.
 pub fn matching_bracket(text: &str, at: usize) -> Option<(usize, usize)> {
     let after = text[at..].chars().next();
-    let before = text[..at].chars().next_back().map(|c| (at - c.len_utf8(), c));
+    let before = text[..at]
+        .chars()
+        .next_back()
+        .map(|c| (at - c.len_utf8(), c));
     let candidates = [after.map(|c| (at, c)), before];
     for (i, c) in candidates.into_iter().flatten() {
         if let Some(close) = closer_of(c) {
@@ -620,7 +626,12 @@ mod tests {
     use super::*;
 
     fn apply(text: &str, e: &Edit) -> String {
-        format!("{}{}{}", &text[..e.range.start], e.text, &text[e.range.end..])
+        format!(
+            "{}{}{}",
+            &text[..e.range.start],
+            e.text,
+            &text[e.range.end..]
+        )
     }
 
     const TWO: Indent = Indent {
@@ -674,7 +685,10 @@ mod tests {
         assert_eq!(apply(text, &e), "a\n\n  ");
         // A doc comment goes on in TypeScript, not in C.
         let text = "/**";
-        assert_eq!(apply(text, &enter(text, (3, 3), "typescript", TWO)), "/**\n * ");
+        assert_eq!(
+            apply(text, &enter(text, (3, 3), "typescript", TWO)),
+            "/**\n * "
+        );
         assert_eq!(apply(text, &enter(text, (3, 3), "c", TWO)), "/**\n");
     }
 

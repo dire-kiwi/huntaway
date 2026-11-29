@@ -39,9 +39,13 @@ use serde_json::{Value, json};
 use crate::app::{AppState, error_text};
 use text::{docs_route, level_said, levels_text, status_said, subject_route};
 
+/// Opens a page of a subject's guide, by its path.
+pub type OnPage = Rc<dyn Fn(&str, &mut App)>;
+
 /// Draws a Mermaid diagram's source as an image: the PNG's bytes and its size in CSS pixels, or why it couldn't. The web
 /// build sets it (rust/web: mermaid.js in the page); without it a diagram shows its source.
-pub type MermaidRenderer = Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>;
+pub type MermaidRenderer =
+    Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>;
 
 thread_local! {
     static MERMAID: RefCell<Option<MermaidRenderer>> = const { RefCell::new(None) };
@@ -163,33 +167,31 @@ pub(crate) fn dashed(children: impl IntoIterator<Item = AnyElement>) -> Div {
 /// "Learning is an experiment. Switch it on in Settings → Experiments."
 fn experiment_off(app: &Entity<AppState>) -> AnyElement {
     let app = app.clone();
-    dashed([
-        div()
-            .flex()
-            .justify_center()
-            .flex_wrap()
-            .child("Learning is an experiment. Switch it on in\u{a0}")
-            .child(
-                div()
-                    .id("to-experiments")
-                    .text_color(theme::accent())
-                    .hover(|s| s.underline())
-                    .cursor_pointer()
-                    .on_click(move |_, _, cx| {
-                        app.update(cx, |a, cx| {
-                            a.go(
-                                &Route::Settings {
-                                    tab: Some("experiments".into()),
-                                },
-                                cx,
-                            )
-                        })
+    dashed([div()
+        .flex()
+        .justify_center()
+        .flex_wrap()
+        .child("Learning is an experiment. Switch it on in\u{a0}")
+        .child(
+            div()
+                .id("to-experiments")
+                .text_color(theme::accent())
+                .hover(|s| s.underline())
+                .cursor_pointer()
+                .on_click(move |_, _, cx| {
+                    app.update(cx, |a, cx| {
+                        a.go(
+                            &Route::Settings {
+                                tab: Some("experiments".into()),
+                            },
+                            cx,
+                        )
                     })
-                    .child("Settings → Experiments"),
-            )
-            .child(".")
-            .into_any_element(),
-    ])
+                })
+                .child("Settings → Experiments"),
+        )
+        .child(".")
+        .into_any_element()])
     .into_any_element()
 }
 
@@ -441,15 +443,16 @@ impl LearnPage {
         let board = &a.board;
         let now = a.now();
         let thread = s.task_id.as_ref().and_then(|t| board.tasks.get(t));
-        let project = s
-            .project_id
-            .as_ref()
-            .and_then(|p| board.projects.iter().find(|x| &*x.host_id == host && &x.id == p));
+        let project = s.project_id.as_ref().and_then(|p| {
+            board
+                .projects
+                .iter()
+                .find(|x| &*x.host_id == host && &x.id == p)
+        });
         let profile = crate::model::profile_of(board, host, &s.profile_id);
         let (status, status_bg, status_fg) = status_said(s.status);
-        let asks = thread.is_some_and(|t| {
-            t.status == huntaway_protocol::contracts::Status::NeedsAttention
-        });
+        let asks = thread
+            .is_some_and(|t| t.status == huntaway_protocol::contracts::Status::NeedsAttention);
         let open = {
             let (app, pid, prof, id) = (
                 self.app.clone(),
@@ -549,11 +552,13 @@ impl LearnPage {
                         Button::new(SharedString::from(format!("{id}-continue")))
                             .small()
                             .map(|b| if asks { b.primary() } else { b })
-                            .label(if s.status == huntaway_protocol::contracts::SubjectStatus::Known {
-                                "Open"
-                            } else {
-                                "Continue"
-                            })
+                            .label(
+                                if s.status == huntaway_protocol::contracts::SubjectStatus::Known {
+                                    "Open"
+                                } else {
+                                    "Continue"
+                                },
+                            )
                             .on_click(move |_, _, cx| o2(None, cx)),
                     ),
             )
@@ -674,12 +679,8 @@ impl LearnPage {
                 .find(|h| *h.id == host)
                 .map_or(host.clone(), |h| h.name.clone());
             out.push(
-                huntaway_widgets::modal::error_box(if many {
-                    format!("{name}: {e}")
-                } else {
-                    e
-                })
-                .into_any_element(),
+                huntaway_widgets::modal::error_box(if many { format!("{name}: {e}") } else { e })
+                    .into_any_element(),
             );
         }
         if !reading && let Some(f) = self.on_drawn.take() {
@@ -708,96 +709,97 @@ impl Render for LearnPage {
                 })
                 .into_any_element()
         };
-        let (crumb_el, action, body): (AnyElement, Option<AnyElement>, Vec<AnyElement>) =
-            match self.of.clone() {
-                Of::Project(id) => {
-                    let project = board.projects.iter().find(|p| p.id == id).cloned();
-                    let learns = project
+        let (crumb_el, action, body): (AnyElement, Option<AnyElement>, Vec<AnyElement>) = match self
+            .of
+            .clone()
+        {
+            Of::Project(id) => {
+                let project = board.projects.iter().find(|p| p.id == id).cloned();
+                let learns = project
+                    .as_ref()
+                    .is_some_and(|p| host_learns(&board, &p.host_id));
+                let crumb_el = crumb(
+                    "learn-crumb",
+                    project
                         .as_ref()
-                        .is_some_and(|p| host_learns(&board, &p.host_id));
-                    let crumb_el = crumb(
-                        "learn-crumb",
-                        project
-                            .as_ref()
-                            .map_or("Project".to_string(), |p| p.name.clone()),
-                        &self.app,
-                        Route::Board {
-                            project_id: id.clone(),
-                        },
-                    );
-                    let action = (on && learns && project.is_some()).then(|| new_button(cx));
-                    let body = if !on {
-                        vec![experiment_off(&self.app)]
-                    } else if let Some(p) = &project {
-                        if !learns {
-                            let host = board
-                                .hosts
-                                .iter()
-                                .find(|h| *h.id == *p.host_id)
-                                .map_or("another host".to_string(), |h| h.name.clone());
-                            vec![dashed([div()
+                        .map_or("Project".to_string(), |p| p.name.clone()),
+                    &self.app,
+                    Route::Board {
+                        project_id: id.clone(),
+                    },
+                );
+                let action = (on && learns && project.is_some()).then(|| new_button(cx));
+                let body = if !on {
+                    vec![experiment_off(&self.app)]
+                } else if let Some(p) = &project {
+                    if !learns {
+                        let host = board
+                            .hosts
+                            .iter()
+                            .find(|h| *h.id == *p.host_id)
+                            .map_or("another host".to_string(), |h| h.name.clone());
+                        vec![
+                            dashed([div()
                                 .child(format!(
                                     "{} is on {host}, which hasn't Learning. {WHY_WITHOUT}",
                                     p.name
                                 ))
                                 .into_any_element()])
-                            .into_any_element()]
-                        } else {
-                            self.subjects(false, cx)
-                        }
+                            .into_any_element(),
+                        ]
                     } else {
-                        vec![div()
+                        self.subjects(false, cx)
+                    }
+                } else {
+                    vec![
+                        div()
                             .text_color(theme::muted())
                             .child("Loading the project…")
-                            .into_any_element()]
-                    };
-                    (crumb_el, action, body)
-                }
-                Of::Profile(name) => {
-                    let everywhere: Vec<_> =
-                        board.profiles.iter().filter(|p| p.name == name).collect();
-                    let own = everywhere
-                        .iter()
-                        .filter(|p| host_learns(&board, &p.host_id))
-                        .count();
-                    let without: Vec<String> = everywhere
-                        .iter()
-                        .filter(|p| !host_learns(&board, &p.host_id))
-                        .map(|p| {
-                            board
-                                .hosts
-                                .iter()
-                                .find(|h| *h.id == *p.host_id)
-                                .map_or(p.host_id.to_string(), |h| h.name.clone())
-                        })
-                        .collect();
-                    let crumb_el = crumb(
-                        "learn-crumb",
-                        name.clone(),
-                        &self.app,
-                        Route::Profile {
-                            profile: name.clone(),
-                        },
-                    );
-                    let action = (on && own > 0).then(|| new_button(cx));
-                    let mut body = vec![];
-                    if !on {
-                        body.push(experiment_off(&self.app));
-                    } else {
-                        if own > 0 {
-                            body.extend(self.subjects(true, cx));
-                        }
-                        if !without.is_empty() {
-                            let names = match without.len() {
-                                1 => without[0].clone(),
-                                2 => format!("{} and {}", without[0], without[1]),
-                                n => format!(
-                                    "{}, and {}",
-                                    without[..n - 1].join(", "),
-                                    without[n - 1]
-                                ),
-                            };
-                            body.push(
+                            .into_any_element(),
+                    ]
+                };
+                (crumb_el, action, body)
+            }
+            Of::Profile(name) => {
+                let everywhere: Vec<_> = board.profiles.iter().filter(|p| p.name == name).collect();
+                let own = everywhere
+                    .iter()
+                    .filter(|p| host_learns(&board, &p.host_id))
+                    .count();
+                let without: Vec<String> = everywhere
+                    .iter()
+                    .filter(|p| !host_learns(&board, &p.host_id))
+                    .map(|p| {
+                        board
+                            .hosts
+                            .iter()
+                            .find(|h| *h.id == *p.host_id)
+                            .map_or(p.host_id.to_string(), |h| h.name.clone())
+                    })
+                    .collect();
+                let crumb_el = crumb(
+                    "learn-crumb",
+                    name.clone(),
+                    &self.app,
+                    Route::Profile {
+                        profile: name.clone(),
+                    },
+                );
+                let action = (on && own > 0).then(|| new_button(cx));
+                let mut body = vec![];
+                if !on {
+                    body.push(experiment_off(&self.app));
+                } else {
+                    if own > 0 {
+                        body.extend(self.subjects(true, cx));
+                    }
+                    if !without.is_empty() {
+                        let names = match without.len() {
+                            1 => without[0].clone(),
+                            2 => format!("{} and {}", without[0], without[1]),
+                            n => format!("{}, and {}", without[..n - 1].join(", "), without[n - 1]),
+                        };
+                        body.push(
                                 div()
                                     .px(px(8.))
                                     .text_center()
@@ -810,11 +812,11 @@ impl Render for LearnPage {
                                     ))
                                     .into_any_element(),
                             );
-                        }
                     }
-                    (crumb_el, action, body)
                 }
-            };
+                (crumb_el, action, body)
+            }
+        };
         if !on && let Some(f) = self.on_drawn.take() {
             f();
         }

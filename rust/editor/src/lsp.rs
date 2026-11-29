@@ -46,6 +46,7 @@ pub struct LspCompletion {
 }
 
 type Pending = HashMap<i64, (String, oneshot::Sender<Result<Value, String>>)>;
+type Watcher = Rc<dyn Fn(&str)>;
 
 struct Inner {
     send: mpsc::UnboundedSender<String>,
@@ -53,7 +54,7 @@ struct Inner {
     pending: Pending,
     /// The last diagnostics published, by document.
     diagnostics: HashMap<String, Vec<LspDiagnostic>>,
-    on_diagnostics: Vec<Rc<dyn Fn(&str)>>,
+    on_diagnostics: Vec<Watcher>,
     versions: HashMap<String, i64>,
     capabilities: Value,
     closed: Option<String>,
@@ -122,7 +123,10 @@ impl LspClient {
         if let Some(id) = id {
             self.write(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
         }
-        async move { rx.await.unwrap_or_else(|_| Err("the language server went away".into())) }
+        async move {
+            rx.await
+                .unwrap_or_else(|_| Err("the language server went away".into()))
+        }
     }
 
     pub fn notify(&self, method: &str, params: Value) {
@@ -335,9 +339,7 @@ impl LspClient {
             list.iter()
                 .filter_map(|l| {
                     let uri = l.get("targetUri").or_else(|| l.get("uri"))?.as_str()?;
-                    let range = l
-                        .get("targetSelectionRange")
-                        .or_else(|| l.get("range"))?;
+                    let range = l.get("targetSelectionRange").or_else(|| l.get("range"))?;
                     Some(Location {
                         uri: uri.to_string(),
                         line: range["start"]["line"].as_u64()? as u32,
@@ -404,7 +406,11 @@ pub fn hover_markdown(v: &Value) -> Option<String> {
         }
     };
     let text = match contents {
-        Value::Array(a) => a.iter().filter_map(part).collect::<Vec<_>>().join("\n\n---\n\n"),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(part)
+            .collect::<Vec<_>>()
+            .join("\n\n---\n\n"),
         c => part(c)?,
     };
     (!text.trim().is_empty()).then_some(text)
@@ -498,17 +504,26 @@ mod tests {
         );
         pool.run_until_stalled();
         assert_eq!(client.trigger_characters(), vec!['.', '>']);
-        let frames: Vec<Value> = std::iter::from_fn(|| rx.try_next().ok().flatten())
+        let frames: Vec<Value> = std::iter::from_fn(|| rx.try_recv().ok())
             .map(|f| serde_json::from_str(&f).unwrap())
             .collect();
-        let methods: Vec<&str> = frames.iter().map(|f| f["method"].as_str().unwrap()).collect();
-        assert_eq!(methods, ["initialized", "textDocument/didOpen", "textDocument/hover"]);
+        let methods: Vec<&str> = frames
+            .iter()
+            .map(|f| f["method"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            methods,
+            ["initialized", "textDocument/didOpen", "textDocument/hover"]
+        );
         client.received(
             &json!({"jsonrpc": "2.0", "id": 99, "method": "workspace/configuration", "params": {"items": [{}, {}]}})
                 .to_string(),
         );
-        let answer: Value = serde_json::from_str(&rx.try_next().unwrap().unwrap()).unwrap();
-        assert_eq!(answer, json!({"jsonrpc": "2.0", "id": 99, "result": [null, null]}));
+        let answer: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+        assert_eq!(
+            answer,
+            json!({"jsonrpc": "2.0", "id": 99, "result": [null, null]})
+        );
         client.received(
             &json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": "file:///a.c", "diagnostics": [{"range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 5}}, "severity": 2, "message": "unused", "source": "clang"}]}})
                 .to_string(),

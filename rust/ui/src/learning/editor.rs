@@ -113,7 +113,13 @@ impl Features for Served {
         })
     }
 
-    fn completions(&self, text: &str, offset: usize, trigger: Option<char>, cx: &mut App) -> Task<Vec<CompletionItem>> {
+    fn completions(
+        &self,
+        text: &str,
+        offset: usize,
+        trigger: Option<char>,
+        cx: &mut App,
+    ) -> Task<Vec<CompletionItem>> {
         let Some(l) = self.session.read(cx).lsp().cloned() else {
             return Task::ready(vec![]);
         };
@@ -151,13 +157,22 @@ impl Features for Served {
                     return;
                 };
                 if place.uri == own {
-                    let _ = block.update_in(cx, |b, window, cx| b.go_to_line(place.line as usize, window, cx));
+                    let _ = block.update_in(cx, |b, window, cx| {
+                        b.go_to_line(place.line as usize, window, cx)
+                    });
                     return;
                 }
-                let read = cx.update(|_, cx| session.read(cx).read_file(&place.uri, cx)).ok().flatten();
+                let read = cx
+                    .update(|_, cx| session.read(cx).read_file(&place.uri, cx))
+                    .ok()
+                    .flatten();
                 let Some(read) = read else { return };
-                let Some((file, text)) = read.await else { return };
-                let _ = block.update_in(cx, |b, window, cx| b.show_elsewhere(file.path, text, place.line as usize, window, cx));
+                let Some((file, text)) = read.await else {
+                    return;
+                };
+                let _ = block.update_in(cx, |b, window, cx| {
+                    b.show_elsewhere(file.path, text, place.line as usize, window, cx)
+                });
             })
             .detach();
     }
@@ -181,7 +196,12 @@ fn hover_width(md: &str) -> f32 {
     let longest = md
         .lines()
         .filter(|l| !l.starts_with("```") && l.trim() != "---")
-        .map(|l| l.trim_start_matches(['#', ' ', '-', '*', '>']).replace(['`', '*', '_'], "").chars().count())
+        .map(|l| {
+            l.trim_start_matches(['#', ' ', '-', '*', '>'])
+                .replace(['`', '*', '_'], "")
+                .chars()
+                .count()
+        })
         .max()
         .unwrap_or(0);
     (longest as f32 * 7.6 + 4.).clamp(120., 484.)
@@ -268,7 +288,13 @@ impl EditorBlock {
     }
 
     /// The fence was published again with other lines or `readonly`, or the thread went: those change, the editor stays.
-    pub fn update_spec(&mut self, spec: Spec, block: Option<usize>, can_ask: bool, cx: &mut Context<Self>) {
+    pub fn update_spec(
+        &mut self,
+        spec: Spec,
+        block: Option<usize>,
+        can_ask: bool,
+        cx: &mut Context<Self>,
+    ) {
         let marks = spec.lines != self.spec.lines;
         self.spec = spec;
         self.block = block;
@@ -325,28 +351,30 @@ impl EditorBlock {
         });
         self.edited = file.edited;
         let uri = file.uri.clone();
-        self._subs.push(cx.subscribe(&editor, |b, e, ev: &CodeEvent, cx| {
-            if let CodeEvent::Changed { typed } = ev {
-                let text = e.read(cx).text();
-                if let (Some(s), Some(Ok(f))) = (&b.session, &b.file) {
-                    let uri = f.uri.clone();
-                    s.update(cx, |s, _| s.change(&uri, &text));
+        self._subs
+            .push(cx.subscribe(&editor, |b, e, ev: &CodeEvent, cx| {
+                if let CodeEvent::Changed { typed } = ev {
+                    let text = e.read(cx).text();
+                    if let (Some(s), Some(Ok(f))) = (&b.session, &b.file) {
+                        let uri = f.uri.clone();
+                        s.update(cx, |s, _| s.change(&uri, &text));
+                    }
+                    if *typed && !b.read_only() {
+                        b.waits = true;
+                        b.save = Some(cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(SAVE_AFTER).await;
+                            let _ = this.update(cx, |b, cx| b.keep(cx));
+                        }));
+                    }
+                    cx.notify();
                 }
-                if *typed && !b.read_only() {
-                    b.waits = true;
-                    b.save = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(SAVE_AFTER).await;
-                        let _ = this.update(cx, |b, cx| b.keep(cx));
-                    }));
-                }
-                cx.notify();
-            }
-        }));
+            }));
         // Its language server.
         lsp::enter(&self.host, &self.subject, cx);
         if let Some(s) = lsp::server_of(&self.client, &self.host, &self.subject, &lang, cx) {
             s.update(cx, |s, _| s.open(&uri, &lang, &content));
-            self._subs.push(cx.observe(&s, |b, s, cx| b.diagnostics(&s, cx)));
+            self._subs
+                .push(cx.observe(&s, |b, s, cx| b.diagnostics(&s, cx)));
             let features: Rc<dyn Features> = Rc::new(Served {
                 session: s.clone(),
                 uri: uri.clone(),
@@ -407,7 +435,13 @@ impl EditorBlock {
                         b.edited = v["edited"].as_bool().unwrap_or(false);
                         b.error = None;
                     }
-                    Err(e) => b.error = Some(if e.is_empty() { "Your copy wasn't kept".into() } else { e }),
+                    Err(e) => {
+                        b.error = Some(if e.is_empty() {
+                            "Your copy wasn't kept".into()
+                        } else {
+                            e
+                        })
+                    }
                 }
                 cx.notify();
             });
@@ -438,7 +472,13 @@ impl EditorBlock {
                         b.error = None;
                         b.mark(cx);
                     }
-                    Err(e) => b.error = Some(if e.is_empty() { "Your copy wasn't dropped".into() } else { e }),
+                    Err(e) => {
+                        b.error = Some(if e.is_empty() {
+                            "Your copy wasn't dropped".into()
+                        } else {
+                            e
+                        })
+                    }
                 }
                 cx.notify();
             });
@@ -455,9 +495,18 @@ impl EditorBlock {
         }
     }
 
-    fn show_elsewhere(&mut self, path: String, text: String, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_elsewhere(
+        &mut self,
+        path: String,
+        text: String,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let highlight = highlight_for(&path);
-        let lang = huntaway_protocol::domain::learning_guide::language_of(&path).unwrap_or("").to_owned();
+        let lang = huntaway_protocol::domain::learning_guide::language_of(&path)
+            .unwrap_or("")
+            .to_owned();
         let e = cx.new(|cx| {
             let mut e = CodeEditor::new(&text, &lang, window, cx).with_read_only(true);
             if let Some(h) = highlight {
@@ -478,7 +527,11 @@ impl EditorBlock {
         let sel: Selection = e.selection();
         let picked = !sel.is_empty();
         let quote: String = if picked {
-            e.buffer().slice(sel.range()).chars().take(GUIDE_QUOTE_MAX as usize).collect()
+            e.buffer()
+                .slice(sel.range())
+                .chars()
+                .take(GUIDE_QUOTE_MAX as usize)
+                .collect()
         } else {
             String::new()
         };
@@ -503,7 +556,11 @@ impl EditorBlock {
 
     fn status(&self, cx: &App) -> Option<AnyElement> {
         let s = self.session.as_ref()?.read(cx).status.clone();
-        let small = |d: gpui::Div| d.text_px(10.5).line_height(huntaway_widgets::text::line(1.7)).text_color(theme::faint());
+        let small = |d: gpui::Div| {
+            d.text_px(10.5)
+                .line_height(huntaway_widgets::text::line(1.7))
+                .text_color(theme::faint())
+        };
         Some(match s {
             Status::Ready(name) => small(div())
                 .flex()
@@ -528,7 +585,9 @@ impl EditorBlock {
                     .text_color(tw::amber_300())
                     .hover(|s| s.underline())
                     .cursor_pointer()
-                    .tooltip(huntaway_widgets::tooltip::text(format!("{why}. Click to start it again.")))
+                    .tooltip(huntaway_widgets::tooltip::text(format!(
+                        "{why}. Click to start it again."
+                    )))
                     .on_click(move |_, _, cx| {
                         if let Some(s) = &session {
                             s.update(cx, |s, cx| s.again(cx));
@@ -564,8 +623,16 @@ impl EditorBlock {
 }
 
 /// An editor's box (`EditorFrame`): the file it's on, what can be done with it, and the editor.
-fn frame(spec: &Spec, shown: Option<&str>, status: Option<AnyElement>, actions: Vec<AnyElement>, body: AnyElement) -> gpui::Div {
-    let name = shown.map(str::to_owned).unwrap_or_else(|| spec.file.path.clone());
+fn frame(
+    spec: &Spec,
+    shown: Option<&str>,
+    status: Option<AnyElement>,
+    actions: Vec<AnyElement>,
+    body: AnyElement,
+) -> gpui::Div {
+    let name = shown
+        .map(str::to_owned)
+        .unwrap_or_else(|| spec.file.path.clone());
     let repo = spec.file.root == GuideRoot::Repo;
     div()
         .overflow_hidden()
@@ -653,7 +720,13 @@ impl Render for EditorBlock {
                     None,
                     None,
                     vec![],
-                    div().px(px(12.)).py(px(12.)).text_px(12.5).text_color(theme::muted()).child("Reading the file…").into_any_element(),
+                    div()
+                        .px(px(12.))
+                        .py(px(12.))
+                        .text_px(12.5)
+                        .text_color(theme::muted())
+                        .child("Reading the file…")
+                        .into_any_element(),
                 )
                 .into_any_element();
             }
@@ -663,7 +736,13 @@ impl Render for EditorBlock {
                     None,
                     None,
                     vec![],
-                    div().px(px(12.)).py(px(12.)).text_px(12.5).text_color(tw::amber_300()).child(e.clone()).into_any_element(),
+                    div()
+                        .px(px(12.))
+                        .py(px(12.))
+                        .text_px(12.5)
+                        .text_color(tw::amber_300())
+                        .child(e.clone())
+                        .into_any_element(),
                 )
                 .into_any_element();
             }
@@ -683,7 +762,13 @@ impl Render for EditorBlock {
         let elsewhere = self.elsewhere.as_ref().map(|(p, _)| p.clone());
         if elsewhere.is_some() {
             let t = this.clone();
-            let name = spec.file.path.rsplit('/').next().unwrap_or(&spec.file.path).to_owned();
+            let name = spec
+                .file
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&spec.file.path)
+                .to_owned();
             actions.push(
                 div()
                     .id("back")
@@ -723,27 +808,50 @@ impl Render for EditorBlock {
                     .into_any_element(),
             );
             let t = this.clone();
-            actions.push(icon_button("reset", Icon::RotateCcw, 12., "Reset: drop your copy, and show the file as it is", move |_, _, cx| {
-                let _ = t.update(cx, |b, cx| b.reset(cx));
-            }));
+            actions.push(icon_button(
+                "reset",
+                Icon::RotateCcw,
+                12.,
+                "Reset: drop your copy, and show the file as it is",
+                move |_, _, cx| {
+                    let _ = t.update(cx, |b, cx| b.reset(cx));
+                },
+            ));
             if self.can_ask {
                 let t = this.clone();
-                actions.push(icon_button("check", Icon::ListChecks, 13., "Ask the subject's agent to check what you changed", move |_, _, cx| {
-                    let _ = t.update(cx, |b, cx| b.ask(Some("Check my work on this file."), cx));
-                }));
+                actions.push(icon_button(
+                    "check",
+                    Icon::ListChecks,
+                    13.,
+                    "Ask the subject's agent to check what you changed",
+                    move |_, _, cx| {
+                        let _ =
+                            t.update(cx, |b, cx| b.ask(Some("Check my work on this file."), cx));
+                    },
+                ));
             }
         }
         if elsewhere.is_none() && self.can_ask {
             let t = this.clone();
-            actions.push(icon_button("ask", Icon::MessageCircleQuestion, 13., "Ask about this file, or the lines selected in it", move |_, _, cx| {
-                let _ = t.update(cx, |b, cx| b.ask(None, cx));
-            }));
+            actions.push(icon_button(
+                "ask",
+                Icon::MessageCircleQuestion,
+                13.,
+                "Ask about this file, or the lines selected in it",
+                move |_, _, cx| {
+                    let _ = t.update(cx, |b, cx| b.ask(None, cx));
+                },
+            ));
         }
         let tall = self.tall;
         let t = this.clone();
         actions.push(icon_button(
             "taller",
-            if tall { Icon::Minimize2 } else { Icon::Maximize2 },
+            if tall {
+                Icon::Minimize2
+            } else {
+                Icon::Maximize2
+            },
             12.,
             if tall { "Smaller" } else { "Taller" },
             move |_, _, cx| {
@@ -753,7 +861,10 @@ impl Render for EditorBlock {
                 });
             },
         ));
-        let shown_editor = self.elsewhere.as_ref().map_or(editor.clone(), |(_, e)| e.clone());
+        let shown_editor = self
+            .elsewhere
+            .as_ref()
+            .map_or(editor.clone(), |(_, e)| e.clone());
         let body = div()
             .child(div().w_full().h(px(height)).child(shown_editor))
             .children(self.error.clone().map(|e| {
@@ -769,7 +880,10 @@ impl Render for EditorBlock {
             .into_any_element();
         let _ = file_ref_text(&spec.file);
         frame(&spec, elsewhere.as_deref(), self.status(cx), actions, body)
-            .id(SharedString::from(format!("editor-{}", file_ref_text(&spec.file))))
+            .id(SharedString::from(format!(
+                "editor-{}",
+                file_ref_text(&spec.file)
+            )))
             .into_any_element()
     }
 }

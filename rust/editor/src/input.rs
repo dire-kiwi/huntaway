@@ -69,11 +69,20 @@ const INDENT: &str = "  ";
 
 /// QuizCard.tsx's `indented`: Tab indents in a code box (the selected lines, or at the caret), Shift+Tab takes an indent
 /// off the selected lines. The new text and selection (byte offsets), or `None` to leave the key be.
-pub fn indented(text: &str, start: usize, end: usize, outdent: bool) -> Option<(String, usize, usize)> {
+pub fn indented(
+    text: &str,
+    start: usize,
+    end: usize,
+    outdent: bool,
+) -> Option<(String, usize, usize)> {
     let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
     if !outdent && start == end {
         let at = start + INDENT.len();
-        return Some((format!("{}{INDENT}{}", &text[..start], &text[end..]), at, at));
+        return Some((
+            format!("{}{INDENT}{}", &text[..start], &text[end..]),
+            at,
+            at,
+        ));
     }
     let block = &text[line_start..end];
     let lines: Vec<&str> = block.split('\n').collect();
@@ -92,11 +101,16 @@ pub fn indented(text: &str, start: usize, end: usize, outdent: bool) -> Option<(
             }
         })
         .collect();
-    let first = changed.first().map_or(0, |c| c.len()) as isize - lines.first().map_or(0, |l| l.len()) as isize;
+    let first = changed.first().map_or(0, |c| c.len()) as isize
+        - lines.first().map_or(0, |l| l.len()) as isize;
     let next = changed.join("\n");
     let new_start = (start as isize + first).max(line_start as isize) as usize;
     let new_end = (end as isize + next.len() as isize - block.len() as isize) as usize;
-    Some((format!("{}{next}{}", &text[..line_start], &text[end..]), new_start, new_end))
+    Some((
+        format!("{}{next}{}", &text[..line_start], &text[end..]),
+        new_start,
+        new_end,
+    ))
 }
 
 /// What one of the Enter keys does.
@@ -946,7 +960,11 @@ impl TextInput {
             return;
         }
         // Only what changed is replaced.
-        let head = text.bytes().zip(next.bytes()).take_while(|(a, b)| a == b).count();
+        let head = text
+            .bytes()
+            .zip(next.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
         let tail = text[head..]
             .bytes()
             .rev()

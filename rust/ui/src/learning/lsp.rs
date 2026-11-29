@@ -191,7 +191,9 @@ impl LspSession {
     }
 
     pub fn lsp(&self) -> Option<&LspClient> {
-        self.lsp.as_ref().filter(|_| matches!(self.status, Status::Ready(_)))
+        self.lsp
+            .as_ref()
+            .filter(|_| matches!(self.status, Status::Ready(_)))
     }
 
     /// Whether a file is this server's: of its languages, in the subject's repository or folder.
@@ -412,7 +414,11 @@ impl LspSession {
                 let r = lsp.initialize().await;
                 let _ = this.update(cx, |s, cx| match r {
                     Ok(_) => {
-                        let name = s.ticket.as_ref().map(|t| t.name.clone()).unwrap_or_default();
+                        let name = s
+                            .ticket
+                            .as_ref()
+                            .map(|t| t.name.clone())
+                            .unwrap_or_default();
                         s.retries = 0;
                         s.say(Status::Ready(name), cx);
                         // The documents the editors have open.
@@ -469,7 +475,8 @@ impl LspSession {
     ) -> Option<futures::future::LocalBoxFuture<'static, Option<(GuideFileRef, String)>>> {
         let _ = cx;
         let file = ref_of(self.ticket.as_ref()?, uri)?;
-        let (client, host, subject) = (self.client.clone(), self.host.clone(), self.subject.clone());
+        let (client, host, subject) =
+            (self.client.clone(), self.host.clone(), self.subject.clone());
         Some(Box::pin(async move {
             let v: Value = client
                 .call(

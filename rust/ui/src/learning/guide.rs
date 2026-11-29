@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, ImageSource, IntoElement, ParentElement, Point,
-    Pixels, Render, SharedString, Styled, Task, Window, div, img, prelude::*, px, relative,
+    AnyElement, App, AppContext, Context, Entity, ImageSource, IntoElement, ParentElement, Pixels,
+    Point, Render, SharedString, Styled, Task, Window, div, img, prelude::*, px, relative,
 };
 use huntaway_client::Client;
 use huntaway_client::query::{Query, QueryOptions};
@@ -83,10 +83,21 @@ fn margins_of(source: &str, fence: bool) -> (f32, f32) {
 /// What a page is drawn as, between its top-level blocks.
 enum Seg {
     /// A run of ordinary blocks: its source, and the top-level blocks it covers.
-    Md { source: String, blocks: std::ops::Range<usize> },
-    Editor { block: usize, meta: String },
-    Answer { block: usize, text: String },
-    Mermaid { source: String },
+    Md {
+        source: String,
+        blocks: std::ops::Range<usize>,
+    },
+    Editor {
+        block: usize,
+        meta: String,
+    },
+    Answer {
+        block: usize,
+        text: String,
+    },
+    Mermaid {
+        source: String,
+    },
     /// The questions of a block (`None`: those the page has no place for), and the draft written there.
     Slot(Option<usize>),
 }
@@ -112,7 +123,7 @@ pub struct GuideView {
     host: String,
     subject: LearningSubject,
     page: Option<String>,
-    on_page: Rc<dyn Fn(&str, &mut App)>,
+    on_page: super::OnPage,
     query: Query,
     draft: Option<Draft>,
     active: Option<String>,
@@ -137,7 +148,7 @@ impl GuideView {
         host: String,
         subject: LearningSubject,
         page: Option<String>,
-        on_page: Rc<dyn Fn(&str, &mut App)>,
+        on_page: super::OnPage,
         cx: &mut Context<Self>,
     ) -> Self {
         let query = client.query(
@@ -301,7 +312,13 @@ impl GuideView {
         cx.notify();
     }
 
-    fn pages_list(&self, pages: &[GuidePage], current: &str, waiting: &HashMap<String, usize>, cx: &mut Context<Self>) -> AnyElement {
+    fn pages_list(
+        &self,
+        pages: &[GuidePage],
+        current: &str,
+        waiting: &HashMap<String, usize>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let mut nav = div().flex().flex_col().gap(px(2.));
         for (i, p) in pages.iter().enumerate() {
             let here = p.path == current;
@@ -323,7 +340,8 @@ impl GuideView {
                         if here {
                             d.bg(theme::raised()).text_color(theme::fg())
                         } else {
-                            d.text_color(theme::muted()).hover(|s| s.bg(white(0.03)).text_color(theme::fg()))
+                            d.text_color(theme::muted())
+                                .hover(|s| s.bg(white(0.03)).text_color(theme::fg()))
                         }
                     })
                     .on_click(move |_, _, cx| on_page(&path, cx))
@@ -340,7 +358,14 @@ impl GuideView {
                     )
                     .child(div().min_w_0().flex_1().child(p.title.clone()))
                     .when(waiting.get(&p.path).copied().unwrap_or(0) > 0, |d| {
-                        d.child(div().mt(px(6.)).size(px(6.)).flex_none().rounded_full().bg(theme::accent()))
+                        d.child(
+                            div()
+                                .mt(px(6.))
+                                .size(px(6.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(theme::accent()),
+                        )
                     }),
             );
         }
@@ -355,7 +380,16 @@ impl GuideView {
             let k = format!("answer:{key}");
             if !self.mds.contains_key(&k) {
                 let src = SharedString::from(text.to_owned());
-                let m = cx.new(|cx| Markdown::new(src, Options { highlight_code: true, ..Options::default() }, cx));
+                let m = cx.new(|cx| {
+                    Markdown::new(
+                        src,
+                        Options {
+                            highlight_code: true,
+                            ..Options::default()
+                        },
+                        cx,
+                    )
+                });
                 self.mds.insert(k.clone(), m);
             }
             self.mds[&k].clone()
@@ -387,9 +421,19 @@ impl GuideView {
                     }))
                     .child({
                         let i = icon(Icon::ChevronRight, 13., theme::muted());
-                        if open { i.with_transformation(gpui::Transformation::rotate(gpui::percentage(0.25))) } else { i }
+                        if open {
+                            i.with_transformation(gpui::Transformation::rotate(gpui::percentage(
+                                0.25,
+                            )))
+                        } else {
+                            i
+                        }
                     })
-                    .child(if open { "The answer" } else { "Show the answer" }),
+                    .child(if open {
+                        "The answer"
+                    } else {
+                        "Show the answer"
+                    }),
             )
             .children(md.map(|m| {
                 div()
@@ -414,7 +458,13 @@ impl GuideView {
                         let r = fut.await;
                         let _ = this.update(cx, |g, cx| {
                             let d = match r {
-                                Ok((png, w, _)) => Drawn::Image(std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)), w),
+                                Ok((png, w, _)) => Drawn::Image(
+                                    std::sync::Arc::new(gpui::Image::from_bytes(
+                                        gpui::ImageFormat::Png,
+                                        png,
+                                    )),
+                                    w,
+                                ),
                                 Err(e) => Drawn::Failed(e),
                             };
                             g.diagrams.insert(key, d);
@@ -424,7 +474,8 @@ impl GuideView {
                     .detach();
                 }
                 None => {
-                    self.diagrams.insert(source.to_owned(), Drawn::Failed(String::new()));
+                    self.diagrams
+                        .insert(source.to_owned(), Drawn::Failed(String::new()));
                 }
             }
         }
@@ -436,7 +487,11 @@ impl GuideView {
         match self.diagrams.get(source) {
             Some(Drawn::Image(image, w)) => div()
                 .w_full()
-                .child(img(ImageSource::Image(image.clone())).w(relative(1.)).max_w(px(*w)))
+                .child(
+                    img(ImageSource::Image(image.clone()))
+                        .w(relative(1.))
+                        .max_w(px(*w)),
+                )
                 .into_any_element(),
             Some(Drawn::Failed(e)) if !e.is_empty() => div()
                 .child(
@@ -512,7 +567,8 @@ impl GuideView {
                         self.page_path(),
                     );
                     let d2 = d.clone();
-                    let a = cx.new(|cx| AskBox::new(weak, client, host, subject, page, d2, window, cx));
+                    let a =
+                        cx.new(|cx| AskBox::new(weak, client, host, subject, page, d2, window, cx));
                     self.ask = Some((d, a.clone()));
                     a
                 }
@@ -621,7 +677,8 @@ impl GuideView {
                 Seg::Md { source, blocks: r } => {
                     let first = &tops[r.start];
                     let last = &tops[r.end - 1];
-                    let mt = margins_of(&page.content[first.range.clone()], first.fence.is_some()).0;
+                    let mt =
+                        margins_of(&page.content[first.range.clone()], first.fence.is_some()).0;
                     let mb = margins_of(&page.content[last.range.clone()], last.fence.is_some()).1;
                     let key = format!("{}:{}:{source}", page.path, r.start);
                     let md = self.md(key, &source, cx);
@@ -661,7 +718,16 @@ impl GuideView {
                                     self.subject.id.clone(),
                                 );
                                 let e = cx.new(|cx| {
-                                    EditorBlock::new(weak, client, host, subject, spec, Some(block), can_ask, cx)
+                                    EditorBlock::new(
+                                        weak,
+                                        client,
+                                        host,
+                                        subject,
+                                        spec,
+                                        Some(block),
+                                        can_ask,
+                                        cx,
+                                    )
                                 });
                                 self.editors.insert(key, e.clone());
                                 e
@@ -977,7 +1043,7 @@ impl Render for GuideView {
             .mb(px(16.))
             .on_change(move |v, _, cx| on_page(v, cx))
         });
-        let nav_button = |p: &GuidePage, back: bool, on_page: Rc<dyn Fn(&str, &mut App)>| {
+        let nav_button = |p: &GuidePage, back: bool, on_page: super::OnPage| {
             let path = p.path.clone();
             div()
                 .id(SharedString::from(if back {
@@ -1002,7 +1068,9 @@ impl Render for GuideView {
                 .hover(|s| s.border_color(theme::line_strong()).text_color(theme::fg()))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| on_page(&path, cx))
-                .when(back, |d| d.child(icon(Icon::ArrowLeft, 14., theme::muted())))
+                .when(back, |d| {
+                    d.child(icon(Icon::ArrowLeft, 14., theme::muted()))
+                })
                 .child(div().min_w_0().truncate().child(p.title.clone()))
                 .when(!back, |d| {
                     d.child(icon(Icon::ArrowRight, 14., theme::muted()))
@@ -1028,8 +1096,16 @@ impl Render for GuideView {
                         .flex()
                         .items_stretch()
                         .gap(px(12.))
-                        .children(before.as_ref().map(|p| nav_button(p, true, on_page.clone())))
-                        .children(after.as_ref().map(|p| nav_button(p, false, on_page.clone()))),
+                        .children(
+                            before
+                                .as_ref()
+                                .map(|p| nav_button(p, true, on_page.clone())),
+                        )
+                        .children(
+                            after
+                                .as_ref()
+                                .map(|p| nav_button(p, false, on_page.clone())),
+                        ),
                 ),
         )
         .min_w_0()

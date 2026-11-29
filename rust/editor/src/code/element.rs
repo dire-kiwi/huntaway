@@ -269,9 +269,9 @@ impl gpui::Element for CodeElement {
         cx: &mut App,
     ) -> Prepainted {
         let runs = self.editor.update(cx, |e, _| e.runs());
-        let (autoscroll, reveal) =
-            self.editor
-                .update(cx, |e, _| (e.take_autoscroll(), e.take_reveal()));
+        let (autoscroll, reveal) = self
+            .editor
+            .update(cx, |e, _| (e.take_autoscroll(), e.take_reveal()));
         let editor = self.editor.read(cx);
         let style = editor.style.clone();
         let buffer = &editor.buffer;
@@ -602,7 +602,14 @@ impl gpui::Element for CodeElement {
                     None,
                 );
                 let x = bounds.left() + numbers_w - shaped.width;
-                let _ = shaped.paint(point(x, top_of(line)), lh, TextAlign::Left, None, window, cx);
+                let _ = shaped.paint(
+                    point(x, top_of(line)),
+                    lh,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
             }
 
             // The scrollbar's slider while the mouse is over the editor (Monaco's `auto`).

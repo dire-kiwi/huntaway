@@ -135,6 +135,9 @@ pub(crate) struct SavedField {
     base: Option<String>,
 }
 
+/// Told a tab was picked: the caller's own (`true`) or another.
+pub type OnPick = std::rc::Rc<dyn Fn(bool, &mut App)>;
+
 /// A tab of the caller's own, first of the task's tabs (a learning subject's guide: HE-137): TaskView.tsx's `ExtraTab`.
 pub struct ExtraTab {
     pub id: String,
@@ -143,7 +146,7 @@ pub struct ExtraTab {
     /// The caller shows it (its route says so): the view is on it whatever tab was picked before.
     pub shown: bool,
     /// A tab was picked: the caller's own (`true`) or another.
-    pub on_pick: std::rc::Rc<dyn Fn(bool, &mut App)>,
+    pub on_pick: OnPick,
 }
 
 /// The task view's state for the task it shows.

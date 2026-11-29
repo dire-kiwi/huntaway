@@ -26,7 +26,9 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
 use super::guide::GuideView;
-use super::text::{docs_route, kind_label, level_said, levels_text, needs_text, status_said, subject_route};
+use super::text::{
+    docs_route, kind_label, level_said, levels_text, needs_text, status_said, subject_route,
+};
 use super::{crumb, host_learns, last_sat, learning_on, level_bar, pill};
 use crate::app::{AppState, error_text};
 use crate::task::{ExtraTab, Mode, TaskView};
@@ -170,7 +172,10 @@ impl SubjectPage {
             (_, Some(name)) => board
                 .tasks
                 .values()
-                .find(|t| t.learning_subject_id.clone().flatten().as_deref() == Some(self.subject.as_str()))
+                .find(|t| {
+                    t.learning_subject_id.clone().flatten().as_deref()
+                        == Some(self.subject.as_str())
+                })
                 .map(|t| t.host_id.to_string())
                 .or_else(|| {
                     board
@@ -218,7 +223,12 @@ impl SubjectPage {
         )
     }
 
-    fn guide_view(&mut self, host: &str, detail: &LearningSubjectDetail, cx: &mut Context<Self>) -> Entity<GuideView> {
+    fn guide_view(
+        &mut self,
+        host: &str,
+        detail: &LearningSubjectDetail,
+        cx: &mut Context<Self>,
+    ) -> Entity<GuideView> {
         if let Some(g) = &self.guide_view {
             let s = detail.subject.clone();
             g.update(cx, |g, cx| g.set_subject(s, cx));
@@ -226,10 +236,14 @@ impl SubjectPage {
         }
         let app = self.app.clone();
         let route_of = {
-            let (pr, pf, s) = (self.project.clone(), self.profile.clone(), self.subject.clone());
+            let (pr, pf, s) = (
+                self.project.clone(),
+                self.profile.clone(),
+                self.subject.clone(),
+            );
             move |page: &str| subject_route(pr.as_deref(), pf.as_deref(), &s, Some(page))
         };
-        let on_page: Rc<dyn Fn(&str, &mut App)> = Rc::new(move |page: &str, cx: &mut App| {
+        let on_page: super::OnPage = Rc::new(move |page: &str, cx: &mut App| {
             let r = route_of(page);
             app.update(cx, |a, cx| a.go(&r, cx));
         });
@@ -275,8 +289,12 @@ impl Render for SubjectPage {
                     a.clone()
                 }
                 None => {
-                    let (app, client, host, d) =
-                        (self.app.clone(), self.client.clone(), host.clone(), detail.clone());
+                    let (app, client, host, d) = (
+                        self.app.clone(),
+                        self.client.clone(),
+                        host.clone(),
+                        detail.clone(),
+                    );
                     let a = cx.new(|_| SubjectAside::new(app, client, host, d));
                     self.aside = Some(a.clone());
                     a
@@ -292,7 +310,15 @@ impl Render for SubjectPage {
                         let client = self.client.clone();
                         let id = task_id.clone();
                         let v = cx.new(|cx| {
-                            TaskView::new(client, Some(router), Some(store), id, Mode::Page, window, cx)
+                            TaskView::new(
+                                client,
+                                Some(router),
+                                Some(store),
+                                id,
+                                Mode::Page,
+                                window,
+                                cx,
+                            )
                         });
                         self.view = Some((task_id.clone(), v.clone()));
                         v
@@ -305,7 +331,11 @@ impl Render for SubjectPage {
                     let here_guide = self.here(Some(&last));
                     let here_thread = self.here(None);
                     Rc::new(move |own: bool, cx: &mut App| {
-                        let r = if own { here_guide.clone() } else { here_thread.clone() };
+                        let r = if own {
+                            here_guide.clone()
+                        } else {
+                            here_thread.clone()
+                        };
                         app.update(cx, |a, cx| a.go(&r, cx));
                     })
                 };
@@ -374,7 +404,12 @@ impl Render for SubjectPage {
         let head = super::header(
             &self.app,
             narrow,
-            crumb("subject-crumb", format!("{project_name} · Learn"), &self.app, back.clone()),
+            crumb(
+                "subject-crumb",
+                format!("{project_name} · Learn"),
+                &self.app,
+                back.clone(),
+            ),
             title,
             asked,
         );
@@ -384,40 +419,39 @@ impl Render for SubjectPage {
             let g = self.guide_view(host, detail, cx);
             div().flex_1().min_h_0().child(g).into_any_element()
         } else {
-            let inner: AnyElement = if !on {
-                div()
-                    .child("Learning is an experiment: switch it on in Settings → Experiments.")
-                    .into_any_element()
-            } else if gone {
-                let app = self.app.clone();
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .child("This subject isn't there any more.\u{a0}")
-                    .child(
-                        div()
-                            .id("back-to-learn")
-                            .text_color(theme::accent())
-                            .hover(|s| s.underline())
-                            .cursor_pointer()
-                            .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
-                            .child("Back to the Learn page"),
-                    )
-                    .into_any_element()
-            } else if let Some(e) = &failed {
-                error_box(error_text(e)).into_any_element()
-            } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
-                div()
-                    .child(
-                        div()
-                            .mb(px(16.))
-                            .child("Its thread was deleted: what was asked and answered is kept here."),
-                    )
-                    .child(aside.clone())
-                    .into_any_element()
-            } else {
-                div().child("Loading the subject…").into_any_element()
-            };
+            let inner: AnyElement =
+                if !on {
+                    div()
+                        .child("Learning is an experiment: switch it on in Settings → Experiments.")
+                        .into_any_element()
+                } else if gone {
+                    let app = self.app.clone();
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .child("This subject isn't there any more.\u{a0}")
+                        .child(
+                            div()
+                                .id("back-to-learn")
+                                .text_color(theme::accent())
+                                .hover(|s| s.underline())
+                                .cursor_pointer()
+                                .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&back, cx)))
+                                .child("Back to the Learn page"),
+                        )
+                        .into_any_element()
+                } else if let Some(e) = &failed {
+                    error_box(error_text(e)).into_any_element()
+                } else if let (Some(_), Some(aside)) = (&detail, &self.aside) {
+                    div()
+                        .child(div().mb(px(16.)).child(
+                            "Its thread was deleted: what was asked and answered is kept here.",
+                        ))
+                        .child(aside.clone())
+                        .into_any_element()
+                } else {
+                    div().child("Loading the subject…").into_any_element()
+                };
             if (detail.is_some() || failed.is_some() || !on)
                 && let Some(f) = self.on_drawn.take()
             {
@@ -467,7 +501,12 @@ pub struct SubjectAside {
 }
 
 impl SubjectAside {
-    fn new(app: Entity<AppState>, client: Client, host: String, detail: LearningSubjectDetail) -> Self {
+    fn new(
+        app: Entity<AppState>,
+        client: Client,
+        host: String,
+        detail: LearningSubjectDetail,
+    ) -> Self {
         Self {
             app,
             client,
@@ -504,16 +543,26 @@ impl SubjectAside {
                 body,
                 "Remove",
                 move |_, cx| {
-                    let run = super::mutate(&client, &host, "learning.remove", json!({ "id": s.id }));
-                    let (app, project, profile) = (app.clone(), s.project_id.clone(), profile_name.clone());
+                    let run =
+                        super::mutate(&client, &host, "learning.remove", json!({ "id": s.id }));
+                    let (app, project, profile) =
+                        (app.clone(), s.project_id.clone(), profile_name.clone());
                     cx.spawn(async move |cx| {
                         run.await?;
                         let route = match (project, profile) {
-                            (Some(p), _) => Route::Learn { project_id: p, subject: None, guide: None },
-                            (None, Some(p)) => Route::ProfileLearn { profile: p, subject: None, guide: None },
+                            (Some(p), _) => Route::Learn {
+                                project_id: p,
+                                subject: None,
+                                guide: None,
+                            },
+                            (None, Some(p)) => Route::ProfileLearn {
+                                profile: p,
+                                subject: None,
+                                guide: None,
+                            },
                             _ => Route::Home,
                         };
-                        let _ = cx.update(|cx| app.update(cx, |a, cx| a.go(&route, cx)));
+                        cx.update(|cx| app.update(cx, |a, cx| a.go(&route, cx)));
                         Ok(())
                     })
                 },
@@ -540,13 +589,21 @@ impl SubjectAside {
             .project_id
             .as_ref()
             .and_then(|p| board.projects.iter().find(|x| &x.id == p));
-        let configs = crate::task::model::available_configs(board, &self.host, &s.profile_id, project.map(|p| &*p.item));
+        let configs = crate::task::model::available_configs(
+            board,
+            &self.host,
+            &s.profile_id,
+            project.map(|p| &*p.item),
+        );
         let config = configs
             .iter()
             .find(|c| Some(&c.id) == thread.claude_config_id.as_ref())
             .or(configs.first());
         let claude = config.is_none_or(|c| {
-            serde_json::to_value(c.agent).ok().and_then(|v| v.as_str().map(str::to_owned)).is_none_or(|a| a == "claude")
+            serde_json::to_value(c.agent)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .is_none_or(|a| a == "claude")
         });
         if !claude {
             return None;
@@ -555,7 +612,10 @@ impl SubjectAside {
         let mut options = vec![SelectOption::new("", "Same as the thread")];
         for m in ["fable", "opus", "sonnet", "haiku"] {
             let mut c = m.chars();
-            let label: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+            let label: String = c
+                .next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default();
             options.push(SelectOption::new(m, label));
         }
         let (client, host, id) = (self.client.clone(), self.host.clone(), s.id.clone());
@@ -625,24 +685,42 @@ impl SubjectAside {
             .cloned()
             .collect();
         let id = o.id.clone();
-        let mut body = div().flex().flex_col().gap(px(8.)).px(px(8.)).pb(px(8.)).pl(px(28.)).text_px(12.).line_height(px(18.));
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .px(px(8.))
+            .pb(px(8.))
+            .pl(px(28.))
+            .text_px(12.)
+            .line_height(px(18.));
         if open {
             if let Some(n) = &o.needs {
-                body = body.child(div().text_color(theme::muted()).child(format!("Needs {}.", needs_text(n))));
+                body = body.child(
+                    div()
+                        .text_color(theme::muted())
+                        .child(format!("Needs {}.", needs_text(n))),
+                );
             }
             if !o.refs.is_empty() {
-                body = body.child(div().flex().flex_wrap().gap(px(4.)).children(o.refs.iter().map(|r| {
-                    let link = r.starts_with("http://") || r.starts_with("https://");
-                    div()
-                        .rounded(px(4.))
-                        .bg(white(0.05))
-                        .px(px(4.))
-                        .py(px(2.))
-                        .font_family(theme::MONO)
-                        .text_px(11.)
-                        .text_color(if link { theme::accent() } else { theme::muted() })
-                        .child(r.clone())
-                })));
+                body = body.child(div().flex().flex_wrap().gap(px(4.)).children(
+                    o.refs.iter().map(|r| {
+                        let link = r.starts_with("http://") || r.starts_with("https://");
+                        div()
+                            .rounded(px(4.))
+                            .bg(white(0.05))
+                            .px(px(4.))
+                            .py(px(2.))
+                            .font_family(theme::MONO)
+                            .text_px(11.)
+                            .text_color(if link {
+                                theme::accent()
+                            } else {
+                                theme::muted()
+                            })
+                            .child(r.clone())
+                    }),
+                ));
             }
             if asked.is_empty() {
                 body = body.child(div().text_color(theme::faint()).child("Not asked yet."));
@@ -656,7 +734,11 @@ impl SubjectAside {
         div()
             .rounded(px(6.))
             .border_1()
-            .border_color(if open { theme::line().into() } else { gpui::transparent_black() })
+            .border_color(if open {
+                theme::line().into()
+            } else {
+                gpui::transparent_black()
+            })
             .hover(|s| s.border_color(theme::line()))
             .child(
                 div()
@@ -679,7 +761,13 @@ impl SubjectAside {
                     }))
                     .child(div().mt(px(4.)).flex_none().map(|d| {
                         let i = icon(Icon::ChevronRight, 12., theme::faint());
-                        d.child(if open { i.with_transformation(gpui::Transformation::rotate(gpui::percentage(0.25))) } else { i })
+                        d.child(if open {
+                            i.with_transformation(gpui::Transformation::rotate(gpui::percentage(
+                                0.25,
+                            )))
+                        } else {
+                            i
+                        })
                     }))
                     .child(
                         div()
@@ -697,7 +785,13 @@ impl SubjectAside {
                             .text_color(theme::fg())
                             .child(o.text.clone())
                             .when(!o.core, |d| {
-                                d.child(div().ml(px(6.)).text_px(11.).text_color(theme::faint()).child("(extra)"))
+                                d.child(
+                                    div()
+                                        .ml(px(6.))
+                                        .text_px(11.)
+                                        .text_color(theme::faint())
+                                        .child("(extra)"),
+                                )
                             }),
                     )
                     .child(pill(word, bg, fg)),
@@ -713,8 +807,20 @@ impl SubjectAside {
         let now = self.app.read(cx).now();
         let mark = q.mark.map(|m| {
             let (t, bg, fg) = match m {
-                Mark::Correct => (if q.hinted { "correct, with a hint" } else { "correct" }, alpha(tw::emerald_500(), 0.1), tw::emerald_300().into()),
-                Mark::Partly => ("partly", alpha(tw::amber_500(), 0.1), tw::amber_300().into()),
+                Mark::Correct => (
+                    if q.hinted {
+                        "correct, with a hint"
+                    } else {
+                        "correct"
+                    },
+                    alpha(tw::emerald_500(), 0.1),
+                    tw::emerald_300().into(),
+                ),
+                Mark::Partly => (
+                    "partly",
+                    alpha(tw::amber_500(), 0.1),
+                    tw::amber_300().into(),
+                ),
                 Mark::Wrong => ("wrong", alpha(tw::red_500(), 0.1), tw::red_300().into()),
                 Mark::Unanswered => ("not answered", white(0.06), theme::muted().into()),
             };
@@ -740,7 +846,15 @@ impl SubjectAside {
                     .text_color(theme::muted())
                     .child(a)
             };
-            div().child(div().mb(px(2.)).text_px(11.).text_color(theme::faint()).child("Your answer")).child(shown)
+            div()
+                .child(
+                    div()
+                        .mb(px(2.))
+                        .text_px(11.)
+                        .text_color(theme::faint())
+                        .child("Your answer"),
+                )
+                .child(shown)
         });
         let feedback = (q.mark.is_some() && q.mark != Some(Mark::Unanswered))
             .then(|| q.feedback.clone())
@@ -766,7 +880,12 @@ impl SubjectAside {
                     .text_px(11.5)
                     .line_height(px(17.25))
                     .text_color(theme::faint())
-                    .child(div().font_family(theme::MONO).text_color(theme::muted()).child(format!("Q{}", q.number)))
+                    .child(
+                        div()
+                            .font_family(theme::MONO)
+                            .text_color(theme::muted())
+                            .child(format!("Q{}", q.number)),
+                    )
                     .child(format!("· {}", kind_label(q.kind)))
                     .when(q.hinted, |d| d.child("· hinted"))
                     .when(counts, |d| d.child("· counts"))
@@ -782,12 +901,11 @@ impl SubjectAside {
             .child(div().text_px(12.5).child(prompt))
             .children(answer)
             .children(feedback)
-            .child(
-                div()
-                    .text_px(11.)
-                    .text_color(theme::faint())
-                    .child(crate::model::parse_time(&q.asked_at).map_or(String::new(), |t| format!("Asked {}", huntaway_widgets::time::time_ago(t, now)))),
-            )
+            .child(div().text_px(11.).text_color(theme::faint()).child(
+                crate::model::parse_time(&q.asked_at).map_or(String::new(), |t| {
+                    format!("Asked {}", huntaway_widgets::time::time_ago(t, now))
+                }),
+            ))
             .into_any_element()
     }
 }
@@ -806,12 +924,36 @@ impl Render for SubjectAside {
         let s = self.detail.subject.clone();
         let (status, sbg, sfg) = status_said(s.status);
         let now = self.app.read(cx).now();
-        let profile_name = crate::model::profile_of(&self.app.read(cx).board, &self.host, &s.profile_id);
-        let current: Vec<LearningObjective> = self.detail.objectives.iter().filter(|o| !o.retired).cloned().collect();
-        let retired: Vec<LearningObjective> = self.detail.objectives.iter().filter(|o| o.retired).cloned().collect();
-        let finals: Vec<QuizQuestion> = self.detail.questions.iter().filter(|q| q.r#final).cloned().collect();
+        let profile_name =
+            crate::model::profile_of(&self.app.read(cx).board, &self.host, &s.profile_id);
+        let current: Vec<LearningObjective> = self
+            .detail
+            .objectives
+            .iter()
+            .filter(|o| !o.retired)
+            .cloned()
+            .collect();
+        let retired: Vec<LearningObjective> = self
+            .detail
+            .objectives
+            .iter()
+            .filter(|o| o.retired)
+            .cloned()
+            .collect();
+        let finals: Vec<QuizQuestion> = self
+            .detail
+            .questions
+            .iter()
+            .filter(|q| q.r#final)
+            .cloned()
+            .collect();
         let guide_link = s.guide_at.clone().flatten().map(|_| {
-            let r = subject_route(s.project_id.as_deref(), profile_name.as_deref(), &s.id, Some(""));
+            let r = subject_route(
+                s.project_id.as_deref(),
+                profile_name.as_deref(),
+                &s.id,
+                Some(""),
+            );
             let app = self.app.clone();
             div()
                 .id("aside-guide")
@@ -855,12 +997,20 @@ impl Render for SubjectAside {
                         .mb(px(4.))
                         .text_px(11.5)
                         .text_color(theme::faint())
-                        .child(if s.status == SubjectStatus::Known { "How you finished" } else { "Where you stopped" }),
+                        .child(if s.status == SubjectStatus::Known {
+                            "How you finished"
+                        } else {
+                            "Where you stopped"
+                        }),
                 )
                 .child(md)
         });
         let model = self.build_model(cx);
-        let mut objectives = div().flex().flex_col().gap(px(4.)).child(section_title("Objectives"));
+        let mut objectives = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(section_title("Objectives"));
         if current.is_empty() {
             objectives = objectives.child(
                 div()
@@ -875,7 +1025,11 @@ impl Render for SubjectAside {
             }
         }
         let finals_el = (!finals.is_empty()).then(|| {
-            let mut d = div().flex().flex_col().gap(px(4.)).child(section_title("Final task"));
+            let mut d = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(section_title("Final task"));
             for q in &finals {
                 d = d.child(self.question(q, false, cx));
             }
@@ -977,7 +1131,12 @@ impl Render for SubjectAside {
                                         .child("What it covers"),
                                 )
                                 .when(scope_open, |d| {
-                                    d.child(div().mt(px(4.)).text_color(theme::muted()).child(s.scope.clone()))
+                                    d.child(
+                                        div()
+                                            .mt(px(4.))
+                                            .text_color(theme::muted())
+                                            .child(s.scope.clone()),
+                                    )
                                 }),
                         )
                     })
@@ -987,24 +1146,28 @@ impl Render for SubjectAside {
             .children(finals_el)
             .children(retired_el)
             .child(
-                div().border_t_1().border_color(theme::line()).pt(px(12.)).child(
-                    // A ghost button in red (`text-red-300 hover:text-red-200`).
-                    div()
-                        .id("remove-subject")
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(28.))
-                        .px(px(10.))
-                        .rounded(px(6.))
-                        .text_px(12.5)
-                        .text_color(tw::red_300())
-                        .hover(|s| s.bg(white(0.05)).text_color(tw::red_200()))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|a, _, window, cx| a.remove(window, cx)))
-                        .child(icon(Icon::Trash2, 12., tw::red_300()))
-                        .child("Remove subject"),
-                ),
+                div()
+                    .border_t_1()
+                    .border_color(theme::line())
+                    .pt(px(12.))
+                    .child(
+                        // A ghost button in red (`text-red-300 hover:text-red-200`).
+                        div()
+                            .id("remove-subject")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .h(px(28.))
+                            .px(px(10.))
+                            .rounded(px(6.))
+                            .text_px(12.5)
+                            .text_color(tw::red_300())
+                            .hover(|s| s.bg(white(0.05)).text_color(tw::red_200()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|a, _, window, cx| a.remove(window, cx)))
+                            .child(icon(Icon::Trash2, 12., tw::red_300()))
+                            .child("Remove subject"),
+                    ),
             )
             .children(self.confirm.clone())
     }

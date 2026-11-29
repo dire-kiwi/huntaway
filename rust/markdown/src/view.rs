@@ -632,7 +632,8 @@ impl Build<'_> {
                 self.text(atoms, &ix.base, self.lh, TextAlign::Left, "\n\n", (0., 0.))?
             }
             Block::Heading { level, content } => {
-                let (size, lh, weight, margin) = heading(*level, self.body, self.lh, self.options.guide);
+                let (size, lh, weight, margin) =
+                    heading(*level, self.body, self.lh, self.options.guide);
                 let mut ix = self.ix(cx);
                 ix.base.size = size;
                 ix.base.weight = weight;
@@ -1165,17 +1166,37 @@ fn heading(level: u8, body: f32, body_lh: f32, guide: bool) -> (f32, f32, FontWe
         let (size, lh, weight, margin) = match level {
             1 => {
                 let size = (1.7_f64 * f64::from(body)) as f32;
-                (size, em(36., 30., size), FontWeight::EXTRA_BOLD, (0., (0.6_f64 * f64::from(size)) as f32))
+                (
+                    size,
+                    em(36., 30., size),
+                    FontWeight::EXTRA_BOLD,
+                    (0., (0.6_f64 * f64::from(size)) as f32),
+                )
             }
             2 => {
                 let size = (1.3_f64 * f64::from(body)) as f32;
-                (size, em(28., 20., size), FontWeight::BOLD, ((1.8_f64 * f64::from(size)) as f32, em(16., 20., size)))
+                (
+                    size,
+                    em(28., 20., size),
+                    FontWeight::BOLD,
+                    ((1.8_f64 * f64::from(size)) as f32, em(16., 20., size)),
+                )
             }
             3 => {
                 let size = (1.1_f64 * f64::from(body)) as f32;
-                (size, em(28., 18., size), FontWeight::SEMIBOLD, (em(28., 18., size), em(8., 18., size)))
+                (
+                    size,
+                    em(28., 18., size),
+                    FontWeight::SEMIBOLD,
+                    (em(28., 18., size), em(8., 18., size)),
+                )
             }
-            4 => (body, em(20., 14., body), FontWeight::SEMIBOLD, (em(20., 14., body), em(8., 14., body))),
+            4 => (
+                body,
+                em(20., 14., body),
+                FontWeight::SEMIBOLD,
+                (em(20., 14., body), em(8., 14., body)),
+            ),
             _ => (body, body_lh, FontWeight::NORMAL, (0., 0.)),
         };
         return (size, lh, weight, margin);

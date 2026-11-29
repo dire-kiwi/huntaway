@@ -73,12 +73,7 @@ pub fn level_said(level: &str) -> (&'static str, Hsla, Hsla, Hsla) {
             tw::amber_300().into(),
             tw::amber_400().into(),
         ),
-        _ => (
-            "new",
-            white(0.06),
-            theme::muted().into(),
-            white(0.15),
-        ),
+        _ => ("new", white(0.06), theme::muted().into(), white(0.15)),
     }
 }
 
@@ -186,9 +181,7 @@ pub struct Block {
 pub fn block_of(blocks: &[Block], c: &GuideComment) -> Option<usize> {
     if let Some(f) = &c.anchor.file {
         let want = file_ref_text(f);
-        return blocks
-            .iter()
-            .position(|b| b.file.as_deref() == Some(&want));
+        return blocks.iter().position(|b| b.file.as_deref() == Some(&want));
     }
     let quote = squash(&c.quote);
     if quote.is_empty() {
@@ -381,10 +374,7 @@ mod tests {
             }),
             "No objectives yet"
         );
-        assert_eq!(
-            guide_slug("https://x/docs/work/d/my%20doc/page"),
-            "my doc"
-        );
+        assert_eq!(guide_slug("https://x/docs/work/d/my%20doc/page"), "my doc");
         assert_eq!(guide_slug(" slug "), "slug");
         assert_eq!(brief("a  b\nc", 140), "a b c");
         assert_eq!(brief("abcdef", 4), "abc…");

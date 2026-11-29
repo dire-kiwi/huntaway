@@ -189,13 +189,19 @@ pub fn monaco(lang: &str, text: &str) -> Option<Vec<Vec<Run>>> {
                             _ => continue,
                         };
                         if i > plain {
-                            out.push(Run { len: i - plain, ..r });
+                            out.push(Run {
+                                len: i - plain,
+                                ..r
+                            });
                         }
                         out.push(Run { len: 1, color, ..r });
                         plain = i + 1;
                     }
                     if piece.len() > plain {
-                        out.push(Run { len: piece.len() - plain, ..r });
+                        out.push(Run {
+                            len: piece.len() - plain,
+                            ..r
+                        });
                     }
                 }
                 out
@@ -247,7 +253,11 @@ fn tokenize(lang: &str, text: &str, theme: &str) -> Option<Vec<Vec<Run>>> {
                     .style
                     .color
                     .and_then(|c| parse_hex(tokens.color(c)))
-                    .unwrap_or(if theme == "monaco" { MONACO_FG } else { DEFAULT_FG });
+                    .unwrap_or(if theme == "monaco" {
+                        MONACO_FG
+                    } else {
+                        DEFAULT_FG
+                    });
                 let run = Run {
                     len: t.end - t.start,
                     color,

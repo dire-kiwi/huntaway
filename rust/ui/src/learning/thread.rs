@@ -97,6 +97,7 @@ pub(crate) fn quote_el(quote: &str, place: Option<String>) -> Option<AnyElement>
 }
 
 /// A box to write in (Thread.tsx's `Box`): Ctrl+Enter sends, Escape gives up.
+#[allow(clippy::too_many_arguments)]
 fn writing_box(
     input: &Entity<TextInput>,
     id: &str,
@@ -144,7 +145,12 @@ fn writing_box(
         .into_any_element()
 }
 
-fn area(placeholder: &'static str, start: &str, window: &mut Window, cx: &mut Context<TextInput>) -> TextInput {
+fn area(
+    placeholder: &'static str,
+    start: &str,
+    window: &mut Window,
+    cx: &mut Context<TextInput>,
+) -> TextInput {
     TextArea::new(window, cx)
         .with_style(InputStyle {
             min_lines: 3,
@@ -258,7 +264,13 @@ impl AskBox {
                     Ok(_) => {
                         let _ = b.guide.update(cx, |g, cx| g.set_draft(None, cx));
                     }
-                    Err(e) => b.error = Some(if e.is_empty() { "The question wasn't sent".into() } else { e }),
+                    Err(e) => {
+                        b.error = Some(if e.is_empty() {
+                            "The question wasn't sent".into()
+                        } else {
+                            e
+                        })
+                    }
                 }
                 cx.notify();
             });
@@ -355,7 +367,13 @@ impl CommentThread {
         }
     }
 
-    pub fn set(&mut self, comment: GuideComment, can_ask: bool, active: bool, cx: &mut Context<Self>) {
+    pub fn set(
+        &mut self,
+        comment: GuideComment,
+        can_ask: bool,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.comment != comment || self.can_ask != can_ask || self.active != active {
             self.comment = comment;
             self.can_ask = can_ask;
@@ -380,7 +398,13 @@ impl CommentThread {
                 t.busy = false;
                 match r {
                     Ok(_) => then(t),
-                    Err(e) => t.error = Some(if e.is_empty() { "That didn't work".into() } else { e }),
+                    Err(e) => {
+                        t.error = Some(if e.is_empty() {
+                            "That didn't work".into()
+                        } else {
+                            e
+                        })
+                    }
                 }
                 cx.notify();
             });
@@ -425,7 +449,11 @@ impl Render for CommentThread {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = self.comment.clone();
         let waiting = awaits_answer(&c);
-        let first = c.messages.first().map(|m| m.text.clone()).unwrap_or_default();
+        let first = c
+            .messages
+            .first()
+            .map(|m| m.text.clone())
+            .unwrap_or_default();
         if c.resolved && !self.open {
             return div()
                 .id(SharedString::from(format!("comment-{}", c.id)))
@@ -446,14 +474,22 @@ impl Render for CommentThread {
                 }))
                 .child(icon(Icon::ChevronRight, 12., theme::faint()))
                 .child(icon(Icon::Check, 12., tw::emerald_400()))
-                .child(div().flex_none().font_family(theme::MONO).child(format!("C{}", c.number)))
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(theme::MONO)
+                        .child(format!("C{}", c.number)),
+                )
                 .child(div().truncate().child(brief(&first, 100)))
                 .into_any_element();
         }
         let now = (self.now)(cx);
         let id = c.id.clone();
         let status: AnyElement = if c.resolved {
-            div().text_color(tw::emerald_300()).child("· resolved").into_any_element()
+            div()
+                .text_color(tw::emerald_300())
+                .child("· resolved")
+                .into_any_element()
         } else if waiting {
             div().child("· waiting for the answer").into_any_element()
         } else {
@@ -462,23 +498,57 @@ impl Render for CommentThread {
         let this = cx.entity().downgrade();
         let resolve_btn = if c.resolved {
             let (this, id) = (this.clone(), id.clone());
-            icon_button(format!("reopen-{id}"), Icon::RotateCcw, 12., "Open it again", move |_, _, cx| {
-                let id = id.clone();
-                let _ = this.update(cx, |t, cx| t.act("learning.resolve", json!({ "id": id, "resolved": false }), |_| {}, cx));
-            })
+            icon_button(
+                format!("reopen-{id}"),
+                Icon::RotateCcw,
+                12.,
+                "Open it again",
+                move |_, _, cx| {
+                    let id = id.clone();
+                    let _ = this.update(cx, |t, cx| {
+                        t.act(
+                            "learning.resolve",
+                            json!({ "id": id, "resolved": false }),
+                            |_| {},
+                            cx,
+                        )
+                    });
+                },
+            )
         } else {
             let (this, id) = (this.clone(), id.clone());
-            icon_button(format!("resolve-{id}"), Icon::Check, 13., "Resolve: fold it away", move |_, _, cx| {
-                let id = id.clone();
-                let _ = this.update(cx, |t, cx| t.act("learning.resolve", json!({ "id": id, "resolved": true }), |t| t.open = false, cx));
-            })
+            icon_button(
+                format!("resolve-{id}"),
+                Icon::Check,
+                13.,
+                "Resolve: fold it away",
+                move |_, _, cx| {
+                    let id = id.clone();
+                    let _ = this.update(cx, |t, cx| {
+                        t.act(
+                            "learning.resolve",
+                            json!({ "id": id, "resolved": true }),
+                            |t| t.open = false,
+                            cx,
+                        )
+                    });
+                },
+            )
         };
         let delete_btn = {
             let (this, id) = (this.clone(), id.clone());
-            icon_button(format!("delete-{id}"), Icon::Trash2, 12., "Delete the question", move |_, _, cx| {
-                let id = id.clone();
-                let _ = this.update(cx, |t, cx| t.act("learning.removeComment", json!({ "id": id }), |_| {}, cx));
-            })
+            icon_button(
+                format!("delete-{id}"),
+                Icon::Trash2,
+                12.,
+                "Delete the question",
+                move |_, _, cx| {
+                    let id = id.clone();
+                    let _ = this.update(cx, |t, cx| {
+                        t.act("learning.removeComment", json!({ "id": id }), |_| {}, cx)
+                    });
+                },
+            )
         };
         let mut messages = div().flex().flex_col().gap(px(10.));
         for (i, m) in c.messages.iter().enumerate() {
@@ -502,13 +572,19 @@ impl Render for CommentThread {
                         .px(px(10.))
                         .py(px(8.))
                         .text_px(13.)
-                        .child(div().mt(px(4.)).flex_none().child(icon(Icon::CornerDownRight, 13., theme::accent())))
+                        .child(div().mt(px(4.)).flex_none().child(icon(
+                            Icon::CornerDownRight,
+                            13.,
+                            theme::accent(),
+                        )))
                         .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .child(md)
-                                .child(div().mt(px(4.)).text_px(11.).text_color(theme::faint()).child(format!("Answered {ago}"))),
+                            div().min_w_0().flex_1().child(md).child(
+                                div()
+                                    .mt(px(4.))
+                                    .text_px(11.)
+                                    .text_color(theme::faint())
+                                    .child(format!("Answered {ago}")),
+                            ),
                         )
                         .into_any_element()
                 }
@@ -592,16 +668,35 @@ impl Render for CommentThread {
                     .line_height(huntaway_widgets::text::line(1.7))
                     .text_color(theme::faint())
                     .child(icon(Icon::MessageCircleQuestion, 13., theme::accent()))
-                    .child(div().font_family(theme::MONO).text_color(theme::muted()).child(format!("C{}", c.number)))
+                    .child(
+                        div()
+                            .font_family(theme::MONO)
+                            .text_color(theme::muted())
+                            .child(format!("C{}", c.number)),
+                    )
                     .child(status)
-                    .child(div().ml_auto().flex().items_center().gap(px(2.)).child(resolve_btn).child(delete_btn)),
+                    .child(
+                        div()
+                            .ml_auto()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .child(resolve_btn)
+                            .child(delete_btn),
+                    ),
             )
             .children(quote_el(
                 &c.quote,
                 place_of(c.anchor.file.as_ref(), c.anchor.start, c.anchor.end),
             ))
             .child(messages)
-            .children(self.error.clone().map(|e| div().mt(px(8.)).text_px(12.).text_color(tw::red_400()).child(e)))
+            .children(self.error.clone().map(|e| {
+                div()
+                    .mt(px(8.))
+                    .text_px(12.)
+                    .text_color(tw::red_400())
+                    .child(e)
+            }))
             .children(reply)
             .into_any_element()
     }

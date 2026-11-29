@@ -18,16 +18,18 @@
 
 pub mod edit;
 mod element;
+#[cfg(test)]
+mod tests;
 
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyView, App, AppContext, BoxShadow, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, EventEmitter,
-    FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyBinding, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
-    ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task,
+    AnyView, App, AppContext, BoxShadow, ClickEvent, ClipboardItem, Context, CursorStyle, Entity,
+    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyBinding,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task,
     UTF16Selection, Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, px,
     rgb, rgba,
 };
@@ -86,11 +88,9 @@ pub fn bind_code_keys(cx: &mut App) {
         KeyBinding::new("home", SmartHome, c),
         KeyBinding::new("shift-home", SelectSmartHome, c),
     ]);
-    // The find box's Enter and Shift+Enter, over a field's own.
+    // F3 and Shift+F3 in the find box too (its Enter and Shift+Enter are the field's, told as submits).
     let f = Some("CodeFind");
     keys.extend([
-        KeyBinding::new("enter", FindNext, f),
-        KeyBinding::new("shift-enter", FindPrevious, f),
         KeyBinding::new("f3", FindNext, f),
         KeyBinding::new("shift-f3", FindPrevious, f),
     ]);
@@ -174,7 +174,9 @@ pub trait Features {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CodeEvent {
     /// The text changed: `typed` when the user changed it (typing, a paste, undo), not when the owner put text in.
-    Changed { typed: bool },
+    Changed {
+        typed: bool,
+    },
     SelectionChanged,
     Focused,
     Blurred,
@@ -434,7 +436,9 @@ impl CodeEditor {
     }
     /// Whether a hover is shown.
     pub fn hover_shown(&self) -> bool {
-        self.hover.as_ref().is_some_and(|h| h.view.is_some() || !h.diagnostics.is_empty())
+        self.hover
+            .as_ref()
+            .is_some_and(|h| h.view.is_some() || !h.diagnostics.is_empty())
     }
     pub fn find_matches(&self) -> Option<usize> {
         self.find.as_ref().map(|f| f.matches.len())
@@ -644,7 +648,8 @@ impl CodeEditor {
         let inserted = e.text.len();
         let at = e.range.start;
         if e.range.is_empty() && e.text.is_empty() {
-            self.buffer.select(Selection::new(e.selection.0, e.selection.1));
+            self.buffer
+                .select(Selection::new(e.selection.0, e.selection.1));
             self.moved(cx);
             return;
         }
@@ -708,7 +713,8 @@ impl CodeEditor {
                 &self.over,
             )
         {
-            let closes = e.text.chars().count() == 2 && e.selection.0 == e.range.start + ch.len_utf8();
+            let closes =
+                e.text.chars().count() == 2 && e.selection.0 == e.range.start + ch.len_utf8();
             let close_at = e.range.start + ch.len_utf8();
             self.apply(e, EditKind::Other, cx);
             if closes {
@@ -871,9 +877,7 @@ impl CodeEditor {
         self.hover_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HOVER_DELAY).await;
             let task = this
-                .update(cx, |_, cx| {
-                    features.map(|f| f.hover(&text, offset, cx))
-                })
+                .update(cx, |_, cx| features.map(|f| f.hover(&text, offset, cx)))
                 .ok()
                 .flatten();
             let view = match task {
@@ -921,6 +925,9 @@ impl CodeEditor {
             cx.subscribe(&input, |this, _, e: &InputEvent, cx| match e {
                 InputEvent::Changed => this.refind(cx),
                 InputEvent::Escape => this.close_find(cx),
+                // Enter: the next match; Shift+Enter the one before.
+                InputEvent::Submit(crate::Submit::ShiftEnter) => this.step_find(true, cx),
+                InputEvent::Submit(_) => this.step_find(false, cx),
                 _ => {}
             })
             .detach();
@@ -950,9 +957,11 @@ impl CodeEditor {
         if let Some(f) = &mut self.find {
             let q = f.input.read(cx).text();
             f.matches = edit::find_all(&text, &q);
-            f.current = f.matches.iter().position(|m| m.start >= cursor).or(
-                if f.matches.is_empty() { None } else { Some(0) },
-            );
+            f.current = f
+                .matches
+                .iter()
+                .position(|m| m.start >= cursor)
+                .or(if f.matches.is_empty() { None } else { Some(0) });
         }
         self.show_current(cx);
     }
@@ -995,7 +1004,9 @@ impl CodeEditor {
         let Some(layout) = &self.layout else {
             return cursor;
         };
-        let x = self.goal_x.unwrap_or_else(|| layout.x_for(&self.buffer, cursor));
+        let x = self
+            .goal_x
+            .unwrap_or_else(|| layout.x_for(&self.buffer, cursor));
         self.goal_x = Some(x);
         let target = if down {
             if line + 1 >= self.buffer.line_count() {
@@ -1176,7 +1187,12 @@ impl CodeEditor {
         let to = self.buffer.word_end(self.buffer.cursor());
         self.edit_with(|b| b.delete_to(to), cx);
     }
-    fn delete_to_line_start(&mut self, _: &DeleteToLineStart, _: &mut Window, cx: &mut Context<Self>) {
+    fn delete_to_line_start(
+        &mut self,
+        _: &DeleteToLineStart,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let to = self.buffer.line_range(self.buffer.cursor()).start;
         self.edit_with(|b| b.delete_to(to), cx);
     }
@@ -1211,11 +1227,13 @@ impl CodeEditor {
             sel.range()
         };
         let text = self.buffer.slice(range.clone());
-        cx.write_to_clipboard(ClipboardItem::new_string(if sel.is_empty() && !text.ends_with('\n') {
-            format!("{text}\n")
-        } else {
-            text
-        }));
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            if sel.is_empty() && !text.ends_with('\n') {
+                format!("{text}\n")
+            } else {
+                text
+            },
+        ));
         self.edit_with(|b| b.replace_range(range, "").is_some(), cx);
     }
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
@@ -1238,7 +1256,12 @@ impl CodeEditor {
             return;
         }
         let sel = self.buffer.selection();
-        let e = edit::enter(&self.buffer.text(), (sel.anchor, sel.head), &self.lang, self.indent);
+        let e = edit::enter(
+            &self.buffer.text(),
+            (sel.anchor, sel.head),
+            &self.lang,
+            self.indent,
+        );
         self.apply(e, EditKind::Other, cx);
     }
     fn shift_enter(&mut self, _: &ShiftEnter, w: &mut Window, cx: &mut Context<Self>) {
@@ -1264,7 +1287,12 @@ impl CodeEditor {
             return;
         }
         let sel = self.buffer.selection();
-        if let Some(e) = edit::tab(&self.buffer.text(), (sel.anchor, sel.head), self.indent, false) {
+        if let Some(e) = edit::tab(
+            &self.buffer.text(),
+            (sel.anchor, sel.head),
+            self.indent,
+            false,
+        ) {
             self.apply(e, EditKind::Other, cx);
         }
     }
@@ -1274,7 +1302,12 @@ impl CodeEditor {
             return;
         }
         let sel = self.buffer.selection();
-        if let Some(e) = edit::tab(&self.buffer.text(), (sel.anchor, sel.head), self.indent, true) {
+        if let Some(e) = edit::tab(
+            &self.buffer.text(),
+            (sel.anchor, sel.head),
+            self.indent,
+            true,
+        ) {
             self.apply(e, EditKind::Other, cx);
         }
     }
@@ -1300,7 +1333,12 @@ impl CodeEditor {
     fn show_completions(&mut self, _: &ShowCompletions, _: &mut Window, cx: &mut Context<Self>) {
         self.ask_completions(None, cx);
     }
-    fn go_to_definition(&mut self, _: &GoToDefinition, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to_definition(
+        &mut self,
+        _: &GoToDefinition,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let at = self.buffer.cursor();
         self.definition_at(at, window, cx);
     }
@@ -1318,7 +1356,12 @@ impl CodeEditor {
         Some(layout.offset_for(&self.buffer, position))
     }
 
-    fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         window.focus(&self.focus, cx);
         self.menu = None;
         self.hover = None;
@@ -1357,7 +1400,10 @@ impl CodeEditor {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = self.drag.clone() else {
-            let at = self.layout.as_ref().and_then(|l| l.text_offset_at(&self.buffer, event.position));
+            let at = self
+                .layout
+                .as_ref()
+                .and_then(|l| l.text_offset_at(&self.buffer, event.position));
             self.hover_at(at, event.position, cx);
             return;
         };
@@ -1412,15 +1458,14 @@ impl CodeEditor {
     fn render_find(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let f = self.find.as_ref()?;
         let count = if f.matches.is_empty() {
-            if f.input.read(cx).text().is_empty() {
-                "No results".to_string()
-            } else {
-                "No results".to_string()
-            }
+            "No results".to_string()
         } else {
             format!("{} of {}", f.current.map_or(0, |c| c + 1), f.matches.len())
         };
-        let button = |id: &'static str, label: &'static str, cx: &mut Context<Self>, f: fn(&mut Self, &mut Context<Self>)| {
+        let button = |id: &'static str,
+                      label: &'static str,
+                      cx: &mut Context<Self>,
+                      f: fn(&mut Self, &mut Context<Self>)| {
             div()
                 .id(id)
                 .px(px(5.))
@@ -1465,8 +1510,12 @@ impl CodeEditor {
                         .text_color(MenuColors::text())
                         .child(count),
                 )
-                .child(button("find-prev", "↑", cx, |t, cx| t.step_find(true, cx)))
-                .child(button("find-next", "↓", cx, |t, cx| t.step_find(false, cx)))
+                .child(button("find-prev", "↑", cx, |t, cx| {
+                    t.step_find(true, cx)
+                }))
+                .child(button("find-next", "↓", cx, |t, cx| {
+                    t.step_find(false, cx)
+                }))
                 .child(button("find-close", "✕", cx, |t, cx| t.close_find(cx))),
         )
     }
@@ -1480,7 +1529,8 @@ impl CodeEditor {
         let start = layout.point_of(&self.buffer, h.range.start);
         let top = start.y;
         let room_above = top - px(8.);
-        let above = room_above > px(140.) || room_above > window.viewport_size().height - top - layout.line_height;
+        let above = room_above > px(140.)
+            || room_above > window.viewport_size().height - top - layout.line_height;
         let anchor = if above {
             point(h.at.x.min(start.x.max(h.at.x - px(40.))), top)
         } else {
@@ -1507,7 +1557,11 @@ impl CodeEditor {
                 inset: false,
             }]);
         for d in &h.diagnostics {
-            let source = d.source.as_ref().map(|s| format!(" {s}")).unwrap_or_default();
+            let source = d
+                .source
+                .as_ref()
+                .map(|s| format!(" {s}"))
+                .unwrap_or_default();
             body = body.child(
                 div()
                     .px(px(8.))
@@ -1518,7 +1572,11 @@ impl CodeEditor {
                         div()
                             .flex()
                             .gap(px(6.))
-                            .child(div().text_color(d.severity.color()).child(d.message.clone()))
+                            .child(
+                                div()
+                                    .text_color(d.severity.color())
+                                    .child(d.message.clone()),
+                            )
                             .when(!source.is_empty(), |el| {
                                 el.child(div().text_color(rgb(0x6b6b7b)).child(source))
                             }),
@@ -1544,7 +1602,11 @@ impl CodeEditor {
         )
     }
 
-    fn render_menu(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn render_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
         let menu = self.menu.as_ref()?;
         if !self.focus.is_focused(window) {
             return None;
@@ -1582,13 +1644,7 @@ impl CodeEditor {
                     .when(lit, |d| d.bg(self.style.selection_inactive))
                     .cursor(CursorStyle::PointingHand)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick(i, cx)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(item.code.clone()),
-                    )
+                    .child(div().flex_1().min_w_0().truncate().child(item.code.clone()))
                     .when_some(item.detail.clone(), |d, detail| {
                         d.child(
                             div()
@@ -1640,7 +1696,12 @@ impl gpui::EntityInputHandler for CodeEditor {
         })
     }
 
-    fn set_selected_text_range(&mut self, range_utf16: Range<usize>, _: &mut Window, cx: &mut Context<Self>) {
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let range = self.buffer.range_from_utf16(&range_utf16);
         self.buffer.select(Selection::new(range.start, range.end));
         self.moved(cx);
@@ -1702,7 +1763,8 @@ impl gpui::EntityInputHandler for CodeEditor {
             return;
         }
         let range = range_utf16.map(|r| self.buffer.range_from_utf16(&r));
-        self.buffer.compose(range, new_text, new_selected_range_utf16);
+        self.buffer
+            .compose(range, new_text, new_selected_range_utf16);
         self.over.clear();
         self.bump(true, cx);
     }
@@ -1718,7 +1780,11 @@ impl gpui::EntityInputHandler for CodeEditor {
         let range = self.buffer.range_from_utf16(&range_utf16);
         let start = layout.point_of(&self.buffer, range.start);
         let end = layout.point_of(&self.buffer, range.end);
-        let end_x = if end.y == start.y { end.x } else { start.x + px(1.) };
+        let end_x = if end.y == start.y {
+            end.x
+        } else {
+            start.x + px(1.)
+        };
         Some(gpui::Bounds::from_corners(
             start,
             point(end_x.max(start.x), start.y + layout.line_height),

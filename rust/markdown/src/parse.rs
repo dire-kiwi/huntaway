@@ -577,7 +577,10 @@ pub fn top_blocks(text: &str) -> Vec<TopBlock> {
     let mut starts = vec![0usize];
     starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
     let at = |line: usize, col: usize| -> usize {
-        let base = starts.get(line.saturating_sub(1)).copied().unwrap_or(text.len());
+        let base = starts
+            .get(line.saturating_sub(1))
+            .copied()
+            .unwrap_or(text.len());
         (base + col.saturating_sub(1)).min(text.len())
     };
     let mut cx = Cx {
@@ -595,7 +598,9 @@ pub fn top_blocks(text: &str) -> Vec<TopBlock> {
         let pos = data.sourcepos;
         let start = at(pos.start.line, pos.start.column);
         // The end column is the last byte's, from 1.
-        let end = (at(pos.end.line, pos.end.column) + 1).min(text.len()).max(start);
+        let end = (at(pos.end.line, pos.end.column) + 1)
+            .min(text.len())
+            .max(start);
         let fence = match &data.value {
             NodeValue::CodeBlock(code) if code.fenced => {
                 let info = code.info.trim();
@@ -606,7 +611,11 @@ pub fn top_blocks(text: &str) -> Vec<TopBlock> {
                 Some(Fence {
                     lang: (!lang.is_empty()).then(|| lang.to_string()),
                     meta: meta.to_string(),
-                    text: code.literal.strip_suffix('\n').unwrap_or(&code.literal).to_string(),
+                    text: code
+                        .literal
+                        .strip_suffix('\n')
+                        .unwrap_or(&code.literal)
+                        .to_string(),
                 })
             }
             _ => None,
@@ -628,7 +637,8 @@ mod tests {
 
     #[test]
     fn top_blocks_with_their_sources_and_fences() {
-        let t = "# Title\n\nA *para*\ngraph.\n\n```editor repo:a.c lines=1-2\n```\n\n- one\n- two\n";
+        let t =
+            "# Title\n\nA *para*\ngraph.\n\n```editor repo:a.c lines=1-2\n```\n\n- one\n- two\n";
         let b = top_blocks(t);
         assert_eq!(b.len(), 4);
         assert_eq!(&t[b[0].range.clone()], "# Title");
