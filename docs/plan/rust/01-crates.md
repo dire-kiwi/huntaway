@@ -41,7 +41,7 @@ rust/
   term/          huntaway-term           the terminal that replaces xterm.js: a VT emulator on vte, its GPUI view with `view` (02-ui.md)
   ui/            huntaway-ui             the views: one module per folder of apps/web/src/components
   web/           huntaway-web            the wasm entry on gpui_web: the browser's side (routes, storage, sockets, frames, the accessibility mirror)
-  desktop/       huntaway-desktop        the native app on gpui_platform, replacing apps/desktop (open question)
+  desktop/       huntaway-desktop        the native app on gpui_platform, replacing apps/desktop (G6.2, built: 02-ui.md)
 ```
 
 The six named in the README (`shim`, `store`, `protocol`, `server`, `ui`, `web`) are being made now; the rest are
