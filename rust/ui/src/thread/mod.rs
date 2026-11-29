@@ -150,6 +150,8 @@ pub struct ThreadView {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// What opens the tasks the thread links to (a routine report's run, in a dialog over the page).
     pub router: Option<huntaway_client::route::Router>,
+    /// The task as its view read it (`tasks.get`), for one the board hasn't got (a routine's thread): its host and it.
+    fetched: Option<(String, Arc<Task>)>,
     /// G3.5: the task's turns, for the user messages' rewind marks.
     turns: rewind::ThreadTurns,
     _follow: Vec<gpui::Task<()>>,
@@ -224,6 +226,7 @@ impl ThreadView {
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
             router: None,
+            fetched: None,
             turns: Default::default(),
             _follow: vec![follow, frames],
         }
@@ -239,6 +242,19 @@ impl ThreadView {
         self.task.as_ref()
     }
 
+    /// Follows `task` on `host` though the board hasn't got it (a routine's thread, which no list has).
+    pub fn set_fetched(&mut self, host: &str, task: Arc<Task>, cx: &mut Context<Self>) {
+        self.fetched = Some((host.to_owned(), task));
+        self.board_changed(cx);
+    }
+
+    /// Its thread is read and has nothing in it, and its agent isn't running (Thread.tsx's `empty`).
+    pub fn loaded_empty(&self) -> bool {
+        self.thread.snap.is_some()
+            && self.entries.is_empty()
+            && !self.task.as_ref().is_some_and(|t| t.running)
+    }
+
     /// The board changed: the task as it is now, and its thread followed once its host is known.
     fn board_changed(&mut self, cx: &mut Context<Self>) {
         let board = self.client.board().get();
@@ -248,8 +264,13 @@ impl ThreadView {
                 .values()
                 .find(|t| t.item.key.eq_ignore_ascii_case(&self.want))
         });
-        let Some(found) = found else { return };
-        let (host, task) = (found.host_id.to_string(), found.item.clone());
+        let (host, task) = match (found, &self.fetched) {
+            (Some(found), _) => (found.host_id.to_string(), found.item.clone()),
+            (None, Some((host, task))) if task.id == self.want || task.key == self.want => {
+                (host.clone(), task.clone())
+            }
+            _ => return,
+        };
         let cwd = task.worktree_path.clone().or_else(|| {
             let pid = task.project_id.as_deref()?;
             board

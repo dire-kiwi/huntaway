@@ -86,12 +86,14 @@ pub fn thread_view(
         ]
     };
     // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
-    let thread = (task.running || task.session_id.is_some()).then(|| {
-        let (client, router) = (client.clone(), router.clone());
+    // An assistant's thread has its routines' reports even before its own agent has run.
+    let thread = (task.running || task.session_id.is_some() || model::is_assistant(task)).then(|| {
+        let (client, router, host) = (client.clone(), router.clone(), host.to_owned());
         let id = task.id.clone();
         cx.new(|cx| {
             let mut v = crate::thread::ThreadView::new(client, &id, cx);
             v.router = router;
+            v.set_fetched(&host, std::sync::Arc::new(task.clone()), cx);
             v
         })
     });
@@ -104,12 +106,18 @@ pub fn thread_view(
             cx,
         )
     });
-    cx.new(|_| slots::ThreadPlaceholder {
+    cx.new(|cx| {
+        // The notice shows while the thread is read and empty: drawn again as the thread changes.
+        if let Some(t) = &thread {
+            cx.observe(t, |_, _, cx| cx.notify()).detach();
+        }
+        slots::ThreadPlaceholder {
         notice,
         composer,
         thread,
         summaries,
         reviews: false,
+        }
     })
     .into()
 }

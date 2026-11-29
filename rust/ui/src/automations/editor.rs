@@ -2065,7 +2065,7 @@ impl Render for AutomationEditor {
             .children(
                 self.error
                     .clone()
-                    .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(e)),
+                    .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(huntaway_a11y::text(e))),
             )
             .child(
                 div()

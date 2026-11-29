@@ -76,7 +76,7 @@ impl Render for ThreadPlaceholder {
             .size_full()
             .flex()
             .flex_col()
-            .child(match &self.thread {
+            .child(match self.thread.as_ref().filter(|t| !t.read(cx).loaded_empty()) {
                 Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
                 None => div().min_h_0().flex_1().child(
                     div()
