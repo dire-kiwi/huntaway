@@ -15,6 +15,8 @@ huntaway-a2ui = { path = "../a2ui" }
 huntaway-shared = { path = "../shared" }
 huntaway-protocol = { path = "../protocol" }
 huntaway-flow = { path = "../flow" }
+# R7.5: `request_connection` asks the assistant area for its cards.
+huntaway-assistant = { path = "../assistant" }
 # R4.3: the board's tools write through its areas and read its threads.
 huntaway-board = { path = "../board" }
 huntaway-threads = { path = "../threads" }

@@ -307,6 +307,17 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     server.automations().set_messenger(Arc::new(
         huntaway_flow::automations::service::RunsMessenger(runs.runs.clone()),
     ));
+    // R7.5: the assistant area registers with the routines, the launch and the turns (`AssistantHooks`), sends its
+    // messages through the runs area, puts `request_connection` in its stub's place, and looks at its open connection
+    // cards now and every 30 s (`Connections.watcher`).
+    let assistant = server.assistant().clone();
+    assistant.register(&server, &runs);
+    huntaway_mcp::board::connections::register(
+        &mcp.servers,
+        &tools,
+        assistant.connections.clone(),
+    );
+    let _connections = assistant.connections.spawn_watcher();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.

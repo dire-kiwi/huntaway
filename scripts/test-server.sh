@@ -212,7 +212,7 @@ start() {
     case $a in
       --from=*) from=${a#--from=} ;;
       --rust)
-        bin="$root/target/debug/huntaway-rs" rust=1
+        bin="${CARGO_TARGET_DIR:-$root/target}/debug/huntaway-rs" rust=1
         (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
         ;;
       --seed) do_seed=1 ;;

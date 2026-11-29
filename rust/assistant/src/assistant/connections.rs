@@ -295,10 +295,10 @@ impl Connections {
             .read(|c| huntaway_threads::store::request(c, task, request_id))
             .map_err(store_fail)?;
         let Some(stored) = stored else {
-            return Err(Fail::Error(RpcError::not_found("question", request_id)));
+            return Err(Fail::Error(RpcError::not_found("connection card", request_id)));
         };
         let Some(kind) = connection_of(&stored.request) else {
-            return Err(Fail::Error(RpcError::not_found("question", request_id)));
+            return Err(Fail::Error(RpcError::not_found("connection card", request_id)));
         };
         self.still_open(task, &stored)?;
         Ok((t, kind, stored))

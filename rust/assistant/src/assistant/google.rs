@@ -321,6 +321,12 @@ pub trait TokenClient: Send + Sync + 'static {
 /// The real one: reqwest, 30 seconds.
 pub struct ReqwestToken(pub reqwest::Client);
 
+impl Default for ReqwestToken {
+    fn default() -> Self {
+        ReqwestToken(reqwest::Client::new())
+    }
+}
+
 impl TokenClient for ReqwestToken {
     fn post<'a>(
         &'a self,

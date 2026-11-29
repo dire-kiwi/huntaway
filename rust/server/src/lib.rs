@@ -15,6 +15,7 @@
 //!   root builds it.
 
 pub mod about;
+pub mod assistant_area;
 pub mod board;
 pub mod board_links;
 pub mod git_area;

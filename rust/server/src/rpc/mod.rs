@@ -40,6 +40,7 @@
 pub mod admin;
 pub mod analytics;
 pub mod approval_rules;
+pub mod assistant;
 pub mod attachments;
 pub mod automations;
 pub mod board;
@@ -112,6 +113,7 @@ pub fn registry() -> Registry {
     analytics::register(&mut r);
     browser::register(&mut r);
     automations::register(&mut r);
+    assistant::register(&mut r);
     r
 }
 
@@ -133,6 +135,8 @@ pub struct Server {
     runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
     /// R7.3: the automations, made on first use (`automations()`).
     automations: std::sync::OnceLock<Arc<huntaway_flow::automations::Automations>>,
+    /// R7.5: the assistant area, made on first use (`assistant()`).
+    assistant: std::sync::OnceLock<Arc<crate::assistant_area::AssistantArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
@@ -396,6 +400,7 @@ impl Server {
             git: std::sync::OnceLock::new(),
             runs: std::sync::OnceLock::new(),
             automations: std::sync::OnceLock::new(),
+            assistant: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -429,6 +434,12 @@ impl Server {
                 threads: self.threads.clone(),
             })
         })
+    }
+
+    /// The assistant area (R7.5): each profile's assistant, its memory, brief, Google and connection cards.
+    pub fn assistant(&self) -> &Arc<crate::assistant_area::AssistantArea> {
+        self.assistant
+            .get_or_init(|| Arc::new(crate::assistant_area::AssistantArea::new(self)))
     }
 
     /// The runs area, if the composition root built one.
