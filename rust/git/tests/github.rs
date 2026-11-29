@@ -39,12 +39,11 @@ pub struct FakeGitHub {
 
 impl FakeGitHub {
     pub fn new(state: Value) -> FakeGitHub {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("github.json");
         std::fs::write(&path, serde_json::to_string(&state).unwrap()).unwrap();
         let bin = dir.path().join("gh");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &bin,
             format!(
                 "#!/bin/sh\nHUNTAWAY_FAKE_GH_STATE='{}' exec '{}' \"$@\"\n",
@@ -53,7 +52,6 @@ impl FakeGitHub {
             ),
         )
         .unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         FakeGitHub {
             bin: bin.to_string_lossy().into_owned(),
             dir,
@@ -175,9 +173,7 @@ fn work_and_bare(dir: &str) -> (String, String) {
 }
 
 fn exec_script(path: &str, text: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    write(path, text);
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(path, text).unwrap();
 }
 
 #[tokio::test]

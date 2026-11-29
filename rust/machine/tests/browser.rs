@@ -291,6 +291,8 @@ fn ref_of(outline: &str, text: &str) -> String {
 struct Sock {
     send: Option<mpsc::Sender<Incoming>>,
     sent: mpsc::Receiver<Outgoing>,
+    /// The last few frames passed over (text and closes), said when the socket closes before what was waited for.
+    passed: Vec<String>,
 }
 
 impl Sock {
@@ -308,10 +310,22 @@ impl Sock {
     }
 
     async fn next(&mut self) -> Outgoing {
-        tokio::time::timeout(TIMEOUT, self.sent.recv())
+        let got = tokio::time::timeout(TIMEOUT, self.sent.recv())
             .await
-            .expect("the server sent nothing")
-            .expect("the socket closed")
+            .unwrap_or_else(|_| panic!("the server sent nothing after {:?}", self.passed));
+        let Some(got) = got else {
+            panic!("the socket closed after {:?}", self.passed);
+        };
+        let said = match &got {
+            Outgoing::Text(t) => t.chars().take(200).collect(),
+            Outgoing::Close(code, why) => format!("close {code} {why}"),
+            Outgoing::Binary(b) => format!("{} bytes", b.len()),
+        };
+        if self.passed.len() == 8 {
+            self.passed.remove(0);
+        }
+        self.passed.push(said);
+        got
     }
 
     /// The next JSON frame of `kind` (binary frames and others passed over).
@@ -349,6 +363,7 @@ fn serve(
         Sock {
             send: Some(send),
             sent,
+            passed: Vec::new(),
         },
         running,
     )
@@ -431,11 +446,7 @@ async fn chrome_speaks_cdp_over_the_pipe_makes_a_page_loads_it_reads_it() {
     .await
     .unwrap();
     let loaded = page
-        .next_event(
-            &mut events,
-            |e| e.method == "Page.loadEventFired",
-            Duration::from_secs(15),
-        )
+        .next_event(&mut events, |e| e.method == "Page.loadEventFired", TIMEOUT)
         .await;
     assert!(loaded.is_some(), "the page loaded");
     let r = page
@@ -892,12 +903,9 @@ async fn the_desktop_apps_pane_takes_the_tasks_page_and_the_agent_drives_it() {
         json!({"type": "desktop"})
     );
     watching.await.unwrap();
-    pane.next_event(
-        &mut loads,
-        |e| e.method == "Page.loadEventFired",
-        Duration::from_secs(15),
-    )
-    .await;
+    pane.next_event(&mut loads, |e| e.method == "Page.loadEventFired", TIMEOUT)
+        .await
+        .expect("the pane loaded the agent's page");
     assert_eq!(page::page_info(&pane).await.unwrap().title, "Second");
     assert_eq!(
         b.browsers.state(&task).unwrap().backend,
@@ -1070,7 +1078,7 @@ async fn a_reap_while_chrome_is_starting_for_a_page_leaves_that_chrome_alone() {
         );
     }
     let bin = dir.path().join("chrome");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &bin,
         format!(
             "#!/bin/sh\necho started > {}\nread line < {}\nexec {} \"$@\"\n",
@@ -1080,8 +1088,6 @@ async fn a_reap_while_chrome_is_starting_for_a_page_leaves_that_chrome_alone() {
         ),
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     let b = board_with(bin);
     let s = site(PAGES).await;
     let agent = b.fake_agent();

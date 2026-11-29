@@ -95,9 +95,11 @@ impl Run {
         out
     }
 
-    /// Waits (up to 10 s) until the fakes tagged `tags` are all running.
+    /// Waits (up to a minute: they're real processes, and the machine may be loaded) until the fakes tagged `tags` are
+    /// all running.
     async fn running(&self, l: &Leftovers, tags: &[String]) {
-        for _ in 0..200 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while std::time::Instant::now() < deadline {
             let f = self.fakes(l);
             if tags.iter().all(|t| f.contains_key(t)) {
                 return;

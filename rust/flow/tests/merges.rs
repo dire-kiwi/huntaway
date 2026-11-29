@@ -88,11 +88,10 @@ fn fake_gh_bin() -> PathBuf {
 
 /// gh as the server runs it, over a fake GitHub with no accounts and no repositories.
 fn fake_gh(dir: &Path) -> Arc<Gh> {
-    use std::os::unix::fs::PermissionsExt;
     let state = dir.join("github.json");
     std::fs::write(&state, "{}").unwrap();
     let bin = dir.join("gh");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &bin,
         format!(
             "#!/bin/sh\nHUNTAWAY_FAKE_GH_STATE='{}' exec '{}' \"$@\"\n",
@@ -101,7 +100,6 @@ fn fake_gh(dir: &Path) -> Arc<Gh> {
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     let agent_env: Vec<(String, Option<String>)> = GIT_ENV
         .iter()
         .map(|(k, v)| ((*k).to_owned(), Some((*v).to_owned())))
