@@ -20,6 +20,10 @@ serde_json = { version = "1", features = ["preserve_order"] }
 async-io = "2"
 async-net = "2"
 async-tungstenite = { version = "0.35", default-features = false, features = ["handshake", "futures-03-sink"] }
+# `wss://` and `https://` (G6.2, the desktop app on a remote board): rustls on ring with webpki-roots' roots, as the
+# workspace's reqwest and tokio-tungstenite have it, so no system TLS library is needed.
+futures-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
 
 # In the browser: the page's WebSocket, fetch and setTimeout.
 [target.'cfg(target_family = "wasm")'.dependencies]
