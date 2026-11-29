@@ -1004,6 +1004,10 @@ impl TaskView {
                 .children(self.part_error("preview"));
             out.push(section("Preview", right, Some(body.into_any_element())).into_any_element());
         }
+        // G5.3: the project's workflows, and how each last ran on the task.
+        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, window, cx) {
+            out.push(section("Workflows", None, Some(list)).into_any_element());
+        }
         if task.kind == TaskKind::Task && fx.code {
             follow_field(
                 &self.details.pr,
@@ -2227,6 +2231,10 @@ impl TaskView {
                 )
                 .on_click(move |_, _, cx| cx.open_url(&u));
             col = col.child(section("Preview", None, Some(body.into_any_element())));
+        }
+        // G5.3: the project's workflows, and how each last ran on the task.
+        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, _window, cx) {
+            col = col.child(section("Workflows", None, Some(list)));
         }
         if task.kind == TaskKind::Task && fx.code && !task.depends_on.is_empty() {
             col = col.child(section(

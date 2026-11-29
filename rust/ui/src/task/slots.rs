@@ -190,6 +190,15 @@ pub(super) fn tab_view(
                 )
                 .into_any_element()
         }
+        // G5.3: a workflow's tab, its steps' output.
+        t if t.starts_with("wf:") => crate::workflows::run::tab_view(
+            &view.client,
+            view.router.as_ref(),
+            task,
+            &t[3..],
+            window,
+            cx,
+        ),
         _ => tab_placeholder(tab),
     }
 }

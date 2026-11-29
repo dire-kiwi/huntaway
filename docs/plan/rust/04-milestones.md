@@ -288,7 +288,7 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket ([01-crates.md](01-crates.md#as-built-in-r71-terminals)) | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing; `scripts/terminal-swap.mjs` |
 | R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
 | R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
-| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
+| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps ([01-crates.md](01-crates.md#as-built-in-r74-workflows-huntaway-flowworkflows); the `WorkflowFacts` seam into the prompts, `RunEnds` and the merge request is left) | 3,750 | R5.5 | ../06 Workflows | Its cases |
 | R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
 | R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools ([01-crates.md](01-crates.md#as-built-in-r76-learning-and-language-servers)) | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
 | R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` ([01-crates.md](01-crates.md#as-built-in-r77-the-browser-and-html-pages)) | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
@@ -527,8 +527,9 @@ a project's settings (all but Skills and MCP, and G5.3's Workflows and Automatio
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
 G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
-a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
-half is not.
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
+workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
+canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
 G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
 a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
 `spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop

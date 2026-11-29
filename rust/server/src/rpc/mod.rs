@@ -77,6 +77,7 @@ pub mod telemetry;
 pub mod teleport;
 pub mod terminal;
 pub mod threads;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -139,6 +140,7 @@ pub fn registry() -> Registry {
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    workflows::register(&mut r);
     asana::register(&mut r);
     config_archives::register(&mut r);
     fanout::register(&mut r);

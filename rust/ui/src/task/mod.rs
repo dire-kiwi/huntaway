@@ -600,6 +600,8 @@ struct Frame {
     tabs: Vec<Tab>,
     shown: Tab,
     tab: Tab,
+    /// G5.3: the task's workflow runs and its project's workflows (`useWorkflowRuns`), once read.
+    workflows: Option<huntaway_protocol::contracts::TaskWorkflowRuns>,
 }
 
 impl Render for TaskView {
@@ -621,13 +623,14 @@ impl Render for TaskView {
         let width = self.root.get().map(|b| f32::from(b.size.width));
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
+        let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
         let tabs = model::tabs(
             &task,
             &TabsOf {
                 project: project.as_ref().map(|p| &*p.item),
+                workflow_tabs: crate::workflows::run::workflow_tabs(workflows.as_ref()),
                 extra: self.extra.as_ref().map(|e| e.id.as_str()),
                 aside_tab: self.aside.is_some() && !wide,
-                ..TabsOf::default()
             },
         );
         // The caller's tab while its route shows it; else the tab picked here.
@@ -645,6 +648,7 @@ impl Render for TaskView {
             tabs,
             shown,
             tab,
+            workflows,
         };
         let header = self.header(&f, window, cx);
         let body = self.body(&f, window, cx);
@@ -973,7 +977,8 @@ impl TaskView {
             || task
                 .summaries
                 .iter()
-                .any(|s| s.state == huntaway_protocol::domain::SummaryState::Running);
+                .any(|s| s.state == huntaway_protocol::domain::SummaryState::Running)
+            || crate::workflows::run::workflow_running(f.workflows.as_ref());
         let this = cx.entity();
         let t = task.clone();
         if task.running || reviewing {
@@ -1162,10 +1167,21 @@ impl TaskView {
                             })
                             .child(
                                 div()
+                                    .flex()
                                     .flex_none()
-                                    .w(px(*w + 0.001))
-                                    .whitespace_nowrap()
-                                    .child(SharedString::from(tab_label(t))),
+                                    .items_center()
+                                    .gap(px(4.))
+                                    // G5.3: a workflow's tab has the workflow icon before its name.
+                                    .when(t.starts_with("wf:"), |d| {
+                                        d.child(icon(Icon::Workflow, 11., theme::faint()))
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(*w + 0.001))
+                                            .whitespace_nowrap()
+                                            .child(SharedString::from(tab_label(t))),
+                                    ),
                             )
                             .on_click(move |_, _, cx| {
                                 let pick = pick.clone();
