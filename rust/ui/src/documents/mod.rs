@@ -3,12 +3,14 @@
 //! composer to talk to the agent. Read with `tasks.document` (huntaway-client reads it again as the task's
 //! `document_at` changes).
 //!
-//! What GPUI can't draw yet: an HTML page (a plan in the board's theme, an artifact) goes in the frames layer
-//! (`htmlFrame.ts`, G0.3/G3.3's, not on this branch yet), and a Mermaid diagram is drawn by Mermaid in the browser
-//! (G4.3's "Mermaid through the host"). Until then the preview says so and offers the source, which is drawn here as
-//! the React page's Source view is; Download (the browser's `download()`) isn't reachable from huntaway-ui yet, so it
-//! copies the source instead. The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the
-//! composer (G3.5), in the Markdown's own 14px rather than the React one's 12.5px.
+//! An HTML page (a plan in the board's theme, an artifact) is in the frames layer (`HtmlFrame`): [`scripts`] makes the
+//! same page `frameDoc` and `themedPlan` do, under the same policy; what floats over its bottom (the reply, Summary,
+//! Thread, the composer) is cut out of the frame, which is told the room it leaves (`iaInset`), and a link it asks to
+//! open after the user's input asks in the bar (`OpenLinkBar`). A Mermaid diagram, a plan's `<ia-diagram>` too, is
+//! drawn by the page's mermaid.js ([`set_mermaid`], rust/web's); natively there's neither, and the preview says so.
+//! The agent's last reply (`Summary`, from the thread's items, [`last_reply`]) opens over the composer (G3.5), in the
+//! Markdown's own 14px rather than the React one's 12.5px. Not as React: the gradient over the frame's foot (GPUI draws
+//! under the frames layer).
 
 pub mod scripts;
 
@@ -191,6 +193,9 @@ pub struct DocumentView {
     /// the frame was last told of it (`iaInset`).
     overlay: Rc<std::cell::Cell<f32>>,
     overlay_at: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+    /// The overlay's parts that take the pointer, and which of them the last render drew.
+    parts: Places,
+    parts_drawn: [bool; PARTS],
     inset_sent: f32,
     /// A diagram as Mermaid drew it (`MermaidView`): for the source it's of, its SVG, the image of it, and why the
     /// latest source didn't draw.
@@ -198,12 +203,65 @@ pub struct DocumentView {
     _follow: Vec<gpui::Task<()>>,
 }
 
+/// Where the parts of what floats over the document that take the pointer were last laid out (window pixels): what
+/// React's overlay has `pointer-events-auto` (the reply, Summary, Thread, the composer), cut out of the frame.
+#[derive(Clone, Default)]
+struct Places(Rc<std::cell::RefCell<Vec<Option<Bounds<Pixels>>>>>);
+
+impl Places {
+    /// An element over the whole of its parent that records the parent's bounds as part `i`, drawing the view again
+    /// when they change.
+    fn mark<V: 'static>(&self, i: usize, view: gpui::WeakEntity<V>) -> impl IntoElement {
+        let places = self.0.clone();
+        gpui::canvas(
+            move |bounds, window, cx| {
+                let mut p = places.borrow_mut();
+                if p.len() <= i {
+                    p.resize(i + 1, None);
+                }
+                if p[i] != Some(bounds) {
+                    p[i] = Some(bounds);
+                    let view = view.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = view.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// The parts drawn in the last frame; `drawn` says which are drawn now (the rest are forgotten).
+    fn all(&self, drawn: &[bool]) -> Vec<Bounds<Pixels>> {
+        let mut p = self.0.borrow_mut();
+        for (i, on) in drawn.iter().enumerate() {
+            if !on && let Some(slot) = p.get_mut(i) {
+                *slot = None;
+            }
+        }
+        p.iter().flatten().copied().collect()
+    }
+}
+
+/// The overlay's parts that take the pointer: the reply, Summary, Thread, the composer.
+const PARTS: usize = 4;
+const PART_REPLY: usize = 0;
+const PART_SUMMARY: usize = 1;
+const PART_THREAD: usize = 2;
+const PART_COMPOSER: usize = 3;
+
 /// [`DocumentView`]'s Mermaid diagram.
 #[derive(Default)]
 struct Diagram {
     source: Option<String>,
     svg: Option<String>,
-    image: Option<(std::sync::Arc<gpui::Image>, f32, f32)>,
+    /// The SVG's size, from its viewBox.
+    size: Option<(f32, f32)>,
+    image: Option<std::sync::Arc<gpui::Image>>,
     error: Option<String>,
     /// None fits it to the width (no wider than its own size).
     zoom: Option<f32>,
@@ -211,14 +269,17 @@ struct Diagram {
     width: Rc<std::cell::Cell<f32>>,
 }
 
+/// Work the page does for a string, answered later: what it made, or why it couldn't.
+pub type AsyncFn<T> = Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<T, String>>>;
+
 /// What draws Mermaid in the page (rust/web's mermaid.js glue, `renderMermaid` and `withPlanDiagrams`): a diagram's
 /// SVG, an SVG's image (a PNG and its size in CSS pixels), and a plan with its diagrams baked in for its download.
 /// Without it (natively) a diagram shows its source.
 #[derive(Clone)]
 pub struct Mermaid {
-    pub svg: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
-    pub raster: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
-    pub bake: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
+    pub svg: AsyncFn<String>,
+    pub raster: AsyncFn<(Vec<u8>, f32, f32)>,
+    pub bake: AsyncFn<String>,
 }
 
 thread_local! {
@@ -244,6 +305,11 @@ pub fn diagram_image(svg: &str) -> String {
 
 /// The width a Mermaid SVG is drawn at, from its viewBox (`svgWidth`).
 pub fn svg_width(svg: &str) -> Option<f32> {
+    svg_size(svg).map(|(w, _)| w)
+}
+
+/// The width and height of an SVG's viewBox.
+pub fn svg_size(svg: &str) -> Option<(f32, f32)> {
     let at = svg.find("viewBox=\"")? + 9;
     let rest = &svg[at..];
     let nums: Vec<f32> = rest[..rest.find('"')?]
@@ -251,7 +317,10 @@ pub fn svg_width(svg: &str) -> Option<f32> {
         .filter(|s| !s.is_empty())
         .filter_map(|s| s.parse().ok())
         .collect();
-    nums.get(2).copied().filter(|w| *w > 0.)
+    match nums[..] {
+        [_, _, w, h] if w > 0. && h > 0. => Some((w, h)),
+        _ => None,
+    }
 }
 
 /// The zooms a diagram steps through (`ZOOMS`).
@@ -335,6 +404,8 @@ impl DocumentView {
             asked: None,
             overlay: Rc::new(std::cell::Cell::new(0.)),
             overlay_at: Rc::new(std::cell::Cell::new(None)),
+            parts: Places::default(),
+            parts_drawn: [false; PARTS],
             inset_sent: 0.,
             diagram: Diagram::default(),
             _follow: follow,
@@ -351,6 +422,12 @@ impl DocumentView {
     fn frame_event(&mut self, event: FrameEvent, cx: &mut Context<Self>) {
         match event {
             FrameEvent::Scroll(y) => self.scroll = y,
+            // Told the room at its bottom as it loads (`onLoad={sendInset}`): it may have grown since the page was made.
+            FrameEvent::Loaded => {
+                let frame = self.frame_id();
+                self.frames
+                    .post(&frame, &json!({ "iaInset": self.inset_sent }));
+            }
             FrameEvent::Open { url, .. } => {
                 self.asked = Some(url);
                 cx.notify();
@@ -407,30 +484,51 @@ impl DocumentView {
         };
         let (drawing, key) = ((m.svg)(source.to_owned()), source.to_owned());
         cx.spawn(async move |this, cx| {
-            let drawn = drawing.await;
-            let image = match &drawn {
-                Ok(svg) => Some((m.raster)(svg.clone()).await),
-                Err(_) => None,
+            // The SVG first (the page's image of it, laid out at its size), then GPUI's picture of it.
+            let svg = match drawing.await {
+                Ok(svg) => svg,
+                Err(e) => {
+                    let _ = this.update(cx, |d, cx| {
+                        if d.diagram.source.as_deref() == Some(key.as_str()) {
+                            d.diagram.error = Some(e);
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
             };
+            let Some(size) = svg_size(&svg) else {
+                return;
+            };
+            let current = this
+                .update(cx, |d, cx| {
+                    let current = d.diagram.source.as_deref() == Some(key.as_str());
+                    if current {
+                        d.diagram.svg = Some(svg.clone());
+                        d.diagram.size = Some(size);
+                        d.diagram.image = None;
+                        d.diagram.error = None;
+                        cx.notify();
+                    }
+                    current
+                })
+                .unwrap_or(false);
+            if !current {
+                return;
+            }
+            let picture = (m.raster)(svg).await;
             let _ = this.update(cx, |d, cx| {
                 if d.diagram.source.as_deref() != Some(key.as_str()) {
                     return;
                 }
-                match (drawn, image) {
-                    (Ok(svg), Some(Ok((png, w, h)))) => {
-                        d.diagram.svg = Some(svg);
-                        d.diagram.image = Some((
-                            std::sync::Arc::new(gpui::Image::from_bytes(
-                                gpui::ImageFormat::Png,
-                                png,
-                            )),
-                            w,
-                            h,
-                        ));
-                        d.diagram.error = None;
+                match picture {
+                    Ok((png, _, _)) => {
+                        d.diagram.image = Some(std::sync::Arc::new(gpui::Image::from_bytes(
+                            gpui::ImageFormat::Png,
+                            png,
+                        )))
                     }
-                    (Ok(_), Some(Err(e))) | (Err(e), _) => d.diagram.error = Some(e),
-                    (Ok(_), None) => {}
+                    Err(e) => d.diagram.error = Some(e),
                 }
                 cx.notify();
             });
@@ -839,22 +937,16 @@ impl DocumentView {
             None => name.to_owned(),
         };
         let floating = themed;
-        // Made once what floats over its bottom has been laid out, so the page leaves room for it from the start.
-        if floating && self.overlay_at.get().is_none() {
-            return div().size_full().into_any_element();
-        }
         let page = self.page_for(&content, themed, inset);
         let mut doc = FrameDoc::sandboxed(page, title);
         doc.color_scheme = "".into();
         let mut frame = frames::frame(self.frame_id(), doc).size_full();
-        // The composer's column takes the pointer (React's overlay is `pointer-events-none` but for it).
-        if floating && let Some(at) = self.overlay_at.get() {
-            let column = px(768.).min(at.size.width);
-            let top = at.origin.y + px(24.);
-            frame = frame.cutout(Bounds::new(
-                gpui::point(at.origin.x + (at.size.width - column) / 2., top),
-                gpui::size(column, (at.origin.y + at.size.height - top).max(px(0.))),
-            ));
+        // What floats over it and takes the pointer is cut out of it (React's overlay is `pointer-events-none` but for
+        // those), so the canvas draws it and takes the pointer there.
+        if floating {
+            for part in self.parts.all(&self.parts_drawn) {
+                frame = frame.cutout(part);
+            }
         }
         div()
             .size_full()
@@ -909,26 +1001,32 @@ impl DocumentView {
         });
         let box_w = d.width.get();
         let fit = |w: f32| if box_w > 0. { w.min(box_w - 48.) } else { w };
-        let image = d.image.clone().map(|(image, w, h)| {
+        // At the SVG's size (fitted or zoomed) as soon as Mermaid has drawn it; GPUI's picture of it once it's made.
+        let image = d.size.map(|(w, h)| {
             let shown = match d.zoom {
                 None => fit(w),
                 Some(z) => w * z,
             }
             .max(1.);
             let src = d.svg.as_deref().map(diagram_image).unwrap_or_default();
-            gpui::img(gpui::ImageSource::Image(image))
+            div()
                 .flex_none()
                 .mx_auto()
                 .w(px(shown))
-                .h(px(shown * h / w.max(1.)))
+                .h(px(shown * h / w))
                 .when(d.error.is_some(), |i| i.opacity(0.4))
+                .children(
+                    d.image
+                        .clone()
+                        .map(|i| gpui::img(gpui::ImageSource::Image(i)).size_full()),
+                )
                 .a11y(
                     huntaway_a11y::Node::new(huntaway_a11y::Role::Img)
                         .name("Diagram")
                         .attr("src", src),
                 )
         });
-        let drawing = d.image.is_none() && d.error.is_none();
+        let drawing = d.size.is_none() && d.error.is_none();
         let width = d.width.clone();
         let me = this.clone();
         let measure = gpui::canvas(
@@ -952,7 +1050,7 @@ impl DocumentView {
             None => "Fit".to_owned(),
             Some(z) => format!("{}%", (z * 100.).round() as i32),
         };
-        let svg_w = d.image.as_ref().map(|(_, w, _)| *w);
+        let svg_w = d.size.map(|(w, _)| w);
         let step = move |dir: i32| {
             let this = this.clone();
             move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
@@ -972,7 +1070,7 @@ impl DocumentView {
             }
         };
         let fit_this = cx.entity().downgrade();
-        let controls = d.image.is_some().then(|| {
+        let controls = d.size.is_some().then(|| {
             div()
                 .absolute()
                 .right(px(12.))
@@ -1153,6 +1251,7 @@ impl Render for DocumentView {
             )
         });
         let toggle = cx.entity().downgrade();
+        let summary_mark = self.parts.mark(PART_SUMMARY, toggle.clone());
         let row = div()
             .mx_auto()
             .w_full()
@@ -1213,7 +1312,9 @@ impl Render for DocumentView {
                                 d.show_reply = !d.show_reply;
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .relative()
+                        .child(summary_mark),
                 )
             })
             .child(
@@ -1226,13 +1327,23 @@ impl Render for DocumentView {
                     .hover(|s| s.text_color(theme::fg()))
                     .child(icon(Icon::MessagesSquare, 12., theme::muted()))
                     .child(huntaway_a11y::text("Thread"))
-                    .on_click(move |_, w, cx| show(w, cx)),
+                    .on_click(move |_, w, cx| show(w, cx))
+                    .relative()
+                    .child(self.parts.mark(PART_THREAD, cx.entity().downgrade())),
             );
+        self.parts_drawn = [reply_box.is_some(), reply.is_some(), true, true];
+        let parts = self.parts.clone();
+        let weak = cx.entity().downgrade();
         let overlay = div()
             .flex_none()
-            .children(reply_box)
+            .children(reply_box.map(|b| b.relative().child(parts.mark(PART_REPLY, weak.clone()))))
             .child(row)
-            .child(self.composer.clone());
+            .child(
+                div()
+                    .relative()
+                    .child(self.composer.clone())
+                    .child(parts.mark(PART_COMPOSER, weak.clone())),
+            );
         // What floats over the bottom, as it's laid out: its height (the frame's room at its bottom) and where its
         // column is (cut out of the frame, as React's overlay takes the pointer only there).
         let (height, at, me) = (

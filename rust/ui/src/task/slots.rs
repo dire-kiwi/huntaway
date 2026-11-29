@@ -56,6 +56,9 @@ pub struct ThreadPlaceholder {
     pub composer: gpui::AnyView,
     /// The task's thread (G3.2), once it has one; until then the notice.
     pub thread: Option<gpui::Entity<crate::thread::ThreadView>>,
+    /// The notice shows until the thread has rows (an assistant whose own agent hasn't run, whose thread has only
+    /// its routines' reports, if anything), rather than until it's read and found empty.
+    pub notice_until_rows: bool,
     /// G3.5: the summaries of the task's changes, folded over the composer (`SummaryBar`), and whether the task has
     /// the board's reviews (its Review tab: the task view sets it each frame).
     pub summaries: gpui::Entity<crate::review::summary::SummaryBar>,
@@ -77,7 +80,14 @@ impl Render for ThreadPlaceholder {
             .flex()
             .flex_col()
             .child(
-                match self.thread.as_ref().filter(|t| !t.read(cx).is_empty()) {
+                match self.thread.as_ref().filter(|t| {
+                    let t = t.read(cx);
+                    if self.notice_until_rows {
+                        !t.is_empty()
+                    } else {
+                        !t.loaded_empty()
+                    }
+                }) {
                     Some(thread) => div().min_h_0().flex_1().child(thread.clone()),
                     None => div().min_h_0().flex_1().child(
                         div()

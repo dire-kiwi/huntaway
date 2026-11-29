@@ -693,7 +693,6 @@ fn byte_of_utf16(text: &str, u: usize) -> usize {
 }
 
 /// The links' boxes in a laid-out node, at `origin`.
-
 fn link_boxes(node: &Node, laid: &Laid, origin: Point<f32>, out: &mut Vec<Bounds<Pixels>>) {
     let mut add = |l: &inline::Layout, at: Point<f32>| {
         for (b, _) in inline::link_boxes(l) {

@@ -974,6 +974,16 @@ impl TaskView {
         if fx.learning_thread {
             out.push(section("Learning thread", None, Some(note("A learning subject's thread: one lasting conversation in which its agent teaches you the subject and questions you on it.").into_any_element())).into_any_element());
         }
+        // G3.7: the assistant's approval rules (`RulesSection`, collapsible).
+        if fx.assistant {
+            out.push(crate::assistant::rules::section_of(
+                task,
+                &self.client,
+                self.store.as_ref(),
+                window,
+                cx,
+            ));
+        }
         if task.kind == TaskKind::Task && !fx.group_task && !fx.scratch && !fx.lasting {
             out.push(
                 section(

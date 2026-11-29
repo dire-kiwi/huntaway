@@ -1364,7 +1364,7 @@
       "size": "1600x900",
       "threshold": 2.5,
       "outside": 0.5,
-      "why": "R7.2/G3.5: a task's plan (tasks.document): its bar (the label, the versions, Preview and Source, copy, download), the composer floating over it. The page itself is in a sandboxed frame (htmlFrame.ts), masked: GPUI has no frames layer on this branch (G0.3/G3.3), so its preview says so and offers the source. Measured 2.06–2.23%, 0.34–0.35% outside (the bar, and the composer's foot by the mask's edge)."
+      "why": "R7.2/G3.5: a task's plan (tasks.document): its bar (the label, the versions, Preview and Source, copy, download), the composer floating over it. The page itself is in a sandboxed frame (htmlFrame.ts), masked here (task.plan.frame has it). Measured 2.06–2.23%, 0.34–0.35% outside (the bar, and the composer's foot by the mask's edge); 2.11%, 0.34% with the GPUI page's frame (HE-141)."
     },
     {
       "name": "task.plan.source",
@@ -1380,6 +1380,34 @@
       "threshold": 2.9,
       "outside": 0.3,
       "why": "R7.2/G3.5: the plan's source (Source, replayed on both pages): the HTML wrapped as `whitespace-pre-wrap` mono text under the bar, the composer over its foot. Measured 2.53–2.58%, 0.19–0.20% outside: glyph edges; the rows are wrapped as pre-wrap wraps them and laid out on Chromium's half pixels."
+    },
+    {
+      "name": "task.plan.frame",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "wait css=iframe", "sleep 3000"],
+      "size": "1600x900",
+      "threshold": 1,
+      "outside": 0.3,
+      "why": "HE-141: the plan in its frame (the plan theme, frameDoc's policy and scripts), drawn by Chromium on both pages, the composer's parts cut out of the GPUI page's frame. Measured 0.77%, 0.21% outside: the bar's text, and the gradient over the frame's foot, which the GPUI page can't draw over a frame (the frames layer is over the canvas)"
+    },
+    {
+      "name": "task.diagram",
+      "path": "/profile/Default?task=DEMO-9",
+      "query": {
+        "page": "task",
+        "task": "DEMO-9",
+        "tab": "diagram"
+      },
+      "steps": ["wait css=img[alt=Diagram]", "sleep 1500"],
+      "size": "1600x900",
+      "threshold": 1.1,
+      "outside": 0.25,
+      "why": "HE-141: the demo's diagram, drawn by the page's mermaid.js on both (an image of its SVG; GPUI's a PNG of it at the screen's scale), fitted to the width, the zoom buttons over it. Measured 0.80%, 0.17% outside: label edges"
     },
     {
       "name": "agents.skill-editor",

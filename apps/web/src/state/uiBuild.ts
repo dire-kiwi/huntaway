@@ -27,12 +27,13 @@ export const servedUiBuildAtom = pageRuntime.atom(
 )
 
 /**
- * G6.3 (docs/plan/rust/06-switch.md): whether the server has the GPUI web build, which it serves at `/` to a page
- * without the `huntaway_ui=react` cookie: its `huntaway_web.js`, which it gives whichever build the cookie names.
+ * G6.3 (docs/plan/rust/06-switch.md): whether the server has the GPUI web build, which it serves to a page whose
+ * `huntaway_ui` cookie says `gpui`: the `x-huntaway-ui-builds` header on its answer for `/` names the builds it has.
+ * (Asking for the GPUI build's own file would log a 404 in the console of a server without it.)
  */
 export const gpuiBuiltAtom = pageRuntime.atom(
-  HttpClient.head("/huntaway_web.js").pipe(
-    Effect.map((res) => res.status === 200 && (res.headers["content-type"] ?? "").includes("javascript")),
+  HttpClient.get("/").pipe(
+    Effect.map((res) => (res.headers["x-huntaway-ui-builds"] ?? "").split(",").includes("gpui")),
     Effect.orElseSucceed(() => false),
   ),
 )

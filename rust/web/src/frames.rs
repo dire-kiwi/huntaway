@@ -185,6 +185,19 @@ impl WebFrames {
         }
     }
 
+    /// Tells the frame's scope each time its document has loaded (the iframe's `load`).
+    fn loaded(
+        iframe: &web_sys::HtmlIFrameElement,
+        events: UnboundedSender<(SharedString, FrameEvent)>,
+        id: SharedString,
+    ) {
+        let f = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            let _ = events.unbounded_send((id.clone(), FrameEvent::Loaded));
+        });
+        let _ = iframe.add_event_listener_with_callback("load", f.as_ref().unchecked_ref());
+        f.forget();
+    }
+
     /// The frame (its scope and id) whose window, or a window in it a few levels down, is `source`.
     fn frame_of(&self, source: &JsValue, nested: bool) -> Option<(u64, SharedString)> {
         let inner = self.inner.borrow();
@@ -407,6 +420,7 @@ impl FrameHost for WebFrames {
                 return;
             };
             Self::hover(&f.iframe, s.events.clone(), id.clone());
+            Self::loaded(&f.iframe, s.events.clone(), id.clone());
             s.frames.insert(id.clone(), f);
         }
         let Some(f) = s.frames.get_mut(id) else {

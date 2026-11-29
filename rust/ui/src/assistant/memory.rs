@@ -11,8 +11,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Hsla, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
 use huntaway_client::board::HostItem;
@@ -32,6 +32,7 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
 use super::{Reads, decoded, mutate, thousands};
+use huntaway_a11y::A11yExt as _;
 
 /// An edit not saved yet: what's typed, over `base` (what the editor opened; None for a file that wasn't there).
 #[derive(Clone, Debug, PartialEq)]
@@ -148,6 +149,8 @@ pub struct MemoryView {
     restore_error: Option<String>,
     importing: Option<Entity<ImportDialog>>,
     on_show_thread: super::ShowThread,
+    /// Ctrl+S wherever the focus is (React's window listener), while the tab shows.
+    _keys: Subscription,
 }
 
 impl MemoryView {
@@ -155,9 +158,21 @@ impl MemoryView {
         client: Client,
         task: &HostItem<Task>,
         on_show_thread: super::ShowThread,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Self {
+        let me = cx.entity().downgrade();
+        let keys = cx.intercept_keystrokes(move |e, _, cx| {
+            let k = &e.keystroke;
+            if (k.modifiers.control || k.modifiers.platform) && k.key == "s" {
+                let _ = me.update(cx, |v, cx| {
+                    if v.viewing.is_none() && v.importing.is_none() {
+                        v.save_now(false, cx);
+                    }
+                });
+            }
+        });
         Self {
+            _keys: keys,
             reads: Reads::new(client.clone()),
             client,
             host: task.host_id.to_string(),
@@ -310,8 +325,10 @@ impl MemoryView {
         {
             return e.clone();
         }
+        let label = format!("Edit {}", self.path);
         let input = cx.new(|cx| {
             TextArea::new(window, cx)
+                .with_aria_label(label)
                 .with_style(InputStyle {
                     font_family: theme::MONO.into(),
                     font_size: px(12.5),
@@ -437,14 +454,6 @@ impl MemoryView {
         );
     }
 
-    fn on_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let m = &e.keystroke.modifiers;
-        if (m.control || m.platform) && e.keystroke.key == "s" && self.viewing.is_none() {
-            cx.stop_propagation();
-            self.save_now(false, cx);
-        }
-    }
-
     fn restore(&mut self, commit: &MemoryCommit, dirty: bool, cx: &mut Context<Self>) {
         // The React page asks the browser's `confirm` first while there's an edit not saved: here it goes ahead only
         // without one.
@@ -542,7 +551,11 @@ impl MemoryView {
                     .text_px(11.)
                     .line_height(px(16.5))
                     .text_color(theme::faint())
-                    .child(title(kind).to_uppercase()),
+                    .child(
+                        title(kind)
+                            .to_uppercase()
+                            .a11y(huntaway_a11y::text_node(title(kind))),
+                    ),
             );
             for f in group {
                 let loaded = loaded_kind(f.kind) || loaded_logs.contains(&f.path);
@@ -576,7 +589,7 @@ impl MemoryView {
                             } else {
                                 Hsla::from(theme::faint())
                             })
-                            .child(thousands(c))
+                            .child(huntaway_a11y::text(thousands(c)))
                             .into_any_element()
                     })
                 };
@@ -605,6 +618,15 @@ impl MemoryView {
                             let path = path.clone();
                             this.update(cx, |v, cx| v.open(path, cx))
                         })
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(
+                                if loaded {
+                                    "Loaded into each of the assistant's runs"
+                                } else {
+                                    "Not loaded: the assistant reads it when it needs it"
+                                },
+                            ),
+                        ))
                         .child(icon(
                             Icon::FileText,
                             13.,
@@ -631,10 +653,15 @@ impl MemoryView {
                                     .flex_none()
                                     .rounded_full()
                                     .bg(tw::amber_400())
-                                    .tooltip(huntaway_widgets::tooltip::text("Not saved")),
+                                    .tooltip(huntaway_widgets::tooltip::text("Not saved"))
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                            .title("Not saved"),
+                                    ),
                             )
                         })
-                        .children(right),
+                        .children(right)
+                        .child(huntaway_a11y::close()),
                 );
             }
             list = list.child(g);
@@ -645,6 +672,9 @@ impl MemoryView {
             thousands((o.cap_bytes / 1024.).floor() as i64)
         );
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Complementary,
+            )))
             .flex()
             .flex_col()
             .w(px(256.))
@@ -695,6 +725,7 @@ impl MemoryView {
                         11. * 1.375,
                     )),
             )
+            .child(huntaway_a11y::close())
             .into_any_element()
     }
 
@@ -1204,7 +1235,6 @@ impl Render for MemoryView {
             .flex()
             .size_full()
             .min_h_0()
-            .on_key_down(cx.listener(Self::on_key))
             .child(sidebar)
             .child(
                 div()
