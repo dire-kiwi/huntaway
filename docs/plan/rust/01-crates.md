@@ -561,8 +561,8 @@ the server half of `agents/rules.ts`):
   request_id, response})` (written on the input as `{type: "control_response", response}`; false when it no longer
   takes input), `send(task, text, queue)` (`Runs.send` as the user, a `SendRefused` already as the RPC's error),
   `respond_codex` and `is_acp` (defaults for R6.1). R3.4 registers its own with `Permissions::register` and
-  `Questions::register`; until then `NoRuns` writes nothing (a prompt stays unanswered on the input, and `resume` takes
-  it up after a restart) and a late answer's message is `Unavailable`. R3.4's `AgentRequests` hands `can_use_tool`
+  `Questions::register` (`runs_area.rs`, done); without one `NoRuns` writes nothing (a prompt stays unanswered on the input, and `resume` takes
+  it up after a restart) and a late answer's message is `Unavailable`. R3.4's `AgentRequests` hands (done) `can_use_tool`
   lines to `spawn_control`, `control_cancel_request` to `on_cancel`, a re-attached run to `resume` and a run's end to
   `ended`; its `tasks.send` goes through `user_messages::UserMessages::send` (or calls `questions.settle(task,
   Replied)` and `permissions.skip_for(task)` itself, for a message that `reaches_agent`); and a Claude launch's `exe`
