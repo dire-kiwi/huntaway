@@ -342,7 +342,7 @@ pub fn facts(text: impl Into<SharedString>) -> Div {
         .truncate()
         .text_px(11.5)
         .text_color(theme::faint())
-        .child(text.into())
+        .child(huntaway_a11y::text(text.into()))
 }
 
 /// A select as the settings' forms have them (`selectClass`): `h-8 w-full rounded-md border border-line bg-panel px-2

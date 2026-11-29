@@ -471,7 +471,15 @@ impl SettingsPage {
                                 .ghost()
                                 .title("Copy this login and settings to another host")
                                 .icon(Icon::Copy, 12.)
-                                .label("Copy login"),
+                                .label("Copy login")
+                                .on_click({
+                                    let (this, host, cfg) = (this.clone(), host.to_string(), c.clone());
+                                    move |_, window, cx| {
+                                        let _ = this.update(cx, |p, cx| {
+                                            p.open_copy_login(host.clone(), cfg.clone(), window, cx)
+                                        });
+                                    }
+                                }),
                         )
                     })
                     .child(Button::new(SharedString::from(format!("{name}-edit"))).small().ghost().label("Edit").on_click(

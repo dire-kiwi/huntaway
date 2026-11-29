@@ -34,6 +34,7 @@ use serde_json::Value;
 mod archived;
 pub(crate) mod assistant;
 mod configs;
+mod copy_login;
 mod experiments;
 mod host_page;
 pub(crate) mod host_update;
@@ -220,6 +221,8 @@ pub enum Dialog {
     /// Settings → Hosts' Add host and Connect from elsewhere (hosts/AddHost.tsx).
     AddHost(Entity<hosts_add::AddHostForm>),
     Join(Entity<hosts_add::JoinForm>),
+    /// Copy login (hosts/CopyLoginModal.tsx).
+    CopyLogin(Entity<copy_login::CopyLoginForm>),
 }
 
 /// The settings page (Settings.tsx), a host's page (HostPage.tsx) or a project's settings (ProjectSettings.tsx).
@@ -443,9 +446,28 @@ impl SettingsPage {
         payload: Value,
         cx: &mut Context<Self>,
     ) {
+        self.ask_then(title, body, action, danger, host, method, payload, |_, _| {}, cx)
+    }
+
+    /// As [`SettingsPage::ask`], with `then` once the change has been made (a host's page going back to the hosts).
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_then(
+        &mut self,
+        title: impl Into<SharedString>,
+        body: impl Into<SharedString>,
+        action: impl Into<SharedString>,
+        danger: bool,
+        host: String,
+        method: &'static str,
+        payload: Value,
+        then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let client = self.client.clone();
         let this = cx.entity().downgrade();
         let close = this.clone();
+        let then = std::rc::Rc::new(then);
+        let after = this.clone();
         let modal = cx.new(|_| {
             let m = ConfirmModal::new(
                 title,
@@ -453,12 +475,17 @@ impl SettingsPage {
                 action,
                 move |_, cx| {
                     let (client, host, payload) = (client.clone(), host.clone(), payload.clone());
-                    cx.spawn(async move |_| {
-                        client
+                    let (after, then) = (after.clone(), then.clone());
+                    cx.spawn(async move |cx| {
+                        let r = client
                             .mutate(&host, method, payload)
                             .await
                             .map(|_| ())
-                            .map_err(|e| e.to_string())
+                            .map_err(|e| e.to_string());
+                        if r.is_ok() {
+                            let _ = after.update(cx, |p, cx| then(p, cx));
+                        }
+                        r
                     })
                 },
                 move |_, cx| {
@@ -760,6 +787,7 @@ impl Render for SettingsPage {
             Some(Dialog::SiteSignIns(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::AddHost(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Join(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::CopyLogin(e)) => Some(e.clone().into_any_element()),
             None => None,
         };
         div()

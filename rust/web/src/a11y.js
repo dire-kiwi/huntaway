@@ -54,11 +54,11 @@ export function make_mirror(pull, request, draw) {
   let owner = null
   let refocusing = false
   doc.addEventListener("pointerdown", () => (owner = null), true)
-  // Whether the last input was a key (else a press), and the field GPUI's focus was on in the last frame.
-  let byKey = false
+  // What the last press was on (null after a key), and the field GPUI's focus was on in the last frame.
+  let pressed = null
   let gpuiField = null
-  doc.addEventListener("pointerdown", () => (byKey = false), true)
-  doc.addEventListener("keydown", () => (byKey = true), true)
+  doc.addEventListener("pointerdown", (e) => (pressed = e.target), true)
+  doc.addEventListener("keydown", () => (pressed = null), true)
   // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between
   // a script's focus() and its typing (Playwright's fill: focus, select, insert): what it typed went to GPUI's field at
   // its caret, in front of the text it was replacing. The owner's mirror takes it straight back, as the next frame's
@@ -234,10 +234,11 @@ export function make_mirror(pull, request, draw) {
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
     if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
-    // A field GPUI gave the keyboard to after a key (a page shortcut such as "/", Tab) has the page's focus too, as
-    // the React page's field would (document.activeElement is it); after a press it stays with the IME textarea.
+    // A field GPUI gave the keyboard to by itself (a page shortcut such as "/", Tab, a dialog's first field) has the
+    // page's focus too, as the React page's field would (document.activeElement is it); one pressed on keeps it with
+    // the IME textarea, which a user's typing goes through.
     const field = [...recs.values()].find((r) => r.field && r.focused && r.el.isConnected) ?? null
-    if (field && field !== gpuiField && byKey && !owner) {
+    if (field && field !== gpuiField && !owner && !(pressed instanceof Node && field.el.contains(pressed))) {
       owner = field
       field.asked = frame
     }

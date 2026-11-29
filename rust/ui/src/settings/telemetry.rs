@@ -423,11 +423,11 @@ impl SettingsPage {
                                         d.bg(theme::alpha(tw::red_500(), 0.1)).text_color(tw::red_300())
                                     }
                                 })
-                                .child(if ok {
+                                .child(huntaway_a11y::text(if ok {
                                     "ClickHouse took a test insert.".to_string()
                                 } else {
                                     t["error"].as_str().unwrap_or_default().to_string()
-                                })
+                                }))
                         }))
                         .children(action.error.clone().map(red_box))
                         .child(

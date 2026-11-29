@@ -728,7 +728,10 @@ impl SettingsPage {
                         if let Some(v) = h["version"].as_str() {
                             line.push_str(&format!(" · v{v}"));
                         }
+                        let name = h["name"].as_str().unwrap_or_default().to_string();
                         div()
+                            .relative()
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)))
                             .flex()
                             .items_center()
                             .gap(px(12.))
@@ -738,9 +741,17 @@ impl SettingsPage {
                             .py(px(8.))
                             .child(
                                 div()
+                                    .relative()
+                                    .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)))
                                     .min_w_0()
                                     .flex_1()
-                                    .child(div().text_px(12.5).medium().child(huntaway_a11y::text(h["name"].as_str().unwrap_or_default().to_string())))
+                                    .child(
+                                        div()
+                                            .text_px(12.5)
+                                            .medium()
+                                            .child(name.clone())
+                                            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).text(name)),
+                                    )
                                     .child(super::parts::facts(line)),
                             )
                             .child({

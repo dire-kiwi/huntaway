@@ -324,7 +324,7 @@ impl SettingsPage {
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |p, cx| {
                                     let hub = p.client.board().get().local_host_id.unwrap_or_default();
-                                    p.ask(
+                                    p.ask_then(
                                         format!("Remove {name}"),
                                         format!(
                                             "Remove {name} from this board? Its projects, threads and agents stay on that host."
@@ -334,6 +334,9 @@ impl SettingsPage {
                                         hub,
                                         "hub.hosts.remove",
                                         json!({"id": id}),
+                                        |p, cx| {
+                                            p.go(super::View::Settings { tab: Some("hosts".into()) }, true, cx)
+                                        },
                                         cx,
                                     )
                                 });
