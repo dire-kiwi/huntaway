@@ -1,9 +1,9 @@
 # The Rust beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server runs agents
 # under; and the Rust port (HE-141, docs/plan/rust): huntaway-store (rust/store), the database and data folder in the
 # TS server's formats; huntaway-protocol (rust/protocol), the wire the TS clients speak; huntaway-server (rust/server),
-# the `huntaway-rs` binary that serves it; huntaway-ui (rust/ui), the GPUI board; and huntaway-web (rust/web), its web
-# build. The earlier Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
-# HA-339; see apps/server/PORTING.md.
+# the `huntaway-rs` binary that serves it; huntaway-client (rust/client), the UI's sessions and board; huntaway-ui
+# (rust/ui), the GPUI board; and huntaway-web (rust/web), its web build. The earlier Rust server (server/src/) was
+# removed in HA-179, and the connection broker (rust/broker) in HA-339; see apps/server/PORTING.md.
 [workspace]
 members = ["rust/shim", "rust/store", "rust/protocol", "rust/client", "rust/server", "rust/ui", "rust/web"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and

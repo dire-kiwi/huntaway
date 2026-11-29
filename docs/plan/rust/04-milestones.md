@@ -36,7 +36,7 @@ checked against the TypeScript server. They meet at the end, when the GPUI app r
 HE-141's pull request did R0.1 to R0.4 in part, and some of R0.5. Done: the toolchain and Cranelift (not `cargo-deny`
 or the wasm and release CI jobs); `huntaway-store` with the schema tier (`rust/store/FORMATS.md` lists what isn't
 covered); `huntaway-rs` serving the board's read path, checked byte for byte against the TS server; the GPUI board on
-`gpui_web` (from a fixture or a host's HTTP RPC, not yet a websocket); `test-server.sh --rust` and `--from`; and
+`gpui_web` (from a fixture or, since G0.2, a host's board live over its websocket through `huntaway-client`); `test-server.sh --rust` and `--from`; and
 `scripts/ui-compare.mjs`, at 1.69% on the demo board (0.32% outside text and icons). Not done: the rest of R0.5 and its
 CI. R0.5 comes after R0.1 to R0.4. Nothing else starts before R0.5, except the types (R1.2 and R1.3,
 after R0.3) and the UI's foundation (G0.2 and G0.3, after R0.4).
@@ -160,7 +160,10 @@ Independent of each other unless said; all need R4, and those touching git need 
 
 ## G0: the UI's foundation
 
-G0.1 is R0.4, the skeleton.
+G0.1 is R0.4, the skeleton. In HE-141, G0.2 is built (`rust/client`, with the GPUI board following a TS server's board
+live: a title changed with `huntaway rpc tasks.update` redraws in a few milliseconds, and a server restart is followed)
+and G0.3 in part: routes, storage, the token, the title and icon, visibility and focus, not yet the accessibility
+mirror, the frames layer, notifications or the file input ([02-ui.md](02-ui.md#as-built-the-client-and-the-browsers-side-g02-g03)).
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
