@@ -330,7 +330,7 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 ### What R0.5 built, and the calibration
 
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
-of its own and pointed at the test server (`?server=…&token=…`; `?demo=1` with `--fixture`), not the same origin through
+of its own and pointed at the test server (`?server=…&token=…`; `?fixture=1` with `--fixture`), not the same origin through
 the `huntaway_ui` cookie (which G6.3 built: the React page, A, is opened with `huntaway_ui=react`). The static server answers any path with the page, so both pages
 open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
 position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
