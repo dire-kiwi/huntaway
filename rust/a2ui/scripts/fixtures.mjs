@@ -316,4 +316,62 @@ const walk = (dir, prefix) => {
 walk(goldenDir, "")
 writeJson("goldens.json", goldens)
 
+// Express: the syntax (the first error, else the statements), each block compiled alone (the messages, or the error
+// as check() words it), and check() over replies and threads.
+
+const corpus = await import(join(here, "corpus.mjs"))
+const agentDir = require.resolve("@a2ui/agent").replace(/src\/index\.js$/, "")
+const webCoreDir = require.resolve("@a2ui/web_core").replace(/src\/index\.js$/, "")
+const { catalogFacts } = await import(join(here, "catalog-facts.mjs"))
+write(join(crate, "src", "fixtures", "express_catalogs.json"), `${JSON.stringify(await catalogFacts(boardCatalogs, { agentDir, webCoreDir }))}\n`)
+const visitor = await import(join(agentDir, "src", "inference-formats", "express", "visitor.js"))
+writeJson(
+  "express_syntax.json",
+  corpus.SYNTAX.map((source) => {
+    const parsed = visitor.parseExpress(source)
+    const first = parsed.errors[0]
+    return {
+      source,
+      normalized: visitor.normalizeExpressSource(source),
+      error: first === undefined ? null : { line: first[0], column: first[1], message: first[2], lexer: first[3] },
+      statements: first === undefined ? plain(parsed.statements) : null,
+    }
+  }),
+)
+const compileWith = (catalogs, source) => {
+  const parser = new ExpressFormat([...catalogs], { surfaceId: "reply-block-0" }).createParser()
+  try {
+    return { messages: plain(parser.compile(source)) }
+  } catch (e) {
+    return { error: a2ui.errorText(e) }
+  }
+}
+writeJson(
+  "express_blocks.json",
+  corpus.BLOCKS.map((source) => ({
+    source,
+    compiled: compileWith(boardCatalogs, source),
+    check: a2ui.check(source, boardCatalogs, [], a2ui.boardTransform()),
+    checkBasic: a2ui.check(source, [a2ui.basicCatalog()]),
+  })),
+)
+const mutated = corpus.mutations(corpus.BLOCKS)
+writeJson(
+  "express_mutations.json",
+  mutated.map((source) => {
+    const parsed = visitor.parseExpress(source)
+    const first = parsed.errors[0]
+    return {
+      source,
+      error: first === undefined ? null : { line: first[0], column: first[1], message: first[2], lexer: first[3] },
+      statements: first === undefined ? plain(parsed.statements) : null,
+      check: a2ui.check(source, boardCatalogs, [], a2ui.boardTransform()),
+    }
+  }),
+)
+writeJson(
+  "express_threads.json",
+  corpus.THREADS.map(([text, before]) => ({ text, before, check: a2ui.check(text, boardCatalogs, before, a2ui.boardTransform()) })),
+)
+
 console.log("wrote huntaway-a2ui's generated sources and fixtures")
