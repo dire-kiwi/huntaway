@@ -9,6 +9,7 @@
 //! TypeScript reads as open JSON (`Schema.Unknown`) are [`serde_json::Value`].
 
 pub mod agent_config;
+pub mod checkpoint;
 pub mod document;
 pub mod json;
 pub mod migration;
