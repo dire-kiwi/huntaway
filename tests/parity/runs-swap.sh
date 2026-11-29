@@ -2,7 +2,7 @@
 # A run across a switch of hosts (HE-141, R3.5; docs/plan/rust/03-testing.md, Folder): a run one host started goes on
 # under the other, on the same data folder, and is steered, stopped and ended there, with the fake claude.
 #
-#   tests/parity/runs-swap.sh [--keep]
+#   tests/parity/runs-swap.sh [--keep] [--review]
 #
 # Four rounds, each on a fresh `test-server.sh --seed --fake-claude` folder: the first host starts TES-1, whose turn
 # goes on until it is stopped (rust/runs/scripts/runs-swap.mjs start); the server is restarted on the same folder and port as
@@ -10,14 +10,26 @@
 # second host steers it, stops it and ends it (runs-swap.mjs finish). TS→TS is the reference; TS→Rust, Rust→TS and
 # Rust→Rust must give its task and thread (normalized).
 #
+# With --review (R5.4), the run that crosses the switch is TES-1's reviewer's: the first host starts TES-1 ("fake-commit",
+# automatic reviews on) and its review, and the second re-attaches the reviewer's run (the fake claude sleeps 3 s before
+# each reply, so it's still going), sees it end and acts on the review (runs-swap.mjs review-start, review-finish).
+#
 # Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers.
 set -euo pipefail
 shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 test_server=$root/scripts/test-server.sh
-keep=""
-[[ ${1:-} == --keep ]] && keep=1
+keep="" start=start finish=finish
+for a in "$@"; do
+  case $a in
+    --keep) keep=1 ;;
+    --review)
+      start=review-start finish=review-finish
+      export HUNTAWAY_FAKE_CLAUDE_SLEEP=3
+      ;;
+  esac
+done
 work="$(mktemp -d -t runs-swap-XXXXXX)"
 dirs=()
 cleanup() {
@@ -39,17 +51,19 @@ round() {
   local name=$1 first=$2 second=$3 env=$work/$1-env
   local args=(--seed --fake-claude)
   [[ $first == rust ]] && args+=(--rust)
+  # A review's end looks for the task's pull request: gh is the fake GitHub's, never the machine's.
+  [[ $start == review-start ]] && args+=(--fake-gh)
   "$test_server" "${args[@]}" > "$env"
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"
   dirs+=("$dir")
-  node "$root/rust/runs/scripts/runs-swap.mjs" start --env "$env"
+  node "$root/rust/runs/scripts/runs-swap.mjs" "$start" --env "$env"
   local bin=$ts_bin
   [[ $second == rust ]] && bin=$rs_bin
   # The same folder, port and serve arguments, under the other host's binary.
   sed -i "s|^declare -- bin=.*|declare -- bin=\"$bin\"|" "$dir/launch"
   "$test_server" restart "$dir" > "$env"
-  node "$root/rust/runs/scripts/runs-swap.mjs" finish --env "$env" > "$work/$name.json"
+  node "$root/rust/runs/scripts/runs-swap.mjs" "$finish" --env "$env" > "$work/$name.json"
   echo "$name: $(grep -c '"type"' "$work/$name.json") thread entries"
 }
 

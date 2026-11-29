@@ -8,6 +8,12 @@
 //
 // The task is TES-1 of a `test-server.sh --seed --fake-claude` server's project (its description
 // "fake-until-interrupted", automatic reviews off, its title pinned).
+//
+//   node rust/runs/scripts/runs-swap.mjs review-start --env <env>    R5.4: TES-1 "fake-commit" with automatic reviews on,
+//                                                               left once its reviewer's run is going (the fake claude
+//                                                               started with HUNTAWAY_FAKE_CLAUDE_SLEEP, so it's slow)
+//   node rust/runs/scripts/runs-swap.mjs review-finish --env <env>   the review's end on the other host: TES-1, its
+//                                                               thread and its reviewer's, normalized, on stdout
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -66,7 +72,47 @@ if (step === "start") {
       }),
     )
   process.stdout.write(`${JSON.stringify({ task: normal(done), thread: normal(rpc("threads.page", { task_id: t.id, before: 1e9, limit: 200 })) }, null, 2)}\n`)
+} else if (step === "review-start") {
+  rpc("projects.update", { id: env.HUNTAWAY_TEST_PROJECT, patch: { auto_review: true, auto_summary: false } })
+  const t = rpc("tasks.create", { task: { project_id: env.HUNTAWAY_TEST_PROJECT, title: "Reviewed", description: "fake-commit", start: true } })
+  rpc("tasks.update", { id: t.id, patch: { title_pinned: true } })
+  // Its reviewer's run has started and is in its turn (the fake sleeps before it replies).
+  const reviewing = await until("reviewed", (x) => x.review !== null && x.review.state === "running")
+  const thread = reviewing.review.reviewers[0].thread_id
+  for (let i = 0; i < 300; i++) {
+    if (rpc("tasks.get", { id: thread }).running) break
+    await sleep(200)
+  }
+  await sleep(500)
+} else if (step === "review-finish") {
+  const done = await until("left for review", (x) => !x.running && x.review !== null && x.review.state !== "running" && x.status === "in_review")
+  const thread = done.review.reviewers[0].thread_id
+  for (let i = 0; i < 300 && rpc("tasks.get", { id: thread }).running; i++) await sleep(200)
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
+  const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
+  const dataDir = env.HUNTAWAY_TEST_DATA_DIR
+  const normal = (v) =>
+    JSON.parse(
+      JSON.stringify(v, (k, x) => {
+        if (typeof x === "string")
+          return x
+            .split(dataDir)
+            .join("<data>")
+            .replace(UUID, "<uuid>")
+            .replace(TIME, "<time>")
+            .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
+            .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
+            .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
+        if (k === "duration_ms" || k === "position" || k === "context") return "<n>"
+        return x
+      }),
+    )
+  const page = (id) => rpc("threads.page", { task_id: id, before: 1e9, limit: 200 })
+  const reviewer = rpc("tasks.get", { id: thread })
+  process.stdout.write(
+    `${JSON.stringify({ task: normal(done), thread: normal(page(done.id)), reviewer: normal(reviewer), reviewer_thread: normal(page(thread)) }, null, 2)}\n`,
+  )
 } else {
-  console.error("usage: runs-swap.mjs start|finish --env <server env>")
+  console.error("usage: runs-swap.mjs start|finish|review-start|review-finish --env <server env>")
   process.exit(2)
 }
