@@ -20,6 +20,7 @@ mod element;
 pub mod gallery;
 mod input;
 pub mod lsp;
+mod marks;
 pub mod style;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ mod tests;
 pub use buffer::{Buffer, EditKind, Selection};
 pub use completion::{CompletionItem, CompletionSource, Completions};
 pub use input::*;
+pub use marks::marks_a11y;
 pub use style::InputStyle;
 
 use gpui::{App, KeyBinding, OperatingSystem};

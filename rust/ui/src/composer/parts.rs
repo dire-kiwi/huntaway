@@ -9,6 +9,7 @@ use gpui::{
     IntoElement, ObjectFit, ParentElement, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, StyledImage, Window, deferred, div, img, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::storage::AttachmentRef;
 use huntaway_protocol::domain::{Steer, Task};
 use huntaway_widgets::popover::float;
@@ -361,6 +362,28 @@ pub fn skill_menu(
                     this.pick_skill(&item, window, cx);
                 }),
             )
+            .a11y({
+                let name = if i.style.is_some() {
+                    i.name.to_string()
+                } else {
+                    format!("{}{}", i.prefix, i.name)
+                };
+                let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Option)
+                    .name(if i.description.is_empty() {
+                        name
+                    } else {
+                        format!("{name} {}", i.description)
+                    })
+                    .selected(lit)
+                    .key(format!("{}{}", i.prefix, i.name));
+                if lit {
+                    node = node.attr("data-selected", "true");
+                }
+                if !i.description.is_empty() {
+                    node = node.title(i.description.clone());
+                }
+                node
+            })
     });
     div()
         .id("skill-menu")
@@ -384,13 +407,22 @@ pub fn skill_menu(
                     .text_px(12.)
                     .text_color(theme::faint())
                     .child(huntaway_widgets::loading::spinner(12., theme::faint()))
-                    .child(if styles {
+                    .child(huntaway_a11y::text(if styles {
                         "Loading output styles…"
                     } else {
                         "Loading skills…"
-                    }),
+                    })),
             )
         })
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::ListBox)
+                .name(if items.iter().any(|i| i.style.is_some()) {
+                    "Output styles"
+                } else {
+                    "Skills"
+                })
+                .key("skills"),
+        )
 }
 
 /// What the command the message starts with does (`SkillHint`).

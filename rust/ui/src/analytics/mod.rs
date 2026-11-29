@@ -30,6 +30,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, IntoElement, ParentElement, Render, ScrollHandle,
     SharedString, Styled, Task, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::route::Route;
 use huntaway_protocol::rpc::analytics::{AnalyticsReport, ContextReport, TokenReport};
 use huntaway_widgets::Icon;
@@ -128,7 +129,19 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
     id: &str,
     items: Vec<(T, SharedString)>,
     picked: &T,
+    pad: (f32, f32),
+    on_pick: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    segmented_as(id, items, picked, pad, false, on_pick)
+}
+
+/// [`segmented`], its items tabs (`role="tab"`, `aria-selected`) when `tabs`.
+pub fn segmented_as<T: Clone + PartialEq + 'static>(
+    id: &str,
+    items: Vec<(T, SharedString)>,
+    picked: &T,
     (px_, py_): (f32, f32),
+    tabs: bool,
     on_pick: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_pick = Rc::new(on_pick);
@@ -160,6 +173,11 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
                         .hover(|s| s.text_color(theme::fg()))
                 })
                 .on_click(move |_, w, cx| f(&value, w, cx))
+                .when(tabs, |d| {
+                    d.child(huntaway_a11y::open(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Tab).selected(on),
+                    ))
+                })
                 .child(chart::label(label, 12.))
         }))
 }
@@ -576,16 +594,20 @@ impl Analytics {
                 .border_color(theme::line())
                 .px(px(if narrow { 12. } else { 20. }))
                 .py(px(8.))
-                .child(segmented(
-                    "analytics-profile",
-                    items,
-                    &self.profile,
-                    (10., 4.),
-                    move |p, _, cx| {
-                        let route = Route::Analytics { profile: p.clone() };
-                        app.update(cx, |a, cx| a.go(&route, cx));
-                    },
-                )),
+                .child(
+                    segmented_as(
+                        "analytics-profile",
+                        items,
+                        &self.profile,
+                        (10., 4.),
+                        true,
+                        move |p, _, cx| {
+                            let route = Route::Analytics { profile: p.clone() };
+                            app.update(cx, |a, cx| a.go(&route, cx));
+                        },
+                    )
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::TabList).name("Profile")),
+                ),
         )
     }
 
@@ -981,7 +1003,8 @@ impl Render for Analytics {
                             .gap(px(24.))
                             .p(px(24.))
                             .children(body),
-                    ),
+                    )
+                    .a11y(huntaway_a11y::handle_scroller(&self.scroll).key("analytics-body")),
             )
         };
         root.child(self.tip.clone())

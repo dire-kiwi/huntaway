@@ -74,6 +74,7 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
         Role::TextBox => Some("text"),
         Role::Checkbox => Some("checkbox"),
         Role::Radio => Some("radio"),
+        Role::FileInput => Some("file"),
         _ => None,
     }
 }
@@ -157,6 +158,9 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
+            if let Some(sl) = &n.selection {
+                set("sl", json!([sl.start, sl.end]));
+            }
             if let Some(sc) = n.scroll {
                 set("sc", json!([sc.top, sc.height]));
             }
@@ -207,6 +211,14 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                // The file's name, a NUL, and its bytes as a string of chars 0-255.
+                "file" => {
+                    let (name, data) = text.split_once('\0').unwrap_or((text.as_str(), ""));
+                    Request::File {
+                        name: name.to_owned(),
+                        data: data.chars().map(|c| c as u32 as u8).collect(),
+                    }
+                }
                 "scroll" => Request::Scroll {
                     top: text.parse().unwrap_or(0.),
                 },

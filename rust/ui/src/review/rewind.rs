@@ -18,6 +18,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, IntoElement, KeyDownEvent,
     ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::query::QueryOptions;
 use huntaway_protocol::domain::Task;
@@ -444,22 +445,37 @@ impl RewindFlow {
                                 .text_color(theme::fg())
                                 .child(huntaway_a11y::text(text)),
                         )
-                        .when_some(reason, |d, r| {
+                        .when_some(reason.clone(), |d, r| {
                             d.child(
                                 div()
                                     .text_px(11.5)
                                     .text_color(theme::faint())
                                     .child(huntaway_a11y::text(r)),
                             )
-                        }),
+                        })
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                .title(
+                                    reason
+                                        .unwrap_or_else(|| "Rewind to before this message".into()),
+                                )
+                                .disabled(!can)
+                                .key(format!("turn-{}", t.n)),
+                        ),
                 );
             }
-            body = body.child(list);
+            body = body.child(list.a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Messages to rewind to"),
+            ));
         }
         let this = cx.entity().downgrade();
-        Modal::new("rewind-picker", "Rewind", move |_, cx| {
-            let _ = this.update(cx, |f, cx| f.close_all(cx));
-        })
+        Modal::new(
+            "rewind-picker",
+            huntaway_a11y::text("Rewind"),
+            move |_, cx| {
+                let _ = this.update(cx, |f, cx| f.close_all(cx));
+            },
+        )
         .child(body)
         .into_any_element()
     }
@@ -583,7 +599,7 @@ impl RewindFlow {
         Some(
             Modal::new(
                 SharedString::from(format!("rewind-dialog-{}", turn.n)),
-                format!("Rewind to before turn {}", turn.turn),
+                huntaway_a11y::text(format!("Rewind to before turn {}", turn.turn)),
                 move |_, cx| {
                     let _ = close.update(cx, |f, cx| f.close_dialog(cx));
                 },

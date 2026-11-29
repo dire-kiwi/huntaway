@@ -38,6 +38,8 @@ pub enum Role {
     TextBox,
     /// A text area.
     TextArea,
+    /// `<input type="file">`: files given to it are handed to its handler ([`Request::File`]).
+    FileInput,
     Checkbox,
     Switch,
     Radio,
@@ -74,6 +76,17 @@ pub enum Role {
     List,
     ListItem,
     Image,
+    /// A picture as React draws one: an `<img>` (its `alt` an attribute).
+    Img,
+    /// An icon as React draws one (a lucide `<svg>`, its class an attribute).
+    Svg,
+    /// An HTML table's parts, as React's are (`<tr>`, `<td>`, `<th>`, `<thead>`): the mirror gives a row (and a head)
+    /// its cells' text, a tab between each, as a page's `innerText` reads a table row, and makes no elements for what's
+    /// in a cell but icons.
+    TableRow,
+    TableCell,
+    TableHeaderCell,
+    TableHead,
     Separator,
     ProgressBar,
     Table,
@@ -105,6 +118,7 @@ impl Role {
             Link => ("a", None),
             TextBox => ("input", None),
             TextArea => ("textarea", None),
+            FileInput => ("input", None),
             Checkbox => ("input", None),
             Radio => ("input", None),
             Switch => ("button", Some("switch")),
@@ -134,6 +148,12 @@ impl Role {
             List => ("ul", None),
             ListItem => ("li", None),
             Image => ("div", Some("img")),
+            Img => ("img", None),
+            Svg => ("svg", None),
+            TableRow => ("tr", Some("row")),
+            TableCell => ("td", Some("cell")),
+            TableHeaderCell => ("th", Some("columnheader")),
+            TableHead => ("thead", Some("rowgroup")),
             Separator => ("div", Some("separator")),
             ProgressBar => ("div", Some("progressbar")),
             Table => ("div", Some("table")),
@@ -162,6 +182,8 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// A file input's mirror was given a file (a script's `setInputFiles`, a file dropped on it): its name and bytes.
+    File { name: String, data: Vec<u8> },
     /// Scroll it so that `top` pixels of its content are above its box: its mirror was scrolled (a script's
     /// `scrollTop`, Playwright scrolling an element into view).
     Scroll { top: f32 },
@@ -200,6 +222,8 @@ pub struct Node {
     /// scrolls as far, so `scrollTop` and `scrollHeight` read what GPUI shows, and setting `scrollTop` asks
     /// [`Request::Scroll`]).
     pub scroll: Option<Scroll>,
+    /// A text field's selection (UTF-16 offsets, as the DOM counts), which its mirror's follows as GPUI's changes.
+    pub selection: Option<Range<usize>>,
     /// The box its siblings of the same group share (see [`Node::within`]).
     pub group: Option<Box<Node>>,
 }
@@ -304,6 +328,11 @@ impl Node {
     /// the list with a loader above them).
     pub fn within(mut self, group: Node) -> Self {
         self.group = Some(Box::new(group));
+        self
+    }
+    /// A text field's selection (UTF-16 offsets).
+    pub fn selection(mut self, selection: Range<usize>) -> Self {
+        self.selection = Some(selection);
         self
     }
     /// The name a check finds it by: its name, else its text, else its title.
