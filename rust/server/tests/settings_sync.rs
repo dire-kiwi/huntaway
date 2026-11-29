@@ -123,7 +123,7 @@ impl Board {
     }
 
     fn profile_list(&self) -> Vec<profile::ProfileRow> {
-        self.db.read(|c| profile::list(c)).unwrap()
+        self.db.read(profile::list).unwrap()
     }
 
     fn by_name(&self, name: &str) -> Option<profile::ProfileRow> {

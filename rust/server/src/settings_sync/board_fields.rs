@@ -210,14 +210,13 @@ fn reviewers(p: &ProfileRow, key: &'static str) -> Field {
         key,
         move |c, row| {
             let names = ConfigNames::read(c)?;
-            Ok(match list(row, summarizers) {
-                None => Value::Null,
-                Some(l) => Value::Array(
-                    l.iter()
-                        .map(|r| reviewer_json(r, names.name(r.claude_config_id.as_deref())))
-                        .collect(),
-                ),
-            })
+            // The TS reads a null column as none (`JsonColumn(…, [])`): a profile's list is never null there.
+            let l = list(row, summarizers).as_deref().unwrap_or_default();
+            Ok(Value::Array(
+                l.iter()
+                    .map(|r| reviewer_json(r, names.name(r.claude_config_id.as_deref())))
+                    .collect(),
+            ))
         },
         move |c, v, row| {
             let Ok(given) = serde_json::from_value::<Option<Vec<Reviewer>>>(v.clone()) else {
