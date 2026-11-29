@@ -246,6 +246,13 @@ pub fn kanban(
         - 12. * (statuses.len().saturating_sub(1)) as f32)
         / full)
         .max(240.);
+    // The row's width when the columns don't fit: GPUI's scroller measures its own children, not what overflows
+    // them, so the row is as wide as its columns (React's row overflows its `min-w-full`, which the page scrolls).
+    let row_w = 32.
+        + 40. * strips.iter().filter(|s| **s).count() as f32
+        + 12. * (statuses.len().saturating_sub(1)) as f32
+        + column_w * full;
+    let overflows = row_w > width + 0.5;
     let mut env = env.clone();
     // The column's border, its list's padding, the card's border and padding.
     env.wide = column_w - 2. - 16. - 2. - 24. >= 254.;
@@ -376,6 +383,7 @@ pub fn kanban(
                 .flex()
                 .h_full()
                 .min_w_full()
+                .when(overflows, |d| d.flex_none().w(px(row_w)))
                 .gap(px(12.))
                 .p(px(16.))
                 .children(columns),

@@ -118,14 +118,9 @@ impl AppState {
         // gone round its board (a frame or more later, by when the host may have answered).
         self.board = with_patch(&self.board, host, id, &patch);
         cx.notify();
-        let (host, id) = (host.to_owned(), id.to_owned());
-        cx.spawn(async move |_, _| {
-            client
-                .move_task(&host, &id, patch)
-                .await
-                .map(|_| ())
-                .map_err(|e| error_text(&e))
-        })
+        // Made now, as the React board's is in its click; the task waits for the answer.
+        let moving = client.move_task(host, id, patch);
+        cx.spawn(async move |_, _| moving.await.map(|_| ()).map_err(|e| error_text(&e)))
     }
 
     /// Calls `method` on `host`; a fixture's board answers nothing.

@@ -216,8 +216,9 @@ impl Sidebar {
             return;
         };
         let (host, id) = (t.host_id.to_string(), t.id.clone());
+        let saving = client.save_marks(&host, &id, patch);
         cx.spawn(async move |this, cx| {
-            if let Err(e) = client.save_marks(&host, &id, patch).await {
+            if let Err(e) = saving.await {
                 let _ = this.update(cx, |s, cx| {
                     s.marked_err = crate::task::model::error_text(&e);
                     cx.notify();

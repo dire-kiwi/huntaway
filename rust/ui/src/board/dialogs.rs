@@ -189,8 +189,9 @@ impl ReminderDialog {
         cx.notify();
         let (host, id) = (self.task.host_id.to_string(), self.task.id.clone());
         let close = self.on_close.clone();
+        let saving = client.save_marks(&host, &id, patch);
         cx.spawn_in(window, async move |this, cx| {
-            let r = client.save_marks(&host, &id, patch).await;
+            let r = saving.await;
             let _ = this.update_in(cx, |d, window, cx| match r {
                 Ok(_) => close(window, cx),
                 Err(e) => {

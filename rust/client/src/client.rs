@@ -383,8 +383,15 @@ impl Client {
     }
 
     /// Moves, reorders or stars a task (`tasks.update`), shown on the board at once until the host's event for it
-    /// comes, or taken back if the host refuses. A second move of the same card replaces the first.
-    pub async fn move_task(&self, host: &str, id: &str, patch: Value) -> Result<Value, CallError> {
+    /// comes, or taken back if the host refuses. A second move of the same card replaces the first. The call is made
+    /// now, as the web app's is in its click (a check that reads the host next finds it there), and the future waits
+    /// for its answer.
+    pub fn move_task(
+        &self,
+        host: &str,
+        id: &str,
+        patch: Value,
+    ) -> LocalBoxFuture<'static, Result<Value, CallError>> {
         let n = self.next_n();
         self.0.moves.update(|m| {
             m.retain(|p| !(p.host_id == host && p.id == id));
@@ -396,18 +403,28 @@ impl Client {
             });
             true
         });
-        let r = self.update_and_wait(host, id, patch).await;
-        self.0.moves.update(|m| {
-            let before = m.len();
-            m.retain(|p| p.n != n);
-            m.len() != before
-        });
-        r
+        let wait = self.update_and_wait(host, id, patch);
+        let this = self.clone();
+        async move {
+            let r = wait.await;
+            this.0.moves.update(|m| {
+                let before = m.len();
+                m.retain(|p| p.n != n);
+                m.len() != before
+            });
+            r
+        }
+        .boxed_local()
     }
 
     /// Stars, unstars, sets or clears a task's reminder (`tasks.update`), shown at once, each save on its own: a
-    /// refused one takes back only its own change.
-    pub async fn save_marks(&self, host: &str, id: &str, patch: Value) -> Result<Value, CallError> {
+    /// refused one takes back only its own change. The call is made now (see [`Client::move_task`]).
+    pub fn save_marks(
+        &self,
+        host: &str,
+        id: &str,
+        patch: Value,
+    ) -> LocalBoxFuture<'static, Result<Value, CallError>> {
         let n = self.next_n();
         self.0.marks.update(|m| {
             m.push(PendingMarks {
@@ -418,12 +435,17 @@ impl Client {
             });
             true
         });
-        let r = self.update_and_wait(host, id, patch).await;
-        self.0.marks.update(|m| {
-            m.retain(|p| p.n != n);
-            true
-        });
-        r
+        let wait = self.update_and_wait(host, id, patch);
+        let this = self.clone();
+        async move {
+            let r = wait.await;
+            this.0.marks.update(|m| {
+                m.retain(|p| p.n != n);
+                true
+            });
+            r
+        }
+        .boxed_local()
     }
 
     fn next_n(&self) -> u64 {
@@ -432,37 +454,41 @@ impl Client {
         n
     }
 
-    /// `tasks.update`, then a wait (at most [`EVENT_WAIT`]) for the board to have the task as the answer left it.
-    async fn update_and_wait(
+    /// `tasks.update`, made now, then a wait (at most [`EVENT_WAIT`]) for the board to have the task as the answer
+    /// left it.
+    fn update_and_wait(
         &self,
         host: &str,
         id: &str,
         patch: Value,
-    ) -> Result<Value, CallError> {
-        let task = self
-            .call(host, "tasks.update", json!({"id": id, "patch": patch}))
-            .await?;
-        let updated = task
-            .get("updated_at")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
-        let tid = task
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or(id)
-            .to_owned();
-        let board = self.host_board(host);
-        let arrived = board.wait_until(move |b| {
-            let at = b
-                .as_ref()
-                .and_then(|b| b.tasks.get(&tid))
-                .map_or(updated.as_str(), |t| t.updated_at.as_str());
-            (at >= updated.as_str()).then_some(())
-        });
-        let timeout = self.0.rt.sleep(EVENT_WAIT);
-        futures::future::select(Box::pin(arrived), timeout).await;
-        Ok(task)
+    ) -> LocalBoxFuture<'static, Result<Value, CallError>> {
+        let call = self.call(host, "tasks.update", json!({"id": id, "patch": patch}));
+        let (this, host, id) = (self.clone(), host.to_owned(), id.to_owned());
+        async move {
+            let task = call.await?;
+            let updated = task
+                .get("updated_at")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let tid = task
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or(&id)
+                .to_owned();
+            let board = this.host_board(&host);
+            let arrived = board.wait_until(move |b| {
+                let at = b
+                    .as_ref()
+                    .and_then(|b| b.tasks.get(&tid))
+                    .map_or(updated.as_str(), |t| t.updated_at.as_str());
+                (at >= updated.as_str()).then_some(())
+            });
+            let timeout = this.0.rt.sleep(EVENT_WAIT);
+            futures::future::select(Box::pin(arrived), timeout).await;
+            Ok(task)
+        }
+        .boxed_local()
     }
 }
 

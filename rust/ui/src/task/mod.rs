@@ -642,7 +642,19 @@ impl Render for TaskView {
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
-        let width = self.root.get().map(|b| f32::from(b.size.width));
+        // Before it's been laid out, the width its frame gives it (frame.rs's dialog: `inset-x-10` at most 1400 wide), so
+        // its first frame isn't laid out for a width it hasn't (React's comes from its ResizeObserver before paint).
+        let width = self
+            .root
+            .get()
+            .map(|b| f32::from(b.size.width))
+            .or_else(|| {
+                let vw = f32::from(window.viewport_size().width);
+                matches!(self.mode, Mode::Expanded | Mode::Modal).then(|| {
+                    let inset = if vw >= 768. { 40. } else { 12. };
+                    (vw - 2. * inset).min(1400.) - 2.
+                })
+            });
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
         let workflows = crate::workflows::run::runs_of(&self.client, &task, window, cx);
@@ -1193,6 +1205,9 @@ impl TaskView {
                     bar = bar.child(
                         div()
                             .id(SharedString::from(format!("tab-{t}")))
+                            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                                huntaway_a11y::Role::Button,
+                            )))
                             .flex()
                             .flex_none()
                             .items_center()
@@ -1226,9 +1241,13 @@ impl TaskView {
                                             .flex_none()
                                             .w(px(*w + 0.001))
                                             .whitespace_nowrap()
-                                            .child(huntaway_a11y::text(SharedString::from(
-                                                tab_label(t),
-                                            ))),
+                                            // React's text is the tab's id, capitalised by CSS.
+                                            .child(huntaway_a11y::A11yExt::a11y(
+                                                SharedString::from(tab_label(t)),
+                                                huntaway_a11y::text_node(
+                                                    t.strip_prefix("wf:").unwrap_or(t).to_string(),
+                                                ),
+                                            )),
                                     ),
                             )
                             .on_click(move |_, _, cx| {
@@ -1552,14 +1571,15 @@ impl TaskView {
             && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
         let main = self.main_area(f, window, cx);
         let mut body = div().flex().min_h_0().flex_1();
-        body = body.child(
+        body = body.child(huntaway_a11y::A11yExt::a11y(
             div()
                 .min_w_0()
                 .flex_1()
                 .h_full()
                 .when(pane && !f.wide, |d| d.hidden())
                 .child(main),
-        );
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Main),
+        ));
         // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
         if self.desktop {
             let key = format!("{}:{}", task.host_id, task.id);
