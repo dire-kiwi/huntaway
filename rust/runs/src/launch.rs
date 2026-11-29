@@ -151,6 +151,8 @@ pub struct LaunchFacts {
     config: LaunchConfig,
     /// R7.2: the project's skills and servers a run gets (`AgentTools.forRun`); none until given.
     agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
+    /// R7.14: a launch waits while its project's folder moves (`Relocation.settled`); none until given.
+    relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
 }
 
 impl LaunchFacts {
@@ -162,6 +164,11 @@ impl LaunchFacts {
     /// Gives the launches the agent tools (once).
     pub fn set_agent_tools(&self, tools: Arc<huntaway_agents::agent_tools::AgentTools>) {
         let _ = self.agent_tools.set(tools);
+    }
+
+    /// R7.14: gives the launches what they wait on while a project's folder moves (once).
+    pub fn set_relocation(&self, relocation: Arc<huntaway_git::relocation::Relocation>) {
+        let _ = self.relocation.set(relocation);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -189,6 +196,7 @@ impl LaunchFacts {
             rules,
             config,
             agent_tools: std::sync::OnceLock::new(),
+            relocation: std::sync::OnceLock::new(),
         }
     }
 
@@ -526,6 +534,10 @@ impl LaunchFacts {
 
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let mut task = self.load(&run.task_id)?;
+        // 6.11: not while its project's folder moves, so what's read of the project says where it is now.
+        if let (Some(r), Some(p)) = (self.relocation.get(), &task.project_id) {
+            r.settled(p).await;
+        }
         let (project, profile, host) = self
             .db
             .read(|c| -> huntaway_store::Result<_> {

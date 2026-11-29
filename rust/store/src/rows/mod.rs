@@ -23,6 +23,7 @@ pub mod permission;
 pub mod pr_watch;
 pub mod profile;
 pub mod project;
+pub mod relocation;
 pub mod run;
 pub mod settings;
 pub mod task;

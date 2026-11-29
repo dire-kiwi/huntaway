@@ -575,7 +575,7 @@ async fn a_profile_connects_to_asana_and_searches_it() {
     assert_eq!(v.asana_user.as_deref(), Some("Ivy (ivy@example.com)"));
     assert!(!serde_json::to_string(&v).unwrap().contains("asana_token"));
     assert_eq!(b.asana_token(&p.id).as_deref(), Some(ASANA_TOKEN));
-    let list = b.db.read(|c| crate::board::profiles(c)).unwrap();
+    let list = b.db.read(crate::board::profiles).unwrap();
     assert!(!serde_json::to_string(&list).unwrap().contains(ASANA_TOKEN));
     assert_eq!(
         update(&p.id, json!({ "name": "job" }))

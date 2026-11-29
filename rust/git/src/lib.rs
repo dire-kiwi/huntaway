@@ -29,6 +29,7 @@ pub mod git;
 pub mod github;
 pub mod github_access;
 pub mod paths;
+pub mod relocation;
 pub mod status_scripts;
 pub mod task_base;
 pub mod wire;

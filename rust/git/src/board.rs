@@ -113,7 +113,9 @@ pub trait Board: Send + Sync {
 
     /// `Projects.recordFingerprint` (6.11): the project's folder may have become a repository since the board last
     /// looked, or have its first commits.
-    fn record_fingerprint(&self, _project: &str) {}
+    fn record_fingerprint<'a>(&'a self, _project: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async {})
+    }
 
     /// `Relocation.hold` (6.11): what holds the project's folder where it is while a worktree is set up, once a move
     /// under way is done. Dropped when the setup is done.

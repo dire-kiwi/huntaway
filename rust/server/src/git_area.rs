@@ -8,8 +8,8 @@
 //!   checks, derived columns or the reactor's offer (TODO R2.3: `Tasks.change` in `huntaway-board`).
 //! - `notice` is `Threads.notice`, a notice in the task's thread.
 //! - `delete_project`, `delete_profile` refuse (TODO R2.1, R2.2: `Profiles.delete`, `Projects.delete`).
-//! - `stop_leftovers`, `hold_project`, `record_fingerprint` do nothing, as `huntaway-git`'s defaults (TODO R2.3's
-//!   `Leftovers`, R7.14's `Relocation`, R2.2's `Projects`); `forget_checkpoints` is the checkpoints'.
+//! - `hold_project` and `record_fingerprint` are R7.14's `Relocation` and `Projects`; `stop_leftovers` does nothing, as
+//!   `huntaway-git`'s default (TODO R2.3's `Leftovers`); `forget_checkpoints` is the checkpoints'.
 //! - GitHub is gh's (R5.3, [`GitHub`]); the worktree lock is the area's own `KeyedLock` until the server has one for
 //!   every area.
 
@@ -26,6 +26,7 @@ use huntaway_git::github::pr_watch::PrWatch;
 use huntaway_git::github::pull_requests::PullRequests;
 use huntaway_git::github::repos::GithubRepos;
 use huntaway_git::github_access::BoxFut;
+use huntaway_git::relocation::Relocation;
 use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
@@ -39,6 +40,9 @@ pub struct ServerBoard {
     threads: Arc<huntaway_threads::threads::Threads>,
     reads: crate::board::Board,
     checkpoints: OnceLock<Weak<Checkpoints>>,
+    /// R7.14: what holds a project's folder during a setup, and records its fingerprint.
+    relocation: OnceLock<Weak<Relocation>>,
+    areas: OnceLock<Weak<huntaway_board::Areas>>,
 }
 
 impl ServerBoard {
@@ -52,6 +56,8 @@ impl ServerBoard {
             reads: crate::board::Board::new(db.clone(), Some(home)),
             db,
             checkpoints: OnceLock::new(),
+            relocation: OnceLock::new(),
+            areas: OnceLock::new(),
         }
     }
 }
@@ -101,6 +107,23 @@ impl Board for ServerBoard {
         }
     }
 
+    fn record_fingerprint<'a>(&'a self, project: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async move {
+            if let Some(areas) = self.areas.get().and_then(Weak::upgrade) {
+                areas.projects_record_fingerprint(project).await;
+            }
+        })
+    }
+
+    fn hold_project<'a>(&'a self, project: &'a str) -> BoxFut<'a, Box<dyn Send>> {
+        Box::pin(async move {
+            match self.relocation.get().and_then(Weak::upgrade) {
+                Some(r) => Box::new(r.hold(project).await) as Box<dyn Send>,
+                None => Box::new(()) as Box<dyn Send>,
+            }
+        })
+    }
+
     fn forget_checkpoints<'a>(&'a self, task: &'a str, repo: &'a str) -> BoxFut<'a, ()> {
         Box::pin(async move {
             if let Some(c) = self.checkpoints.get().and_then(Weak::upgrade) {
@@ -147,6 +170,8 @@ pub struct GitArea {
     pub checkpoints: Arc<Checkpoints>,
     /// R7.14: tasks made from one prompt (`tasks.fanout`, `tasks.pickFanout`).
     pub fanout: Arc<huntaway_git::fanout::Fanout>,
+    /// R7.14: changing a project's folder (`projects.update` with a new `repo_path`).
+    pub relocation: Arc<Relocation>,
 }
 
 impl GitArea {
@@ -203,6 +228,21 @@ impl GitArea {
             config.data_dir.to_string_lossy().into_owned(),
         );
         let _ = board.checkpoints.set(Arc::downgrade(&checkpoints));
+        // R7.14: the CLAUDE_CONFIG_DIR agents inherit (unless the server's own, which they don't).
+        let claude_config_dir = std::env::var("CLAUDE_CONFIG_DIR").ok().filter(|_| {
+            !config
+                .agent_env()
+                .iter()
+                .any(|(k, _)| k == "CLAUDE_CONFIG_DIR")
+        });
+        let relocation = Relocation::new(
+            base.git.clone(),
+            areas.clone(),
+            &base.home,
+            claude_config_dir,
+        );
+        let _ = board.relocation.set(Arc::downgrade(&relocation));
+        let _ = board.areas.set(Arc::downgrade(&areas));
         let fanout = Arc::new(huntaway_git::fanout::Fanout::new(
             github.gh.clone(),
             base.clone(),
@@ -210,6 +250,7 @@ impl GitArea {
             areas,
         ));
         GitArea {
+            relocation,
             fanout,
             github,
             changes: ChangesTab::new(base.clone()),

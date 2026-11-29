@@ -308,6 +308,19 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // R7.14: an agent's approved `update_project` with a new folder relocates it; projects' fingerprints are
+    // recorded at start and hourly (`Projects.recorder`).
+    let _ = tools.relocation.set(server.git().relocation.clone());
+    let _recorder = tokio::spawn({
+        let areas = server.areas.clone();
+        async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+            loop {
+                every.tick().await;
+                areas.projects_record_fingerprints().await;
+            }
+        }
+    });
     // R7.3: the automations send their messages through the runs area.
     server.automations().set_messenger(Arc::new(
         huntaway_flow::automations::service::RunsMessenger(runs.runs.clone()),
