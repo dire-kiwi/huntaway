@@ -19,6 +19,7 @@ const STYLE = `
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
+#huntaway-a11y [data-a11y-scroll] { overflow: hidden auto; scrollbar-width: none; }
 #huntaway-a11y ::placeholder { color: transparent; }
 #huntaway-a11y ::selection { background: transparent; }
 /* gpui_web's IME textarea (1px at the corner), as nothing a check finds: a selector such as css=textarea is the mirror's
@@ -86,6 +87,11 @@ export function make_mirror(pull, request, draw) {
       asked: -1,
       x: 0,
       y: 0,
+      // A scrolled box's (a node with `sc`): the scroll its children were placed at, the one last set or asked, and
+      // the element that makes its content as tall as GPUI's.
+      sy: 0,
+      st: 0,
+      spacer: null,
     }
     if (n.ty) el.type = n.ty
     if (n.t === "button") el.type = "button"
@@ -97,6 +103,13 @@ export function make_mirror(pull, request, draw) {
       })
       el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
     }
+    // A scrolled box scrolled from the page (a script's scrollTop, Playwright scrolling something into view): GPUI's
+    // box is scrolled as far.
+    el.addEventListener("scroll", () => {
+      if (!r.spacer || Math.abs(el.scrollTop - r.st) < 0.5) return
+      r.st = el.scrollTop
+      ask(r, "scroll", String(el.scrollTop))
+    })
     byEl.set(el, r)
     return r
   }
@@ -119,7 +132,7 @@ export function make_mirror(pull, request, draw) {
   function apply(r, n, parent) {
     r.x = n.x
     r.y = n.y
-    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px`
+    const css = `left:${n.x - parent.x}px;top:${n.y - parent.y + parent.sy}px;width:${n.w}px;height:${n.h}px`
     if (css !== r.style) {
       r.el.setAttribute("style", css)
       r.style = css
@@ -164,8 +177,36 @@ export function make_mirror(pull, request, draw) {
         r.el.insertBefore(r.text, r.el.firstChild)
       } else if (r.text.data !== text) r.text.data = text
     }
+    scroll(r, n)
     r.focused = !!n.f
     if (window.huntawayA11yDebug) setAttr(r, "data-gpui-focus", r.focused)
+  }
+
+  // A scrolled box: as tall inside as GPUI's content, scrolled as far as GPUI's (unless the page has asked for another
+  // place GPUI hasn't drawn yet), its children placed in its content.
+  function scroll(r, n) {
+    if (!n.sc) {
+      if (r.spacer) {
+        r.spacer.remove()
+        r.spacer = null
+        r.el.removeAttribute("data-a11y-scroll")
+      }
+      r.sy = 0
+      return
+    }
+    const [top, height] = n.sc
+    if (!r.spacer) {
+      r.spacer = doc.createElement("i")
+      r.el.setAttribute("data-a11y-scroll", "")
+      r.el.append(r.spacer)
+    }
+    const css = `left:0;top:0;width:1px;height:${Math.max(height, n.h)}px;pointer-events:none`
+    if (r.spacer.getAttribute("style") !== css) r.spacer.setAttribute("style", css)
+    if (frame > r.asked && Math.abs(r.el.scrollTop - top) >= 0.5) {
+      r.el.scrollTop = top
+      r.st = r.el.scrollTop
+    }
+    r.sy = top
   }
 
   function update(json) {
@@ -174,7 +215,7 @@ export function make_mirror(pull, request, draw) {
     const placed = []
     const seen = new Set()
     const cursor = new Map() // parent element -> the child last put in it
-    const top = { el: root, x: 0, y: 0, text: null }
+    const top = { el: root, x: 0, y: 0, sy: 0, text: null }
     for (const n of tree.nodes) {
       let path = n.p
       while (seen.has(path)) path += "'"
@@ -229,6 +270,7 @@ export function make_mirror(pull, request, draw) {
     if (json) update(json)
   }
   for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
+  doc.addEventListener("scroll", settle, true)
 
   function tick() {
     while (pending.length) {

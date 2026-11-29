@@ -1544,6 +1544,7 @@ impl TextInput {
                         input.select(Selection { anchor, head }, cx);
                     }
                 }
+                Request::Scroll { .. } => {}
             });
         });
         if !self.placeholder.is_empty() {

@@ -124,6 +124,9 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
+            if let Some(sc) = n.scroll {
+                set("sc", json!([sc.top, sc.height]));
+            }
             if !n.attrs.is_empty() {
                 set(
                     "a",
@@ -171,6 +174,9 @@ pub fn install(cx: &mut App) {
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
+                "scroll" => Request::Scroll {
+                    top: text.parse().unwrap_or(0.),
+                },
                 _ => Request::SetValue {
                     text,
                     selection: start as usize..end as usize,

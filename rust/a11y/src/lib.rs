@@ -162,6 +162,9 @@ pub enum Request {
         text: String,
         selection: Range<usize>,
     },
+    /// Scroll it so that `top` pixels of its content are above its box: its mirror was scrolled (a script's
+    /// `scrollTop`, Playwright scrolling an element into view).
+    Scroll { top: f32 },
 }
 
 /// What an element does with a [`Request`].
@@ -193,6 +196,21 @@ pub struct Node {
     /// What takes the keyboard for it: whether it has it is read as it's laid out.
     pub focus: Option<FocusHandle>,
     pub handler: Option<Handler>,
+    /// A scrolled box's place: how far its content is scrolled and how tall that content is (its mirror is a box that
+    /// scrolls as far, so `scrollTop` and `scrollHeight` read what GPUI shows, and setting `scrollTop` asks
+    /// [`Request::Scroll`]).
+    pub scroll: Option<Scroll>,
+    /// The box its siblings of the same group share (see [`Node::within`]).
+    pub group: Option<Box<Node>>,
+}
+
+/// See [`Node::scroll`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scroll {
+    /// The pixels of content above the box.
+    pub top: f32,
+    /// The height of all of it.
+    pub height: f32,
 }
 
 impl std::fmt::Debug for Node {
@@ -275,6 +293,19 @@ impl Node {
         self.handler = Some(Rc::new(f));
         self
     }
+    /// A scrolled box, `top` pixels down content `height` tall; its handler takes [`Request::Scroll`].
+    pub fn scroll(mut self, top: f32, height: f32) -> Self {
+        self.scroll = Some(Scroll { top, height });
+        self
+    }
+    /// Puts it in `group`, a node with a key that has no element of its own: the nodes recorded one after another
+    /// under the same parent with the same group's key are its children, and its box is theirs together. For the
+    /// React element round a run of rows that GPUI lays out as its parent's items (a virtual list's rows, which share
+    /// the list with a loader above them).
+    pub fn within(mut self, group: Node) -> Self {
+        self.group = Some(Box::new(group));
+        self
+    }
     /// The name a check finds it by: its name, else its text, else its title.
     pub fn label(&self) -> Option<&SharedString> {
         self.name
@@ -287,6 +318,49 @@ impl Node {
 /// A button named by its text.
 pub fn button(text: impl Into<SharedString>) -> Node {
     Node::new(Role::Button).text(text)
+}
+
+/// A box scrolled by GPUI's `list` with `state`, as the page sees it (see [`Node::scroll`]): set from the page, it
+/// scrolls the list, and `then` runs (what the list's own scroll handler would do on a wheel, which this doesn't
+/// call).
+pub fn list_scroller(
+    state: &gpui::ListState,
+    then: impl Fn(&mut Window, &mut App) + 'static,
+) -> Node {
+    let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
+    let max = f32::from(state.max_offset_for_scrollbar().y);
+    let viewport = f32::from(state.viewport_bounds().size.height);
+    let state = state.clone();
+    Node::new(Role::Generic)
+        .scroll(top, viewport + max)
+        .handler(move |request, window, cx| {
+            if let Request::Scroll { top } = request {
+                state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-top)));
+                then(window, cx);
+                window.refresh();
+            }
+        })
+}
+
+/// A box scrolled with a `ScrollHandle` (`overflow_y_scroll().track_scroll(handle)`), as the page sees it (see
+/// [`Node::scroll`]).
+pub fn handle_scroller(handle: &gpui::ScrollHandle) -> Node {
+    let top = -f32::from(handle.offset().y);
+    let max = f32::from(handle.max_offset().y);
+    let viewport = f32::from(handle.bounds().size.height);
+    let handle = handle.clone();
+    Node::new(Role::Generic)
+        .scroll(top, viewport + max)
+        .handler(move |request, window, _cx| {
+            if let Request::Scroll { top } = request {
+                let max = f32::from(handle.max_offset().y);
+                handle.set_offset(gpui::point(
+                    gpui::px(0.),
+                    gpui::px(-top.clamp(0., max.max(0.))),
+                ));
+                window.refresh();
+            }
+        })
 }
 
 /// A run of text.
@@ -317,6 +391,8 @@ pub struct Tree {
     stack: Vec<usize>,
     /// The nodes [`open`] began that [`close`] hasn't ended.
     opened: Vec<usize>,
+    /// The [`Node::within`] groups on the stack.
+    groups: Vec<usize>,
 }
 
 thread_local! {
@@ -346,6 +422,7 @@ fn begin_frame() {
         t.nodes.clear();
         t.stack.clear();
         t.opened.clear();
+        t.groups.clear();
     });
 }
 
@@ -362,17 +439,59 @@ fn inside(inner: &Bounds<Pixels>, outer: &Bounds<Pixels>) -> bool {
 
 /// Records `node` under the innermost open node, and opens it; returns its index. An [`open`] node that `bounds`
 /// isn't inside is closed first: its parent element ended without a [`close`].
-fn push(node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
+fn push(mut node: Node, bounds: Bounds<Pixels>, window: &Window) -> usize {
     let clip = bounds.intersect(&window.content_mask().bounds);
     let focused = node.focus.as_ref().is_some_and(|f| f.is_focused(window));
+    let group = node.group.take();
     TREE.with(|t| {
         let mut t = t.borrow_mut();
-        while let Some(&top) = t.stack.last() {
-            if t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds) {
-                t.stack.pop();
+        loop {
+            let Some(&top) = t.stack.last() else { break };
+            let ends_open = t.opened.last() == Some(&top) && !inside(&bounds, &t.nodes[top].bounds);
+            // A group ends with the first node after it that isn't one of its own.
+            let ends_group = t.groups.last() == Some(&top)
+                && group
+                    .as_ref()
+                    .is_none_or(|g| g.key != t.nodes[top].node.key);
+            if ends_open {
                 t.opened.pop();
+            } else if ends_group {
+                t.groups.pop();
             } else {
                 break;
+            }
+            t.stack.pop();
+        }
+        if let Some(group) = group {
+            match t.groups.last().copied() {
+                Some(g) if t.stack.last() == Some(&g) => {
+                    let placed = &mut t.nodes[g];
+                    placed.bounds = placed.bounds.union(&bounds);
+                    placed.clip = if placed.clip.size.width > gpui::px(0.)
+                        && placed.clip.size.height > gpui::px(0.)
+                    {
+                        if clip.size.width > gpui::px(0.) && clip.size.height > gpui::px(0.) {
+                            placed.clip.union(&clip)
+                        } else {
+                            placed.clip
+                        }
+                    } else {
+                        clip
+                    };
+                }
+                _ => {
+                    let parent = t.stack.last().copied();
+                    let index = t.nodes.len();
+                    t.nodes.push(Placed {
+                        node: *group,
+                        bounds,
+                        clip,
+                        parent,
+                        focused: false,
+                    });
+                    t.stack.push(index);
+                    t.groups.push(index);
+                }
             }
         }
         let parent = t.stack.last().copied();
@@ -396,6 +515,9 @@ fn pop_to(index: usize) {
         while let Some(top) = t.stack.pop() {
             if t.opened.last() == Some(&top) {
                 t.opened.pop();
+            }
+            if t.groups.last() == Some(&top) {
+                t.groups.pop();
             }
             if top == index {
                 break;

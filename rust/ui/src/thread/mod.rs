@@ -325,6 +325,16 @@ impl ThreadView {
         self.set_entries(entries, cx);
     }
 
+    /// Whether it's loaded and has nothing to show (Thread.tsx's `empty`: the task view shows its notice).
+    pub fn is_empty(&self) -> bool {
+        self.thread.snap.is_some()
+            && self.thread.failed.is_none()
+            && self.model.items.is_empty()
+            && !self.running()
+            && !self.more()
+            && self.preview.is_none()
+    }
+
     /// Whether there's more of the thread before what's loaded.
     fn more(&self) -> bool {
         self.thread
@@ -605,6 +615,14 @@ impl ThreadView {
             return body;
         }
         let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
+        // The mirror: each row a child of the column (`div.mx-auto`), which the loader above isn't in.
+        let body = body
+            .a11y(
+                Node::new(Role::Generic)
+                    .key(format!("row:{}", entry.key()))
+                    .within(column_node()),
+            )
+            .into_any_element();
         column(
             body,
             if first_in_column { 24. } else { 16. } + fix,
@@ -683,10 +701,22 @@ impl ThreadView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.sub_scroll)
-                    .child(column(self.render_subagent_own(&sub, window, cx), 24., 24.)),
+                    .child(column(self.render_subagent_own(&sub, window, cx), 24., 24.))
+                    .a11y(
+                        huntaway_a11y::handle_scroller(&self.sub_scroll)
+                            .key("scroller")
+                            .attr("data-autoscroll", ""),
+                    ),
             )
             .into_any_element()
     }
+}
+
+/// The mirror's thread column round the rows (Thread.tsx's list), as the checks find it.
+fn column_node() -> Node {
+    Node::new(Role::Generic)
+        .key("column")
+        .attr("class", "mx-auto w-full max-w-3xl space-y-4 px-5 py-6")
 }
 
 /// A row in the thread's column: centred, at most 768px wide with 20px each side, `top` above it (24px for the first,
@@ -730,8 +760,18 @@ impl Render for ThreadView {
             // Once its rows are laid out and painted.
             window.on_next_frame(move |_, _| drawn());
         }
+        // Thread.tsx's `data-thread`: `items` once it's loaded, `notice` when it can't be.
+        let mut node = Node::new(Role::Generic).key("thread");
+        if self.thread.failed.is_some() {
+            node = node.attr("data-thread", "notice");
+        } else if self.thread.snap.is_some() {
+            node = node.attr("data-thread", "items");
+        }
         if let Some(id) = self.viewing.clone() {
-            return root.child(self.render_subagent_thread(&id, window, cx));
+            return root
+                .child(self.render_subagent_thread(&id, window, cx))
+                .a11y(node)
+                .into_any_element();
         }
         if !self.settling {
             self.settling = true;
@@ -769,11 +809,21 @@ impl Render for ThreadView {
                     .flex()
                     .child(
                         list(
-                            state,
+                            state.clone(),
                             cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
                         )
                         .flex_1()
-                        .h_full(),
+                        .h_full()
+                        .a11y(
+                            huntaway_a11y::list_scroller(&state, {
+                                let this = cx.entity().downgrade();
+                                move |_, cx| {
+                                    let _ = this.update(cx, |v, cx| v.near_top(cx));
+                                }
+                            })
+                            .key("scroller")
+                            .attr("data-autoscroll", ""),
+                        ),
                     )
                     .when_some(thumb, |d, (top, height)| {
                         d.child(
@@ -796,8 +846,11 @@ impl Render for ThreadView {
                     }),
             ),
         )
+        .a11y(node)
+        .into_any_element()
     }
 }
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+use huntaway_a11y::{A11yExt as _, Node, Role};

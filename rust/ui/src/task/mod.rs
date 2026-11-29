@@ -85,8 +85,8 @@ pub fn thread_view(
             ),
         ]
     };
-    // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
-    let thread = (task.running || task.session_id.is_some()).then(|| {
+    // The task's thread (G3.2); while it has nothing to show (never started), the notice, as Thread.tsx's `empty`.
+    let thread = Some({
         let client = client.clone();
         let id = task.id.clone();
         cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
@@ -100,12 +100,17 @@ pub fn thread_view(
             cx,
         )
     });
-    cx.new(|_| slots::ThreadPlaceholder {
-        notice,
-        composer,
-        thread,
-        summaries,
-        reviews: false,
+    cx.new(|cx| {
+        if let Some(thread) = &thread {
+            cx.observe(thread, |_, _, cx| cx.notify()).detach();
+        }
+        slots::ThreadPlaceholder {
+            notice,
+            composer,
+            thread,
+            summaries,
+            reviews: false,
+        }
     })
     .into()
 }
