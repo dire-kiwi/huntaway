@@ -1,0 +1,2 @@
+{"type":"result","subtype":"success","is_error":false,"result":"Fake title","session_id":"<uuid>","total_cost_usd":0.0002,"modelUsage":{"claude-haiku-fake":{"inputTokens":2,"outputTokens":5,"cacheReadInputTokens":0,"cacheCreationInputTokens":600,"costUSD":0.0002}}}
+exit 0 null

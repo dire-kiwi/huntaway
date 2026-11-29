@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"sess-1","model":"fake","cwd":"/","tools":[]}
+{"type":"assistant","session_id":"sess-1","uuid":"<uuid>","parent_tool_use_id":null,"message":{"id":"msg_<hex>","role":"assistant","model":"fake","content":[{"type":"text","text":"custom"}],"usage":{"input_tokens":1,"output_tokens":1}}}
+{"type":"result","subtype":"error_max_turns","is_error":true,"result":"custom","session_id":"sess-1","duration_ms":1,"num_turns":1,"total_cost_usd":0.25,"modelUsage":{"fake":{"inputTokens":1,"outputTokens":1,"costUSD":0.25}}}
+exit 3 null

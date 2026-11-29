@@ -2888,6 +2888,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-runs"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-store",
+ "libc",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-server"
 version = "0.1.0"
 dependencies = [

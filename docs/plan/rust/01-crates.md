@@ -33,7 +33,7 @@ rust/
   server/        huntaway-server         bin huntaway-rs: board, lifecycle, rpc, http, the CLI, the composition root
   hooks/         huntaway-hooks          bins approval-hook, gh-hook, gh-run: huntaway-shared and std only
   speech-worker/ huntaway-speech-worker  bin: transcribe.cpp in a process of its own, as speech-worker.ts is
-  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bins fake-claude, fake-gh (R9.5)
+  testing/       huntaway-testing        packages/testing: TestBoard, builders, fakes; bin fake-gh (R9.5; fake-claude is huntaway-runs' since R3.1)
   client/        huntaway-client         packages/client and apps/web/src/state: sessions, the board, threads, queries and mutations
   widgets/       huntaway-widgets        the UI's primitives: theme, fonts, icons, controls, menus, dialogs, lists
   markdown/      huntaway-markdown       Markdown as the thread draws it, highlighted code (irosashi), selection
@@ -177,6 +177,49 @@ the areas as those are ported. What a fresh Rust host doesn't write yet: setting
   model). Wire: the `speech.*` cases of `tests/parity/wire-cases.json` (status, the refusals, every `transcribe`
   refusal with no model).
 
+#### As built in R3.1: the run folder and the shim (`huntaway-runs`)
+
+`rust/runs` has `runs/`'s bottom half, each service a struct the composition root builds once and shares by `Arc`:
+
+- **`dir::RunDir`** (`RunDir.ts`): the `runs/` folder, this boot's id (read once), `list`, `remove`, `write_header`,
+  `rebooted`, `prepare`. A folder's files are `huntaway_store::datadir::run::RunFolder`'s, byte for byte the
+  TypeScript's (`read_output`, `append_input`, `exit`, `pids`, markers, the `background*` files…).
+- **`repo::RunRepo`** (`RunRepo.ts`) over `Db`: each method a transaction or a read. The statements are
+  `huntaway_store::rows::run` (`RunRow`, which is `Run`: every column but `usage_*`; `RunColumns` for the progress
+  columns, `Some(None)` writing NULL), so a line handler calls them on its own `Tx` with the offset (`save_offset`).
+- **`shim::Shim`** (`Shim.ts`): `binary` (`--shim-bin`, else the newer of the checkout's `target/{release,debug}`, else
+  beside `HUNTAWAY_EXE`), `spawn` (the TypeScript's checks and texts; the agent's environment is the server's less
+  `ServerConfig::agent_env()`'s, plus the spec's pairs; the shim's first process is waited for, never signalled; up to 5 s
+  for `pid` or `exit`), `kill`, `kill_agent_only`, `vanished`, `stop_orphan`/`watch_orphan`, `reap`/`watch_reap`,
+  `resume_marked`. The SIGKILLs and watches that outlive a call are tasks in the service's `JoinSet`, aborted when it
+  goes; `settled()` waits for them (tests). Time is `tokio::time`, so the paused clock drives the graces.
+- **`output::RunOutput`**: a trait (`handle(run, line, end)`, optional `handle_chunk`, `released`), the drivers' line
+  handlers' (R3.2); `LogOutput` is `layerLog`.
+- **`follower::RunFollower`** (`RunFollower.ts`): one tokio task per run, keyed by id; following again replaces (the
+  old task's future dropped). The loop is the TypeScript's (200 ms polls, the shim checked every 10th idle pass, the
+  vanished shim's `exit` written, `FOLDER_REMOVED`, `SHIM_VANISHED`). `released` runs from a drop guard, so a stop calls
+  it too. **Decided**: the task leaves the map before it offers `RunExited`, so `is_following` is false once the exit
+  can be taken (the TypeScript's `FiberMap` removes the fiber just after).
+- **`recovery::Recovery`**: `Runs.reattach`'s run half: `resume_marked` for every folder, then each run that hadn't
+  exited `adopt`ed (a newer format or never started: reaped, `RunExited` with the TypeScript's texts; else set `running`
+  and followed from its offset). `adopt` doesn't follow, so R3.4 can put `AgentRequests.resume` before following.
+  Left for R3.4/R3.5: the task's `steerable`, `RunInput.rearm`, `BackgroundWork.keepKilled` for a given-up run, and the
+  tasks `idle_running` finds (Needs attention, "Interrupted by server restart").
+- **`fake-claude`** (`src/bin/fake-claude.rs`): packages/testing's `fake-claude.ts` in Rust, every knob and marker but
+  `fake-quiz` (learning's, which comes with it). `tests/fake_claude.rs` holds it to what the TypeScript fake prints for
+  21 scenarios (`tests/fixtures/fake-claude`, recorded by `rust/runs/scripts/record-fake-claude.mjs`). A
+  `fake-dev-server` shell is `fake-claude __fake_dev_server` (a listener), not Node.
+
+Checked: the cases of `RunDir.test.ts`, `RunRepo.test.ts`, `RunFollower.test.ts` and `Shim.test.ts`; a run on the
+workspace's `ia-shim` and `fake-claude` followed across a restart of the services; a TypeScript test server's finished run
+folder and row (`tests/fixtures/ts-finished-run`) read, written back byte for byte, and followed. By hand with
+`examples/run-swap.rs` on a stopped `--seed --fake-claude` test server: Rust re-attached a run the TypeScript server
+left going, interrupted it through the shim the TypeScript started, and saw its exit, and the TypeScript server, started
+again, resumed at the offset Rust saved and ended it; and the other way, a run Rust started (its folder, its row, the
+Rust fake-claude) was adopted by the TypeScript server, which took its session id, stopped it, and ended it "Stopped by
+user". The tests find `ia-shim` at `target/debug/ia-shim`, else build it into `target/runs-tests-shim` (the outer
+cargo may hold `target/`'s lock).
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -277,7 +320,7 @@ The migrations folder (21 files, 1,260 lines, about 63 `CREATE TABLE`s) goes to 
 | `packages/shared` | 2,119 | `huntaway-shared` | Approval-rule matching, the shell reader, gh's argument rules, `browserUrl`, `frameCsp`, `htmlRender`, keys. Used by the hooks, the server and the UI |
 | `packages/a2ui` | 3,437 | `huntaway-a2ui` | The macros and builder (ported from A2UI's Python SDK to TypeScript, now to Rust), the catalogs, `a2ui_check`'s rules. The React renderer (`@a2ui/react`) is replaced by views in `huntaway-ui` |
 | `packages/client` | 3,027 | `huntaway-client` | With `apps/web/src/state` (975) |
-| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-claude` and `fake-gh` |
+| `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-gh`. `fake-claude` has a Rust twin in `huntaway-runs` (R3.1), held to the TypeScript one's output |
 | `packages/plugin` | 606 | — | A plugin is TypeScript on Effect; see the plugin host |
 | `rust/shim` | 135 | `ia-shim` | Unchanged |
 
