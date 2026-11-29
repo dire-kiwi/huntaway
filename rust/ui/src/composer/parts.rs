@@ -734,11 +734,25 @@ pub fn mode_select(
         .child(icon(i, 12., color))
         .child(sized_text(window, info.label, theme::SANS, 11.5, FontWeight::NORMAL))
         .child(icon(Icon::ChevronDown, 11., theme::faint()))
+        // Escape closes its menu, and only that (not a subagent's thread, nor the task).
+        .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| {
+            if e.keystroke.key == "escape" && this.mode_open {
+                this.mode_open = false;
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
         .on_click(cx.listener(|this, _, window, cx| {
             window.focus(&this.mode_focus, cx);
             this.mode_open = !this.mode_open;
             cx.notify();
-        }));
+        }))
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(format!(
+                "Permission mode: {} (Shift+Tab in the message box to cycle; Escape, Shift+Tab to leave the box)",
+                info.description
+            )),
+        );
     let menu = c
         .mode_button
         .get()
@@ -785,6 +799,7 @@ pub fn mode_select(
                         d.child(div().mt(px(2.)).child(icon(Icon::Check, 13., theme::accent())))
                     })
                     .on_click(cx.listener(move |this, _, _, cx| this.set_mode(Some(mode), cx)))
+                    .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button))
             });
             let overridden = control.overridden;
             let reset = div()
@@ -801,11 +816,11 @@ pub fn mode_select(
                 .py(px(6.))
                 .text_px(11.5)
                 .text_color(if overridden { theme::muted() } else { theme::faint() })
-                .child(if overridden {
+                .child(huntaway_a11y::text(if overridden {
                     format!("Reset to {} ({inherited})", control.source)
                 } else {
                     format!("Using {} ({inherited})", control.source)
-                })
+                }))
                 .when(overridden, |d| {
                     d.cursor_pointer()
                         .hover(|s| s.bg(white(0.05)))
@@ -837,7 +852,12 @@ pub fn mode_select(
                             .text_color(theme::faint())
                             .child(huntaway_a11y::text("Changes apply from the next message. Bypass and Don't ask also settle prompts in the current run.")),
                     )
-                });
+                })
+                // `absolute bottom-full … shadow-xl`, as a check finds the open menu.
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("class", "absolute bottom-full left-0 z-20 mb-1.5 w-80 rounded-lg shadow-xl"),
+                );
             float(target, Anchor::TopLeft, Anchor::BottomLeft, (0., -6.), 8., 2, panel)
         });
     div()
