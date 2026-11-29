@@ -310,7 +310,10 @@ impl Render for TaskPanel {
                         // After what the click does (a card's click opens its task as the mouse comes up).
                         cx.defer(move |cx| {
                             let me = this.read(cx);
-                            if me.href() == from && !me.keeps(cx) {
+                            if me.href() == from
+                                && !me.keeps(cx)
+                                && !huntaway_widgets::modal::any_open()
+                            {
                                 me.close(false);
                             }
                         });

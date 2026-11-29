@@ -145,6 +145,7 @@ impl TaskBoard {
             keys.escape = huntaway_editor::EnterKey::Emit;
             TextInput::new(window, cx)
                 .with_placeholder("Search tasks")
+                .with_label("Search tasks")
                 .with_style(InputStyle::search())
                 .with_keys(keys)
         });

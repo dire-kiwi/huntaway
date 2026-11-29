@@ -1117,13 +1117,7 @@ fn open_link(target: &LinkTarget, cx: &mut App) {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // `data-thread` as Thread.tsx's root has it once the thread is loaded.
-        let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
-        if self.thread.snap.is_some() {
-            node = node.attr("data-thread", "items");
-        }
         let root = huntaway_widgets::text::page(div())
-            .child(huntaway_a11y::open(node))
             .size_full()
             .flex()
             .flex_col()

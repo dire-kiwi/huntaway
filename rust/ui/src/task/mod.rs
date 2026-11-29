@@ -699,10 +699,7 @@ impl Render for TaskView {
             tab,
             workflows,
         };
-        let header = huntaway_a11y::A11yExt::a11y(
-            self.header(&f, window, cx),
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Banner),
-        );
+        let header = self.header(&f, window, cx);
         let body = self.body(&f, window, cx);
         div()
             .relative()
