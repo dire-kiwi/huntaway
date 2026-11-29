@@ -2805,6 +2805,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-assistant"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "futures-util",
+ "getrandom 0.3.4",
+ "huntaway-board",
+ "huntaway-platform",
+ "huntaway-protocol",
+ "huntaway-runs",
+ "huntaway-store",
+ "huntaway-threads",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "huntaway-board"
 version = "0.1.0"
 dependencies = [
@@ -2975,6 +2999,7 @@ dependencies = [
  "futures-util",
  "huntaway-a2ui",
  "huntaway-agents",
+ "huntaway-assistant",
  "huntaway-board",
  "huntaway-flow",
  "huntaway-git",
@@ -3071,6 +3096,7 @@ dependencies = [
  "futures-util",
  "httpdate",
  "huntaway-agents",
+ "huntaway-assistant",
  "huntaway-board",
  "huntaway-flow",
  "huntaway-git",

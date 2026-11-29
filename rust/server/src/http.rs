@@ -1,7 +1,7 @@
 //! The HTTP edge (apps/server/src/Main.ts `RoutesLive`, http/routes.ts; docs/plan/05-protocol.md, Plain HTTP): RPC
 //! over a websocket and over HTTP POST on `/api/rpc`, `GET /api/health`, a JSON 404 for any other `/api` path, the
 //! built UI for everything else; an automation's webhook on `POST /api/hooks/<id>/<token>`; a task's terminal on
-//! `GET /api/terminal/<ticket>`, its browser on `GET /api/browser/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
+//! `GET /api/terminal/<ticket>`, its browser on `GET /api/browser/<ticket>`; a language server on `GET /api/lsp/<ticket>`; CORS open (`HttpRouter.cors({ maxAge: 86400 })`), and a request body over 16 MiB
 //! answered 413.
 
 use std::sync::Arc;
@@ -41,6 +41,7 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
         )
         .route("/api/browser/{ticket}", axum::routing::get(browser_socket))
         .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
+        .route("/api/lsp/{ticket}", axum::routing::get(lsp_socket))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -414,4 +415,62 @@ where
     run(from, to).await;
     let _ = writer.await;
     reader.abort();
+}
+
+/// `GET /api/lsp/<ticket>` (apps/server/src/http/lsp.ts; HE-137): a language server as a websocket, opened by a ticket
+/// from `learning.languageServer`. A text frame is one message of the Language Server Protocol, either way. A bad
+/// ticket is answered before the upgrade (403).
+async fn lsp_socket(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path(ticket): axum::extract::Path<String>,
+    request: Request,
+) -> Response {
+    let Some(ticket) = server.learning.servers.redeem(&ticket) else {
+        return json(
+            StatusCode::FORBIDDEN,
+            serde_json::json!({ "error": "no such language server ticket, or it expired" })
+                .to_string(),
+        );
+    };
+    let (mut parts, _) = request.into_parts();
+    match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+        Ok(upgrade) => upgrade
+            .max_message_size(MAX_BODY)
+            .on_upgrade(move |socket| async move {
+                use huntaway_assistant::lsp::{FromClient, ToClient};
+                let (sink, stream) = socket.split();
+                let incoming = Box::pin(
+                    stream
+                        .take_while(|m| {
+                            futures_util::future::ready(
+                                matches!(m, Ok(msg) if !matches!(msg, Message::Close(_))),
+                            )
+                        })
+                        .filter_map(|m| {
+                            futures_util::future::ready(match m {
+                                Ok(Message::Text(t)) => {
+                                    Some(FromClient::Text(t.as_str().to_owned()))
+                                }
+                                Ok(Message::Binary(b)) => Some(FromClient::Binary(b.to_vec())),
+                                _ => None,
+                            })
+                        }),
+                );
+                let outgoing = Box::pin(sink.with(|out: ToClient| {
+                    futures_util::future::ready(Ok::<_, axum::Error>(match out {
+                        ToClient::Text(t) => Message::Text(t.into()),
+                        ToClient::Close(code, reason) => Message::Close(Some(CloseFrame {
+                            code,
+                            reason: reason.into(),
+                        })),
+                    }))
+                }));
+                server
+                    .learning
+                    .servers
+                    .serve(ticket, incoming, outgoing)
+                    .await;
+            }),
+        Err(rejection) => rejection.into_response(),
+    }
 }

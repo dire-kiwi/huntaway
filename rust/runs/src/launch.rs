@@ -5,7 +5,7 @@
 //! Claude runs only: a thread whose config is Codex's or an ACP agent's is refused (R6.1, R6.2). Not ported with it,
 //! each left as the TypeScript is with the area off: the assistant's workspace, memory and routines' reports
 //! (`AssistantLaunch`, 6.7: the assistant works in its profile's scratch folder), a set's lead's followers' worktrees
-//! (HE-118: none are set up or granted), a learning subject's builder (HE-134), telemetry's environment (6.9), the
+//! (HE-118: none are set up or granted), telemetry's environment (6.9), the
 //! project's agent tools (`AgentTools.forRun`, R7.2: none), restacks and relocations settling first (R5.5, 6.11), and
 //! the approval rules (R4.5: [`LaunchRules`], none by default, which is what every thread but the assistant has).
 
@@ -493,6 +493,25 @@ impl LaunchFacts {
         }
     }
 
+    /// HE-134: a learning thread's builder (`TaskRepo.learningBuildModel`): its subject's `build_model`, if it has one.
+    fn builder_of(
+        &self,
+        task: &Task,
+        in_project: bool,
+    ) -> Option<huntaway_agents::claude::launch::Builder> {
+        let learning = task.task_type == Some(TaskType::Learning)
+            && task.learning_subject_id.clone().flatten().is_some();
+        if !learning {
+            return None;
+        }
+        let model = self
+            .db
+            .read(|c| huntaway_store::rows::learning::build_model_of_thread(c, &task.id))
+            .ok()
+            .flatten()?;
+        Some(huntaway_agents::claude::launch::Builder { model, in_project })
+    }
+
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let mut task = self.load(&run.task_id)?;
         let (project, profile, host) = self
@@ -645,7 +664,8 @@ impl LaunchFacts {
             output_style,
             code_mode: Some(host.experiments.iter().any(|e| e == "code_mode")),
             session_code_mode: Some(task.session_id.is_some() && session_code_mode),
-            builder: None,
+            // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
+            builder: self.builder_of(&task, project.is_some()),
             rules: self.rules.for_task(&task),
             tools: RunTools::default(),
             served,
