@@ -802,14 +802,17 @@ the TypeScript's loop line for line over `tokio::select!`; `main` is `huntaway-r
 `huntaway_agents::run_adapter` takes before the server parses its flags, as the hooks are). A run's process structure is
 the TypeScript's (the adapter under ia-shim, its stdout `out.jsonl`, its stdin the prompt then `input.jsonl`), so either
 host follows a run the other's adapter writes. The launcher is `HUNTAWAY_EXE`, else the server's own binary: the Rust
-host runs Codex without the TypeScript launcher (the TypeScript refuses then). Not ported: `CodexQueries.title`
-(`TitleModel` isn't on the Rust host) and telemetry's `config_overrides` (6.9, none).
+host runs Codex without the TypeScript launcher (the TypeScript refuses then). `CodexQueries::title` (a reply from the
+config's cheapest model in an ephemeral thread with no tools, 60 s) is a Codex config's task titles
+(`ClaudeTitleModel::with_codex`) and the turn that starts its usage window (`UsageWindow::set_codex`). Not ported:
+telemetry's `config_overrides` (6.9, none).
 
 **`huntaway_runs::codex`**: `CodexOutput` (runs/codex/output.ts: a line decoded, translated with the thread's state and
 written with what it tells the run in one transaction with the offset; requests to `AgentRequests::handle_codex`, a
 resolution to `cancel` as `codex:<id>`; after the commit the reply being written, a config's rate limits and a
-usage-limit refusal on `Usages`, the turn hooks and the end of a turn closing the input, through `CodexHooks`, which
-`RunHooks` implements) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
+usage-limit refusal on `Usages`, and through `CodexHooks`, which `RunHooks` implements, the context meter
+(`ContextMeter::on_codex_usage`, a compaction, a turn's record), the turn hooks and the end of a turn closing the
+input) and `AgentOutput`, the follower's handler for every agent: a run whose folder has `codex.json`
 or `acp.json` goes to `CodexOutput`, the others to `ClaudeOutput`. `AgentRequests` has `register_codex(CodexKind, …)`,
 `handle_codex` and `respond_codex`; `permissions::codex::{CodexPrompts, codex_answer}` ask Codex's approvals and
 questions through `Permissions::on_codex` and answer them as Codex takes them (`RunLink::respond_codex`, and `is_acp`
@@ -821,8 +824,8 @@ session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and r
 `board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
 turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
 config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
-through `CodexQueries`. Not here, with their areas: the context meter (R3.6) and the wait a turn's or a subagent's end
-settles (`RunWaits`, R4.4).
+through `CodexQueries`. Not here: the wait a turn's or a subagent's end settles (`RunWaits`' run side, which the
+Claude path doesn't call either).
 
 Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
 sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
@@ -834,7 +837,7 @@ cases in-process against the old test's fake app-server and packages/testing's f
 `rust/runs/tests/codex_output.rs`: output.test.ts's cases on the board's services. On both hosts:
 `tests/parity/runs-flow.sh codex` (the flow of runs-flow.mjs with the fake codex: a run from its start to its end,
 resumed, `/new`, steered, queued and stopped, moved to In progress, an approval allowed and one denied, a board tool
-called as a dynamic tool) gives the same tasks and threads but the TypeScript's context meter; `tests/parity/runs-swap.sh
+called as a dynamic tool) gives the same tasks and threads, their context included; `tests/parity/runs-swap.sh
 --agent codex` the same all four ways; `wire-cases-models.json` (with `tests/parity/models-setup.sh`) 21 the same.
 
 #### As built in R6.2: ACP agents

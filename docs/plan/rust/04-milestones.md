@@ -264,11 +264,11 @@ R6.1 and R6.2 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r61-c
 either host's), `huntaway_runs::codex` (the line handler both agents' runs go to), the launch by the config's agent, the
 Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own calls recorded and made again
 (record-codex.mjs, record-acp.mjs), the adapters against the fakes, and on both hosts `tests/parity/runs-flow.sh codex`
-and `acp` (the same tasks and threads but the TypeScript's context meter, R3.6), `runs-swap.sh --agent codex` (the
-same all four ways) and `wire-cases-models.json` (21 the same). Not done: the e2e files themselves (`codex.test.ts`,
-`acp.test.ts` in `e2e-rust`, which come with R9's pairing); what R3.6 and R4.4 bring (the context meter's Codex
-usage and compactions, a subagent's end on the wait); `CodexQueries.title`; a Codex run's skills in the composer
-(R7.2).
+and `acp` (the same tasks and threads, their context included), `runs-swap.sh --agent codex` (the same all four ways)
+and `wire-cases-models.json` (21 the same). After R3.6 came: the context meter takes a Codex run's token usage,
+compactions and turns, and `CodexQueries::title` writes a Codex config's titles and starts its usage window. Not done:
+the e2e files themselves (`codex.test.ts`, `acp.test.ts` in `e2e-rust`, which come with R9's pairing); the wait a
+subagent's end settles (`RunWaits`' run side, R4.4); a Codex run's skills in the composer (R7.2).
 
 ## R7: the rest of one host
 
