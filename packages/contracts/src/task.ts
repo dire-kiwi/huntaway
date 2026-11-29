@@ -22,7 +22,7 @@ export type TaskKind = typeof TaskKind.Type
 
 /**
  * What a thread is, if not a code task or a review. Of a task: `scratch`, `assistant`, `routine`, `pens`, `pen`, `stack`
- * (HE-105: a stack's own thread, under its bottom task), `learning` (HE-127: a learning subject's thread, in its project).
+ * (HE-105: a stack's own thread, under its bottom task), `learning` (HE-127: a learning subject's thread, in its project if it has one).
  * Of a review thread: `summary` or `workflow`. See `threadKindOf`.
  */
 export const TaskType = Schema.Literals(["scratch", "assistant", "routine", "pens", "pen", "stack", "learning", "summary", "workflow"])
