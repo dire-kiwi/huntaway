@@ -326,9 +326,16 @@ impl Prompts {
                 Kind::Pen { pen } => Self::pen_of(c, task, pen.as_deref())?,
                 _ => String::new(),
             };
-            Ok((project, profile, parent, target, group, profiles, a2ui, pen))
+            // HE-134: a learning thread on Claude Code has its subject's builder (the launch gives it the subagent).
+            let builder = match kind {
+                Kind::Learning { .. } if !run.codex => {
+                    huntaway_store::rows::learning::build_model_of_thread(c, &task.id)?
+                }
+                _ => None,
+            };
+            Ok((project, profile, parent, target, group, profiles, a2ui, pen, builder))
         })?;
-        let (project, profile, parent, target, group, profiles, a2ui, pen) = facts;
+        let (project, profile, parent, target, group, profiles, a2ui, pen, builder) = facts;
         let github = match (&task.kind, &project, &task.branch, &self.base) {
             (TaskKind::Task, Some(p), Some(_), Some(base)) => {
                 let base_branch = task
@@ -382,7 +389,7 @@ impl Prompts {
             pen,
             stack_brief: String::new(),
             stack_level: None,
-            builder: None,
+            builder,
             set: None,
             github,
             // The board serves gh (4.4), and docs when the docs plugin runs (HE-42); no project's own tools (R7.2).

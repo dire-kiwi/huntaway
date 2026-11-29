@@ -47,6 +47,8 @@ pub mod checkpoints;
 pub mod git;
 pub mod host;
 pub mod hub;
+pub mod learning;
+pub mod learning_guide;
 pub mod pens;
 pub mod permissions;
 pub mod plugins;
@@ -106,6 +108,8 @@ pub fn registry() -> Registry {
     permissions::register(&mut r);
     approval_rules::register(&mut r);
     analytics::register(&mut r);
+    learning::register(&mut r);
+    learning_guide::register(&mut r);
     r
 }
 
@@ -134,6 +138,8 @@ pub struct Server {
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
     pub questions: Arc<huntaway_runs::permissions::questions::Questions>,
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
+    /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
+    pub learning: Arc<huntaway_assistant::learning::Learning>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -367,7 +373,13 @@ impl Server {
             db.clone(),
             threads.clone(),
         ));
+        let learning = Arc::new(huntaway_assistant::learning::Learning::new(
+            areas.clone(),
+            threads.clone(),
+            Arc::new(huntaway_assistant::lsp::LanguageServers::new(config.agent_env())),
+        ));
         Server {
+            learning,
             permissions,
             questions,
             approval_rules,

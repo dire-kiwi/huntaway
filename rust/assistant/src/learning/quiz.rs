@@ -1115,6 +1115,30 @@ impl Learning {
     }
 }
 
+/// The learning area as the questions' quiz answerer (`Questions.onQuizAnswer`).
+pub struct QuizAnswers(pub std::sync::Arc<Learning>);
+
+impl huntaway_runs::permissions::questions::QuizAnswerer for QuizAnswers {
+    fn answered(
+        &self,
+        _task: &str,
+        request: &QuestionRequest,
+        choices: &[String],
+        text: Option<&str>,
+    ) -> (String, Box<dyn FnOnce() + Send>) {
+        let (message, record) = self.0.answered(request, choices, text);
+        let learning = self.0.clone();
+        (
+            message,
+            Box::new(move || {
+                if let Some(r) = record {
+                    learning.record(&r);
+                }
+            }),
+        )
+    }
+}
+
 /// What an answer on a card records once its message is sent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recorded {

@@ -352,6 +352,14 @@ impl RunsArea {
         });
         server.permissions.register(link.clone());
         server.questions.register(link.clone());
+        // R7.6: learning threads are started and sent their guides' questions through the runs, and their quiz cards
+        // are answered by the learning area (`Questions.onQuizAnswer`).
+        server.learning.set_runs(runs.clone());
+        server
+            .questions
+            .on_quiz_answer(Arc::new(huntaway_assistant::learning::quiz::QuizAnswers(
+                server.learning.clone(),
+            )));
         let user_messages = UserMessages {
             link,
             questions: server.questions.clone(),
