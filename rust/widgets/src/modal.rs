@@ -14,6 +14,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::controls::{Button, IconButton};
 use crate::text::TextStyles;
 use crate::theme::{self, black, tw};
@@ -135,6 +136,7 @@ impl RenderOnce for Modal {
         let backdrop_close = close;
         let keep = self.keep_on_backdrop;
 
+        let title_id = format!("{}-title", self.id);
         let dialog = div()
             .id("dialog")
             .role(gpui::Role::Dialog)
@@ -173,7 +175,13 @@ impl RenderOnce for Modal {
                     .border_color(theme::line())
                     .px(px(16.))
                     .py(px(12.))
-                    .child(div().text_px(14.).semibold().child(self.title))
+                    .child(
+                        div()
+                            .text_px(14.)
+                            .semibold()
+                            .child(self.title)
+                            .a11y(Node::new(Role::Heading(2)).attr("id", title_id.clone())),
+                    )
                     .child(
                         div().when(narrow, |d| d.mr(px(-4.))).child(
                             IconButton::new("close", Icon::X, 15.)
@@ -202,7 +210,11 @@ impl RenderOnce for Modal {
                     .pb(px(if narrow { 12. } else { 16. }))
                     .child(f)
             }));
-        let dialog = focus::trap(dialog, &focus_handle);
+        let dialog = focus::trap(dialog, &focus_handle).a11y(
+            Node::new(Role::Dialog)
+                .attr("aria-modal", "true")
+                .attr("aria-labelledby", title_id),
+        );
 
         let pressed = state.clone();
         let released = state.clone();
@@ -232,7 +244,8 @@ impl RenderOnce for Modal {
                             backdrop_close(window, cx);
                         }
                     })
-                    .child(dialog),
+                    .child(dialog)
+                    .a11y(Node::new(Role::Generic).attr("data-modal", "")),
             ),
         )
         .priority(10)

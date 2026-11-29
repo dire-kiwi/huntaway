@@ -13,6 +13,7 @@ use gpui::{
     KeyDownEvent, Pixels, Point, Render, SharedString, Task, Window, div, prelude::*, px,
 };
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::popover::{Measured, float, float_at};
 use crate::text::TextStyles;
 use crate::theme::{self, tw, white};
@@ -363,10 +364,20 @@ impl ContextMenu {
                 .on_click(cx.listener(move |this, e: &gpui::ClickEvent, window, cx| {
                     this.pick(level, place, e.is_keyboard(), window, cx)
                 }));
+            let node = if item.items.is_some() {
+                Node::new(Role::MenuItem).expanded(l.open == Some(place))
+            } else {
+                Node::new(Role::MenuItemRadio).checked(item.checked)
+            };
             let el = match &item.items {
-                None => el.child(item.label.clone()),
+                None => el.child(crate::a11y::text(item.label.clone())),
                 Some(_) => el
-                    .child(div().min_w_0().flex_1().child(item.label.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(crate::a11y::text(item.label.clone())),
+                    )
                     .child(div().flex().items_center().h(px(19.)).child(icon(
                         if narrow && l.open == Some(place) {
                             Icon::ChevronDown
@@ -377,7 +388,7 @@ impl ContextMenu {
                         theme::faint(),
                     ))),
             };
-            out.push(el.into_any_element());
+            out.push(el.a11y(node).into_any_element());
             // A submenu under its item, in place, in the narrow layout.
             if narrow && l.open == Some(place) && level + 1 < self.levels.len() {
                 out.push(
@@ -414,7 +425,7 @@ impl Render for ContextMenu {
                 .text_px(11.5)
                 .leading(1.5)
                 .text_color(theme::faint())
-                .child(t)
+                .child(crate::a11y::text(t))
         });
         let root = panel(window)
             .id("context-menu")
@@ -468,10 +479,13 @@ impl Render for ContextMenu {
                                 this.pending = None;
                             }
                         }))
-                        .children(self.render_items(level + 1, window, cx)),
+                        .children(self.render_items(level + 1, window, cx))
+                        .a11y(Node::new(Role::Menu)),
                 ));
             }
         }
-        div().child(root).children(subs)
+        div()
+            .child(root.a11y(Node::new(Role::Menu)))
+            .children(subs)
     }
 }

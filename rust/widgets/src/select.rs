@@ -13,6 +13,7 @@ use gpui::{
 };
 use web_time::Instant;
 
+use crate::a11y::{A11yExt as _, Node, Role};
 use crate::popover::{Measured, float, menu_panel};
 use crate::text::TextStyles;
 use crate::theme::{self, white};
@@ -352,6 +353,21 @@ impl RenderOnce for Select {
             }
         };
 
+        let list_id = format!("{}-list", self.id);
+        let mut node = Node::new(Role::ComboBox)
+            .expanded(open)
+            .disabled(self.disabled)
+            .attr("aria-haspopup", "listbox")
+            .attr(
+                "data-value",
+                shown.map(|i| options[i].value.clone()).unwrap_or_default(),
+            );
+        if open {
+            node = node.attr("aria-controls", list_id.clone());
+        }
+        if let Some(l) = &self.aria_label {
+            node = node.name(l.clone());
+        }
         let mut button = div()
             .id(self.id.clone())
             .relative()
@@ -374,7 +390,9 @@ impl RenderOnce for Select {
                     .child(
                         div()
                             .truncate()
-                            .child(shown.map(|i| options[i].label.clone()).unwrap_or_default()),
+                            .child(crate::a11y::text(
+                                shown.map(|i| options[i].label.clone()).unwrap_or_default(),
+                            )),
                     )
                     .children(
                         options
@@ -498,12 +516,20 @@ impl RenderOnce for Select {
                                             d.child(icon(Icon::Check, 14., theme::accent()))
                                         }),
                                 )
-                                .child(o.label.clone())
+                                .child(crate::a11y::text(o.label.clone()))
+                                .a11y({
+                                    let n = Node::new(Role::Option)
+                                        .selected(Some(i) == picked)
+                                        .attr("data-value", o.value.clone())
+                                        .attr("id", format!("{list_id}-{i}"));
+                                    if disabled { n.attr("aria-disabled", "true") } else { n }
+                                })
                         },
-                    )),
+                    ))
+                    .a11y(Node::new(Role::ListBox).attr("id", list_id.clone())),
             )
         });
-        button.children(list)
+        button.children(list).a11y(node)
     }
 }
 
