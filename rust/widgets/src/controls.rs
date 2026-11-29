@@ -498,7 +498,7 @@ pub struct Toggle {
 }
 
 impl Toggle {
-    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl ToggleLabel) -> Self {
+    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl IntoLabel) -> Self {
         Self {
             id: id.into(),
             checked,
@@ -561,48 +561,49 @@ impl RenderOnce for Toggle {
     }
 }
 
-/// A switch's label: words (which are its name in the accessibility mirror too), or an element of the caller's.
-pub trait ToggleLabel {
+/// A label (a switch's, a dialog's title): words, which are a text node of the accessibility mirror's too, or an
+/// element of the caller's.
+pub trait IntoLabel {
     fn into_label(self) -> AnyElement;
 }
 
-impl ToggleLabel for &'static str {
+impl IntoLabel for &'static str {
     fn into_label(self) -> AnyElement {
         huntaway_a11y::text(self).into_any_element()
     }
 }
 
-impl ToggleLabel for String {
+impl IntoLabel for String {
     fn into_label(self) -> AnyElement {
         huntaway_a11y::text(self).into_any_element()
     }
 }
 
-impl ToggleLabel for SharedString {
+impl IntoLabel for SharedString {
     fn into_label(self) -> AnyElement {
         huntaway_a11y::text(self).into_any_element()
     }
 }
 
-impl ToggleLabel for AnyElement {
+impl IntoLabel for AnyElement {
     fn into_label(self) -> AnyElement {
         self
     }
 }
 
-impl ToggleLabel for huntaway_a11y::Semantic {
+impl IntoLabel for huntaway_a11y::Semantic {
     fn into_label(self) -> AnyElement {
         self.into_any_element()
     }
 }
 
-impl ToggleLabel for Div {
+impl IntoLabel for Div {
     fn into_label(self) -> AnyElement {
         self.into_any_element()
     }
 }
 
-impl ToggleLabel for gpui::Stateful<Div> {
+impl IntoLabel for gpui::Stateful<Div> {
     fn into_label(self) -> AnyElement {
         self.into_any_element()
     }

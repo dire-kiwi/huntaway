@@ -344,6 +344,8 @@ pub struct RulesDialog {
     try_tool: Entity<TextInput>,
     busy: bool,
     error: Option<String>,
+    /// The rules' list, scrolled to a rule as it's added.
+    scroll: gpui::ScrollHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -412,6 +414,7 @@ impl RulesDialog {
             try_tool,
             busy: false,
             error: None,
+            scroll: gpui::ScrollHandle::new(),
             _subs: subs,
         };
         for r in &rules.rules {
@@ -620,6 +623,7 @@ impl Render for RulesDialog {
 
         let mut rows = div()
             .id("rules-list")
+            .track_scroll(&self.scroll)
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -842,6 +846,7 @@ impl Render for RulesDialog {
                                     move |_, window, cx| {
                                         this.update(cx, |d, cx| {
                                             d.push_rule("", RuleDecision::Ask, window, cx);
+                                            d.scroll.scroll_to_bottom();
                                             cx.notify();
                                         })
                                     }

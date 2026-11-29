@@ -11,8 +11,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Hsla, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
 use huntaway_client::board::HostItem;
@@ -149,9 +149,8 @@ pub struct MemoryView {
     restore_error: Option<String>,
     importing: Option<Entity<ImportDialog>>,
     on_show_thread: super::ShowThread,
-    /// The tab's own keyboard, taken while nothing else has it, so Ctrl+S saves wherever the focus is (React's
-    /// window listener).
-    focus: gpui::FocusHandle,
+    /// Ctrl+S wherever the focus is (React's window listener), while the tab shows.
+    _keys: Subscription,
 }
 
 impl MemoryView {
@@ -161,8 +160,19 @@ impl MemoryView {
         on_show_thread: super::ShowThread,
         cx: &mut Context<Self>,
     ) -> Self {
+        let me = cx.entity().downgrade();
+        let keys = cx.intercept_keystrokes(move |e, _, cx| {
+            let k = &e.keystroke;
+            if (k.modifiers.control || k.modifiers.platform) && k.key == "s" {
+                let _ = me.update(cx, |v, cx| {
+                    if v.viewing.is_none() && v.importing.is_none() {
+                        v.save_now(false, cx);
+                    }
+                });
+            }
+        });
         Self {
-            focus: cx.focus_handle(),
+            _keys: keys,
             reads: Reads::new(client.clone()),
             client,
             host: task.host_id.to_string(),
@@ -442,14 +452,6 @@ impl MemoryView {
             if exists { read_value } else { None },
             cx,
         );
-    }
-
-    fn on_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let m = &e.keystroke.modifiers;
-        if (m.control || m.platform) && e.keystroke.key == "s" && self.viewing.is_none() {
-            cx.stop_propagation();
-            self.save_now(false, cx);
-        }
     }
 
     fn restore(&mut self, commit: &MemoryCommit, dirty: bool, cx: &mut Context<Self>) {
@@ -1228,16 +1230,11 @@ impl Render for MemoryView {
         let sidebar = self.sidebar(&o, &files, cx);
         let editor = self.file_editor(&o, file.as_ref(), window, cx);
         self.reads.end();
-        if window.focused(cx).is_none() && self.importing.is_none() {
-            self.focus.focus(window, cx);
-        }
         div()
             .id("memory")
-            .track_focus(&self.focus)
             .flex()
             .size_full()
             .min_h_0()
-            .on_key_down(cx.listener(Self::on_key))
             .child(sidebar)
             .child(
                 div()
