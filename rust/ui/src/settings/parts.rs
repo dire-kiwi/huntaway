@@ -43,6 +43,19 @@ pub struct Local {
     pub typing_model: bool,
     /// A host's terminal tools as edited, before they're saved: (id, name, command).
     pub terminal_draft: Option<Vec<(String, String, String)>>,
+    /// A linked host's server (RemoteServer): the boot a restart started from, by host; the hosts downloading a
+    /// release; the last status read of each.
+    pub remote_watching: std::collections::HashMap<String, String>,
+    pub remote_downloading: std::collections::HashSet<String>,
+    pub remote_last: std::collections::HashMap<String, serde_json::Value>,
+    /// Releases: which of Check now and the prereleases switch ran last (its failure shows), by host; the switch's
+    /// value until the host's status has it.
+    pub release_last: std::collections::HashMap<String, &'static str>,
+    pub prereleases: std::collections::HashMap<String, bool>,
+    /// The desktop app's own update: its progress and failure, and the command just copied.
+    pub shell_progress: std::collections::HashMap<String, serde_json::Value>,
+    pub shell_error: std::collections::HashMap<String, String>,
+    pub copied: Option<String>,
     /// Each host's Update (hosts/hostUpdate.ts), by host id, for as long as the page is open.
     pub host_updates: std::collections::HashMap<String, super::host_update::UpdateState>,
     /// Skills and MCP: the host whose tools are shown, once settled.

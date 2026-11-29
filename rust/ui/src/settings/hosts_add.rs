@@ -70,7 +70,7 @@ fn copy_line(id: &str, value: String, secret: bool, shown: bool, on_reveal: impl
                 .small()
                 .icon(Icon::Copy, 12.)
                 .label("Copy")
-                .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.clone()))),
+                .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &value)),
         )
 }
 

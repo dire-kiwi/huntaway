@@ -46,6 +46,8 @@ pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profiles;
+mod releases;
+pub use releases::{ShellUpdater, set_shell_updater};
 mod project;
 mod project_tools;
 mod server;
@@ -224,6 +226,8 @@ pub enum Dialog {
     Join(Entity<hosts_add::JoinForm>),
     /// Copy login (hosts/CopyLoginModal.tsx).
     CopyLogin(Entity<copy_login::CopyLoginForm>),
+    /// Rebuild & restart, Update, Roll back (server/RestartModal.tsx).
+    Restart(Entity<crate::restart::RestartDialog>),
 }
 
 /// The settings page (Settings.tsx), a host's page (HostPage.tsx) or a project's settings (ProjectSettings.tsx).
@@ -733,6 +737,25 @@ impl SettingsPage {
     }
 }
 
+/// The release Update restarts onto (for the restart dialog and the sidebar).
+pub fn server_staged_release(status: &Value) -> Option<String> {
+    server::staged_release(status)
+}
+
+/// A paragraph of runs, `true` ones in the mono and the text colour, as the page's `<span className="font-mono">`s.
+pub fn rich_para(parts: &[(bool, &str)]) -> AnyElement {
+    let mut r = parts::Rich::new();
+    for (code, t) in parts {
+        r = if *code { r.mono(t, theme::fg()) } else { r.sans(t, theme::muted()) };
+    }
+    r.para(13., 19.5).into_any_element()
+}
+
+/// A line of red text for an error (`text-xs text-red-400`).
+pub fn error_text_line(text: String) -> gpui::Div {
+    parts::error_line(text)
+}
+
 /// A page's header bar (`h-12 border-b px-5`), with the narrow layout's menu button first.
 pub fn header(window: &Window, title: impl IntoElement) -> gpui::Div {
     let narrow = huntaway_widgets::narrow(window);
@@ -789,6 +812,7 @@ impl Render for SettingsPage {
             Some(Dialog::AddHost(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::Join(e)) => Some(e.clone().into_any_element()),
             Some(Dialog::CopyLogin(e)) => Some(e.clone().into_any_element()),
+            Some(Dialog::Restart(e)) => Some(e.clone().into_any_element()),
             None => None,
         };
         div()

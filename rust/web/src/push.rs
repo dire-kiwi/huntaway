@@ -487,3 +487,49 @@ pub fn start(router: &Router) {
     let _ = container.add_event_listener_with_callback("message", message.as_ref().unchecked_ref());
     message.forget();
 }
+
+/// The desktop app's own update (Releases.tsx's `shellUpdater`): its preload's `shellUpdateKind` and `updateShell`.
+pub struct DesktopShell;
+
+impl huntaway_ui::settings::ShellUpdater for DesktopShell {
+    fn kind(&self) -> Option<String> {
+        let w = window()?;
+        let bridge = Reflect::get(&w, &"huntawayDesktop".into()).ok().filter(|b| b.is_object())?;
+        let f = Reflect::get(&bridge, &"shellUpdateKind".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
+        f.call0(&bridge)
+            .ok()?
+            .as_string()
+            .filter(|k| k == "appimage" || k == "pacman")
+    }
+
+    fn update(&self, on_progress: Rc<dyn Fn(serde_json::Value)>) -> LocalBoxFuture<'static, Result<(), String>> {
+        async move {
+            let w = window().ok_or("no window")?;
+            let bridge = Reflect::get(&w, &"huntawayDesktop".into()).map_err(error_text)?;
+            let f = Reflect::get(&bridge, &"updateShell".into())
+                .map_err(error_text)?
+                .dyn_into::<js_sys::Function>()
+                .map_err(|_| "This app can't update itself.".to_string())?;
+            let progress = Closure::<dyn FnMut(JsValue)>::new(move |p: JsValue| {
+                let v = js_sys::JSON::stringify(&p)
+                    .ok()
+                    .and_then(|s| s.as_string())
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                on_progress(v);
+            });
+            let promise = f.call1(&bridge, progress.as_ref()).map_err(error_text)?;
+            progress.forget();
+            JsFuture::from(js_sys::Promise::resolve(&promise))
+                .await
+                .map(|_| ())
+                .map_err(|e| {
+                    Reflect::get(&e, &"message".into())
+                        .ok()
+                        .and_then(|m| m.as_string())
+                        .unwrap_or_else(|| error_text(e))
+                })
+        }
+        .boxed_local()
+    }
+}

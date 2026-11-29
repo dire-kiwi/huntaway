@@ -45,7 +45,9 @@ pub mod parts;
 pub mod pens;
 pub mod plugins;
 pub mod notifier;
+pub mod clipboard;
 pub mod push;
+pub mod restart;
 // G3.5: a task's review, summaries, rewinding and context.
 pub mod review;
 pub mod sets;

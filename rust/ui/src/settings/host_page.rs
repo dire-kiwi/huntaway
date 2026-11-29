@@ -294,6 +294,8 @@ impl SettingsPage {
             }
             if host.local {
                 sections.push(self.render_server(&board, true, window, cx));
+            } else {
+                sections.push(self.remote_server(&host.id, window, cx));
             }
             // G5.5: the host's Spaces (HostSpaces.tsx), last.
             sections.extend(self.host_spaces(&host, window, cx));

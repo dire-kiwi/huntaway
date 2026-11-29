@@ -130,6 +130,28 @@ pub fn running_server(status: &Value, info: Option<&Value>) -> Vec<AnyElement> {
                 .into_any_element(),
         );
     }
+    // The desktop app that started it (`installName`).
+    if release["shell"].is_object() {
+        let shell = &release["shell"];
+        let kind = match shell["install"].as_str() {
+            Some("pacman") => "pacman package",
+            Some("appimage") => "AppImage",
+            Some("mac") => "macOS app",
+            _ => "installed by hand",
+        };
+        let name = match shell["path"].as_str() {
+            Some(p) => format!("{kind}, {p}"),
+            None => kind.to_string(),
+        };
+        out.push(
+            div()
+                .child(huntaway_a11y::text(format!(
+                    "Started by the desktop app{} ({name})",
+                    shell["version"].as_str().map(|v| format!(" v{v}")).unwrap_or_default()
+                )))
+                .into_any_element(),
+        );
+    }
     if let Some(i) = info {
         out.push(
             div()
@@ -190,6 +212,14 @@ impl SettingsPage {
             .as_ref()
             .map(|s| s["release"].clone())
             .filter(|r| r.is_object());
+        let this = cx.entity().downgrade();
+        let open = |kind: crate::restart::Kind| {
+            let (this, host, status) = (this.clone(), host.clone(), status.clone());
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                let (Some(host), Some(status)) = (host.clone(), status.clone()) else { return };
+                let _ = this.update(cx, |p, cx| p.open_restart(&host, false, status, kind, cx));
+            }
+        };
         if let Some(staged) = status.as_ref().and_then(staged_release) {
             buttons.push(
                 Button::new("update-release")
@@ -197,6 +227,7 @@ impl SettingsPage {
                     .primary()
                     .icon(Icon::Download, 13.)
                     .label(format!("Update to v{staged}"))
+                    .on_click(open(crate::restart::Kind::Release))
                     .into_any_element(),
             );
         }
@@ -214,6 +245,7 @@ impl SettingsPage {
                     .primary()
                     .icon(Icon::Download, 13.)
                     .label(format!("Update to {}", short(deployed.as_deref())))
+                    .on_click(open(crate::restart::Kind::Update))
                     .into_any_element(),
             );
         }
@@ -230,6 +262,7 @@ impl SettingsPage {
                 } else {
                     "Restart"
                 })
+                .on_click(open(crate::restart::Kind::Restart))
                 .into_any_element(),
         );
         let mut lines: Vec<AnyElement> = Vec::new();
@@ -299,7 +332,16 @@ impl SettingsPage {
                 }
             }
         }
+        let extra: Vec<AnyElement> = match (&status, &release, &host) {
+            (Some(s), Some(r), Some(h)) => {
+                let mut v = vec![self.releases_panel(h, s, false, cx)];
+                v.extend(self.shell_notice(h, r, false, cx));
+                v
+            }
+            _ => vec![],
+        };
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(huntaway_a11y::Role::Region)))
             .child(panel_heading(
                 "Server",
                 (!small).then(|| {
@@ -325,6 +367,7 @@ impl SettingsPage {
                     .text_color(muted)
                     .children(lines),
             )
+            .children(extra)
             .into_any_element()
     }
 }
