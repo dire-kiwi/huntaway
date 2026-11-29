@@ -97,9 +97,41 @@ impl<S: Subscriber> Layer<S> for LineLayer {
 }
 
 /// Logs to stderr from now on, `INFO` and above (`LoggingLive`, `InfoAndAbove`). A second call does nothing.
+/// Where the tee's lines go once telemetry is up (`Telemetry::install_tee`).
+type Tee = Box<dyn Fn(crate::telemetry::LogLevel, &str, &str) + Send + Sync>;
+static TEE: std::sync::OnceLock<Tee> = std::sync::OnceLock::new();
+
+/// Gives the server's log lines (info and above) to `tee` too: telemetry's logs tee. Once per process.
+pub fn set_tee(tee: Tee) {
+    let _ = TEE.set(tee);
+}
+
+/// The logs tee as a layer beside the line writer (Telemetry.ts's `logs`): it hands each line to [`set_tee`]'s.
+pub struct TeeLayer;
+
+impl<S: Subscriber> Layer<S> for TeeLayer {
+    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+        let Some(tee) = TEE.get() else { return };
+        let level = match *event.metadata().level() {
+            Level::ERROR => crate::telemetry::LogLevel::Error,
+            Level::WARN => crate::telemetry::LogLevel::Warn,
+            Level::INFO => crate::telemetry::LogLevel::Info,
+            _ => return,
+        };
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        tee(
+            level,
+            fields.module.as_deref().unwrap_or("server"),
+            &fields.message,
+        );
+    }
+}
+
 pub fn init() {
-    let subscriber =
-        tracing_subscriber::registry().with(LineLayer::stderr().with_filter(LevelFilter::INFO));
+    let subscriber = tracing_subscriber::registry()
+        .with(LineLayer::stderr().with_filter(LevelFilter::INFO))
+        .with(TeeLayer.with_filter(LevelFilter::INFO));
     let _ = tracing::subscriber::set_global_default(subscriber);
 }
 

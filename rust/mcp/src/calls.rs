@@ -9,7 +9,7 @@
 //! call executing for [`ToolCalls::resume`].
 //!
 //! Not here yet: calls between hosts (`remote`, `upCall`, and passing a call to a linked host: R8.2; with no links, a
-//! call names this host or none), and telemetry's `board_tool` event.
+//! call names this host or none).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -627,10 +627,26 @@ impl Inner {
             self.answer(input, &result);
             return result;
         }
+        let began = std::time::Instant::now();
         let ran = self.outcome(input, registered.as_ref()).await;
         // Answered, then recorded: a call recorded done has been answered.
         self.answer(input, &ran);
         self.finish(&record, &ran);
+        // 6.9: telemetry's `board_tool` (not its arguments or answer, which can be anything a task says). A call that
+        // began before the host started sending is backfill's.
+        if let Some(t) = self.parts.db.telemetry()
+            && !record.task_id.is_empty()
+            && t.began_since(&record.created_at)
+        {
+            t.task_event(
+                &record.task_id,
+                huntaway_platform::telemetry::row(json!({
+                    "event": "board_tool", "run_id": input.run, "tool": input.tool,
+                    "status": if matches!(ran, ToolResult::Ok(_)) { "ok" } else { "error" },
+                    "duration_ms": began.elapsed().as_millis() as u64,
+                })),
+            );
+        }
         ran
     }
 }

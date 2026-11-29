@@ -4,8 +4,8 @@
 //! config and model. When that thread's agent stops, its last message is posted in the assistant's thread as a report,
 //! unless it's `NO_REPLY` or empty. Routine threads are pruned `KEEP_THREAD_DAYS` after they finish.
 //!
-//! Not here yet: the assistant's launch prefacing its prompt with the reports it hasn't read (`unreadReports`,
-//! `markRead`), which comes with the assistant area (R7.5).
+//! The assistant's launch prefaces its prompt with the reports it hasn't read (`unread_reports`, then `mark_read`
+//! once its agent has started: huntaway-assistant's launcher, R7.5).
 
 use huntaway_board::Fail;
 use huntaway_board::tasks::columns::TaskColumns;
@@ -386,5 +386,59 @@ impl Automations {
             .ok()
             .flatten()
             .and_then(|at| parse_time(&at))
+    }
+
+    /// The routines' reports in the assistant's thread since its last turn, as its next prompt is prefaced with them;
+    /// None when there are none (`unreadReports`).
+    pub fn unread_reports(
+        &self,
+        assistant: &str,
+    ) -> Option<(String, Vec<huntaway_protocol::contracts::Notice>)> {
+        let reports = self.readers.unread_reports(assistant).ok()?;
+        if reports.is_empty() {
+            return None;
+        }
+        let str_of = |v: Option<&Value>, fallback: &str| {
+            v.and_then(Value::as_str).unwrap_or(fallback).to_owned()
+        };
+        let mut text = String::from(
+            "Since your last turn, your routines posted these in this thread (the user has seen them):\n",
+        );
+        for m in &reports {
+            let d = m.metadata.clone().unwrap_or_default();
+            let at = m
+                .created_at
+                .as_deref()
+                .and_then(parse_time)
+                .map(|t| super::schedule::day_time_text(&self.zone, t))
+                .unwrap_or_default();
+            let what = match d.get("outcome").and_then(Value::as_str) {
+                Some("failed") => "failed",
+                Some("asked") => "is waiting for the user",
+                _ => "reported",
+            };
+            text += &format!(
+                "\n### \"{}\" {what} ({}, {at})\n\n{}\n",
+                str_of(d.get("automation"), "A routine"),
+                str_of(d.get("key"), ""),
+                str_of(d.get("text"), &m.text).trim()
+            );
+        }
+        text += "\n---\n\n";
+        Some((text, reports))
+    }
+
+    /// The reports are read: the assistant's agent started with them (`markRead`).
+    pub fn mark_read(&self, assistant: &str, reports: &[huntaway_protocol::contracts::Notice]) {
+        for m in reports {
+            let mut metadata = m.metadata.clone().unwrap_or_default();
+            metadata.insert("read".into(), Value::Bool(true));
+            let mut patch = indexmap::IndexMap::new();
+            patch.insert(
+                "metadata".to_owned(),
+                serde_json::to_value(metadata).unwrap_or_default(),
+            );
+            let _ = self.threads.update_item(assistant, &m.id, patch);
+        }
     }
 }

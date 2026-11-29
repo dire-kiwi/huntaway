@@ -98,6 +98,11 @@ impl<T: DeserializeOwned + 'static> Held<T> {
         }
     }
 
+    /// It is being read (again) now.
+    pub fn waiting(&self) -> bool {
+        self.query.state.with(|s| s.waiting)
+    }
+
     /// The last answer (kept while a read fails), if one has come.
     pub fn value(&self) -> Option<Rc<T>> {
         self.refresh();

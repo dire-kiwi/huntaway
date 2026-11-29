@@ -402,7 +402,9 @@ async fn serve(
     if request.method() != Method::POST {
         return not_allowed();
     }
-    let body = match axum::body::to_bytes(request.into_body(), BODY_LIMIT).await {
+    // A plugin's server takes as large a request as it says (a publish with images), the board's own BODY_LIMIT.
+    let limit = servers.max_request_bytes(&server).unwrap_or(BODY_LIMIT);
+    let body = match axum::body::to_bytes(request.into_body(), limit).await {
         Ok(b) => b,
         Err(_) => {
             return json_response(
@@ -445,14 +447,17 @@ async fn serve(
             .as_deref()
             .and_then(parse_account)
             .map(|a| account_name(&a));
-        let answer = servers.answer(
-            &server,
-            Audience::recorded(&settings),
-            &id,
-            &method,
-            &params,
-            account.as_deref(),
-        );
+        let answer = servers
+            .answer_for(
+                &server,
+                Audience::recorded(&settings),
+                &id,
+                &method,
+                &params,
+                account.as_deref(),
+                &run,
+            )
+            .await;
         return json_response(StatusCode::OK, &answer, None);
     }
     let call = uuid::Uuid::new_v4().to_string();

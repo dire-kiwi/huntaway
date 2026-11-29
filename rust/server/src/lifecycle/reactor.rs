@@ -316,6 +316,22 @@ pub async fn handle(r: &Reactor, change: Change) {
                     _ => {}
                 }
             }
+            // 6.9: telemetry's `task_status`.
+            if let (Some(before), Some(after), Some(t)) = (&before, &after, r.areas.db.telemetry())
+                && moved
+            {
+                use erased::Wire;
+                t.task_event(
+                    &after.id,
+                    huntaway_platform::telemetry::row(serde_json::json!({
+                        "event": "task_status",
+                        "kind": after.kind.wire(),
+                        "status": after.status.wire(),
+                        "outcome": after.resolution.as_ref().map(Wire::wire).unwrap_or_default(),
+                        "attrs": {"from": before.status.wire()},
+                    })),
+                );
+            }
         }
         // 4.8: the board couldn't restack a level: its agent is asked to.
         Change::RestackAsk { task, text, reason } => {
@@ -441,6 +457,21 @@ pub async fn handle(r: &Reactor, change: Change) {
                     Ok(None) => {}
                     Err(e) => tracing::error!(module = "reactor", "reading a project: {e:?}"),
                 }
+            }
+        }
+    }
+}
+
+/// A contract value as its wire text (`"in_progress"`).
+mod erased {
+    pub trait Wire {
+        fn wire(&self) -> String;
+    }
+    impl<T: serde::Serialize> Wire for T {
+        fn wire(&self) -> String {
+            match serde_json::to_value(self) {
+                Ok(serde_json::Value::String(s)) => s,
+                _ => String::new(),
             }
         }
     }

@@ -832,8 +832,8 @@ async fn have_reviewers_and_summarizers_of_their_own_kept_when_the_profiles_conf
 async fn leaves_a_new_folder_to_relocation() {
     let b = board();
     let p = b.make("x").await;
-    // Relocation isn't ported: a new folder is unavailable here (the TypeScript's `Projects.update` refuses it as
-    // Invalid, and `Relocation.update` moves it).
+    // A new folder is relocation's (`huntaway_git::relocation`): `Projects.update` refuses it as Invalid, as the
+    // TypeScript's does.
     assert_eq!(
         tag(b
             .update(
@@ -841,7 +841,7 @@ async fn leaves_a_new_folder_to_relocation() {
                 serde_json::json!({ "repo_path": b.path("y"), "move_repo": true })
             )
             .await),
-        "Unavailable"
+        "Invalid"
     );
     assert_eq!(
         tag(b

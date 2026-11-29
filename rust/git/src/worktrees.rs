@@ -218,7 +218,7 @@ impl Worktrees {
             .into());
         }
         // 6.11: it may have become one since the board last looked, or have its first commits.
-        self.board.record_fingerprint(&project.id);
+        self.board.record_fingerprint(&project.id).await;
         let root = self.home(&project.worktrees_root);
         let _ = g.run(&dir, &["worktree", "prune"]).await;
         let key = project.key.to_lowercase();

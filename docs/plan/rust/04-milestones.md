@@ -300,6 +300,11 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
 
+R7.13 is built ([01-crates.md](01-crates.md#as-built-in-r713-the-plugin-host)): the open question's proposal, a Node
+plugin host (`apps/plugin-host`) the Rust host starts, with `huntaway-mcp::plugins` on the server's side;
+`plugins.list` and the docs plugin's MCP server are no longer known differences, and folder-swap carries a plugin's
+data both ways. Its UI half (the plugins' pages and settings sections) is G5.5's
+([02-ui.md](02-ui.md#as-built-plugin-pages-g55)).
 R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route, the scheduler, the automation tools):
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.
@@ -309,10 +314,25 @@ R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the 
 ([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
 and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
+R7.5 is built but for the brief's document (`huntaway-assistant::assistant`, `assistant.*`,
+`tasks.removeTracked`, the connection and suggestions cards, `request_connection`, the launch's workspace and memory, the routines'
+registration): [01-crates.md](01-crates.md#as-built-in-r75-the-assistant-huntaway-assistantassistant).
+
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
-[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
-G5.4's Telemetry tab.
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are built too
+(`huntaway-hosts::push`, `huntaway-platform::telemetry`, `hub.push.*`, `admin.telemetry*`, the OTLP receiver, `huntaway-rs
+telemetry`): [01-crates.md](01-crates.md#as-built-in-r711-push-and-telemetry-huntaway-hostspush-huntaway-platformtelemetry);
+the telemetry rows of the areas not ported yet (merge requests, automations' runs) come with them. G5.4's "Telemetry tab" is the host page's Telemetry section (the React analytics page has no Telemetry
+tab), built with G5.2, and Settings → Notifications' permission and push with R7.11's UI:
+[02-ui.md](02-ui.md#as-built-notifications-and-push-r711s-ui).
+
+R7.14 is built ([01-crates.md](01-crates.md#as-built-in-r714-repos-archives-asana-fan-outs-relocation)): Asana
+(`huntaway-board::asana`, its fake `fake-asana`), config archives and Claude logins (`archives`, `claude_login`),
+`huntaway-git`'s `github::clone` (`projects.clone`, `projects.createOnGithub`), `fanout` (`tasks.fanout`,
+`tasks.pickFanout`) and `relocation` (`projects.update` with a new folder, the setup's hold, the launch's wait, the
+agents' `update_project`); their TS tests' cases, and `tests/parity/r714-wire.sh` (72 answers the same, and the folder
+both ways). With it G4.1's compare view ([02-ui.md](02-ui.md)). `dataFolders` (`remove_unused_dir`) was ported already.
 
 ## R8: hosts
 
@@ -321,6 +341,14 @@ G5.4's Telemetry tab.
 | R8.1 | Links and the relay | `Links`, `LinkRepo`, `LinkConnections`, `Relay`, `pipe`, `SessionSeal`, `Hubs`; `hub.hosts.*`, `link.*` | 1,800 | R4.3 | ../08 | `hosts.test.ts` in `e2e-rust`, **and a TypeScript hub with a Rust host, and the reverse** |
 | R8.2 | Dial-in, SSH, devices | `Ssh`, `Uplink`, `HostTools`, `AssistantHost`, `Mesh`, `Devices` and pairing, `mcp/acrossHosts`, `ssh-host` | 1,300 | R8.1, R7.5 | ../08 | The `hosts-*` e2e files |
 | R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
+
+R8.1 is built ([01-crates.md](01-crates.md#as-built-in-r81-links-and-the-relay-huntaway-hosts)): links by URL and
+token, dial-in (`--hub`), the reverse and `hub` links, the relay, `hub.hosts.*` and `link.*` but for SSH, up-calls, the
+mesh's directory and devices (R8.2); every pairing of the two servers gives the same answers and tables
+(`scripts/hosts-pairs.mjs`). R8.3 is built: settings sync
+([01-crates.md](01-crates.md#as-built-in-r83-settings-sync-huntaway-hostssettings_sync), with its exchange over the
+links), Discovery (`huntaway-hosts::discovery`: the DNS records, the mDNS responder and browser, Tailscale, the hosts
+linked hosts link) and `hub.hosts.copyConfig`.
 
 ## R9: updates, packages, the switch
 
@@ -424,6 +452,12 @@ from a card's model badge: it goes with the board's fanout, G2.3's rest) ([02-ui
 Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `--seed --demo` server with
 `tests/parity/ui-seed-code.sh` run on it) measure 0.75 % to 3.38 %, under the 4 % of the row.
 
+In HE-141, G4.3 is built ([02-ui.md](02-ui.md#as-built-learning-and-the-code-editor-g43)): the Learn pages, New
+subject, a subject's page with its column and its guide as a tab, the guide's pages with their questions, answers and
+Mermaid diagrams, and huntaway-editor's `CodeEditor` with its language server client in place of Monaco; a quiz card's
+code box indents with Tab. Its eight screens (`learn.*`, [03-testing.md](03-testing.md#learning-and-the-code-editor))
+measure 0.47 % to 1.83 %, under the 3 % and 4 % of the row. Left of its row: what 02-ui.md lists as not built.
+
 ## G5: settings
 
 | Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
@@ -444,6 +478,10 @@ G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-au
 a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
 workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
 canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
+G5.5 is built but for the guide (Guide.tsx): the plugins' pages ([02-ui.md](02-ui.md#as-built-plugin-pages-g55)) and
+a host's Spaces, site sign-ins and teleport ([02-ui.md](02-ui.md#as-built-spaces-site-sign-ins-and-teleport-g55):
+`spaces.*` in `tests/parity/ui-cases.json`, under 1.5 % but Bring sign-ins, 1.58 % behind the React page's backdrop
+blur).
 
 ## G6: the UI switch
 

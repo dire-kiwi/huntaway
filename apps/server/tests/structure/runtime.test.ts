@@ -11,6 +11,8 @@ const isEntryPoint = (path: string) =>
   path === "apps/server/src/acp-run.ts" ||
   path === "apps/server/src/mcp-stdio.ts" ||
   path === "apps/server/src/speech-worker.ts" ||
+  // HE-141, R7.13: the plugin host the Rust server starts.
+  path === "apps/plugin-host/src/main.ts" ||
   path === "apps/web/src/main.tsx" ||
   path.startsWith("apps/desktop/src/main/") ||
   path.startsWith("packages/testing/") ||

@@ -36,7 +36,9 @@
 mod composer; // G3.4 hook
 mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
+mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
+mod push; // R7.11: notifications and Web Push
 mod router;
 mod storage;
 
@@ -197,6 +199,8 @@ pub fn start() {
         .with_assets(Assets)
         .run(move |cx| {
             install_frames(cx);
+            mermaid::install(); // G4.3
+            huntaway_ui::push::set_host(cx, push::host(&store)); // R7.11 hook
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
             if server.is_none() {
@@ -240,6 +244,14 @@ pub fn start() {
                 cx,
             ); // G2.3/G2.4 hook
             auth::start(&client, &store);
+            push::start(&route); // R7.11 hook
+            wasm_bindgen_futures::spawn_local({
+                let (c, s, h) = (client.clone(), store.clone(), push::host(&store));
+                async move {
+                    // Whatever fails here is tried again on the next load.
+                    let _ = huntaway_ui::push::resend(c, s, h).await;
+                }
+            }); // R7.11 hook
             {
                 let (c, s) = (client.clone(), store.clone());
                 root.update(cx, |root, _| {

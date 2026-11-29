@@ -10,6 +10,7 @@
 //! - [`hooks`]: what the dispatcher asks of the areas above it (waits, permissions, approval rules).
 //! - [`transport`]: over HTTP (`/api/mcp/<run>/<server>`), in process for Claude runs (`mcp_message`), and Codex's
 //!   dynamic tools.
+//! - [`plugins`]: the plugins' servers, pages, calls and routes, run by the Node plugin host (R7.13).
 //! - [`builtin`]: every built-in server's tools, stubs until their areas come. [`automations`]: the automation tools
 //!   (R7.3) and [`workflows`]: the workflow tools (R7.4), put in their stubs' places by the composition root.
 //!   [`stdio`]: the `mcp-stdio` bridge.
@@ -25,6 +26,7 @@ pub mod hooks;
 pub mod js;
 pub mod jsonrpc;
 pub mod params;
+pub mod plugins;
 pub mod repo;
 pub mod servers;
 pub mod stdio;

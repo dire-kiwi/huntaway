@@ -907,6 +907,18 @@ impl TaskView {
         let asana = profile.is_none_or(|p| p.asana_enabled);
         let this = cx.entity();
         let mut out: Vec<AnyElement> = vec![];
+        // G3.7: the assistant's tracked work.
+        if fx.assistant {
+            out.push(crate::assistant::tracked::section_of(
+                task,
+                board,
+                &self.client,
+                self.store.as_ref(),
+                self.router.as_ref(),
+                window,
+                cx,
+            ));
+        }
         out.extend(todos_section(task));
         if task.kind == TaskKind::Task
             && ((asana && !fx.lasting) || !task.external_links.is_empty())
@@ -2161,6 +2173,18 @@ impl TaskView {
             let body = div().child(line).children(self.status_notes(task, _window));
             col = col.child(section("Status", None, Some(body.into_any_element())));
         }
+        // G3.7: the assistant's tracked work.
+        if fx.assistant {
+            col = col.child(crate::assistant::tracked::section_of(
+                task,
+                board,
+                &self.client,
+                self.store.as_ref(),
+                self.router.as_ref(),
+                _window,
+                cx,
+            ));
+        }
         col = col.children(todos_section(task));
         if task.kind == TaskKind::Task
             && fx.code
@@ -2267,7 +2291,7 @@ impl TaskView {
 }
 
 /// The agent's todo list in full, with how far through it is (`TodosSection`); nothing without one.
-fn todos_section(task: &Task) -> Option<AnyElement> {
+pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
     if task.todos.is_empty() {
         return None;
     }

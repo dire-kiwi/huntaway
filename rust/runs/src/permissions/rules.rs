@@ -5,7 +5,7 @@
 //! [`ApprovalRules::decide_board_tool`]; the calls they ask about or refuse go in the profile's action log. Matching a
 //! rule is `huntaway_shared::approval_rules`'.
 //!
-//! Not ported: telemetry's `permission` event (R7.11), which the TypeScript sends as an entry is decided.
+//! Telemetry's `permission` event (R7.11) is sent as an entry is decided: after its transaction commits.
 
 use std::sync::Arc;
 
@@ -566,6 +566,15 @@ impl ApprovalRules {
         };
         log_rows::insert(tx, e.task.profile_id, &a)?;
         emit_action(tx, e.task.profile_id, &a);
+        // 6.9: telemetry's `permission`, once it is decided (a prompt's when it is answered: `settle`).
+        if !pending && let Some(t) = self.db.telemetry().cloned() {
+            let row = huntaway_platform::telemetry::row(json!({
+                "ts": a.created_at, "event": "permission", "tool": a.tool_name, "status": a.decision,
+                "outcome": a.outcome, "attrs": {"rule": a.rule, "by": a.answered_by.clone().unwrap_or_default()},
+            }));
+            let task = a.task_id.clone();
+            tx.after_commit(move || t.task_event(&task, row));
+        }
         Ok(a)
     }
 
@@ -611,14 +620,25 @@ impl ApprovalRules {
     ) -> Result<(), Fail> {
         let now = (self.clock)();
         let summary = edited.map(summarize);
-        self.db.tx(|tx| {
-            if let Some((profile, a)) =
-                log_rows::settle(tx, request, outcome, by, &now, summary.as_deref())?
-            {
-                emit_action(tx, &profile, &a);
+        let settled = self.db.tx(|tx| {
+            let found = log_rows::settle(tx, request, outcome, by, &now, summary.as_deref())?;
+            if let Some((profile, a)) = &found {
+                emit_action(tx, profile, a);
             }
-            Ok(())
-        })
+            Ok::<_, Fail>(found.map(|(_, a)| a))
+        })?;
+        // 6.9: telemetry's `permission`, with how long it waited.
+        if let (Some(a), Some(t)) = (settled, self.db.telemetry()) {
+            t.task_event(
+                &a.task_id,
+                huntaway_platform::telemetry::row(json!({
+                    "event": "permission", "tool": a.tool_name, "status": a.decision, "outcome": outcome,
+                    "wait_ms": huntaway_platform::telemetry::elapsed_ms(&a.created_at, &now),
+                    "attrs": {"rule": a.rule, "by": by},
+                })),
+            );
+        }
+        Ok(())
     }
 
     /// A profile's action log, newest first: `limit` entries (200 unless given, 1 to 500).

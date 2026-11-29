@@ -32,7 +32,7 @@ Each is checked, as a test or a measurement, by the task named, before anything 
 | The canvas page loses browser features: find in page, spell-check, extensions that read the DOM | Listed in [02-ui.md](02-ui.md#what-a-canvas-page-loses); the accessibility mirror gives back what it can |
 | Cranelift's code is slow in debug, so tests that time things (hooks' start, the follower's throughput) fail under it | Measurements run on `--release`; tests assert behaviour, not time |
 | A wasm build of the whole UI is large and slow to load | A size budget in CI from R0.4; `opt-level = "z"`, `lto`; fonts loaded on demand |
-| The plugin host keeps Node on the host | The open question below; until it is answered, R7.13 is the last host task |
+| The plugin host keeps Node on the host | The proposal below is built (R7.13, `apps/plugin-host`): a host without Node, or without `pnpm install`, runs no plugins and says so in its log |
 | Agents write Rust that compiles but is not idiomatic, or `unsafe` without need | Clippy at `-D warnings`, `unsafe_code = "forbid"` in every crate but `huntaway-store` (none needed there either, to check) and the shim; the conventions in a `docs/rust.md` written by R0.1 |
 
 ## Open questions
@@ -58,7 +58,8 @@ these, so each proposal below is what is built. A later answer changes the plan 
 5. **Plugins.** The docs plugin is TypeScript running on the server's Effect. Proposed: a Node plugin host that the
    Rust server starts, which keeps the docs plugin as it is, at the cost of Node on the host. Alternatives: port the
    docs plugin (and its renderer) to Rust in `dire-kiwi/docs`; or a new plugin API on WebAssembly (`wasmtime`),
-   which every plugin would be rewritten for.
+   which every plugin would be rewritten for. Built as proposed in R7.13
+   ([01-crates.md](01-crates.md#as-built-in-r713-the-plugin-host)).
 6. **The phone app.** Proposed: keep `apps/mobile` (Expo, React Native) as it is: it speaks the same protocol and
    works with a Rust host. Later, and open: the wasm web build as the phone's app, or GPUI on iOS (no Android).
 7. **The desktop app.** Proposed: a native GPUI app (`huntaway-desktop`) in place of Electron, after the web UI. It
@@ -78,9 +79,11 @@ these, so each proposal below is what is built. A later answer changes the plan 
     other way is the host first, which gets a Rust board in daily use sooner and the GPUI UI later.
 
 Settings screens over their kind's 1.5 % (HE-141, G5.1 and G5.2, `tests/parity/ui-cases.json`): `settings.plugins`
-(1.95 %: a plugin's settings frame is G5.5's), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %
+(1.65 % since G5.5 drew the plugins' frames), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %
 outside text: glyph edges in long paragraphs drawn at fractional baselines, and a paragraph wrapping a word sooner),
-and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas).
+and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas). G5.5's
+`spaces.teleport` (1.58 %, 0.06 % outside text): the React page blurs the host page behind the dialog
+(`backdrop-blur`), which GPUI can't; the dialog's own share is 0.58 %.
 
 ## Not verified
 
@@ -94,4 +97,5 @@ Read or reasoned for this plan, not run:
 - The thresholds: proposed, not measured.
 - That `alacritty_terminal`, `comrak`, `syntect` with `fancy-regex`, `ropey` and `croner` build for wasm32 where the
   web build needs them (`alacritty_terminal` is used natively and in the browser).
-- That the docs plugin runs unchanged in a Node plugin host.
+- That the docs plugin runs unchanged in a Node plugin host: checked in R7.13 (its pages, calls, MCP server and
+  migrations, through the wire, mcp-diff and folder-swap).

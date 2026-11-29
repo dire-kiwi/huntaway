@@ -629,8 +629,8 @@ impl ChangesView {
             Some(
                 div()
                     .absolute()
-                    .left_0()
-                    .right_0()
+                    .left(px(if self.bare { 8. } else { 0. }))
+                    .right(px(if self.bare { 8. } else { 0. }))
                     .top(px(y))
                     .font_family(theme::MONO)
                     .text_size(px(12.))
@@ -661,6 +661,7 @@ impl ChangesView {
             .flex_1()
             .bg(theme::bg())
             .overflow_hidden()
+            .when(self.bare, |d| d.px(px(8.)))
             .child(self.pane.measure())
             .on_scroll(move |e: &ScrollEvent, window, cx| {
                 let d = e.delta.pixel_delta(window.line_height());
@@ -727,7 +728,7 @@ impl ChangesView {
                     .text_color(tw::red_400())
                     .child(format!("−{}", f.dels)),
             )
-            .when(f.new_path.is_some(), |d| {
+            .when(f.new_path.is_some() && !self.bare, |d| {
                 d.child(
                     div()
                         .id(SharedString::from(format!("open:{}", f.path)))
@@ -758,7 +759,10 @@ impl ChangesView {
         };
         let px6 = |d: gpui::Div| d.px(px(6.));
         let el = match item {
-            Item::Top | Item::Bottom => div().h(px(6.)).into_any_element(),
+            // The compare view's diff is in a `p-2`, the Changes tab's scroller a `py-1.5`.
+            Item::Top | Item::Bottom => div()
+                .h(px(if self.bare { 8. } else { 6. }))
+                .into_any_element(),
             Item::Unavailable(reason) => px6(div())
                 .text_px(12.)
                 .text_color(tw::red_400())
@@ -1072,6 +1076,7 @@ impl ChangesView {
         } else {
             line_fg(l.kind)
         };
+        let bare = self.bare;
         let num = |n: Option<u32>, w: usize, side: &'static str| {
             let this = this.clone();
             div()
@@ -1082,12 +1087,15 @@ impl ChangesView {
                 .w(px(w as f32 * ch))
                 .pr(px(ch))
                 .text_color(alpha(theme::faint(), 0.7))
-                .cursor_pointer()
-                .hover(|s| s.text_color(theme::muted()))
-                .on_mouse_down(MouseButton::Left, move |e, window, cx| {
-                    window.prevent_default();
-                    let shift = e.modifiers.shift;
-                    this.update(cx, |v, cx| v.on_line(k, row, shift, cx)).ok();
+                // Lines are picked by their numbers only where they can be commented on.
+                .when(!bare, |d| {
+                    d.cursor_pointer()
+                        .hover(|s| s.text_color(theme::muted()))
+                        .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+                            window.prevent_default();
+                            let shift = e.modifiers.shift;
+                            this.update(cx, |v, cx| v.on_line(k, row, shift, cx)).ok();
+                        })
                 })
                 .child(n.map(|n| n.to_string()).unwrap_or_default())
         };
@@ -1137,11 +1145,13 @@ impl ChangesView {
                     d
                 }
             })
-            .on_hover(move |h, _, cx| {
-                let h = *h;
-                w_hover
-                    .update(cx, |v, cx| v.on_hover_row(k, row, h, cx))
-                    .ok();
+            .when(!bare, |d| {
+                d.on_hover(move |h, _, cx| {
+                    let h = *h;
+                    w_hover
+                        .update(cx, |v, cx| v.on_hover_row(k, row, h, cx))
+                        .ok();
+                })
             })
             .when(nums != Nums::New, |d| {
                 d.child(num(

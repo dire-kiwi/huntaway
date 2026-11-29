@@ -38,9 +38,16 @@ pub struct Shell {
     /// G5.1/G5.2: the settings, a host's page or a project's settings, kept while the route stays on one of them (it
     /// follows the route between them itself).
     settings: Option<Entity<crate::settings::SettingsPage>>,
+    /// G4.3: a Learn page or a subject's page, kept while the route stays on it.
+    learn: Option<LearnView>,
+    /// G5.5: a plugin's page, kept while the route stays on one.
+    plugin_page: Option<Entity<crate::plugins::PluginPage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
+    /// The tasks made from one prompt compared over the whole page (`&compare`, R7.14), kept while the route's task
+    /// is the same.
+    compare: Option<Entity<crate::changes::compare::CompareView>>,
     /// Shows the route's task over any page (`?page=task`), not only over a board.
     pub any_page_panel: bool,
     /// Called once the task panel has drawn its task.
@@ -84,7 +91,10 @@ impl Shell {
             board: None,
             analytics: None,
             settings: None,
+            learn: None,
+            plugin_page: None,
             task_panel: None,
+            compare: None,
             any_page_panel: false,
             panel_drawn: None,
             focus,
@@ -329,16 +339,111 @@ impl Shell {
                 page.update(cx, |p, cx| p.set_profile(profile.clone(), cx));
                 page.into_any_element()
             }
+            // G3.7: the profile's assistant, full width.
+            Route::Assistant { profile } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let app = self.app.read(cx);
+                let (client, router, store) = (
+                    app.client.clone().expect("a client"),
+                    app.router.clone(),
+                    app.store.clone(),
+                );
+                let drawn = self.on_drawn.take();
+                crate::assistant::page(client, router, store, profile, drawn, window, cx)
+                    .into_any_element()
+            }
             Route::Settings { .. } | Route::ProjectSettings { .. } | Route::Host { .. }
                 if self.app.read(cx).client.is_some() =>
             {
                 self.board = None;
                 self.settings_page(route, cx).into_any_element()
             }
+            // G4.3: the Learn pages and a subject's page.
+            Route::Learn { .. } | Route::ProfileLearn { .. }
+                if self.app.read(cx).client.is_some() =>
+            {
+                self.board = None;
+                self.learn_page(route, cx)
+            }
+            // G5.5: a plugin's page.
+            Route::Plugin { .. } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                let page = match &self.plugin_page {
+                    Some(p) => p.clone(),
+                    None => {
+                        let (app, drawn) = (self.app.clone(), self.on_drawn.take());
+                        let page = cx.new(|cx| {
+                            let mut p = crate::plugins::PluginPage::new(app, cx);
+                            if let Some(f) = drawn {
+                                p.on_drawn(f);
+                            }
+                            p
+                        });
+                        self.plugin_page = Some(page.clone());
+                        page
+                    }
+                };
+                page.into_any_element()
+            }
             other => {
                 self.board = None;
                 self.analytics = None;
                 stub_page(other, &board).into_any_element()
+            }
+        }
+    }
+
+    /// G4.3: the Learn page or the subject's page `route` shows, made when the route first is one; it is given the
+    /// page's `on_drawn`, to call once its reads have answered.
+    fn learn_page(&mut self, route: &Route, cx: &mut Context<Self>) -> AnyElement {
+        use crate::learning::{LearnPage, Of, subject::SubjectPage};
+        let app = self.app.clone();
+        let client = app.read(cx).client.clone().expect("a client");
+        let of = match route {
+            Route::Learn {
+                project_id,
+                subject: None,
+                ..
+            } => Some(Of::Project(project_id.clone())),
+            Route::ProfileLearn {
+                profile,
+                subject: None,
+                ..
+            } => Some(Of::Profile(profile.clone())),
+            _ => None,
+        };
+        match of {
+            Some(of) => {
+                if let Some(LearnView::Page(p)) = &self.learn {
+                    p.update(cx, |p, cx| p.set_of(of, cx));
+                    return p.clone().into_any_element();
+                }
+                let drawn = self.on_drawn.take();
+                let p = cx.new(|cx| {
+                    let mut p = LearnPage::new(app, client, of, cx);
+                    if let Some(f) = drawn {
+                        p.on_drawn(f);
+                    }
+                    p
+                });
+                self.learn = Some(LearnView::Page(p.clone()));
+                p.into_any_element()
+            }
+            None => {
+                if let Some(LearnView::Subject(p)) = &self.learn {
+                    p.update(cx, |p, cx| p.set_route(route, cx));
+                    return p.clone().into_any_element();
+                }
+                let drawn = self.on_drawn.take();
+                let p = cx.new(|cx| {
+                    let mut p = SubjectPage::new(app, client, route, cx);
+                    if let Some(f) = drawn {
+                        p.on_drawn(f);
+                    }
+                    p
+                });
+                self.learn = Some(LearnView::Subject(p.clone()));
+                p.into_any_element()
             }
         }
     }
@@ -433,6 +538,12 @@ impl Shell {
             cx.notify();
         }
     }
+}
+
+/// G4.3's pages, kept while the route stays on one.
+enum LearnView {
+    Page(Entity<crate::learning::LearnPage>),
+    Subject(Entity<crate::learning::subject::SubjectPage>),
 }
 
 /// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
@@ -582,11 +693,12 @@ impl Render for Shell {
         let board = app.board.clone();
         let error = app.error.clone();
         let drawer_open = app.drawer_open;
-        let panel = app
-            .router
-            .panel()
-            .filter(|_| route::has_panel(&route))
-            .map(|p| p.task_id);
+        let panel = app.router.panel().filter(|_| route::has_panel(&route));
+        let compare_id = panel
+            .as_ref()
+            .filter(|p| p.compare)
+            .map(|p| p.task_id.clone());
+        let panel = panel.map(|p| p.task_id);
         let root = page(div())
             .id("shell")
             .track_focus(&self.focus)
@@ -614,13 +726,28 @@ impl Render for Shell {
                 .child(error.unwrap_or_else(|| "Loading the board…".into()))
                 .into_any_element();
         }
-        let settings_route =
-            crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
-        if !settings_route {
+        let settings_route = (crate::settings::View::of(&route).is_some()
+            || crate::assistant::route_profile(&route).is_some())
+            && self.app.read(cx).client.is_some();
+        let plugin_route =
+            matches!(route, Route::Plugin { .. }) && self.app.read(cx).client.is_some();
+        let learn_route = matches!(route, Route::Learn { .. } | Route::ProfileLearn { .. })
+            && self.app.read(cx).client.is_some();
+        if !plugin_route {
+            self.plugin_page = None;
+        }
+        if !learn_route {
+            self.learn = None;
+        }
+        if crate::settings::View::of(&route).is_none() {
             self.settings = None;
-            if let Some(drawn) = self.on_drawn.take() {
-                window.on_next_frame(move |_, _| drawn());
-            }
+        }
+        if !settings_route
+            && !plugin_route
+            && !learn_route
+            && let Some(drawn) = self.on_drawn.take()
+        {
+            window.on_next_frame(move |_, _| drawn());
         }
         if board.profiles.is_empty() {
             return root
@@ -634,9 +761,11 @@ impl Render for Shell {
         }
         let page_el = self.page(&route, window, cx);
         let app_entity = self.app.clone();
+        // The compare view over everything: what says the page is drawn waits for it instead of the task panel it covers.
+        let compare = self.compare_view(compare_id, cx);
         // G3.1 hook: the task view over the page; a fixture's board, with no client, has a placeholder.
-        let task_panel = self.task_panel(narrow, cx);
-        let panel = panel.filter(|_| task_panel.is_none());
+        let task_panel = self.task_panel(narrow, cx).filter(|_| compare.is_none());
+        let panel = panel.filter(|_| task_panel.is_none() && compare.is_none());
         root.flex()
             .flex_col()
             .child(
@@ -688,6 +817,45 @@ impl Render for Shell {
                     }),
             )
             .children(task_panel)
+            .children(compare)
             .into_any_element()
+    }
+}
+
+impl Shell {
+    /// The compare view of `task_id`, made once there's a client (and again for another task).
+    fn compare_view(
+        &mut self,
+        task_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::changes::compare::CompareView>> {
+        let Some(task_id) = task_id else {
+            self.compare = None;
+            return None;
+        };
+        let app = self.app.read(cx);
+        let client = app.client.clone()?;
+        if self
+            .compare
+            .as_ref()
+            .is_none_or(|c| c.read(cx).task_id() != task_id)
+        {
+            let (router, store) = (app.router.clone(), app.store.clone());
+            let drawn = self.panel_drawn.take();
+            self.compare = Some(cx.new(|cx| {
+                let mut c = crate::changes::compare::CompareView::new(
+                    client,
+                    router,
+                    Some(store),
+                    task_id,
+                    cx,
+                );
+                if let Some(f) = drawn {
+                    c.on_drawn(f);
+                }
+                c
+            }));
+        }
+        self.compare.clone()
     }
 }
