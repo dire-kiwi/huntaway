@@ -86,7 +86,10 @@ pub fn stack_input(rows: &[Task], levels: &[&Task]) -> String {
         );
         let d = trim(&t.description);
         if !d.is_empty() {
-            out += &format!("<description>\n{}\n</description>\n", head(d, DESCRIPTION_CHARS));
+            out += &format!(
+                "<description>\n{}\n</description>\n",
+                head(d, DESCRIPTION_CHARS)
+            );
         }
         out += "</task>\n";
     }
@@ -98,7 +101,10 @@ fn lines(s: &str) -> Vec<&str> {
     if s.is_empty() {
         return vec![];
     }
-    let mut out: Vec<&str> = s.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
+    let mut out: Vec<&str> = s
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
     if s.ends_with('\n') {
         out.pop();
     }
@@ -108,9 +114,8 @@ fn lines(s: &str) -> Vec<&str> {
 /// The model's reply as a title (titles/text.ts `clean`): its first non-empty line, without a heading's `#`, a
 /// `Title:` label, quotes, emphasis or trailing punctuation, at most 120 characters.
 pub fn clean(s: &str) -> String {
-    static QUOTES: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-        Regex::new("^[\"'`*“”]+|[\"'`*“”]+$").expect("a regex")
-    });
+    static QUOTES: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new("^[\"'`*“”]+|[\"'`*“”]+$").expect("a regex"));
     static END: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new("[.!:;]+$").expect("a regex"));
     let line = lines(s)
@@ -146,7 +151,11 @@ pub fn parse_stack_reply(reply: &str) -> Option<StackReply> {
         std::sync::LazyLock::new(|| Regex::new(r"\s+").expect("a regex"));
     static ENDS: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new("^[\"“]+|[\"”]+$").expect("a regex"));
-    let lines: Vec<&str> = reply.split('\n').map(trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = reply
+        .split('\n')
+        .map(trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     let t = lines
         .iter()
         .position(|l| label(l, "title").is_some())
@@ -340,7 +349,9 @@ impl StackTitles {
         Ok(all
             .into_iter()
             .filter(|x| {
-                x.kind == TaskKind::Task && x.profile_id == t.profile_id && x.project_id == t.project_id
+                x.kind == TaskKind::Task
+                    && x.profile_id == t.profile_id
+                    && x.project_id == t.project_id
             })
             .collect())
     }
@@ -363,7 +374,10 @@ impl StackTitles {
 
     fn set_input(&self, id: &str, input: Option<&str>) -> Result<(), Fail> {
         self.areas.db.tx(|tx| -> Result<(), Fail> {
-            tx.execute("UPDATE tasks SET stack_input = ?1 WHERE id = ?2", rusqlite::params![input, id])?;
+            tx.execute(
+                "UPDATE tasks SET stack_input = ?1 WHERE id = ?2",
+                rusqlite::params![input, id],
+            )?;
             Ok(())
         })
     }
@@ -394,7 +408,11 @@ impl StackTitles {
     /// else the first pinned ones, else the bottom's own if it has any, else the first in landing order. A task in no
     /// stack has them cleared, and they go in `dropped` (if given), for the caller to hand to the stack split off from
     /// it. The stack's bottom, if it's in one.
-    async fn settle(&self, t: &Task, dropped: Option<&mut Option<Fields>>) -> Result<Option<Task>, Fail> {
+    async fn settle(
+        &self,
+        t: &Task,
+        dropped: Option<&mut Option<Fields>>,
+    ) -> Result<Option<Task>, Fail> {
         let rows = self.rows_of(t)?;
         let now = rows.iter().find(|x| x.id == t.id).unwrap_or(t).clone();
         let Some(st) = stack_of(&rows, &now) else {
@@ -455,28 +473,35 @@ impl StackTitles {
 
     /// The config the bottom's agent runs with (as `Titles` picks it): its own, else its project's or profile's first.
     fn config_of(&self, task: &Task) -> Result<Option<AgentConfigRow>, Fail> {
-        self.areas.db.read(|c| -> Result<Option<AgentConfigRow>, Fail> {
-            if let Some(id) = &task.claude_config_id {
-                if let Some(own) = agent_config::get(c, id)? {
-                    return Ok(Some(own));
+        self.areas
+            .db
+            .read(|c| -> Result<Option<AgentConfigRow>, Fail> {
+                if let Some(id) = &task.claude_config_id {
+                    if let Some(own) = agent_config::get(c, id)? {
+                        return Ok(Some(own));
+                    }
+                } else if task.session_id.is_some() {
+                    return Ok(None);
                 }
-            } else if task.session_id.is_some() {
-                return Ok(None);
-            }
-            let project = match &task.project_id {
-                Some(p) => repo::project(c, p)?,
-                None => None,
-            };
-            let Some(first) = repo::configs(c, &task.profile_id, project.as_ref())?.into_iter().next() else {
-                return Ok(None);
-            };
-            Ok(agent_config::get(c, &first)?)
-        })
+                let project = match &task.project_id {
+                    Some(p) => repo::project(c, p)?,
+                    None => None,
+                };
+                let Some(first) = repo::configs(c, &task.profile_id, project.as_ref())?
+                    .into_iter()
+                    .next()
+                else {
+                    return Ok(None);
+                };
+                Ok(agent_config::get(c, &first)?)
+            })
     }
 
     /// Write the title and description of the stack task `id` is in.
     async fn generate(&self, id: &str, force: bool) -> Result<(), Fail> {
-        let Some(t) = self.get(id)? else { return Ok(()) };
+        let Some(t) = self.get(id)? else {
+            return Ok(());
+        };
         let Some(bottom) = self.settle(&t, None).await? else {
             return Ok(());
         };
@@ -505,7 +530,11 @@ impl StackTitles {
             }
         }
         let Some(parsed) = got else {
-            tracing::debug!(module = "titles", "task {}: no stack title in the model's reply", bottom.id);
+            tracing::debug!(
+                module = "titles",
+                "task {}: no stack title in the model's reply",
+                bottom.id
+            );
             return Ok(());
         };
         // Saved on the stack's bottom, if it's still that, and not pinned meanwhile; a change since has a write of its
@@ -549,7 +578,8 @@ impl StackTitles {
     fn enqueue(&self, id: &str, force: bool) {
         let fresh = self.busy(|b| {
             let was = b.queued.get(id).copied();
-            b.queued.insert(id.to_owned(), was.unwrap_or(false) || force);
+            b.queued
+                .insert(id.to_owned(), was.unwrap_or(false) || force);
             was.is_none()
         });
         if !fresh {
@@ -567,7 +597,10 @@ impl StackTitles {
                 taken
             });
             if let Err(e) = me.generate(&id, f).await {
-                tracing::warn!(module = "titles", "task {id}: writing its stack's title failed: {e:?}");
+                tracing::warn!(
+                    module = "titles",
+                    "task {id}: writing its stack's title failed: {e:?}"
+                );
             }
             me.busy(|b| b.writing -= 1);
         });
@@ -680,9 +713,16 @@ impl StackTitles {
             ));
         }
         if !edit.regenerate && !edits {
-            return Err(invalid("title", "give a title, a description or regenerate: true"));
+            return Err(invalid(
+                "title",
+                "give a title, a description or regenerate: true",
+            ));
         }
-        if edit.title.as_deref().is_some_and(|x| trim(x).chars().count() > 200) {
+        if edit
+            .title
+            .as_deref()
+            .is_some_and(|x| trim(x).chars().count() > 200)
+        {
             return Err(invalid("title", "title: at most 200 characters"));
         }
         if edit
@@ -690,7 +730,10 @@ impl StackTitles {
             .as_deref()
             .is_some_and(|x| trim(x).chars().count() > 2000)
         {
-            return Err(invalid("description", "description: at most 2000 characters"));
+            return Err(invalid(
+                "description",
+                "description: at most 2000 characters",
+            ));
         }
         let Some(bottom) = self.settle(&t, None).await? else {
             return Err(invalid(
@@ -792,7 +835,9 @@ mod tests {
             r("Ship sessions", Some("Login on sessions."))
         );
         assert_eq!(
-            parse_stack_reply("**Title:** \"Ship sessions.\"\n\n**Description:** Login on sessions.\nThen logout."),
+            parse_stack_reply(
+                "**Title:** \"Ship sessions.\"\n\n**Description:** Login on sessions.\nThen logout."
+            ),
             r("Ship sessions", Some("Login on sessions. Then logout."))
         );
         assert_eq!(
@@ -803,7 +848,10 @@ mod tests {
             parse_stack_reply("Ship sessions\nLogin on sessions."),
             r("Ship sessions", Some("Login on sessions."))
         );
-        assert_eq!(parse_stack_reply("Title: Ship sessions"), r("Ship sessions", None));
+        assert_eq!(
+            parse_stack_reply("Title: Ship sessions"),
+            r("Ship sessions", None)
+        );
         assert_eq!(parse_stack_reply(""), None);
         assert_eq!(
             parse_stack_reply(

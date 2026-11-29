@@ -16,7 +16,7 @@ use std::sync::Arc;
 use huntaway_board::Areas;
 use huntaway_board::tasks::checks::merged;
 use huntaway_machine::terminal::Terminals;
-use huntaway_platform::changes::{Change, NoteLevel};
+use huntaway_platform::changes::{Actor, Change, NoteLevel};
 use huntaway_protocol::domain::Status;
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
@@ -215,6 +215,30 @@ pub async fn handle(r: &Reactor, change: Change) {
             {
                 git.github.stacks.link(&a.id);
             }
+            if let Some(flow) = &r.flow {
+                // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written again
+                // after a pause.
+                flow.stack_titles
+                    .changed(before.as_deref(), after.as_deref())
+                    .await;
+                // HE-105: the stack threads stay with their stacks, under each one's bottom; one with no stack left
+                // goes, its runs stopped first (`TaskDeletion.delete`, its branch kept).
+                for id in flow
+                    .stack_threads
+                    .settle(before.as_deref(), after.as_deref())
+                    .await
+                {
+                    if let Some(runs) = &r.runs {
+                        let _ = runs.runs.abort(&id).await;
+                    }
+                    if let Err(e) = r.areas.tasks_delete(&id, false, &Actor::Board).await {
+                        tracing::debug!(
+                            module = "reactor",
+                            "task={id} deleting a stack thread: {e:?}"
+                        );
+                    }
+                }
+            }
         }
         // Restacks (R5), reviews (R4), workflows (R7), workflow settings (R7).
         Change::RestackAsk { .. }
@@ -244,7 +268,6 @@ pub async fn handle(r: &Reactor, change: Change) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use huntaway_platform::changes::Actor;
 
     #[tokio::test]
     async fn handles_every_change_offered_and_idle_waits_for_them() {

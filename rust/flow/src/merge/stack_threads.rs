@@ -55,7 +55,9 @@ pub fn stack_thread_of<'a>(rows: &'a [Task], levels: &[&Task]) -> Option<&'a Tas
 
 /// Board order of threads: the oldest first.
 fn oldest_first(a: &Task, b: &Task) -> std::cmp::Ordering {
-    a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id))
+    a.created_at
+        .cmp(&b.created_at)
+        .then_with(|| a.id.cmp(&b.id))
 }
 
 /// A thread moved under another task.
@@ -78,7 +80,10 @@ pub fn held_level(rows: &[Task], t: &Task) -> bool {
     if t.status == Status::Done {
         return false;
     }
-    matches!(stack_state(rows, t), StackState::Deleted | StackState::Closed)
+    matches!(
+        stack_state(rows, t),
+        StackState::Deleted | StackState::Closed
+    )
 }
 
 /// A level's group: its stack's levels, or just it while it's held; None for a task in neither.
@@ -94,7 +99,10 @@ fn threads_under<'a>(rows: &'a [Task], levels: &[String]) -> Vec<&'a Task> {
     let mut out: Vec<&Task> = rows
         .iter()
         .filter(|t| {
-            is_stack_thread(t) && levels.iter().any(|l| Some(l.as_str()) == t.parent_id.as_deref())
+            is_stack_thread(t)
+                && levels
+                    .iter()
+                    .any(|l| Some(l.as_str()) == t.parent_id.as_deref())
         })
         .collect();
     out.sort_by(|a, b| oldest_first(a, b));
@@ -141,18 +149,19 @@ pub fn settle_threads(rows: &[Task], before: Option<&Task>, after: Option<&Task>
         .collect();
     let mut moves: Vec<Move> = vec![];
     let mut drops: Vec<String> = vec![];
-    let mv = |parent: &mut Vec<(String, Option<String>)>, moves: &mut Vec<Move>, t: &str, to: &str| {
-        let Some(entry) = parent.iter_mut().find(|(id, _)| id == t) else {
-            return;
+    let mv =
+        |parent: &mut Vec<(String, Option<String>)>, moves: &mut Vec<Move>, t: &str, to: &str| {
+            let Some(entry) = parent.iter_mut().find(|(id, _)| id == t) else {
+                return;
+            };
+            if entry.1.as_deref() != Some(to) {
+                moves.push(Move {
+                    id: t.to_owned(),
+                    to: to.to_owned(),
+                });
+            }
+            entry.1 = Some(to.to_owned());
         };
-        if entry.1.as_deref() != Some(to) {
-            moves.push(Move {
-                id: t.to_owned(),
-                to: to.to_owned(),
-            });
-        }
-        entry.1 = Some(to.to_owned());
-    };
     let mut touched: Vec<String> = vec![];
     let touch = |touched: &mut Vec<String>, h: &str| {
         if !touched.iter().any(|x| x == h) {
@@ -161,7 +170,11 @@ pub fn settle_threads(rows: &[Task], before: Option<&Task>, after: Option<&Task>
     };
 
     // The stack it was in before the change, with the task as it was.
-    let mut then: Vec<Task> = rows.iter().filter(|r| r.id != changed.id).cloned().collect();
+    let mut then: Vec<Task> = rows
+        .iter()
+        .filter(|r| r.id != changed.id)
+        .cloned()
+        .collect();
     if let Some(b) = before {
         then.push(b.clone());
     }
@@ -179,7 +192,11 @@ pub fn settle_threads(rows: &[Task], before: Option<&Task>, after: Option<&Task>
             }
         }
         // A part with a level still to land first: a thread is for the work still going on.
-        let mut ranked: Vec<String> = homes.iter().filter(|h| !all_done(rows, h)).cloned().collect();
+        let mut ranked: Vec<String> = homes
+            .iter()
+            .filter(|h| !all_done(rows, h))
+            .cloned()
+            .collect();
         ranked.extend(homes.iter().filter(|h| all_done(rows, h)).cloned());
         let mut claimed: Vec<String> = vec![];
         for t in threads_under(rows, old) {
@@ -244,6 +261,9 @@ fn moves_stacks(before: Option<&Task>, after: Option<&Task>) -> bool {
         || b.profile_id != a.profile_id
         || (b.status == Status::Done) != (a.status == Status::Done)
 }
+
+/// A stack's rows (its project's tasks of its profile) and its levels' ids.
+type StackIn = (Vec<Task>, Vec<String>);
 
 /// The stack threads' service.
 pub struct StackThreads {
@@ -325,7 +345,8 @@ impl StackThreads {
             if !rows.iter().any(is_stack_thread) {
                 continue;
             }
-            let here = |t: &Task| t.project_id == place.project_id && t.profile_id == place.profile_id;
+            let here =
+                |t: &Task| t.project_id == place.project_id && t.profile_id == place.profile_id;
             let plan = settle_threads(&rows, before.filter(|t| here(t)), after.filter(|t| here(t)));
             for m in &plan.moves {
                 self.move_under(&m.id, &m.to).await;
@@ -336,7 +357,7 @@ impl StackThreads {
     }
 
     /// The stack `t` is in, from its project's tasks of its profile, with those tasks: the rows and the levels' ids.
-    fn stack_in(c: &rusqlite::Connection, t: &Task) -> Result<Option<(Vec<Task>, Vec<String>)>, Fail> {
+    fn stack_in(c: &rusqlite::Connection, t: &Task) -> Result<Option<StackIn>, Fail> {
         let (Some(p), TaskKind::Task) = (&t.project_id, t.kind) else {
             return Ok(None);
         };
@@ -592,12 +613,8 @@ mod tests {
     fn follows_the_level_held_on_a_deleted_middle_level_or_the_part_still_a_stack() {
         let b = on("b", "a");
         assert_eq!(
-            settle_threads(&[plain("a"), on("c", "b"), thread("s", "a", MADE)], Some(&b), None),
-            s(vec![mv("s", "c")], &[])
-        );
-        assert_eq!(
             settle_threads(
-                &[plain("a"), on("c", "b"), on("d", "c"), thread("s", "a", MADE)],
+                &[plain("a"), on("c", "b"), thread("s", "a", MADE)],
                 Some(&b),
                 None
             ),
@@ -605,7 +622,25 @@ mod tests {
         );
         assert_eq!(
             settle_threads(
-                &[plain("z"), on("a", "z"), on("c", "b"), thread("s", "z", MADE)],
+                &[
+                    plain("a"),
+                    on("c", "b"),
+                    on("d", "c"),
+                    thread("s", "a", MADE)
+                ],
+                Some(&b),
+                None
+            ),
+            s(vec![mv("s", "c")], &[])
+        );
+        assert_eq!(
+            settle_threads(
+                &[
+                    plain("z"),
+                    on("a", "z"),
+                    on("c", "b"),
+                    thread("s", "z", MADE)
+                ],
                 Some(&on("b", "a")),
                 None
             ),
@@ -629,7 +664,12 @@ mod tests {
     fn moves_to_a_new_bottom_follows_a_split_and_goes_once_no_part_has_a_home() {
         assert_eq!(
             settle_threads(
-                &[plain("z"), on("a", "z"), on("b", "a"), thread("s", "a", MADE)],
+                &[
+                    plain("z"),
+                    on("a", "z"),
+                    on("b", "a"),
+                    thread("s", "a", MADE)
+                ],
                 Some(&plain("a")),
                 Some(&on("a", "z"))
             ),

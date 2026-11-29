@@ -22,6 +22,9 @@ use tokio::sync::Notify;
 
 const AT: &str = "2026-11-12T00:00:00.000Z";
 
+/// A reply held until released: (released, taken).
+type Gate = (Arc<Notify>, Arc<Notify>);
+
 /// The title model, scripted: what it was asked, the configs it was asked as, and its replies (pushed ones first, each
 /// optionally held until released, else the standing reply).
 #[derive(Default)]
@@ -29,7 +32,7 @@ struct Script {
     asked: Mutex<Vec<String>>,
     configs: Mutex<Vec<Option<String>>>,
     reply: Mutex<String>,
-    pushed: Mutex<Vec<(String, Option<(Arc<Notify>, Arc<Notify>)>)>>,
+    pushed: Mutex<Vec<(String, Option<Gate>)>>,
 }
 
 impl StackTitleWriter for Script {
@@ -41,10 +44,12 @@ impl StackTitleWriter for Script {
     ) -> BoxFuture<'a, Option<String>> {
         Box::pin(async move {
             self.asked.lock().unwrap().push(text.to_owned());
-            self.configs
-                .lock()
-                .unwrap()
-                .push(config.and_then(|c| serde_json::to_value(&c.agent).ok()?.as_str().map(str::to_owned)));
+            self.configs.lock().unwrap().push(config.and_then(|c| {
+                serde_json::to_value(c.agent)
+                    .ok()?
+                    .as_str()
+                    .map(str::to_owned)
+            }));
             let next = {
                 let mut p = self.pushed.lock().unwrap();
                 (!p.is_empty()).then(|| p.remove(0))
@@ -159,10 +164,13 @@ impl Board {
         let start = below.map(|b| StartFrom::Task {
             task_id: b.id.clone(),
         });
-        self.change(&t.id, TaskColumns {
-            start_from: Some(start),
-            ..Default::default()
-        })
+        self.change(
+            &t.id,
+            TaskColumns {
+                start_from: Some(start),
+                ..Default::default()
+            },
+        )
         .await
     }
 
@@ -174,7 +182,10 @@ impl Board {
     }
 
     async fn delete(&self, id: &str) {
-        self.areas.tasks_delete(id, false, &Actor::User).await.unwrap();
+        self.areas
+            .tasks_delete(id, false, &Actor::User)
+            .await
+            .unwrap();
     }
 
     fn reload(&self, id: &str) -> Task {
@@ -278,11 +289,16 @@ fn invalid(r: Result<Task, huntaway_board::Fail>) -> bool {
 // ---- stack titles (StackTitles.test.ts) ----------------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
-async fn a_stacks_title_is_written_as_it_forms_from_its_levels_in_landing_order_and_kept_on_its_bottom() {
+async fn a_stacks_title_is_written_as_it_forms_from_its_levels_in_landing_order_and_kept_on_its_bottom()
+ {
     let b = Board::new();
     b.reply("Title: Ship the login rework\nDescription: Rebuilds login on sessions. In two steps.");
     let a = b
-        .mk("Add the session table", None, json!({"description": "Sessions in SQLite"}))
+        .mk(
+            "Add the session table",
+            None,
+            json!({"description": "Sessions in SQLite"}),
+        )
         .await;
     b.settled().await;
     // A task alone isn't a stack.
@@ -291,11 +307,17 @@ async fn a_stacks_title_is_written_as_it_forms_from_its_levels_in_landing_order_
     b.settled().await;
     assert_eq!(
         b.asked(),
-        ["<stack>\n<task n=\"1\">\n<title>Add the session table</title>\n<description>\nSessions in SQLite\n</description>\n</task>\n<task n=\"2\">\n<title>Use sessions in login</title>\n</task>\n</stack>"]
+        [
+            "<stack>\n<task n=\"1\">\n<title>Add the session table</title>\n<description>\nSessions in SQLite\n</description>\n</task>\n<task n=\"2\">\n<title>Use sessions in login</title>\n</task>\n</stack>"
+        ]
     );
     assert_eq!(
         b.fields(&a.id),
-        f("Ship the login rework", "Rebuilds login on sessions. In two steps.", false)
+        f(
+            "Ship the login rework",
+            "Rebuilds login on sessions. In two steps.",
+            false
+        )
     );
     assert_eq!(b.fields(&t2.id), none());
 
@@ -343,7 +365,10 @@ async fn a_task_created_on_another_forms_a_stack_one_merging_into_it_isnt_a_leve
     let all = b.asked();
     assert_eq!(all.len(), 1);
     assert!(!all[0].contains("Into it"));
-    assert_eq!(b.fields(&first.id), f("Dark mode", "Adds a dark theme.", false));
+    assert_eq!(
+        b.fields(&first.id),
+        f("Dark mode", "Adds a dark theme.", false)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -363,11 +388,10 @@ async fn levels_made_in_a_row_are_written_once_and_never_two_at_once() {
 
     // A change while one's being written waits for it, and is then written from what the levels say by then.
     let (gate, took) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
-    b.script
-        .pushed
-        .lock()
-        .unwrap()
-        .push(("Title: Slow\nDescription: x".into(), Some((gate.clone(), took.clone()))));
+    b.script.pushed.lock().unwrap().push((
+        "Title: Slow\nDescription: x".into(),
+        Some((gate.clone(), took.clone())),
+    ));
     b.change(&c.id, retitle("Three, changed")).await;
     b.areas.changes.idle().await;
     tokio::time::advance(Duration::from_secs(5)).await;
@@ -423,7 +447,12 @@ async fn edited_by_hand_they_stay_until_regenerated() {
     // Through any task of the stack, answered with its bottom.
     let t = b.update(&t2.id, title("  Mine  ")).await.unwrap();
     assert_eq!(
-        (t.id.as_str(), t.stack_title.as_deref(), t.stack_description.as_deref(), t.stack_pinned),
+        (
+            t.id.as_str(),
+            t.stack_title.as_deref(),
+            t.stack_description.as_deref(),
+            t.stack_pinned
+        ),
         (a.id.as_str(), Some("Mine"), Some("The model's."), true)
     );
     b.update(
@@ -474,7 +503,10 @@ async fn edited_by_hand_they_stay_until_regenerated() {
         .tx(|tx| {
             tx.execute(
                 "UPDATE tasks SET start_from = ?1 WHERE id = ?2",
-                rusqlite::params![json!({"type": "task", "task_id": a.id}).to_string(), theirs.id],
+                rusqlite::params![
+                    json!({"type": "task", "task_id": a.id}).to_string(),
+                    theirs.id
+                ],
             )
         })
         .unwrap();
@@ -602,7 +634,10 @@ async fn stacks_from_before_are_written_once_after_a_start() {
     for (t, below) in [(&t2, &a), (&e, &d)] {
         b.sql(
             "UPDATE tasks SET start_from = ?1 WHERE id = ?2",
-            rusqlite::params![json!({"type": "task", "task_id": below.id}).to_string(), t.id],
+            rusqlite::params![
+                json!({"type": "task", "task_id": below.id}).to_string(),
+                t.id
+            ],
         );
     }
     b.reply("Title: Upgraded\nDescription: From before.");
@@ -634,12 +669,23 @@ async fn written_with_the_bottoms_config() {
             [json!([id]).to_string()],
         );
         let a = b
-            .mk(&format!("On {agent}"), None, json!({"claude_config_id": id}))
+            .mk(
+                &format!("On {agent}"),
+                None,
+                json!({"claude_config_id": id}),
+            )
             .await;
         b.mk("Above", Some(&a), json!({})).await;
         b.settled().await;
         assert_eq!(
-            b.script.configs.lock().unwrap().last().cloned().flatten().as_deref(),
+            b.script
+                .configs
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .flatten()
+                .as_deref(),
             Some(agent)
         );
         assert_eq!(b.reload(&a.id).stack_title.as_deref(), Some("T"));
@@ -708,8 +754,12 @@ async fn stack_board() -> (Board, Task, Task, Task, Task) {
     // Titles pinned, so no model is asked for the stack's title.
     let a = b.mk("Sign-in", None, json!({"project_id": "pr"})).await;
     b.update_pinned(&a).await;
-    let t2 = b.mk("Admin portal", Some(&a), json!({"project_id": "pr"})).await;
-    let c = b.mk("Word import", Some(&t2), json!({"project_id": "pr"})).await;
+    let t2 = b
+        .mk("Admin portal", Some(&a), json!({"project_id": "pr"}))
+        .await;
+    let c = b
+        .mk("Word import", Some(&t2), json!({"project_id": "pr"}))
+        .await;
     let lone = b.mk("Unrelated", None, json!({"project_id": "pr"})).await;
     b.areas.changes.idle().await;
     (b, a, t2, c, lone)
@@ -803,13 +853,18 @@ async fn makes_a_stacks_thread_once_in_its_project_under_its_bottom_from_any_lev
     // Any level, or the thread itself, gives the same thread.
     assert_eq!(b.threads.thread(&t2.id).unwrap().id, made.id);
     assert_eq!(b.threads.thread(&made.id).unwrap().id, made.id);
-    assert_eq!(b.threads.find(&a).unwrap().map(|t| t.id), Some(made.id.clone()));
+    assert_eq!(
+        b.threads.find(&a).unwrap().map(|t| t.id),
+        Some(made.id.clone())
+    );
     // A task in no stack has none.
     assert!(invalid(b.threads.thread(&lone.id)));
     assert_eq!(b.threads.find(&lone).unwrap(), None);
     // It never goes to review, merge or Done.
     let patch = serde_json::from_value(json!({"status": "in_review"})).unwrap();
-    assert!(invalid(b.areas.tasks_update(&made.id, &patch, &Actor::User).await));
+    assert!(invalid(
+        b.areas.tasks_update(&made.id, &patch, &Actor::User).await
+    ));
 }
 
 #[tokio::test(start_paused = true)]
@@ -917,7 +972,9 @@ async fn isnt_something_a_task_can_wait_for_start_from_or_merge_into() {
         json!({"start_from": {"type": "task", "task_id": made.id}}),
     ] {
         let patch = serde_json::from_value(patch).unwrap();
-        assert!(invalid(b.areas.tasks_update(&lone.id, &patch, &Actor::User).await));
+        assert!(invalid(
+            b.areas.tasks_update(&lone.id, &patch, &Actor::User).await
+        ));
     }
 }
 
@@ -941,7 +998,9 @@ async fn keeps_the_older_thread_when_two_stacks_are_joined_whichever_side_its_on
     let (b, a, t2, c, _) = stack_board().await;
     let x = b.mk("Other", None, json!({"project_id": "pr"})).await;
     b.update_pinned(&x).await;
-    let y = b.mk("Other on it", Some(&x), json!({"project_id": "pr"})).await;
+    let y = b
+        .mk("Other on it", Some(&x), json!({"project_id": "pr"}))
+        .await;
     let older = b.threads.thread(&y.id).unwrap();
     // Made a second later.
     let newer = b.threads.thread(&c.id).unwrap();
