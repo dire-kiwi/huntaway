@@ -408,19 +408,22 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   `ServerConfig.ssh_config`, and holds `GitHub { gh, prs, pull_requests, merged, repos }`; `main.rs` registers the gh
   server's 17 tools (`huntaway_mcp::gh::register`, in their stubs' places: each runs `Gh::run` as the run's
   `mcp-run.json` account, in its folder, arguments given as null left out) and spawns the merged watcher; the reactor
-  (`lifecycle::reactor::spawn_with`) hands `ProjectChanged` with a new preview template to `follow_previews`. RPCs:
+  (`lifecycle::reactor::handle`) hands `ProjectChanged` with a new preview template to `follow_previews`. RPCs:
   `tasks.unmerged`, `tasks.fixChecks` (rpc/tasks.rs), `profiles.githubAccounts`, `profiles.githubRepos`
   (rpc/github_repos.rs).
-- **Not yet, each for its task**: sending Fix broken checks' message (`Runs.send`, R3.4: until then it is refused as a
-  host without agents refuses it, the checks kept and the failures not counted as told), `Runs.ended`'s
-  `PullRequests.findLater` (R3.5 calls `server.git().github.pull_requests.find_later`), the `wait` tool's pull requests
-  (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` are there for R4.3's tool), the in-review watcher
-  (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts), GitHub's stacks (`GhStacks`, R5.5),
-  `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks), `board.previewStatus` of an
-  http(s) URL (an HTTP client through the host's SOCKS proxy), the merged watcher's telemetry (R7.11), and `gh-run`
-  and `gh-hook` (rust/hooks isn't made yet: R4.5's `huntaway-hooks`, over `huntaway_shared::gh` and `Gh::shell_env`'s
-  variables). `MergedWatcher`'s "is its agent running" is the task's `running` column until the runs area keeps its
-  runs; notices go through the git area's `Board::notice`, which only logs until threads' notices are wired (R3.4).
+- **With the runs area** (after R3.4/R3.5): Fix broken checks sends its message through `Runs::send` from the board
+  (a refusal answered as `tasks.send`'s, its failures counted as told only once sent); the reactor's `RunExited`
+  looks up the run's pull request (`find_later`, which skips tasks with no branch or one already, and review threads);
+  `MergedWatcher` asks `Runs::is_running` (`set_is_running`, from `main.rs`); the git area's notices are the task's
+  thread's. `gh-run` and `gh-hook` are `huntaway-hooks`' (R4.5).
+- **Not yet, each for its task**: the pull request lookup of the set's tasks a lead's run moves to In review (in
+  `RunEnds.releaseFollowers`, which is huntaway-runs'), and the TypeScript's skip of a run superseded by a later one
+  (`find` skips what has a pull request already); the `wait` tool's pull requests and its command's gh
+  (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` and `Gh::shell_env` are there for R4.3/R4.4's tool); the
+  in-review watcher (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts); GitHub's stacks (`GhStacks`,
+  R5.5); `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks);
+  `board.previewStatus` of an http(s) URL (an HTTP client through the host's SOCKS proxy); the merged watcher's
+  telemetry (R7.11).
 - **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
   and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
   `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and

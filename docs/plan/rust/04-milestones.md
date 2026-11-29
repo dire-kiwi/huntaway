@@ -231,10 +231,9 @@ R5.3 was done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r53-gh-and-pull
 `PullRequests`, `MergedWatcher`, `GithubRepos`' lists, `MergeGate.blocked`), the `fake-gh` bin, the gh MCP server's 17
 tools, `tasks.unmerged`, `tasks.fixChecks`, `profiles.githubAccounts` and `profiles.githubRepos`, with their cases on the
 fake GitHub, a golden test against the TypeScript (pure parts and gh's calls with their environment) and the wire
-checks (03-testing.md). Not done, each for the task that needs it: Fix broken checks' send and `Runs.ended`'s lookup
-(R3.4, R3.5), the `wait` tool's pull requests (R4.3), `InReview` (R5.4), `GhStacks` (R5.5), `projects.clone` and
-`projects.createOnGithub` (R7.14), `board.previewStatus` of a URL, and `gh-run`/`gh-hook` (with `huntaway-hooks`,
-R4.5).
+checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run's end looks up its pull request. Not
+done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
+(R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
 ## R6: Codex and ACP
 
