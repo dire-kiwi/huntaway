@@ -100,6 +100,7 @@ impl Board {
             }
             let configs = agent_config::list(c)?;
             let snapshot = BoardSnapshot {
+                r#type: Default::default(),
                 seq,
                 profiles,
                 usage: usage(&configs),

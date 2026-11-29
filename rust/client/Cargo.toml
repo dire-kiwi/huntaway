@@ -44,6 +44,7 @@ web-sys = { version = "0.3", features = [
 [dev-dependencies]
 # The integration test (tests/huntaway_rs.rs) runs huntaway-rs in this process, over the TS demo board's database.
 huntaway-server = { path = "../server" }
+huntaway-platform = { path = "../platform" }
 axum = "0.8"
 clap = "4"
 rusqlite = { version = "0.43", features = ["bundled"] }

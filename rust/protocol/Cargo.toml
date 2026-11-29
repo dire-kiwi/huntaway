@@ -3,8 +3,12 @@ name = "huntaway-protocol"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Huntaway's wire: Effect RPC's NDJSON envelopes, the tagged errors and the domain types the TS clients speak"
+description = "Huntaway's wire: Effect RPC's NDJSON envelopes, the contract's types, errors, events and RPC catalog, and the thread protocol"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+# preserve_order: a JSON object keeps its keys' order, as JavaScript's do; raw_value: numbers written as JavaScript
+# writes them (json::js_number); float_roundtrip: a number read as the f64 JavaScript reads, not one bit off.
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "float_roundtrip"] }
+# A `Schema.Record`'s keys in the order they came.
+indexmap = { version = "2", features = ["serde"] }

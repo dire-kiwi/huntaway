@@ -1,0 +1,53 @@
+workflows.list#payload	{"project_id":""}
+workflows.list#payload	{"project_id":" "}
+workflows.list#payload	{"project_id":"ED`^"}
+workflows.list#payload	{"project_id":"😀"}
+workflows.list#payload	{"project_id":"x3k2dh929"}
+workflows.list#payload	{"project_id":"OSi"}
+workflows.list#success	[]
+workflows.list#success	[{"id":"","project_id":"😀","name":" ","enabled":true,"graph":{"nodes":[{"kind":"compose","template":"","id":"","x":-4.7720743888600086e-194,"y":6.3407415544032946e-40},{"kind":"condition","check":"task_type","id":"\n","x":5e-324,"y":-3.7322350158452576e+306},{"kind":"join","separator":"\u0000","count":-10,"id":"FA=A","x":2.9428842617505257e-18,"y":5e-324}],"edges":[{"from":"","port":"jlW`","to":"","input":"o+U#"},{"from":"","port":"\u0000","to":"2ci?"},{"from":">-R>","port":"","to":" ","input":""},{"from":"YXc","port":" 0*)","to":"\u0000","input":"-1"}]},"created_at":"😀","updated_at":"Y#/"}]
+workflows.get#payload	{"id":""}
+workflows.get#payload	{"id":"-1"}
+workflows.get#payload	{"id":"e"}
+workflows.get#payload	{"id":"N:"}
+workflows.get#payload	{"id":"yxO1"}
+workflows.get#payload	{"id":"HPff&G"}
+workflows.get#success	{"id":"","project_id":"","name":"","enabled":true,"graph":{"nodes":[],"edges":[]},"created_at":"","updated_at":""}
+workflows.get#success	{"id":"","project_id":"","name":"","enabled":false,"graph":{"nodes":[],"edges":[]},"created_at":"","updated_at":""}
+workflows.create#payload	{"workflow":{"project_id":"","name":"","graph":{"nodes":[],"edges":[]}}}
+workflows.create#payload	{"workflow":{"project_id":"#.$^","name":"\t","graph":{"nodes":[],"edges":[]},"enabled":true}}
+workflows.create#success	{"id":"","project_id":"","name":"","enabled":true,"graph":{"nodes":[],"edges":[]},"created_at":"","updated_at":""}
+workflows.create#success	{"id":" wF)","project_id":"","name":"","enabled":false,"graph":{"nodes":[{"kind":"agent","name":"😀","prompt":"\n","output":"text","id":">","x":5e-323,"y":-1.7976931348623153e+308},{"kind":"join","separator":"d-BO","count":16,"id":"","x":-1.8576586249443378e-187,"y":-1.7976931348623125e+308},{"kind":"compose","template":"\n","id":"","x":-8.29216405113444e-166,"y":-7e-323},{"kind":"agent","name":"\u0000","prompt":"=rQr","output":"verdict","id":"","x":-6e-323,"y":-1.7976931348623147e+308}],"edges":[{"from":"\n","port":"qi9J","to":""},{"from":"n`&k","port":"r7WZ","to":" "},{"from":"","port":"","to":"xnF","input":""}]},"created_at":"mC*v","updated_at":"M7Wj"}
+workflows.create#success	{"id":"\t","project_id":"","name":"B7i7Z}","enabled":false,"graph":{"nodes":[{"kind":"open_pr","title":"0","body":"\n","id":"constructor","x":-9e-323,"y":-6.4e-323,"label":"😀"},{"kind":"send_to_task","message":":oN/U el\"Is@","max_rounds":-5,"id":"","x":3.300337522067802e+98,"y":4e-323,"join":"all","label":"'8}"},{"kind":"trigger","on":"manual","id":"","x":1.797693134862315e+308,"y":1.1882236397270954e-179,"join":"any","label":"m7/(#$5E_-."},{"kind":"text","text":"\"P,[t\\HKK|;g","id":"","x":-2.9428294338004613e+198,"y":-8.409891605584996e-148},{"kind":"text","text":"-Fzv[|N^P(i<","id":"'1Gy1Y","x":-9.108245981580262e+52,"y":9.119787998254267e-221},{"kind":"column","status":"done","prompt":"constructor","done_when":"finish","max_rounds":-29,"id":"","x":5.4e-323,"y":3e-323,"join":"any","label":"toString"},{"kind":"text","text":"__proto__","id":"\u0000","x":-1.8861585397332248e+93,"y":1.7976931348623145e+308,"label":"0"},{"kind":"task","id":"\u0000","x":-4.525176540612349e+80,"y":-1.3636182570323637e+98,"join":"any"},{"kind":"condition","check":"has_pr","value":"mGDw._@>5'9v","id":"I41Eq#_Cn6>8","x":1.7976931348623125e+308,"y":2.5e-323,"join":"all","label":""},{"kind":"condition","check":"has_commits","id":"9U","x":-52767356913038750,"y":5.7296815973850454e+116,"join":"any"},{"kind":"switch","check":"label","id":"","x":-1.1079236226045649e-77,"y":-6e-323,"join":"all"},{"kind":"condition","check":"changed","id":"","x":4.480998384360686e-102,"y":2.2772700200962523e+157}],"edges":[]},"created_at":"4294967295","updated_at":"4294967295"}
+workflows.update#payload	{"id":"","patch":{}}
+workflows.update#payload	{"id":"=L","patch":{"graph":{"nodes":[{"kind":"join","separator":"","count":-15,"id":"~Z6t","x":5.998867487942092e-148,"y":-5e-323}],"edges":[]}}}
+workflows.update#payload	{"id":"\t","patch":{"enabled":true}}
+workflows.update#payload	{"id":"prototype","patch":{}}
+workflows.update#payload	{"id":".V_,^:Or","patch":{}}
+workflows.update#payload	{"id":"4294967295","patch":{}}
+workflows.update#success	{"id":"","project_id":"","name":"","enabled":false,"graph":{"nodes":[],"edges":[]},"created_at":"","updated_at":""}
+workflows.update#success	{"id":"BX]j","project_id":"X,","name":"😀","enabled":false,"graph":{"nodes":[],"edges":[{"from":"d","port":"","to":"\u0000","input":"s<P"}]},"created_at":"","updated_at":""}
+workflows.delete#payload	{"id":""}
+workflows.delete#payload	{"id":"!xC4"}
+workflows.delete#payload	{"id":"😀"}
+workflows.delete#payload	{"id":"hY"}
+workflows.delete#payload	{"id":"constructor"}
+workflows.delete#payload	{"id":"H&G`WWHaz"}
+workflows.run#payload	{"id":"","task_id":""}
+workflows.run#payload	{"id":"","task_id":"?j|;"}
+workflows.run#payload	{"id":"\t","task_id":""}
+workflows.run#payload	{"id":"\u0000","task_id":"toString"}
+workflows.run#payload	{"id":"__proto__","task_id":"\t"}
+workflows.run#success	{"id":"","workflow_id":"","workflow_name":"","task_id":"","source":"manual","state":"stopped","head":null,"graph":{"nodes":[],"edges":[]},"nodes":{},"rounds":{},"detail":"","created_at":"","updated_at":"","finished_at":null}
+workflows.run#success	{"id":"","workflow_id":"","workflow_name":null,"task_id":"","source":"status","state":"stopped","head":"","graph":{"nodes":[],"edges":[]},"nodes":{},"rounds":{},"detail":"","created_at":"","updated_at":"","finished_at":null}
+workflows.runsOfTask#payload	{"task_id":""}
+workflows.runsOfTask#payload	{"task_id":",IM<kfBLf"}
+workflows.runsOfTask#payload	{"task_id":"-1"}
+workflows.runsOfTask#success	{"runs":[],"workflows":[]}
+workflows.stopRun#payload	{"id":""}
+workflows.stopRun#payload	{"id":"@3"}
+workflows.stopRun#payload	{"id":"h"}
+workflows.stopRun#payload	{"id":"\n"}
+workflows.stopRun#payload	{"id":"7SUJWbM64"}
+workflows.stopRun#success	{"stopped":true}
+workflows.stopRun#success	{"stopped":false}

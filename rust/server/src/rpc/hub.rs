@@ -10,7 +10,7 @@ pub fn register(r: &mut Registry) {
     r.void("hub.hosts.watch", Some(Scope::Read), |call| async move {
         let server = &call.server;
         let hosts = match server.board.host_settings() {
-            Ok(s) => vec![server.about.host_entry(s.role.as_deref())],
+            Ok(s) => vec![server.about.host_entry(s.role.map(|r| r.as_str()))],
             Err(Fail::Error(e)) => return fail(e),
             Err(Fail::Defect(d)) => return die(d),
         };
@@ -30,7 +30,7 @@ pub fn register(r: &mut Registry) {
             server
                 .board
                 .host_settings()
-                .map(|s| vec![server.about.host_entry(s.role.as_deref())]),
+                .map(|s| vec![server.about.host_entry(s.role.map(|r| r.as_str()))]),
         )
     });
 }

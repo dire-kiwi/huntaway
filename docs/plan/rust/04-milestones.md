@@ -61,6 +61,11 @@ after R0.3) and the UI's foundation (G0.2 and G0.3, after R0.4).
 
 **Shows:** a TypeScript host's board, served read-only by the Rust host, in the React app.
 
+R1.2 and R1.3 are done in HE-141, with `huntaway-shared` (`packages/shared`, every case of its tests ported): the
+types and the catalog are generated from the contracts ([01-crates.md](01-crates.md#the-protocols-types)), and every
+case of `packages/contracts/test` is ported. The server answering a method the catalog has but it doesn't serve with
+`Unavailable` (`rpc::find`), and `huntaway-rs methods`, are R1.5's and R9.3's: the catalog is there for them.
+
 ## R2: a board without agents
 
 | Task | Title | Does | Size | Needs | Read | Done when |

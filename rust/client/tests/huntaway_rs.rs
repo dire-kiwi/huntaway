@@ -45,7 +45,7 @@ fn data_folder(name: &str) -> PathBuf {
 #[derive(Parser)]
 struct Flags {
     #[command(flatten)]
-    serve: huntaway_server::config::ServeFlags,
+    serve: huntaway_platform::config::ServeFlags,
 }
 
 /// huntaway-rs on its own runtime and thread, until dropped (which ends its connections too).
@@ -67,7 +67,10 @@ impl Drop for Served {
 }
 
 fn serve(dir: &std::path::Path, port: u16) -> Served {
-    use huntaway_server::{config::Config, db::Db, http, identity::Identity, rpc};
+    use huntaway_platform::{
+        DataDir, config::ServerConfig, db::Db, events::Events, identity::Identity,
+    };
+    use huntaway_server::{board::Board, http, rpc};
     let flags = Flags::parse_from([
         "huntaway-rs".into(),
         "--host".into(),
@@ -83,12 +86,15 @@ fn serve(dir: &std::path::Path, port: u16) -> Served {
         "--ui-dir".into(),
         dir.join("ui").display().to_string(),
     ]);
-    let config = Config::from_flags(flags.serve).unwrap();
-    let identity = Identity::load(&config).unwrap();
-    let db = match Db::open(&config.data_dir.join("board.db")) {
-        Ok(db) => db,
+    let config = ServerConfig::from_flags(flags.serve).unwrap();
+    let data = DataDir::open(&config.data_dir).unwrap();
+    let identity = Identity::load(&data, &config).unwrap();
+    let events = std::sync::Arc::new(Events::new());
+    let db = match Db::open(&data, events.clone(), true, &mut |_| {}) {
+        Ok((db, _)) => std::sync::Arc::new(db),
         Err(_) => panic!("the demo database opens"),
     };
+    let board = Board::new(db.clone(), Some(config.home.clone()));
     let (port_tx, port_rx) = mpsc::channel();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
@@ -101,7 +107,9 @@ fn serve(dir: &std::path::Path, port: u16) -> Served {
                 .await
                 .unwrap();
             port_tx.send(listener.local_addr().unwrap().port()).unwrap();
-            let app = http::router(std::sync::Arc::new(rpc::Server::new(config, identity, db)));
+            let app = http::router(std::sync::Arc::new(rpc::Server::new(
+                config, identity, db, board, events,
+            )));
             tokio::select! {
                 _ = axum::serve(listener, app) => {}
                 _ = stopped => {}

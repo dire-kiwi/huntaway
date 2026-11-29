@@ -7,6 +7,11 @@ use serde_json::Value;
 /// The longest line a server reads (`MAX_MESSAGE` in apps/server/src/http/websocket.ts): 16 MiB.
 pub const MAX_LINE: usize = 16 * 1024 * 1024;
 
+/// The longest message a client reads (`RPC_MAX_MESSAGE`, packages/contracts/src/rpc/serialization.ts): a board's
+/// snapshot is one message, and can be more than 16 MiB (16.8 MB on a board of 3,600 tasks). A client's parser is
+/// `Parser::new(RPC_MAX_MESSAGE)`.
+pub const RPC_MAX_MESSAGE: usize = 512 * 1024 * 1024;
+
 /// Why the parser gave up. Either way it starts again from an empty buffer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NdjsonError {
@@ -104,6 +109,39 @@ mod tests {
             vec![serde_json::json!({"b": 2})]
         );
         assert!(p.decode(b"").unwrap().is_empty());
+    }
+
+    /// packages/contracts/test/serialization.test.ts: a board's snapshot is one message, past the 16 MiB default.
+    #[test]
+    fn a_client_reads_a_message_longer_than_16_mib() {
+        let size = 17 * 1024 * 1024;
+        let line = format!(
+            r#"{{"_tag":"Chunk","requestId":"1","values":["{}"]}}"#,
+            "x".repeat(size)
+        ) + "\n";
+        let want =
+            serde_json::json!({"_tag": "Chunk", "requestId": "1", "values": ["x".repeat(size)]});
+        // Whole, and in pieces as a socket hands it over.
+        assert_eq!(
+            Parser::new(RPC_MAX_MESSAGE)
+                .decode(line.as_bytes())
+                .unwrap(),
+            vec![want.clone()]
+        );
+        let mut parser = Parser::new(RPC_MAX_MESSAGE);
+        let bytes = line.as_bytes();
+        let mut out = vec![];
+        for piece in [
+            &bytes[..5_000_000],
+            &bytes[5_000_000..12_000_000],
+            &bytes[12_000_000..],
+        ] {
+            out.extend(parser.decode(piece).unwrap());
+        }
+        assert_eq!(out, vec![want]);
+        // The server's own limit, Effect's default, turns the same message down.
+        assert!(Parser::default().decode(bytes).is_err());
+        const { assert!(RPC_MAX_MESSAGE > 17 * 1024 * 1024) };
     }
 
     #[test]

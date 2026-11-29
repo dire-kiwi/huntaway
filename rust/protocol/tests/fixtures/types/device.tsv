@@ -1,0 +1,25 @@
+device.Device	{"id":"","name":"","created_at":"","last_used_at":null}
+device.Device	{"id":"","name":"","created_at":"","last_used_at":""}
+device.Device	{"id":"Mmw","name":" ","created_at":"-1","last_used_at":null}
+device.Device	{"id":"","name":"","created_at":"w{L","last_used_at":""}
+device.Device	{"id":"","name":"h","created_at":"~%AO","last_used_at":null}
+device.Device	{"id":"?<be_]3gPPJ","name":"prototype","created_at":"V\\Fq","last_used_at":null}
+device.Device	{"id":"😀","name":"toString","created_at":"__proto__","last_used_at":"constructor"}
+device.Device	{"id":"","name":"xWejGE`lwj >","created_at":"prototype","last_used_at":null}
+device.Pairing	{"pin":"","expires_at":"","tries_left":1}
+device.Pairing	{"pin":"","expires_at":"","tries_left":0}
+device.Pairing	{"pin":" ","expires_at":"i7t~","tries_left":-4}
+device.Pairing	{"pin":"#","expires_at":"","tries_left":0}
+device.Pairing	{"pin":"tW","expires_at":" ","tries_left":-4}
+device.Pairing	{"pin":"","expires_at":"__proto__","tries_left":73}
+device.Pairing	{"pin":"apb]3$","expires_at":"-1","tries_left":6}
+device.Pairing	{"pin":"prototype","expires_at":"\t","tries_left":-22}
+device.DeviceList	{"devices":[],"pairing":null,"current":""}
+device.DeviceList	{"devices":[],"pairing":{"pin":"","expires_at":"","tries_left":0},"current":""}
+device.DeviceList	{"devices":[{"id":"{WH","name":"0","created_at":"Rl|","last_used_at":null},{"id":"😀","name":"😀","created_at":"","last_used_at":""},{"id":"T[+*","name":"\t","created_at":"\n","last_used_at":null},{"id":"\t","name":"\u0000","created_at":"\t","last_used_at":null}],"pairing":null,"current":"-1"}
+device.DeviceList	{"devices":[{"id":"-1","name":"9md@","created_at":"-1","last_used_at":null}],"pairing":null,"current":",/2["}
+device.DeviceList	{"devices":[{"id":"Ih)[L}","name":"","created_at":"0","last_used_at":null}],"pairing":{"pin":"","expires_at":"p!g5$RFFDW","tries_left":54},"current":null}
+device.Paired	{"token":"","device":{"id":"","name":"","created_at":"","last_used_at":null},"host_id":"","host_name":""}
+device.Paired	{"token":"0","device":{"id":"\n","name":"BmuF","created_at":"","last_used_at":null},"host_id":" ","host_name":"[D\\9"}
+device.Paired	{"token":",d#X","device":{"id":"4!b&","name":"\u0000","created_at":"","last_used_at":"a[)"},"host_id":"\n","host_name":""}
+device.Paired	{"token":"prototype","device":{"id":"KU","name":"10*57]~('^#","created_at":"or+<69w^%WHq","last_used_at":""},"host_id":"4294967295","host_name":"-1"}

@@ -1,0 +1,29 @@
+admin.status#success	{"boot_id":"","started_at":"","version":"","updates_from":null,"source_dir":"","running_commit":"","running_agents":1.3427145276580467e-222,"restart":{"phase":"starting","log":"","error":null}}
+admin.status#success	{"boot_id":"","started_at":"","version":"","updates_from":null,"source_dir":"","running_commit":"","running_agents":-7e-323,"restart":{"phase":"starting","log":"","error":null}}
+admin.status#success	{"boot_id":"\n","started_at":"~AK'","version":"\n","updates_from":"checkout","source_dir":null,"running_commit":"\t","running_agents":-1.7859163485643827e+290,"restart":{"phase":"building_ui","log":"\n","error":null}}
+admin.status#success	{"boot_id":"n'p","started_at":"0","version":"-1","updates_from":null,"source_dir":null,"running_commit":null,"running_agents":2.3736165188512697e+261,"restart":null}
+admin.status#success	{"boot_id":"-1","started_at":" ","version":"0","updates_from":"checkout","source_dir":"-","running_commit":" ","running_agents":1.5e-323,"restart":null}
+admin.status#success	{"boot_id":"","started_at":"","version":" ","updates_from":"releases","source_dir":null,"running_commit":"}p ","running_agents":-1.7976931348623131e+308,"restart":null,"deployed_commits":["\t","2j",":RC\"ww{tP1D`",""]}
+admin.status#success	{"boot_id":"4294967295","started_at":"","version":"","updates_from":null,"source_dir":"__proto__","running_commit":null,"running_agents":1.7976931348623145e+308,"restart":null}
+admin.status#success	{"boot_id":"prototype","started_at":"prototype","version":"4294967295","updates_from":"releases","source_dir":"s]>{f:vI=mz/","running_commit":null,"running_agents":-7e-323,"restart":null}
+admin.restart#payload	{}
+admin.restart#payload	{"rebuild":true}
+admin.restart#payload	{"rebuild":false}
+admin.update#payload	{}
+admin.update#payload	{"bundle":" "}
+admin.update#payload	{"branch":""}
+admin.update#payload	{"commit":"\t","version":""}
+admin.update#success	{"ok":true}
+admin.update#success	{"ok":true,"up_to_date":true,"commit":"4294967295","version":"g*"}
+admin.checkRelease#success	{"boot_id":"","started_at":"","version":"","updates_from":"checkout","source_dir":null,"running_commit":"","running_agents":1.1310147376565867e-54,"restart":null}
+admin.checkRelease#success	{"boot_id":"","started_at":"","version":"","updates_from":"checkout","source_dir":"","running_commit":"","running_agents":-7.803963360351477e+203,"restart":null}
+admin.checkRelease#success	{"boot_id":"😀","started_at":"\u0000","version":"TDL`","updates_from":"checkout","source_dir":null,"running_commit":"0","running_agents":2.5e-323,"restart":null}
+admin.checkRelease#success	{"boot_id":"","started_at":"B","version":"jM*I","updates_from":"checkout","source_dir":"|{~f","running_commit":"","running_agents":1.7976931348623153e+308,"restart":null}
+admin.checkRelease#success	{"boot_id":"","started_at":"9n'9","version":"FNM4PGc^_E0T","updates_from":"releases","source_dir":"-1","running_commit":"","running_agents":-1.2017690269794868e-133,"restart":{"phase":"verifying","log":"","error":"toString"},"source_commit":" ","service":{"unit":"h<","path":"__proto__","installed":false,"enabled":false,"running":true,"other":"0","linger":false,"user":"br\\:ff|;]"}}
+admin.checkRelease#success	{"boot_id":"-1","started_at":"\u0000","version":"","updates_from":"checkout","source_dir":"i,6DR*k0Ye+s","running_commit":null,"running_agents":-2.9190238108659434e-248,"restart":null,"source_branch":"GNG~8ikB|WCU","deployed_commits":["\\)e[4v]^\",?q","","prototype","\n","0","0","8OLx~{2^W%1/","\t","N~~'N5Qa","","-1","\t"]}
+admin.updateRelease#payload	{"version":""}
+admin.updateRelease#payload	{"version":"😀"}
+admin.updateRelease#payload	{"version":"1"}
+admin.updateRelease#payload	{"version":"QtOTZe"}
+admin.updateRelease#payload	{"version":"0"}
+admin.updateRelease#payload	{"version":"constructor"}

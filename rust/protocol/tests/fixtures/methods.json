@@ -1,0 +1,2687 @@
+[
+ {
+  "tag": "admin.status",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "admin.restart",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.update",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.checkRelease",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.updateRelease",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.rollback",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.installService",
+  "group": "AdminRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.get",
+  "group": "AgentToolsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.project",
+  "group": "AgentToolsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.updateProject",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.setSwitch",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.addSource",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Conflict",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.updateSource",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.removeSource",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.addSkill",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.updateSkill",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.removeSkill",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.addServer",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.updateServer",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "agentTools.removeServer",
+  "group": "AgentToolsRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "analytics.report",
+  "group": "AnalyticsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "analytics.contextStats",
+  "group": "AnalyticsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "analytics.tokenStats",
+  "group": "AnalyticsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "analytics.diskUsage",
+  "group": "AnalyticsRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "approvalRules.get",
+  "group": "ApprovalRulesRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "approvalRules.set",
+  "group": "ApprovalRulesRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "approvalRules.log",
+  "group": "ApprovalRulesRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "profiles.asanaTasks",
+  "group": "AsanaRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.get",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.send",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.memory",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.memoryFile",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.writeMemoryFile",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.memoryHistory",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.memoryDiff",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.restoreMemory",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.importMemory",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.google",
+  "group": "AssistantRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.setupGoogle",
+  "group": "AssistantRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.addBrief",
+  "group": "AssistantRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.addCheckIn",
+  "group": "AssistantRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "assistant.briefFeedback",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.removeTracked",
+  "group": "AssistantRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "attachments.upload",
+  "group": "AttachmentRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "attachments.get",
+  "group": "AttachmentRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.list",
+  "group": "AutomationRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.get",
+  "group": "AutomationRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.create",
+  "group": "AutomationRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.update",
+  "group": "AutomationRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.delete",
+  "group": "AutomationRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.run",
+  "group": "AutomationRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "automations.runs",
+  "group": "AutomationRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "board.watch",
+  "group": "BoardRpcs",
+  "scope": "read",
+  "stream": true,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "board.previewStatus",
+  "group": "BoardRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "browser.open",
+  "group": "BrowserRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "browser.pane",
+  "group": "BrowserRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "browser.status",
+  "group": "BrowserRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "checkpoints.turns",
+  "group": "CheckpointRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "checkpoints.turnDiff",
+  "group": "CheckpointRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "checkpoints.rewind",
+  "group": "CheckpointRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "checkpoints.cancelRewind",
+  "group": "CheckpointRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.exportArchive",
+  "group": "ConfigArchiveRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.importArchive",
+  "group": "ConfigArchiveRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "desktop.status",
+  "group": "DesktopRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "desktop.setEnabled",
+  "group": "DesktopRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "desktop.install",
+  "group": "DesktopRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "desktop.uninstall",
+  "group": "DesktopRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "desktop.stop",
+  "group": "DesktopRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "desktop.check",
+  "group": "DesktopRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "desktop.frame",
+  "group": "DesktopRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "desktop.ops",
+  "group": "DesktopRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.devices.list",
+  "group": "DeviceRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.devices.startPairing",
+  "group": "DeviceRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.devices.stopPairing",
+  "group": "DeviceRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.devices.revoke",
+  "group": "DeviceRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.devices.unpair",
+  "group": "DeviceRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.fanout",
+  "group": "FanoutRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.pickFanout",
+  "group": "FanoutRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.setupWorktree",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.teardownWorktree",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.taskDiff",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.mergeWork",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.status",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.diff",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.show",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.files",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.readFile",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.symbol",
+  "group": "GitRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.stage",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.unstage",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.discard",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.apply",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.commit",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.stash",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "git.reset",
+  "group": "GitRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "profiles.githubAccounts",
+  "group": "GithubRepoRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "profiles.githubRepos",
+  "group": "GithubRepoRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.clone",
+  "group": "GithubRepoRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.createOnGithub",
+  "group": "GithubRepoRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "host.info",
+  "group": "HostRpcGroup",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "host.settings",
+  "group": "HostRpcGroup",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "host.updateSettings",
+  "group": "HostRpcGroup",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "host.usage",
+  "group": "HostRpcGroup",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "host.listDirs",
+  "group": "HostRpcGroup",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "host.defaultPrompts",
+  "group": "HostRpcGroup",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.watch",
+  "group": "HubHostRpcs",
+  "scope": "read",
+  "stream": true,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.list",
+  "group": "HubHostRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.add",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.addSsh",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.sshKey",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.join",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.discover",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.update",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.remove",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.copyConfig",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound",
+   "HostOffline",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.pushUpdate",
+  "group": "HubHostRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Conflict",
+   "HostOffline",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.hosts.openRelay",
+  "group": "HubHostRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "HostOffline",
+   "HostRefused",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.subjects",
+  "group": "LearningRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.subject",
+  "group": "LearningRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.create",
+  "group": "LearningRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.update",
+  "group": "LearningRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.remove",
+  "group": "LearningRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.guide",
+  "group": "GuideRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.ask",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.reply",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.resolve",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.removeComment",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.file",
+  "group": "GuideRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.saveFile",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.resetFile",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "learning.languageServer",
+  "group": "GuideRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "link.hello",
+  "group": "LinkRpcs",
+  "scope": "link",
+  "stream": false,
+  "errors": [
+   "LinkRefused"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "link.attach",
+  "group": "LinkRpcs",
+  "scope": "link",
+  "stream": true,
+  "errors": [
+   "LinkRefused"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "link.upcalls",
+  "group": "LinkRpcs",
+  "scope": "link",
+  "stream": true,
+  "errors": [
+   "LinkRefused"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "link.ticket",
+  "group": "LinkRpcs",
+  "scope": "link",
+  "stream": false,
+  "errors": [
+   "LinkRefused"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "link.upcallResult",
+  "group": "LinkRpcs",
+  "scope": "link",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "pens.list",
+  "group": "PenRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "pens.create",
+  "group": "PenRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "pens.update",
+  "group": "PenRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "pens.delete",
+  "group": "PenRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "pens.thread",
+  "group": "PenRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "pens.penThread",
+  "group": "PenRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "permissions.pending",
+  "group": "PermissionRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "permissions.answer",
+  "group": "PermissionRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "permissions.approvals",
+  "group": "PermissionRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "plugins.list",
+  "group": "PluginRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "plugins.page",
+  "group": "PluginRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "PluginFailed"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "plugins.call",
+  "group": "PluginRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Forbidden",
+   "PluginFailed"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "profiles.list",
+  "group": "ProfileRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "profiles.create",
+  "group": "ProfileRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "profiles.update",
+  "group": "ProfileRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "profiles.delete",
+  "group": "ProfileRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.list",
+  "group": "ConfigRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "configs.create",
+  "group": "ConfigRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.update",
+  "group": "ConfigRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.delete",
+  "group": "ConfigRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "configs.models",
+  "group": "ConfigRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.list",
+  "group": "ProjectRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.get",
+  "group": "ProjectRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.create",
+  "group": "ProjectRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.update",
+  "group": "ProjectRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.delete",
+  "group": "ProjectRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.systemPrompt",
+  "group": "ProjectRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.branches",
+  "group": "ProjectRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.removeMergedWorktrees",
+  "group": "ProjectRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "projects.setupThread",
+  "group": "ProjectRpcs",
+  "scope": "git",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "public.health",
+  "group": "PublicRpcs",
+  "scope": null,
+  "stream": false,
+  "errors": [],
+  "auth": false
+ },
+ {
+  "tag": "public.openToken",
+  "group": "PublicRpcs",
+  "scope": null,
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": false
+ },
+ {
+  "tag": "public.pair",
+  "group": "PublicRpcs",
+  "scope": null,
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": false
+ },
+ {
+  "tag": "hub.push.info",
+  "group": "PushRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "hub.push.subscribe",
+  "group": "PushRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.push.update",
+  "group": "PushRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.push.unsubscribe",
+  "group": "PushRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "hub.push.test",
+  "group": "PushRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "External"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "settingsSync.get",
+  "group": "SettingsSyncRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "settingsSync.merge",
+  "group": "SettingsSyncRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Unavailable",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "settingsSync.resolve",
+  "group": "SettingsSyncRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "Unavailable",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.status",
+  "group": "SpacesRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "spaces.create",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.start",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.stop",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.delete",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.syncAgents",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.setAgentTools",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "spaces.view",
+  "group": "SpacesRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "signIns.list",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "signIns.create",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "signIns.update",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "signIns.delete",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "spaces.signIn",
+  "group": "SpacesRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "speech.status",
+  "group": "SpeechRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "speech.download",
+  "group": "SpeechRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "speech.cancel",
+  "group": "SpeechRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "speech.remove",
+  "group": "SpeechRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "speech.select",
+  "group": "SpeechRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "speech.transcribe",
+  "group": "SpeechRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.document",
+  "group": "TaskDocumentRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.list",
+  "group": "TaskRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.get",
+  "group": "TaskRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.create",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.update",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.delete",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.send",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.stop",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.dropQueued",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.stopServer",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.forwardServer",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.stopBackground",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.waitForLimit",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Conflict",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.review",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.extendReview",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.summarize",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.context",
+  "group": "TaskRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.fixChecks",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.mergeTarget",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.mergeStack",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.updateStack",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.stackThread",
+  "group": "TaskRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.unmerged",
+  "group": "TaskRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tasks.skills",
+  "group": "TaskRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.telemetry",
+  "group": "TelemetryRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "admin.updateTelemetry",
+  "group": "TelemetryRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.testTelemetry",
+  "group": "TelemetryRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "admin.eventLoop",
+  "group": "TelemetryRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "teleport.sources",
+  "group": "TeleportRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "teleport.sites",
+  "group": "TeleportRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "teleport.bring",
+  "group": "TeleportRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "Invalid",
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "teleport.imports",
+  "group": "TeleportRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "teleport.remove",
+  "group": "TeleportRpcs",
+  "scope": "admin",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "terminal.status",
+  "group": "TerminalRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "terminal.open",
+  "group": "TerminalRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "terminal.kill",
+  "group": "TerminalRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "terminal.keepalive",
+  "group": "TerminalRpcs",
+  "scope": "terminal",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.watch",
+  "group": "ThreadRpcs",
+  "scope": "read",
+  "stream": true,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.page",
+  "group": "ThreadRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.answerQuestion",
+  "group": "ThreadRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.checkConnection",
+  "group": "ThreadRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.skipConnection",
+  "group": "ThreadRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "threads.actOnSuggestion",
+  "group": "ThreadRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "tools.call",
+  "group": "ToolRpcs",
+  "scope": "link",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "workflows.list",
+  "group": "WorkflowRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.get",
+  "group": "WorkflowRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.create",
+  "group": "WorkflowRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.update",
+  "group": "WorkflowRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.delete",
+  "group": "WorkflowRpcs",
+  "scope": "settings",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.run",
+  "group": "WorkflowRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound",
+   "Invalid",
+   "Conflict",
+   "Unavailable"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.runsOfTask",
+  "group": "WorkflowRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "workflows.stopRun",
+  "group": "WorkflowRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ }
+]

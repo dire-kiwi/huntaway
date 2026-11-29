@@ -1,0 +1,67 @@
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"","description":null,"private":true,"fork":false,"archived":false,"pushed_at":null,"url":""}
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"","description":"","private":false,"fork":true,"archived":false,"pushed_at":null,"url":""}
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"\t","description":"?W ","private":true,"fork":false,"archived":true,"pushed_at":"Jz*","url":null}
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"-1","description":"😀","private":false,"fork":true,"archived":false,"pushed_at":null,"url":null}
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"__proto__","description":null,"private":false,"fork":true,"archived":false,"pushed_at":"0","url":null}
+rpc/githubRepos.GithubRepo	{"full_name":"","name":"","description":null,"private":true,"fork":false,"archived":false,"pushed_at":"toString","url":null}
+rpc/githubRepos.GithubRepoList	{"account":null,"repos":[],"error":""}
+rpc/githubRepos.GithubRepoList	{"account":"","repos":[],"error":""}
+rpc/githubRepos.GithubRepoList	{"account":null,"repos":[{"full_name":"b$`@","name":" ","description":null,"private":true,"fork":false,"archived":true,"pushed_at":null,"url":null}],"error":null}
+rpc/githubRepos.GithubRepoList	{"account":"","repos":[{"full_name":"😀","name":"AFA^","description":"😀","private":true,"fork":false,"archived":false,"pushed_at":null,"url":"L`"},{"full_name":"\t","name":"x","description":"O)P>","private":true,"fork":true,"archived":false,"pushed_at":"","url":null},{"full_name":"f\"a'","name":"\n","description":null,"private":false,"fork":true,"archived":true,"pushed_at":"","url":"\t"}],"error":"\n"}
+rpc/githubRepos.GithubRepoList	{"account":null,"repos":[],"error":"xWXafI1o,zqk"}
+rpc/githubRepos.GithubRepoList	{"account":null,"repos":[],"error":null}
+rpc/githubRepos.GithubAccount	{"account":"","host":"","login":"","active":false,"ok":false}
+rpc/githubRepos.GithubAccount	{"account":"","host":"","login":"","active":true,"ok":false}
+rpc/githubRepos.GithubAccount	{"account":"O@","host":"","login":"?2g7","active":false,"ok":true}
+rpc/githubRepos.GithubAccount	{"account":"Dg9","host":"-1","login":"","active":true,"ok":true}
+rpc/githubRepos.GithubAccount	{"account":"","host":"","login":"","active":true,"ok":true}
+rpc/githubRepos.GithubAccount	{"account":" ","host":"\u0000","login":"e~Kv)x:S3vt","active":true,"ok":false}
+rpc/githubRepos.GithubAccounts	{"accounts":[],"error":null}
+rpc/githubRepos.GithubAccounts	{"accounts":[],"error":""}
+rpc/githubRepos.GithubAccounts	{"accounts":[{"account":"K*","host":"6i]L","login":"([WK","active":true,"ok":true}],"error":null}
+rpc/githubRepos.GithubAccounts	{"accounts":[],"error":"Q!#j"}
+rpc/githubRepos.CreatedRepo	{"full_name":"","pushed":true,"push_error":""}
+rpc/githubRepos.CreatedRepo	{"full_name":"","pushed":false,"push_error":null}
+rpc/githubRepos.CreatedRepo	{"full_name":"\t","pushed":true,"push_error":null}
+rpc/githubRepos.CreatedRepo	{"full_name":"","pushed":true,"push_error":null}
+rpc/githubRepos.CreatedRepo	{"full_name":"\n","pushed":false,"push_error":"\u0000"}
+rpc/githubRepos.CreatedRepo	{"full_name":"","pushed":false,"push_error":"C"}
+rpc/githubRepos.CreatedRepo	{"full_name":"\n","pushed":true,"push_error":null}
+rpc/githubRepos.CloneProject	{"profile_id":"","repo":""}
+rpc/githubRepos.CloneProject	{"profile_id":"","repo":"","repo_path":"b{4&"}
+rpc/githubRepos.CloneProject	{"profile_id":"??xLRM","repo":""}
+rpc/githubRepos.CloneProject	{"profile_id":"prototype","repo":"YJm!W w64","repo_path":null,"name":null}
+rpc/githubRepos.CloneProject	{"profile_id":"tvZP8vmvl'c9","repo":"M83IvGz~eAJ+"}
+rpc/githubRepos.NewGithubProject	{"profile_id":"","repo_path":"","visibility":"private"}
+rpc/githubRepos.NewGithubProject	{"profile_id":"","repo_path":"","visibility":"public"}
+rpc/githubRepos.NewGithubProject	{"profile_id":"rNf$","repo_path":"","repo_name":"lb_e","visibility":"private"}
+rpc/githubRepos.NewGithubProject	{"profile_id":"\t","repo_path":"","visibility":"private"}
+rpc/githubRepos.NewGithubProject	{"profile_id":"Rq1}!YuF","repo_path":"e;(","repo_name":"\u0000","owner":null,"visibility":"private"}
+profiles.githubAccounts#success	{"accounts":[],"error":""}
+profiles.githubAccounts#success	{"accounts":[],"error":"😀"}
+profiles.githubAccounts#success	{"accounts":[{"account":"\n","host":"","login":" ","active":false,"ok":false},{"account":"","host":"","login":"0","active":true,"ok":false},{"account":"%&_","host":"gep","login":"\t","active":false,"ok":true}],"error":""}
+profiles.githubAccounts#success	{"accounts":[{"account":"","host":"U4B63^","login":"\n","active":false,"ok":true},{"account":"toString","host":"4294967295","login":"","active":true,"ok":true},{"account":"","host":"DX7ed:MsQY/ ","login":"prototype","active":false,"ok":true},{"account":"\n","host":">z/x/ZA","login":"\u0000","active":false,"ok":false},{"account":"J+V?","host":"m&sv^WxZS@","login":":/ ZYUXi5cfa","active":false,"ok":true},{"account":"40IJ85","host":"","login":"\u0000","active":true,"ok":true},{"account":"constructor","host":"^5%4;0e[$tfI","login":"-!","active":false,"ok":true},{"account":"\t","host":"0","login":"","active":true,"ok":true},{"account":"-1","host":"","login":"J^&","active":true,"ok":true},{"account":"","host":"\n","login":" ","active":true,"ok":false},{"account":"\t","host":"","login":"","active":false,"ok":true},{"account":"prototype","host":"UUy9{u'.2XX(","login":"A=L>FcU]&=:F","active":false,"ok":true}],"error":""}
+profiles.githubRepos#payload	{}
+profiles.githubRepos#payload	{"q":null}
+profiles.githubRepos#success	{"account":null,"repos":[],"error":""}
+profiles.githubRepos#success	{"account":"","repos":[],"error":null}
+profiles.githubRepos#success	{"account":null,"repos":[{"full_name":"","name":"-1","description":"","private":false,"fork":false,"archived":false,"pushed_at":"\u0000","url":null},{"full_name":"-1","name":"=DUI","description":"","private":true,"fork":false,"archived":false,"pushed_at":null,"url":null},{"full_name":"Uu","name":"8P","description":"\t","private":false,"fork":false,"archived":true,"pushed_at":null,"url":null},{"full_name":"0","name":"","description":"0","private":true,"fork":true,"archived":false,"pushed_at":null,"url":""}],"error":null}
+projects.clone#payload	{"clone":{"profile_id":"","repo":""}}
+projects.clone#payload	{"clone":{"profile_id":"","repo":"0","name":null,"key":null}}
+projects.clone#payload	{"clone":{"profile_id":"eT","repo":"😀","repo_path":"","key":"😀"}}
+projects.clone#payload	{"clone":{"profile_id":"","repo":"\t"}}
+projects.clone#payload	{"clone":{"profile_id":"QY2fqMR2\\oL9","repo":"dyI=X~*d[cF\\","name":"__proto__"}}
+projects.clone#payload	{"clone":{"profile_id":"😀","repo":"voehkLIlXFz:"}}
+projects.clone#payload	{"clone":{"profile_id":"nm","repo":" "}}
+projects.clone#success	{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":null,"setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":true,"is_git":true,"has_commits":true,"setup_task_id":"","permission_mode":null,"model":"","claude_config_ids":[],"auto_review":true,"done_when_merged":true,"use_workflows":true,"pull_requests":false,"review_rounds":-1,"reviewers":[],"auto_summary":true,"summarizers":[],"merge_approval":null,"require_pr_approval":true,"start_prompt":null,"review_prompt":null,"merge_prompt":"","group_name":"","archived_at":"","github_account":"","watch_pull_requests":"failures","pr_preview_url":null,"created_at":""}
+projects.clone#success	{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":null,"setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":true,"is_git":false,"has_commits":true,"setup_task_id":"","permission_mode":"dontAsk","model":null,"claude_config_ids":null,"auto_review":true,"done_when_merged":true,"use_workflows":false,"pull_requests":false,"review_rounds":0,"reviewers":[],"auto_summary":false,"summarizers":[],"merge_approval":null,"require_pr_approval":null,"start_prompt":null,"review_prompt":null,"merge_prompt":null,"group_name":"","archived_at":null,"github_account":null,"watch_pull_requests":"off","pr_preview_url":"","created_at":""}
+projects.clone#success	{"id":"0","profile_id":"0OR5","name":"0","key":"","former_keys":[],"repo_path":"OEP[","scratch_path":"","worktrees_root":"S","base_branch":null,"setup_script":"\u0000","teardown_script":"vOg","copy_files":">Mk","link_folders":"n |K","status_script":"][ul","status_scripts":{},"use_worktrees":true,"is_git":false,"has_commits":true,"setup_task_id":null,"permission_mode":null,"model":null,"claude_config_ids":[],"auto_review":true,"done_when_merged":true,"use_workflows":true,"pull_requests":false,"review_rounds":-15,"reviewers":[],"auto_summary":false,"summarizers":[{"claude_config_id":null,"model":null,"effort":null}],"merge_approval":false,"require_pr_approval":null,"start_prompt":null,"review_prompt":"😀","merge_prompt":"","group_name":null,"archived_at":null,"github_account":"\\\">s","watch_pull_requests":"off","pr_preview_url":null,"created_at":"H6TG"}
+projects.createOnGithub#payload	{"project":{"profile_id":"","repo_path":"","visibility":"public"}}
+projects.createOnGithub#payload	{"project":{"profile_id":"","repo_path":"","visibility":"private"}}
+projects.createOnGithub#payload	{"project":{"profile_id":" ","repo_path":"\u0000","visibility":"private"}}
+projects.createOnGithub#payload	{"project":{"profile_id":"e1","repo_path":"-1","visibility":"public"}}
+projects.createOnGithub#payload	{"project":{"profile_id":"","repo_path":"U-/V","key":null,"visibility":"private"}}
+projects.createOnGithub#payload	{"project":{"profile_id":"-1","repo_path":"]lrc@;'vvfE","name":null,"key":"P%Kt5c?H68X)","visibility":"public"}}
+projects.createOnGithub#payload	{"project":{"profile_id":"FUVcQ)P1sp1","repo_path":"\n","visibility":"private"}}
+projects.createOnGithub#success	{"project":{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":null,"setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":true,"is_git":false,"has_commits":false,"setup_task_id":null,"permission_mode":null,"model":"","claude_config_ids":null,"auto_review":false,"done_when_merged":false,"use_workflows":false,"pull_requests":true,"review_rounds":0,"reviewers":[],"auto_summary":false,"summarizers":[],"merge_approval":null,"require_pr_approval":null,"start_prompt":null,"review_prompt":"","merge_prompt":null,"group_name":"","archived_at":null,"github_account":"","watch_pull_requests":"off","pr_preview_url":null,"created_at":""},"github":{"full_name":"","pushed":true,"push_error":""}}
+projects.createOnGithub#success	{"project":{"id":"","profile_id":"","name":"","key":"","former_keys":[],"repo_path":"","scratch_path":"","worktrees_root":"","base_branch":"","setup_script":"","teardown_script":"","copy_files":"","link_folders":"","status_script":"","status_scripts":{},"use_worktrees":true,"is_git":false,"has_commits":true,"setup_task_id":null,"permission_mode":null,"model":"","claude_config_ids":[],"auto_review":false,"done_when_merged":false,"use_workflows":true,"pull_requests":true,"review_rounds":-1,"reviewers":[],"auto_summary":true,"summarizers":[],"merge_approval":null,"require_pr_approval":true,"start_prompt":"","review_prompt":null,"merge_prompt":null,"group_name":"","archived_at":"","github_account":"","watch_pull_requests":"all","pr_preview_url":null,"created_at":""},"github":{"full_name":"","pushed":true,"push_error":null}}

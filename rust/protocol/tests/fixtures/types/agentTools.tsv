@@ -1,0 +1,91 @@
+agentTools.SkillId	""
+agentTools.SkillId	"d<'|0=TYc!|E"
+agentTools.SkillId	"t3^pe'FG`?9g"
+agentTools.SkillId	"2Nr.?}r{Z-_V"
+agentTools.McpServerId	""
+agentTools.McpServerId	"RT'"
+agentTools.McpServerId	"-1"
+agentTools.McpServerId	"0"
+agentTools.McpServerId	"constructor"
+agentTools.SkillSourceId	""
+agentTools.SkillSourceId	"\u0000"
+agentTools.SkillSourceId	"X:|"
+agentTools.SkillSourceId	"!h#W"
+agentTools.Skill	{"id":"","project_id":null,"name":"","description":"","content":"","enabled":true,"source_id":null,"created_at":"","updated_at":""}
+agentTools.Skill	{"id":"V0pK","project_id":null,"name":"","description":"'V/","content":"","enabled":false,"source_id":null,"created_at":"']}","updated_at":""}
+agentTools.Skill	{"id":"\n","project_id":"/Px0F'+*b@>","name":"prototype","description":"-1","content":".dIALfV9WP^]","enabled":false,"source_id":"","builtin":false,"created_at":"-1","updated_at":"O=Iu{oOG:l`h"}
+agentTools.Skill	{"id":"","project_id":"\u0000","name":"","description":"","content":"","enabled":true,"source_id":"+\\A2j89|-?s4","created_at":"","updated_at":"^e\"I.b1\"yU<a"}
+agentTools.Skill	{"id":"t<mU7wsHdPVu","project_id":null,"name":"u5","description":"\n","content":"=Cq|nEY","enabled":true,"source_id":null,"builtin":true,"created_at":"4294967295","updated_at":"toString"}
+agentTools.McpServerConfig	{}
+agentTools.McpServerConfig	{"url":"","headers":{"-1":";<ch","A33w":"7/Hp","JV":"😀","":"8c!"}}
+agentTools.McpServerConfig	{"type":"http","args":[],"env":{"😀":"","c=P":" ","R)j":" ","7Z#":" "},"headers":{"":"8","D":"W[","XcZ":""," ":"r~kD"}}
+agentTools.McpServerConfig	{"command":"","args":[],"env":{}}
+agentTools.McpServerConfig	{"headers":{},"]K:~VOj]j":{},",7PnZmF":{"":null,"#}{Nl":{},"7rn>\"&H:;]G4":true,"#u<G$F&q]H6%":false,"4294967295":1.7976931348623121e+308,"/^x \"19_":null,"^n86hOi) w5 ":[],"prototype":null,"eu-l!M+y1":null,"XQa ]M#|**Tn":null,"😀":".q]z\"6RUMY49"},"-1":"😀","4294967295":{},"cfUm-ehf_":2e-323,"B&m]D|e,p":true,"😀":{},"_":-1.7976931348623143e+308}
+agentTools.McpServerConfig	{"0":4e-323,"headers":{},"-1":1.797693134862313e+308,"prototype":false,"=R%8&?dJ\"\\ '":1.4969278425152588e+55,"x.ty0Pb{":{"0":false,"UQ!V0Z":-2.7510951158914682e+292,"":1.479852791407118e+91,"constructor":3.5e-323,"v":"toString","😀":true,"S":"R."},"\t":[[],-2.5e-323,"%UF/()j",false,false],"":[],"toString":false," ":true,"S|]:\"<h%$eV;":null,"\u0000":{}}
+agentTools.McpServer	{"id":"","project_id":"","name":"","config":{},"enabled":false,"auto_allow":true,"created_at":"","updated_at":""}
+agentTools.McpServer	{"id":"","project_id":null,"name":"","config":{},"enabled":true,"auto_allow":true,"created_at":"","updated_at":""}
+agentTools.SkillSource	{"id":"","url":"","ref":null,"subdir":"","name":"","commit":"","synced_at":null,"error":"","notes":[],"created_at":""}
+agentTools.SkillSource	{"id":"","url":"","ref":null,"subdir":"","name":"","commit":"","synced_at":null,"error":null,"notes":[],"created_at":""}
+agentTools.SkillSource	{"id":"$;l)","url":"TZ}&=X/hy","ref":"=9.i!","subdir":"😀","name":"","commit":null,"synced_at":null,"error":null,"notes":["4294967295","'O`;~b\"7,tu","","RXs'K","","$\\","4<|PP.","__proto__",""," ","prototype","__proto__"],"created_at":"prototype"}
+agentTools.SeenSkill	{"name":"","at":""}
+agentTools.SeenSkill	{"name":"","at":"%"}
+agentTools.SeenSkill	{"name":"","at":"\t"}
+agentTools.SeenSkill	{"name":"","at":"0"}
+agentTools.SeenSkill	{"name":"iWow9BPL%.C{","at":""}
+agentTools.SeenSkill	{"name":"","at":" "}
+agentTools.SeenSkill	{"name":"\t","at":""}
+agentTools.SeenServer	{"name":"","at":""}
+agentTools.SeenServer	{"name":null,"at":""}
+agentTools.SeenServer	{"name":"\\fv","source":null,"at":""}
+agentTools.SeenServer	{"name":null,"at":"Cq,"}
+agentTools.SeenServer	{"name":null,"status":"a,hGVPzW$T0G","source":"98ID*M+\\","at":"4294967295"}
+agentTools.SeenServer	{"name":null,"at":"4294967295"}
+agentTools.SeenTools	{"skills":[],"mcp_servers":[],"at":""}
+agentTools.SeenTools	{"skills":[],"mcp_servers":[],"at":"6gn-"}
+agentTools.SeenTools	{"skills":[{"name":"\t","at":"C="},{"name":"VD?","at":"\n"},{"name":"","at":"=>aNs"},{"name":" ","at":"x<"},{"name":":9xW!IxFp5[f","at":"Yptazmo8nUL)"},{"name":"","at":"0"},{"name":"\n","at":"bvt04`kA"},{"name":"\t","at":"]"}],"mcp_servers":[{"name":null,"status":"","at":"__proto__"},{"name":null,"status":null,"at":""},{"name":null,"at":"\t"},{"name":null,"status":"43j;[~B","source":null,"at":""},{"name":"g.s1\"Z+#<[1*","source":null,"at":"BC6Bba@q?>J"},{"name":null,"status":"😀","source":null,"at":""},{"name":null,"at":"toString"},{"name":"\"M3Zqq[cr[= ","status":null,"at":""},{"name":null,"status":"~u4W8yMa6GN}","at":"toString"},{"name":null,"source":"prototype","at":"6\"t)),3"},{"name":null,"status":"","source":"0","at":"\n"},{"name":"","source":null,"at":"4294967295"}],"board_skills":[],"at":"u"}
+agentTools.Switches	{}
+agentTools.Switches	{"*&,K":true,"oJjy":false}
+agentTools.Switches	{"\u0000":true,"m;mI":true,"pAP":false,"{Ea":false}
+agentTools.ProjectAgentTools	{"skills":[],"mcp_servers":[],"disabled_skills":[],"disabled_mcp_servers":[],"seen":{},"global_skills":[],"global_mcp_servers":[],"skill_sources":[],"profile_switches":{},"project_switches":{}}
+agentTools.GlobalAgentTools	{"skills":[],"mcp_servers":[],"skill_sources":[],"profile_switches":{}}
+agentTools.SkillSourceSynced	{"source":{"id":"","url":"","ref":null,"subdir":null,"name":"","commit":"","synced_at":"","error":"","notes":[],"created_at":""},"skills":[]}
+agentTools.SkillSourceSynced	{"source":{"id":"","url":"","ref":null,"subdir":"","name":"","commit":"","synced_at":"","error":null,"notes":[],"created_at":""},"skills":[]}
+agentTools.SkillSourceSynced	{"source":{"id":"","url":"\u0000","ref":":KBG","subdir":null,"name":" ","commit":"\t","synced_at":null,"error":null,"notes":["z"],"created_at":"y,zm"},"skills":[]}
+agentTools.SwitchScope	"profile"
+agentTools.SwitchScope	"project"
+agentTools.AgentToolSwitch	{"scope":"project","scope_id":"","enabled":null}
+agentTools.AgentToolSwitch	{"scope":"profile","scope_id":"","enabled":false}
+agentTools.AgentToolSwitch	{"scope":"profile","scope_id":"$`P-","source_id":null,"enabled":true}
+agentTools.AgentToolSwitch	{"scope":"project","scope_id":">6@@","item_id":"M2?$","enabled":false}
+agentTools.AgentToolSwitch	{"scope":"profile","scope_id":"\u0000","enabled":null}
+agentTools.AgentToolSwitch	{"scope":"project","scope_id":"","enabled":true}
+agentTools.AgentToolSwitch	{"scope":"profile","scope_id":"Y|B","enabled":true}
+agentTools.AgentToolSwitch	{"scope":"project","scope_id":"aCznjjo6s%,Z","enabled":null}
+agentTools.SkillInput	{}
+agentTools.SkillInput	{"content":"","enabled":false}
+agentTools.SkillInput	{"enabled":true}
+agentTools.SkillInput	{"content":"OOl@|=fJZzx=","enabled":false}
+agentTools.McpServerInput	{}
+agentTools.McpServerInput	{"name":"😀","config":[]}
+agentTools.McpServerInput	{"name":"\u0000","config":true,"enabled":true,"auto_allow":true}
+agentTools.McpServerInput	{"name":"/D","config":["+*",null,4.4807375137751697e+176,[]],"enabled":true}
+agentTools.McpServerInput	{"name":"\u0000","enabled":true}
+agentTools.McpServerInput	{"config":null,"enabled":true,"auto_allow":true}
+agentTools.ProjectAgentToolsPatch	{}
+agentTools.ProjectAgentToolsPatch	{"disabled_skills":["😀","\u0000","","?"],"disabled_mcp_servers":["Q*5y","\n","6ldS","\u0000"]}
+agentTools.ProjectAgentToolsPatch	{"disabled_skills":["","o-`"," ","😀"],"disabled_mcp_servers":[]}
+agentTools.ProjectAgentToolsPatch	{"disabled_skills":[]}
+agentTools.ProjectAgentToolsPatch	{"disabled_mcp_servers":["\\pP] fck>>3_","\"Cu+f","4294967295"]}
+agentTools.TaskSkill	{"name":"","description":""}
+agentTools.TaskSkill	{"name":"","description":"0"}
+agentTools.TaskSkill	{"name":"\u0000","description":"😀"}
+agentTools.TaskSkill	{"name":"Sh*})+&Sn@p,","description":"toString"}
+agentTools.TaskSkill	{"name":"prototype","description":":2W`e{Jx*/D)"}
+agentTools.TaskSkill	{"name":"dYBK8u)7r=2`","description":"q`a@VKGw%"}
+agentTools.TaskSkills	{"agent":"acp","skills":[]}
+agentTools.TaskSkills	{"agent":"claude","skills":[]}
+agentTools.TaskSkills	{"agent":"acp","skills":[{"name":"3#]#=yE(LN&=","description":""},{"name":"toString","description":">?zjU(FW:LAT"},{"name":"","description":"constructor"},{"name":"I6IN-9","description":"ZIpk}"},{"name":"\u0000","description":"constructor"},{"name":"","description":""},{"name":"\u0000","description":"t$\\baX\\f|eL+"}],"output_styles":[],"output_style":"😀"}
+agentTools.ToolOwner	""
+agentTools.ToolOwner	null
+agentTools.ToolOwner	"\n"
+agentTools.ToolOwner	"^l"

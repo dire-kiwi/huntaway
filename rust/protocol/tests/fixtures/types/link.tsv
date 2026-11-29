@@ -1,0 +1,30 @@
+link.AssertedSession	{"kind":"link","scopes":[],"device_id":"","exp":-1}
+link.AssertedSession	{"kind":"device","scopes":[],"device_id":"","exp":0}
+link.AssertedSession	{"kind":"link","scopes":["settings","link","operate"],"device_id":"\u0000","exp":-12}
+link.AssertedSession	{"kind":"board","scopes":["settings","git","admin","link"],"device_id":null,"exp":-3}
+link.AssertedSession	{"kind":"device","scopes":["link","operate","link"],"device_id":null,"exp":9}
+link.AssertedSession	{"kind":"link","scopes":["read","read","terminal","terminal","settings","admin","admin"],"device_id":null,"exp":-140}
+link.AssertedSession	{"kind":"device","scopes":["settings","admin","git","read","git","link","settings","settings","read","link","read","link"],"device_id":null,"exp":74}
+link.AssertedSession	{"kind":"link","scopes":["settings","settings","link","operate","read","git","git","link","settings","admin","settings","terminal"],"device_id":null,"exp":129}
+link.LinkHello	{"host_id":"","name":"","protocol":-1,"version":"","capabilities":[],"commit":"","agents":false,"updates_from":null}
+link.LinkHello	{"host_id":"","name":"","protocol":0,"version":"","capabilities":[],"commit":null,"agents":true,"updates_from":"checkout"}
+link.LinkHello	{"host_id":"😀","name":"","protocol":-1,"version":"\t","capabilities":[],"commit":null,"agents":false,"updates_from":null}
+link.LinkHello	{"host_id":"toString","name":"","protocol":2,"version":"\n","capabilities":["0","u7B$F"],"commit":"","agents":false,"updates_from":"checkout"}
+link.LinkHello	{"host_id":"\t","name":"27&h%@o.Ml_ ","protocol":-96,"version":"\n","capabilities":[],"commit":null,"agents":false,"updates_from":"checkout"}
+link.LinkStatus	"needs_update"
+link.LinkStatus	"refused"
+link.LinkStatus	"connected"
+link.LinkStatus	"connecting"
+link.LinkStatus	"offline"
+link.OpenStream	{"id":"","path":"","session":{"kind":"link","scopes":[],"device_id":null,"exp":0}}
+link.OpenStream	{"id":"","path":"","session":{"kind":"device","scopes":[],"device_id":"","exp":0}}
+link.OpenStream	{"id":"😀","path":"n6jJ","session":{"kind":"device","scopes":["settings","admin"],"device_id":"n0_o","exp":4}}
+link.OpenStream	{"id":"nfz","path":"\n","session":{"kind":"link","scopes":[],"device_id":"\t","exp":4}}
+link.OpenStream	{"id":"😀","path":"","session":{"kind":"link","scopes":[],"device_id":"/?$2Cdm","exp":36}}
+link.OpenStream	{"id":"","path":"4#/Yb(N${VIZ","session":{"kind":"device","scopes":["operate","admin","git","settings","link","settings","read","settings","operate","settings","link","link"],"device_id":null,"exp":128}}
+link.LinkRefused	{"_tag":"LinkRefused","reason":""}
+link.LinkRefused	{"_tag":"LinkRefused","reason":"1];C"}
+link.LinkRefused	{"_tag":"LinkRefused","reason":"\n"}
+link.LinkRefused	{"_tag":"LinkRefused","reason":"re#;G7zH/-RC"}
+link.LinkRefused	{"_tag":"LinkRefused","reason":"t<Fq(Pv<cnA="}
+link.LinkRefused	{"_tag":"LinkRefused","reason":"VL:T?~::i lg"}

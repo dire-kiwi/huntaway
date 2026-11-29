@@ -1,0 +1,39 @@
+learning.subjects#payload	{}
+learning.subjects#payload	{"project_id":" "}
+learning.subjects#success	[]
+learning.subject#payload	{"id":""}
+learning.subject#payload	{"id":"cw"}
+learning.subject#payload	{"id":" "}
+learning.subject#payload	{"id":")"}
+learning.subject#payload	{"id":"\n"}
+learning.subject#payload	{"id":"W]OZ06q4o^I<"}
+learning.subject#payload	{"id":"\t"}
+learning.subject#success	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":null,"task_id":null,"commit":"","status":"known","known_at":"","summary":null,"created_at":"","updated_at":"","levels":{"new":1,"shaky":0,"solid":0},"last_asked_at":""},"objectives":[],"questions":[],"known":false,"final":""}
+learning.subject#success	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":null,"task_id":null,"commit":"","status":"learning","known_at":null,"summary":null,"created_at":"","updated_at":"","levels":{"new":0,"shaky":1,"solid":-1},"last_asked_at":""},"objectives":[],"questions":[],"known":false,"final":null}
+learning.create#payload	{"subject":{"name":""}}
+learning.create#payload	{"subject":{"name":"-1"}}
+learning.create#payload	{"subject":{"name":"0"}}
+learning.create#payload	{"subject":{"name":"\n"}}
+learning.create#payload	{"subject":{"name":"4%"}}
+learning.create#payload	{"subject":{"name":"prototype"}}
+learning.create#payload	{"subject":{"name":"DrIx"}}
+learning.create#success	{"id":"","profile_id":"","project_id":"","name":"","scope":"","guide":"","task_id":null,"commit":null,"status":"known","known_at":"","summary":"","created_at":"","updated_at":"","levels":{"new":-1,"shaky":0,"solid":1},"last_asked_at":""}
+learning.create#success	{"id":"","profile_id":"","project_id":"","name":"","scope":"","guide":"","task_id":null,"commit":null,"status":"known","known_at":null,"summary":"","created_at":"","updated_at":"","levels":{"new":0,"shaky":1,"solid":0},"last_asked_at":null}
+learning.create#success	{"id":"-1","profile_id":"vtCW","project_id":null,"name":"","scope":"\t","guide":"i52f","task_id":"😀","commit":"u7|","status":"learning","known_at":"","summary":"","created_at":"I%~1","updated_at":"","levels":{"new":2,"shaky":-14,"solid":15},"last_asked_at":"BTmI"}
+learning.create#success	{"id":"\n","profile_id":"😀","project_id":"😀","name":"\n","scope":"0","guide":null,"task_id":null,"commit":null,"status":"learning","known_at":null,"summary":"H0$","created_at":"\t","updated_at":"","levels":{"new":1,"shaky":3,"solid":12},"last_asked_at":null}
+learning.create#success	{"id":"\t","profile_id":"adz}^*Bv.bqP","project_id":"prototype","name":"😀","scope":"","guide":null,"task_id":"\t","commit":"toString","status":"paused","known_at":"","summary":null,"created_at":"/S//\"X<BphRM","updated_at":"-1","levels":{"new":-143,"shaky":-24,"solid":-2},"last_asked_at":null}
+learning.create#success	{"id":"4294967295","profile_id":"0","project_id":null,"name":"4294967295","scope":"😀","guide":"\t","task_id":"r`a2zw)$ijv&","commit":null,"status":"known","known_at":"0s>?H]BX%G","summary":"toString","created_at":"0","updated_at":"f6e]NK\\Teo^P","levels":{"new":-12,"shaky":82,"solid":2},"last_asked_at":null}
+learning.update#payload	{"id":"","patch":{}}
+learning.update#payload	{"id":"Sq:","patch":{"scope":" ","commit":"😀","build_model":""}}
+learning.update#payload	{"id":"-y&XxpWDDHdr","patch":{}}
+learning.update#payload	{"id":"","patch":{"name":" ","commit":null,"build_model":null}}
+learning.update#success	{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":"","task_id":null,"commit":null,"status":"learning","known_at":null,"summary":"","created_at":"","updated_at":"","levels":{"new":-1,"shaky":1,"solid":-1},"last_asked_at":null}
+learning.update#success	{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":"","task_id":null,"commit":"","status":"paused","known_at":"","summary":null,"created_at":"","updated_at":"","levels":{"new":0,"shaky":0,"solid":1},"last_asked_at":null}
+learning.update#success	{"id":"\u0000","profile_id":"","project_id":null,"name":"Yee1","scope":"","guide":null,"task_id":null,"commit":null,"status":"paused","known_at":null,"summary":"W3j5","created_at":"%","updated_at":" ","levels":{"new":1,"shaky":-3,"solid":13},"last_asked_at":"v`Q!"}
+learning.update#success	{"id":")hy[","profile_id":"0","project_id":"-1","name":"","scope":"*JO","guide":"-1","task_id":null,"commit":"ooAr","status":"learning","known_at":null,"summary":"\u0000","created_at":"\t","updated_at":"","levels":{"new":14,"shaky":14,"solid":9},"last_asked_at":""}
+learning.update#success	{"id":"hx}a","profile_id":"","project_id":"S~>","name":"\u0000","scope":"?j7G","guide":"!?lm","task_id":"WJEU","commit":"","status":"known","known_at":null,"summary":null,"created_at":")6JI","updated_at":"=t","levels":{"new":10,"shaky":2,"solid":-16},"last_asked_at":"\u0000"}
+learning.remove#payload	{"id":""}
+learning.remove#payload	{"id":"qWb$"}
+learning.remove#payload	{"id":"-1"}
+learning.remove#payload	{"id":"😀"}
+learning.remove#payload	{"id":"0"}

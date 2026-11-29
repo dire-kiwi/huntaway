@@ -1,0 +1,37 @@
+thread/Request.RequestResolution	{"outcome":"deny"}
+thread/Request.RequestResolution	{"outcome":"allow"}
+thread/Request.RequestResolution	{"outcome":"allow","message":"-1","answers":{}}
+thread/Request.RequestResolution	{"outcome":"answer"}
+thread/Request.RequestResolution	{"outcome":"answer","permission_mode":"accept_edits","answers":{}}
+thread/Request.RequestResolution	{"outcome":"cancel","always":true,"message":"\t","permission_mode":"bypass"}
+thread/Request.RequestResolution	{"outcome":"allow","permission_mode":"accept_edits"}
+thread/Request.PermissionRequest	{"id":"","type":"permission","name":"","kind":"todo","input":{}}
+thread/Request.PermissionRequest	{"id":"","type":"permission","name":"","kind":"search","input":[]}
+thread/Request.PermissionRequest	{"id":"0","type":"permission","name":"\t","kind":"mcp","input":{}}
+thread/Request.PermissionRequest	{"id":"$+`?","type":"permission","name":"\n","kind":"other","input":5e-323}
+thread/Request.PermissionRequest	{"id":"0","type":"permission","name":"T_L&","kind":"search","input":"-1"}
+thread/Request.PermissionRequest	{"id":"\"DNo:l-By\\S\"","type":"permission","name":" ","kind":"web","server":"","input":{}}
+thread/Request.PermissionRequest	{"id":"4294967295","tool_call_id":"(\\5-","type":"permission","name":"","kind":"subagent","input":1.7976931348623131e+308,"title":""}
+thread/Request.QuestionOption	{"label":""}
+thread/Request.QuestionOption	{"label":"","description":""}
+thread/Request.QuestionOption	{"label":"5UNt9.1il8ig","description":"constructor"}
+thread/Request.QuestionOption	{"label":"QA^"}
+thread/Request.QuestionOption	{"label":"?N:o"}
+thread/Request.Question	{"id":"","question":""}
+thread/Request.Question	{"id":"-1","question":"0"}
+thread/Request.Question	{"id":"-1","question":"@.W"}
+thread/Request.Question	{"id":"a{qk","question":" "}
+thread/Request.Question	{"id":"-IU6","question":"%wX8","options":[{"label":"0","description":"constructor"}],"multi_select":false,"secret":false}
+thread/Request.Question	{"id":"4294967295","question":"😀"}
+thread/Request.Question	{"id":"toString","question":"prototype","allow_other":false}
+thread/Request.QuestionRequest	{"id":"","type":"question","questions":[{"id":"","question":""}]}
+thread/Request.QuestionRequest	{"id":"h","created_at":" ","type":"question","questions":[{"id":"","question":"t9!W"},{"id":".^","question":"'W$Q","multi_select":true},{"id":"_/ea","question":"F:w$"},{"id":"","question":"T`j>","multi_select":false,"secret":false}]}
+thread/Request.QuestionRequest	{"id":"-1","parent_id":"g","type":"question","questions":[{"id":"1","question":"r[wm"},{"id":"\n","question":""}]}
+thread/Request.QuestionRequest	{"id":" ","type":"question","questions":[{"id":"-1","question":"V{I0([J ","multi_select":true}]}
+thread/Request.PlanRequest	{"id":"","type":"plan","plan":""}
+thread/Request.PlanRequest	{"id":" ","created_at":"z@.|","type":"plan","plan":"y-r%"}
+thread/Request.ThreadRequest	{"id":"","type":"plan","plan":""}
+thread/Request.ThreadRequest	{"id":"","type":"question","questions":[{"id":"","question":""}]}
+thread/Request.ThreadRequest	{"id":"😀","type":"permission","name":"8`--","kind":"other","input":{"0":"\t","\n":{"\t":[],"":null}}}
+thread/Request.ThreadRequest	{"id":"0","type":"plan","plan":"😀"}
+thread/Request.ThreadRequest	{"id":"-1","tool_call_id":"0","parent_id":"","metadata":{},"type":"plan","plan":""}

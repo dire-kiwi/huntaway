@@ -41,7 +41,12 @@ fn main() {
     }
     write_atomic(run_dir, "shim.pid", &std::process::id().to_string());
 
-    let append = |name: &str| OpenOptions::new().create(true).append(true).open(run_dir.join(name));
+    let append = |name: &str| {
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(run_dir.join(name))
+    };
     let (out, err) = match (append("out.jsonl"), append("err.log")) {
         (Ok(o), Ok(e)) => (o, e),
         _ => fail(run_dir, "cannot open output files"),
@@ -50,7 +55,9 @@ fn main() {
     let stdin = if relay {
         Stdio::piped()
     } else {
-        File::open(run_dir.join("prompt")).map(Stdio::from).unwrap_or_else(|_| Stdio::null())
+        File::open(run_dir.join("prompt"))
+            .map(Stdio::from)
+            .unwrap_or_else(|_| Stdio::null())
     };
     let mut child = match Command::new(program)
         .args(program_args)
@@ -70,8 +77,15 @@ fn main() {
         std::thread::spawn(move || relay_input(&dir, pipe));
     }
     let exit = match child.wait() {
-        Ok(s) => format!(r#"{{"code":{},"signal":{}}}"#, opt(s.code()), opt(s.signal())),
-        Err(e) => format!(r#"{{"code":null,"signal":null,"error":{}}}"#, json_string(&e.to_string())),
+        Ok(s) => format!(
+            r#"{{"code":{},"signal":{}}}"#,
+            opt(s.code()),
+            opt(s.signal())
+        ),
+        Err(e) => format!(
+            r#"{{"code":null,"signal":null,"error":{}}}"#,
+            json_string(&e.to_string())
+        ),
     };
     write_atomic(run_dir, "exit", &exit);
 }
@@ -80,8 +94,12 @@ fn main() {
 /// Returns (closing the pipe) once that's done or the program stops reading.
 fn relay_input(dir: &Path, mut pipe: ChildStdin) {
     let file = |name: &str| -> PathBuf { dir.join(name) };
-    let Ok(prompt) = fs::read(file("prompt")) else { return };
-    let Ok(mut input) = File::open(file("input.jsonl")) else { return };
+    let Ok(prompt) = fs::read(file("prompt")) else {
+        return;
+    };
+    let Ok(mut input) = File::open(file("input.jsonl")) else {
+        return;
+    };
     if pipe.write_all(&prompt).is_err() {
         return;
     }
@@ -104,7 +122,14 @@ fn relay_input(dir: &Path, mut pipe: ChildStdin) {
 }
 
 fn fail(run_dir: &Path, msg: &str) -> ! {
-    write_atomic(run_dir, "exit", &format!(r#"{{"code":null,"signal":null,"error":{}}}"#, json_string(msg)));
+    write_atomic(
+        run_dir,
+        "exit",
+        &format!(
+            r#"{{"code":null,"signal":null,"error":{}}}"#,
+            json_string(msg)
+        ),
+    );
     std::process::exit(1);
 }
 

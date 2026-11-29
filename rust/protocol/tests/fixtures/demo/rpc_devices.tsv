@@ -1,0 +1,1 @@
+errors.Invalid	{"_tag":"Invalid","field":"session","reason":"only a device paired with this board unpairs itself"}

@@ -1,0 +1,109 @@
+assistant.MemoryFileKind	"log"
+assistant.MemoryFileKind	"other"
+assistant.MemoryFileKind	"user"
+assistant.MemoryFileInfo	{"path":"","kind":"user","size":-7.4e-323,"chars":9.32566557571498e+26,"modified":""}
+assistant.MemoryFileInfo	{"path":"","kind":"other","size":-9e-323,"chars":1.797693134862312e+308,"modified":""}
+assistant.MemoryFileInfo	{"path":"\n","kind":"memory","size":8.815102324739449e+277,"chars":null,"modified":null}
+assistant.MemoryFileInfo	{"path":"","kind":"log","size":-4.37948453414463e-22,"chars":2e-323,"modified":"\u0000"}
+assistant.MemoryFileInfo	{"path":"EJ}2","kind":"user","size":-5.4e-323,"chars":null,"modified":null}
+assistant.MemoryFileInfo	{"path":"0","kind":"other","size":-1.7976931348623121e+308,"chars":-3.937667382783402e+291,"modified":""}
+assistant.MemoryFileInfo	{"path":"prototype","kind":"user","size":6.53211960630942e-287,"chars":null,"modified":null}
+assistant.MemoryOverview	{"task_id":"","dir":"","cap":6e-323,"cap_bytes":-2.2490541266662978e+265,"today":"","history":false,"files":[],"import_prompt":""}
+assistant.MemoryOverview	{"task_id":"","dir":"","cap":1.7976931348623155e+308,"cap_bytes":1.7976931348623125e+308,"today":"","history":false,"files":[],"import_prompt":""}
+assistant.MemoryOverview	{"task_id":" ","dir":"89%","cap":384181.9487914743,"cap_bytes":-1.7976931348623127e+308,"today":" ","history":false,"files":[{"path":"b%Z5","kind":"user","size":2e-323,"chars":-1.9058110274266197e+258,"modified":null}],"import_prompt":"Jz\\-"}
+assistant.MemoryOverview	{"task_id":"@J","dir":"\n","cap":-6.4e-323,"cap_bytes":-517194740015496400000,"today":"","history":false,"files":[],"import_prompt":"\u0000"}
+assistant.MemoryOverview	{"task_id":" H","dir":",7~{TwEX)1oA","cap":2.33290800654113e+246,"cap_bytes":5e-323,"today":"0","history":false,"files":[],"import_prompt":"7_\"E"}
+assistant.MemoryOverview	{"task_id":".Fm]TrJuMF","dir":"toString","cap":-2.5e-323,"cap_bytes":1e-323,"today":"mN)G&+HD","history":false,"files":[],"import_prompt":"-1"}
+assistant.MemoryFileContent	{"path":"","content":"","rev":""}
+assistant.MemoryFileContent	{"path":"\u0000","content":"\n","rev":null}
+assistant.MemoryFileContent	{"path":"\n","content":"L","rev":null}
+assistant.MemoryFileContent	{"path":"constructor","content":"\u0000","rev":"n,YIk88dLm9o"}
+assistant.MemoryFileContent	{"path":"14;& plg-","content":"__proto__","rev":"\t"}
+assistant.MemoryFileContent	{"path":"-","content":"","rev":"0"}
+assistant.MemoryWrite	{"path":"","content":"","commit":null}
+assistant.MemoryWrite	{"path":"o2^4","content":"0","commit":"w(WP"}
+assistant.MemoryWrite	{"path":"\u0000","content":"-1","commit":""}
+assistant.MemoryWrite	{"path":"\n","content":" ","commit":":J\"e"}
+assistant.MemoryWrite	{"path":"","content":" ","commit":"{-}5ldoY`J"}
+assistant.MemoryWrite	{"path":"/pUu:","content":"OexjRH3PiG(Z","commit":null}
+assistant.MemoryWrite	{"path":"😀","content":"-1","commit":null}
+assistant.MemoryCommit	{"sha":"","author":"","date":"","message":"","files":[]}
+assistant.MemoryCommit	{"sha":"\t","author":"","date":"}qy0s~f8FztS","message":"4294967295","files":[]}
+assistant.MemoryHistory	{"commits":[]}
+assistant.MemoryHistory	{"commits":[{"sha":"8Ya","author":"NJV#U7t<`,e","date":"__proto__","message":",\"5?Nj@","files":["","","","h","","😀","constructor","__proto__",";!US{j|?Kx","3xW0KBi;}Iq","0","constructor"]},{"sha":"Wnam`doS([{Q","author":"__proto__","date":"1g%f!GWy`xIT","message":"\t","files":[]}]}
+assistant.MemoryHistory	{"commits":[{"sha":"","author":"toString","date":"","message":"4294967295","files":[""]}]}
+assistant.MemoryDiff	{"rev":"","diff":""}
+assistant.MemoryDiff	{"rev":"E2X/","diff":" "}
+assistant.MemoryDiff	{"rev":"\t","diff":"-1"}
+assistant.MemoryDiff	{"rev":"\u0000","diff":"\n"}
+assistant.MemoryDiff	{"rev":"","diff":"V8~N>?^oK\\"}
+assistant.MemoryDiff	{"rev":"4294967295","diff":"\u0000"}
+assistant.GoogleFile	{"path":"","exists":true,"private":true}
+assistant.GoogleFile	{"path":"","exists":true,"private":false}
+assistant.GoogleFile	{"path":"9;Aks!t$","exists":false,"private":false}
+assistant.GoogleFile	{"path":"4294967295","exists":true,"private":true}
+assistant.GoogleFile	{"path":"prototype","exists":true,"private":true}
+assistant.GoogleAccount	{"email":"","file":"","refresh_token":true,"private":false,"scopes":[],"missing_scopes":[]}
+assistant.GoogleAccount	{"email":"","file":"","refresh_token":false,"private":true,"scopes":[],"missing_scopes":[]}
+assistant.GoogleAccount	{"email":"|","file":"\u0000","refresh_token":false,"private":false,"scopes":["ZQ"," ","H"],"missing_scopes":[]}
+assistant.GoogleAccount	{"email":"Yh2w","file":"u","refresh_token":true,"private":true,"scopes":["\u0000","0","",""],"missing_scopes":["C+q!"," "]}
+assistant.GoogleAccount	{"email":"4294967295","file":"XoJ^ .g","refresh_token":false,"private":false,"scopes":["`ml*1g","OfOTx=\"}!","\n","__proto__","y<Mp{B<\\5dZ1","4294967295","X9Eww,Ym#?,",""],"missing_scopes":[]}
+assistant.GoogleAccount	{"email":"toString","file":"","refresh_token":true,"private":true,"scopes":["prototype","😀","0","","\n","x.","+o\\*|dj|t=}"],"missing_scopes":[" "]}
+assistant.GoogleServer	{"id":"","enabled":false,"on":false,"command":"","command_found":false}
+assistant.GoogleServer	{"id":"","enabled":true,"on":true,"command":"","command_found":true}
+assistant.GoogleServer	{"id":"L","enabled":true,"on":false,"command":"","command_found":true}
+assistant.GoogleServer	{"id":"blb.","enabled":true,"on":false,"command":"\t","command_found":false}
+assistant.GoogleServer	{"id":"zO%","enabled":false,"on":false,"command":"","command_found":true}
+assistant.GoogleServer	{"id":"/.X","enabled":true,"on":true,"command":"prototype","command_found":true}
+assistant.GoogleStatus	{"connected":false,"account":"","problem":"","warnings":[],"server":null,"client_secret":{"path":"","exists":false,"private":false},"credentials_dir":"","accounts":[],"consent_command":"","host":"","consent_port":1.312882909069711e+277}
+assistant.GoogleStatus	{"connected":false,"account":null,"problem":"","warnings":[],"server":{"id":"","enabled":false,"on":false,"command":"","command_found":true},"client_secret":{"path":"","exists":false,"private":true},"credentials_dir":"","accounts":[],"consent_command":"","host":"","consent_port":-1.7976931348623147e+308}
+assistant.GoogleStatus	{"connected":true,"account":null,"problem":"@vW","warnings":[],"server":{"id":"u03p$e8@","enabled":true,"on":false,"command":"RMxFlI=iK7B5","command_found":true},"client_secret":{"path":"):[tBq}olx","exists":false,"private":false},"credentials_dir":"_($@p","accounts":[],"consent_command":", #Wj","host":")])![2f{","consent_port":-6.4e-323}
+assistant.ConnectionState	{"connected":true,"account":"","problem":null}
+assistant.ConnectionState	{"connected":false,"account":null,"problem":""}
+assistant.ConnectionState	{"connected":false,"account":null,"problem":null}
+assistant.ConnectionState	{"connected":false,"account":"=&`","problem":null}
+assistant.ConnectionState	{"connected":false,"account":"","problem":"\n"}
+assistant.BriefRating	"down"
+assistant.BriefRating	"clear"
+assistant.BriefRating	"up"
+assistant.BriefKind	"mail"
+assistant.BriefKind	"drive"
+assistant.BriefKind	"board"
+assistant.BriefKind	"other"
+assistant.BriefItem	{"kind":"board","topic":"","title":""}
+assistant.BriefItem	{"kind":"calendar","topic":"","title":""}
+assistant.BriefItem	{"kind":"board","topic":"\t","title":"&"}
+assistant.BriefItem	{"kind":"mail","topic":" ","title":"STu8"}
+assistant.BriefItem	{"kind":"other","topic":"","title":"\u0000"}
+assistant.BriefItem	{"kind":"other","topic":"qmh1JH{=R8","title":""}
+assistant.BriefItem	{"kind":"calendar","topic":"K","title":"constructor"}
+assistant.BriefItem	{"kind":"board","topic":"lC\\yjE)Mc","title":"toString"}
+assistant.BriefFeedback	{"line":null,"content":"","commit":null}
+assistant.BriefFeedback	{"line":"","content":"","commit":null}
+assistant.BriefFeedback	{"line":"V3g","content":"*oI","commit":null}
+assistant.BriefFeedback	{"line":null,"content":"\t","commit":null}
+assistant.BriefFeedback	{"line":null,"content":"4294967295","commit":""}
+assistant.BriefFeedback	{"line":null,"content":"4cJrR3EXehH9","commit":null}
+assistant.SuggestionAction	"wont_fix"
+assistant.SuggestionAction	"start"
+assistant.SuggestionAction	"remind"
+assistant.SuggestionAction	"delete"
+assistant.SuggestionAction	"merge"
+assistant.SuggestionChoice	"done"
+assistant.SuggestionChoice	"merge"
+assistant.SuggestionChoice	"wont_fix"
+assistant.SuggestionChoice	"start"
+assistant.SuggestionChoice	"keep"
+assistant.SuggestionChoice	"delete"
+assistant.SuggestionOutcome	{"choice":"delete","at":""}
+assistant.SuggestionOutcome	{"choice":"keep","at":""}
+assistant.SuggestionOutcome	{"choice":"message","at":"","remind_at":"\t"}
+assistant.SuggestionOutcome	{"choice":"backlog","at":" "}
+assistant.SuggestionOutcome	{"choice":"keep","at":"'yK!68JoE~[M"}
+assistant.SuggestionOutcome	{"choice":"keep","at":"0","remind_at":"\t"}
+assistant.TaskSuggestion	{"task_id":"","key":"","title":"","reason":"","actions":[],"remind_at":null,"message":null,"outcome":{"choice":"backlog","at":""}}
+assistant.TaskSuggestion	{"task_id":"","key":"","title":"","reason":"","actions":[],"remind_at":null,"message":"","outcome":{"choice":"remind","at":""}}
+assistant.TaskSuggestion	{"task_id":"0","key":" ","title":"0","reason":"\n","actions":[],"remind_at":"]=U+","message":null,"outcome":null}
+assistant.TaskSuggestion	{"task_id":"constructor","key":"'ST","title":"","reason":"Yx\\c{VXp$/Bn","actions":[],"remind_at":null,"message":";B|11p(@.$<.","outcome":null}
+assistant.TaskSuggestions	{"title":"","suggestions":[]}
+assistant.TaskSuggestions	{"title":"&?N!o:J`NR\\W","suggestions":[{"task_id":"","key":"\n","title":"K#;q=","reason":"`pFc,Z","actions":["message","message","backlog","done","start","backlog","merge","done","wont_fix"],"remind_at":null,"message":"","outcome":null}]}

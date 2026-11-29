@@ -1,0 +1,96 @@
+approval.ProjectChange	{"project":{"id":"","key":"","name":"","host":""},"task":null,"changes":[],"reason":""}
+approval.ProjectChange	{"project":{"id":"f^.@","key":"","name":"M)bB","host":"![x"},"task":{"id":"","key":null,"title":"😀"},"changes":[],"reason":null}
+approval.ProjectChange	{"project":{"id":"","key":"toString","name":"","host":"constructor"},"task":{"id":"E>","key":"__proto__","title":"gf;@<IM"},"changes":[{"field":"\n","from":null,"to":true,"needs_approval":false},{"field":"f.#;","from":[false,{},[],[],true,null,"?5%",-2.8381889460587745e+209,{},null,true,5.30082505289858e+57],"to":true,"needs_approval":true},{"field":"toString","from":"","to":null,"needs_approval":true},{"field":".4t9~6","from":null,"to":true,"needs_approval":false},{"field":"0","from":":","to":{},"needs_approval":false},{"field":"toString","from":{},"to":false,"needs_approval":false},{"field":"r)G)RLjOtl)<","from":4.5638543749579995e-112,"to":{},"needs_approval":false},{"field":"`I6$;Am&!;`!","from":null,"to":"prototype","needs_approval":false},{"field":"","from":6e-323,"to":{},"needs_approval":true},{"field":"<E","from":2.1162801191966884e-138,"to":{},"needs_approval":true},{"field":"4294967295","from":null,"to":null,"needs_approval":false},{"field":"","from":false,"to":false,"needs_approval":true}],"reason":null}
+approval.ProjectCreation	{"op":"create","project":{"id":"","key":"","name":"","host":null},"task":null,"board":"","repo_path":"","exists":false,"git":false,"permission_mode":"","reason":""}
+approval.ProjectCreation	{"op":"create","project":{"id":"","key":"","name":"","host":""},"task":{"id":"","key":null,"title":""},"board":"","repo_path":"","exists":true,"git":false,"permission_mode":"","reason":null}
+approval.ProjectCreation	{"op":"create","project":{"id":"\n","key":"","name":"'","host":null},"task":null,"board":"9le","repo_path":"V","exists":false,"git":true,"permission_mode":"bh","reason":null}
+approval.ProjectCreation	{"op":"create","project":{"id":" ","key":"P][+N-=N)&:N","name":"toString","host":"LoTQZ0w"},"task":{"id":"","key":null,"title":"4294967295"},"board":"p+MO2","repo_path":"T=/8n","exists":false,"git":false,"permission_mode":"jqv","reason":null}
+approval.ProjectCreation	{"op":"create","project":{"id":"-1","key":"prototype","name":"","host":null},"task":{"id":"","key":"\u0000","title":""},"board":"","repo_path":"4294967295","exists":true,"git":true,"permission_mode":"__proto__","reason":"\n"}
+approval.ProjectCreation	{"op":"create","project":{"id":"<$0k2cZ5=ZTJ","key":"","name":"","host":"\t"},"task":null,"board":"","repo_path":"FnS{u<uWZcfQ","exists":false,"git":false,"permission_mode":"\u0000","reason":null}
+approval.TaskDeletion	{"project":{"id":"","key":"","name":"","host":null},"task":null,"delete":{"id":"","key":"","title":"","status":"ready_for_merge","branch":"","running":true},"delete_branch":false,"reason":null}
+approval.TaskDeletion	{"project":{"id":"","key":"","name":"","host":""},"task":null,"delete":{"id":"","key":"","title":"","status":"needs_attention","branch":null,"running":false},"delete_branch":true,"reason":""}
+approval.TaskDeletion	{"project":null,"task":{"id":"=:S ","key":null,"title":"k+pv"},"delete":{"id":"","key":"","title":"j6","status":"needs_attention","branch":"\n","running":true},"delete_branch":true,"reason":""}
+approval.TaskDeletion	{"project":null,"task":{"id":"","key":" ","title":"\n"},"delete":{"id":"","key":"\n","title":"H","status":"in_review","branch":null,"running":true},"delete_branch":true,"reason":"\n"}
+approval.TaskDeletion	{"project":null,"task":{"id":"4krYt22i5+","key":null,"title":":;`m=d2"},"delete":{"id":"dhXpsE2$ h&o","key":"x~kwlZ&$bU#3","title":"\u0000","status":"backlog","branch":"^w?NLJ","running":true},"delete_branch":false,"reason":null}
+approval.AutomationView	{"id":"","name":"","enabled":false,"trigger":true,"action":{},"signed":true,"target":{"id":"","key":"","title":"","status":"todo"},"config":{"id":"","name":"","agent":""},"active_hours":false,"precheck":"","budget_usd":4e-323}
+approval.AutomationView	{"id":"","name":"","enabled":true,"trigger":{},"action":-1.8539800085275218e-296,"signed":false,"target":{"id":"","key":"","title":"","status":"todo"},"config":null,"active_hours":{},"precheck":"","budget_usd":-372993431894554700000}
+approval.AutomationView	{"id":"\u0000","name":"\u0000","enabled":true,"trigger":1.797693134862313e+308,"action":"f","signed":false,"target":null,"config":null,"active_hours":-1.797693134862313e+308,"precheck":null,"budget_usd":null}
+approval.AutomationView	{"id":"& ","name":"","enabled":true,"trigger":{},"action":null,"signed":true,"target":null,"config":null,"active_hours":["\n","",false],"precheck":"Qj","budget_usd":null}
+approval.AutomationView	{"id":"prototype","name":"W .v6?rB3S+F","enabled":false,"trigger":null,"action":{"toString":{},":s":{"&(o,)t\"#$L.=":null},"":{"":null,",":-1.797693134862313e+308},"nJ*":null,"Q?Kkm(4'AF*l":"toString","HuBk],}N-lV":-1.7976931348623133e+308,"constructor":false},"signed":false,"target":{"id":" ","key":"i+q","title":"","status":"ready_for_merge"},"config":null,"active_hours":-1.7976931348623123e+308,"precheck":"`.=&,8.[s:79","budget_usd":null}
+approval.AutomationView	{"id":"","name":"constructor","enabled":false,"trigger":-5.4e-323,"action":[],"signed":true,"target":null,"config":{"id":"😀","name":"0","agent":"gWb%_f"},"active_hours":[{},[],[],"$yiyO56pxry'",null,{},false,null,false,true,1.8748691780110955e+93,null],"precheck":null,"budget_usd":8.4e-323}
+approval.AutomationView	{"id":"","name":";l","enabled":false,"trigger":true,"action":-2.7019247257500237e-295,"signed":true,"target":{"id":"4FJC/#T94","key":"__proto__","title":"@%+]0H>zG#?=","status":"ready_for_merge"},"config":null,"active_hours":true,"precheck":"__proto__","budget_usd":null}
+approval.ChangeOp	"delete"
+approval.ChangeOp	"create"
+approval.ChangeOp	"update"
+approval.AutomationChange	{"op":"create","project":null,"profile":{"id":"","name":"","host":""},"task":{"id":"","key":"","title":""},"automation":{"id":"","name":"","enabled":true,"trigger":false,"action":"","signed":true,"target":null,"config":null,"active_hours":-9.987028443792946e-108,"precheck":"","budget_usd":-1e-323},"before":null,"changes":null,"time_zone":{"name":null,"offset":""},"reason":""}
+approval.AutomationChange	{"op":"create","project":null,"profile":{"id":"","name":"","host":null},"task":{"id":"","key":"","title":""},"automation":{"id":"","name":"","enabled":false,"trigger":1.758231013619612e+74,"action":{},"signed":false,"target":null,"config":null,"active_hours":"","precheck":"","budget_usd":-1.7976931348623151e+308},"before":{"id":"","name":"","enabled":true,"trigger":5.120503363712888e+103,"action":[],"signed":true,"target":null,"config":null,"active_hours":[],"precheck":null,"budget_usd":3.284001840511125e-256},"changes":[],"time_zone":null,"reason":null}
+approval.AutomationChange	{"op":"update","project":{"id":"0","key":"0","name":"-1","host":"\u0000"},"profile":{"id":"-1","name":"DlX)","host":null},"task":null,"automation":{"id":"e","name":"\n","enabled":true,"trigger":[],"action":{},"signed":true,"target":null,"config":{"id":"Y","name":"0","agent":"0"},"active_hours":5.159557108797195e-297,"precheck":")","budget_usd":1.091428884107276e+276},"before":{"id":",Jhh","name":" ","enabled":true,"trigger":{"0":null,"i!.(":null,"VA":null,"":{}},"action":[],"signed":false,"target":null,"config":null,"active_hours":"","precheck":null,"budget_usd":null},"changes":null,"time_zone":null,"reason":"😀"}
+approval.AutomationChange	{"op":"delete","project":null,"profile":null,"task":null,"automation":{"id":"\t","name":"prototype","enabled":true,"trigger":null,"action":null,"signed":false,"target":null,"config":{"id":"a(Xz3'|e} 3L","name":"","agent":" "},"active_hours":{},"precheck":"toString","budget_usd":null},"before":null,"changes":[],"time_zone":{"name":"\t","offset":""},"reason":"4294967295"}
+approval.WorkflowView	{"id":"","name":"","enabled":false,"graph":"","configs":[]}
+approval.WorkflowView	{"id":"","name":"","enabled":false,"graph":-4e-323,"configs":[]}
+approval.WorkflowView	{"id":"\u0000","name":"2%)~&#Bw8t4S","enabled":true,"graph":[],"configs":[]}
+approval.WorkflowChange	{"op":"update","project":{"id":"","key":"","name":"","host":null},"task":null,"workflow":{"id":"","name":"","enabled":false,"graph":{},"configs":[]},"before":{"id":"","name":"","enabled":true,"graph":"","configs":[]},"changes":null,"reason":""}
+approval.WorkflowChange	{"op":"create","project":{"id":"","key":"","name":"","host":""},"task":{"id":"","key":null,"title":""},"workflow":{"id":"","name":"","enabled":false,"graph":-1.7976931348623137e+308,"configs":[]},"before":{"id":"","name":"","enabled":true,"graph":null,"configs":[]},"changes":null,"reason":""}
+approval.WorkflowChange	{"op":"delete","project":{"id":"","key":"","name":"","host":"zLVI"},"task":{"id":"\t","key":null,"title":"\u0000"},"workflow":{"id":"0","name":"","enabled":false,"graph":{},"configs":[]},"before":null,"changes":null,"reason":null}
+approval.WorkflowChange	{"op":"delete","project":{"id":"-1","key":"4294967295","name":"Z36S","host":null},"task":null,"workflow":{"id":"prototype","name":"constructor","enabled":true,"graph":{"0":8.334747996049343e+265,"9Sb;p$LIOi&":true,"toString":{},"4294967295":false,"3~Uj),c":{}," ":true,"\u0000":null,"":null,"~,q!":9.4e-323,"Actr,DDT\"}9;":{},"\t":[]},"configs":[]},"before":{"id":"\t","name":"prototype","enabled":false,"graph":"AL/|277}i","configs":[]},"changes":null,"reason":"-1"}
+approval.ApprovalStatus	"skipped"
+approval.ApprovalStatus	"expired"
+approval.ApprovalStatus	"denied"
+approval.ApprovalStatus	"pending"
+approval.Approval	{"request_id":"","status":"allowed","note":null,"task_id":"","created_at":"","kind":"delete_task","tool_name":"delete_task","input":{"project":{"id":"","key":"","name":"","host":null},"task":null,"delete":{"id":"","key":"","title":"","status":"done","branch":null,"running":false},"delete_branch":true,"reason":null}}
+approval.Approval	{"request_id":"","status":"allowed","note":null,"task_id":"","created_at":"","kind":"automation","tool_name":"update_automation","input":{"op":"create","project":null,"profile":null,"task":null,"automation":{"id":"","name":"","enabled":true,"trigger":null,"action":[],"signed":true,"target":null,"config":null,"active_hours":0,"precheck":"","budget_usd":-1.7976931348623123e+308},"before":null,"changes":null,"time_zone":{"name":"","offset":""},"reason":null}}
+approval.Approval	{"request_id":"","status":"skipped","note":null,"task_id":"^","created_at":"-1","kind":"tool","tool_name":"0","input":-1.1338072077709962e-299}
+approval.Approval	{"request_id":" ","status":"skipped","note":null,"task_id":"\t","created_at":"/6b","kind":"project","tool_name":"create_project","input":{"op":"create","project":{"id":"Ac","key":"fn'U","name":" ","host":null},"task":null,"board":"s0z!","repo_path":"#","exists":false,"git":true,"permission_mode":"41>F","reason":""}}
+approval.Approval	{"request_id":"","status":"expired","note":null,"task_id":"oH`BJ9NYsx9t","created_at":"","kind":"tool","tool_name":"constructor","input":{}}
+approval.RuleDecision	"ask"
+approval.RuleDecision	"allow"
+approval.RuleDecision	"never"
+approval.ApprovalRule	{"tool":"","decision":"allow"}
+approval.ApprovalRule	{"tool":"","decision":"never"}
+approval.ApprovalRule	{"tool":" 0~f","decision":"never"}
+approval.ApprovalRule	{"tool":"","decision":"ask"}
+approval.ApprovalRule	{"tool":"I)q","decision":"allow"}
+approval.ApprovalRuleSet	{"rules":[],"expiry_minutes":-1}
+approval.ApprovalRuleSet	{"rules":[],"expiry_minutes":0}
+approval.ApprovalRuleSet	{"rules":[{"tool":"\n","decision":"ask"}],"expiry_minutes":-2}
+approval.ApprovalRuleSet	{"rules":[{"tool":"-1","decision":"allow"},{"tool":"😀","decision":"ask"},{"tool":"G","decision":"allow"},{"tool":" ","decision":"allow"}],"expiry_minutes":-10}
+approval.ApprovalRuleSet	{"rules":[{"tool":"]NVm5pE","decision":"never"},{"tool":" ","decision":"ask"},{"tool":"0","decision":"never"},{"tool":"prototype","decision":"ask"},{"tool":"\u0000","decision":"never"},{"tool":"O#9Z<H6&1C","decision":"allow"},{"tool":"-1","decision":"ask"},{"tool":"-1","decision":"never"},{"tool":"tYS6_Jck","decision":"ask"},{"tool":"pHM~-q:%F;Xh","decision":"ask"},{"tool":"__proto__","decision":"never"},{"tool":"CMGYdf~8eq","decision":"allow"}],"expiry_minutes":-21}
+approval.ApprovalRulesView	{"rules":[],"expiry_minutes":-1,"is_default":true,"defaults":{"rules":[],"expiry_minutes":-1},"board_server":"","google_server":"","create_task_tools":[]}
+approval.ApprovalRulesView	{"rules":[],"expiry_minutes":0,"is_default":true,"defaults":{"rules":[],"expiry_minutes":1},"board_server":"","google_server":"","create_task_tools":[]}
+approval.ApprovalRulesView	{"rules":[{"tool":"xA;>","decision":"never"},{"tool":"g","decision":"ask"},{"tool":"LC$q","decision":"ask"},{"tool":"<8A","decision":"ask"}],"expiry_minutes":2,"is_default":false,"defaults":{"rules":[],"expiry_minutes":12},"board_server":"<Q6P","google_server":"t 'T","create_task_tools":[]}
+approval.ApprovalRulesUpdate	{}
+approval.ApprovalRulesUpdate	{"rules":[]}
+approval.ApprovalRulesUpdate	{"expiry_minutes":-93}
+approval.ApprovalRulesUpdate	{"expiry_minutes":96}
+approval.ActionOutcome	"denied"
+approval.ActionOutcome	"expired"
+approval.ActionOutcome	"pending"
+approval.ActionOutcome	"skipped"
+approval.ActionOutcome	"blocked"
+approval.AnsweredBy	"telegram"
+approval.AnsweredBy	"user"
+approval.AnsweredBy	"expiry"
+approval.AnsweredBy	"rule"
+approval.AnsweredBy	"mode"
+approval.AnsweredBy	"ended"
+approval.ApprovalAction	{"id":"","task_id":"","request_id":null,"tool_name":"","summary":"","rule":"","decision":"never","outcome":"allowed","answered_by":null,"created_at":"","decided_at":null}
+approval.ApprovalAction	{"id":"","task_id":"","request_id":"","tool_name":"","summary":"","rule":"","decision":"ask","outcome":"expired","answered_by":"ended","created_at":"","decided_at":null}
+approval.ApprovalAction	{"id":"\u0000","task_id":"VP5","request_id":"-1","tool_name":"8:mI","summary":"","rule":"ij$G","decision":"ask","outcome":"allowed","answered_by":null,"created_at":"gH+)","decided_at":""}
+approval.ApprovalAction	{"id":"","task_id":"😀","request_id":null,"tool_name":"P","summary":":23","rule":"0","decision":"ask","outcome":"expired","answered_by":"telegram","created_at":"\n","decided_at":null}
+approval.PendingPermission	{"id":"","task_id":"","tool_name":"","input":2.750015986805516e-305,"created_at":"","expires_at":"","rule":null}
+approval.PendingPermission	{"id":"","task_id":"","tool_name":"","input":null,"created_at":"","expires_at":null,"rule":null}
+approval.PendingPermission	{"id":"\"","task_id":"","tool_name":"s","input":[false],"created_at":"\u0000","expires_at":null,"rule":""}
+approval.PendingPermission	{"id":"I,JcI`Ie","task_id":">\"LlowN","tool_name":")J`","input":-1.787112996195357e+159,"created_at":"😀","expires_at":null,"rule":null}
+approval.PendingPermission	{"id":"NoY","task_id":"","tool_name":":_}","input":1.5e-323,"created_at":"","expires_at":"4294967295","rule":null}
+approval.PendingPermission	{"id":"0","task_id":"tU!$P","tool_name":"\n","input":"0","created_at":"9k!cN)ij,,/p","expires_at":"cPH-o6$2","rule":"prototype"}
+approval.PermissionDecision	"allow"
+approval.PermissionDecision	"deny"
+approval.PermissionDecision	"allow_always"
+approval.PermissionAnswer	{"decision":"allow"}
+approval.PermissionAnswer	{"decision":"allow_always","mode":"acceptEdits","feedback":" "}
+approval.PermissionAnswer	{"decision":"deny","message":null}
+approval.PermissionAnswer	{"decision":"deny","message":"constructor"}
+approval.PermissionAnswer	{"decision":"allow_always","message":"00f>AFzX1D%&","answers":[[],["\u0000","constructor"],[]],"mode":null,"feedback":"constructor","input":null,"automation":{"effort":null}}
+approval.PermissionAnswer	{"decision":"allow_always","mode":"auto","automation":{"effort":null}}
+approval.PermissionAnswered	{"status":"allowed"}
+approval.PermissionAnswered	{"status":"denied"}

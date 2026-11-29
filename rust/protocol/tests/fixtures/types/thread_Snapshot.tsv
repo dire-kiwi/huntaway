@@ -1,0 +1,34 @@
+thread/Snapshot.Snapshot	{"thread":{"id":"","harness":"claude","status":"waiting","created_at":""},"items":[],"requests":[],"seq":-1}
+thread/Snapshot.Snapshot	{"thread":{"id":"","harness":"codex","status":"running","created_at":""},"items":[],"requests":[],"seq":0}
+thread/Snapshot.Snapshot	{"thread":{"id":"","harness":"codex","status":"idle","created_at":"-1"},"items":[],"requests":[],"seq":-2}
+thread/Snapshot.ItemPage	{"thread_id":"","items":[],"requests":[],"start":0,"context":[],"seq":0}
+thread/Snapshot.ItemPage	{"thread_id":"","items":[],"requests":[],"start":-1,"context":[],"seq":0}
+thread/Snapshot.ItemPage	{"thread_id":"%r","items":[],"requests":[],"start":4,"context":[],"seq":3}
+thread/Snapshot.ItemPage	{"thread_id":"8","items":[],"requests":[{"id":"😀","type":"permission","name":"\t","kind":"mcp","input":-1.0971094251428362e-183},{"id":"\u0000","parent_id":"","type":"plan","plan":""},{"id":"I","tool_call_id":"Ia0)","type":"plan","plan":""}],"start":-10,"context":[],"seq":4}
+thread/Snapshot.Preview	{"item_id":"","text":""}
+thread/Snapshot.Preview	{"item_id":"\n","text":"7z?"}
+thread/Snapshot.Preview	{"item_id":"0","text":"\t"}
+thread/Snapshot.Preview	{"item_id":"\u0000","text":"prototype"}
+thread/Snapshot.Preview	{"item_id":"0","text":"Lmj[G:vQ+U"}
+thread/Snapshot.Preview	{"item_id":"toString","text":"}<[3DS2'$fkU"}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"","seq":0,"item_id":"","offset":0,"text":""}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"","seq":0,"item_id":"","offset":-1,"text":""}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"","seq":-7,"item_id":"jq2","offset":0,"text":"\n"}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"\u0000","seq":-2,"item_id":"😀","offset":12,"text":"\t"}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"\t","seq":-12,"item_id":"0","offset":9,"text":""}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"__proto__","seq":-7,"item_id":"0","offset":-4,"text":"JzoYHu#(%q[b"}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"VPLTE","seq":3,"item_id":"Gn8q","offset":-14,"text":""}
+thread/Snapshot.ThreadPreview	{"type":"preview","thread_id":"0","seq":-4,"item_id":"__proto__","offset":1,"text":"yE3XGY>uYDO_"}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":"","harness":"acp","status":"waiting","created_at":""},"items":[],"requests":[],"seq":0,"preview":{"item_id":"","text":""}}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":"","harness":"codex","status":"waiting","created_at":""},"items":[],"requests":[],"seq":0,"preview":{"item_id":"","text":""}}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":"","harness":"acp","status":"idle","created_at":",Y9Q"},"items":[{"id":"Yzbs","type":"turn_result","ok":false}],"requests":[],"seq":-14,"preview":null}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":" ","harness":"acp","status":"waiting","created_at":"\t"},"items":[],"requests":[],"seq":1,"preview":{"item_id":"","text":"\u0000"}}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":"'wWF","harness":"codex","status":"running","created_at":"H{}/"},"items":[],"requests":[{"id":"","type":"plan","plan":"^1("},{"id":"😀","created_at":"","type":"question","questions":[{"id":"0","question":"0","allow_other":false}]},{"id":"HF4U","type":"question","questions":[{"id":"BA7","question":""}]},{"id":"Mb}","type":"permission","name":">[F<","kind":"todo","input":""}],"seq":7,"preview":{"item_id":"X2","text":"S&"}}
+thread/Snapshot.ThreadSnapshot	{"type":"snapshot","thread":{"id":"","harness":"acp","status":"idle","model":"","effort":"minimal","created_at":" "},"items":[{"id":"__proto__","created_at":"\t","type":"turn_result","ok":true},{"id":"","type":"turn_result","ok":true},{"id":"","type":"user_message","text":"Q>","steered":true}],"requests":[],"seq":-3,"start":141,"context":[88,5,124,56,128,-127,39,65,144,-6,24,-142],"preview":null}
+thread/Snapshot.ThreadMessage	{"type":"","thread_id":"","seq":0}
+thread/Snapshot.ThreadMessage	{"type":"delta","thread_id":"","seq":0,"item_id":"","kind":"text","offset":0,"text":""}
+thread/Snapshot.ThreadMessage	{"type":"delta","thread_id":"\u0000","seq":7,"item_id":"","kind":"reasoning","offset":-3,"text":""}
+thread/Snapshot.ThreadMessage	{"type":"preview","thread_id":"","seq":7,"item_id":"0","offset":2,"text":" "}
+thread/Snapshot.ThreadMessage	{"type":"preview","thread_id":"\u0000","seq":-14,"item_id":"pRa)","offset":5,"text":"\n"}
+thread/Snapshot.ThreadMessage	{"type":"preview","thread_id":"4294967295","seq":101,"item_id":"","offset":2,"text":"-1"}
+thread/Snapshot.ThreadMessage	{"type":"delta","thread_id":"QkE):C qh8S{","seq":4,"item_id":"HD) f21ihkfk","kind":"reasoning","offset":144,"text":"4294967295"}

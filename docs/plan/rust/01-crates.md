@@ -238,13 +238,60 @@ The migrations folder (21 files, 1,260 lines, about 63 `CREATE TABLE`s) goes to 
 
 | Package | Lines | Crate | Notes |
 | --- | ---: | --- | --- |
-| `packages/contracts` | 8,286 | `huntaway-protocol` | 248 RPCs in 41 files under `src/rpc/`, the domain types, `BoardEvent`, the thread protocol (805 lines) and its reducer, which the client needs too |
+| `packages/contracts` | 8,286 | `huntaway-protocol` | 248 RPCs in 41 files under `src/rpc/`, the domain types, `BoardEvent`, the thread protocol (805 lines) and its reducer, which the client needs too. The types are generated ([below](#the-protocols-types)) |
 | `packages/shared` | 2,119 | `huntaway-shared` | Approval-rule matching, the shell reader, gh's argument rules, `browserUrl`, `frameCsp`, `htmlRender`, keys. Used by the hooks, the server and the UI |
 | `packages/a2ui` | 3,437 | `huntaway-a2ui` | The macros and builder (ported from A2UI's Python SDK to TypeScript, now to Rust), the catalogs, `a2ui_check`'s rules. The React renderer (`@a2ui/react`) is replaced by views in `huntaway-ui` |
 | `packages/client` | 3,027 | `huntaway-client` | With `apps/web/src/state` (975) |
 | `packages/testing` | 5,513 | `huntaway-testing` | The fakes stay TypeScript until R9.5: both servers are tested with the same `fake-claude` and `fake-gh` |
 | `packages/plugin` | 606 | — | A plugin is TypeScript on Effect; see the plugin host |
 | `rust/shim` | 135 | `ia-shim` | Unchanged |
+
+## The protocol's types
+
+`huntaway-protocol`'s types are **generated**, not written by hand: `rust/protocol/scripts/gen.mjs` imports every file
+of `packages/contracts/src`, walks the Effect Schema AST of each export and of each `Rpc`'s payload, success and
+error, and writes `rust/protocol/src/contracts/` (one module per TypeScript file, every name also at its root),
+`rust/protocol/src/rpc/<file>.rs` (one per file of `contracts/src/rpc`: each method a unit struct implementing
+`rpc::Method` with its tag, group, scope, stream-ness and error tags, the file's `METHODS`, and a `Request` enum of its
+decoded payloads) and `rpc/catalog.rs` (all 248). What the contracts have besides schemas (`threadKind.ts`, the
+reducer, windows, workflow ports…) is written by hand in `domain/` and `thread/`. A change to the contracts is followed
+by `node rust/protocol/scripts/gen.mjs` and `node rust/protocol/scripts/fixtures.mjs`; `tests/generated.rs` fails while
+the generated files are stale.
+
+How a schema becomes Rust (the encoded side, which is the wire's): a `Struct` is a struct with its fields in the
+schema's order; an optional key is `Option<T>` left out when `None`, and `optional(NullOr(T))` is `Option<Option<T>>`;
+a required `NullOr` must be present; `Literals` are enums with `as_str`, `parse` and `ALL`; a single `Literal` is a
+zero-sized type in `contracts::lit`; a union of structs told apart by a literal field (`type`, `_tag`, `kind`, or a
+boolean `ok`) decodes by that field's value, and any other union is untagged, tried in order as Effect does; `Int` is
+`i64` and `Finite` an `f64` written as JavaScript writes numbers (`json::js_number`: `1`, `1e+21`, `0.000001`); a
+`Record` is an `IndexMap`; `Unknown` is `serde_json::Value`; every `TaggedError` is a variant of `errors::RpcError`.
+Brands are erased (every id is a `String`).
+
+It is checked three ways. `tests/golden.rs` decodes and encodes back, comparing bytes, 4,428 values of every type and
+every method's payload and success, sampled by Effect's `Arbitrary` and encoded by the contract's own JSON codec
+(`scripts/fixtures.mjs`), and 141 real answers of a `--demo` TypeScript server to every read method
+(`scripts/capture.mjs`, which leaves out what reads the machine beyond the data folder: GitHub and Google sign-ins,
+skills, MCP servers). `tests/methods.rs` compares the method table with the one the script read from TypeScript.
+The cases of `packages/contracts/test` are ported beside the code.
+
+Where the Rust differs from Effect, on purpose:
+
+- **An optional key set to `undefined`**, which Effect's JSON codec writes as `null`, reads as absent and is written
+  absent. Effect reads both alike; a Rust host writes a key it has no value for as TypeScript code mostly does, by
+  leaving it out. (The fixtures leave such keys out; none of the demo board's answers has one.)
+- **Checks** beyond `Int`, `Finite`, `NonEmptyArray` and required keys (`isMaxLength`, `isPattern`) are not made on
+  decode: the server checks what it must, as `Invalid`.
+- **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode.
+- **Key order**: JavaScript puts an object's integer keys (`"0"`, `"7"`) first. What Rust reads and writes back keeps
+  the order it came in; a struct with named and rest keys (`McpServerConfig`) puts integer rest keys first; a map Rust
+  builds itself is written in the order it was filled.
+- **Text offsets** of the thread protocol (deltas, previews) are UTF-16 code units, as in JavaScript; an offset inside
+  a two-unit character is moved past it.
+- **The reducer** changes a thread's state in place and says whether it changed it, where the TypeScript returns a new
+  state and keeps the identity of what didn't change.
+
+Over the websocket, the TypeScript server's NDJSON parser waits for each message's newline: a client ends every
+frame with `\n`.
 
 ## The database and the data folder
 

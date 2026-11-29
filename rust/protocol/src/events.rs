@@ -53,6 +53,20 @@ impl BoardEvent {
         BoardEvent(map)
     }
 
+    /// The bus's form of a typed event ([`crate::contracts::BoardEvent`], whose `seq` it keeps): what a service that
+    /// builds an event from the domain types puts on the bus.
+    pub fn from_typed(event: &crate::contracts::BoardEvent) -> BoardEvent {
+        match serde_json::to_value(event) {
+            Ok(Value::Object(map)) => BoardEvent(map),
+            _ => unreachable!("a board event encodes as an object"),
+        }
+    }
+
+    /// The typed event, if this is one the contract has (a newer host's kind is not).
+    pub fn typed(&self) -> Option<crate::contracts::BoardEvent> {
+        serde_json::from_value(Value::Object(self.0.clone())).ok()
+    }
+
     /// `resync`: the subscriber fell too far behind; it subscribes again without `since`.
     pub fn resync(seq: i64) -> BoardEvent {
         BoardEvent::new("resync", [], seq)
@@ -137,5 +151,13 @@ mod tests {
             serde_json::to_string(&BoardEvent::resync(9)).unwrap(),
             r#"{"type":"resync","seq":9}"#
         );
+        // The typed event and the bus's are the same JSON.
+        let typed = deleted.typed().unwrap();
+        assert!(matches!(
+            typed,
+            crate::contracts::BoardEvent::TaskDeleted(_)
+        ));
+        assert_eq!(BoardEvent::from_typed(&typed), deleted);
+        assert_eq!(BoardEvent::new("from_a_newer_host", [], 8).typed(), None);
     }
 }

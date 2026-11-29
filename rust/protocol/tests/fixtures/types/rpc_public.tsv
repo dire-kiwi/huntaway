@@ -1,0 +1,19 @@
+public.health#success	{"ok":true,"host_id":"","version":"","protocol":1,"capabilities":[],"commit":null}
+public.health#success	{"ok":true,"host_id":"","version":"","protocol":-9,"capabilities":["0"],"commit":null}
+public.health#success	{"ok":true,"host_id":"","version":"\t","protocol":-3,"capabilities":[],"commit":"\n"}
+public.health#success	{"ok":true,"host_id":"q+R_WJyZ7","version":"-1","protocol":-143,"capabilities":[],"commit":null}
+public.health#success	{"ok":true,"host_id":"","version":"4?","protocol":1,"capabilities":["-1","toString"],"commit":null,"name":"😀"}
+public.openToken#success	{"token":""}
+public.openToken#success	{"token":"v/u]"}
+public.openToken#success	{"token":"-1"}
+public.openToken#success	{"token":"r|=&"}
+public.openToken#success	{"token":"azU2xhFu"}
+public.pair#payload	{"pin":"","name":""}
+public.pair#payload	{"pin":"\u0000","name":"]"}
+public.pair#payload	{"pin":"0","name":"\n"}
+public.pair#payload	{"pin":"","name":" "}
+public.pair#payload	{"pin":"","name":"T"}
+public.pair#success	{"token":"","device":{"id":"","name":"","created_at":"","last_used_at":null},"host_id":"","host_name":""}
+public.pair#success	{"token":"😀","device":{"id":"","name":"\t","created_at":"vRm\"","last_used_at":"\n"},"host_id":"","host_name":"\\*^("}
+public.pair#success	{"token":"","device":{"id":"","name":"\u0000","created_at":"","last_used_at":"zB"},"host_id":"","host_name":"We?;"}
+public.pair#success	{"token":"\t","device":{"id":"","name":"mrJ3>Xx;/4-(","created_at":"","last_used_at":"constructor"},"host_id":"","host_name":"5"}

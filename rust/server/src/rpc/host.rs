@@ -18,7 +18,7 @@ pub fn register(r: &mut Registry) {
             server
                 .board
                 .host_settings()
-                .map(|s| server.about.info(s.role.as_deref())),
+                .map(|s| server.about.info(s.role.map(|r| r.as_str()))),
         )
     });
     r.void("host.settings", Some(Scope::Read), |call| async move {

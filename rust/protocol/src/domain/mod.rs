@@ -1,97 +1,63 @@
 //! The domain types (packages/contracts/src): what the board's methods take and give.
 //!
+//! The types themselves are generated into [`crate::contracts`] (one module per TypeScript file, every name also at its
+//! root) and re-exported here, with what the contracts have besides schemas: the functions of `threadKind.ts`,
+//! `task.ts`, `experiments.ts` and the rest, by hand. The submodules (`domain::task`, `domain::approval`…) keep the
+//! paths the server used before the types were generated.
+//!
 //! Each struct's fields are in its contract schema's order, which is the order Effect's `Schema` encoding writes them
 //! in. A field the schema has as `Schema.optional(…)` is an `Option` left out when `None`; one that is
 //! `Schema.optional(Schema.NullOr(…))` is an `Option<Option<…>>`, so that absent and `null` stay apart. Numbers the
 //! schema has as `Schema.Finite` are written as JavaScript writes them (`1`, not `1.0`): see [`js_number`].
 
 pub mod approval;
+pub mod experiments;
 pub mod host_settings;
+pub mod learning;
+pub mod learning_guide;
 pub mod pen;
-pub mod profile;
-pub mod project;
-pub mod snapshot;
 pub mod task;
-pub mod usage;
+pub mod thread_kind;
+pub mod thread_permission;
+pub mod workflow;
 
-pub use approval::Approval;
-pub use host_settings::{HostSettings, TerminalTool};
-pub use pen::Pen;
-pub use profile::{AgentConfig, Profile};
-pub use project::{Project, ProjectsGet, ProjectsList, Reviewer};
-pub use snapshot::BoardSnapshot;
-pub use task::{Steer, Task, TaskFilter, TasksGet, TasksList};
-pub use usage::{Usage, UsageAccount, UsageLimit};
+pub use crate::contracts::*;
+pub use crate::json::{js_number, nullable};
 
-/// `Schema.Finite` numbers as JavaScript's `JSON.stringify` writes them: a whole number without a fraction (`3`, where
-/// serde would write `3.0`), anything else as the shortest text that reads back the same.
-pub mod js_number {
-    use serde::{Deserialize, Deserializer, Serializer};
+/// `projects.list`'s payload.
+pub type ProjectsList = crate::rpc::projects::ListPayload;
+/// `projects.get`'s payload.
+pub type ProjectsGet = crate::rpc::projects::GetPayload;
+/// `tasks.list`'s payload.
+pub type TasksList = crate::rpc::tasks::ListPayload;
+/// `tasks.get`'s payload: an id, a key (`HE-2`), a former key or `<profile>:<key>`.
+pub type TasksGet = crate::rpc::tasks::GetPayload;
 
-    /// The largest whole number written without an exponent (`JSON.stringify(1e21)` is `"1e+21"`).
-    const WHOLE_LIMIT: f64 = 1e21;
-
-    pub fn serialize<S: Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
-        if v.fract() == 0.0 && v.abs() < WHOLE_LIMIT {
-            if v.abs() <= i64::MAX as f64 {
-                // -0 is written as 0, as JavaScript does.
-                return s.serialize_i64(*v as i64);
-            }
-            return s.serialize_u64(*v as u64);
-        }
-        s.serialize_f64(*v)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-        f64::deserialize(d)
-    }
-
-    /// The same for an `Option<f64>` (`Schema.NullOr(Schema.Finite)`).
-    pub mod option {
-        use serde::{Deserialize, Deserializer, Serializer};
-
-        pub fn serialize<S: Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
-            match v {
-                Some(v) => super::serialize(v, s),
-                None => s.serialize_none(),
-            }
-        }
-
-        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
-            Option::<f64>::deserialize(d)
-        }
-    }
+/// The paths the server used for these before they were generated.
+pub mod profile {
+    pub use crate::contracts::*;
+}
+pub mod project {
+    pub use crate::contracts::*;
+}
+pub mod usage {
+    pub use crate::contracts::*;
+}
+pub mod snapshot {
+    pub use crate::contracts::BoardSnapshot;
 }
 
-/// `Schema.optional(Schema.NullOr(…))`: an absent key is `None`, `null` is `Some(None)`. Use with
-/// `#[serde(default, deserialize_with = "nullable::deserialize", skip_serializing_if = "Option::is_none")]`.
-pub mod nullable {
-    use serde::{Deserialize, Deserializer};
-
-    pub fn deserialize<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: Deserialize<'de>,
-    {
-        Option::<T>::deserialize(d).map(Some)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde::Serialize;
-
-    #[derive(Serialize)]
-    struct N(#[serde(with = "super::js_number")] f64);
-
-    #[test]
-    fn numbers_as_javascript_writes_them() {
-        let text = |v: f64| serde_json::to_string(&N(v)).unwrap();
-        assert_eq!(text(1.0), "1");
-        assert_eq!(text(-0.0), "0");
-        assert_eq!(text(0.5), "0.5");
-        assert_eq!(text(1.25), "1.25");
-        assert_eq!(text(12345678.0), "12345678");
-        assert_eq!(text(0.1 + 0.2), "0.30000000000000004");
+impl Usage {
+    /// What is known of a config before its usage was ever fetched.
+    pub fn empty(config_id: &str) -> Usage {
+        Usage {
+            config_id: config_id.to_owned(),
+            limits: vec![],
+            plan: None,
+            updated_at: None,
+            error: None,
+            out_until: None,
+            accounts: None,
+        }
     }
 }

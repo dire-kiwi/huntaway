@@ -1,0 +1,85 @@
+learning.guide#payload	{"id":""}
+learning.guide#payload	{"id":"0"}
+learning.guide#payload	{"id":"P^9.tuo;X9!W"}
+learning.guide#payload	{"id":"ok_t$H\"v@u!n"}
+learning.guide#payload	{"id":"4294967295"}
+learning.guide#success	{"subject_id":"","published_at":"","pages":[],"comments":[]}
+learning.guide#success	{"subject_id":"","published_at":null,"pages":[],"comments":[]}
+learning.guide#success	{"subject_id":"","published_at":null,"pages":[],"comments":[{"id":"","subject_id":"B4T","number":3,"page":"\t","quote":"","anchor":{"start":4,"end":12},"messages":[],"resolved":false,"created_at":"46aK","updated_at":""},{"id":"","subject_id":" ","number":-13,"page":"","quote":"zO{9","anchor":{"file":{"root":"work","path":"0"},"start":13,"end":0},"messages":[],"resolved":true,"created_at":"L;ke","updated_at":" "}]}
+learning.ask#payload	{"id":"","question":{"page":"","text":""}}
+learning.ask#payload	{"id":"","question":{"page":"","quote":"+3.5wzeb","text":"\t"}}
+learning.ask#payload	{"id":"\u0000","question":{"page":"0","text":"😀"}}
+learning.ask#success	{"id":"","subject_id":"","number":0,"page":"","quote":"","anchor":{},"messages":[],"resolved":false,"created_at":"","updated_at":""}
+learning.ask#success	{"id":"","subject_id":"","number":1,"page":"","quote":"","anchor":{},"messages":[],"resolved":false,"created_at":"","updated_at":""}
+learning.ask#success	{"id":"/","subject_id":"0","number":15,"page":" ","quote":"","anchor":{"before":"","start":-1},"messages":[{"by":"user","text":"\n","at":""},{"by":"agent","text":"","at":"+{"}],"resolved":true,"created_at":"dTvU","updated_at":""}
+learning.ask#success	{"id":"RP=m=&>.c","subject_id":"__proto__","number":90,"page":"5:","quote":"","anchor":{"before":"prototype","file":{"root":"work","path":""},"start":-28,"end":141},"messages":[],"resolved":false,"created_at":"\u0000","updated_at":"cn7z"}
+learning.reply#payload	{"id":"","text":""}
+learning.reply#payload	{"id":"_4 9","text":"CWOw"}
+learning.reply#payload	{"id":"^,","text":"zA.s"}
+learning.reply#payload	{"id":"😀","text":""}
+learning.reply#payload	{"id":"Ge@?D[%.iMd^","text":""}
+learning.reply#payload	{"id":"yK|","text":"Z}Qf"}
+learning.reply#success	{"id":"","subject_id":"","number":0,"page":"","quote":"","anchor":{},"messages":[],"resolved":true,"created_at":"","updated_at":""}
+learning.reply#success	{"id":"","subject_id":"","number":1,"page":"","quote":"","anchor":{},"messages":[],"resolved":true,"created_at":"","updated_at":""}
+learning.resolve#payload	{"id":"","resolved":true}
+learning.resolve#payload	{"id":"","resolved":false}
+learning.resolve#payload	{"id":"\t","resolved":false}
+learning.resolve#payload	{"id":"SaM-","resolved":false}
+learning.resolve#success	{"id":"","subject_id":"","number":1,"page":"","quote":"","anchor":{},"messages":[],"resolved":false,"created_at":"","updated_at":""}
+learning.resolve#success	{"id":"","subject_id":"","number":-1,"page":"","quote":"","anchor":{},"messages":[],"resolved":true,"created_at":"","updated_at":""}
+learning.resolve#success	{"id":"\n","subject_id":"~HQ?","number":1,"page":"D4t","quote":"","anchor":{"before":"","start":3},"messages":[{"by":"user","text":"a%ia","at":""},{"by":"agent","text":"","at":"\n"}],"resolved":false,"created_at":"","updated_at":"\n"}
+learning.resolve#success	{"id":"UQP-","subject_id":"\u0000","number":2,"page":"","quote":"","anchor":{"before":"-1","file":{"root":"repo","path":"\t"},"start":-10,"end":12},"messages":[{"by":"user","text":"-1","at":"\n"},{"by":"agent","text":"\t","at":"😀"},{"by":"user","text":"7Y k","at":""}],"resolved":true,"created_at":"l\\","updated_at":"-1"}
+learning.resolve#success	{"id":"\t","subject_id":"__proto__","number":122,"page":"}_/A;M_95t&~","quote":"😀","anchor":{},"messages":[{"by":"user","text":"toString","at":"4294967295"},{"by":"agent","text":"","at":"38S"},{"by":"user","text":"\n","at":"ap6#SK8xt6q<"},{"by":"agent","text":"toString","at":"prototype"}],"resolved":true,"created_at":"prototype","updated_at":""}
+learning.removeComment#payload	{"id":""}
+learning.removeComment#payload	{"id":"mHyr"}
+learning.removeComment#payload	{"id":"\n"}
+learning.removeComment#payload	{"id":"constructor"}
+learning.removeComment#payload	{"id":"\t"}
+learning.file#payload	{"id":"","file":{"root":"work","path":""}}
+learning.file#payload	{"id":"","file":{"root":"repo","path":""}}
+learning.file#payload	{"id":"Q8{y","file":{"root":"work","path":" "}}
+learning.file#payload	{"id":"\u0000","file":{"root":"work","path":""}}
+learning.file#payload	{"id":" ","file":{"root":"repo","path":"_\"d"}}
+learning.file#payload	{"id":"","file":{"root":"work","path":"-1"}}
+learning.file#payload	{"id":"xFRV","file":{"root":"repo","path":"toString"}}
+learning.file#payload	{"id":"constructor","file":{"root":"repo","path":"0"}}
+learning.file#success	{"root":"repo","path":"","content":"","edited":true,"language":"","uri":""}
+learning.file#success	{"root":"repo","path":"f=|","content":"0","edited":false,"language":null,"uri":"\t"}
+learning.file#success	{"root":"work","path":"","content":"__proto__","edited":false,"language":"4294967295","uri":"0"}
+learning.file#success	{"root":"repo","path":"d\"aq3 [&","content":"7<\"AYMnSVKri","edited":true,"language":null,"uri":"e"}
+learning.file#success	{"root":"work","path":"","content":"😀","edited":true,"language":"prototype","uri":""}
+learning.saveFile#payload	{"id":"","file":{"root":"repo","path":""},"content":""}
+learning.saveFile#payload	{"id":"","file":{"root":"work","path":""},"content":""}
+learning.saveFile#payload	{"id":"Hc'o","file":{"root":"work","path":"'"},"content":"\n"}
+learning.saveFile#payload	{"id":"4294967295","file":{"root":"repo","path":",&[\"x7U"},"content":"-1"}
+learning.saveFile#payload	{"id":"__proto__","file":{"root":"repo","path":""},"content":"sQ;n"}
+learning.saveFile#payload	{"id":"\n","file":{"root":"repo","path":"YKcW0H"},"content":"toString"}
+learning.saveFile#success	{"root":"work","path":"","content":"","edited":false,"language":"","uri":""}
+learning.saveFile#success	{"root":"repo","path":"\t","content":"-1","edited":false,"language":null,"uri":"5"}
+learning.saveFile#success	{"root":"work","path":"😀","content":"d;K","edited":true,"language":null,"uri":"gLUf"}
+learning.saveFile#success	{"root":"repo","path":"","content":"kV|qJ=l.56Q:","edited":true,"language":"constructor","uri":""}
+learning.resetFile#payload	{"id":"","file":{"root":"repo","path":""}}
+learning.resetFile#payload	{"id":"","file":{"root":"work","path":""}}
+learning.resetFile#payload	{"id":"Xf4;","file":{"root":"repo","path":"R"}}
+learning.resetFile#payload	{"id":"N;P[","file":{"root":"repo","path":"p,#E"}}
+learning.resetFile#payload	{"id":" ","file":{"root":"repo","path":""}}
+learning.resetFile#payload	{"id":"C*r3","file":{"root":"repo","path":" "}}
+learning.resetFile#payload	{"id":"","file":{"root":"work","path":"tC\\Mhp]SWg'C"}}
+learning.resetFile#payload	{"id":"a","file":{"root":"work","path":"toString"}}
+learning.resetFile#success	{"root":"repo","path":"","content":"","edited":true,"language":null,"uri":""}
+learning.resetFile#success	{"root":"work","path":"","content":"","edited":false,"language":"","uri":""}
+learning.resetFile#success	{"root":"repo","path":"0","content":"","edited":false,"language":"Glf","uri":"U"}
+learning.resetFile#success	{"root":"work","path":"8GZ.","content":"","edited":true,"language":"J.","uri":"-^o"}
+learning.resetFile#success	{"root":"repo","path":",+?","content":"\n","edited":true,"language":null,"uri":""}
+learning.resetFile#success	{"root":"work","path":"Wru\\R","content":"-1","edited":true,"language":null,"uri":"EzOF4-?5&FT8"}
+learning.languageServer#payload	{"id":"","language":""}
+learning.languageServer#payload	{"id":"😀","language":"<_8T"}
+learning.languageServer#payload	{"id":"k","language":"😀"}
+learning.languageServer#payload	{"id":"-1","language":""}
+learning.languageServer#payload	{"id":"\u0000","language":"😀"}
+learning.languageServer#payload	{"id":"\t","language":"😀"}
+learning.languageServer#success	{"ticket":"","id":"","name":"","languages":[],"repo_uri":"","work_uri":""}
+learning.languageServer#success	{"ticket":"","id":"\u0000","name":"","languages":[],"repo_uri":"l\\@L","work_uri":"P(47"}
+learning.languageServer#success	{"ticket":"","id":"\n","name":"z","languages":[],"repo_uri":"V?","work_uri":"Jkh:"}
+learning.languageServer#success	{"ticket":"","id":"j&t.N6ivvsmr","name":"GSb\"wwt","languages":["0","","-1","tz)),\"k6"],"repo_uri":"","work_uri":"X6^,6%6"}
+learning.languageServer#success	{"ticket":"3c","id":"i+sk","name":"\u0000","languages":[],"repo_uri":"\n","work_uri":"3e?|`o"}

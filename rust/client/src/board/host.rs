@@ -256,7 +256,7 @@ fn from_snapshot(board: &HostBoard, snap: BoardSnapshot) -> HostBoard {
         } else {
             Arc::new(usage)
         },
-        approvals: reuse(&board.approvals, snap.approvals, |a| &a.request_id),
+        approvals: reuse(&board.approvals, snap.approvals, |a| a.request_id()),
         ..board.clone()
     }
 }
@@ -376,11 +376,11 @@ fn apply_event(board: &HostBoard, kind: &str, m: &Value) -> Option<HostBoard> {
             let id = str_of(m, "request_id").unwrap_or("");
             match m.get("approval") {
                 None | Some(Value::Null) => {
-                    next.approvals = without(&board.approvals, id, |a| &a.request_id);
+                    next.approvals = without(&board.approvals, id, |a| a.request_id());
                 }
                 Some(_) => {
                     if let Some(approval) = decode::<Approval>(m.get("approval"), "approval") {
-                        let at = board.approvals.iter().position(|a| a.request_id == id);
+                        let at = board.approvals.iter().position(|a| a.request_id() == id);
                         let approval = keep(at.map(|i| &board.approvals[i]), approval);
                         if !at.is_some_and(|i| Arc::ptr_eq(&board.approvals[i], &approval)) {
                             let mut all = (*board.approvals).clone();
@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn follows_approvals_restarts_and_counted_events() {
-        let approval = |id: &str| json!({"request_id": id, "status": "pending", "note": null, "task_id": "task-1", "created_at": LATER, "kind": "project", "tool_name": "create_project", "input": {}});
+        let approval = |id: &str| json!({"request_id": id, "status": "pending", "note": null, "task_id": "task-1", "created_at": LATER, "kind": "tool", "tool_name": "create_project", "input": {}});
         let b = fold(
             vec![
                 json!({"type": "approval", "seq": 2, "request_id": "r1", "approval": approval("r1")}),
@@ -843,7 +843,7 @@ mod tests {
         assert_eq!(
             b.approvals
                 .iter()
-                .map(|a| a.request_id.as_str())
+                .map(|a| a.request_id())
                 .collect::<Vec<_>>(),
             ["r2"]
         );
