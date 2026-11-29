@@ -503,7 +503,8 @@ impl huntaway_ui::settings::ShellUpdater for DesktopShell {
     }
 
     fn update(&self, on_progress: Rc<dyn Fn(serde_json::Value)>) -> LocalBoxFuture<'static, Result<(), String>> {
-        async move {
+        // Started now, in the click, as the React page's is; what it gives is awaited after.
+        let started = (|| -> Result<JsValue, String> {
             let w = window().ok_or("no window")?;
             let bridge = Reflect::get(&w, &"huntawayDesktop".into()).map_err(error_text)?;
             let f = Reflect::get(&bridge, &"updateShell".into())
@@ -520,6 +521,10 @@ impl huntaway_ui::settings::ShellUpdater for DesktopShell {
             });
             let promise = f.call1(&bridge, progress.as_ref()).map_err(error_text)?;
             progress.forget();
+            Ok(promise)
+        })();
+        async move {
+            let promise = started?;
             JsFuture::from(js_sys::Promise::resolve(&promise))
                 .await
                 .map(|_| ())
