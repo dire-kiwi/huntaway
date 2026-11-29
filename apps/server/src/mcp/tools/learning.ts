@@ -183,7 +183,8 @@ export const GuidePublish = Tool.make("guide_publish", {
     "such as an exercise's starter), with the language server's hovers and definitions, which the user may edit (their copy is kept " +
     'apart: the file isn\'t changed); it also takes height=<lines>, title="…" and readonly. ```answer holds an answer kept folded ' +
     "until the user opens it. It refuses, saying what to fix, when a page can't be read, an editor's file isn't there or its lines " +
-    "aren't in it; warnings are published all the same.",
+    "aren't in it; warnings are published all the same. A question the user asked on a page that is no longer in the guide is " +
+    "moved to the page that has its passage now, else to the first page (questions_moved says which).",
   parameters: Schema.Struct({
     pages: Schema.optionalKey(
       Schema.Array(Schema.String).annotate({

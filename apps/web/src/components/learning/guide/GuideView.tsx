@@ -255,7 +255,12 @@ export function GuideView({
   const at = pages?.findIndex((p) => p.path === page) ?? -1
   const current = pages?.[Math.max(at, 0)]
   const all = guide?.comments
-  const comments = useMemo(() => (all ?? []).filter((c) => c.page === current?.path), [all, current?.path])
+  // A page's questions; on the first page, those whose page isn't in the guide too (the host moves them when a page goes:
+  // this is for one it didn't), so none is on no page.
+  const comments = useMemo(
+    () => (all ?? []).filter((c) => c.page === current?.path || (current !== undefined && current === pages?.[0] && !pages.some((p) => p.path === c.page))),
+    [all, current, pages],
+  )
   const waiting = useMemo(() => {
     const counts = new Map<string, number>()
     for (const c of all ?? []) if (awaitsAnswer(c)) counts.set(c.page, (counts.get(c.page) ?? 0) + 1)

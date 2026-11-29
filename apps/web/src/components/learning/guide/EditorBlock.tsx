@@ -139,5 +139,7 @@ export function EditorBlock({ meta, block }: { meta: string; block: number | nul
         This editor can&apos;t be shown: {read.failure}
       </div>
     )
-  return <Loaded spec={read.success} block={block} />
+  // By its file: a guide published again can put another file's editor in this fence's place, which is another editor
+  // (its file as first read, its text, what is kept of it), not this one with a new name.
+  return <Loaded key={fileRefText(read.success.file)} spec={read.success} block={block} />
 }

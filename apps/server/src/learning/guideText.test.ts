@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Result } from "effect"
 import { parseEditorFence } from "@huntaway/contracts"
-import { checkPage, fencesOf, orderPages, pagePathOf, titleOf, wordsIn } from "./guideText.ts"
+import { checkPage, fencesOf, homeOf, orderPages, pagePathOf, titleOf, wordsIn } from "./guideText.ts"
 
 // What a guide's pages are read for when they're published (HE-137).
 
@@ -84,6 +84,30 @@ describe("a guide's page", () => {
       ["x.md:11: an editor shows", 'x.md has no "# Title" he', "x.md has <Details>, a Do"],
     )
     assert.deepStrictEqual(checkPage("e", "  \n").errors, ["e.md is empty"])
+  })
+})
+
+describe("a question whose page is taken out of the guide", () => {
+  const pages = [
+    { path: "index", content: "# The language\n\nA chart has states.", files: [] },
+    { path: "running", content: "# Running\n\nEvents move a chart from **state** to `state`.", files: ["repo:src/run.ts"] },
+    { path: "ending", content: "# Ending\n\nA chart ends in its last state.", files: ["work:exercises/end.ts"] },
+  ]
+
+  it("goes to the page that has its passage, whatever Markdown is around its words", () => {
+    assert.strictEqual(homeOf({ quote: "from state to state", anchor: {} }, pages), "running")
+    assert.strictEqual(homeOf({ quote: "its last state", anchor: {} }, pages), "ending")
+    // The words before it tell one page's passage from another's.
+    assert.strictEqual(homeOf({ quote: "state", anchor: { before: "ends in its last " } }, pages), "ending")
+    assert.strictEqual(homeOf({ quote: "state", anchor: {} }, pages), "index")
+  })
+
+  it("goes to the page with its editor's file, and to the first page when nothing places it", () => {
+    assert.strictEqual(homeOf({ quote: "x", anchor: { file: { root: "work", path: "exercises/end.ts" } } }, pages), "ending")
+    assert.strictEqual(homeOf({ quote: "x", anchor: { file: { root: "repo", path: "src/gone.ts" } } }, pages), "index")
+    assert.strictEqual(homeOf({ quote: "words that were rewritten", anchor: {} }, pages), "index")
+    assert.strictEqual(homeOf({ quote: "", anchor: {} }, pages), "index")
+    assert.isNull(homeOf({ quote: "x", anchor: {} }, []))
   })
 })
 

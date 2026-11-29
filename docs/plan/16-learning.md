@@ -248,7 +248,7 @@ tables, and the subject's `guide_at`) runs after them all, for the same reason. 
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade; project_id null for a subject of no project, HE-135), name (unique per profile and project, NOCASE, and per profile among those of no project: two partial indexes, as a unique index takes every NULL for different), scope, guide (a Docs document it refers to, its slug), guide_at (HE-137: when its guide was last published), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade; project_id null for a subject of no project, HE-135), name (unique per profile and project, NOCASE, and per profile among those of no project: two partial indexes, as a unique index takes every NULL for different), scope, guide (a Docs document it refers to, its slug), guide_at (HE-137: when its guide was last published), guide_comment_seq (HE-137: the number of the last question asked on its guide, which only grows), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
 | `learning_prepared`   | HE-134. id, subject_id (cascades), number (`P<n>`, unique in the subject), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, question_id (the question it was asked as; null until then), created_at |
@@ -441,8 +441,10 @@ whose scope is `fake-quiz`.
 HE-137: a scope that says `fake-guide` has it write a guide first (`guide/index.md` with an `answer` fence and an
 editor on `work:exercises/first.ts`, which it writes too; `guide/how-it-runs.md`, with an editor on `repo:<path>` when
 the scope names one so) and publish it; a question on the guide is answered with `guide_answer` ("fake answer for
-C<n>…"). `packages/testing/bin/fake-lsp` is a stand-in language server (hovers, definitions, completions, an error on
-each line with `fake-error`), put by a test where the board looks for the project's own.
+C<n>…"); a message with `fake-guide-again` publishes it again, its second page's editor on the `repo:<path>` it
+names. `packages/testing/bin/fake-lsp` is a stand-in language server (hovers, definitions, with `fakeDep`'s in a
+dependency whose path it escapes, completions, an error on each line with `fake-error`), put by a test where the
+board looks for the project's own.
 
 ## The web
 
@@ -595,6 +597,12 @@ Decided here:
   fence with text inside it; an empty `answer` fence; a Docs component (`<Details>`, `<Callout>`…); a page over 2,000
   words; a file under `guide/` whose name can't be a page's.
 - It writes the pages (`GuideRepo.replacePages`) and the subject's `guide_at` in one transaction, and emits `learning`.
+- **A question whose page is gone** (renamed, merged into another, left out of `pages`) is moved in that transaction
+  (`guideText.ts` `homeOf`), since a question shows on the page it names: to the page that has its editor's file, or
+  its passage (compared without white space or Markdown's marks; after the words that came before it, else anywhere),
+  so a renamed page keeps its questions; else to the guide's first page, where it's listed under "Asked on this page".
+  The result names them (`questions_moved`: the question, the page it was on, the page it's on now). The web shows a
+  question whose page isn't in the guide on the first page too.
 
 `learning/guideText.ts` (pure, `guideText.test.ts`) has the reading of a page: `fencesOf`, `titleOf`, `wordsIn`,
 `pagePathOf`, `orderPages`, `checkPage`.
@@ -671,7 +679,9 @@ what was typed.
 A question is a `GuideComment` on a page: the passage it's about (`quote`), where that is (`anchor`: the words just
 before it, or an editor's file and lines), and what was said under it since (`messages`, by `user` or `agent`).
 
-- **Asked** with `learning.ask` (`Guide.ask`): kept (`C<n>`, numbered in its subject), then sent to the subject's
+- **Asked** with `learning.ask` (`Guide.ask`): kept (`C<n>`, numbered from its subject's count of them,
+  `guide_comment_seq`, so a deleted question's number isn't given to another: the agent was told the number, and an
+  answer it gives a deleted one is refused), then sent to the subject's
   thread as the user's message (`learning/text.ts` `guideQuestionText`): "A question on the guide, C3, on the page
   `checks`, about:", the passage quoted, the question, and "Answer with `guide_answer` (comment C3)…". One asked in an
   editor names the file and lines, and where the user's copy of the file is if they have one. A message that can't be
@@ -713,7 +723,9 @@ column of objectives isn't beside it). A subject whose thread was deleted shows 
   chunk of its own, with `monaco.ts` and `lsp.ts`) is the editor: the file's model, named by its `file://` address;
   the lines the guide is about marked, and the editor as tall as them (3 to 18 lines, 40 when made taller); what is
   typed kept after 700 ms (`learning.saveFile`), with "your copy" and **Reset** on its toolbar; read-only when its
-  fence says so or the subject has no thread. A definition in another file is shown in the same editor, read-only, with
+  fence says so or the subject has no thread. An editor is its file's (`Loaded` is keyed by it): a guide published
+  again with another file's editor in the same place gets a new editor, not the old one's text under a new name. A
+  definition in another file is shown in the same editor, read-only, with
   **Back** (`monaco.ts` `onOpen`, Monaco's editor opener).
 - **`monaco.ts`** imports the editor, every feature and every language's colours (`monaco-editor/editor`,
   `features/register.all`, `languages/definitions/register.all`), and not Monaco's own language services, whose
@@ -726,7 +738,9 @@ column of objectives isn't beside it). A subject whose thread was deleted shows 
   requests about any other with nothing; names a document as the host does (the client lower-cases a document's
   address when it opens it and not when it asks about it, which names two files on a file system that tells case
   apart); loads the files a definition or a reference leads to (`learning.file`) before the client is told of them,
-  leaving out those outside the repository and the folder; and sends a server that takes whole documents the whole
+  leaving out those outside the repository and the folder, and names each place's file as the client does (a server
+  escapes a path as it likes: TypeScript's sends `node_modules/.pnpm/dep%401.0.0/…`, which the client, keying its
+  models unescaped, wouldn't find); and sends a server that takes whole documents the whole
   document on a change (the client sends only what changed). The client has no way to stop: the session disposes
   what it registered (`Client.dispose`). When the subject on screen changes, the models and connections of the one
   before go (`enter`): what was typed in a file is one subject's.
@@ -852,7 +866,8 @@ board tools use it.
   fence read and refused); `learning/Guide.test.ts` (through `TestMcp`: published only once every page and editor
   checks out, in the order given, an unchanged page keeping its time; files read, the user's copy kept apart and
   dropped, nothing outside a root by a path or a link; a question sent to the agent with its passage, answered under
-  it, on an editor's lines with the copy's place, resolved, said more under, removed; a quiz card opened again after a
+  it, on an editor's lines with the copy's place, resolved, said more under, removed, its number not given again; the
+  questions of a page renamed or taken out kept, where their passages are or on the first page; a quiz card opened again after a
   question on the guide; refused while off); `lsp/framing.test.ts` (the framing however it's chunked, a stream that
   isn't the protocol's, the servers the board knows, a client's `initialize` given the host's folders);
   `tests/e2e/guide.test.ts` (a whole server with the fake claude and the fake language server: the guide published,
@@ -862,4 +877,5 @@ board tools use it.
   height) and `tests/ui/learningGuide.test.mjs` (the Learn row's link, the pages, an answer folded, an editor with the
   language server: typed in, diagnosed, hovered, kept and reset; a passage asked about and answered under it, marked,
   resolved; a repository file's editor; the waiting card open again in the thread; back to the page being read; a
-  subject with no guide).
+  definition in a dependency whose path the server escapes; the guide published again with the page open, another
+  file's editor in the place of the one shown; a subject with no guide).

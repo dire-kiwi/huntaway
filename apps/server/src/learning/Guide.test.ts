@@ -246,6 +246,64 @@ describe("a subject's guide", () => {
         [1],
       )
       assert.strictEqual((yield* Effect.flip(guide.reply(onFile.id, "x")))._tag, "CommentNotFound")
+      // A deleted question's number isn't given again: an answer the agent gives it later lands under no other.
+      const next = yield* guide.ask(subject.id, { page: "index", text: "And this page?" }).pipe(Effect.orDie)
+      assert.strictEqual(next.number, 3)
+      assert.include(err(yield* call(me, "guide_answer", { comment: "C2", answer: "Checked: it returns 2." })), "The guide has no question C2")
+      assert.deepStrictEqual(
+        (yield* guide.get(subject.id).pipe(Effect.orDie)).comments.map((c) => [c.number, c.messages.length]),
+        [
+          [1, 3],
+          [3, 1],
+        ],
+      )
+    }).pipe(Effect.provide(TestMcp())),
+  )
+
+  it.effect("keeps the questions of a page that is renamed or taken out, where their passages are now or on the first page", () =>
+    Effect.gen(function* () {
+      yield* switchOn
+      const { subject, thread, folder } = yield* board
+      const guide = yield* Guide
+      const fs = yield* FileSystem.FileSystem
+      const me = yield* fakeAgent({ task: thread })
+      const RUNS = "# How it runs\n\nEvents move a chart from **state** to `state`.\n\n```editor repo:src/run.ts\n```\n"
+      yield* write(`${folder}/guide/index.md`, "# The language\n\nA chart starts in its first state.\n")
+      yield* write(`${folder}/guide/how-it-runs.md`, RUNS)
+      ok(yield* call(me, "guide_publish", { pages: ["index", "how-it-runs"] }))
+      const ask = (question: Parameters<typeof guide.ask>[1]) => guide.ask(subject.id, question).pipe(Effect.orDie)
+      // On a passage (as the page shows it, without its Markdown), in its editor, and on a passage that will go.
+      yield* ask({ page: "how-it-runs", quote: "from state to state", anchor: { before: "Events move a chart " }, text: "Which states?" })
+      yield* ask({ page: "how-it-runs", quote: "return 1", anchor: { file: { root: "repo", path: "src/run.ts" }, start: 2, end: 2 }, text: "Why 1?" })
+      yield* ask({ page: "how-it-runs", quote: "words that are rewritten", text: "What does this mean?" })
+      const placed = Effect.map(guide.get(subject.id).pipe(Effect.orDie), (g) => g.comments.map((c) => [c.number, c.page]))
+
+      // The page renamed, with another before it: its questions follow their passage and their editor; the one whose
+      // passage is nowhere goes to the first page. The agent is told which moved.
+      yield* fs.remove(`${folder}/guide/how-it-runs.md`).pipe(Effect.orDie)
+      yield* write(`${folder}/guide/running.md`, RUNS)
+      yield* write(`${folder}/guide/extra.md`, "# More\n\nNothing of the others.\n")
+      const renamed = ok(yield* call(me, "guide_publish", { pages: ["index", "extra", "running"] }))
+      assert.deepStrictEqual(renamed["questions_moved"], [
+        { comment: "C1", from: "how-it-runs", to: "running" },
+        { comment: "C2", from: "how-it-runs", to: "running" },
+        { comment: "C3", from: "how-it-runs", to: "index" },
+      ])
+      assert.deepStrictEqual(yield* placed, [
+        [1, "running"],
+        [2, "running"],
+        [3, "index"],
+      ])
+      // Published again as it is: nothing moves, and nothing is said of it.
+      assert.isUndefined(ok(yield* call(me, "guide_publish", { pages: ["index", "extra", "running"] }))["questions_moved"])
+      // The page left out: its questions are on the first page, still to be read, answered and resolved.
+      ok(yield* call(me, "guide_publish", { pages: ["index"] }))
+      assert.deepStrictEqual(yield* placed, [
+        [1, "index"],
+        [2, "index"],
+        [3, "index"],
+      ])
+      assert.strictEqual(ok(yield* call(me, "guide_answer", { comment: "C1", answer: "The chart's." }))["page"], "index")
     }).pipe(Effect.provide(TestMcp())),
   )
 

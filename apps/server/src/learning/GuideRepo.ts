@@ -30,7 +30,7 @@ const first = <A>(found: Effect.Effect<ReadonlyArray<A>>) => Effect.map(found, (
 /** A page as it's published: its place in the guide is its place in the list. */
 export type NewPage = Omit<GuidePage, "updated_at">
 
-/** A new question's row: numbered after the subject's others (`C<n>`, never reused). */
+/** A new question's row: numbered by its subject's count of them (`C<n>`, never reused). */
 export type NewComment = Pick<GuideComment, "id" | "subject_id" | "page" | "quote" | "anchor" | "messages">
 
 export interface GuideRepoShape {
@@ -46,11 +46,16 @@ export interface GuideRepoShape {
   readonly comment: (id: GuideCommentId) => Effect.Effect<GuideComment | null>
   /** A subject's question by its number (`C3`). */
   readonly commentNumbered: (subject: SubjectId, number: number) => Effect.Effect<GuideComment | null>
-  /** Adds a question, numbered after the subject's others; in the caller's transaction, so two don't take one number. */
+  /**
+   * Adds a question, numbered from its subject's count of them (`learning_subjects.guide_comment_seq`, which only grows:
+   * a deleted question's number isn't given again); in the caller's transaction, so two don't take one number.
+   */
   readonly insertComment: (row: NewComment, now: Timestamp) => Effect.Effect<GuideComment>
   /** Writes what's given of a question, and `updated_at`. */
   readonly updateComment: (id: GuideCommentId, columns: Partial<Pick<GuideComment, "messages" | "resolved">>, now: Timestamp) => Effect.Effect<void>
   readonly deleteComment: (id: GuideCommentId) => Effect.Effect<void>
+  /** Puts a question on another page (its own was taken out of the guide). What was said under it, and when, is as it was. */
+  readonly moveComment: (id: GuideCommentId, page: string) => Effect.Effect<void>
 }
 
 /** The repository of guides' pages and the questions asked on them. */
@@ -79,10 +84,12 @@ export class GuideRepo extends Context.Service<GuideRepo, GuideRepoShape>()("hun
       const insertComment: GuideRepoShape["insertComment"] = (row, now) =>
         Effect.gen(function* () {
           const values = yield* encodeColumns({ ...row, created_at: now, updated_at: now })
-          const next = yield* sql<{
-            readonly n: number
-          }>`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM learning_guide_comments WHERE subject_id = ${row.subject_id}`
-          yield* sql`INSERT INTO learning_guide_comments ${sql.insert({ ...values, number: next[0]?.n ?? 1 })}`
+          // From the subject's own count, which only grows: the number of a question that was deleted isn't given again.
+          const next = yield* sql<{ readonly n: number }>`UPDATE learning_subjects SET guide_comment_seq = guide_comment_seq + 1
+            WHERE id = ${row.subject_id} RETURNING guide_comment_seq AS n`
+          const number = next[0]?.n
+          if (number === undefined) return yield* Effect.die(new Error("the question's subject is gone"))
+          yield* sql`INSERT INTO learning_guide_comments ${sql.insert({ ...values, number })}`
           const made = yield* first(commentRows(sql`${comment} WHERE id = ${row.id}`))
           if (made === null) return yield* Effect.die(new Error("the question's row is gone"))
           return made
@@ -103,6 +110,7 @@ export class GuideRepo extends Context.Service<GuideRepo, GuideRepoShape>()("hun
         insertComment,
         updateComment,
         deleteComment: (id) => sql`DELETE FROM learning_guide_comments WHERE id = ${id}`.pipe(Effect.asVoid, Effect.orDie),
+        moveComment: (id, page) => sql`UPDATE learning_guide_comments SET page = ${page} WHERE id = ${id}`.pipe(Effect.asVoid, Effect.orDie),
       })
     }),
   )

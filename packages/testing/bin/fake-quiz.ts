@@ -18,7 +18,8 @@
 // (`guide/index.md`, `guide/how-it-runs.md`, and an exercise's starter `exercises/first.ts`) and publishes it with
 // `guide_publish`; its second page has an editor on `repo:<path>` when the prompt names one so. A question asked on
 // the guide ("A question on the guide, C3, …") is answered with `guide_answer` ("fake answer for C3"), and nothing else
-// is done that turn.
+// is done that turn. A prompt containing "fake-guide-again" writes the guide again and publishes it (its second page's
+// editor on the `repo:<path>` the prompt names), and does nothing else that turn.
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -105,6 +106,11 @@ export const fakeQuiz = async (text: string, call: CallTool): Promise<string> =>
   if (asked !== undefined) {
     const answered = await call("guide_answer", { comment: asked, answer: `fake answer for ${asked}: it is **so** because the code says so.` })
     return answered.error ? `fake-quiz: not answered: ${answered.text}` : `fake-quiz: answered ${asked}`
+  }
+  if (text.includes("fake-guide-again")) {
+    writeGuide(process.cwd(), /repo:([^\s`"]+)/.exec(text)?.[1] ?? null)
+    const again = await call("guide_publish", { pages: ["index", "how-it-runs"] })
+    return again.error ? `fake-quiz: the guide wasn't published again: ${again.text}` : "fake-quiz: published again"
   }
   let b = await brief(call)
   if (b === null) return "fake-quiz: no learning subject here"

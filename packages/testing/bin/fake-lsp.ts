@@ -7,7 +7,9 @@
 // - A document opened or changed: `textDocument/publishDiagnostics` with an error on each line containing `fake-error`
 //   ("fake-lsp: an error here"), none otherwise.
 // - `textDocument/hover`: "fake-lsp hover: <the word under the position>" (nothing off a word).
-// - `textDocument/definition`: the first line of the same document.
+// - `textDocument/definition`: the first line of the same document; for the word `fakeDep`, the first line of
+//   `node_modules/.pnpm/dep@1.0.0/node_modules/dep/index.d.ts` under the root, its `@` escaped (`%40`) in the address,
+//   as TypeScript's server escapes it.
 // - `textDocument/completion`: `fakeCompletion`.
 // - `shutdown`, then `exit`, end it; so does its stdin closing.
 
@@ -15,6 +17,12 @@ type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
 
 const documents = new Map<string, string>()
+
+/** The root it was started in, as `initialize` gave it. */
+let root: string | null = null
+
+/** The dependency `fakeDep` is defined in, from the root, as its address has it. */
+const DEP = "node_modules/.pnpm/dep%401.0.0/node_modules/dep/index.d.ts"
 
 const send = (message: Json): void => {
   const body = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }))
@@ -49,6 +57,7 @@ const handle = (message: Json): void => {
   const position = isObject(params["position"]) ? params["position"] : {}
   switch (method) {
     case "initialize":
+      root = typeof params["rootUri"] === "string" ? params["rootUri"] : null
       send({
         id,
         result: {
@@ -76,9 +85,12 @@ const handle = (message: Json): void => {
       send({ id, result: word === null ? null : { contents: { kind: "markdown", value: `fake-lsp hover: \`${word}\`` } } })
       return
     }
-    case "textDocument/definition":
-      send({ id, result: [{ uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }] })
+    case "textDocument/definition": {
+      const start = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }
+      const elsewhere = root !== null && wordAt(uri, position) === "fakeDep"
+      send({ id, result: [{ uri: elsewhere ? `${root}/${DEP}` : uri, range: start }] })
       return
+    }
     case "textDocument/completion":
       send({ id, result: { isIncomplete: false, items: [{ label: "fakeCompletion", kind: 3, detail: "fake-lsp" }] } })
       return

@@ -255,7 +255,8 @@ One asked in an editor names the file and lines instead, and where their copy of
 - **Diagrams where structure matters**, as Mermaid blocks. Use the project's own diagram export if it has one.
 - **Republish, don't rewrite.** When the reader asks or the code changes, change the pages that need it and publish
   again. Questions asked on a page stay under their passages as long as the passage is still there, so keep a passage
-  that has a question unless it was wrong.
+  that has a question unless it was wrong. When you rename a page or take one out, its questions go to the page that
+  has their passage now, else to the first page: `guide_publish` says which moved (`questions_moved`).
 - **Plain language.** Short sentences. Define each term the first time you use it. Don't use a term the code doesn't
   use when the code has one.
 

@@ -12,7 +12,10 @@ import { afterAll, beforeAll, test } from "vite-plus/test"
 import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
 
 const FAKE_LSP = fileURLToPath(new URL("../../../../packages/testing/bin/fake-lsp", import.meta.url))
-const RUN = "export const run = (events: ReadonlyArray<string>): number => {\n  return events.length\n}\n"
+const RUN = 'import { fakeDep } from "dep"\n\nexport const run = (events: ReadonlyArray<string>): number => {\n  return events.length + fakeDep\n}\n'
+const OTHER = "export const other = 7\n"
+/** A dependency as pnpm lays one out: a path a language server escapes in its addresses (`@` as `%40`). */
+const DEP = "node_modules/.pnpm/dep@1.0.0/node_modules/dep"
 const STARTER = "// fake-guide: make this return 42\nexport const answer = (): number => {\n  return 0\n}\n"
 
 /** What the agent takes, at most, for a turn. */
@@ -25,6 +28,9 @@ beforeAll(async () => {
   const repo = board.project.repo_path
   mkdirSync(join(repo, "src"), { recursive: true })
   writeFileSync(join(repo, "src/run.ts"), RUN)
+  writeFileSync(join(repo, "src/other.ts"), OTHER)
+  mkdirSync(join(repo, DEP), { recursive: true })
+  writeFileSync(join(repo, DEP, "index.d.ts"), "export declare const fakeDep: number\n")
   // The project's own language server, where the board looks first.
   mkdirSync(join(repo, "node_modules/.bin"), { recursive: true })
   symlinkSync(FAKE_LSP, join(repo, "node_modules/.bin/typescript-language-server"))
@@ -80,7 +86,7 @@ test("a guide read on the subject's page: its pages, an editor with its language
     const editor = page.locator('[data-editor="work:exercises/first.ts"]')
     await editor.locator(".monaco-editor").first().waitFor()
     await editor.getByText("TypeScript").waitFor()
-    assert.match(await shown(editor), /make this return 42/)
+    await eventually(async () => assert.match(await shown(editor), /make this return 42/))
     // The lines the guide is about are marked.
     assert.ok((await editor.locator(".guide-lines").count()) > 0)
 
@@ -105,7 +111,7 @@ test("a guide read on the subject's page: its pages, an editor with its language
     // The page loaded again starts from the copy; Reset drops it.
     await page.reload()
     await editor.getByText("your copy").waitFor()
-    assert.match(await shown(editor), /fake-error/)
+    await eventually(async () => assert.match(await shown(editor), /fake-error/))
     await editor.getByRole("button", { name: /^Reset/ }).click()
     await eventually(async () => assert.doesNotMatch(await shown(editor), /fake-error/))
     await eventually(() => assert.ok(!existsSync(copy)))
@@ -142,7 +148,8 @@ test("a guide read on the subject's page: its pages, an editor with its language
     const real = page.locator('[data-editor="repo:src/run.ts"]')
     await real.locator(".monaco-editor").first().waitFor()
     assert.match(await real.innerText(), /repository/)
-    assert.match(await shown(real), /export const run/)
+    // (An editor draws its lines a moment after it is there.)
+    await eventually(async () => assert.match(await shown(real), /export const run/))
 
     // The thread: the quiz question that was waiting when the guide was asked about is open again, and takes its answer.
     await page.getByRole("button", { name: "thread", exact: true }).click()
@@ -157,6 +164,42 @@ test("a guide read on the subject's page: its pages, an editor with its language
     await page.getByRole("button", { name: "guide", exact: true }).click()
     await page.waitForURL(/\/guide\/how-it-runs$/)
     await real.locator(".monaco-editor").first().waitFor()
+
+    // A definition in a dependency, whose path the server escapes in its address: the file opens in the same editor,
+    // read-only, with a way back.
+    await real.getByText("TypeScript").waitFor()
+    await real.locator(".view-line").first().getByText("fakeDep").click()
+    await page.keyboard.press("F12")
+    await real.getByRole("button", { name: "Back to run.ts" }).waitFor()
+    await eventually(async () => assert.match(await shown(real), /export declare const fakeDep: number/))
+    assert.match(await real.innerText(), /node_modules\/\.pnpm\/dep@1\.0\.0\/node_modules\/dep\/index\.d\.ts/)
+    await real.getByRole("button", { name: "Back to run.ts" }).click()
+    await eventually(async () => assert.match(await shown(real), /export const run/))
+
+    // The guide published again while its page is open, with another file's editor where this one was: the editor is
+    // the other file's, with its text, and what is typed in it is kept as that file's copy.
+    // (Sent once its agent's turn is over, Q2 asked: a message to a run that is ending waits for the next one.)
+    await eventually(async () => {
+      const detail = await server.rpc("learning.subject", { id: subject.id })
+      const thread = await server.rpc("tasks.get", { id: subject.task_id })
+      assert.ok(detail.questions.length === 2 && detail.questions[1].request_id !== null && !thread.running)
+    }, TURN)
+    await server.rpc("tasks.send", { id: subject.task_id, text: "fake-guide-again repo:src/other.ts" })
+    await eventually(async () => {
+      const published = await server.rpc("learning.guide", { id: subject.id })
+      assert.match(published.pages[1].content, /editor repo:src\/other\.ts/)
+    }, TURN)
+    const other = page.locator('[data-editor="repo:src/other.ts"]')
+    await other.locator(".monaco-editor").first().waitFor({ timeout: TURN })
+    assert.equal(await real.count(), 0)
+    await eventually(async () => assert.match(await shown(other), /export const other = 7/))
+    assert.doesNotMatch(await shown(other), /export const run/)
+    await other.locator(".view-line").first().click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" // mine")
+    await other.getByText("your copy").waitFor()
+    await eventually(() => assert.equal(readFileSync(join(folder, "edits/repo/src/other.ts"), "utf8"), "export const other = 7 // mine\n"))
+    assert.ok(!existsSync(join(folder, "edits/repo/src/run.ts")))
   })
 })
 

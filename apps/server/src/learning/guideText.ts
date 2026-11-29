@@ -1,6 +1,6 @@
 import { Result } from "effect"
-import { ANSWER_FENCE, EDITOR_FENCE, parseEditorFence } from "@huntaway/contracts"
-import type { EditorBlock } from "@huntaway/contracts"
+import { ANSWER_FENCE, EDITOR_FENCE, fileRefText, parseEditorFence } from "@huntaway/contracts"
+import type { EditorBlock, GuideComment } from "@huntaway/contracts"
 
 // What a guide's pages are read for when they're published (HE-137, docs/plan/16-learning.md, "The guide"): their
 // names, their titles, their fences. Pure.
@@ -136,4 +136,34 @@ export const checkPage = (path: string, markdown: string): PageCheck => {
   const words = wordsIn(markdown)
   if (words > PAGE_WORDS) warnings.push(`${path}.md is ${words} words: a page reads in ten minutes at about 1,500, so think of splitting it`)
   return { editors, errors, warnings }
+}
+
+/** A page as a question is looked for in it: its path, its Markdown, and the files its editors are on (`repo:<path>`). */
+export interface PageText {
+  readonly path: string
+  readonly content: string
+  readonly files: ReadonlyArray<string>
+}
+
+/** Text as a passage is compared: without white space, and without the marks Markdown puts around words. */
+const bare = (text: string): string => text.replace(/[\s*_`~]+/g, "")
+
+/**
+ * The page a question goes to when its own is taken out of the guide (renamed, merged into another, left out): the one
+ * that has its editor's file, or its passage (after the words that came before it, else anywhere), so a page renamed
+ * keeps its questions where they were; else the guide's first page, where it's listed with what it was about. Null for
+ * a guide with no pages.
+ */
+export const homeOf = (comment: Pick<GuideComment, "quote" | "anchor">, pages: ReadonlyArray<PageText>): string | null => {
+  const first = pages[0]
+  if (first === undefined) return null
+  const file = comment.anchor.file
+  if (file !== undefined) return (pages.find((p) => p.files.includes(fileRefText(file))) ?? first).path
+  const quote = bare(comment.quote)
+  if (quote === "") return first.path
+  const before = bare(comment.anchor.before ?? "")
+  const texts = pages.map((p) => bare(p.content))
+  const exact = before === "" ? -1 : texts.findIndex((t) => t.includes(before + quote))
+  const at = exact >= 0 ? exact : texts.findIndex((t) => t.includes(quote))
+  return (pages[at] ?? first).path
 }

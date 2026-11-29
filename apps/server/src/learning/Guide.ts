@@ -24,7 +24,8 @@ import { HostSettings } from "../settings/HostSettings.ts"
 import { GuideFiles } from "./GuideFiles.ts"
 import { GuideRepo } from "./GuideRepo.ts"
 import type { NewPage } from "./GuideRepo.ts"
-import { checkPage, GUIDE_DIR, MAX_PAGES, orderPages, pagePathOf, titleOf, wordsIn } from "./guideText.ts"
+import { checkPage, GUIDE_DIR, homeOf, MAX_PAGES, orderPages, pagePathOf, titleOf, wordsIn } from "./guideText.ts"
+import type { PageText } from "./guideText.ts"
 import { LEARNING_OFF, SubjectNotFound } from "./Learning.ts"
 import { LearningRepo } from "./LearningRepo.ts"
 import type { StoredSubject } from "./LearningRepo.ts"
@@ -281,7 +282,7 @@ export class Guide extends Context.Service<Guide, GuideShape>()("huntaway-server
           warnings.push(`There is no ${GUIDE_DIR}/index.md: a guide opens on its index page (the subject in a paragraph, and what the pages are)`)
         const roots = yield* files.roots(subject).pipe(Effect.catchTag("NotFound", () => refuse("The subject's project is gone")))
         const errors: Array<string> = []
-        const pages: Array<NewPage & { readonly words: number; readonly editors: number }> = []
+        const pages: Array<NewPage & PageText & { readonly words: number; readonly editors: number }> = []
         for (const page of order) {
           const content = yield* fs.readFileString(path.join(dir, `${page}.md`)).pipe(Effect.orElseSucceed(() => ""))
           const check = checkPage(page, content)
@@ -299,27 +300,41 @@ export class Guide extends Context.Service<Guide, GuideShape>()("huntaway-server
             if (block.lines !== null && block.lines.end > count)
               errors.push(`${at}: ${name} has ${count} lines, so lines=${block.lines.start}-${block.lines.end} isn't in it`)
           }
-          pages.push({ path: page, title: titleOf(content) ?? page, content, words: wordsIn(content), editors: check.editors.length })
+          const editorFiles = check.editors.map((e) => fileRefText(e.block.file))
+          pages.push({ path: page, title: titleOf(content) ?? page, content, words: wordsIn(content), editors: check.editors.length, files: editorFiles })
         }
         if (errors.length > 0) {
           return yield* refuse(`Not published. Fix these, then call guide_publish again:\n${errors.map((e) => `- ${e}`).join("\n")}`)
         }
         const now = yield* nowTimestamp
-        yield* db.tx(
+        const moved = yield* db.tx(
           Effect.gen(function* () {
             yield* repo.replacePages(
               subject.id,
               pages.map((p) => ({ path: p.path, title: p.title, content: p.content })),
               now,
             )
+            // A question whose page is gone (renamed, merged into another, left out) goes where its passage is now,
+            // else to the first page: it's shown on the page it names, and would be on none.
+            const rehomed: Array<{ readonly comment: string; readonly from: string; readonly to: string }> = []
+            for (const comment of yield* repo.comments(subject.id)) {
+              if (pages.some((p) => p.path === comment.page)) continue
+              const to = homeOf(comment, pages)
+              if (to === null) continue
+              yield* repo.moveComment(comment.id, to)
+              rehomed.push({ comment: cid(comment), from: comment.page, to })
+            }
             yield* subjects.updateSubject(subject.id, { guide_at: now }, now)
             yield* changed(subject)
+            return rehomed
           }),
         )
         return {
           published: pages.length,
           pages: pages.map((p) => ({ page: p.path, title: p.title, words: p.words, editors: p.editors })),
           ...(left.length === 0 ? {} : { not_published: left.map((p) => `${GUIDE_DIR}/${p}.md (not in pages)`) }),
+          // The user's questions on pages that aren't in the guide any more, and the page each is shown on now.
+          ...(moved.length === 0 ? {} : { questions_moved: moved }),
           warnings,
           note: "The user reads it on the subject's page, under Guide. Fix what the warnings say and publish again, or tell the user it's ready.",
         }

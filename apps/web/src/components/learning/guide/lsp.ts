@@ -9,7 +9,8 @@
 //   (the client opens every model in every server), and answers the client's requests about any other with nothing;
 // - names a document as the host does. The client lower-cases a document's address when it opens it and not when it
 //   asks about it, which names two files where the file system tells case apart;
-// - loads the files a definition or a reference leads to before the client is told of them, so the editor can show them;
+// - loads the files a definition or a reference leads to before the client is told of them, so the editor can show
+//   them, and names each as the client does (a server may escape a path's `@` or space, which the client doesn't);
 // - sends a server that takes whole documents the whole document on a change (the client sends only what changed).
 import { callRpc, hostSocketUrl } from "@huntaway/client"
 import { HostId, languageOf, languageServerFor, LSP_PING, type GuideFileRef, type LanguageServerTicket } from "@huntaway/contracts"
@@ -297,9 +298,16 @@ class Session {
       this.whole = (typeof sync === "number" ? sync : fieldsOf(sync)["change"]) === 1
     }
     if (about === undefined || !PLACES.has(about)) return this.hear(message)
-    const places = listOf(Array.isArray(message["result"]) ? message["result"] : [message["result"]]).flatMap((place) => {
-      const uri = stringOf(fieldsOf(place)["uri"]) ?? stringOf(fieldsOf(place)["targetUri"])
-      return uri === null ? [] : [{ place, uri }]
+    // Each place by the address the client knows a file by, as its diagnostics are: a server escapes what it likes of a
+    // path (`@` in `node_modules/.pnpm/<name>@<version>`, a space), and the client looks a place's file up by the
+    // address as it's sent, among models it keyed unescaped.
+    const places = listOf(Array.isArray(message["result"]) ? message["result"] : [message["result"]]).flatMap((given) => {
+      const place = fieldsOf(given)
+      const key = stringOf(place["uri"]) === null ? "targetUri" : "uri"
+      const address = stringOf(place[key])
+      if (address === null) return []
+      const uri = plain(address)
+      return [{ place: { ...place, [key]: uri }, uri }]
     })
     void this.load(places.map((p) => p.uri)).then((loaded) => {
       // Only the places whose files the editor has: one outside the repository and the folder can't be shown.

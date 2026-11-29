@@ -12,6 +12,9 @@ export default migration({
   run: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql`ALTER TABLE learning_subjects ADD COLUMN guide_at TEXT`
+    // The number of the last question asked on its guide (`C<n>`): it only grows, so a question deleted leaves its
+    // number unused, and an answer the agent gives it later can't land under another.
+    yield* sql`ALTER TABLE learning_subjects ADD COLUMN guide_comment_seq INTEGER NOT NULL DEFAULT 0`
     yield* sql`CREATE TABLE learning_guide_pages (
       subject_id TEXT NOT NULL REFERENCES learning_subjects(id) ON DELETE CASCADE,
       path TEXT NOT NULL,
