@@ -309,8 +309,7 @@ fn serve_values(v: &Values) -> Result<(ServeFlags, bool), CliError> {
     let path = |s: Option<String>| s.map(PathBuf::from);
     let flags = ServeFlags {
         host,
-        // A port outside u16 is refused where the server listens (`can't listen on …`), as Node's listen refuses it.
-        port: u16::try_from(port).unwrap_or(u16::MAX),
+        port: u16::try_from(port).unwrap_or(0),
         data_dir: path(v.string("data-dir")?),
         ui_dir: path(v.string("ui-dir")?),
         name: v.string("name")?,
@@ -333,8 +332,13 @@ fn serve_values(v: &Values) -> Result<(ServeFlags, bool), CliError> {
         telemetry_url: v.string("telemetry-url")?,
     };
     if !(0..=65535).contains(&port) {
-        // Kept for the listener's refusal.
-        tracing::debug!("port {port} out of range");
+        // Where Node's listen refuses it.
+        return Err(CliError::InvalidValue {
+            option: "port".into(),
+            value: port.to_string(),
+            expected: "Expected a port, 0 to 65535".into(),
+            argument: false,
+        });
     }
     Ok((flags, host_given))
 }

@@ -386,7 +386,7 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   commit; `body_for`), `releases` (GitHub's list from `HUNTAWAY_RELEASE_API`, the download with `release_download`
   progress, sha256, the tarball's rules, the smoke test, staging, Update, Roll back, `settle`, `exec_installed` at
   startup) and `service` (the unit, status, install, the hand-over, behind a `Systemd` trait). `HostUpdates` (a hub's
-  push to a linked host) waits for R8's links: `body_for` is ready for it. Checked by the cases of Supervisor.test.ts,
+  push to a linked host, `hub.hosts.pushUpdate`) sends `body_for` to the host's `admin.update` over R8.1's links. Checked by the cases of Supervisor.test.ts,
   Restarts', Service.test.ts, releases/rules.test.ts and Updater.test.ts (but `buildsShim`, which a cargo rebuild has no
   use for), wire cases (`admin.*`'s refusals) and `launcher.test.ts`, `releases.test.ts` and `server.test.ts` with
   `HUNTAWAY_IMPL=rust` (below).

@@ -79,8 +79,8 @@ R9.1, R9.3, R9.4 left out, each saying so where a user meets it: effect/cli's `-
 subcommands only, under `GIT_OPTIONAL_LOCKS=0`) and refusing HTTP client, which the Rust host's areas, spawning and
 fetching through their own crates, don't share: a rehearsal runs no loop and only the board's reads, and
 `scripts/rehearsal-check.mjs` finds the repository and the old folder unchanged after every read and change of the
-contract; a hub's push to a linked host (`HostUpdates`, `hub.hosts.pushUpdate`) and a paired device through a hub's
-relay, which need R8's links; and the launcher tests that stand a fake program in for node (`HUNTAWAY_NODE`), which
+contract; a paired device through a hub's
+relay, which needs R8.2; and the launcher tests that stand a fake program in for node (`HUNTAWAY_NODE`), which
 `HUNTAWAY_IMPL=rust` doesn't run.
 10. **Why the old server left Rust.** The old repository had a Rust server (`server/src/`), ported to TypeScript in
     HA-174 and removed in HA-179 (`apps/server/PORTING.md` there). This plan does not know why. If the reason was one
