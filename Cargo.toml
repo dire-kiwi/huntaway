@@ -2,11 +2,11 @@
 # Huntaway (HE-141). docs/plan/rust/01-crates.md says what each crate under rust/ is. Keep `members` and
 # `default-members` one crate a line.
 [workspace]
-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web", "rust/editor", "rust/platform"]
+members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/ui", "rust/web", "rust/editor", "rust/platform", "rust/git"]
 # A plain `cargo test` (and CI's) leaves out the GPUI crates: GPUI is a large build (wgpu, cosmic-text, the Wayland and
 # X11 clients) that needs the X11/Wayland/xkbcommon development libraries, which CI doesn't install. Build and test them
 # by name: `cargo test -p huntaway-ui`, `rust/web/build.sh`. Every other crate goes here as well as in `members`.
-default-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/platform"]
+default-members = ["rust/shim", "rust/store", "rust/protocol", "rust/server", "rust/platform", "rust/git"]
 resolver = "3"
 
 # GPUI comes from Zed's repository, whose own [patch.crates-io] doesn't reach a crate that depends on it: these are the
