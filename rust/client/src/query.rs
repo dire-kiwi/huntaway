@@ -234,6 +234,8 @@ struct Entry {
     readers: Cell<usize>,
     focus: Cell<usize>,
     trigger: RefCell<Option<String>>,
+    /// Its trigger changed while nothing read it: read again when something does.
+    stale: Cell<bool>,
     fetch: RefCell<Option<TaskGuard>>,
     evict: RefCell<Option<TaskGuard>>,
 }
@@ -297,12 +299,18 @@ impl Queries {
         let key = key_of(host, method, &payload);
         let existing = self.entries.borrow().get(&key).cloned();
         let entry = match existing {
-            Some(e) => e,
+            Some(e) => {
+                if e.stale.replace(false) {
+                    self.fetch(&e);
+                }
+                e
+            }
             None => {
                 let e = Rc::new(Entry {
                     host: host.to_owned(),
                     method: method.to_owned(),
                     trigger: RefCell::new(board.and_then(|b| trigger(method, b, &payload))),
+                    stale: Cell::new(false),
                     payload,
                     state: Observable::new(QueryState::default()),
                     readers: Cell::new(0),
@@ -416,6 +424,8 @@ impl Queries {
                 *e.trigger.borrow_mut() = now;
                 if e.readers.get() > 0 {
                     self.fetch(&e);
+                } else {
+                    e.stale.set(true);
                 }
             }
         }

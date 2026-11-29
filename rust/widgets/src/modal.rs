@@ -265,7 +265,7 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(text.into())
+        .child(crate::a11y::text(text.into()))
 }
 
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.

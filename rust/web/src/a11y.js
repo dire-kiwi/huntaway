@@ -128,7 +128,7 @@ export function make_mirror(pull, request, draw) {
     const css =
       (n.il
         ? "position:static;display:inline"
-        : `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden" : "")) +
+        : `left:${n.x - parent.x}px;top:${n.y - parent.y}px;width:${n.w}px;height:${n.h}px` + (r.scroll ? ";overflow:hidden;overflow-anchor:none" : "")) +
       (own ? `;${own}` : "")
     if (css !== r.style) {
       r.el.setAttribute("style", css)
@@ -188,12 +188,16 @@ export function make_mirror(pull, request, draw) {
       r.el.addEventListener("scroll", syncScrolls)
     }
     scrollers.add(r)
+    // A scroll of the page's that GPUI hasn't been told of yet waits here for it (unless GPUI's has moved since);
+    // anything else (the content's height changing under it) is put back to GPUI's. `applied` is where the page took
+    // it (it may round or clamp), what a scroll of the page's is told from.
+    const pending = r.applied !== undefined && Math.abs(r.el.scrollTop - r.applied) > 0.5
     if (r.spacer.parentNode !== r.el) r.el.append(r.spacer)
-    r.spacer.setAttribute("style", `left:0;top:0;width:1px;height:${r.scroll.height}px;pointer-events:none`)
-    // Only when GPUI's has moved: the page's own scroll waits here for GPUI's to follow it.
-    if (r.applied !== r.scroll.top) {
-      r.applied = r.scroll.top
+    r.spacer.setAttribute("style", `left:0;top:0;width:1px;height:${Math.max(r.scroll.height, r.scroll.top + r.el.clientHeight)}px;pointer-events:none`)
+    if (r.gpuiTop !== r.scroll.top || !pending) {
+      r.gpuiTop = r.scroll.top
       r.el.scrollTop = r.scroll.top
+      r.applied = r.el.scrollTop
     }
   }
 
