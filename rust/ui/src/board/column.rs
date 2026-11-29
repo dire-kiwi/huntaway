@@ -133,13 +133,15 @@ fn drop_column(
                     .bg(alpha(theme::panel(), 0.5))
             }
         })
-        .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-            if e.bounds.contains(&e.event.position) {
-                b.drag_over(s, &ids, e.event.position.y, cx);
-            } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
-                b.drag_left(cx);
-            }
-        }))
+        .on_drag_move(
+            cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                if e.bounds.contains(&e.event.position) {
+                    b.drag_over(s, &ids, e.event.position.y, cx);
+                } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
+                    b.drag_left(cx);
+                }
+            }),
+        )
         .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, s, cx)))
 }
 
@@ -189,7 +191,8 @@ pub fn kanban(
     let mut env = env.clone();
     // The column's border, its list's padding, the card's border and padding.
     env.wide = column_w - 2. - 16. - 2. - 24. >= 254.;
-    let can_add_tasks = !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks =
+        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
     let columns: Vec<AnyElement> = statuses
         .iter()
         .zip(&strips)
@@ -352,7 +355,8 @@ pub fn narrow_columns(
         .position(|s| *s == shown)
         .unwrap_or(0);
     b.tabs_scroll.scroll_to_item(at);
-    let can_add_tasks = !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks =
+        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
     let ids: Vec<String> = tasks.shown(shown).iter().map(|t| t.id.clone()).collect();
     let mut env = env.clone();
     env.wide = true;
@@ -419,11 +423,13 @@ pub fn narrow_columns(
                 .px(px(12.))
                 .pt(px(12.))
                 .pb(px(24.))
-                .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                    if e.bounds.contains(&e.event.position) {
-                        b.drag_over(shown, &ids, e.event.position.y, cx);
-                    }
-                }))
+                .on_drag_move(
+                    cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                        if e.bounds.contains(&e.event.position) {
+                            b.drag_over(shown, &ids, e.event.position.y, cx);
+                        }
+                    }),
+                )
                 .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)))
                 .children(cards(b, tasks, &env, shown, cx))
                 .when(can_add_tasks && model::can_add(shown), |d| {

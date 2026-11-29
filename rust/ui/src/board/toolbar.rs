@@ -4,8 +4,8 @@
 //! too narrow for them in its header: React's flex-wrap row).
 
 use gpui::{
-    AnyElement, App, Context, Div, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    StyledText, TextRun, Window, div, font, prelude::*, px,
+    AnyElement, Context, Div, Hsla, IntoElement, ParentElement, SharedString, Styled, StyledText,
+    TextRun, Window, div, font, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::popover::{Measured, float};
@@ -72,7 +72,7 @@ pub fn controls(
         }
     }
     if wide {
-        out.extend(query_controls(b, tasks, false, window, cx));
+        out.extend(query_controls(b, false, window, cx));
     }
     // HOOK(G2.3): the stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
     out.push(view_toggle(b, wide, roomy, env.narrow, window, cx).into_any_element());
@@ -82,7 +82,6 @@ pub fn controls(
 /// The search, Filter and Sort.
 fn query_controls(
     b: &TaskBoard,
-    tasks: &BoardTasks,
     narrow: bool,
     window: &mut Window,
     cx: &mut Context<TaskBoard>,
@@ -92,9 +91,6 @@ fn query_controls(
         filter_button(b, narrow, window, cx).into_any_element(),
         sort_button(b, narrow, window, cx).into_any_element(),
     ]
-    .into_iter()
-    .chain(std::iter::once(div().into_any_element()).filter(|_| tasks.total == usize::MAX))
-    .collect()
 }
 
 /// The search field (`SearchBox`): huntaway-editor's field, its width as the React one's (`w-36 focus:w-56
@@ -184,7 +180,12 @@ fn search_box(
         })
 }
 
-fn filter_button(b: &TaskBoard, narrow: bool, window: &Window, cx: &mut Context<TaskBoard>) -> impl IntoElement {
+fn filter_button(
+    b: &TaskBoard,
+    narrow: bool,
+    window: &Window,
+    cx: &mut Context<TaskBoard>,
+) -> impl IntoElement {
     let count = b.query.count();
     button("filter", count > 0 || b.filter_open, narrow)
         .child(b.filter_button.measure_bordered(1.))
@@ -207,7 +208,12 @@ fn filter_button(b: &TaskBoard, narrow: bool, window: &Window, cx: &mut Context<
         }))
 }
 
-fn sort_button(b: &TaskBoard, narrow: bool, window: &Window, cx: &mut Context<TaskBoard>) -> impl IntoElement {
+fn sort_button(
+    b: &TaskBoard,
+    narrow: bool,
+    window: &Window,
+    cx: &mut Context<TaskBoard>,
+) -> impl IntoElement {
     let sort = b.sort(cx);
     button("sort", sort != SortKey::Manual, narrow)
         .child(b.sort_button.measure_bordered(1.))
@@ -336,7 +342,11 @@ fn bin_label(
         .when(labelled, |d| d.child(label(window, name)))
         .child(
             div()
-                .text_color(if count > 0 { theme::fg() } else { theme::faint() })
+                .text_color(if count > 0 {
+                    theme::fg()
+                } else {
+                    theme::faint()
+                })
                 .child(count.to_string()),
         )
 }
@@ -411,12 +421,7 @@ fn reminders_label(
         b.dragging = None;
         b.ask_reminder(&d.id, window.mouse_position(), window, cx);
     }));
-    bin_events(
-        el,
-        |b| &mut b.reminders_bin,
-        |b| &b.reminders_popover,
-        cx,
-    )
+    bin_events(el, |b| &mut b.reminders_bin, |b| &b.reminders_popover, cx)
 }
 
 fn merge_label(
@@ -547,87 +552,107 @@ fn bin_popover(
         .max(8.);
     let top = label.origin.y + label.size.height;
     let max_h = viewport.height - top - px(8.);
-    gpui::deferred(gpui::anchored().position(gpui::point(px(left), top)).child(
-        div()
-            .id(SharedString::from(format!("bin-{name}")))
-            .w(px(w))
-            .max_h(max_h)
-            .pt(px(6.))
-            .flex()
-            .flex_col()
-            .occlude()
-            .on_hover(cx.listener(move |b, hovered: &bool, _, cx| {
-                let s = which(b);
-                if !*hovered && *s == BinShown::Hover {
-                    *s = BinShown::Closed;
-                    cx.notify();
-                }
-            }))
-            .on_mouse_down_out(cx.listener(move |b, _, window, cx| {
-                let on_label = (if name == "Reminders" {
-                    &b.reminders_button
-                } else {
-                    &b.merge_button
-                })
-                .get()
-                .is_some_and(|r| r.contains(&window.mouse_position()));
-                let s = which(b);
-                if *s == BinShown::Pinned && !on_label {
-                    *s = BinShown::Closed;
-                    cx.notify();
-                }
-            }))
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .min_h_0()
-                    .rounded(px(12.))
-                    .border_1()
-                    .border_color(theme::line_strong())
-                    .bg(theme::panel_2())
-                    .shadow(theme::shadow_xl(0.5))
-                    .child(measured.measure_bordered(1.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .px(px(12.))
-                            .pt(px(12.))
-                            .pb(px(7.))
-                            .child(icon_el)
-                            .child(text(12.5, 18.75).child(name))
-                            .child(
-                                text(12., 18.)
-                                    .text_color(theme::faint())
-                                    .child(count.to_string()),
-                            )
-                            .child(
-                                text(11.5, 17.25)
-                                    .ml_auto()
-                                    .text_color(theme::faint())
-                                    .child(note),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("bin-list-{name}")))
-                            .flex()
-                            .flex_col()
-                            .min_h_0()
-                            .flex_1()
-                            .gap(px(8.))
-                            .overflow_y_scroll()
-                            .px(px(8.))
-                            .pt(px(1.))
-                            .pb(px(12.))
-                            .children(list),
-                    ),
-            ),
-    ))
+    gpui::deferred(
+        gpui::anchored().position(gpui::point(px(left), top)).child(
+            div()
+                .id(SharedString::from(format!("bin-{name}")))
+                .w(px(w))
+                .max_h(max_h)
+                .pt(px(6.))
+                .flex()
+                .flex_col()
+                .occlude()
+                .on_hover(cx.listener(move |b, hovered: &bool, _, cx| {
+                    let s = which(b);
+                    if !*hovered && *s == BinShown::Hover {
+                        *s = BinShown::Closed;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_down_out(cx.listener(move |b, _, window, cx| {
+                    let on_label = (if name == "Reminders" {
+                        &b.reminders_button
+                    } else {
+                        &b.merge_button
+                    })
+                    .get()
+                    .is_some_and(|r| r.contains(&window.mouse_position()));
+                    let s = which(b);
+                    if *s == BinShown::Pinned && !on_label {
+                        *s = BinShown::Closed;
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .min_h_0()
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(theme::line_strong())
+                        .bg(theme::panel_2())
+                        .shadow(theme::shadow_xl(0.5))
+                        .child(measured.measure_bordered(1.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .px(px(12.))
+                                .pt(px(12.))
+                                .pb(px(7.))
+                                .child(icon_el)
+                                .child(text(12.5, 18.75).child(name))
+                                .child(
+                                    text(12., 18.)
+                                        .text_color(theme::faint())
+                                        .child(count.to_string()),
+                                )
+                                .child(
+                                    text(11.5, 17.25)
+                                        .ml_auto()
+                                        .text_color(theme::faint())
+                                        .child(note),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("bin-list-{name}")))
+                                .flex()
+                                .flex_col()
+                                .min_h_0()
+                                .flex_1()
+                                .gap(px(8.))
+                                .overflow_y_scroll()
+                                .px(px(8.))
+                                .pt(px(1.))
+                                .pb(px(12.))
+                                .children(list),
+                        ),
+                ),
+        ),
+    )
     .priority(3)
+}
+
+/// `s` with the search's words marked (`<mark>`: the accent behind them, in the text's colour).
+fn highlight(s: &str, words: &[String], base: Hsla, family: &'static str) -> StyledText {
+    let runs = model::highlighted(s, words);
+    let text: String = runs.iter().map(|(t, _)| t.as_str()).collect();
+    let styles = runs
+        .iter()
+        .map(|(t, m)| TextRun {
+            len: t.len(),
+            font: font(family),
+            color: if *m { theme::fg().into() } else { base },
+            background_color: m.then(|| alpha(theme::accent(), 0.3)),
+            underline: None,
+            strikethrough: None,
+        })
+        .collect::<Vec<_>>();
+    StyledText::new(text).with_runs(styles)
 }
 
 /// The search's list of the tasks it finds, under the field (`SearchBox`'s listbox).
@@ -644,39 +669,8 @@ fn search_hits(
     let words = model::search_words(&b.search.read(cx).text());
     let many = !matches!(self_kind(b), Kind::Project);
     let w = 448f32.min(f32::from(window.viewport_size().width) - 24.);
-    let marked = |s: &str, base: Hsla| -> StyledText {
-        let runs: Vec<(String, bool)> = model::highlighted(s, &words);
-        let text: String = runs.iter().map(|(t, _)| t.as_str()).collect();
-        let styles = runs
-            .iter()
-            .map(|(t, m)| TextRun {
-                len: t.len(),
-                font: font(theme::SANS),
-                color: if *m { theme::fg().into() } else { base },
-                background_color: m.then(|| alpha(theme::accent(), 0.3)),
-                underline: None,
-                strikethrough: None,
-            })
-            .collect::<Vec<_>>();
-        StyledText::new(text).with_runs(styles)
-    };
-    let mono = |s: &str, base: Hsla| -> StyledText {
-        let st = marked(s, base);
-        let runs: Vec<TextRun> = model::highlighted(s, &words)
-            .iter()
-            .map(|(t, m)| TextRun {
-                len: t.len(),
-                font: font(theme::MONO),
-                color: if *m { theme::fg().into() } else { base },
-                background_color: m.then(|| alpha(theme::accent(), 0.3)),
-                underline: None,
-                strikethrough: None,
-            })
-            .collect();
-        let _ = st;
-        StyledText::new(model::highlighted(s, &words).into_iter().map(|(t, _)| t).collect::<String>())
-            .with_runs(runs)
-    };
+    let marked = |s: &str, base: Hsla| highlight(s, &words, base, theme::SANS);
+    let mono = |s: &str, base: Hsla| highlight(s, &words, base, theme::MONO);
     let rows: Vec<AnyElement> = hits
         .iter()
         .enumerate()
@@ -1105,19 +1099,22 @@ pub fn filter_bar(
     };
     let mut row: Vec<AnyElement> = vec![];
     if tools {
-        row.extend(query_controls(b, tasks, narrow, window, cx));
+        row.extend(query_controls(b, narrow, window, cx));
     }
     if q.is_filtering() {
         row.push(
             div()
                 .mr(px(4.))
                 .when(tools, |d| d.ml(px(8.)))
-                .child(self::label(window, format!(
-                    "{} of {} task{}",
-                    tasks.shown_count,
-                    tasks.total,
-                    if tasks.total == 1 { "" } else { "s" }
-                )))
+                .child(self::label(
+                    window,
+                    format!(
+                        "{} of {} task{}",
+                        tasks.shown_count,
+                        tasks.total,
+                        if tasks.total == 1 { "" } else { "s" }
+                    ),
+                ))
                 .into_any_element(),
         );
         for s in q.statuses.clone() {
@@ -1244,6 +1241,3 @@ impl TaskBoard {
         self.show_menu(at, Some("Remind me about it".into()), items, window, cx);
     }
 }
-
-#[allow(dead_code)]
-fn _app(_: &App) {}

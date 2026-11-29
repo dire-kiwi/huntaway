@@ -230,9 +230,8 @@ fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
 fn dependency_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
     let project = project_of(&env.board, t);
     let prefix = project.map_or("T", |p| p.key.as_str());
-    let merged = |d: &HTask| {
-        d.status == Status::Done && d.resolution.is_none_or(|r| r == Resolution::Done)
-    };
+    let merged =
+        |d: &HTask| d.status == Status::Done && d.resolution.is_none_or(|r| r == Resolution::Done);
     let unmet: Vec<&HTask> = t
         .depends_on
         .iter()
@@ -510,7 +509,10 @@ fn card_todos(t: &HTask) -> Div {
 /// What a waiting agent said it waits for (`WaitReason`).
 fn wait_reason(t: &HTask) -> Option<String> {
     let w = model::agent_waiting(t)?;
-    let pr = w.pull_request.as_ref().map(|p| format!("watching #{}", p.number));
+    let pr = w
+        .pull_request
+        .as_ref()
+        .map(|p| format!("watching #{}", p.number));
     match (w.reason.as_deref().filter(|r| !r.is_empty()), pr) {
         (None, None) => None,
         (Some(r), None) => Some(r.to_owned()),
@@ -532,7 +534,11 @@ fn links_row(t: &HTask, env: &CardEnv, list: bool) -> Vec<AnyElement> {
         out.push(
             BranchIcon::new(
                 branch.clone(),
-                if ready { theme::muted() } else { theme::faint() },
+                if ready {
+                    theme::muted()
+                } else {
+                    theme::faint()
+                },
             )
             .into_any_element(),
         );
@@ -632,7 +638,10 @@ pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoEle
         .as_ref()
         .is_some_and(|r| r.state == ReviewState::Running);
     let border: Hsla = if t.status == Status::NeedsAttention {
-        alpha(theme::status(huntaway_widgets::Status::NeedsAttention), 0.35)
+        alpha(
+            theme::status(huntaway_widgets::Status::NeedsAttention),
+            0.35,
+        )
     } else if unread {
         alpha(theme::status(huntaway_widgets::Status::InReview), 0.8)
     } else if review_running {
@@ -668,12 +677,10 @@ pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoEle
         .child(env.places.measure(format!("card:{}", t.id)))
         // `bg-st-review/[0.1]` is drawn over the card's own background.
         .when(unread && !open, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .bg(alpha(theme::status(huntaway_widgets::Status::InReview), 0.1)),
-            )
+            d.child(div().absolute().inset_0().bg(alpha(
+                theme::status(huntaway_widgets::Status::InReview),
+                0.1,
+            )))
         })
         .child(
             div()
@@ -720,7 +727,11 @@ pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoEle
         .child(
             text(13., 17.875)
                 .relative()
-                .text_color(if wont_fix { theme::muted() } else { theme::fg() })
+                .text_color(if wont_fix {
+                    theme::muted()
+                } else {
+                    theme::fg()
+                })
                 .child(t.title.clone()),
         )
         .when_some(
@@ -998,7 +1009,3 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
 pub fn pen_label(_t: &HTask, _env: &CardEnv) -> Option<AnyElement> {
     None
 }
-
-/// Marks unused crate items as used by the views to come.
-#[allow(dead_code)]
-fn _uses(_: &Project) {}

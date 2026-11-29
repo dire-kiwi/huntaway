@@ -68,7 +68,11 @@ pub fn nav_item(
         .when(!active, |d| {
             d.hover(move |s| {
                 let s = s.bg(white(0.04));
-                if current { s } else { s.text_color(theme::fg()) }
+                if current {
+                    s
+                } else {
+                    s.text_color(theme::fg())
+                }
             })
         })
         .when(current, |d| {
@@ -147,7 +151,11 @@ pub fn profile_avatar(name: &str, muted: bool, size: f32, text_size: f32) -> Div
         } else {
             alpha(theme::accent(), 0.2)
         })
-        .text_color(if muted { theme::muted() } else { theme::accent() })
+        .text_color(if muted {
+            theme::muted()
+        } else {
+            theme::accent()
+        })
         .text_size(px(text_size))
         .line_height(px(text_size * 1.5))
         .font_weight(FontWeight::BOLD)

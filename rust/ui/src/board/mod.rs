@@ -28,12 +28,12 @@ use gpui::{
 use huntaway_client::storage::{ARCHIVED_SECTION, BACKLOG, BOARD_COLUMN, BOARD_SORT, BOARD_VIEW};
 use huntaway_editor::{InputEvent, InputStyle, Keys, TextInput};
 use huntaway_protocol::domain::{Resolution, Status, TodoStatus};
+use huntaway_widgets::Icon;
 use huntaway_widgets::controls::IconButton;
 use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 use huntaway_widgets::modal::ConfirmModal;
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::theme::{self, alpha, tw};
-use huntaway_widgets::{Icon, Status as WStatus};
 use serde_json::json;
 
 use crate::app::AppState;
@@ -361,7 +361,12 @@ impl TaskBoard {
         }
     }
 
-    pub fn open_hit(&mut self, hit: &model::SearchHit, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_hit(
+        &mut self,
+        hit: &model::SearchHit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.search_open = false;
         self.focus.focus(window, cx);
         let id = hit.task.id.clone();
@@ -407,13 +412,7 @@ impl TaskBoard {
 
     /// The pointer moved, dragging a task, over column `status` (whose shown cards are `ids`): the card it would go
     /// before is the first whose middle is below the pointer.
-    pub fn drag_over(
-        &mut self,
-        status: Status,
-        ids: &[String],
-        y: Pixels,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn drag_over(&mut self, status: Status, ids: &[String], y: Pixels, cx: &mut Context<Self>) {
         let manual = self.sort(cx) == SortKey::Manual;
         let before = if manual {
             ids.iter()
@@ -484,7 +483,12 @@ impl TaskBoard {
             .filter(|t| t.id != id)
             .map(|t| (t.id.clone(), t.position))
             .collect();
-        let last = tasks.shown(status).iter().rev().find(|t| t.id != id).cloned();
+        let last = tasks
+            .shown(status)
+            .iter()
+            .rev()
+            .find(|t| t.id != id)
+            .cloned();
         let idx = if sort != SortKey::Manual {
             None
         } else if let Some(b) = &before {
@@ -704,8 +708,7 @@ impl TaskBoard {
             tasks
                 .column(Status::Done)
                 .iter()
-                .filter(|t| t.id != id)
-                .next_back()
+                .rfind(|t| t.id != id)
                 .map_or(0., |t| t.position)
                 + 1.
         };
@@ -1294,7 +1297,10 @@ impl Render for TaskBoard {
             .children(toolbar::overlays(self, &tasks, &env, window, cx))
             .children(lasso::lasso_path(self))
             .children(lasso::selection_bar(picked, narrow, self.app.clone()))
-            .children(menu.as_ref().map(|m| ContextMenu::overlay(m, cx).into_any_element()))
+            .children(
+                menu.as_ref()
+                    .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
+            )
             .children(confirm)
     }
 }
@@ -1303,6 +1309,3 @@ impl Render for TaskBoard {
 pub fn status_color(s: Status) -> gpui::Rgba {
     theme::status(model::ws(s))
 }
-
-#[allow(dead_code)]
-fn _status(_: WStatus) {}

@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement, Point, Pixels, Render,
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render,
     SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
 };
 use huntaway_client::route::Route;
@@ -61,7 +61,10 @@ impl Sidebar {
         Marks {
             hidden: storage::hidden_projects().get(store).into_iter().collect(),
             pinned: storage::pinned_projects().get(store).into_iter().collect(),
-            favorites: storage::favorite_projects().get(store).into_iter().collect(),
+            favorites: storage::favorite_projects()
+                .get(store)
+                .into_iter()
+                .collect(),
         }
     }
 
@@ -146,7 +149,8 @@ impl Sidebar {
             })
             .on_select(toggle(storage::hidden_projects, !hidden, false)),
         ];
-        let menu = cx.new(|cx| ContextMenu::new(at, Some(p.name.clone().into()), items, window, cx));
+        let menu =
+            cx.new(|cx| ContextMenu::new(at, Some(p.name.clone().into()), items, window, cx));
         cx.subscribe(&menu, |s, _, _: &MenuClosed, cx| {
             s.menu = None;
             cx.notify();
@@ -229,7 +233,12 @@ impl Sidebar {
     }
 
     /// The starred tasks and those with a reminder (`MarkedTasks`).
-    fn marked_tasks(&self, here: &Here, narrow: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn marked_tasks(
+        &self,
+        here: &Here,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let app = self.app.read(cx);
         let board = &app.board;
         let now = app.now();
@@ -269,7 +278,11 @@ impl Sidebar {
             .into_any_element()
         };
         let mut sections: Vec<AnyElement> = vec![];
-        let heading = |key: &'static str, label: &'static str, open: bool, right: Option<AnyElement>, cx: &mut Context<Self>| {
+        let heading = |key: &'static str,
+                       label: &'static str,
+                       open: bool,
+                       right: Option<AnyElement>,
+                       cx: &mut Context<Self>| {
             div()
                 .id(SharedString::from(format!("section-{key}")))
                 .flex()
@@ -284,7 +297,11 @@ impl Sidebar {
                 .text_color(theme::faint())
                 .hover(|s| s.text_color(theme::muted()))
                 .child(icon(
-                    if open { "chevron-down" } else { "chevron-right" },
+                    if open {
+                        "chevron-down"
+                    } else {
+                        "chevron-right"
+                    },
                     12.,
                     theme::faint(),
                 ))
@@ -295,22 +312,33 @@ impl Sidebar {
         };
         if !starred.is_empty() {
             let open = !collapsed.contains("starred");
-            sections.push(heading("starred", "Starred", open, None, cx));
-            if open {
-                for t in &starred {
-                    sections.push(row(t, star_filled(11., tw::amber_300()).into_any_element()));
-                }
-            }
+            let rows: Vec<AnyElement> = if open {
+                starred
+                    .iter()
+                    .map(|t| row(t, star_filled(11., tw::amber_300()).into_any_element()))
+                    .collect()
+            } else {
+                vec![]
+            };
+            sections.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(heading("starred", "Starred", open, None, cx))
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .into_any_element(),
+            );
         }
         if !reminders.is_empty() {
             let open = !collapsed.contains("reminders");
             let badge = crate::parts::attention_badge(due).map(IntoElement::into_any_element);
-            sections.push(heading("reminders", "Reminders", open, badge, cx));
+            let head = heading("reminders", "Reminders", open, badge, cx);
+            let mut rows: Vec<AnyElement> = vec![];
             if open {
                 for t in &reminders {
                     let on = model::is_due(t, now);
                     let color = if on { tw::amber_300() } else { theme::faint() };
-                    sections.push(row(
+                    rows.push(row(
                         t,
                         div()
                             .flex()
@@ -330,12 +358,20 @@ impl Sidebar {
                     ));
                 }
             }
+            sections.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(head)
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows))
+                    .into_any_element(),
+            );
         }
         Some(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(4.))
                 .pb(px(8.))
                 .children(sections)
                 .into_any_element(),
@@ -446,7 +482,8 @@ impl Render for Sidebar {
                 model::is_assistant(t) && t.host_id == home.host_id && t.profile_id == home.id
             });
             let running = task.is_some_and(|t| t.running);
-            let attention = task.is_some_and(|t| t.status == huntaway_protocol::domain::Status::NeedsAttention);
+            let attention =
+                task.is_some_and(|t| t.status == huntaway_protocol::domain::Status::NeedsAttention);
             let name = name.clone();
             let on = matches!(&route, Route::Assistant { profile } if *profile == name);
             Some(
@@ -493,7 +530,9 @@ impl Render for Sidebar {
                 let bar = status_bar(|s| {
                     let p = match s {
                         WStatus::InProgress => huntaway_protocol::domain::Status::InProgress,
-                        WStatus::NeedsAttention => huntaway_protocol::domain::Status::NeedsAttention,
+                        WStatus::NeedsAttention => {
+                            huntaway_protocol::domain::Status::NeedsAttention
+                        }
                         WStatus::InReview => huntaway_protocol::domain::Status::InReview,
                         WStatus::ReadyForMerge => huntaway_protocol::domain::Status::ReadyForMerge,
                         _ => return 0,
@@ -511,14 +550,9 @@ impl Render for Sidebar {
                     narrow,
                     bar.map(IntoElement::into_any_element),
                 )
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.go(
-                        Route::Profile {
-                            profile: n.clone(),
-                        },
-                        cx,
-                    )
-                }))
+                .on_click(
+                    cx.listener(move |s, _, _, cx| s.go(Route::Profile { profile: n.clone() }, cx)),
+                )
             }))
             .child(
                 nav_item(
@@ -706,7 +740,10 @@ impl Render for Sidebar {
                             .text_color(if lit { theme::fg() } else { theme::muted() })
                             .when(lit, |d| d.bg(theme::raised()))
                             .child(if empty {
-                                div().w(px(if narrow { 32. } else { 24. })).flex_none().into_any_element()
+                                div()
+                                    .w(px(if narrow { 32. } else { 24. }))
+                                    .flex_none()
+                                    .into_any_element()
                             } else {
                                 div()
                                     .id(SharedString::from(format!("fold-{key}")))
@@ -718,11 +755,17 @@ impl Render for Sidebar {
                                     .w(px(if narrow { 32. } else { 24. }))
                                     .cursor_pointer()
                                     .child(icon(
-                                        if open { "chevron-down" } else { "chevron-right" },
+                                        if open {
+                                            "chevron-down"
+                                        } else {
+                                            "chevron-right"
+                                        },
                                         13.,
                                         theme::faint(),
                                     ))
-                                    .on_click(cx.listener(move |s, _, _, cx| s.toggle_group(k1.clone(), cx)))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        s.toggle_group(k1.clone(), cx)
+                                    }))
                                     .into_any_element()
                             })
                             .child(
@@ -827,7 +870,11 @@ impl Render for Sidebar {
                                 .when(!open && total.running > 0, |d| d.child(running_dot()))
                                 .when(!open, |d| d.children(counts(total.attention, total.ready)))
                                 .child(icon(
-                                    if open { "chevron-down" } else { "chevron-right" },
+                                    if open {
+                                        "chevron-down"
+                                    } else {
+                                        "chevron-right"
+                                    },
                                     13.,
                                     theme::faint(),
                                 ))
@@ -1000,12 +1047,23 @@ impl Render for Sidebar {
                     .text_size(px(12.5))
                     .text_color(theme::accent())
                     .child(icon(
-                        if busy.is_some() { "loader-circle" } else { "rotate-cw" },
+                        if busy.is_some() {
+                            "loader-circle"
+                        } else {
+                            "rotate-cw"
+                        },
                         14.,
                         theme::accent(),
                     ))
                     .child(div().truncate().child(l))
-                    .on_click(cx.listener(|s, _, _, cx| s.go(Route::Settings { tab: Some("server".into()) }, cx)))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.go(
+                            Route::Settings {
+                                tab: Some("server".into()),
+                            },
+                            cx,
+                        )
+                    }))
             })
         };
 
@@ -1096,9 +1154,14 @@ impl Render for Sidebar {
                             narrow,
                             None,
                         )
-                        .on_click(cx.listener(|s, _, _, cx| s.go(Route::Settings { tab: None }, cx))),
+                        .on_click(
+                            cx.listener(|s, _, _, cx| s.go(Route::Settings { tab: None }, cx)),
+                        ),
                     ),
             )
-            .children(menu.as_ref().map(|m| ContextMenu::overlay(m, cx).into_any_element()))
+            .children(
+                menu.as_ref()
+                    .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
+            )
     }
 }

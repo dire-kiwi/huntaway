@@ -83,9 +83,15 @@ fn heading(
         .gap(px(8.))
         .rounded(px(6.))
         .cursor_pointer()
-        .when(ring, |d| d.border_1().border_color(alpha(theme::accent(), 0.4)))
+        .when(ring, |d| {
+            d.border_1().border_color(alpha(theme::accent(), 0.4))
+        })
         .child(icon(
-            if open { "chevron-down" } else { "chevron-right" },
+            if open {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
             14.,
             theme::faint(),
         ))
@@ -149,13 +155,15 @@ pub fn list_view(
                 .id(SharedString::from(format!("section-{}", s.as_str())))
                 .flex()
                 .flex_col()
-                .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                    if e.bounds.contains(&e.event.position) {
-                        b.drag_over(s, &ids, e.event.position.y, cx);
-                    } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
-                        b.drag_left(cx);
-                    }
-                }))
+                .on_drag_move(
+                    cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                        if e.bounds.contains(&e.event.position) {
+                            b.drag_over(s, &ids, e.event.position.y, cx);
+                        } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
+                            b.drag_left(cx);
+                        }
+                    }),
+                )
                 .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, s, cx)))
                 .child(
                     div()
@@ -172,16 +180,18 @@ pub fn list_view(
                                 open,
                                 !open && hot,
                             )
-                            .on_click(cx.listener(move |b, _, _, cx| {
-                                if s == Status::Backlog {
-                                    b.toggle_backlog(cx);
-                                } else {
-                                    if !b.collapsed.remove(&s) {
-                                        b.collapsed.insert(s);
+                            .on_click(cx.listener(
+                                move |b, _, _, cx| {
+                                    if s == Status::Backlog {
+                                        b.toggle_backlog(cx);
+                                    } else {
+                                        if !b.collapsed.remove(&s) {
+                                            b.collapsed.insert(s);
+                                        }
+                                        cx.notify();
                                     }
-                                    cx.notify();
-                                }
-                            })),
+                                },
+                            )),
                         )
                         .when(can_add_tasks && model::can_add(s), |d| {
                             // HOOK(G2.4): New task's dialog in this section.
@@ -227,17 +237,24 @@ pub fn list_view(
             .flex()
             .flex_col()
             .child(
-                div().when(archived_open, |d| d.mb(px(8.))).flex().items_center().gap(px(8.)).child(
-                    heading(
-                        "toggle-archived".into(),
-                        icon("archive", 14., theme::faint()).into_any_element(),
-                        "Archived",
-                        tasks.shown_archived.len(),
-                        archived_open,
-                        false,
-                    )
-                    .on_click(cx.listener(move |b, _, _, cx| b.set_archived_open(!archived_open, cx))),
-                ),
+                div()
+                    .when(archived_open, |d| d.mb(px(8.)))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        heading(
+                            "toggle-archived".into(),
+                            icon("archive", 14., theme::faint()).into_any_element(),
+                            "Archived",
+                            tasks.shown_archived.len(),
+                            archived_open,
+                            false,
+                        )
+                        .on_click(
+                            cx.listener(move |b, _, _, cx| b.set_archived_open(!archived_open, cx)),
+                        ),
+                    ),
             )
             .when(archived_open, |d| {
                 if tasks.shown_archived.is_empty() {
@@ -250,7 +267,15 @@ pub fn list_view(
                         false,
                     ))
                 } else {
-                    d.child(rows(&tasks.shown_archived, &env, None, b, false, false, window))
+                    d.child(rows(
+                        &tasks.shown_archived,
+                        &env,
+                        None,
+                        b,
+                        false,
+                        false,
+                        window,
+                    ))
                 }
             })
     });

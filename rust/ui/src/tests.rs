@@ -83,10 +83,7 @@ fn drag(from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext) {
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
     for i in 1..=10 {
         let t = i as f32 / 10.;
-        let p = point(
-            from.x + (to.x - from.x) * t,
-            from.y + (to.y - from.y) * t,
-        );
+        let p = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
         cx.simulate_mouse_move(p, MouseButton::Left, Modifiers::default());
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -156,7 +153,11 @@ fn slash_goes_to_the_search_and_its_hits_open_a_task(cx: &mut TestAppContext) {
     let hits = cx.update(|_, cx| {
         let b = b.read(cx);
         let tasks = b.tasks(cx);
-        b.hits(&tasks, cx).0.into_iter().map(|h| h.key).collect::<Vec<_>>()
+        b.hits(&tasks, cx)
+            .0
+            .into_iter()
+            .map(|h| h.key)
+            .collect::<Vec<_>>()
     });
     // The title's first, then a description that has the word.
     assert_eq!(hits, ["S-1", "DEMO-2"]);

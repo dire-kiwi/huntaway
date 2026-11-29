@@ -51,7 +51,8 @@ impl AssetSource for Assets {
         }
         if let Some(name) = path.strip_prefix("filled/") {
             return Ok(huntaway_widgets::asset(&format!("icons/{name}")).map(|b| {
-                let s = String::from_utf8_lossy(b).replace("fill=\"none\"", "fill=\"currentColor\"");
+                let s =
+                    String::from_utf8_lossy(b).replace("fill=\"none\"", "fill=\"currentColor\"");
                 Cow::Owned(s.into_bytes())
             }));
         }

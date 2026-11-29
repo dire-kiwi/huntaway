@@ -332,14 +332,17 @@ impl Shell {
 fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoElement {
     let (title, task): (String, &str) = match route {
         Route::Settings { tab } => (
-            format!("Settings{}", tab.as_ref().map(|t| format!(" · {t}")).unwrap_or_default()),
+            format!(
+                "Settings{}",
+                tab.as_ref().map(|t| format!(" · {t}")).unwrap_or_default()
+            ),
             "G5",
         ),
         Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
         Route::Analytics { .. } => ("Analytics".into(), "G5.4"),
         Route::Guide { .. } => ("Guide".into(), "G5.5"),
         Route::Host { .. } => ("Host".into(), "G5.1"),
-        Route::Plugin { plugin, .. } => (format!("{plugin}"), "G5.5"),
+        Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
         Route::Assistant { profile } => (format!("{profile}'s assistant"), "G3"),
         Route::Learn { .. } | Route::ProfileLearn { .. } => ("Learn".into(), "G4.3"),
         Route::Task { task_id } => (

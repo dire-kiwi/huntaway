@@ -193,7 +193,11 @@ pub fn unread_in_review(t: &Task) -> bool {
 }
 
 pub fn agent_waiting(t: &Task) -> Option<&AgentWait> {
-    if t.running { t.agent_wait.as_ref() } else { None }
+    if t.running {
+        t.agent_wait.as_ref()
+    } else {
+        None
+    }
 }
 
 pub fn background_idle(t: &Task) -> Option<&BackgroundWork> {
@@ -274,7 +278,10 @@ pub fn is_due(t: &Task, now: i64) -> bool {
 }
 
 /// The tasks in the sidebar's Starred section: by project in the sidebar's order, then by number.
-pub fn starred_tasks<'a>(tasks: impl Iterator<Item = &'a HTask>, project_ids: &[&str]) -> Vec<HTask> {
+pub fn starred_tasks<'a>(
+    tasks: impl Iterator<Item = &'a HTask>,
+    project_ids: &[&str],
+) -> Vec<HTask> {
     let order = |t: &Task| {
         project_ids
             .iter()
@@ -385,7 +392,9 @@ pub fn task_kind(t: &Task) -> Kind {
     } else if t.task_type == Some(TaskType::Scratch) {
         Kind::Scratch
     } else if documents_only(t) {
-        task_labels(t).first().map_or(Kind::Code, |l| label_kind(*l))
+        task_labels(t)
+            .first()
+            .map_or(Kind::Code, |l| label_kind(*l))
     } else {
         Kind::Code
     }
@@ -463,14 +472,23 @@ impl BoardQuery {
                 })
                 .unwrap_or_default()
         };
-        fn parse<T: serde::de::DeserializeOwned>(s: &String) -> Option<T> {
-            serde_json::from_value(serde_json::Value::String(s.clone())).ok()
+        fn parse<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
+            serde_json::from_value(serde_json::Value::String(s.to_owned())).ok()
         }
         BoardQuery {
-            statuses: strings("statuses").iter().filter_map(|s| parse(s)).collect(),
-            kinds: strings("kinds").iter().filter_map(|s| parse(s)).collect(),
+            statuses: strings("statuses")
+                .iter()
+                .filter_map(|s| parse(s.as_str()))
+                .collect(),
+            kinds: strings("kinds")
+                .iter()
+                .filter_map(|s| parse(s.as_str()))
+                .collect(),
             projects: strings("projects"),
-            flags: strings("flags").iter().filter_map(|s| parse(s)).collect(),
+            flags: strings("flags")
+                .iter()
+                .filter_map(|s| parse(s.as_str()))
+                .collect(),
         }
     }
 }
@@ -513,10 +531,16 @@ impl SortKey {
             .map_or(SortKey::Manual, |(k, _, _)| *k)
     }
     pub fn id(self) -> &'static str {
-        SORTS.iter().find(|(k, _, _)| *k == self).map_or("manual", |s| s.1)
+        SORTS
+            .iter()
+            .find(|(k, _, _)| *k == self)
+            .map_or("manual", |s| s.1)
     }
     pub fn label(self) -> &'static str {
-        SORTS.iter().find(|(k, _, _)| *k == self).map_or("", |s| s.2)
+        SORTS
+            .iter()
+            .find(|(k, _, _)| *k == self)
+            .map_or("", |s| s.2)
     }
 }
 
@@ -650,7 +674,11 @@ pub fn snippet(text: &str, words: &[String], width: usize) -> Option<String> {
     Some(format!(
         "{}{line}{}",
         if start > 0 { "…" } else { "" },
-        if start + width < chars.len() { "…" } else { "" }
+        if start + width < chars.len() {
+            "…"
+        } else {
+            ""
+        }
     ))
 }
 
@@ -686,18 +714,9 @@ pub fn drop_position(column: &[(String, f64)], at: usize) -> (f64, Vec<(String, 
 /// Which board: a profile's (its profile on each host, as `<host>:<profile id>`), a project's or a group's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BoardKind {
-    Profile {
-        name: String,
-        ids: HashSet<String>,
-    },
-    Project {
-        host_id: String,
-        project_id: String,
-    },
-    Group {
-        host_id: String,
-        name: String,
-    },
+    Profile { name: String, ids: HashSet<String> },
+    Project { host_id: String, project_id: String },
+    Group { host_id: String, name: String },
 }
 
 impl BoardKind {
@@ -1022,11 +1041,7 @@ pub fn can_add(s: Status) -> bool {
 /// Whether the kanban board draws column `s`, with `count` tasks shown in it, as a strip (`asStrip`).
 pub fn as_strip(s: Status, count: usize, backlog_open: bool) -> bool {
     (s == Status::Backlog && !backlog_open)
-        || (count == 0
-            && matches!(
-                s,
-                Status::Todo | Status::Backlog | Status::NeedsAttention
-            ))
+        || (count == 0 && matches!(s, Status::Todo | Status::Backlog | Status::NeedsAttention))
 }
 
 /// What clicking a strip does (`stripAction`).
@@ -1040,7 +1055,10 @@ pub enum StripAction {
 pub fn strip_action(s: Status, count: usize, can_add_tasks: bool) -> (StripAction, String) {
     let label = status_label(s);
     if count > 0 {
-        (StripAction::OpenBacklog, format!("Show the backlog ({count})"))
+        (
+            StripAction::OpenBacklog,
+            format!("Show the backlog ({count})"),
+        )
     } else if can_add_tasks && can_add(s) {
         (
             StripAction::NewTask,
@@ -1352,7 +1370,11 @@ impl ProjectLists {
             })
             .cloned()
             .collect();
-        let favorites = shown.iter().filter(|p| marks.is_favorite(p)).cloned().collect();
+        let favorites = shown
+            .iter()
+            .filter(|p| marks.is_favorite(p))
+            .cloned()
+            .collect();
         let profile_tasks: Vec<&HTask> = board
             .tasks
             .values()
@@ -1507,7 +1529,8 @@ mod tests {
     }
 
     fn board_with(tasks: Vec<Value>) -> Board {
-        let mut snap: Value = serde_json::from_str::<Value>(crate::DEMO_FIXTURE).unwrap()["snapshot"].clone();
+        let mut snap: Value =
+            serde_json::from_str::<Value>(crate::DEMO_FIXTURE).unwrap()["snapshot"].clone();
         let base = snap["tasks"][1].clone();
         snap["tasks"] = Value::Array(
             tasks
@@ -1545,7 +1568,10 @@ mod tests {
     #[test]
     fn parses_and_prints_times() {
         assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_time("2026-11-29T09:30:16.190Z"), Some(1_795_944_616_190));
+        assert_eq!(
+            parse_time("2026-11-29T09:30:16.190Z"),
+            Some(1_795_944_616_190)
+        );
         assert_eq!(iso_of(1_795_944_616_190), "2026-11-29T09:30:16.190Z");
         assert_eq!(iso_of(951_868_801_500), "2000-03-01T00:00:01.500Z");
         assert_eq!(parse_time("nonsense"), None);
@@ -1559,11 +1585,21 @@ mod tests {
         let board = demo();
         let kind = BoardKind::profile(&board, "Default");
         let now = parse_time("2026-11-29T09:31:00Z").unwrap();
-        let b = BoardTasks::new(&board, &kind, &BoardQuery::default(), SortKey::Manual, now, true);
+        let b = BoardTasks::new(
+            &board,
+            &kind,
+            &BoardQuery::default(),
+            SortKey::Manual,
+            now,
+            true,
+        );
         let keys = |s: Status| b.shown(s).iter().map(|t| t.key.clone()).collect::<Vec<_>>();
         // By position, then by when made: S-1 and DEMO-1 both at 1.
         assert_eq!(keys(Status::Todo), ["DEMO-1", "S-1", "DEMO-2"]);
-        assert_eq!(keys(Status::InReview), ["DEMO-5", "DEMO-9", "DEMO-10", "DEMO-11"]);
+        assert_eq!(
+            keys(Status::InReview),
+            ["DEMO-5", "DEMO-9", "DEMO-10", "DEMO-11"]
+        );
         assert_eq!(keys(Status::Done), ["DEMO-6"]);
         assert_eq!(b.archived.len(), 1);
         assert_eq!(b.total, 12);
@@ -1580,7 +1616,14 @@ mod tests {
         assert_eq!(f.shown(Status::InReview).len(), 1);
         assert_eq!(f.shown_count, 1);
         // Sorted by title.
-        let s = BoardTasks::new(&board, &kind, &BoardQuery::default(), SortKey::Title, now, true);
+        let s = BoardTasks::new(
+            &board,
+            &kind,
+            &BoardQuery::default(),
+            SortKey::Title,
+            now,
+            true,
+        );
         assert_eq!(
             s.shown(Status::InReview)
                 .iter()
@@ -1599,8 +1642,14 @@ mod tests {
         assert_eq!(q.kinds, [Kind::Plan]);
         assert_eq!(q.flags, [Flag::Starred]);
         assert_eq!(q.count(), 4);
-        assert_eq!(serde_json::to_string(&BoardQuery { statuses: vec![Status::InReview], ..Default::default() }).unwrap(),
-            r#"{"statuses":["in_review"],"kinds":[],"projects":[],"flags":[]}"#);
+        assert_eq!(
+            serde_json::to_string(&BoardQuery {
+                statuses: vec![Status::InReview],
+                ..Default::default()
+            })
+            .unwrap(),
+            r#"{"statuses":["in_review"],"kinds":[],"projects":[],"flags":[]}"#
+        );
         assert_eq!(BoardQuery::parse("garbage"), BoardQuery::default());
         assert_eq!(toggled(&[1, 2], 2), [1]);
         assert_eq!(toggled(&[1], 2), [1, 2]);
@@ -1628,15 +1677,19 @@ mod tests {
         let words = search_words("Log in");
         assert_eq!(
             highlighted("Login form", &words),
-            [("Log".to_string(), true), ("in".into(), true), (" form".into(), false)]
-                .into_iter()
-                .fold(vec![], |mut acc: Vec<(String, bool)>, (s, m)| {
-                    match acc.last_mut() {
-                        Some((t, was)) if *was == m => t.push_str(&s),
-                        _ => acc.push((s, m)),
-                    }
-                    acc
-                })
+            [
+                ("Log".to_string(), true),
+                ("in".into(), true),
+                (" form".into(), false)
+            ]
+            .into_iter()
+            .fold(vec![], |mut acc: Vec<(String, bool)>, (s, m)| {
+                match acc.last_mut() {
+                    Some((t, was)) if *was == m => t.push_str(&s),
+                    _ => acc.push((s, m)),
+                }
+                acc
+            })
         );
         let long = format!("{}needle and more", "x ".repeat(40));
         let s = snippet(&long, &search_words("needle"), 90).unwrap();
@@ -1669,9 +1722,15 @@ mod tests {
         assert!(!as_strip(Status::Backlog, 3, true));
         assert!(as_strip(Status::NeedsAttention, 0, true));
         assert!(!as_strip(Status::InReview, 0, true));
-        assert_eq!(strip_action(Status::Backlog, 2, true).0, StripAction::OpenBacklog);
+        assert_eq!(
+            strip_action(Status::Backlog, 2, true).0,
+            StripAction::OpenBacklog
+        );
         assert_eq!(strip_action(Status::Todo, 0, true).0, StripAction::NewTask);
-        assert_eq!(strip_action(Status::NeedsAttention, 0, true).0, StripAction::Nothing);
+        assert_eq!(
+            strip_action(Status::NeedsAttention, 0, true).0,
+            StripAction::Nothing
+        );
     }
 
     #[test]
@@ -1679,7 +1738,14 @@ mod tests {
         let board = demo();
         let stats = SidebarStats::new(&board);
         let demo_project = &board.projects[0];
-        assert_eq!(stats.of(&demo_project.id), Stats { attention: 1, running: 0, ready: 4 });
+        assert_eq!(
+            stats.of(&demo_project.id),
+            Stats {
+                attention: 1,
+                running: 0,
+                ready: 4
+            }
+        );
         let by = &stats.by_profile["Default"];
         assert_eq!(by[&Status::InReview], 4);
         let lists = ProjectLists::new(&board, Some("Default"), &Marks::default());
@@ -1707,24 +1773,53 @@ mod tests {
                 item: std::sync::Arc::new(p),
             }
         };
-        let entries = sidebar_entries(&[mk("b", None), mk("x", Some("Apps")), mk("a", None), mk("y", Some("Apps"))]);
+        let entries = sidebar_entries(&[
+            mk("b", None),
+            mk("x", Some("Apps")),
+            mk("a", None),
+            mk("y", Some("Apps")),
+        ]);
         let names: Vec<&str> = entries.iter().map(Entry::name).collect();
         assert_eq!(names, ["a", "Apps", "b"]);
-        let Entry::Group { projects, .. } = &entries[1] else { panic!() };
+        let Entry::Group { projects, .. } = &entries[1] else {
+            panic!()
+        };
         assert_eq!(projects.len(), 2);
-        let hidden: HashSet<String> = [hidden_key(&mk("x", Some("Apps"))), hidden_key(&mk("y", Some("Apps")))].into();
+        let hidden: HashSet<String> = [
+            hidden_key(&mk("x", Some("Apps"))),
+            hidden_key(&mk("y", Some("Apps"))),
+        ]
+        .into();
         let kept = visible_entries(entries, &hidden, &HashSet::new(), &HashSet::new());
         assert_eq!(kept.len(), 2);
     }
 
     #[test]
     fn the_lasso_takes_what_it_goes_round_or_over() {
-        let r = Rect { left: 10., top: 10., right: 20., bottom: 20. };
-        let round = [Pt { x: 0., y: 0. }, Pt { x: 30., y: 0. }, Pt { x: 30., y: 30. }, Pt { x: 0., y: 30. }];
+        let r = Rect {
+            left: 10.,
+            top: 10.,
+            right: 20.,
+            bottom: 20.,
+        };
+        let round = [
+            Pt { x: 0., y: 0. },
+            Pt { x: 30., y: 0. },
+            Pt { x: 30., y: 30. },
+            Pt { x: 0., y: 30. },
+        ];
         assert!(polygon_hits_rect(&round, r));
-        let over = [Pt { x: 0., y: 15. }, Pt { x: 30., y: 15. }, Pt { x: 30., y: 16. }];
+        let over = [
+            Pt { x: 0., y: 15. },
+            Pt { x: 30., y: 15. },
+            Pt { x: 30., y: 16. },
+        ];
         assert!(polygon_hits_rect(&over, r));
-        let away = [Pt { x: 40., y: 40. }, Pt { x: 50., y: 40. }, Pt { x: 50., y: 50. }];
+        let away = [
+            Pt { x: 40., y: 40. },
+            Pt { x: 50., y: 40. },
+            Pt { x: 50., y: 50. },
+        ];
         assert!(!polygon_hits_rect(&away, r));
         assert_eq!(reach(&[Pt { x: 0., y: 0. }, Pt { x: 3., y: 4. }]), 5.);
     }
