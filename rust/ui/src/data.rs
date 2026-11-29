@@ -215,7 +215,10 @@ pub struct Plugin {
 pub fn parse_time(iso: &str) -> Option<i64> {
     let b = iso.as_bytes();
     let num = |from: usize, len: usize| -> Option<i64> {
-        std::str::from_utf8(b.get(from..from + len)?).ok()?.parse().ok()
+        std::str::from_utf8(b.get(from..from + len)?)
+            .ok()?
+            .parse()
+            .ok()
     };
     let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
     let (h, mi, s) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
@@ -265,7 +268,10 @@ mod tests {
     #[test]
     fn parses_the_servers_times() {
         assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_time("2026-11-29T09:30:16.190Z"), Some(1_795_944_616_190));
+        assert_eq!(
+            parse_time("2026-11-29T09:30:16.190Z"),
+            Some(1_795_944_616_190)
+        );
         assert_eq!(parse_time("2000-03-01T00:00:01.5Z"), Some(951_868_801_500));
         assert_eq!(parse_time("nonsense"), None);
     }

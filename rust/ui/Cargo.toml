@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "huntaway-ui"
 path = "src/main.rs"
 
+[features]
+# `huntaway-ui --screenshot <png>`: draws the board offscreen with GPUI's headless renderer and saves it, without
+# opening a window (GPUI's test platform with the real text system, and wgpu with no surface).
+screenshot = ["gpui/test-support", "gpui_wgpu/test-support", "dep:image"]
+
 [dependencies]
 anyhow = "1"
 log = "0.4"
@@ -25,3 +30,5 @@ web-time = "1"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = ["wayland", "x11"] }
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }

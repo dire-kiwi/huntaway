@@ -37,7 +37,12 @@ fn params() -> Vec<(String, String)> {
 pub fn start() {
     gpui_platform::web_init();
     let params = params();
-    let param = |name: &str| params.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    let param = |name: &str| {
+        params
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    };
     let backend = match param("backend").as_deref() {
         Some("webgpu") => gpui_platform::WebBackendPreference::WebGpu,
         Some("webgl") => gpui_platform::WebBackendPreference::WebGl,
@@ -45,7 +50,8 @@ pub fn start() {
     };
     let now_ms = param("now").and_then(|n| n.parse().ok());
     let server = param("server").map(|url| (url, param("token").unwrap_or_default()));
-    let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE).expect("the demo fixture parses");
+    let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
+        .expect("the demo fixture parses");
 
     gpui_platform::application_with_web_backend(backend)
         .with_assets(huntaway_ui::Assets)
@@ -65,7 +71,10 @@ pub fn start() {
 
 /// `<body data-drawn="1">` once the board has drawn its data, for scripts/ui-compare.mjs to wait on.
 fn mark_drawn() {
-    if let Some(body) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body()) {
+    if let Some(body) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.body())
+    {
         let _ = body.set_attribute("data-drawn", "1");
     }
 }

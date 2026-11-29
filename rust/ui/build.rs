@@ -13,10 +13,17 @@ fn main() {
     for rel in files {
         let abs = root.join(&rel);
         println!("cargo:rerun-if-changed={}", abs.display());
-        out += &format!("    ({rel:?}, include_bytes!({:?}) as &[u8]),\n", abs.display().to_string());
+        out += &format!(
+            "    ({rel:?}, include_bytes!({:?}) as &[u8]),\n",
+            abs.display().to_string()
+        );
     }
     out += "]\n";
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("assets.rs"), out).unwrap();
+    fs::write(
+        Path::new(&env::var("OUT_DIR").unwrap()).join("assets.rs"),
+        out,
+    )
+    .unwrap();
 }
 
 fn collect(root: &Path, dir: &Path, files: &mut Vec<String>) {
@@ -24,8 +31,15 @@ fn collect(root: &Path, dir: &Path, files: &mut Vec<String>) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             collect(root, &path, files);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("svg" | "ttf")) {
-            let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("svg" | "ttf")
+        ) {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             files.push(rel);
         }
     }

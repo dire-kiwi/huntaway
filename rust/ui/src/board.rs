@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Svg, Window,
-    div, img, prelude::*, px, svg,
+    AnyElement, Context, Div, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString,
+    Styled, Svg, Window, div, img, prelude::*, px, svg,
 };
 
 use crate::data::{Fixture, Project, Status, Task, time_ago};
@@ -26,7 +26,12 @@ pub struct BoardView {
 
 impl BoardView {
     pub fn new(fixture: Option<Fixture>, now_ms: Option<i64>) -> Self {
-        Self { fixture, error: None, on_drawn: None, now_ms }
+        Self {
+            fixture,
+            error: None,
+            on_drawn: None,
+            now_ms,
+        }
     }
 
     pub fn on_drawn(&mut self, f: impl FnOnce() + 'static) {
@@ -74,7 +79,11 @@ fn icon(name: &str, size: f32, color: impl Into<Hsla>) -> Svg {
 }
 
 fn status_icon(status: Status, size: u32) -> Svg {
-    icon(&format!("status-{}-{size}", status.id()), size as f32, theme::status(status))
+    icon(
+        &format!("status-{}-{size}", status.id()),
+        size as f32,
+        theme::status(status),
+    )
 }
 
 /// A row of the sidebar's navigation (sidebar/NavItem.tsx).
@@ -98,7 +107,9 @@ fn nav_item(
         .line_height(px(19.5))
         .text_color(if active { theme::fg() } else { theme::muted() })
         .when(active, |d| d.bg(theme::raised()))
-        .when(!active, |d| d.hover(|s| s.bg(white(0.04)).text_color(theme::fg())))
+        .when(!active, |d| {
+            d.hover(|s| s.bg(white(0.04)).text_color(theme::fg()))
+        })
         .child(div().flex_none().flex().child(icon))
         .child(div().flex_1().min_w_0().truncate().child(label.into()))
         .children(right)
@@ -118,15 +129,26 @@ fn profile_avatar(name: &str) -> Div {
         .text_size(px(10.))
         .line_height(px(15.))
         .font_weight(FontWeight::BOLD)
-        .child(name.chars().next().unwrap_or('?').to_uppercase().to_string())
+        .child(
+            name.chars()
+                .next()
+                .unwrap_or('?')
+                .to_uppercase()
+                .to_string(),
+        )
 }
 
 /// How many tasks are in progress, need attention, are in review or merging, as coloured segments (ui/status.tsx).
 fn status_bar(counts: &HashMap<Status, usize>) -> Option<AnyElement> {
-    let shown: Vec<_> = [Status::InProgress, Status::NeedsAttention, Status::InReview, Status::ReadyForMerge]
-        .into_iter()
-        .filter_map(|s| counts.get(&s).filter(|n| **n > 0).map(|n| (s, *n)))
-        .collect();
+    let shown: Vec<_> = [
+        Status::InProgress,
+        Status::NeedsAttention,
+        Status::InReview,
+        Status::ReadyForMerge,
+    ]
+    .into_iter()
+    .filter_map(|s| counts.get(&s).filter(|n| **n > 0).map(|n| (s, *n)))
+    .collect();
     if shown.is_empty() {
         return None;
     }
@@ -191,9 +213,16 @@ impl<'a> Columns<'a> {
             }
         }
         for list in by_status.values_mut() {
-            list.sort_by(|a, b| a.position.total_cmp(&b.position).then_with(|| a.created_at.cmp(&b.created_at)));
+            list.sort_by(|a, b| {
+                a.position
+                    .total_cmp(&b.position)
+                    .then_with(|| a.created_at.cmp(&b.created_at))
+            });
         }
-        Self { by_status, archived }
+        Self {
+            by_status,
+            archived,
+        }
     }
 
     fn count(&self, s: Status) -> usize {
@@ -219,8 +248,16 @@ impl Render for BoardView {
                 .bg(theme::bg())
                 .font_family(theme::SANS)
                 .text_size(px(13.))
-                .text_color(if self.error.is_some() { theme::amber_300() } else { theme::muted() })
-                .child(self.error.clone().unwrap_or_else(|| "Loading the board…".into()));
+                .text_color(if self.error.is_some() {
+                    theme::amber_300()
+                } else {
+                    theme::muted()
+                })
+                .child(
+                    self.error
+                        .clone()
+                        .unwrap_or_else(|| "Loading the board…".into()),
+                );
         };
         if let Some(drawn) = self.on_drawn.take() {
             drawn();
@@ -228,7 +265,8 @@ impl Render for BoardView {
         let snap = &fixture.snapshot;
         let profile = snap.profiles.first();
         let profile_id = profile.map(|p| p.id.as_str());
-        let projects: HashMap<&str, &Project> = snap.projects.iter().map(|p| (p.id.as_str(), p)).collect();
+        let projects: HashMap<&str, &Project> =
+            snap.projects.iter().map(|p| (p.id.as_str(), p)).collect();
         let tasks: Vec<&Task> = snap
             .tasks
             .iter()
@@ -251,7 +289,11 @@ impl Render for BoardView {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(header(profile.map_or("", |p| p.name.as_str()), snap.projects.len(), &columns))
+                    .child(header(
+                        profile.map_or("", |p| p.name.as_str()),
+                        snap.projects.len(),
+                        &columns,
+                    ))
                     .child(tabs(columns.total()))
                     .child(kanban(&columns, &projects, fixture, now)),
             )
@@ -260,155 +302,203 @@ impl Render for BoardView {
 
 /// The sidebar (layout/Sidebar.tsx): the profile's assistant, the profiles, the plugins' pages and the projects.
 fn sidebar(fixture: &Fixture, tasks: &[&Task]) -> impl IntoElement {
-        let snap = &fixture.snapshot;
-        let profile = snap.profiles.first();
-        let mut by_profile: HashMap<Status, usize> = HashMap::new();
-        for t in tasks {
-            *by_profile.entry(t.status).or_default() += 1;
-        }
-        let plugins = fixture.plugins.iter().filter(|p| p.nav.is_some() && p.error.is_none());
-        let projects = snap
-            .projects
-            .iter()
-            .filter(|p| p.archived_at.is_none() && Some(&p.profile_id) == profile.map(|p| &p.id));
+    let snap = &fixture.snapshot;
+    let profile = snap.profiles.first();
+    let mut by_profile: HashMap<Status, usize> = HashMap::new();
+    for t in tasks {
+        *by_profile.entry(t.status).or_default() += 1;
+    }
+    let plugins = fixture
+        .plugins
+        .iter()
+        .filter(|p| p.nav.is_some() && p.error.is_none());
+    let projects = snap
+        .projects
+        .iter()
+        .filter(|p| p.archived_at.is_none() && Some(&p.profile_id) == profile.map(|p| &p.id));
 
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(px(240.))
-            .h_full()
-            .border_r_1()
-            .border_color(theme::line())
-            .bg(theme::panel())
-            // The name and the connection's dot.
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(48.))
-                    .px(px(16.))
-                    .gap(px(8.))
-                    .child(img("logo.svg").size(px(20.)).flex_none())
-                    .child(text(13.5, 20.25).semibold().child("Huntaway"))
-                    .child(div().ml_auto().size(px(6.)).rounded_full().bg(theme::emerald_400())),
-            )
-            // The profile's assistant.
-            .child(div().px(px(8.)).pb(px(12.)).child(nav_item(
-                "assistant",
-                icon("bot", 15., theme::muted()),
-                "Assistant",
-                false,
-                None,
-            )))
-            // The profiles, Analytics and the Guide.
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .px(px(8.))
-                    .children(profile.map(|p| {
-                        nav_item(
-                            "profile",
-                            profile_avatar(&p.name),
-                            p.name.clone(),
-                            true,
-                            status_bar(&by_profile),
-                        )
-                    }))
-                    .child(nav_item("analytics", icon("chart-column", 15., theme::muted()), "Analytics", false, None))
-                    .child(nav_item("guide", icon("circle-question-mark", 15., theme::muted()), "Guide", false, None)),
-            )
-            .child(
-                div()
-                    .id("sidebar-scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .mt(px(16.))
-                    .px(px(8.))
-                    // The plugins' pages.
-                    .child(div().flex().flex_col().gap(px(2.)).pb(px(14.)).children(plugins.map(|p| {
-                        nav_item(
-                            SharedString::from(format!("plugin-{}", p.id)),
-                            icon("blocks", 15., theme::muted()),
-                            p.nav.as_ref().map_or(p.name.clone(), |n| n.title.clone()),
-                            false,
-                            None,
-                        )
-                    })))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .px(px(8.))
-                            .pb(px(4.))
-                            .child(
-                                text(11., 16.5)
-                                    .semibold()
-                                    .text_color(theme::faint())
-                                    .child("PROJECTS"),
-                            )
-                            .child(
-                                div()
-                                    .ml_auto()
-                                    .size(px(24.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(icon("plus", 14., theme::muted())),
-                            ),
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(px(240.))
+        .h_full()
+        .border_r_1()
+        .border_color(theme::line())
+        .bg(theme::panel())
+        // The name and the connection's dot.
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .h(px(48.))
+                .px(px(16.))
+                .gap(px(8.))
+                .child(img("logo.svg").size(px(20.)).flex_none())
+                .child(text(13.5, 20.25).semibold().child("Huntaway"))
+                .child(
+                    div()
+                        .ml_auto()
+                        .size(px(6.))
+                        .rounded_full()
+                        .bg(theme::emerald_400()),
+                ),
+        )
+        // The profile's assistant.
+        .child(div().px(px(8.)).pb(px(12.)).child(nav_item(
+            "assistant",
+            icon("bot", 15., theme::muted()),
+            "Assistant",
+            false,
+            None,
+        )))
+        // The profiles, Analytics and the Guide.
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .px(px(8.))
+                .children(profile.map(|p| {
+                    nav_item(
+                        "profile",
+                        profile_avatar(&p.name),
+                        p.name.clone(),
+                        true,
+                        status_bar(&by_profile),
                     )
-                    .child(div().flex().flex_col().gap(px(2.)).mt(px(2.)).children(projects.map(|p| {
-                        let mine = tasks.iter().filter(|t| t.project_id.as_deref() == Some(&p.id));
-                        let ready = mine.clone().filter(|t| t.ready_to_check()).count();
-                        let attention = mine.filter(|t| t.status == Status::NeedsAttention).count();
-                        let right = div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .when(ready > 0, |d| {
-                                d.child(badge(ready, alpha(theme::status(Status::InReview), 0.2), theme::violet_300()))
-                            })
-                            .when(attention > 0, |d| {
-                                d.child(badge(
-                                    attention,
-                                    alpha(theme::status(Status::NeedsAttention), 0.2),
-                                    theme::amber_300(),
-                                ))
-                            });
-                        nav_item(
-                            SharedString::from(format!("project-{}", p.id)),
+                }))
+                .child(nav_item(
+                    "analytics",
+                    icon("chart-column", 15., theme::muted()),
+                    "Analytics",
+                    false,
+                    None,
+                ))
+                .child(nav_item(
+                    "guide",
+                    icon("circle-question-mark", 15., theme::muted()),
+                    "Guide",
+                    false,
+                    None,
+                )),
+        )
+        .child(
+            div()
+                .id("sidebar-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .mt(px(16.))
+                .px(px(8.))
+                // The plugins' pages.
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .pb(px(14.))
+                        .children(plugins.map(|p| {
+                            nav_item(
+                                SharedString::from(format!("plugin-{}", p.id)),
+                                icon("blocks", 15., theme::muted()),
+                                p.nav.as_ref().map_or(p.name.clone(), |n| n.title.clone()),
+                                false,
+                                None,
+                            )
+                        })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .px(px(8.))
+                        .pb(px(4.))
+                        .child(
+                            text(11., 16.5)
+                                .semibold()
+                                .text_color(theme::faint())
+                                .child("PROJECTS"),
+                        )
+                        .child(
                             div()
+                                .ml_auto()
+                                .size(px(24.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .h(px(18.))
-                                .w(px(28.))
-                                .rounded(px(4.))
-                                .bg(white(0.06))
-                                .font_family(theme::MONO)
-                                .text_size(px(9.5))
-                                .line_height(px(14.25))
-                                .semibold()
-                                .text_color(theme::muted())
-                                .child(p.key.chars().take(3).collect::<String>()),
-                            p.name.clone(),
-                            false,
-                            Some(right.into_any_element()),
-                        )
-                    }))),
-            )
-            .child(
-                div()
-                    .border_t_1()
-                    .border_color(theme::line())
-                    .p(px(8.))
-                    .child(nav_item("settings", icon("settings", 15., theme::muted()), "Settings", false, None)),
-            )
+                                .child(icon("plus", 14., theme::muted())),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .mt(px(2.))
+                        .children(projects.map(|p| {
+                            let mine = tasks
+                                .iter()
+                                .filter(|t| t.project_id.as_deref() == Some(&p.id));
+                            let ready = mine.clone().filter(|t| t.ready_to_check()).count();
+                            let attention =
+                                mine.filter(|t| t.status == Status::NeedsAttention).count();
+                            let right = div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .when(ready > 0, |d| {
+                                    d.child(badge(
+                                        ready,
+                                        alpha(theme::status(Status::InReview), 0.2),
+                                        theme::violet_300(),
+                                    ))
+                                })
+                                .when(attention > 0, |d| {
+                                    d.child(badge(
+                                        attention,
+                                        alpha(theme::status(Status::NeedsAttention), 0.2),
+                                        theme::amber_300(),
+                                    ))
+                                });
+                            nav_item(
+                                SharedString::from(format!("project-{}", p.id)),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .h(px(18.))
+                                    .w(px(28.))
+                                    .rounded(px(4.))
+                                    .bg(white(0.06))
+                                    .font_family(theme::MONO)
+                                    .text_size(px(9.5))
+                                    .line_height(px(14.25))
+                                    .semibold()
+                                    .text_color(theme::muted())
+                                    .child(p.key.chars().take(3).collect::<String>()),
+                                p.name.clone(),
+                                false,
+                                Some(right.into_any_element()),
+                            )
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .border_t_1()
+                .border_color(theme::line())
+                .p(px(8.))
+                .child(nav_item(
+                    "settings",
+                    icon("settings", 15., theme::muted()),
+                    "Settings",
+                    false,
+                    None,
+                )),
+        )
 }
 
 /// An outlined button in the board's header (a `Button` with an icon, board/BoardControls.tsx).
@@ -461,10 +551,16 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(header_button(icon("bell", 13., theme::muted()), None, Some(0)))
-                .child(
-                    header_button(status_icon(Status::ReadyForMerge, 13), Some("Ready for merge"), Some(merging)),
-                )
+                .child(header_button(
+                    icon("bell", 13., theme::muted()),
+                    None,
+                    Some(0),
+                ))
+                .child(header_button(
+                    status_icon(Status::ReadyForMerge, 13),
+                    Some("Ready for merge"),
+                    Some(merging),
+                ))
                 .child(
                     div()
                         .relative()
@@ -479,11 +575,23 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
                         .bg(theme::panel())
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child(div().absolute().left(px(7.)).top(px(7.5)).child(icon("search", 13., theme::faint())))
+                        .child(div().absolute().left(px(7.)).top(px(7.5)).child(icon(
+                            "search",
+                            13.,
+                            theme::faint(),
+                        )))
                         .child("Search tasks"),
                 )
-                .child(header_button(icon("list-filter", 13., theme::muted()), Some("Filter"), None))
-                .child(header_button(icon("arrow-up-down", 13., theme::muted()), Some("Sort"), None))
+                .child(header_button(
+                    icon("list-filter", 13., theme::muted()),
+                    Some("Filter"),
+                    None,
+                ))
+                .child(header_button(
+                    icon("arrow-up-down", 13., theme::muted()),
+                    Some("Sort"),
+                    None,
+                ))
                 .child(view_toggle())
                 .child(
                     div()
@@ -506,7 +614,14 @@ fn header(name: &str, projects: usize, columns: &Columns) -> impl IntoElement {
 
 /// Board, list, inbox and graph (taskBoard/ViewToggle.tsx), with Board picked.
 fn view_toggle() -> impl IntoElement {
-    let other = |name: &str| div().flex().items_center().h(px(24.)).px(px(6.)).child(icon(name, 13., theme::muted()));
+    let other = |name: &str| {
+        div()
+            .flex()
+            .items_center()
+            .h(px(24.))
+            .px(px(6.))
+            .child(icon(name, 13., theme::muted()))
+    };
     div()
         .flex()
         .items_center()
@@ -554,9 +669,20 @@ fn tabs(total: usize) -> impl IntoElement {
                 .border_b_2()
                 .border_color(theme::accent())
                 .child(text(12.5, 18.75).child("All"))
-                .child(text(11., 16.5).text_color(theme::faint()).child(total.to_string())),
+                .child(
+                    text(11., 16.5)
+                        .text_color(theme::faint())
+                        .child(total.to_string()),
+                ),
         )
-        .child(div().h(px(32.)).px(px(7.)).flex().items_center().child(icon("plus", 14., theme::faint())))
+        .child(
+            div()
+                .h(px(32.))
+                .px(px(7.))
+                .flex()
+                .items_center()
+                .child(icon("plus", 14., theme::faint())),
+        )
         .child(
             div()
                 .ml_auto()
@@ -587,7 +713,12 @@ fn column_frame(id: Status) -> gpui::Stateful<Div> {
 
 /// The columns (taskBoard/Columns.tsx's Kanban): a strip for the backlog, which starts closed, then a column for each
 /// status but Ready for merge.
-fn kanban(columns: &Columns, projects: &HashMap<&str, &Project>, fixture: &Fixture, now: i64) -> impl IntoElement {
+fn kanban(
+    columns: &Columns,
+    projects: &HashMap<&str, &Project>,
+    fixture: &Fixture,
+    now: i64,
+) -> impl IntoElement {
     div()
         .id("kanban")
         .flex_1()
@@ -621,7 +752,11 @@ fn backlog_strip(count: usize) -> impl IntoElement {
             .text_color(theme::muted())
             .child(icon("chevron-right", 14., theme::faint()))
             .child(status_icon(Status::Backlog, 14))
-            .child(text(12., 18.).text_color(theme::faint()).child(count.to_string()))
+            .child(
+                text(12., 18.)
+                    .text_color(theme::faint())
+                    .child(count.to_string()),
+            )
             .child(vertical_text("Backlog")),
     )
 }
@@ -638,7 +773,13 @@ fn vertical_text(word: &str) -> impl IntoElement {
         .text_color(theme::muted())
 }
 
-fn column(s: Status, columns: &Columns, projects: &HashMap<&str, &Project>, fixture: &Fixture, now: i64) -> impl IntoElement {
+fn column(
+    s: Status,
+    columns: &Columns,
+    projects: &HashMap<&str, &Project>,
+    fixture: &Fixture,
+    now: i64,
+) -> impl IntoElement {
     let tasks = columns.by_status.get(&s).cloned().unwrap_or_default();
     let can_add = matches!(s, Status::Todo);
     column_frame(s)
@@ -655,7 +796,11 @@ fn column(s: Status, columns: &Columns, projects: &HashMap<&str, &Project>, fixt
                 .pb(px(7.))
                 .child(status_icon(s, 14))
                 .child(text(12.5, 18.75).child(s.label()))
-                .child(text(12., 18.).text_color(theme::faint()).child(columns.count(s).to_string()))
+                .child(
+                    text(12., 18.)
+                        .text_color(theme::faint())
+                        .child(columns.count(s).to_string()),
+                )
                 .when(can_add, |d| {
                     d.child(
                         div()
@@ -681,7 +826,10 @@ fn column(s: Status, columns: &Columns, projects: &HashMap<&str, &Project>, fixt
                 .pt(px(1.))
                 .pb(px(12.))
                 .children(tasks.into_iter().map(|t| {
-                    let project = t.project_id.as_deref().and_then(|id| projects.get(id).copied());
+                    let project = t
+                        .project_id
+                        .as_deref()
+                        .and_then(|id| projects.get(id).copied());
                     card(t, project, fixture, now)
                 }))
                 .when(s == Status::Done && !columns.archived.is_empty(), |d| {
@@ -716,7 +864,10 @@ fn type_badges(task: &Task) -> Vec<AnyElement> {
             _ => "clipboard-list",
         });
     }
-    icons.into_iter().map(|i| icon(i, 12., theme::accent()).into_any_element()).collect()
+    icons
+        .into_iter()
+        .map(|i| icon(i, 12., theme::accent()).into_any_element())
+        .collect()
 }
 
 /// A task's card (board/TaskCard.tsx).
@@ -738,7 +889,11 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
     // The state at the right of the top line, with the time (ui/status.tsx's CardState).
     let (state_icon, state_color): (Option<Svg>, Hsla) = match task.status {
         Status::NeedsAttention => (
-            Some(icon("circle-alert", 11., theme::status(Status::NeedsAttention))),
+            Some(icon(
+                "circle-alert",
+                11.,
+                theme::status(Status::NeedsAttention),
+            )),
             theme::status(Status::NeedsAttention).into(),
         ),
         Status::Done if task.resolution.as_deref() == Some("done") => (
@@ -748,7 +903,9 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
         _ => (None, theme::faint().into()),
     };
     let when = match (&task.run_started_at, task.running) {
-        (Some(since), true) => crate::data::duration(now - crate::data::parse_time(since).unwrap_or(now)),
+        (Some(since), true) => {
+            crate::data::duration(now - crate::data::parse_time(since).unwrap_or(now))
+        }
         _ => time_ago(&task.last_activity_at, now),
     };
 
@@ -783,7 +940,15 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
                         .child(agent_mark)
                         .child(format!("{}-{}", task.key_prefix(project), task.number)),
                 )
-                .child(div().flex().min_w_0().items_center().gap(px(8.)).overflow_hidden().children(type_badges(task)))
+                .child(
+                    div()
+                        .flex()
+                        .min_w_0()
+                        .items_center()
+                        .gap(px(8.))
+                        .overflow_hidden()
+                        .children(type_badges(task)),
+                )
                 .child(
                     div()
                         .ml_auto()
@@ -798,15 +963,20 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
         )
         .child(
             text(13., 17.875)
-                .text_color(if task.status == Status::Done && task.resolution.as_deref() == Some("wont_fix") {
-                    theme::muted()
-                } else {
-                    theme::fg()
-                })
+                .text_color(
+                    if task.status == Status::Done && task.resolution.as_deref() == Some("wont_fix")
+                    {
+                        theme::muted()
+                    } else {
+                        theme::fg()
+                    },
+                )
                 .child(task.title.clone()),
         )
         .when_some(
-            task.attention_reason.as_ref().filter(|_| task.status == Status::NeedsAttention),
+            task.attention_reason
+                .as_ref()
+                .filter(|_| task.status == Status::NeedsAttention),
             |d, reason| {
                 d.child(
                     div()
@@ -822,7 +992,9 @@ fn card(task: &Task, project: Option<&Project>, fixture: &Fixture, now: i64) -> 
                 )
             },
         )
-        .when_some(task.todos.as_ref().filter(|t| !t.is_empty()), |d, todos| d.child(card_todos(todos)))
+        .when_some(task.todos.as_ref().filter(|t| !t.is_empty()), |d, todos| {
+            d.child(card_todos(todos))
+        })
 }
 
 fn rgb_line_strong() -> gpui::Rgba {
@@ -862,7 +1034,10 @@ fn card_todos(todos: &[crate::data::Todo]) -> impl IntoElement {
                 div()
                     .h(px(stacked_row(CARD_TODOS, 16.5, 2.)))
                     .text_color(theme::faint())
-                    .child(format!("({more} more item{})", if more == 1 { "" } else { "s" })),
+                    .child(format!(
+                        "({more} more item{})",
+                        if more == 1 { "" } else { "s" }
+                    )),
             )
         })
 }

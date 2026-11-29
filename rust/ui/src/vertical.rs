@@ -49,7 +49,9 @@ pub fn svg(asset_path: &str) -> Option<String> {
         y0: 0.,
     };
     for c in word.chars() {
-        let Some(glyph) = face.glyph_index(c) else { continue };
+        let Some(glyph) = face.glyph_index(c) else {
+            continue;
+        };
         face.outline_glyph(glyph, &mut pen);
         pen.y0 += f32::from(face.glyph_hor_advance(glyph).unwrap_or(0)) * scale;
     }

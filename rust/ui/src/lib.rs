@@ -4,7 +4,10 @@
 
 use std::borrow::Cow;
 
-use gpui::{App, AppContext, AssetSource, Bounds, Entity, SharedString, WindowBounds, WindowOptions, px, size};
+use gpui::{
+    App, AppContext, AssetSource, Bounds, Entity, SharedString, WindowBounds, WindowOptions, px,
+    size,
+};
 
 pub mod board;
 pub mod data;
@@ -20,7 +23,10 @@ pub const DEMO_FIXTURE: &str = include_str!("../fixtures/demo-board.json");
 static ASSETS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 fn asset(path: &str) -> Option<&'static [u8]> {
-    ASSETS.iter().find(|(p, _)| *p == path).map(|(_, bytes)| *bytes)
+    ASSETS
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, bytes)| *bytes)
 }
 
 /// GPUI's asset source: the icons, the logo and the fonts in assets/, and words turned to run down the page (vertical.rs).
@@ -57,7 +63,11 @@ pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
 /// Opens the board's window (on the web, the page's canvas) showing `fixture` (`None`: loading, until
 /// [`BoardView::set_fixture`]). `now_ms` fixes the time the relative
 /// times count from, for comparing screenshots; `None` is the clock's.
-pub fn open_board_window(cx: &mut App, fixture: Option<data::Fixture>, now_ms: Option<i64>) -> Entity<BoardView> {
+pub fn open_board_window(
+    cx: &mut App,
+    fixture: Option<data::Fixture>,
+    now_ms: Option<i64>,
+) -> Entity<BoardView> {
     if let Err(e) = load_fonts(cx) {
         log::error!("failed to load the fonts: {e:#}");
     }
@@ -72,6 +82,7 @@ pub fn open_board_window(cx: &mut App, fixture: Option<data::Fixture>, now_ms: O
         )
         .expect("failed to open the board's window");
     cx.activate(true);
-    window.update(cx, |_, _, cx| cx.entity()).expect("the window was just opened")
+    window
+        .update(cx, |_, _, cx| cx.entity())
+        .expect("the window was just opened")
 }
-
