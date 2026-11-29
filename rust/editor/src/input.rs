@@ -7,11 +7,11 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, BoxShadow, ClickEvent, ClipboardItem, Context, CursorStyle, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollEvent, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Task, UTF16Selection, Window, actions, anchored, deferred,
-    div, point, prelude::FluentBuilder, px, svg,
+    App, Bounds, BoxShadow, ClickEvent, ClipboardItem, Context, CursorStyle, EventEmitter,
+    FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollEvent, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Task, UTF16Selection, Window, actions,
+    anchored, deferred, div, point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::buffer::{Buffer, Selection};
@@ -216,6 +216,8 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
+    /// Its accessible name, where no label names it (`aria-label`).
+    label: Option<SharedString>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -229,6 +231,8 @@ pub struct TextInput {
     /// The start of the completion Escape closed, which stays closed until the text changes.
     closed_at: Option<usize>,
     pub(crate) layout: Option<Layout>,
+    /// Runs of the text drawn marked (the new task dialog's tokens).
+    marks: Vec<Mark>,
     pub(crate) scroll: Point<Pixels>,
     autoscroll: bool,
     /// The x Up and Down keep to, from where they started.
@@ -239,6 +243,18 @@ pub struct TextInput {
     /// Whether it had the keyboard when last told or drawn.
     was_focused: bool,
     _subscriptions: Vec<gpui::Subscription>,
+}
+
+/// A run of a field's text drawn marked: its own colour, on a background with a ring round it (`rounded-[3px]
+/// bg-accent/20 text-[#c8c8ff] ring-1 ring-accent/30`). `class` is the React span's, for the page's mirror.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    /// Byte offsets in the text.
+    pub range: Range<usize>,
+    pub text: Option<Hsla>,
+    pub background: Option<Hsla>,
+    pub ring: Option<Hsla>,
+    pub class: SharedString,
 }
 
 /// A multi-line [`TextInput`]: Enter breaks the line, the text wraps, and the box grows with it from
@@ -301,6 +317,8 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
+            label: None,
+            marks: Vec::new(),
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -333,6 +351,12 @@ impl TextInput {
         self.placeholder = placeholder.into();
         self
     }
+    /// Names the field for the page's accessibility mirror (`aria-label`), as the React field's is.
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
         self
@@ -479,6 +503,42 @@ impl TextInput {
     pub(crate) fn placeholder_text(&self) -> SharedString {
         self.placeholder.clone()
     }
+    /// Draws `marks` over the text from now on (the owner gives them again as the text changes).
+    pub fn set_marks(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
+        if marks != self.marks {
+            self.marks = marks;
+            cx.notify();
+        }
+    }
+
+    pub fn marks(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    /// Where a run of the text was drawn (window pixels, one box a row it's on, as tall as the font), as last laid out.
+    pub fn range_bounds(&self, range: Range<usize>) -> Vec<Bounds<Pixels>> {
+        let Some(layout) = &self.layout else {
+            return vec![];
+        };
+        let range = self.offset_to_display(range.start)..self.offset_to_display(range.end);
+        let origin = layout.bounds.origin - layout.scroll;
+        layout
+            .selection_rects(range, self.style.font_size, false)
+            .into_iter()
+            .map(|r| r + origin)
+            .collect()
+    }
+
+    pub(crate) fn display_marks(&self) -> Vec<Mark> {
+        self.marks
+            .iter()
+            .map(|m| Mark {
+                range: self.offset_to_display(m.range.start)..self.offset_to_display(m.range.end),
+                ..m.clone()
+            })
+            .collect()
+    }
+
     pub(crate) fn laid_out(&mut self, layout: Layout) {
         self.scroll = layout.scroll;
         self.autoscroll = false;
@@ -1253,7 +1313,13 @@ impl TextInput {
                                 .child(detail),
                         )
                     })
-            }));
+                    .a11y(option_node(item, lit))
+            }))
+            .a11y(
+                Node::new(Role::ListBox)
+                    .name(menu.completions.name.clone().unwrap_or_default())
+                    .key("completions"),
+            );
         Some(
             deferred(
                 anchored()
@@ -1266,6 +1332,22 @@ impl TextInput {
             .with_priority(20),
         )
     }
+}
+
+/// A completion's option in the mirror (`role=option`): named and shown by its code, label and detail, as the
+/// React rows' text is.
+fn option_node(item: &crate::completion::CompletionItem, lit: bool) -> Node {
+    let mut text = format!(
+        "{}{}",
+        item.code,
+        if item.label.is_empty() { "" } else { " " }
+    );
+    text.push_str(&item.label);
+    if let Some(d) = &item.detail {
+        text.push(' ');
+        text.push_str(d);
+    }
+    Node::new(Role::Option).text(text).selected(lit)
 }
 
 impl gpui::EntityInputHandler for TextInput {
@@ -1528,6 +1610,10 @@ impl TextInput {
             Role::TextBox
         })
         .value(self.buffer.text())
+        .selection({
+            let r = self.buffer.selection().range();
+            self.buffer.range_to_utf16(&r)
+        })
         .password(self.password)
         .disabled(self.disabled)
         .focus(&self.focus)
@@ -1549,6 +1635,9 @@ impl TextInput {
         });
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
+        }
+        if let Some(label) = &self.label {
+            node = node.name(label.clone());
         }
         node
     }

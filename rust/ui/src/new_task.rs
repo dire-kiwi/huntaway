@@ -60,6 +60,14 @@ const LABELS: [(&str, &str, Icon, &str); 3] = [
         "A diagram published with docs",
     ),
 ];
+/// What the list of a prefix's tokens is named (Editor.tsx's listbox `aria-label`, TOKEN_HELP's `what`).
+fn token_what(prefix: &str) -> &'static str {
+    TOKEN_HELP
+        .iter()
+        .find(|(p, _, _)| *p == prefix)
+        .map_or("", |(_, what, _)| what)
+}
+
 const DEFAULT_WORD: &str = "default";
 const NONE_WORD: &str = "none";
 
@@ -868,6 +876,7 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
             width: px(416.),
             caret: None,
             below_line: true,
+            name: Some("Projects and tasks".into()),
         });
     }
     let facts = o.facts.as_ref()?;
@@ -920,6 +929,7 @@ fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
         width: px(if c.prefix == STYLE_PREFIX { 416. } else { 288. }),
         caret: None,
         below_line: false,
+        name: Some(token_what(c.prefix).into()),
     })
 }
 
@@ -960,6 +970,7 @@ impl NewTask {
         let input = cx.new(|cx| {
             TextArea::new(window, cx)
                 .with_style(InputStyle::description())
+                .with_label("Description")
                 .with_completions(Box::new(move |text, caret| {
                     offer(&source.borrow(), text, caret)
                 }))
@@ -1298,6 +1309,39 @@ impl Render for NewTask {
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
         }
+        // The tokens marked behind the text (Editor.tsx's `highlighted`): a known one in the accent, one that isn't
+        // (`in:XYZ`) in amber.
+        let marks: Vec<huntaway_editor::Mark> = {
+            let text = self.input.read(cx).text();
+            find_tokens(&text)
+                .iter()
+                .map(|t| {
+                    let known = facts
+                        .tokens
+                        .iter()
+                        .find(|k| k.start == t.start)
+                        .is_some_and(|k| k.value.is_some());
+                    if known {
+                        huntaway_editor::Mark {
+                            range: t.start..t.end,
+                            text: Some(gpui::rgb(0xc8c8ff).into()),
+                            background: Some(theme::alpha(theme::accent(), 0.2)),
+                            ring: Some(theme::alpha(theme::accent(), 0.3)),
+                            class: "rounded-[3px] bg-accent/20 text-[#c8c8ff] ring-1 ring-accent/30".into(),
+                        }
+                    } else {
+                        huntaway_editor::Mark {
+                            range: t.start..t.end,
+                            text: Some(theme::tw::amber_300().into()),
+                            background: Some(theme::alpha(theme::tw::amber_500(), 0.1)),
+                            ring: Some(theme::alpha(theme::tw::amber_500(), 0.3)),
+                            class: "rounded-[3px] bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30".into(),
+                        }
+                    }
+                })
+                .collect()
+        };
+        self.input.update(cx, |i, cx| i.set_marks(marks, cx));
         let placeholder = facts.placeholder();
         if self.placeholder != placeholder {
             self.placeholder = placeholder.clone();
@@ -1590,7 +1634,12 @@ impl Render for NewTask {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(self.input.clone())
+            .child(
+                div()
+                    .relative()
+                    .child(self.input.clone())
+                    .child(huntaway_editor::marks_a11y(&self.input)),
+            )
             .when(!self.files.is_empty() || !self.uploading.is_empty() || self.attach_err.is_some(), |d| {
                 d.child(
                     div()

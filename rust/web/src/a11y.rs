@@ -124,6 +124,9 @@ fn frame_json(tree: &Tree) -> String {
             if placed.focused {
                 set("f", true.into());
             }
+            if let Some(sl) = &n.selection {
+                set("sl", json!([sl.start, sl.end]));
+            }
             if let Some(sc) = n.scroll {
                 set("sc", json!([sc.top, sc.height]));
             }

@@ -200,6 +200,8 @@ pub struct Node {
     /// scrolls as far, so `scrollTop` and `scrollHeight` read what GPUI shows, and setting `scrollTop` asks
     /// [`Request::Scroll`]).
     pub scroll: Option<Scroll>,
+    /// A text field's selection (UTF-16 offsets, as the DOM counts), which its mirror's follows as GPUI's changes.
+    pub selection: Option<Range<usize>>,
     /// The box its siblings of the same group share (see [`Node::within`]).
     pub group: Option<Box<Node>>,
 }
@@ -304,6 +306,11 @@ impl Node {
     /// the list with a loader above them).
     pub fn within(mut self, group: Node) -> Self {
         self.group = Some(Box::new(group));
+        self
+    }
+    /// A text field's selection (UTF-16 offsets).
+    pub fn selection(mut self, selection: Range<usize>) -> Self {
+        self.selection = Some(selection);
         self
     }
     /// The name a check finds it by: its name, else its text, else its title.

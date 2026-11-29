@@ -998,6 +998,7 @@ fn ref_completions(
         width: px(416.),
         caret: None,
         below_line: true,
+        name: Some("Projects and tasks".into()),
     })
 }
 

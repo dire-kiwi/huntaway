@@ -44,8 +44,31 @@ export function make_mirror(pull, request, draw) {
   doc.body.append(root)
 
   const canvas = () => doc.querySelector("body > canvas")
-  const ime = () => doc.querySelector("body > textarea")
-  const focusIme = () => ime()?.focus({ preventScroll: true })
+  // gpui_web's IME textarea. While a field's mirror has the keyboard it's out of the page (kept, with where it was),
+  // so the page has one text field where the React page has one (a check's `locator("textarea")`), and keys are
+  // still dispatched to it (its listeners are its own).
+  let imeEl = null
+  let imeAt = null
+  const ime = () => {
+    if (!imeEl || (!imeEl.isConnected && !imeAt)) imeEl = doc.querySelector("body > textarea") ?? imeEl
+    return imeEl
+  }
+  const detachIme = () => {
+    const t = ime()
+    if (!t?.isConnected) return
+    imeAt = { parent: t.parentNode, next: t.nextSibling }
+    t.remove()
+  }
+  const attachIme = () => {
+    if (!imeEl || imeEl.isConnected || !imeAt) return
+    const { parent, next } = imeAt
+    parent.insertBefore(imeEl, next?.parentNode === parent ? next : null)
+    imeAt = null
+  }
+  const focusIme = () => {
+    attachIme()
+    ime()?.focus({ preventScroll: true })
+  }
   const recs = new Map() // path -> rec
   const byEl = new WeakMap() // element -> rec
   let frame = 0
@@ -54,7 +77,15 @@ export function make_mirror(pull, request, draw) {
   // field has GPUI's, though gpui_web takes it for its IME textarea as the field is focused. A press anywhere ends it.
   let owner = null
   let refocusing = false
-  doc.addEventListener("pointerdown", () => (owner = null), true)
+  doc.addEventListener(
+    "pointerdown",
+    () => {
+      owner = null
+      // gpui_web gives a field it focuses its IME textarea, which must be in the page for that.
+      attachIme()
+    },
+    true,
+  )
 
   const recOf = (t) => {
     for (let el = t; el && el !== root; el = el.parentNode) {
@@ -102,6 +133,16 @@ export function make_mirror(pull, request, draw) {
         ask(r, "focus")
       })
       el.addEventListener("input", () => ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length))
+      // The caret moved in the mirror (an arrow, Home, a click in it): GPUI's moves with it.
+      const moved = () => {
+        if (doc.activeElement !== el || el.value !== r.value) return
+        const [s0, s1] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
+        if (r.sel && r.sel[0] === s0 && r.sel[1] === s1) return
+        r.sel = [s0, s1]
+        ask(r, "value", el.value, s0, s1)
+      }
+      el.addEventListener("keyup", moved)
+      el.addEventListener("select", moved)
     }
     // A scrolled box scrolled from the page (a script's scrollTop, Playwright scrolling something into view): GPUI's
     // box is scrolled as far.
@@ -162,8 +203,15 @@ export function make_mirror(pull, request, draw) {
       if (r.el.value !== n.v) {
         const focused = doc.activeElement === r.el
         r.el.value = n.v ?? ""
-        if (focused) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        if (focused && !n.sl) r.el.setSelectionRange(r.el.value.length, r.el.value.length)
+        r.gsel = null
       }
+    }
+    // GPUI's selection, where it changed (a key GPUI handled, a pick): the mirror's follows.
+    if (r.field && n.sl && (!r.gsel || r.gsel[0] !== n.sl[0] || r.gsel[1] !== n.sl[1])) {
+      r.gsel = n.sl
+      r.sel = n.sl
+      if (r.el.selectionStart !== n.sl[0] || r.el.selectionEnd !== n.sl[1]) r.el.setSelectionRange(n.sl[0], n.sl[1])
     }
     if (!r.field) {
       const text = n.s ?? null
@@ -248,6 +296,19 @@ export function make_mirror(pull, request, draw) {
     // The keyboard follows GPUI's focus: a field's mirror keeps it only while its field has GPUI's (once GPUI has
     // drawn since it was asked), and a focus lost with its element goes back to the IME textarea.
     if (owner && (!owner.el.isConnected || (!owner.focused && frame > owner.asked))) owner = null
+    // A field GPUI gave the keyboard (a click on it, Tab, a dialog opening on it) has its mirror take it, as the
+    // React page's field has the DOM's focus: typing goes in through the mirror (its `input` events).
+    if (!owner) {
+      const active = doc.activeElement
+      const page = !active || active === doc.body || active === ime() || root.contains(active)
+      const field = page && [...recs.values()].find((r) => r.field && r.focused)
+      if (field) {
+        owner = field
+        field.asked = frame
+      }
+    }
+    if (owner && owner.focused) detachIme()
+    else attachIme()
     const a = doc.activeElement
     if (owner && owner.focused && a !== owner.el) {
       refocusing = true
