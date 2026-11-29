@@ -40,6 +40,7 @@ mod extras; // G2.3/G2.4 hook
 mod frames; // G3.3: iframes over the canvas
 mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
+mod panes; // HE-62: the desktop app's own browser panes
 mod push; // R7.11: notifications and Web Push
 mod router;
 mod storage;
@@ -423,6 +424,7 @@ fn thread_page(
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
 fn install_frames(cx: &mut gpui::App) {
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
+    huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

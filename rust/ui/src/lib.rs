@@ -64,6 +64,7 @@ pub mod thread;
 pub mod token;
 pub mod tokens;
 mod vertical;
+pub mod webview;
 
 #[cfg(test)]
 mod tests;
