@@ -172,3 +172,7 @@ pub fn decide_lanes(f: &LaneFacts<'_>) -> LanePlan {
         start,
     }
 }
+
+#[cfg(test)]
+#[path = "decide_tests.rs"]
+mod tests;

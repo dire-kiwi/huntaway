@@ -77,3 +77,7 @@ pub fn set_merge_failed_text(failed: &Task, merged: &[&Task]) -> String {
         failed.key
     )
 }
+
+#[cfg(test)]
+#[path = "sets_tests.rs"]
+mod tests;
