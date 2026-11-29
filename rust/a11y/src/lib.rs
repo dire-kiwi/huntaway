@@ -535,6 +535,161 @@ pub fn leaf(node: Node, bounds: Bounds<Pixels>, window: &Window) {
     }
 }
 
+/// An element that lays out as nothing over its parent and runs `f` as it's prepainted, in its place among its
+/// siblings: for nodes recorded with [`leaf`] after what came before it (a virtual list's rows that aren't drawn).
+pub fn hook(f: impl FnOnce(&mut Window, &mut App) + 'static) -> Hook {
+    Hook {
+        f: Some(Box::new(f)),
+    }
+}
+
+/// [`hook`]'s element.
+pub struct Hook {
+    f: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+}
+
+impl Element for Hook {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let style = gpui::Style {
+            position: gpui::Position::Absolute,
+            ..Default::default()
+        };
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if enabled()
+            && let Some(f) = self.f.take()
+        {
+            f(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+}
+
+/// `child`, whose nodes aren't recorded while `muted` (what isn't ready to be read yet: a list still measuring its
+/// rows, whose scroll isn't where it will be).
+pub fn mute(child: impl IntoElement, muted: bool) -> Muted {
+    Muted {
+        child: Some(child.into_any_element()),
+        muted,
+    }
+}
+
+/// [`mute`]'s element.
+pub struct Muted {
+    child: Option<AnyElement>,
+    muted: bool,
+}
+
+impl Element for Muted {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let mut child = self.child.take().expect("laid out once");
+        (child.request_layout(window, cx), child)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let was = enabled();
+        if self.muted {
+            set_enabled(false);
+        }
+        child.prepaint(window, cx);
+        set_enabled(was);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.paint(window, cx);
+    }
+}
+
+/// The keys of the nodes recorded so far in the frame being laid out.
+pub fn recorded_keys() -> std::collections::HashSet<SharedString> {
+    with_tree(|t| t.nodes.iter().filter_map(|p| p.node.key.clone()).collect())
+}
+
+/// [`leaf`] with `children` inside it, each at its bounds (the parts of a row drawn as one: its text runs, so its
+/// `textContent` is what the drawn row's is).
+pub fn leaf_with(node: Node, bounds: Bounds<Pixels>, children: Vec<Node>, window: &Window) {
+    if enabled() {
+        let at = push(node, bounds, window);
+        for child in children {
+            let c = push(child, bounds, window);
+            pop_to(c);
+        }
+        pop_to(at);
+    }
+}
+
 /// The first child of an element (a `div` whose type its builder keeps, say) that makes the element a node: `open`
 /// fills its parent (`absolute`, `inset-0`), so its bounds are the parent's, and the children laid out after it,
 /// until [`close`], are the node's: `div().child(open(button("Go")))…​.child("Go").child(close())`. Without a

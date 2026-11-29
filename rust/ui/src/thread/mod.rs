@@ -19,6 +19,7 @@
 //! main thread from elsewhere, folding finished turns (the experiment; [`model::finished_turns`] is ported and drawn when
 //! `fold_turns` is set), selecting text across rows (each Markdown row selects its own).
 
+pub mod agents;
 mod cards;
 pub mod model;
 mod rewind;
@@ -150,6 +151,19 @@ pub struct ThreadView {
     on_drawn: Option<Box<dyn FnOnce()>>,
     /// G3.5: the task's turns, for the user messages' rewind marks.
     turns: rewind::ThreadTurns,
+    /// Each entry's height as last measured, by its key, for the mirror's nodes of rows not drawn.
+    heights: Rc<RefCell<HashMap<String, f32>>>,
+    /// The subagent "Show in thread" went to, and where its row was drawn, to scroll to once it is.
+    reveal: Option<(
+        String,
+        Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    )>,
+    /// How far below the top of the screen the row the list was scrolled to by an older page should be, once the
+    /// rows above it are measured (see [`Self::set_entries`]).
+    keep_at: Option<gpui::Pixels>,
+    /// Whether its rows have been measured once (and so it's scrolled where it will stay): the mirror reads them
+    /// from then on.
+    shown: bool,
     _follow: Vec<gpui::Task<()>>,
 }
 
@@ -222,6 +236,10 @@ impl ThreadView {
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
             turns: Default::default(),
+            heights: Default::default(),
+            shown: false,
+            reveal: None,
+            keep_at: None,
             _follow: vec![follow, frames],
         }
     }
@@ -302,6 +320,7 @@ impl ThreadView {
             let entries = self.entries_now();
             self.set_entries(entries, cx);
         }
+        self.load_back_to_viewed(cx);
     }
 
     fn running(&self) -> bool {
@@ -323,6 +342,81 @@ impl ThreadView {
         self.sync_surfaces();
         let entries = self.entries_now();
         self.set_entries(entries, cx);
+    }
+
+    /// The mirror's nodes of the rows the list doesn't draw (scrolled far out of view), each at its place in the
+    /// scrolled column with its text, as the React page has every loaded row in its DOM: a check finds them, and
+    /// scrolls to one before a click. Those below the screen are where the list measured them; those above, spread
+    /// over the height above it by the heights they had when drawn.
+    fn undrawn_rows(&self, state: &ListState) -> huntaway_a11y::Hook {
+        let state = state.clone();
+        let entries = self.entries.clone();
+        let cwd = self.cwd.clone();
+        let heights = self.heights.clone();
+        let older = if self.thread.loading {
+            "Loading earlier messages\u{2026}"
+        } else if self.older_failed {
+            "Couldn't load earlier messages. Try again"
+        } else {
+            "Load earlier messages"
+        };
+        let why = self.thread.failed.clone().unwrap_or_default();
+        huntaway_a11y::hook(move |window, _cx| {
+            let viewport = state.viewport_bounds();
+            if viewport.size.height <= px(0.) {
+                return;
+            }
+            let drawn = huntaway_a11y::recorded_keys();
+            let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
+            let first = state.logical_scroll_top();
+            let mut heights = heights.borrow_mut();
+            let mut at: Vec<Option<gpui::Bounds<gpui::Pixels>>> = vec![None; entries.len()];
+            for (ix, e) in entries.iter().enumerate().skip(first.item_ix) {
+                if let Some(b) = state.bounds_for_item(ix) {
+                    heights.insert(e.key().to_owned(), f32::from(b.size.height));
+                    at[ix] = Some(b);
+                }
+            }
+            let above = (top - f32::from(first.offset_in_item)).max(0.);
+            let guess: Vec<f32> = entries
+                .iter()
+                .take(first.item_ix)
+                .map(|e| heights.get(e.key()).copied().unwrap_or(40.))
+                .collect();
+            let sum: f32 = guess.iter().sum();
+            let scale = if sum > 0. { above / sum } else { 0. };
+            let mut y = f32::from(viewport.top()) - top;
+            for (ix, h) in guess.iter().enumerate() {
+                let h = h * scale;
+                at[ix] = Some(gpui::Bounds::new(
+                    gpui::point(viewport.left(), px(y)),
+                    gpui::size(viewport.size.width, px(h.max(1.))),
+                ));
+                y += h;
+            }
+            // The column's rows first (after those drawn, so in the same column), then the loader and the notice.
+            let mut order: Vec<usize> = (0..entries.len()).collect();
+            order.sort_by_key(|&ix| !entries[ix].in_column());
+            for ix in order {
+                let (e, Some(b)) = (&entries[ix], at[ix]) else {
+                    continue;
+                };
+                let (key, parts) = match e {
+                    Entry::Older => ("older".to_owned(), vec![older.to_owned()]),
+                    Entry::Notice(_) => ("notice".to_owned(), vec![why.clone()]),
+                    _ => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                };
+                if parts.iter().all(String::is_empty) || drawn.contains(key.as_str()) {
+                    continue;
+                }
+                let mut node = Node::new(Role::Generic).key(key);
+                if e.in_column() {
+                    node = node.within(column_node());
+                }
+                let parts = parts.into_iter().map(huntaway_a11y::text_node).collect();
+                huntaway_a11y::leaf_with(node, b, parts, window);
+            }
+        })
     }
 
     /// Whether it's loaded and has nothing to show (Thread.tsx's `empty`: the task view shows its notice).
@@ -436,8 +530,42 @@ impl ThreadView {
         if new_mid.end < new.len() {
             changed.push(new_mid.end);
         }
+        // Rows put in above the screen (an older page) leave what's on screen where it was, as Thread.tsx's `restore`
+        // does: the list keeps its place by the row at its top, but not when that's the loader above the rows, so the
+        // first row on screen after the change is noted, and put back where it was once the new rows are measured.
+        let top = self.list.logical_scroll_top();
+        let mut keep = None;
+        if !self.list.is_following_tail()
+            && top.item_ix < old_mid.end
+            && suffix > 0
+            && old_mid != new_mid
+        {
+            let viewport = self.list.viewport_bounds();
+            // The space above a row is 24px for the column's first (`py-6`), 16 for the rest: what's kept in place is
+            // the row's content, not its box.
+            let pad = |entries: &[Entry], ix: usize| {
+                if entries[..ix].iter().any(Entry::in_column) {
+                    16.
+                } else {
+                    24.
+                }
+            };
+            keep = (old_mid.end..old.len()).find_map(|ix| {
+                let b = self.list.bounds_for_item(ix)?;
+                let at = ix - old_mid.end + new_mid.end;
+                let moved = px(pad(&old, ix) - pad(new, at));
+                Some((at, b.top() - viewport.top() + moved))
+            });
+        }
         if old_mid != new_mid || !old_mid.is_empty() {
             self.list.splice(old_mid, new_mid.len());
+        }
+        if let Some((ix, y)) = keep {
+            self.list.scroll_to(gpui::ListOffset {
+                item_ix: ix,
+                offset_in_item: px(0.),
+            });
+            self.keep_at = Some(y);
         }
         for i in changed {
             self.list.remeasure_items(i..i + 1);
@@ -446,15 +574,19 @@ impl ThreadView {
     }
 
     /// Scrolled near the top of what's loaded (or it doesn't fill the screen): the page before it.
-    fn near_top(&mut self, cx: &mut Context<Self>) {
-        // Once its rows have been laid out (and it's scrolled to the end).
-        let laid_out = self.list.viewport_bounds().size.height > px(0.)
+    /// Whether its rows have been laid out (and it's scrolled to the end).
+    fn laid_out(&self) -> bool {
+        self.list.viewport_bounds().size.height > px(0.)
             && !self.entries.is_empty()
             && self
                 .entries
                 .iter()
-                .all(|e| self.drifts.contains_key(e.key()));
-        if !laid_out
+                .all(|e| self.drifts.contains_key(e.key()))
+    }
+
+    fn near_top(&mut self, cx: &mut Context<Self>) {
+        if !self.laid_out()
+            || self.keep_at.is_some()
             || self.viewing.is_some()
             || !self.more()
             || self.thread.loading
@@ -509,7 +641,89 @@ impl ThreadView {
     pub fn show_subagent(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         self.viewing = id;
         self.sub_scroll = gpui::ScrollHandle::new();
+        // Escape goes back from it (`back_from_subagent`).
+        VIEWING.with(|v| *v.borrow_mut() = self.viewing.is_some().then(|| self.entity.clone()));
+        self.older_failed = false;
+        self.load_back_to_viewed(cx);
         cx.notify();
+    }
+
+    /// The subagent whose own thread is shown, if one is.
+    pub fn viewing(&self) -> Option<&str> {
+        self.viewing.as_deref()
+    }
+
+    /// The thread's subagents, newest first with the running ones on top (AgentsPill.tsx's `useSubagentList`).
+    pub fn subagent_list(&self) -> Vec<Rc<model::Subagent>> {
+        let mut list: Vec<Rc<model::Subagent>> = self
+            .model
+            .subagent_order
+            .iter()
+            .rev()
+            .filter_map(|id| self.model.subagents.get(id).cloned())
+            .collect();
+        list.sort_by_key(|s| s.status != model::SubagentStatus::Running);
+        list
+    }
+
+    /// Back from a subagent's own thread to the one that started it (or the main one): Escape's, before the task
+    /// panel's. False when no subagent's thread is shown.
+    pub fn back(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(id) = self.viewing.clone() else {
+            return false;
+        };
+        let parent = self.model.subagents.get(&id).and_then(|s| s.parent.clone());
+        self.show_subagent(parent, cx);
+        true
+    }
+
+    /// The main thread again, at subagent `id`'s row, opened (and the rows round it that hid it: the subagents that
+    /// started it, the group's earlier calls): the subagent bar's "Show in thread".
+    pub fn reveal_subagent(&mut self, id: &str, cx: &mut Context<Self>) {
+        let line = model::lineage(&self.model.subagents, id);
+        for sub in &line {
+            self.open.insert(format!("sub:{sub}"));
+        }
+        // The outermost: the row in the main conversation.
+        let top = line.last().cloned().unwrap_or_else(|| id.to_owned());
+        let at = self.entries.iter().position(|e| match e {
+            Entry::Row(_, row) => match &**row {
+                Row::Tools { calls, .. } => calls.iter().any(|c| c.id == top),
+                _ => false,
+            },
+            _ => false,
+        });
+        if let Some(Entry::Row(key, _)) = at.and_then(|ix| self.entries.get(ix)) {
+            self.open.insert(format!("group:{key}"));
+        }
+        self.show_subagent(None, cx);
+        // Its rows change height: the list measures them again, then it's scrolled to the row.
+        self.list.remeasure();
+        if let Some(ix) = at {
+            self.list.scroll_to_reveal_item(ix);
+        }
+        self.reveal = Some((id.to_owned(), Rc::new(std::cell::Cell::new(None))));
+        cx.notify();
+    }
+
+    /// Whether subagent `id` started before what's loaded: its call is one of the window's context items, from
+    /// before its start (Thread.tsx's `paging.before`), so its own items can be too.
+    fn started_before(&self, id: &str) -> bool {
+        self.thread.snap.as_ref().is_some_and(|s| {
+            let context = s.context.as_ref().map_or(0, Vec::len);
+            s.items
+                .iter()
+                .take(context)
+                .any(|i| i.get("id").and_then(|v| v.as_str()) == Some(id))
+        })
+    }
+
+    /// A subagent shown that started before what's loaded: the pages before, until its start is in.
+    fn load_back_to_viewed(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = &self.viewing else { return };
+        if self.started_before(id) && self.more() && !self.thread.loading && !self.older_failed {
+            self.load_older(cx);
+        }
     }
 
     /// The Markdown view of row `key`, made once and given the text it has now; its height counts in the row's drift.
@@ -612,7 +826,9 @@ impl ThreadView {
         self.drifts.insert(entry.key().to_owned(), drift);
         if !entry.in_column() {
             // Above the column: the notice and the loader are as wide as the thread.
-            return body;
+            return body
+                .a11y(Node::new(Role::Generic).key(entry.key().to_owned()))
+                .into_any_element();
         }
         let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
         // The mirror: each row a child of the column (`div.mx-auto`), which the loader above isn't in.
@@ -676,6 +892,34 @@ impl ThreadView {
             self.list.remeasure();
             cx.notify();
         }
+        if !self.shown && self.laid_out() {
+            self.shown = true;
+            cx.notify();
+        }
+        // Once the rows put in above are measured (the list scrolls by their heights).
+        if self.keep_at.is_some()
+            && self.laid_out()
+            && let Some(y) = self.keep_at.take()
+            && y != px(0.)
+        {
+            self.list.scroll_by(-y);
+            cx.notify();
+        } else if self.keep_at.is_some() {
+            cx.notify();
+        }
+        // "Show in thread": once the row is drawn, it's put near the top of the screen.
+        if let Some((_, at)) = &self.reveal
+            && let Some(b) = at.get()
+        {
+            let viewport = self.list.viewport_bounds();
+            let by = b.top() - viewport.top() - px(16.);
+            self.reveal = None;
+            if by.abs() > px(1.) {
+                self.list.scroll_by(by);
+                cx.notify();
+            }
+        }
+        self.load_back_to_viewed(cx);
         // After each change: a page that doesn't fill the screen loads the one before it.
         self.near_top(cx);
     }
@@ -689,6 +933,12 @@ impl ThreadView {
         let Some(sub) = self.model.subagents.get(id).cloned() else {
             return div().into_any_element();
         };
+        // Thread.tsx: the loader shows over a subagent's thread while it loads back to its start.
+        let older = (self.more() && (self.thread.loading || self.started_before(id))).then(|| {
+            self.render_older(cx)
+                .a11y(Node::new(Role::Generic).key("older"))
+                .into_any_element()
+        });
         div()
             .flex()
             .flex_col()
@@ -701,14 +951,54 @@ impl ThreadView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.sub_scroll)
+                    .children(older)
                     .child(column(self.render_subagent_own(&sub, window, cx), 24., 24.))
                     .a11y(
                         huntaway_a11y::handle_scroller(&self.sub_scroll)
                             .key("scroller")
-                            .attr("data-autoscroll", ""),
+                            .attr("data-autoscroll", "")
+                            .attr("class", "min-h-0 flex-1 overflow-y-auto"),
                     ),
             )
             .into_any_element()
+    }
+}
+
+thread_local! {
+    /// The thread whose subagent's own thread is shown, which Escape goes back from first.
+    static VIEWING: RefCell<Option<WeakEntity<ThreadView>>> = const { RefCell::new(None) };
+}
+
+/// Escape, before the task panel closes: back from a subagent's own thread, if one is shown. True if it went back.
+pub fn back_from_subagent(cx: &mut App) -> bool {
+    let Some(view) = VIEWING
+        .with(|v| v.borrow().clone())
+        .and_then(|v| v.upgrade())
+    else {
+        return false;
+    };
+    view.update(cx, |v, cx| v.back(cx))
+}
+
+/// What a row the list doesn't draw says, as the runs of text the drawn row's nodes have (so a check reads the same
+/// text either way), for its node in the mirror ([`ThreadView::undrawn_rows`]).
+fn entry_text(entry: &Entry, cwd: Option<&str>) -> Vec<String> {
+    match entry {
+        Entry::Row(_, row) => match &**row {
+            Row::User { text, .. } | Row::Text { text, .. } | Row::Event { text, .. } => {
+                vec![text.clone()]
+            }
+            Row::Tools { calls, .. } => calls
+                .iter()
+                .flat_map(|c| {
+                    let m = tools::tool_meta(&c.name, &c.input, cwd);
+                    let summary = m.summary.split_whitespace().collect::<Vec<_>>().join(" ");
+                    [m.label, summary]
+                })
+                .collect(),
+            _ => vec![],
+        },
+        _ => vec![],
     }
 }
 
@@ -764,7 +1054,7 @@ impl Render for ThreadView {
         let mut node = Node::new(Role::Generic).key("thread");
         if self.thread.failed.is_some() {
             node = node.attr("data-thread", "notice");
-        } else if self.thread.snap.is_some() {
+        } else if self.thread.snap.is_some() && (self.shown || self.viewing.is_some()) {
             node = node.attr("data-thread", "items");
         }
         if let Some(id) = self.viewing.clone() {
@@ -808,22 +1098,35 @@ impl Render for ThreadView {
                     .min_h_0()
                     .flex()
                     .child(
-                        list(
-                            state.clone(),
-                            cx.processor(|this, ix, window, cx| this.render_entry(ix, window, cx)),
-                        )
-                        .flex_1()
-                        .h_full()
-                        .a11y(
-                            huntaway_a11y::list_scroller(&state, {
-                                let this = cx.entity().downgrade();
-                                move |_, cx| {
-                                    let _ = this.update(cx, |v, cx| v.near_top(cx));
-                                }
-                            })
-                            .key("scroller")
-                            .attr("data-autoscroll", ""),
-                        ),
+                        div()
+                            .relative()
+                            .flex_1()
+                            .h_full()
+                            .child(
+                                // Its rows are read once they're measured and it's scrolled to its end.
+                                huntaway_a11y::mute(
+                                    list(
+                                        state.clone(),
+                                        cx.processor(|this, ix, window, cx| {
+                                            this.render_entry(ix, window, cx)
+                                        }),
+                                    )
+                                    .size_full(),
+                                    !self.shown,
+                                ),
+                            )
+                            .when(self.shown, |d| d.child(self.undrawn_rows(&state)))
+                            .a11y(
+                                huntaway_a11y::list_scroller(&state, {
+                                    let this = cx.entity().downgrade();
+                                    move |_, cx| {
+                                        let _ = this.update(cx, |v, cx| v.near_top(cx));
+                                    }
+                                })
+                                .key("scroller")
+                                .attr("data-autoscroll", "")
+                                .attr("class", "min-h-0 flex-1 overflow-y-auto"),
+                            ),
                     )
                     .when_some(thumb, |d, (top, height)| {
                         d.child(

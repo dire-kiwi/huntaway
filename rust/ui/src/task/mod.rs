@@ -208,6 +208,8 @@ pub struct TaskView {
     seeking: bool,
     /// G3.5: the context pill of the task shown (by `<host>:<task>`).
     context_pill: Option<(String, Entity<crate::review::context::ContextPill>)>,
+    /// HE-112: the header's Agents pill, by the task it lists the subagents of.
+    agents_pill: Option<(String, Entity<crate::thread::agents::AgentsPill>)>,
     /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
@@ -287,6 +289,7 @@ impl TaskView {
             sought: None,
             seeking: false,
             context_pill: None,
+            agents_pill: None,
             extra: None,
             aside: None,
             _follow: follow,
@@ -1129,6 +1132,26 @@ impl TaskView {
                 .title("Remind me about this later")
                 .into_any_element(),
         });
+        // HE-112: the subagents, where the key items' column (which lists them) isn't shown.
+        let pane = self.browser || self.desktop;
+        let doc_shown = model::LABELS.iter().any(|l| model::label_id(*l) == f.shown);
+        let side = model::has_side(f.wide, pane, &f.shown, doc_shown, &f.tab)
+            && self.extra.as_ref().is_none_or(|e| e.id != f.shown);
+        let key_items = side && f.shown != "details" && self.aside.is_none();
+        if !key_items && let Some(thread) = self.thread_entity(&f.task, window, cx) {
+            let key = format!("{}:{}", f.task.host_id, f.task.id);
+            if self.agents_pill.as_ref().is_none_or(|(k, _)| *k != key) {
+                let reveal = self.to_thread(cx);
+                let pill = cx.new(|cx| crate::thread::agents::AgentsPill::new(thread, reveal, cx));
+                self.agents_pill = Some((key, pill));
+            }
+            if let Some((_, pill)) = &self.agents_pill
+                && pill.read(cx).shows(cx)
+            {
+                let pill = pill.clone();
+                out.push(move || pill.clone().into_any_element());
+            }
+        }
         // G3.5: how full the agent's context is (`ContextPill`), which opens the breakdown.
         if f.task.context.is_some() {
             let key = format!("{}:{}", f.task.host_id, f.task.id);
@@ -1688,6 +1711,40 @@ impl TaskView {
         body.into_any_element()
     }
 
+    /// The task's thread (G3.2), made with the Thread tab's view as the task is first drawn whatever its tab: the
+    /// subagents beside it and in the header read it (HE-112), as React's `useThreadModel` does.
+    pub(crate) fn thread_entity(
+        &mut self,
+        task: &HostItem<Task>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::thread::ThreadView>> {
+        let key = format!("{}:{}", task.host_id, task.id);
+        if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
+            let v = thread_view(
+                &self.client,
+                self.router.clone(),
+                &task.host_id,
+                task,
+                window,
+                cx,
+            );
+            self.thread = Some((key, v));
+        }
+        self.thread
+            .as_ref()
+            .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
+            .and_then(|p| p.read(cx).thread.clone())
+    }
+
+    /// What picking a subagent does first: shows the Thread tab.
+    pub(crate) fn to_thread(&self, cx: &mut Context<Self>) -> crate::thread::agents::OnPick {
+        let me = cx.entity().downgrade();
+        std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+            let _ = me.update(cx, |v, cx| v.select_tab("thread".into(), cx));
+        })
+    }
+
     /// The tab's content in the main area, with the composer under every tab but the thread (whose own it is).
     fn main_area(&mut self, f: &Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let task = &f.task;
@@ -1704,18 +1761,7 @@ impl TaskView {
                 .into_any_element();
         }
         if f.shown == "thread" {
-            let key = format!("{}:{}", task.host_id, task.id);
-            if self.thread.as_ref().is_none_or(|(k, _)| *k != key) {
-                let v = thread_view(
-                    &self.client,
-                    self.router.clone(),
-                    &task.host_id,
-                    task,
-                    window,
-                    cx,
-                );
-                self.thread = Some((key, v));
-            }
+            self.thread_entity(task, window, cx);
             // G3.5: the summaries over the composer, on a task with the board's reviews (its Review tab).
             let reviews = f.tabs.iter().any(|t| t == "review");
             if let Some(p) = self

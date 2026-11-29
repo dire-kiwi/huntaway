@@ -491,6 +491,7 @@ impl gpui::Element for Para {
         window: &mut gpui::Window,
         _: &mut gpui::App,
     ) -> Self::PrepaintState {
+        huntaway_a11y::leaf(huntaway_a11y::text_node(self.text.clone()), bounds, window);
         wrap(
             window,
             (&self.text, &self.runs, self.size),

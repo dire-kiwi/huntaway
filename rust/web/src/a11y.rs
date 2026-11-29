@@ -59,16 +59,27 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
 /// The frame's nodes as a11y.js reads them.
 fn frame_json(tree: &Tree) -> String {
     let paths = paths(tree);
+    // What's inside a scrolled box has its whole box, as a React element scrolled out of view has: Playwright finds it
+    // shown, and scrolls the box to it before a click.
+    let mut scrolled = vec![false; tree.nodes.len()];
+    for (i, placed) in tree.nodes.iter().enumerate() {
+        scrolled[i] = placed
+            .parent
+            .is_some_and(|p| scrolled[p] || tree.nodes[p].node.scroll.is_some());
+    }
     let nodes: Vec<Value> = tree
         .nodes
         .iter()
         .zip(&paths)
-        .map(|(placed, path)| {
+        .zip(&scrolled)
+        .map(|((placed, path), &scrolled)| {
             let n = &placed.node;
             let (tag, role) = n.role.tag();
             let shows =
                 placed.clip.size.width > gpui::px(0.) && placed.clip.size.height > gpui::px(0.);
-            let b = if shows {
+            let b = if scrolled {
+                placed.bounds
+            } else if shows {
                 placed.clip
             } else {
                 gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.)))

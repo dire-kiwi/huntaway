@@ -34,6 +34,32 @@ pub fn section(title: &str, right: Option<AnyElement>, children: Option<AnyEleme
         .children(children)
 }
 
+/// [`section`] with its own title element (a collapsible one's button).
+pub fn section_with(
+    title: AnyElement,
+    right: Option<AnyElement>,
+    children: Option<AnyElement>,
+) -> Div {
+    let open = children.is_some();
+    div()
+        .flex_none()
+        .border_b_1()
+        .border_color(theme::line())
+        .px(px(16.))
+        .py(px(16.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(17.))
+                .when(open, |d| d.mb(px(10.)))
+                .child(title)
+                .children(right),
+        )
+        .children(children)
+}
+
 /// A collapsible section's title: a chevron, turned when it's open, that shows or hides it.
 pub fn collapsible_heading(title: &str, open: bool) -> Div {
     div()

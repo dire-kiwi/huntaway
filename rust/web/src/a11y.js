@@ -91,6 +91,7 @@ export function make_mirror(pull, request, draw) {
       // the element that makes its content as tall as GPUI's.
       sy: 0,
       st: 0,
+      placed: false,
       spacer: null,
     }
     if (n.ty) el.type = n.ty
@@ -109,6 +110,7 @@ export function make_mirror(pull, request, draw) {
       if (!r.spacer || Math.abs(el.scrollTop - r.st) < 0.5) return
       r.st = el.scrollTop
       ask(r, "scroll", String(el.scrollTop))
+      settle()
     })
     byEl.set(el, r)
     return r
@@ -202,11 +204,18 @@ export function make_mirror(pull, request, draw) {
     }
     const css = `left:0;top:0;width:1px;height:${Math.max(height, n.h)}px;pointer-events:none`
     if (r.spacer.getAttribute("style") !== css) r.spacer.setAttribute("style", css)
-    if (frame > r.asked && Math.abs(r.el.scrollTop - top) >= 0.5) {
+    const now = r.el.scrollTop
+    if (r.placed && Math.abs(now - r.st) >= 0.5) {
+      // Scrolled by the page since (a script's scrollTop, whose scroll event hasn't come yet): GPUI's box follows.
+      r.st = now
+      ask(r, "scroll", String(now))
+    } else if (frame > r.asked && Math.abs(now - top) >= 0.5) {
       r.el.scrollTop = top
       r.st = r.el.scrollTop
+      if (r.el.isConnected) r.placed = true
     }
     r.sy = top
+    if (window.huntawayA11yDebug) console.log("a11y-sc", frame, top, height, now, r.st, r.placed, r.asked, r.el.isConnected, r.el.scrollTop)
   }
 
   function update(json) {
@@ -234,7 +243,16 @@ export function make_mirror(pull, request, draw) {
       apply(r, n, parent)
       const prev = cursor.has(parent.el) ? cursor.get(parent.el) : parent.text
       const want = prev ? prev.nextSibling : parent.el.firstChild
-      if (r.el.parentNode !== parent.el || r.el !== want) parent.el.insertBefore(r.el, want)
+      if (r.el.parentNode !== parent.el || r.el !== want) {
+        parent.el.insertBefore(r.el, want)
+        // A scrolled box's scroll doesn't hold out of the page, nor as it's moved: put it back.
+        if (r.spacer) {
+          r.el.scrollTop = r.placed ? r.st : r.sy
+          r.st = r.el.scrollTop
+          r.placed = true
+          if (window.huntawayA11yDebug) console.log("a11y-ins", frame, r.sy, r.st, r.el.scrollHeight, r.el.clientHeight)
+        }
+      }
       cursor.set(parent.el, r.el)
       placed.push(r)
     }
@@ -270,7 +288,6 @@ export function make_mirror(pull, request, draw) {
     if (json) update(json)
   }
   for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
-  doc.addEventListener("scroll", settle, true)
 
   function tick() {
     while (pending.length) {
@@ -289,6 +306,16 @@ export function make_mirror(pull, request, draw) {
   const send = (e) => {
     const c = canvas()
     if (!c) return true
+    // A press goes where GPUI draws things now: a scroll the page just asked for (Playwright scrolling what it clicks
+    // into view) is drawn first, so GPUI's hit test isn't the frame before it.
+    if (e.type === "pointerdown") {
+      for (const r of recs.values())
+        if (r.spacer && r.placed && Math.abs(r.el.scrollTop - r.st) >= 0.5) {
+          r.st = r.el.scrollTop
+          ask(r, "scroll", String(r.st))
+        }
+      draw()
+    }
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])

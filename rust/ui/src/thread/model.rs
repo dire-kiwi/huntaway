@@ -410,6 +410,8 @@ pub struct ThreadModel {
     pub items: Vec<Rc<Row>>,
     pub results: HashMap<String, ToolResult>,
     pub subagents: HashMap<String, Rc<Subagent>>,
+    /// The subagents' ids in the order they were started.
+    pub subagent_order: Vec<String>,
     /// A call made inside a subagent → that subagent.
     pub call_parent: HashMap<String, String>,
     /// The id of the latest message sent to the agent in the main conversation, or 0.
@@ -942,6 +944,7 @@ pub fn build(
         .filter_map(|r| str_of(r, "parent_id"))
         .collect();
     let mut subagents = HashMap::new();
+    let mut subagent_order = vec![];
     for it in calls {
         if str_of(it, "kind") != Some("subagent") {
             continue;
@@ -951,6 +954,9 @@ pub fn build(
             .and_then(|p| p.subagents.get(&s.id))
             .filter(|o| ***o == s)
             .cloned();
+        if !subagents.contains_key(&s.id) {
+            subagent_order.push(s.id.clone());
+        }
         subagents.insert(s.id.clone(), old.unwrap_or_else(|| Rc::new(s)));
     }
     let mut convos = convos.into_iter();
@@ -970,6 +976,7 @@ pub fn build(
         items: reuse(main.items, prev.map(|p| p.items.as_slice())),
         results,
         subagents,
+        subagent_order,
         call_parent,
         last_sent,
         child_items,

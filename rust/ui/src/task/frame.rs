@@ -146,6 +146,10 @@ impl Render for TaskPanel {
                     return;
                 }
                 cx.stop_propagation();
+                // An open Agents list closes, a subagent's thread goes back, before the task closes.
+                if crate::thread::agents::escape(cx) {
+                    return;
+                }
                 this.close(this.modal.is_some());
             }));
         let Some(panel) = panel else {

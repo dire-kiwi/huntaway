@@ -2211,6 +2211,17 @@ impl TaskView {
             ));
         }
         col = col.children(todos_section(task));
+        // HE-112: the thread's subagents.
+        if let Some(thread) = self.thread_entity(task, _window, cx) {
+            let reveal = self.to_thread(cx);
+            col = col.children(crate::thread::agents::subagents_section(
+                &thread,
+                self.store.as_ref(),
+                reveal,
+                _window,
+                cx,
+            ));
+        }
         if task.kind == TaskKind::Task
             && fx.code
             && let Some(url) = &task.pr_url

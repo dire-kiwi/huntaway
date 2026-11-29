@@ -195,6 +195,10 @@ impl Shell {
             } else if !in_field && !app.picked.is_empty() {
                 self.app.update(cx, |a, cx| a.set_picked([], cx));
             } else if !in_field && app.router.panel().is_some() {
+                if crate::thread::agents::escape(cx) {
+                    return;
+                }
+                let app = self.app.read(cx);
                 app.router.close_task(false);
                 cx.notify();
             }
