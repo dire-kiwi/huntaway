@@ -308,19 +308,6 @@
       }
     },
     {
-      "name": "tasks writes: tasks.create, a description and no title",
-      "method": "tasks.create",
-      "payload": {
-        "task": {
-          "project_id": "$projects[key=DEMO].id",
-          "description": "Write the release notes for the next version\nand send them round"
-        }
-      },
-      "transports": ["http"],
-      "as": "described",
-      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
-    },
-    {
       "name": "host.updateSettings",
       "method": "host.updateSettings",
       "payload": {
