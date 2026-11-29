@@ -162,7 +162,14 @@ pub async fn query(
     let timeout = options.timeout.unwrap_or(Duration::from_secs(30));
     let response = match tokio::time::timeout(timeout, request.send()).await {
         Err(_) => return Err(unreachable("timed out".into())),
-        Ok(Err(e)) => return Err(unreachable(transport_reason(&e))),
+        // As Effect's `HttpClient` words it (a `TransportError` has no description of its own here).
+        Ok(Err(e)) if e.is_timeout() => return Err(unreachable("timed out".into())),
+        Ok(Err(_)) => {
+            return Err(unreachable(format!(
+                "Transport error (POST {}/)",
+                target.url
+            )));
+        }
         Ok(Ok(r)) => r,
     };
     let status = response.status().as_u16();
@@ -186,15 +193,6 @@ pub async fn query(
         });
     }
     Ok(text)
-}
-
-/// A transport failure's words: reqwest's innermost cause (Node's are its own; the TypeScript says the platform's).
-fn transport_reason(e: &reqwest::Error) -> String {
-    let mut source: &dyn std::error::Error = e;
-    while let Some(inner) = source.source() {
-        source = inner;
-    }
-    source.to_string()
 }
 
 /// Splits a .sql text into its statements, leaving out comments.

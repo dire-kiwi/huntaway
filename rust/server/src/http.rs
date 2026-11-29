@@ -42,6 +42,7 @@ pub fn router_with(server: Arc<Server>, areas: Router) -> Router {
         .route("/api/browser/{ticket}", axum::routing::get(browser_socket))
         .route("/api/hooks/{id}/{token}", axum::routing::post(webhook))
         .route("/api/lsp/{ticket}", axum::routing::get(lsp_socket))
+        .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(otlp))
         .route("/api", axum::routing::any(api_not_found))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
         .fallback(ui)
@@ -57,6 +58,72 @@ fn json(status: StatusCode, body: String) -> Response {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
         .expect("a JSON answer")
+}
+
+/// `POST /api/otlp/<run>/v1/(logs|metrics|traces)` (http/otlp.ts): a run's agent's own OpenTelemetry, with the run's own
+/// secret as its bearer token, so a run can only send as itself. Only OTLP/JSON, at most 4 MiB gzipped or not. Metrics
+/// and traces are taken and dropped; a log request's records become `agent_events` rows of the run's task.
+async fn otlp(
+    State(server): State<Arc<Server>>,
+    axum::extract::Path((run, signal)): axum::extract::Path<(String, String)>,
+    request: Request,
+) -> Response {
+    use huntaway_platform::telemetry::otlp::{OTLP_MAX_BODY, map_request};
+    use std::io::Read as _;
+    let error = |status: StatusCode, why: &str| json(status, format!("{{\"error\":\"{why}\"}}"));
+    if !matches!(signal.as_str(), "logs" | "metrics" | "traces") {
+        return error(StatusCode::NOT_FOUND, "not found");
+    }
+    let given = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    let authorised = given.is_some_and(|g| {
+        huntaway_platform::identity::same_secret(&server.identity.run_secret(&run), g)
+    });
+    if !authorised {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let has = |headers: &axum::http::HeaderMap, name: header::HeaderName, what: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains(what))
+    };
+    if !has(request.headers(), header::CONTENT_TYPE, "json") {
+        return error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "only OTLP/JSON is taken",
+        );
+    }
+    let gzipped = has(request.headers(), header::CONTENT_ENCODING, "gzip");
+    let Ok(raw) = axum::body::to_bytes(request.into_body(), OTLP_MAX_BODY).await else {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "over 4 MB");
+    };
+    let body = if gzipped {
+        let mut out = Vec::new();
+        let read = flate2::read::GzDecoder::new(raw.as_ref())
+            .take(OTLP_MAX_BODY as u64 + 1)
+            .read_to_end(&mut out);
+        if read.is_err() || out.len() > OTLP_MAX_BODY {
+            return error(StatusCode::PAYLOAD_TOO_LARGE, "over 4 MB");
+        }
+        out
+    } else {
+        raw.to_vec()
+    };
+    if signal != "logs" {
+        return json(StatusCode::OK, "{}".into());
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "not JSON");
+    };
+    let now = huntaway_store::columns::now_timestamp();
+    let telemetry = server.telemetry.clone();
+    let rows = map_request(&value, &now);
+    let _ = tokio::task::spawn_blocking(move || telemetry.agent_events(&run, rows)).await;
+    json(StatusCode::OK, "{}".into())
 }
 
 /// `POST /api/hooks/<id>/<token>` (http/webhooks.ts): an automation's webhook, with no board token (the token in the

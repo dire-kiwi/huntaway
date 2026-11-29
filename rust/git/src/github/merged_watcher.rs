@@ -9,7 +9,7 @@
 //!   a notice.
 //!
 //! Each is done once per change of state (`pr_states`), stored only once it's been acted on. Tasks whose agent (or a
-//! reviewer) is running or that are merging are left alone. Not ported: telemetry's `merge` event (R7.11).
+//! reviewer) is running or that are merging are left alone.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -159,6 +159,15 @@ impl MergedWatcher {
             ),
             Some(&target.url()),
         );
+        // 6.9: telemetry's `merge`, merged.
+        if let Some(tel) = self.prs.db.telemetry() {
+            tel.task_event(
+                &t.id,
+                huntaway_platform::telemetry::row(serde_json::json!({
+                    "event": "merge", "outcome": "merged", "attrs": {"pr": target.number},
+                })),
+            );
+        }
         match self.worktrees.remove_if_merged(&t.id, true).await {
             Err(e) => {
                 let why = match e {

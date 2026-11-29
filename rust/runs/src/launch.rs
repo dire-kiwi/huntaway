@@ -70,6 +70,18 @@ pub struct Prepared {
     pub writes_documents: bool,
     /// The conversation rollback a rewind asked for that the run makes (`Checkpoints::rewound` once its agent starts).
     pub rewind: Option<Rewind>,
+    /// 6.9: what telemetry's `run_start` says of it: its agent, model, effort and mode, and whether it resumes a
+    /// session (`runStart`).
+    pub run_start: Option<RunStart>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunStart {
+    pub runtime: String,
+    pub model: String,
+    pub effort: String,
+    pub permission_mode: String,
+    pub resume: bool,
 }
 
 /// What a launch takes from the server's configuration and identity.
@@ -655,7 +667,12 @@ impl LaunchFacts {
             home: self.config.home.display().to_string(),
             config_dir: config_dir.clone(),
             api_env: Self::api_env(cfg.as_ref()),
-            telemetry_env: vec![],
+            // 6.9: the variables that send its agent's own events here, when its profile sends.
+            telemetry_env: self
+                .db
+                .telemetry()
+                .map(|t| t.claude_env(&task.id, &run.id, config_dir.as_deref()))
+                .unwrap_or_default(),
             tmp,
             resume_at: rewind.as_ref().and_then(|r| r.resume_at.clone()),
             model: model.clone(),
@@ -701,6 +718,16 @@ impl LaunchFacts {
             spec,
             writes_documents: docs.is_some(),
             rewind,
+            run_start: Some(RunStart {
+                runtime: "claude".into(),
+                model: model.clone().unwrap_or_default(),
+                effort: effort.clone().unwrap_or_default(),
+                permission_mode: serde_json::to_value(permission_mode)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+                resume: task.session_id.is_some(),
+            }),
         })
     }
 }

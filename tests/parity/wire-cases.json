@@ -3700,6 +3700,37 @@
       "payload": {
         "id": "$autobrief.id"
       }
-    }
+    },
+    {"name": "hub.push.info, none", "method": "hub.push.info", "ignore": ["public_key"]},
+    {"name": "hub.push.subscribe", "method": "hub.push.subscribe", "payload": {"endpoint": "http://127.0.0.1:9/push/phone", "keys": {"p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw=="}, "name": "  Chrome on Android  ", "events": {"merge": true, "prompts": "all"}}, "transports": ["http"], "as": "phone", "made": {"phone": "id"}, "ignore": ["created_at"]},
+    {"name": "hub.push.subscribe, the same endpoint again", "method": "hub.push.subscribe", "payload": {"endpoint": "http://127.0.0.1:9/push/phone", "keys": {"p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw"}, "name": "Pixel"}, "ignore": ["created_at"]},
+    {"name": "hub.push.subscribe, not https", "method": "hub.push.subscribe", "payload": {"endpoint": "http://push.example.com/x", "keys": {"p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "8MbUrdeZtkDDIVl1X-v_cw"}}},
+    {"name": "hub.push.subscribe, not a URL", "method": "hub.push.subscribe", "payload": {"endpoint": "not a url", "keys": {"p256dh": "x", "auth": "y"}}},
+    {"name": "hub.push.subscribe, keys that aren't", "method": "hub.push.subscribe", "payload": {"endpoint": "https://push.example.com/x", "keys": {"p256dh": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBA", "auth": "AQEBAQEBAQEBAQEBAQEBAQ"}}},
+    {"name": "hub.push.subscribe, a short auth secret", "method": "hub.push.subscribe", "payload": {"endpoint": "https://push.example.com/x", "keys": {"p256dh": "BL3w07-sk9yqU-TRSzbPxr_Ez0fwyC4jWuNUNQ9BmrlFFFkX2kX9wbSh0_XpJx9GlZF_YG75t8tCWewYlyE9SL0", "auth": "AQEBAQEBAQE"}}},
+    {"name": "hub.push.update", "method": "hub.push.update", "payload": {"id": "$phone.id", "name": " Phone ", "events": {"replies": true, "attention": false}}, "ignore": ["created_at"]},
+    {"name": "hub.push.update, nothing", "method": "hub.push.update", "payload": {"id": "$phone.id"}, "ignore": ["created_at"]},
+    {"name": "hub.push.update, not there", "method": "hub.push.update", "payload": {"id": "nope", "name": "x"}},
+    {"name": "hub.push.info, a device", "method": "hub.push.info", "ignore": ["public_key", "created_at"]},
+    {"name": "hub.push.test, not there", "method": "hub.push.test", "payload": {"id": "nope"}},
+    {"name": "hub.push.test, no push service", "method": "hub.push.test", "payload": {"id": "$phone.id"}, "transports": ["http"]},
+    {"name": "hub.push.info, its last error", "method": "hub.push.info", "ignore": ["public_key", "created_at"]},
+    {"name": "hub.push.unsubscribe", "method": "hub.push.unsubscribe", "payload": {"id": "$phone.id"}, "transports": ["http"]},
+    {"name": "hub.push.unsubscribe, again", "method": "hub.push.unsubscribe", "payload": {"id": "$phone.id"}},
+    {"name": "hub.push.update, bad payload", "method": "hub.push.update", "payload": {"name": "x"}},
+    {"name": "admin.telemetry, off", "method": "admin.telemetry"},
+    {"name": "admin.testTelemetry, nothing set", "method": "admin.testTelemetry", "payload": {"patch": {}}},
+    {"name": "admin.testTelemetry, not http", "method": "admin.testTelemetry", "payload": {"patch": {"url": "ftp://x"}}},
+    {"name": "admin.testTelemetry, nobody there", "method": "admin.testTelemetry", "payload": {"patch": {"url": "http://127.0.0.1:9"}}},
+    {"name": "admin.updateTelemetry, a login in the URL", "method": "admin.updateTelemetry", "payload": {"patch": {"url": "http://u:p@127.0.0.1:9"}}},
+    {"name": "admin.updateTelemetry, a database in the URL", "method": "admin.updateTelemetry", "payload": {"patch": {"url": "http://127.0.0.1:9/db"}}},
+    {"name": "admin.updateTelemetry, a bad database", "method": "admin.updateTelemetry", "payload": {"patch": {"database": "no-dashes"}}},
+    {"name": "admin.updateTelemetry, not a URL", "method": "admin.updateTelemetry", "payload": {"patch": {"url": "nope"}}},
+    {"name": "admin.updateTelemetry", "method": "admin.updateTelemetry", "payload": {"patch": {"url": " http://127.0.0.1:9/ ", "database": " hosts ", "user": " huntaway_h ", "password": " pw ", "logs": "info", "agents": false}}, "transports": ["http"]},
+    {"name": "admin.updateTelemetry, back to the defaults", "method": "admin.updateTelemetry", "payload": {"patch": {"database": null, "user": null, "password": null, "logs": "warn", "agents": true}}, "transports": ["http"], "ignore": ["state", "last_error", "last_error_at", "next_attempt_at"]},
+    {"name": "admin.updateTelemetry, off", "method": "admin.updateTelemetry", "payload": {"patch": {"url": null}}, "ignore": ["last_error", "last_error_at"]},
+    {"name": "admin.telemetry, off again", "method": "admin.telemetry", "ignore": ["last_error", "last_error_at"]},
+    {"name": "admin.eventLoop", "method": "admin.eventLoop", "payload": {}, "ignore": ["since", "delay_ms", "stalls"]},
+    {"name": "admin.eventLoop, reset", "method": "admin.eventLoop", "payload": {"reset": true}, "ignore": ["since", "delay_ms", "stalls"]}
   ]
 }

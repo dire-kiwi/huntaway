@@ -493,6 +493,19 @@ impl Telemetry {
         }
     }
 
+    /// Whether a row may be written from here: telemetry is on, and this isn't inside a transaction (whose writer it
+    /// would wait for: a caller in one uses `tx.after_commit`).
+    fn writable(&self) -> bool {
+        if crate::db::in_tx() {
+            tracing::warn!(
+                module = "telemetry",
+                "a row was sent inside a transaction, and dropped"
+            );
+            return false;
+        }
+        self.on()
+    }
+
     /// Whether rows go anywhere: callers can skip working out a row when they don't.
     pub fn on(&self) -> bool {
         self.cfg.lock().unwrap_or_else(|e| e.into_inner()).is_some()
@@ -500,7 +513,7 @@ impl Telemetry {
 
     /// A host's row for `table` (nothing when telemetry is off). A row about a task goes through `task_event`.
     pub fn emit(&self, table: &str, r: Row) {
-        if self.on() {
+        if self.writable() {
             self.add(table, r);
         }
     }
@@ -523,7 +536,7 @@ impl Telemetry {
     }
 
     pub fn task_event_in(&self, task: &str, r: Row, table: &str) {
-        if !self.on() {
+        if !self.writable() {
             return;
         }
         if let Some(full) = self.task_row(task, r) {
@@ -533,7 +546,7 @@ impl Telemetry {
 
     /// A run's row: its task's, with `run_id`.
     pub fn run_event(&self, run: &str, r: Row) {
-        if !self.on() {
+        if !self.writable() {
             return;
         }
         let Some(task) = self.db.read(|c| repo::run_task(c, run)).ok().flatten() else {
@@ -548,7 +561,7 @@ impl Telemetry {
 
     /// A row about a profile that isn't a task's (an automation's run), if the profile sends.
     pub fn profile_event(&self, profile: &str, r: Row) {
-        if !self.on() {
+        if !self.writable() {
             return;
         }
         let Some((name, _, _)) = self.db.read(|c| repo::profile(c, profile)).ok().flatten() else {
@@ -563,7 +576,7 @@ impl Telemetry {
 
     /// A config's row (a window restart): with the first profile that sends and has it.
     pub fn config_event(&self, config: &str, r: Row) {
-        if !self.on() {
+        if !self.writable() {
             return;
         }
         let Some(profile) = self
@@ -708,7 +721,7 @@ impl Telemetry {
 
     /// The rows of a run's agent's OTLP request (the receiver's), in one transaction.
     pub fn agent_events(&self, run: &str, rows: Vec<Row>) {
-        if !self.on() || rows.is_empty() {
+        if rows.is_empty() || !self.writable() {
             return;
         }
         let Some(task) = self.db.read(|c| repo::run_task(c, run)).ok().flatten() else {

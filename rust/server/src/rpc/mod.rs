@@ -58,8 +58,10 @@ pub mod plugins;
 pub mod profiles;
 pub mod projects;
 pub mod public;
+pub mod push;
 pub mod speech;
 pub mod tasks;
+pub mod telemetry;
 pub mod terminal;
 pub mod threads;
 
@@ -116,6 +118,8 @@ pub fn registry() -> Registry {
     automations::register(&mut r);
     learning::register(&mut r);
     learning_guide::register(&mut r);
+    push::register(&mut r);
+    telemetry::register(&mut r);
     r
 }
 
@@ -150,6 +154,12 @@ pub struct Server {
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
     /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
     pub learning: Arc<huntaway_assistant::learning::Learning>,
+    /// R7.11: Web Push to the board's devices (`hub.push.*`); the composition root spawns its watcher.
+    pub push: Arc<huntaway_hosts::push::Push>,
+    /// R7.11: how late the runtime is (`admin.eventLoop`; the composition root runs its ticker), and telemetry to the
+    /// user's ClickHouse (`admin.telemetry*`, the areas' rows; its exporter is the composition root's too).
+    pub lag: Arc<huntaway_platform::lag::Lag>,
+    pub telemetry: Arc<huntaway_platform::telemetry::Telemetry>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -391,7 +401,18 @@ impl Server {
                 config.agent_env(),
             )),
         ));
+        let push = huntaway_hosts::push::Push::new(db.clone(), &identity.host_id);
+        let lag = Arc::new(huntaway_platform::lag::Lag::new(config.lag_log_ms));
+        let telemetry = huntaway_platform::telemetry::Telemetry::new(
+            db.clone(),
+            huntaway_platform::telemetry::Host::of(&config, &identity),
+            Some(lag.clone()),
+        );
+        db.set_telemetry(telemetry.clone());
         Server {
+            push,
+            lag,
+            telemetry,
             learning,
             permissions,
             questions,

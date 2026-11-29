@@ -160,10 +160,11 @@ impl WebPush {
         let response = match sent {
             Ok(r) => r,
             Err(e) => {
+                // Effect's `HttpClient` words every failure to reach it so (its `TransportError`).
                 let why = if e.is_timeout() {
                     "timed out".to_string()
                 } else {
-                    e.to_string()
+                    format!("Transport error (POST {})", target.endpoint)
                 };
                 return Some(failed(format!("couldn't reach the push service: {why}")));
             }

@@ -39,6 +39,15 @@ pub struct Db {
     path: Option<PathBuf>,
     readers: Mutex<Vec<Connection>>,
     events: Arc<Events>,
+    /// R7.11: the host's telemetry, once the composition root has made it (none in tests that don't): every area
+    /// holds the database, so this is how an area sends its rows (`db.telemetry()`), outside its transactions.
+    telemetry: std::sync::OnceLock<Arc<crate::telemetry::Telemetry>>,
+}
+
+/// Whether this thread is inside `Db::tx` (telemetry's rows, written in transactions of their own, are dropped there
+/// rather than waiting for it).
+pub fn in_tx() -> bool {
+    IN_TX.with(Cell::get)
 }
 
 /// What runs after a commit.
@@ -127,6 +136,7 @@ impl Db {
             path,
             readers: Mutex::new(Vec::new()),
             events,
+            telemetry: std::sync::OnceLock::new(),
         }
     }
 
@@ -159,6 +169,16 @@ impl Db {
         huntaway_store::run_migrations(&mut conn, MIGRATIONS, MigrateOptions::default())
             .expect("the migrations run on an empty database");
         Db::new(conn, None, events)
+    }
+
+    /// The host's telemetry, if it has been set.
+    pub fn telemetry(&self) -> Option<&Arc<crate::telemetry::Telemetry>> {
+        self.telemetry.get()
+    }
+
+    /// Sets the host's telemetry (once).
+    pub fn set_telemetry(&self, t: Arc<crate::telemetry::Telemetry>) {
+        let _ = self.telemetry.set(t);
     }
 
     /// The bus a transaction's events are published on.

@@ -112,11 +112,14 @@ pub fn register(r: &mut Registry) {
             }
         },
     );
-    // A move the user makes doesn't push them a notification of it (6.8): push comes with R8.
+    // A move the user makes doesn't push them a notification of it (6.8): noted before the change, whose event follows.
     r.unary(
         tasks::Update::TAG,
         tasks::Update::SCOPE,
         |call, p: tasks::UpdatePayload| async move {
+            if let Some(status) = p.patch.status {
+                call.server.push.note_move(&p.id, status.as_str());
+            }
             board(
                 call.server
                     .areas
