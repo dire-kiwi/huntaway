@@ -141,6 +141,7 @@ impl Board {
                 self.links
                     .pull_request(
                         &task,
+                        &caller.call_id,
                         given.unwrap_or(&Value::Null),
                         args.get("pull_request_events"),
                     )
@@ -205,20 +206,27 @@ impl Board {
         if let Ended::Subagent(agent) = ended {
             result.insert("subagent".into(), agent.clone());
         }
+        // Its news, whatever ended the wait, or else how it was when last read.
         if let Some(pr) = &out.wait.pull_request {
             match &pr.news {
                 Some(news) => {
-                    if !matches!(ended, Ended::PullRequest(_))
-                        && let Some(n) = news.get("note").and_then(Value::as_str)
-                    {
-                        result.insert("note".into(), json!(format!("{said} {n}")));
+                    if !matches!(ended, Ended::PullRequest(_)) {
+                        result.insert(
+                            "note".into(),
+                            json!(format!("{said} {}", super::waits::pr_note(news))),
+                        );
                     }
                     result.insert("pull_request".into(), news.clone());
                 }
                 None => {
+                    let last = self.links.pr_last(&task.id, &pr.repo, pr.number);
                     result.insert(
                         "pull_request".into(),
-                        json!({ "url": pr.url, "number": pr.number }),
+                        if last.is_null() {
+                            json!({ "url": pr.url, "number": pr.number })
+                        } else {
+                            last
+                        },
                     );
                 }
             }

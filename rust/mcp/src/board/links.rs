@@ -106,13 +106,34 @@ pub trait Links: Send + Sync {
         args: &'a Value,
     ) -> BoxFuture<'a, Result<Value, ToolError>>;
 
-    /// `PrWatch.request` and the first read: a `wait`'s pull request as its stored `pull_request`, or why not.
+    /// `PrWatch.request`, then its first read for wait call `call_id` (`PrWatch.poll`, `storedPr`): a `wait`'s pull
+    /// request as its stored `pull_request`, or why the wait doesn't start.
     fn pull_request<'a>(
         &'a self,
         task: &'a Task,
+        call_id: &'a str,
         given: &'a Value,
         events: Option<&'a Value>,
     ) -> BoxFuture<'a, Result<Value, ToolError>>;
+
+    /// `PrWatch.watch`: reads the stored wait's pull request until there's news, which it records on the stored wait
+    /// (`read_now`: at once, for a wait carried on after a restart). Never ends otherwise.
+    fn watch_pull_request<'a>(
+        &'a self,
+        _task: &'a Task,
+        _wait: &'a huntaway_protocol::contracts::AgentWait,
+        _read_now: bool,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(std::future::pending())
+    }
+
+    /// `PrWatch.delivered`: the agent was told the news of wait call `call`.
+    fn pr_delivered(&self, _task: &str, _call: &str, _repo: &str, _number: i64) {}
+
+    /// `PrWatch.last`: how the pull request was when last read, for a wait that ended otherwise (null: never read).
+    fn pr_last(&self, _task: &str, _repo: &str, _number: i64) -> Value {
+        Value::Null
+    }
 
     /// `WorkflowEngine.latestRuns` as `get_task` shows them.
     fn workflow_runs(&self, task: &str) -> Vec<Value>;
@@ -127,7 +148,10 @@ pub trait Links: Send + Sync {
     fn task_tmp(&self, task: &Task) -> Option<String>;
 
     /// `Gh.shellEnv` for the task's GitHub account: what a wait's command's `gh` acts as.
-    fn gh_env(&self, task: &Task) -> Result<Vec<(String, String)>, ToolError>;
+    fn gh_env<'a>(
+        &'a self,
+        task: &'a Task,
+    ) -> BoxFuture<'a, Result<Vec<(String, String)>, ToolError>>;
 }
 
 /// What `request_user_input`, `submit_review` and the like answer until their areas are ported.
@@ -273,6 +297,7 @@ impl Links for NoLinks {
     fn pull_request<'a>(
         &'a self,
         _task: &'a Task,
+        _call_id: &'a str,
         _given: &'a Value,
         _events: Option<&'a Value>,
     ) -> BoxFuture<'a, Result<Value, ToolError>> {
@@ -297,7 +322,10 @@ impl Links for NoLinks {
         None
     }
 
-    fn gh_env(&self, _task: &Task) -> Result<Vec<(String, String)>, ToolError> {
-        Ok(vec![])
+    fn gh_env<'a>(
+        &'a self,
+        _task: &'a Task,
+    ) -> BoxFuture<'a, Result<Vec<(String, String)>, ToolError>> {
+        Box::pin(async { Ok(vec![]) })
     }
 }

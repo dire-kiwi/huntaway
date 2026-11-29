@@ -28,8 +28,9 @@ pub fn register(r: &mut Registry) {
     r.method::<host::UpdateSettings, _, _>(|call, p| async move {
         answer(settings::update(&call.server.db, &p.patch))
     });
-    // What is known without fetching: usage isn't fetched on this host yet, so `refresh` changes nothing.
-    r.method::<host::Usage, _, _>(|call, _| async move { answer(call.server.board.usage()) });
+    r.method::<host::Usage, _, _>(|call, p| async move {
+        answer(call.server.board.usage(p.refresh == Some(true)).await)
+    });
     r.method::<host::ListDirs, _, _>(|call, p| async move {
         let home = call.server.config.home.to_string_lossy().into_owned();
         answer(folders::list(p.path.as_deref(), &home))

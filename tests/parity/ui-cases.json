@@ -201,6 +201,66 @@
       "why": "G3.1: the phone layout, the task over the whole screen, the tabs leading the second row. Measured 3.24%, 0.89% outside"
     },
     {
+      "name": "task.terminal",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "click role=button[name=/^terminal$/i]",
+        "wait tmux",
+        "click .xterm-screen",
+        "type clear; printf '\\033[31mred \\033[1;32mbold green\\033[0m \\033[4munder\\033[0m \\033[7minverse\\033[0m \\033[2mdim\\033[0m \\033[38;5;208m256\\033[0m \\033[38;2;255;100;200mrgb\\033[0m \\033[90mgrey\\033[0m\\n'; ls --color=always /",
+        "press Enter",
+        "wait inverse",
+        "sleep 500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "tab": "terminal",
+        "now": "1764400000000"
+      },
+      "threshold": 2.2,
+      "outside": 0.15,
+      "why": "G3.6: DEMO-3's terminal (huntaway-term) with colours, attributes and `ls --color` in it, typed on the React page; the GPUI page attaches to the same tmux session, which draws the same screen for it. Measured 1.84%, 0.08% outside (TS host; 1.93% on the Rust host): the blurred board behind the dialog (G3.1), the bold weight (700 bundled, xterm.js's 650 of the variable font) and xterm.js's DOM rows drifting a fraction of a cell after a glyph its font lacks (the prompt's ❯), which a grid drawn by cell doesn't"
+    },
+    {
+      "name": "task.browser",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click The task's browser, beside the thread", "wait css=canvas", "sleep 3000"],
+      "mask": ["canvas"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "browser": "",
+        "now": "1764400000000"
+      },
+      "threshold": 1.9,
+      "outside": 0.55,
+      "why": "G3.6: the task's browser beside the Details tab: its bar (the empty address field focused) and the host's headless page streamed, the stream's frames masked (each page draws its own). Measured 1.53%, 0.41% outside: the details column beside it (G3.1's) and the blurred board"
+    },
+    {
+      "name": "task.desktop",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click What the agent sees on the host's desktop", "wait the whole desktop", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "desktop": "",
+        "now": "1764400000000"
+      },
+      "setup": [
+        [
+          "desktop.setEnabled",
+          {
+            "enabled": true
+          }
+        ],
+        ["desktop.check", null]
+      ],
+      "threshold": 1.4,
+      "outside": 0.35,
+      "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). Measured 1.12%, 0.23% outside"
+    },
+    {
       "name": "task.pr",
       "path": "/profile/Default?task=DEMO-1",
       "query": {
@@ -631,10 +691,18 @@
         "task": "DEMO-3"
       },
       "actions": [
-        { "click": [640, 800] },
-        { "type": "Fix the login page so it remembers the last user" },
-        { "press": "Shift+Enter" },
-        { "type": "and add a test for it" }
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "Fix the login page so it remembers the last user"
+        },
+        {
+          "press": "Shift+Enter"
+        },
+        {
+          "type": "and add a test for it"
+        }
       ],
       "threshold": 1.5,
       "outside": 0.42,
@@ -647,7 +715,11 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [300, 828] }],
+      "actions": [
+        {
+          "click": [300, 828]
+        }
+      ],
       "threshold": 1.6,
       "outside": 0.3,
       "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
@@ -659,7 +731,14 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [640, 800] }, { "type": "See @DEMO" }],
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "See @DEMO"
+        }
+      ],
       "threshold": 2.3,
       "outside": 0.3,
       "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
@@ -671,7 +750,17 @@
         "page": "task",
         "task": "DEMO-3"
       },
-      "actions": [{ "click": [640, 800] }, { "type": "/" }, { "wait": 1000 }],
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/"
+        },
+        {
+          "wait": 1000
+        }
+      ],
       "threshold": 2.9,
       "outside": 0.3,
       "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
@@ -704,6 +793,432 @@
       "threshold": 3.5,
       "outside": 1.1,
       "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; the composer itself is within a pixel, the rest is the thread and the header above it (task.phone)"
+    },
+    {
+      "name": "analytics.report",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.2,
+      "why": "G5.4: the Report tab over the last 30 days of tests/parity/analytics-seed.sh's rows (on a fresh --demo server): tiles, active time per day, the task table. Measured 2.27%, 0.81% outside (HE-141): glyph edges, and table rows a pixel apart where Chromium's fractional rows round the other way"
+    },
+    {
+      "name": "analytics.report.tip",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "actions": [
+        {
+          "move": [1166, 440]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.25,
+      "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
+    },
+    {
+      "name": "analytics.report.day",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"yesterday\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "G5.4: Yesterday: the day's timeline (you, agents' lanes, prompt ticks, hour lines) in place of the chart. Measured 1.99%, 0.33% outside"
+    },
+    {
+      "name": "analytics.calendar.month",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"month\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.85,
+      "why": "G5.4: the Calendar's month grid (days' totals, fill bars, top projects, prompts) and today's detail. Measured 1.35%, 0.56% outside"
+    },
+    {
+      "name": "analytics.calendar.week",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"week\"}"
+      },
+      "actions": [
+        {
+          "click": [387, 69]
+        },
+        {
+          "move": [1000, 880]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.35,
+      "why": "G5.4: the Calendar's week grid, a week back (Previous), opened at the first hour worked: prompting blocks and agents' lanes. Measured 1.53%, 0.23% outside"
+    },
+    {
+      "name": "analytics.context",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"context\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.6,
+      "why": "G5.4: the Context tab: tiles, the histogram of turns' contexts, the limits table (Chromium's auto table layout), compactions. Measured 2.29%, 1.07% outside: rows a pixel apart, as the report's"
+    },
+    {
+      "name": "analytics.tokens",
+      "path": "/analytics",
+      "size": "1600x2600",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.45,
+      "why": "G5.4: the Tokens tab over the last 30 days of tests/parity/analytics-seed.sh's rows, the whole page at 1600x2600: the measures, tiles, all tokens by day, the prompt cache and its hit rate by day, what they were spent on, models, tasks, reviews and their tables. Measured 2.46%, 0.30% outside (HE-141): glyph edges, and rows a pixel apart where Chromium's fractional heights round the other way"
+    },
+    {
+      "name": "analytics.tokens.cost",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_7\"}"
+      },
+      "actions": [
+        {
+          "click": [617, 130]
+        },
+        {
+          "move": [120, 600]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.38,
+      "why": "G5.4: the Tokens tab over the last 7 days with Cost picked in the Measure toggle (the chart's $ ticks, the weekday labels). Measured 1.36%, 0.25% outside"
+    },
+    {
+      "name": "analytics.disk",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"disk\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.65,
+      "why": "G5.4: the Disk tab on the demo board: tiles (two-line hints), the project's bar and its legend, the project table opened (one project), the notes with the host's disk. Measured 2.84%, 1.10% outside: the five tiles are 115.75px tall in Chromium and 115 here, which moves everything under them a pixel or two; the 'in N ms' and free space can change between the two pages"
+    },
+    {
+      "name": "sidebar.usage",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
+    },
+    {
+      "name": "settings.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts: the host row (link state, version, what it is for), Nearby hosts. On an unseeded `--demo` server. Measured 0.89%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles: the profiles by name, each host's row. On an unseeded `--demo` server. Measured 0.44%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.archived",
+      "path": "/settings/archived",
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Archived projects, empty. On an unseeded `--demo` server. Measured 0.48%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.plugins",
+      "path": "/settings/plugins",
+      "threshold": 2.2,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes. On an unseeded `--demo` server. Measured 1.95%, 0.97% outside text and icons: over the settings' 1.5% because a plugin's own section of settings is a page in a frame (plugins/PluginFrame.tsx), G5.5's, so the GPUI cards are shorter by the frames. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.assistant",
+      "path": "/settings/assistant",
+      "threshold": 1.0,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Assistant: the profile's Google card (assistant.google). On an unseeded `--demo` server. Measured 0.66%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.notifications",
+      "path": "/settings/notifications",
+      "threshold": 1.0,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Notifications: this browser's settings. On an unseeded `--demo` server. Measured 0.65%, 0.10% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.shortcuts",
+      "path": "/settings/shortcuts",
+      "threshold": 1.35,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Keyboard shortcuts. On an unseeded `--demo` server. Measured 0.88%, 0.08% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.voice",
+      "path": "/settings/voice",
+      "threshold": 1.3,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Voice input: the speech models (speech.status). On an unseeded `--demo` server. Measured 0.86%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.server",
+      "path": "/settings/server",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Server (admin.status, host.info). On an unseeded `--demo` server. Measured 0.98%, 0.09% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.network",
+      "path": "/settings/network",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Network access: the board's URL, Phones (hub.devices.list). On an unseeded `--demo` server. Measured 0.45%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.experiments",
+      "path": "/settings/experiments",
+      "threshold": 0.65,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.42%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.7,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: A host's page (Configure, replayed on both pages): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.38%, 0.12% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.general",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, General (the sidebar's project, then Project settings, replayed on both pages). On an unseeded `--demo` server. Measured 0.91%, 0.16% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.agents",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Agents"],
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: A project's settings, Agents. On an unseeded `--demo` server. Measured 0.47%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.worktrees",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Worktrees"],
+      "threshold": 1.35,
+      "outside": 0.5,
+      "why": "G5.1/G5.2: A project's settings, Worktrees. On an unseeded `--demo` server. Measured 0.87%, 0.32% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.prompts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Prompts"],
+      "threshold": 2.9,
+      "outside": 1.9,
+      "why": "G5.1/G5.2: A project's settings, Prompts: the prompts (host.defaultPrompts) and the system prompt (projects.systemPrompt). On an unseeded `--demo` server. Measured 2.59%, 1.25% outside text and icons: over the settings' 1.5% because the prompts' text areas wrap a word sooner than Chromium's textareas (huntaway-editor's wrap), which moves the lines under it. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.review",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Review"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, Review. On an unseeded `--demo` server. Measured 0.92%, 0.15% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.pull-requests",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Pull requests"],
+      "threshold": 1.45,
+      "outside": 0.35,
+      "why": "G5.1/G5.2: A project's settings, Pull requests. On an unseeded `--demo` server. Measured 0.95%, 0.22% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.scripts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Status scripts"],
+      "threshold": 1.5,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: A project's settings, Status scripts. On an unseeded `--demo` server. Measured 1.39%, 1.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.configs",
+      "path": "/settings/configs",
+      "threshold": 0.8,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Agent configs, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.53%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.tools",
+      "path": "/settings/tools",
+      "threshold": 1.05,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Skills and MCP: the built-in skills (agentTools.get). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.70%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.46%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.88%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.8,
+      "outside": 0.85,
+      "why": "G5.1/G5.2: A host's page on a host that runs agents: agent defaults, its configs and profiles. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 2.54%, 0.55% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs, and the agent defaults' paragraph wrapping a word sooner. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profile-form",
+      "path": "/settings/profiles",
+      "replay": ["click Edit"],
+      "threshold": 1.1,
+      "outside": 0.1,
+      "why": "G5.1/G5.2: The Default profile's form (Edit, replayed on both pages), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.72%, 0.05% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.config-form",
+      "path": "/settings/configs",
+      "replay": ["click Edit"],
+      "threshold": 0.9,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: The Default agent config's form (Edit, replayed on both pages). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.59%, 0.03% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "thread.permission",
+      "path": "/t/TES-6",
+      "query": {
+        "page": "thread",
+        "task": "TES-6",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A Bash call asked about, waiting: Allow, Always allow, Deny under its command. Measured 1.32%, 0.19% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.question",
+      "path": "/t/TES-7",
+      "query": {
+        "page": "thread",
+        "task": "TES-7",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. Claude's AskUserQuestion with two questions, the second of several picks, each with its own answer's field. Measured 2.29%, 0.26% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.plan",
+      "path": "/t/TES-8",
+      "query": {
+        "page": "thread",
+        "task": "TES-8",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.8,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A plan presented with ExitPlanMode, waiting: the plan as Markdown, Approve into a mode, Keep planning. Measured 2.52%, 0.23% outside (HE-141, G3.3, SwiftShader's WebGPU); what's left is huntaway-markdown giving a document that starts with a list no top margin over its first item, which Chromium's prose gives 4px"
+    },
+    {
+      "name": "thread.board-question",
+      "path": "/t/TES-9",
+      "query": {
+        "page": "thread",
+        "task": "TES-9",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.1,
+      "outside": 0.2,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. The board's request_user_input: its options, an answer of one's own and Send. Measured 1.81%, 0.11% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.a2ui",
+      "path": "/t/TES-10",
+      "query": {
+        "page": "thread",
+        "task": "TES-10",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 1.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An interactive reply: Markdown, then a card of a text field, chips, a checkbox, a text area, a divider, an icon and two buttons. Measured 2.63%, 1.09% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.html",
+      "path": "/t/TES-11",
+      "query": {
+        "page": "thread",
+        "task": "TES-11",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.2,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An agent's HTML page (html_render) in its frame over the canvas, as tall as the page says. Measured 0.91%, 0.00% outside (HE-141, G3.3, SwiftShader's WebGPU); the page itself is Chromium's in both"
     }
   ]
 }

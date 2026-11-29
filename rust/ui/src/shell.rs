@@ -33,6 +33,11 @@ pub struct Shell {
     drawer: Entity<Sidebar>,
     /// The board on show, by its key (`boardKey`), kept while the route stays on it.
     board: Option<(String, Entity<TaskBoard>)>,
+    /// G5.4's Analytics page, kept while the route stays on it.
+    analytics: Option<Entity<crate::analytics::Analytics>>,
+    /// G5.1/G5.2: the settings, a host's page or a project's settings, kept while the route stays on one of them (it
+    /// follows the route between them itself).
+    settings: Option<Entity<crate::settings::SettingsPage>>,
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
@@ -77,6 +82,8 @@ impl Shell {
             sidebar,
             drawer,
             board: None,
+            analytics: None,
+            settings: None,
             task_panel: None,
             any_page_panel: false,
             panel_drawn: None,
@@ -307,11 +314,69 @@ impl Shell {
                 };
                 self.board_for(kind, window, cx).into_any_element()
             }
+            // G5.4: the Analytics page.
+            Route::Analytics { profile } => {
+                self.board = None;
+                let page = match &self.analytics {
+                    Some(p) => p.clone(),
+                    None => {
+                        let (app, p) = (self.app.clone(), profile.clone());
+                        let page = cx.new(|cx| crate::analytics::Analytics::new(app, p, cx));
+                        self.analytics = Some(page.clone());
+                        page
+                    }
+                };
+                page.update(cx, |p, cx| p.set_profile(profile.clone(), cx));
+                page.into_any_element()
+            }
+            Route::Settings { .. } | Route::ProjectSettings { .. } | Route::Host { .. }
+                if self.app.read(cx).client.is_some() =>
+            {
+                self.board = None;
+                self.settings_page(route, cx).into_any_element()
+            }
             other => {
                 self.board = None;
+                self.analytics = None;
                 stub_page(other, &board).into_any_element()
             }
         }
+    }
+
+    /// The settings page for `route` (one of [`crate::settings::View::of`]'s), made the first time the route is one;
+    /// it is given the page's `on_drawn`, to call once its reads have answered.
+    fn settings_page(
+        &mut self,
+        route: &Route,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::settings::SettingsPage> {
+        let view = crate::settings::View::of(route).expect("a settings route");
+        if let Some(p) = &self.settings {
+            if p.read(cx).view != view {
+                p.update(cx, |p, cx| {
+                    p.view = view;
+                    cx.notify();
+                });
+            }
+            return p.clone();
+        }
+        let app = self.app.read(cx);
+        let (client, router, store) = (
+            app.client.clone().expect("a client"),
+            app.router.clone(),
+            app.store.clone(),
+        );
+        let drawn = self.on_drawn.take();
+        let p = cx.new(|cx| {
+            let mut p =
+                crate::settings::SettingsPage::new(client, Some(router), Some(store), view, cx);
+            if let Some(f) = drawn {
+                p.on_drawn(f);
+            }
+            p
+        });
+        self.settings = Some(p.clone());
+        p
     }
 
     /// App.tsx's moves: home is the active profile's board; a task's own page moves beside its board.
@@ -373,6 +438,7 @@ impl Shell {
 /// A page later tasks port (settings, analytics, the guide, plugins' pages, a task's own page…): its name.
 fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoElement {
     let (title, task): (String, &str) = match route {
+        // A fixture's board, with no client to read the settings with.
         Route::Settings { tab } => (
             format!(
                 "Settings{}",
@@ -381,7 +447,6 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
             "G5",
         ),
         Route::ProjectSettings { .. } => ("Project settings".into(), "G5.2"),
-        Route::Analytics { .. } => ("Analytics".into(), "G5.4"),
         Route::Guide { .. } => ("Guide".into(), "G5.5"),
         Route::Host { .. } => ("Host".into(), "G5.1"),
         Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
@@ -549,8 +614,13 @@ impl Render for Shell {
                 .child(error.unwrap_or_else(|| "Loading the board…".into()))
                 .into_any_element();
         }
-        if let Some(drawn) = self.on_drawn.take() {
-            window.on_next_frame(move |_, _| drawn());
+        let settings_route =
+            crate::settings::View::of(&route).is_some() && self.app.read(cx).client.is_some();
+        if !settings_route {
+            self.settings = None;
+            if let Some(drawn) = self.on_drawn.take() {
+                window.on_next_frame(move |_, _| drawn());
+            }
         }
         if board.profiles.is_empty() {
             return root

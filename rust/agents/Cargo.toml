@@ -11,6 +11,10 @@ huntaway-shared = { path = "../shared" }
 huntaway-prompts = { path = "../prompts" }
 huntaway-store = { path = "../store" }
 huntaway-threads = { path = "../threads" }
+huntaway-platform = { path = "../platform" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }

@@ -44,6 +44,7 @@ pub struct Modal {
     max_width: f32,
     keep_on_backdrop: bool,
     children: SmallVec<[AnyElement; 2]>,
+    footer: Option<(AnyElement, f32)>,
 }
 
 impl Modal {
@@ -60,6 +61,7 @@ impl Modal {
             max_width: 512.,
             keep_on_backdrop: false,
             children: SmallVec::new(),
+            footer: None,
         }
     }
     pub fn on_submit(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
@@ -69,6 +71,13 @@ impl Modal {
     /// `max-w-md` is 448, `max-w-lg` 512, `max-w-2xl` 672…
     pub fn max_width(mut self, px: f32) -> Self {
         self.max_width = px;
+        self
+    }
+    /// Its buttons (and the error above them) at its foot, as `ModalFooter` is: `sticky bottom-0` on the panel, so a
+    /// dialog taller than the window scrolls under them. Drawn under the scrolling body, which ends `gap` - 12px under
+    /// its content (the gap the form has before its footer, less the footer's `-mt-3`).
+    pub fn footer(mut self, footer: impl IntoElement, gap: f32) -> Self {
+        self.footer = Some((footer.into_any_element(), gap));
         self
     }
     /// Something typed in it would be lost: a press on the backdrop doesn't close it (Escape and × still do).
@@ -178,9 +187,21 @@ impl RenderOnce for Modal {
                 div().id("dialog-body").min_h_0().overflow_y_scroll().child(
                     div()
                         .p(px(if narrow { 12. } else { 16. }))
+                        .when_some(self.footer.as_ref().map(|f| f.1), |d, gap| {
+                            d.pb(px((gap - 12.).max(0.)))
+                        })
                         .children(self.children),
                 ),
-            );
+            )
+            .children(self.footer.map(|(f, _)| {
+                div()
+                    .flex_none()
+                    .bg(theme::panel())
+                    .px(px(if narrow { 12. } else { 16. }))
+                    .pt(px(12.))
+                    .pb(px(if narrow { 12. } else { 16. }))
+                    .child(f)
+            }));
         let dialog = focus::trap(dialog, &focus_handle);
 
         let pressed = state.clone();

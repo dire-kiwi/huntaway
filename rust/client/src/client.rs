@@ -215,6 +215,11 @@ impl Client {
         self.0.options.borrow().token.clone()
     }
 
+    /// The page's own server's RPC address (`ws(s)://host:port/api/rpc`), as the client was made with.
+    pub fn server_url(&self) -> String {
+        self.0.options.borrow().server_url.clone()
+    }
+
     /// Signs in with another token: every session is made again with it, and every board continues from what it had.
     pub fn set_token(&self, token: Option<String>) {
         if self.0.options.borrow().token == token {
@@ -270,6 +275,47 @@ impl Client {
         self.hub().call(method, payload)
     }
 
+    /// The URL of a socket at `path` (`/api/terminal/<ticket>`, `/api/browser/<ticket>`) on `host`, with `search`
+    /// (`?cols=…`, or empty) after it, as `hostSocketUrl` makes it: the page's own server for its own host (or before
+    /// it knows which that is), else the hub's relay with a ticket for that path, which passes no query on.
+    pub async fn host_socket_url(
+        &self,
+        host: &str,
+        path: &str,
+        search: &str,
+    ) -> Result<String, String> {
+        let (server, local) = (
+            self.0.options.borrow().server_url.clone(),
+            self.0.local_host_id.get(),
+        );
+        if local.as_deref().is_none_or(|l| l == host) {
+            return Ok(format!("{}{search}", socket_url(&server, path)));
+        }
+        let answer = self
+            .call_hub(
+                "hub.hosts.openRelay",
+                json!({ "host_id": host, "path": path }),
+            )
+            .await
+            .map_err(|e| format!("the hub gave no relay ticket ({e})"))?;
+        let ticket = answer
+            .get("ticket")
+            .and_then(Value::as_str)
+            .ok_or("the hub gave no relay ticket")?;
+        Ok(socket_url(
+            &server,
+            &format!("/api/relay/{}", encode_component(ticket)),
+        ))
+    }
+
+    /// Opens a websocket other than a session's (a terminal's, a browser's) with the client's connector.
+    pub fn connect(
+        &self,
+        url: &str,
+    ) -> LocalBoxFuture<'static, Result<crate::runtime::Socket, String>> {
+        self.0.connector.connect(url)
+    }
+
     /// Calls `method` on `host` as a change: the queries of its group there (and the groups it invalidates) are read
     /// again once it has run, whether it succeeded or not.
     pub async fn mutate(
@@ -282,6 +328,11 @@ impl Client {
         self.queries()
             .invalidate(host, &groups_invalidated_by(method));
         r
+    }
+
+    /// Reads the queries of `groups` on `host` again (a "Search again", or after a change made another way).
+    pub fn invalidate(&self, host: &str, groups: &[&str]) {
+        self.queries().invalidate(host, groups);
     }
 
     fn queries(&self) -> Rc<Queries> {

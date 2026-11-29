@@ -25,6 +25,7 @@ pub mod changes_tab;
 pub mod checkpoints;
 pub mod files_tab;
 pub mod git;
+pub mod github;
 pub mod github_access;
 pub mod paths;
 pub mod status_scripts;

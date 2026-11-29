@@ -89,12 +89,9 @@ fn review_ended(s: ReviewState) -> &'static str {
     }
 }
 
-/// What a pull request's news says (`prWatch/pr.ts` `note`): the GitHub area's (R5.3); its own note if it has one.
-fn pr_note(news: &Value) -> String {
-    news.get("note")
-        .and_then(Value::as_str)
-        .unwrap_or("There's news about your pull request (see pull_request).")
-        .to_owned()
+/// What a pull request's news says (`prWatch/pr.ts` `note`).
+pub fn pr_note(news: &Value) -> String {
+    huntaway_git::github::pr_watch::pr::note(news)
 }
 
 /// What the tool tells the agent about how its wait ended, given the tasks it watched.
@@ -574,6 +571,7 @@ impl Wait {
         wait: &AgentWait,
         changed: Arc<Notify>,
         superseded: &mut oneshot::Receiver<()>,
+        read_now: bool,
     ) -> Result<Result<(Ended, Option<String>), ()>, ToolError> {
         let until = millis_of(&wait.until, self.now_ms());
         let mut command = match &wait.command {
@@ -584,13 +582,17 @@ impl Wait {
                 if let Some(tmp) = self.links.task_tmp(task) {
                     env.push(("TMPDIR".into(), Some(tmp)));
                 }
-                for (k, v) in self.links.gh_env(task)? {
+                for (k, v) in self.links.gh_env(task).await? {
                     env.push((k, Some(v)));
                 }
                 Some(start_command(c, &cwd, &env)?)
             }
         };
         let mut exited = command.as_mut().and_then(|c| c.exited.take());
+        // A pull request without news is read (straight away for a wait carried on after a restart) until there is
+        // some, which `PrWatch` records on the stored wait: its task's event has the wait look again.
+        let mut reads = wait.pull_request.as_ref().is_some_and(|p| p.news.is_none());
+        let mut watching = std::pin::pin!(self.links.watch_pull_request(task, wait, read_now));
         let so_far = |c: &Option<RunningCommand>| c.as_ref().map(RunningCommand::so_far);
         loop {
             if let Some(ended) = self.check(&task.id, wait)? {
@@ -605,6 +607,7 @@ impl Wait {
                 _ = changed.notified() => {}
                 _ = tokio::time::sleep(nap) => {}
                 _ = &mut *superseded => return Ok(Err(())),
+                () = &mut watching, if reads => reads = false,
                 done = async { exited.as_mut().expect("a command").await }, if exited.is_some() => {
                     let (code, output) = done.unwrap_or((None, String::new()));
                     return Ok(Ok((Ended::Command { code, output }, None)));
@@ -644,6 +647,7 @@ impl Wait {
         let task = self
             .get(&row.id)?
             .ok_or_else(|| ToolError::other("unknown task"))?;
+        let resumed = resuming(&task, &caller.call_id).is_some();
         let wait = match resuming(&task, &caller.call_id) {
             Some(w) => w.clone(),
             None => {
@@ -715,7 +719,9 @@ impl Wait {
             notify.notify_one();
         });
         let _listener = AbortOnDrop(listener);
-        let out = self.wait_out(&task, &wait, changed, &mut superseded).await;
+        let out = self
+            .wait_out(&task, &wait, changed, &mut superseded, resumed)
+            .await;
         // As it is now, with what came in meanwhile, before it's cleared.
         let last = self
             .get(&task.id)
@@ -725,11 +731,22 @@ impl Wait {
             .unwrap_or_else(|| shown.clone());
         self.clear(&task.id, &caller.call_id);
         match out? {
-            Ok((ended, output)) => Ok(WaitOutcome {
-                ended,
-                wait: last,
-                output,
-            }),
+            Ok((ended, output)) => {
+                // The call returns its pull request's news (whatever ended it), unless the agent won't see it: then
+                // it's left for the next wait.
+                if let Some(pr) = &last.pull_request
+                    && pr.news.is_some()
+                    && !matches!(ended, Ended::Stopped | Ended::Resumed)
+                {
+                    self.links
+                        .pr_delivered(&task.id, &caller.call_id, &pr.repo, pr.number);
+                }
+                Ok(WaitOutcome {
+                    ended,
+                    wait: last,
+                    output,
+                })
+            }
             // Another wait of the run took its place: this one ended as the run carried on.
             Err(()) => Ok(WaitOutcome {
                 ended: Ended::Resumed,

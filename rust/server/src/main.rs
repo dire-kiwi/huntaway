@@ -78,6 +78,16 @@ enum Command {
 }
 
 fn main() {
+    // The hook commands an agent CLI runs for a tool call (`huntaway-rs approval-hook '<rules>'`, `gh-hook`, `gh-run`):
+    // before anything of the server, so they start in milliseconds, with the TypeScript launcher's protocol.
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if let Some(name) = args.get(1)
+        && let Some(code) = huntaway_hooks::run(name, &args[2..])
+    {
+        std::process::exit(code);
+    }
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("huntaway {VERSION}");
         return;
@@ -218,11 +228,6 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
-    let (host_id, host_name, token) = (
-        identity.host_id.clone(),
-        identity.host_name.clone(),
-        identity.token.clone(),
-    );
     let agent_env = config.agent_env();
     let server = Arc::new(rpc::Server::new(
         config,
@@ -231,42 +236,61 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         board,
         events,
     ));
-    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; the
-    // board's tools over its areas (R4.3, R4.4), their links to the runs, prompts, reviews and pull requests the
-    // ones of `NoLinks` until those come. No prompts or approval rules yet (R4.2, R4.5): an ask is refused, and an
-    // assistant's board calls too.
+    // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; an
+    // approval rule's ask goes to the user through the permission prompts (R4.2), and the assistant's board calls are
+    // held to its profile's rules (R4.5). The board's tools (R4.3, R4.4) are over the areas, and their links to the
+    // runs, prompts and pull requests over the server's (`board_links`); the wait's hooks wrap the permissions'.
     let dirs = Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION));
     let tools = huntaway_mcp::board::Board::new(huntaway_mcp::board::BoardParts {
         areas: server.areas.clone(),
         threads: server.threads.clone(),
         dirs: dirs.clone(),
-        host_name: host_name.clone(),
-        links: Arc::new(huntaway_mcp::board::NoLinks),
+        host_name: server.identity.host_name.clone(),
+        links: Arc::new(huntaway_server::board_links::ServerLinks::new(
+            server.clone(),
+        )),
         agent_env,
     });
     let mcp = huntaway_mcp::Mcp::new(huntaway_mcp::calls::Parts {
         db: db.clone(),
         dirs,
         servers: Arc::new(huntaway_mcp::servers::McpServers::new(VERSION)),
-        hooks: tools.hooks(Arc::new(huntaway_mcp::hooks::NoHooks)),
-        rules: Arc::new(huntaway_mcp::hooks::UnportedRules { db: db.clone() }),
-        host_id,
-        host_name,
+        hooks: tools.hooks(Arc::new(huntaway_mcp::hooks::PermissionHooks {
+            permissions: server.permissions.clone(),
+        })),
+        rules: Arc::new(huntaway_mcp::hooks::ApprovalRulesOf {
+            rules: server.approval_rules.clone(),
+        }),
+        host_id: server.identity.host_id.clone(),
+        host_name: server.identity.host_name.clone(),
     });
     huntaway_mcp::board::register(&mcp.servers, &tools);
-    let mcp_routes = mcp.router(&token);
+    let mcp_routes = mcp.router(&server.identity.token);
+    // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
+    // its `RunLink` with the permission prompts and the questions.
+    let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
+    server.set_runs(runs.clone());
+    // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
+    let github = &server.git().github;
+    huntaway_mcp::gh::register(
+        &mcp.servers,
+        huntaway_mcp::gh::GhTools {
+            gh: github.gh.clone(),
+            dirs: mcp.calls.dirs().clone(),
+            reads: server.git().base.reads.clone(),
+        },
+    );
+    github.merged.set_is_running(Arc::new({
+        let runs = runs.runs.clone();
+        move |id: &str| runs.is_running(id)
+    }));
+    let _merged_watcher = github.merged.spawn();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
     let _thread_pruner = server.threads.spawn_pruner();
-    // Startup step 5, then the reactor (lifecycle).
-    lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(server.areas.clone(), server.terminals.clone());
-    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
-    let _reaper = server.terminals.spawn_reaper();
-    // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
-    mcp.start();
-    // 6. Listening.
+    // The port is taken before recovery, so the runs it starts again (a queued message sent) know their MCP URL;
+    // connections wait in the backlog until the server serves.
     let listener = tokio::net::TcpListener::bind(&address)
         .await
         .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
@@ -274,6 +298,33 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .local_addr()
         .map_err(|e| StartupError(e.to_string()))?
         .port();
+    runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
+    // it: prompts whose run had ended expire, before runs are re-attached.
+    if let Err(e) = server.permissions.expire_orphans() {
+        tracing::error!(
+            module = "recovery",
+            "expiring orphaned prompts failed: {e:?}"
+        );
+    }
+    lifecycle::recovery::run(&server.areas, Some(&runs)).await;
+    let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
+        areas: server.areas.clone(),
+        threads: Some(server.threads.clone()),
+        runs: Some(runs.clone()),
+        git: Some(server.git().clone()),
+        terminals: Some(server.terminals.clone()),
+        permissions: Some(server.permissions.clone()),
+    });
+    // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
+    let _sweeper = server.permissions.spawn_sweeper();
+    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
+    let _reaper = server.terminals.spawn_reaper();
+    // Tasks waiting for a usage limit carry on once it resets.
+    let _limit_resets = runs.runs.spawn_limit_resets();
+    // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
+    mcp.start();
+    // 6. Listening.
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

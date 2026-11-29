@@ -17,6 +17,7 @@ pub mod model;
 pub mod page;
 pub mod section;
 pub mod slots;
+pub mod terminal;
 
 use gpui::{
     AnyElement, AnyView, App, AppContext, Bounds, Context, Entity, FontWeight, IntoElement,
@@ -153,6 +154,17 @@ pub struct TaskView {
     composer: Option<(String, AnyView)>,
     browser: bool,
     desktop: bool,
+    /// G3.6: the terminals visited (kept, so switching tabs keeps their connections), by `<host>:<task>:<tab>`; the
+    /// terminal tools opened here, by task and tool; the browser's stream and the desktop view while they're open; the
+    /// host's `desktop.status`; and whether the terminal shown takes the keyboard on the next frame.
+    terminals: Vec<(String, Entity<terminal::TerminalPane>)>,
+    open_tools: Vec<(String, String)>,
+    browser_stream: Option<(String, Entity<crate::browser::BrowserStream>)>,
+    desktop_pane: Option<(String, Entity<crate::desktop::DesktopPane>)>,
+    desktop_status: Option<(String, huntaway_client::query::Query, gpui::Task<()>)>,
+    activate: bool,
+    /// The tab a page switch opens the task on (task::page), once it's found.
+    open_tab: Option<Tab>,
     /// The browser's share of the width, and the body's box while its bar is dragged.
     share: f32,
     dragging: Option<Bounds<Pixels>>,
@@ -223,6 +235,13 @@ impl TaskView {
             composer: None,
             browser: false,
             desktop: false,
+            terminals: vec![],
+            open_tools: vec![],
+            browser_stream: None,
+            desktop_pane: None,
+            desktop_status: None,
+            activate: false,
+            open_tab: None,
             share,
             dragging: None,
             root: Measured::default(),
@@ -232,6 +251,12 @@ impl TaskView {
             seeking: false,
             _follow: follow,
         };
+        // A page switch (task::page): the tab, the browser or the desktop view it opens with.
+        if let Some(o) = page::take_opening() {
+            view.open_tab = o.tab;
+            view.browser = o.browser;
+            view.desktop = o.desktop && !o.browser;
+        }
         view.seek(cx);
         view
     }
@@ -356,6 +381,7 @@ impl TaskView {
         if model::is_terminal_tab(&tab) && self.mode == Mode::Panel {
             self.set_panel_expanded(true);
         }
+        self.activate = model::is_terminal_tab(&tab);
         self.picked = tab;
         cx.notify();
     }
@@ -531,6 +557,9 @@ impl Render for TaskView {
         if self.shown_for != (self.task_id.clone(), true) {
             self.shown_for = (self.task_id.clone(), true);
             self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
+            if let Some(tab) = self.open_tab.take() {
+                self.select_tab(tab, cx);
+            }
         }
         self.mark_seen(&task, cx);
         let narrow = huntaway_widgets::narrow(window);
@@ -1068,6 +1097,9 @@ impl TaskView {
         } else {
             out.push(tabs_el);
         }
+        if let Some(tools) = self.tools_group(f, cx) {
+            out.items.push(tools);
+        }
         let browser = self.browser;
         let b = this.clone();
         out.push(move || {
@@ -1102,11 +1134,191 @@ impl TaskView {
                 ))
                 .into_any_element()
         });
+        // G3.6: the desktop view's button, on a host whose agents may use its desktop.
+        if self.desktop_on(&f.task.host_id, cx) {
+            let desktop = self.desktop;
+            let d = this.clone();
+            out.push(move || {
+                let d = d.clone();
+                pane_button("desktop", Icon::Monitor, desktop, narrow)
+                    .tooltip(huntaway_widgets::tooltip::text(if desktop {
+                        "Close the desktop view"
+                    } else {
+                        "What the agent sees on the host's desktop"
+                    }))
+                    .on_click(move |_, _, cx| d.update(cx, |v, cx| v.toggle_desktop(cx)))
+                    .into_any_element()
+            });
+        }
         if !narrow {
             let run = self.run_button(f, cx);
             out.items.extend(run.items);
         }
         out
+    }
+
+    /// G3.6: the host's terminal tools (Settings → host), each a tab of its own; a dot on those open here.
+    fn tools_group(
+        &self,
+        f: &Frame,
+        cx: &mut Context<Self>,
+    ) -> Option<Box<dyn Fn() -> AnyElement>> {
+        let tools = self.host_tools(f);
+        if tools.is_empty() {
+            return None;
+        }
+        let this = cx.entity();
+        let tab = f.tab.clone();
+        let task_key = format!("{}:{}", f.task.host_id, f.task.id);
+        let open: Vec<String> = self
+            .open_tools
+            .iter()
+            .filter(|(k, _)| *k == task_key)
+            .map(|(_, t)| t.clone())
+            .collect();
+        Some(Box::new(move || {
+            let mut group = div()
+                .id("terminal-tools")
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme::line())
+                .bg(theme::panel())
+                .p(px(2.))
+                .tooltip(huntaway_widgets::tooltip::text(
+                    "Terminal tools (Settings → host)",
+                ));
+            for t in &tools {
+                let active = tab == terminal::tool_tab(&t.id);
+                let is_open = open.contains(&t.id);
+                let this = this.clone();
+                let tool = t.clone();
+                group = group.child(
+                    div()
+                        .id(SharedString::from(format!("tool-{}", t.id)))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(6.))
+                        .rounded(px(6.))
+                        .px(px(10.))
+                        .py(px(4.))
+                        .font_family(theme::MONO)
+                        .text_px(12.)
+                        .line_height(px(16.))
+                        .when(active, |d| d.bg(theme::raised()).text_color(theme::fg()))
+                        .when(!active, |d| {
+                            d.text_color(theme::muted())
+                                .hover(|s| s.text_color(theme::fg()))
+                        })
+                        .when(is_open, |d| {
+                            d.child(
+                                div()
+                                    .size(px(6.))
+                                    .rounded_full()
+                                    .bg(theme::tw::emerald_400()),
+                            )
+                        })
+                        .child(t.name.clone())
+                        .tooltip(huntaway_widgets::tooltip::text(if is_open {
+                            format!("{} (open)", t.command)
+                        } else {
+                            format!("Open {} in a terminal", t.command)
+                        }))
+                        .on_click(move |_, _, cx| {
+                            let tool = tool.clone();
+                            this.update(cx, |v, cx| v.show_tool(tool, cx))
+                        }),
+                );
+            }
+            group.into_any_element()
+        }))
+    }
+
+    fn host_tools(&self, f: &Frame) -> Vec<huntaway_protocol::contracts::TerminalTool> {
+        f.board
+            .host_settings
+            .get(&*f.task.host_id)
+            .map(|s| s.terminal_tools.clone())
+            .unwrap_or_default()
+    }
+
+    fn show_tool(
+        &mut self,
+        tool: huntaway_protocol::contracts::TerminalTool,
+        cx: &mut Context<Self>,
+    ) {
+        let board = self.client.board().get();
+        if let Some(task) = self.task(&board) {
+            let k = (format!("{}:{}", task.host_id, task.id), tool.id.clone());
+            if !self.open_tools.contains(&k) {
+                self.open_tools.push(k);
+            }
+        }
+        self.select_tab(terminal::tool_tab(&tool.id), cx);
+    }
+
+    /// Ends a tool's session and closes its tab.
+    fn end_tool(&mut self, host: &str, task_id: &str, tool: &str, cx: &mut Context<Self>) {
+        let task_key = format!("{host}:{task_id}");
+        self.open_tools
+            .retain(|(k, t)| !(*k == task_key && t == tool));
+        let tab = terminal::tool_tab(tool);
+        let pane_key = format!("{task_key}:{tab}");
+        self.terminals.retain(|(k, _)| *k != pane_key);
+        if self.picked == tab {
+            self.picked = "thread".into();
+        }
+        let client = self.client.clone();
+        let (host, payload) = (host.to_owned(), json!({ "task_id": task_id, "tool": tool }));
+        cx.spawn(async move |_, _| {
+            let _ = client.mutate(&host, "terminal.kill", payload).await;
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Whether the host lets its agents use its desktop (`useDesktopOn`), read once a host.
+    fn desktop_on(&mut self, host: &str, cx: &mut Context<Self>) -> bool {
+        if self
+            .desktop_status
+            .as_ref()
+            .is_none_or(|(h, _, _)| h != host)
+        {
+            let q = crate::desktop::status_query(&self.client, host);
+            let changes = q.state.clone();
+            let watch = cx.spawn(async move |this, cx| {
+                use futures::StreamExt;
+                let mut changes = changes.changes();
+                while changes.next().await.is_some() {
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            });
+            self.desktop_status = Some((host.to_owned(), q, watch));
+        }
+        self.desktop_status
+            .as_ref()
+            .is_some_and(|(_, q, _)| crate::desktop::desktop_on(&q.state.get()))
+    }
+
+    fn toggle_desktop(&mut self, cx: &mut Context<Self>) {
+        if !self.desktop && self.mode == Mode::Panel {
+            self.set_panel_expanded(true);
+        }
+        if !self.desktop && self.browser {
+            self.browser = false;
+            self.browser_stream = None;
+        }
+        self.desktop = !self.desktop;
+        if !self.desktop {
+            self.desktop_pane = None;
+        }
+        cx.notify();
     }
 
     fn toggle_browser(&mut self, cx: &mut Context<Self>) {
@@ -1115,9 +1327,70 @@ impl TaskView {
         }
         if !self.browser {
             self.desktop = false;
+            self.desktop_pane = None;
         }
         self.browser = !self.browser;
+        if !self.browser {
+            self.browser_stream = None;
+        }
         cx.notify();
+    }
+
+    /// G3.6: the task's terminal or a tool's, made on its first visit and kept.
+    fn terminal_pane(
+        &mut self,
+        f: &Frame,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let task = &f.task;
+        let key = format!("{}:{}:{}", task.host_id, task.id, f.tab);
+        let existing = self
+            .terminals
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, p)| p.clone());
+        let pane = match existing {
+            Some(p) => p,
+            None => {
+                let tool = f
+                    .tab
+                    .strip_prefix("tool:")
+                    .and_then(|id| self.host_tools(f).into_iter().find(|t| t.id == id));
+                // A tool taken out of the host's settings (TaskView.tsx ends what's left of it).
+                if f.tab.starts_with("tool:") && tool.is_none() {
+                    return div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_px(13.)
+                        .text_color(theme::muted())
+                        .child("This terminal tool isn't one of the host's any more.")
+                        .into_any_element();
+                }
+                let on_close = tool.as_ref().map(|t| {
+                    let this = cx.entity().downgrade();
+                    let (host, id, tool) =
+                        (task.host_id.to_string(), task.id.clone(), t.id.clone());
+                    std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                        let _ = this.update(cx, |v, cx| v.end_tool(&host, &id, &tool, cx));
+                    }) as std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)>
+                });
+                let client = self.client.clone();
+                let (host, id) = (task.host_id.to_string(), task.id.clone());
+                let p = cx.new(|cx| {
+                    terminal::TerminalPane::new(client, &host, &id, tool, on_close, window, cx)
+                });
+                self.terminals.push((key, p.clone()));
+                p
+            }
+        };
+        if std::mem::take(&mut self.activate) {
+            let p = pane.clone();
+            window.on_next_frame(move |window, cx| p.update(cx, |p, cx| p.activate(window, cx)));
+        }
+        pane.into_any_element()
     }
 
     fn body(&mut self, f: &Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1135,6 +1408,35 @@ impl TaskView {
                 .when(pane && !f.wide, |d| d.hidden())
                 .child(main),
         );
+        // G3.6: the desktop view, half the width beside the main area (all of it when narrow).
+        if self.desktop {
+            let key = format!("{}:{}", task.host_id, task.id);
+            if self.desktop_pane.as_ref().is_none_or(|(k, _)| *k != key) {
+                let closer = cx.entity().downgrade();
+                let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                    let _ = closer.update(cx, |v, cx| {
+                        v.desktop = false;
+                        v.desktop_pane = None;
+                        cx.notify();
+                    });
+                });
+                let client = self.client.clone();
+                let (host, id) = (task.host_id.to_string(), task.id.clone());
+                let p = cx
+                    .new(|cx| crate::desktop::DesktopPane::new(&client, &host, &id, on_close, cx));
+                self.desktop_pane = Some((key, p));
+            }
+            if let Some((_, p)) = &self.desktop_pane {
+                body = body.child(
+                    div()
+                        .min_w_0()
+                        .h_full()
+                        .when(f.wide, |d| d.flex_none().w(relative_width(0.5, f.width)))
+                        .when(!f.wide, |d| d.flex_1())
+                        .child(p.clone()),
+                );
+            }
+        }
         if self.browser {
             let this = cx.entity();
             let close = this.clone();
@@ -1168,13 +1470,39 @@ impl TaskView {
                         }),
                 );
             }
-            let closer = cx.entity();
-            let pane = slots::browser_pane(move |_, cx| {
-                closer.update(cx, |v, cx| {
-                    v.browser = false;
-                    cx.notify();
-                })
-            });
+            // G3.6: the host's page, streamed (made when the pane opens, gone when it closes).
+            let stream_key = format!("{}:{}", task.host_id, task.id);
+            if self
+                .browser_stream
+                .as_ref()
+                .is_none_or(|(k, _)| *k != stream_key)
+            {
+                let closer = cx.entity().downgrade();
+                let on_close = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                    let _ = closer.update(cx, |v, cx| {
+                        v.browser = false;
+                        v.browser_stream = None;
+                        cx.notify();
+                    });
+                });
+                let (client, store) = (self.client.clone(), self.store.clone());
+                let (host, id, preview) = (
+                    task.host_id.to_string(),
+                    task.id.clone(),
+                    task.preview_url.clone(),
+                );
+                let stream = cx.new(|cx| {
+                    crate::browser::BrowserStream::new(
+                        client, store, &host, &id, preview, on_close, window, cx,
+                    )
+                });
+                self.browser_stream = Some((stream_key, stream));
+            }
+            let pane = self
+                .browser_stream
+                .as_ref()
+                .map(|(_, s)| s.clone().into_any_element())
+                .unwrap_or_else(|| div().into_any_element());
             body = body.child(
                 div()
                     .min_w_0()
@@ -1219,6 +1547,10 @@ impl TaskView {
                 .as_ref()
                 .map(|(_, v)| v.clone())
                 .into_any_element_or_empty();
+        }
+        // G3.6: a terminal tab has the terminal alone (TabContent draws nothing, so no composer either).
+        if model::is_terminal_tab(&f.tab) {
+            return self.terminal_pane(f, window, cx);
         }
         let content: AnyElement = if f.shown == "details" {
             self.details_tab(task, &f.board, f.wide, window, cx)
@@ -1341,4 +1673,35 @@ impl OrEmpty for Option<AnyView> {
             None => div().into_any_element(),
         }
     }
+}
+
+/// BrowserButton and DesktopButton: an IconButton (28px, its border inside) with `border border-line bg-panel`, raised
+/// while its pane is open.
+fn pane_button(
+    id: &'static str,
+    glyph: Icon,
+    open: bool,
+    narrow: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .size(px(if narrow { 36. } else { 28. }))
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(theme::line())
+        .bg(if open {
+            theme::raised()
+        } else {
+            theme::panel()
+        })
+        .when(!open, |d| d.hover(|s| s.bg(white(0.05))))
+        .child(icon(
+            glyph,
+            14.,
+            if open { theme::fg() } else { theme::muted() },
+        ))
 }

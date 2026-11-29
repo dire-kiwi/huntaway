@@ -350,6 +350,13 @@ pub fn tools(board: &Arc<Board>) -> Vec<RegisteredTool> {
                             task_key: key,
                         }))
                     }
+                    // Not here, it is looked for on linked hosts (none yet), which say so as the dispatcher does.
+                    Err(e) if e.not_found => {
+                        return Err(ToolError::other(format!(
+                            "task {r}: not found: {}",
+                            e.message
+                        )));
+                    }
                     Err(e) => return Err(ToolError::other(format!("task {r}: {}", e.message))),
                 },
             };

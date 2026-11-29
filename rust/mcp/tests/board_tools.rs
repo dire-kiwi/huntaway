@@ -196,10 +196,11 @@ impl Links for TestLinks {
     fn pull_request<'a>(
         &'a self,
         task: &'a Task,
+        call_id: &'a str,
         given: &'a Value,
         events: Option<&'a Value>,
     ) -> BoxFuture<'a, Result<Value, ToolError>> {
-        NoLinks.pull_request(task, given, events)
+        NoLinks.pull_request(task, call_id, given, events)
     }
 
     fn workflow_runs(&self, _task: &str) -> Vec<Value> {
@@ -216,8 +217,11 @@ impl Links for TestLinks {
         None
     }
 
-    fn gh_env(&self, _task: &Task) -> Result<Vec<(String, String)>, ToolError> {
-        Ok(vec![])
+    fn gh_env<'a>(
+        &'a self,
+        task: &'a Task,
+    ) -> BoxFuture<'a, Result<Vec<(String, String)>, ToolError>> {
+        NoLinks.gh_env(task)
     }
 }
 

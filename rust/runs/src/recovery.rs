@@ -8,11 +8,9 @@
 //!    set `running` and followed again from its saved offset ([`RunFollower::follow`]), which also sees an exit that
 //!    came while the server was down.
 //!
-//! Left to the tasks that port the rest of `Runs` (R3.4, R3.5): the run's open requests taken up again before it is
-//! followed (`AgentRequests.resume`; call [`Recovery::adopt`] and follow it yourself to put it in between), the task's
-//! `steerable`, `RunInput.rearm`, the background work a given-up run had (`BackgroundWork.keepKilled`), and the tasks
-//! marked running with no live run ([`crate::repo::RunRepo::idle_running`]: a notice and Needs attention, "Interrupted
-//! by server restart").
+//! `huntaway_runs::service::Runs::reattach` (R3.4) is the whole of it: it puts the run's open requests taken up again
+//! (`AgentRequests.resume`) between [`Recovery::adopt`] and following, then the task's `steerable` and
+//! `RunInput.rearm`, and ends the tasks marked running with no live run ("Interrupted by server restart").
 
 use std::sync::Arc;
 

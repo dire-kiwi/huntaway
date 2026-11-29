@@ -11,15 +11,18 @@
 //!   through. `seed`: the demo board and the test board.
 //! - `rpc`: the RPC server, its registry and one module per RPC group. `about`: what the host says of itself.
 //! - `http`: the HTTP edge, and `ui` the built web UI it serves.
-//! - `lifecycle`: the reactor and the startup recovery.
+//! - `lifecycle`: the reactor and the startup recovery. `runs_area`: the runs area (agents' runs) as the composition
+//!   root builds it.
 
 pub mod about;
 pub mod board;
+pub mod board_links;
 pub mod git_area;
 pub mod http;
 pub mod lifecycle;
 pub mod profiles;
 pub mod rpc;
+pub mod runs_area;
 pub mod seed;
 pub mod settings;
 pub mod ui;

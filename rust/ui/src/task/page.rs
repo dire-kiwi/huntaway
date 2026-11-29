@@ -11,6 +11,27 @@ use huntaway_client::storage::Store;
 
 use crate::{AppState, Shell};
 
+/// What the first task view opens with, from the page's query (G3.6's switches for ui-compare: `tab=terminal`,
+/// `browser`, `desktop`), where the React page gets there by clicks.
+#[derive(Debug, Clone, Default)]
+pub struct Opening {
+    pub tab: Option<String>,
+    pub browser: bool,
+    pub desktop: bool,
+}
+
+thread_local!(static OPENING: std::cell::RefCell<Option<Opening>> = const { std::cell::RefCell::new(None) });
+
+/// Sets what the next task view opens with.
+pub fn set_opening(o: Opening) {
+    OPENING.with(|c| *c.borrow_mut() = Some(o));
+}
+
+/// What the task view being made opens with, once.
+pub(crate) fn take_opening() -> Option<Opening> {
+    OPENING.with(|c| c.borrow_mut().take())
+}
+
 /// Opens the page's window over `client` and `router`; `on_drawn` once the board and the task are drawn.
 pub fn open(
     cx: &mut App,

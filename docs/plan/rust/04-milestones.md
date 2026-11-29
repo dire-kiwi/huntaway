@@ -165,6 +165,17 @@ folder is written byte for byte as the TypeScript server wrote it (`claude_launc
 `Checkpoints`, `AgentTools` and `TurnHooks` (a `ClaudeHooks` call after each line is the place), and several lines to
 a transaction (`handleChunk`).
 
+R3.4 and R3.5 are done in HE-141 for Claude runs ([01-crates.md](01-crates.md#as-built-in-r34-and-r35-send-steer-stop-and-the-end-of-a-run)):
+`Runs`, `RunInput`, `queue`, `LaunchFacts` (Claude's), `AgentRequests` handing permission prompts to R4.2's `Permissions` (its `RunLink` registered), `TurnHooks`,
+`RunEnds`, `finish`, `runs/sets`, the reactor's `RunExited`, re-attaching at startup and the delete's abort; the
+Prompts service in huntaway-agents. Checked: the pure cases (26), 35 of `Runs.test.ts`/`RunEnds.test.ts`, the same
+tasks and threads as the TypeScript host for a scripted flow (`rust/runs/scripts/runs-flow.mjs`) and for a run across the
+switch both ways (`tests/parity/runs-swap.sh`), wire cases, and the React app against the Rust host by hand (start,
+thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `SetupThread` (its RPC, `projects.setupThread`, isn't
+served), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
+isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
+the TypeScript server only), and what each area left out says in 01-crates.md.
+
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
 the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before going on.
@@ -186,16 +197,30 @@ built-in server's tools (stubs but `a2ui_rules` and `a2ui_check`) and Effect's a
 requests, 3 known differences). Not done, each for the task that needs it: `resolve.ts` (finding a task or project by
 key across profiles, `grants`) with R4.3's tools; calls between hosts (`acrossHosts` with links, `remote`, `upCall`,
 `OtherHosts`) with R8.2; the plugins' servers (`define`, HE-34) with R7.13; telemetry's `board_tool` with R7.11; the
-waits, prompts and approval rules behind `McpHooks`/`Rules` with R4.2, R4.4 and R4.5 (until then an ask is refused and
-an assistant's board calls too); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
+waits behind `McpHooks` with R4.4 (the prompts and approval rules came with R4.2 and R4.5); and the line handlers that hand `McpControl` a run's `mcp_message`s, with R3.2/R3.4.
+
+R4.2 and R4.5 were done in HE-141 ahead of R3.4 ([01-crates.md](01-crates.md#as-built-in-r42-and-r45-permissions-questions-approval-rules-and-the-hooks)):
+`huntaway_runs::permissions` (Permissions, Questions, UserMessages, ApprovalRules), `permissions.*`,
+`approvalRules.*` and `threads.answerQuestion` served, huntaway-mcp's real hooks, and `huntaway-hooks`' three
+binaries. Checked: Permissions.test.ts (32 cases), Questions.test.ts (6), ApprovalRules.test.ts (6) and the hooks'
+tests ported; `wire-diff.mjs` on the demo board (24 cases, the same but 2 known: a nested value's decode is worded by
+serde), on prompts fake-claude raised on a TypeScript host and read and answered on both (`wire-cases-permissions.json`
+with `tests/parity/permissions-setup.sh`, 38 the same), an ask rule end to end over MCP on both hosts
+(`scripts/ask-rule-e2e.mjs`, the same), `mcp-diff.mjs`'s "an assistant's board call" the same now, and the hooks
+on the same stdin as the TypeScript launcher's (`scripts/hooks-diff.mjs`, 36 of 36; `rust/hooks/tests/golden.rs`
+holds the binaries to the captured answers, and the median start under 5 ms). Left for R3.4: the `RunLink` (a decision
+written on the run's input, a late answer's message), `AgentRequests` handing `can_use_tool` lines on, `tasks.send`
+through `UserMessages`, and so the end to end with a real fake-claude run on the Rust host, which this checks with its
+own harness (the tests hand `on_control` the line, and the assistant line goes through `ClaudeOutput`).
 
 R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
 ([01-crates.md](01-crates.md#as-built-in-r43-and-r44-the-boards-tools-approvals-and-wait)): `huntaway_mcp::board`
-has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6)
-and the HTML previews (R7.7), which stay stubs; `resolve.ts`; the approvals; `Wait`. What the runs, prompts, reviews
-and pull requests give is the `Links` trait, `NoLinks` (a host with no agents, no one to ask) until the composition
-root implements it over `Runs` (R3.4), `Permissions`/`Questions` (R4.2), `Reviews` (R5.4) and `PrWatch` (R5.3).
-mcp-diff: 160 requests the same, 2 known. Not done: `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
+has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6),
+which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
+prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
+over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
+(R5.4), the workflows' runs (R7.4), `BackgroundWork.sync` and `RunWaits` (a turn's end and a subagent's ending a wait).
+mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
 
 ## R5: git, GitHub, review, merge
 
@@ -209,6 +234,15 @@ mcp-diff: 160 requests the same, 2 known. Not done: `permissions.approvals` and 
 
 **Shows:** a task goes from To do to Done on the Rust host on its own: worktree, agent, pull request, reviewers, a
 round of fixes, merge.
+
+R5.3 was done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r53-gh-and-pull-requests-huntaway-gitgithub)):
+`huntaway-git::github` (`Gh`, the tools' commands, `GitHubAccessLive`, `PrWatch` and prWatch/'s pure parts,
+`PullRequests`, `MergedWatcher`, `GithubRepos`' lists, `MergeGate.blocked`), the `fake-gh` bin, the gh MCP server's 17
+tools, `tasks.unmerged`, `tasks.fixChecks`, `profiles.githubAccounts` and `profiles.githubRepos`, with their cases on the
+fake GitHub, a golden test against the TypeScript (pure parts and gh's calls with their environment) and the wire
+checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run's end looks up its pull request. Not
+done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
+(R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
 
 ## R6: Codex and ACP
 
@@ -237,6 +271,11 @@ Independent of each other unless said; all need R4, and those touching git need 
 | R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
 | R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
 | R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
+
+R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
+fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
+[02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
+G5.4's Telemetry tab.
 
 ## R8: hosts
 
@@ -312,6 +351,13 @@ backdrop differ; what's left of each row is listed there.
 | G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
 | G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
 
+G3.6, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-terminal-the-browser-and-the-desktop-view-g36)):
+`huntaway-term` is on `vte` and a grid of ours, not `alacritty_terminal`, which doesn't build for wasm32; the terminal,
+the browser (masked) and the desktop view compared at 1.97 %, 1.53 % and 1.12 %
+([03-testing.md](03-testing.md#the-terminal-the-browser-and-the-desktop-view)). Left: the open tools kept across a
+reload, OSC 8 links and an input method's marked text in the terminal, and the browser and desktop on the Rust host
+(R7's).
+
 G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
 screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
 `Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's
@@ -322,6 +368,11 @@ G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `hunt
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
 recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
+G3.3, as built in HE-141 ([02-ui.md](02-ui.md#as-built-cards-replies-and-frames-g33)): the cards in
+`rust/ui/src/thread/cards/`, A2UI replies on huntaway-a2ui's `ThreadSurfaces`, HTML pages in frames
+(`huntaway_ui::frames`, hosted by rust/web), compared on six screens ([03-testing.md](03-testing.md#the-thread), all
+under 3 %), and answered the same as on the React page. Left of its row: mail drafts (the drafts experiment), a quiz's
+mark, and what 02-ui.md lists as not done.
 
 ## G4: code
 
@@ -345,6 +396,13 @@ Their six screens (`changes.*`, `code.*` in `tests/parity/ui-cases.json`, on a `
 | G5.3 | Automations and workflows | `settings/automations/`, `settings/workflows/` with the canvas editor (pan, zoom, drag) | 4,200 | G2.1 | the list, an automation, the canvas at two zooms (2 %) | Their files |
 | G5.4 | Analytics and usage | `settings/analytics/`, `Analytics`, `TokenStats`, `DiskUsage`, `Usage`, `Telemetry`, the charts | 4,000 | G2.1 | each chart on the demo data (3 %) | Their files |
 | G5.5 | Spaces, sign-ins, plugin pages | `HostSpaces`, `SiteSignIns`, `TeleportDialog`, `Guide`, `plugins/` (`PluginFrame`, `PluginPage`), `Settings.tsx` | 1,700 | G0.3, G2.1 | the docs plugin's pages, the guide (1 % outside the frame) | Their files |
+
+In HE-141, G5.1 and G5.2 are built in part ([02-ui.md](02-ui.md#as-built-settings-a-hosts-page-and-a-projects-settings-g51-g52)):
+every settings tab (Hosts, Profiles, Archived projects, Agent configs, Skills and MCP, Plugins, Assistant,
+Notifications, Keyboard shortcuts, Voice input, Server, Network access, Experiments), a host's page with its telemetry,
+a project's settings (all but Skills and MCP, and G5.3's Workflows and Automations), and the profile and agent config
+forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
+--fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
 
 ## G6: the UI switch
 

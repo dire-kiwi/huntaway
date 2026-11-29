@@ -45,8 +45,7 @@ impl About {
             rehearsal: None,
             commit,
             updates_from,
-            // This server runs no agents yet: as the TS server with --no-agents.
-            agents: false,
+            agents: !config.no_agents,
             agent_clis: vec![],
             role: Some("projects".into()),
             data_dir: config.data_dir.display().to_string(),

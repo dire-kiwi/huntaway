@@ -6,12 +6,12 @@
 //!
 //! - `change` writes the task's columns and publishes its `task` event, as `Tasks.change` does, without `Tasks`'
 //!   checks, derived columns or the reactor's offer (TODO R2.3: `Tasks.change` in `huntaway-board`).
-//! - `notice` only logs: a thread's notices are `Threads`' to write (TODO R1.5/R3.4: `Threads.notice`).
+//! - `notice` is `Threads.notice`, a notice in the task's thread.
 //! - `delete_project`, `delete_profile` refuse (TODO R2.1, R2.2: `Profiles.delete`, `Projects.delete`).
 //! - `stop_leftovers`, `hold_project`, `record_fingerprint` do nothing, as `huntaway-git`'s defaults (TODO R2.3's
 //!   `Leftovers`, R7.14's `Relocation`, R2.2's `Projects`); `forget_checkpoints` is the checkpoints'.
-//! - GitHub is `NoGitHub` (TODO R5.3: `GithubRemote`), and the worktree lock is the area's own `KeyedLock` until the
-//!   server has one for every area.
+//! - GitHub is gh's (R5.3, [`GitHub`]); the worktree lock is the area's own `KeyedLock` until the server has one for
+//!   every area.
 
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -19,7 +19,13 @@ use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskN
 use huntaway_git::changes_tab::ChangesTab;
 use huntaway_git::checkpoints::Checkpoints;
 use huntaway_git::files_tab::FilesTab;
-use huntaway_git::github_access::{BoxFut, NoGitHub};
+use huntaway_git::github::access::GitHubAccessLive;
+use huntaway_git::github::gh::{Gh, GhConfig};
+use huntaway_git::github::merged_watcher::MergedWatcher;
+use huntaway_git::github::pr_watch::PrWatch;
+use huntaway_git::github::pull_requests::PullRequests;
+use huntaway_git::github::repos::GithubRepos;
+use huntaway_git::github_access::BoxFut;
 use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
@@ -30,13 +36,19 @@ use huntaway_store::rows::task::{self, TaskRow};
 /// The board the git area writes through. See the module's documentation.
 pub struct ServerBoard {
     db: Arc<Db>,
+    threads: Arc<huntaway_threads::threads::Threads>,
     reads: crate::board::Board,
     checkpoints: OnceLock<Weak<Checkpoints>>,
 }
 
 impl ServerBoard {
-    pub fn new(db: Arc<Db>, home: std::path::PathBuf) -> ServerBoard {
+    pub fn new(
+        db: Arc<Db>,
+        home: std::path::PathBuf,
+        threads: Arc<huntaway_threads::threads::Threads>,
+    ) -> ServerBoard {
         ServerBoard {
+            threads,
             reads: crate::board::Board::new(db.clone(), Some(home)),
             db,
             checkpoints: OnceLock::new(),
@@ -77,13 +89,16 @@ impl Board for ServerBoard {
     }
 
     fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>) {
-        // TODO R1.5/R3.4: `Threads.notice`, a notice in the task's thread.
-        tracing::info!(
-            module = "threads",
-            "task={task} notice ({}): {text}{}",
-            level.as_str(),
-            detail.map(|d| format!(" — {d}")).unwrap_or_default()
-        );
+        use huntaway_protocol::thread::NoticeLevel;
+        let level = match level.as_str() {
+            "warning" => NoticeLevel::Warning,
+            "error" => NoticeLevel::Error,
+            _ => NoticeLevel::Info,
+        };
+        // A task gone meanwhile is left be.
+        if let Err(e) = self.threads.notice(task, level, text, detail) {
+            tracing::debug!(module = "threads", "task={task} a notice: {e}");
+        }
     }
 
     fn forget_checkpoints<'a>(&'a self, task: &'a str, repo: &'a str) -> BoxFut<'a, ()> {
@@ -111,8 +126,19 @@ impl Board for ServerBoard {
     }
 }
 
+/// The github area's services (`GithubLive`, `PullRequests`, `PrWatch`, `MergedWatcher`).
+pub struct GitHub {
+    pub gh: Arc<Gh>,
+    pub prs: Arc<PrWatch>,
+    pub pull_requests: Arc<PullRequests>,
+    pub merged: Arc<MergedWatcher>,
+    pub repos: Arc<GithubRepos>,
+}
+
 /// The git area's services.
 pub struct GitArea {
+    /// The github area's (R5.3).
+    pub github: GitHub,
     pub board: Arc<ServerBoard>,
     pub base: Arc<TaskBase>,
     pub worktrees: Arc<Worktrees>,
@@ -122,19 +148,46 @@ pub struct GitArea {
 }
 
 impl GitArea {
-    pub fn new(config: &ServerConfig, db: Arc<Db>) -> GitArea {
+    pub fn new(
+        config: &ServerConfig,
+        db: Arc<Db>,
+        threads: Arc<huntaway_threads::threads::Threads>,
+        areas: Arc<huntaway_board::Areas>,
+    ) -> GitArea {
         let home = config.home.to_string_lossy().into_owned();
-        let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone()));
+        let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone(), threads));
         let git = Git::new(config.agent_env());
+        // R5.3: GitHub through gh, as each task's account (`GithubLive`).
+        let gh = Arc::new(Gh::new(GhConfig::of(config), git.clone()));
         let base = Arc::new(TaskBase::new(
             git.clone(),
-            Arc::new(NoGitHub),
+            Arc::new(GitHubAccessLive { gh: gh.clone() }),
             Reads::new(db.clone()),
             board.clone(),
             home.clone(),
-            None,
+            config
+                .ssh_config
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
         ));
         let worktrees = Worktrees::new(base.clone(), KeyedLock::new());
+        let prs = Arc::new(PrWatch::new(gh.clone(), base.clone()));
+        let github = GitHub {
+            pull_requests: Arc::new(PullRequests::new(gh.clone(), base.clone(), areas.clone())),
+            // Whether its agent runs: the task's `running` column until `main.rs` gives it the runs area's.
+            merged: Arc::new(MergedWatcher::new(
+                prs.clone(),
+                worktrees.clone(),
+                areas,
+                Arc::new({
+                    let reads = Reads::new(db.clone());
+                    move |id: &str| reads.task(id).is_some_and(|t| t.running)
+                }),
+            )),
+            repos: Arc::new(GithubRepos::new(gh.clone())),
+            prs,
+            gh,
+        };
         let checkpoints = Checkpoints::new(
             git,
             db,
@@ -144,6 +197,7 @@ impl GitArea {
         );
         let _ = board.checkpoints.set(Arc::downgrade(&checkpoints));
         GitArea {
+            github,
             changes: ChangesTab::new(base.clone()),
             files: FilesTab::new(base.clone()),
             board,
