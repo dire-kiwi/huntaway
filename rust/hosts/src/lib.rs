@@ -12,3 +12,4 @@
 //! - `settings_sync`: settings kept the same across hosts, with version vectors (`SettingsSync`, its exchange).
 
 pub mod seal;
+pub mod settings_sync;

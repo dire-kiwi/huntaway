@@ -25,6 +25,7 @@ pub mod pr_watch;
 pub mod profile;
 pub mod project;
 pub mod run;
+pub mod setting_version;
 pub mod settings;
 pub mod sign_in;
 pub mod space_teleport;

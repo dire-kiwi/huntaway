@@ -25,6 +25,7 @@ huntaway-agents = { path = "../agents" }
 huntaway-assistant = { path = "../assistant" }
 huntaway-shared = { path = "../shared" }
 huntaway-flow = { path = "../flow" }
+huntaway-hosts = { path = "../hosts" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

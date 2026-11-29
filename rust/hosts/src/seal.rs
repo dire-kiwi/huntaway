@@ -101,7 +101,8 @@ pub fn session_of(asserted: &AssertedSession, via: &str) -> Session {
 }
 
 fn mac_of(key: &str, payload: &str) -> HmacSha256 {
-    let mut mac = HmacSha256::new_from_slice(key.as_bytes()).expect("HMAC takes a key of any length");
+    let mut mac =
+        HmacSha256::new_from_slice(key.as_bytes()).expect("HMAC takes a key of any length");
     mac.update(payload.as_bytes());
     mac
 }
@@ -163,7 +164,11 @@ mod tests {
     #[test]
     fn seals_as_the_typescript_does() {
         // What the TS server writes for it: the schema's JSON as base64url, its HMAC-SHA256 under the token (node:crypto).
-        let s = asserted(AssertedSessionKind::Board, &[WireScope::Read, WireScope::Operate], 1_900_000_000_000);
+        let s = asserted(
+            AssertedSessionKind::Board,
+            &[WireScope::Read, WireScope::Operate],
+            1_900_000_000_000,
+        );
         assert_eq!(
             seal("secret-token", &s),
             "eyJraW5kIjoiYm9hcmQiLCJzY29wZXMiOlsicmVhZCIsIm9wZXJhdGUiXSwiZGV2aWNlX2lkIjpudWxsLCJleHAiOjE5MDAwMDAwMDAwMDB9.rOmL1dSIx0u05DqIsu5pokT2HosgfU5m_EFaoO8F238"
@@ -172,7 +177,11 @@ mod tests {
 
     #[test]
     fn opens_only_its_own_well_formed_unexpired_seal() {
-        let s = asserted(AssertedSessionKind::Board, &[WireScope::Read, WireScope::Admin], 2_000);
+        let s = asserted(
+            AssertedSessionKind::Board,
+            &[WireScope::Read, WireScope::Admin],
+            2_000,
+        );
         let sealed = seal("own", &s);
         let got = open("own", "hub-1", &sealed, 1_000).expect("opens");
         assert_eq!(got.kind, SessionKind::Board);
@@ -197,7 +206,10 @@ mod tests {
             WireScope::Read,
         ];
         let board = session_of(&asserted(AssertedSessionKind::Board, &all, 1), "h");
-        assert_eq!(board.scopes, vec![Scope::Read, Scope::Operate, Scope::Git, Scope::Admin]);
+        assert_eq!(
+            board.scopes,
+            vec![Scope::Read, Scope::Operate, Scope::Git, Scope::Admin]
+        );
         let device = session_of(&asserted(AssertedSessionKind::Device, &all, 1), "h");
         assert_eq!(device.scopes, vec![Scope::Read, Scope::Operate]);
         assert_eq!(device.device_id.as_deref(), Some("dev-1"));

@@ -25,5 +25,6 @@ pub mod rpc;
 pub mod runs_area;
 pub mod seed;
 pub mod settings;
+pub mod settings_sync;
 pub mod spaces_relay;
 pub mod ui;
