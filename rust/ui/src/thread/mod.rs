@@ -248,6 +248,11 @@ impl ThreadView {
         self.board_changed(cx);
     }
 
+    /// It has rows to show, or its agent is running.
+    pub fn has_rows(&self) -> bool {
+        !self.entries.is_empty() || self.task.as_ref().is_some_and(|t| t.running)
+    }
+
     /// Its thread is read and has nothing in it, and its agent isn't running (Thread.tsx's `empty`).
     pub fn loaded_empty(&self) -> bool {
         self.thread.snap.is_some()

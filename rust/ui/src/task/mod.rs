@@ -87,7 +87,8 @@ pub fn thread_view(
     };
     // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
     // An assistant's thread has its routines' reports even before its own agent has run.
-    let thread = (task.running || task.session_id.is_some() || model::is_assistant(task)).then(|| {
+    let notice_until_rows = !task.running && task.session_id.is_none();
+    let thread = (!notice_until_rows || model::is_assistant(task)).then(|| {
         let (client, router, host) = (client.clone(), router.clone(), host.to_owned());
         let id = task.id.clone();
         cx.new(|cx| {
@@ -112,11 +113,12 @@ pub fn thread_view(
             cx.observe(t, |_, _, cx| cx.notify()).detach();
         }
         slots::ThreadPlaceholder {
-        notice,
-        composer,
-        thread,
-        summaries,
-        reviews: false,
+            notice,
+            composer,
+            thread,
+            summaries,
+            reviews: false,
+            notice_until_rows,
         }
     })
     .into()
