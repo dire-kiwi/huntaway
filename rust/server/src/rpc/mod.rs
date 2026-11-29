@@ -52,6 +52,7 @@ pub mod projects;
 pub mod public;
 pub mod speech;
 pub mod tasks;
+pub mod threads;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -96,6 +97,7 @@ pub fn registry() -> Registry {
     speech::register(&mut r);
     git::register(&mut r);
     checkpoints::register(&mut r);
+    threads::register(&mut r);
     r
 }
 
@@ -113,6 +115,8 @@ pub struct Server {
     pub areas: Arc<huntaway_board::Areas>,
     /// The git area's services, made on first use (`git()`).
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
+    /// Tasks' threads (`threads.*`, and what writes to them).
+    pub threads: Arc<huntaway_threads::threads::Threads>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -330,6 +334,7 @@ impl Server {
             config.home.clone(),
             config.no_agents,
         ));
+        let threads = threads::service(db.clone(), events.clone());
         Server {
             changes: areas.changes.clone(),
             areas,
@@ -338,6 +343,7 @@ impl Server {
             about,
             db,
             board,
+            threads,
             events,
             git: std::sync::OnceLock::new(),
             methods: registry(),

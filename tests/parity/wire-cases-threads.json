@@ -1,0 +1,29 @@
+{
+  "about": "threads.watch and threads.page on threads fake-claude filled (R3.2). Not run by CI: it needs a TypeScript test server started with --seed --fake-claude on which task TES-1 was sent \"fake-subagent\" twice and task TES-2 \"fake-ask-permission\" (its run left waiting on the prompt), and a Rust one on a copy of its folder (--rust --from=…); docs/plan/rust/04-milestones.md, R3.2, says how.",
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects" },
+    {
+      "name": "tasks.list",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[name=Test].id" } },
+      "as": "tasks",
+      "ignore": ["running", "status", "updated_at", "last_activity_at", "run_started_at", "context", "context_detail", "background_work"]
+    },
+    { "name": "threads.watch, the whole thread", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 100 }, "stream": 1 },
+    { "name": "threads.watch, a window of 3", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 3 }, "stream": 1 },
+    { "name": "threads.watch, a window of 1", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 1 }, "stream": 1 },
+    { "name": "threads.watch, a window of 0", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 0 }, "stream": 1 },
+    { "name": "threads.watch, since 5", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 3, "since": 5 }, "stream": 1 },
+    { "name": "threads.watch, since 0", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 3, "since": 0 }, "stream": 1 },
+    { "name": "threads.watch, ahead", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 3, "since": 999 }, "stream": 1 },
+    { "name": "threads.watch, an open request", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-2].id", "limit": 1 }, "stream": 1 },
+    { "name": "threads.page, all", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-1].id", "before": 100, "limit": 100 } },
+    { "name": "threads.page, before 8", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-1].id", "before": 8, "limit": 2 } },
+    { "name": "threads.page, a subagent's item", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-1].id", "before": 3, "limit": 1 } },
+    { "name": "threads.page, before 0", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-1].id", "before": 0, "limit": 5 } },
+    { "name": "threads.page, a negative limit", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-1].id", "before": 5, "limit": -2 } },
+    { "name": "threads.page, the request's call", "method": "threads.page", "payload": { "task_id": "$tasks[key=TES-2].id", "before": 2, "limit": 1 } }
+  ]
+}

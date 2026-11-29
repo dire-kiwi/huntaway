@@ -233,6 +233,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
+    // Every thread's log pruned to its last day: now, then every hour.
+    let _thread_pruner = server.threads.spawn_pruner();
     // Startup step 5, then the reactor (lifecycle).
     lifecycle::recovery::run(&server.areas);
     let _reactor = lifecycle::reactor::spawn(server.areas.clone());

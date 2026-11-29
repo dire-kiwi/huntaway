@@ -321,6 +321,60 @@
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
     },
     {
+      "name": "threads.watch, a task with no thread yet",
+      "method": "threads.watch",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "limit": 50
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.watch, no such task",
+      "method": "threads.watch",
+      "payload": {
+        "task_id": "nope",
+        "limit": 50
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.watch, no limit",
+      "method": "threads.watch",
+      "payload": {
+        "task_id": "nope"
+      },
+      "stream": 1
+    },
+    {
+      "name": "threads.page",
+      "method": "threads.page",
+      "payload": {
+        "task_id": "$tasks[key=DEMO-3].id",
+        "before": 10,
+        "limit": 5
+      }
+    },
+    {
+      "name": "threads.page, no such task",
+      "method": "threads.page",
+      "payload": {
+        "task_id": "nope",
+        "before": 10,
+        "limit": 5
+      }
+    },
+    {
+      "name": "threads.page, no token",
+      "method": "threads.page",
+      "payload": {
+        "task_id": "nope",
+        "before": 10,
+        "limit": 5
+      },
+      "token": "none"
+    },
+    {
       "name": "host.updateSettings",
       "method": "host.updateSettings",
       "payload": {
